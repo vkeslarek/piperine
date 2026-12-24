@@ -2,7 +2,6 @@
 //! patterns. Each types its names and says what it covers; the fields of a struct, a
 //! variant or a tuple are columns of the coverage judgement (`cover.rs`).
 
-use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, FieldPatternNode, FileId, PatternId, BodyPatternKind, PathId, PomResolution};
 
@@ -38,6 +37,10 @@ impl PatternTyping<'_, '_> {
     /// `(a, b)`, `(a, .., z)` (§1.6.5): one pattern per field of a tuple, `..` standing for the
     /// fields between.
     pub(super) fn tuple_pattern(&mut self, file: FileId, span: Span, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
+        // `()` is the tuple of no part, and has one value (§1.2.4)
+        if pats.is_empty() && *scrut == CheckedType::Unit {
+            return Some(Matched::covering(Covers::All));
+        }
         let CheckedType::Tuple(items) = scrut else {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a tuple pattern");
             return None;
@@ -129,6 +132,10 @@ impl PatternTyping<'_, '_> {
         let element = (**element).clone();
         let arity = usize::try_from(*length).ok()?;
         let rest_at = pats.iter().position(|p| self.is_rest_pattern(*p));
+        if pats.iter().filter(|p| self.is_rest_pattern(**p)).count() > 1 {
+            self.coded(file, "E0184", span, "`..` appears once in a pattern (§1.6.7)".to_string(), "more than one `..`");
+            return None;
+        }
         let fixed = pats.len() - usize::from(rest_at.is_some());
         let mut matched = Vec::new();
         let mut columns: Vec<Option<PatternId>> = Vec::new();
@@ -255,7 +262,8 @@ impl PatternTyping<'_, '_> {
     /// made: the struct's `Product`, a variant's `Constructor`. The scrutinee must be the type.
     fn constructor_of(&mut self, file: FileId, span: Span, path: PathId, scrut: &CheckedType) -> Option<(DeclarationId, AggregatePatternShape)> {
         let Some(PomResolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
-            self.refuse(file, span, PatternForm::PatternNamingSomethingThatIsNoStruct);
+            let expected = scrut.name(self.state.design);
+            self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found a pattern naming no struct or variant"), "not a pattern of this type");
             return None;
         };
         let (ty, owner) = self.expressions().constructed_type(target, file, span)?;

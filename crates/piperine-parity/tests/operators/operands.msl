@@ -1,0 +1,39 @@
+//! The operand of `idt` and the carriers of `ddt` (Part IV §14 rule 5): `idt` integrates any `f64` expression and adds no unknown
+//! for it; `ddt` reads the branch between two nodes.
+
+/// `2 x + 1`.
+fn shaped(x: f64) -> f64 { 2.0 * x + 1.0 }
+
+/// A constant potential of 2 volts, the drive of both integrals.
+module Constant(p: Electrical) {}
+analog for Constant { v(p, gnd) +> 2.0; }
+
+/// The integral of a node's potential.
+module OfNode(a: Electrical, o: Electrical) { let y = idt(v(a), 0.0); }
+analog for OfNode { v(o, gnd) +> y; }
+
+/// The integral of an expression that calls a function under a condition: 5000 per second at 2 volts.
+module OfExpression(a: Electrical, o: Electrical) { let y = idt(if v(a) > 1.0 { 1000.0 * shaped(v(a)) } else { 0.0 }, 0.0); }
+analog for OfExpression { v(o, gnd) +> y; }
+
+/// `OfNode` at 2 volts.
+module NodeBench() { signal a: Electrical; signal o: Electrical; let drive = Constant(a); let integral = OfNode(a, o); }
+
+/// `OfExpression` at 2 volts.
+module ExpressionBench() { signal a: Electrical; signal o: Electrical; let drive = Constant(a); let integral = OfExpression(a, o); }
+
+/// The derivative of the potential of the branch from `p` to `n`, in volts per millisecond.
+module Rate(p: Electrical, n: Electrical, o: Electrical) {}
+analog for Rate { v(o, gnd) +> 1m * ddt(p, n); }
+
+/// `Rate` between a ramp of 3000 V/s and one of 1000 V/s.
+module BranchBench() {
+    signal p: Electrical;
+    signal n: Electrical;
+    signal o: Electrical;
+    let rate = Rate(p, n, o);
+}
+analog for BranchBench {
+    v(p, gnd) +> 1.0 + 3000.0 * now();
+    v(n, gnd) +> 1000.0 * now();
+}

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::pom::{DeclarationId, BodyExpressionId, LanguageItem};
 
 use super::handles::OwnedNodes;
 use super::record::Records;
@@ -20,8 +20,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) lets_typed: BTreeSet<DeclarationId>,
     /// The placements whose arguments are being typed, innermost last.
     pub(super) placing: Vec<OpenPlacement>,
-    /// The module-body `let`s read in their own value through `last_accepted` (§14.15.3), each read typed as the `f64` its
-    /// input is: the `let`'s own type is held to it once typed.
+    /// The module-body `let`s read in their own value through an instance (§8.3.5, §14.15.3), each read typed as an `f64`:
+    /// the `let`'s own type is held to it once typed.
     pub(super) accepted_feedback: BTreeSet<DeclarationId>,
     /// The reads of an item of a child only a folded template names (`reach/fields.rs`), typed as a node until a context wants a value
     /// of them (`template_items.rs`).
@@ -36,13 +36,15 @@ pub(in crate::types) struct ModuleTables {
     pub(super) chosen_nodes: BTreeSet<BodyExpressionId>,
     /// The `if`s and `match`es whose result is a node, judged once the whole design is typed (`judge_node_choices`).
     pub(super) node_choices: Vec<BodyExpressionId>,
+    /// The expressions that stand where a bundle is named as a reference (`bundle_references.rs`).
+    pub(super) bundle_positions: BTreeSet<BodyExpressionId>,
     /// The expressions and statements of each declaration, indexed at the first function whose handle uses are checked
     /// (`handles.rs`).
     pub(super) owned_nodes: Option<Rc<OwnedNodes>>,
     /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
     /// The `emit` sites seen so far.
-    pub(super) records: Records,
+    pub(in crate::types) records: Records,
 }
 
 /// A placement whose arguments are being typed: what a `let` read in them feeds back through (§8.3.5).
@@ -50,10 +52,19 @@ pub(in crate::types) struct ModuleTables {
 pub(in crate::types) enum OpenPlacement {
     /// A core module or core function, whose result depends directly on its inputs (§8.3.6).
     DirectCore,
-    /// `last_accepted`, whose result has no direct dependence on its input (§8.3.6, §14.15.3).
-    AcceptedPast,
     /// A placement of this module.
     Module(DeclarationId),
+}
+
+impl OpenPlacement {
+    /// The placement of `module`, which is the core module `core` when it is one: the result of a core module depends directly on its
+    /// inputs (§8.3.6), and a module written in MSL says its own.
+    pub(super) fn of(module: DeclarationId, core: Option<LanguageItem>) -> OpenPlacement {
+        match core {
+            Some(_) => OpenPlacement::DirectCore,
+            None => OpenPlacement::Module(module),
+        }
+    }
 }
 
 /// What checking module bodies keeps of the declaration being checked, set aside while another is checked ahead of the

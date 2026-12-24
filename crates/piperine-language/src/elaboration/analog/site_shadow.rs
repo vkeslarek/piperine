@@ -17,30 +17,27 @@
 //!   the read of the one site;
 //! * reach the solver with a value the source never asked for: the input is `0.0` there where it, or a partial of it, is not
 //!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`. Where the arm is off for a whole analysis
-//!   (its condition reads literals, params and which analysis runs) the state of a `ddt` and the gain, the kernel and the
-//!   response of a `convolve` are `0.0`: nothing in that analysis reads them.
+//!   (`AnalysisConstants`) the input, the gain, the kernel and the response of a `convolve` are
+//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_rates.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueEnvironment, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
 
 use super::AnalogLowering;
+use super::analysis_constants::AnalysisConstants;
 use super::site_uses::SiteUses;
 use crate::elaboration::elaborator::ElaboratorScope;
 
 /// A site whose call stands in an `analog` block, by its place in its table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::elaboration) enum MarkedSite {
-    /// A `ddt`: its state, then its `abstol`.
-    Derivative(u32),
     /// A `noise`: its density.
     Noise(u32),
     /// A `delay`: its input, its time, then its maximum.
     Delay(u32),
     /// A `convolve`: its input, its `steady`, its two closures, then the tolerances it was given.
     Convolution(u32),
-    /// A `last_accepted`: its input.
-    LastAccepted(u32),
     /// A `limit`: the marked expression is its node.
     Limit(u32),
     /// An `ac_stim`: the marked expression is its node.
@@ -122,21 +119,71 @@ struct ShadowWalk<'a> {
     origin: IrOrigin,
 }
 
+/// What of a code is copied.
+enum CopiedPart<'a> {
+    /// The value of an input: a write of a local that is not among these, which the inputs depend on, is left out, and so is a
+    /// contribution, a record or a step bound.
+    Input(&'a BTreeSet<u32>),
+    /// The records, or one value, with what they need (`record_order.rs`, `statement_parts.rs`).
+    Records(CopiedRecords<'a>),
+}
+
+/// The records, or the one value, a copy is made for.
+pub(super) struct CopiedRecords<'a> {
+    /// The statements copied.
+    pub(super) kept: &'a BTreeSet<LoweredStmt>,
+    /// The locals that are flow sums, which the copy adds nothing to.
+    pub(super) flows: &'a [u32],
+    /// Whether the copy writes the records.
+    pub(super) records: bool,
+}
+
 /// The code a copy is made of: the locals it binds take new places.
-struct CopiedCode<'a> {
+pub(super) struct CopiedCode<'a> {
     /// What the locals hold where the copy stands.
     shadows: &'a BTreeMap<u32, u32>,
-    /// The locals the inputs depend on: a write of any other is left out.
-    needed: &'a BTreeSet<u32>,
+    /// What of the code is copied.
+    part: CopiedPart<'a>,
     /// The new place of each local the code binds itself.
     bound: BTreeMap<u32, u32>,
     /// How many statements were copied.
     statements: usize,
 }
 
-impl CopiedCode<'_> {
+impl<'a> CopiedCode<'a> {
+    /// The copy of the value of an input over `shadows`, with the writes of the locals `needed`.
+    fn of_input(shadows: &'a BTreeMap<u32, u32>, needed: &'a BTreeSet<u32>) -> CopiedCode<'a> {
+        CopiedCode { shadows, part: CopiedPart::Input(needed), bound: BTreeMap::new(), statements: 0 }
+    }
+
+    /// The copy of `records` over `shadows`.
+    pub(super) fn of_records(shadows: &'a BTreeMap<u32, u32>, records: CopiedRecords<'a>) -> CopiedCode<'a> {
+        CopiedCode { shadows, part: CopiedPart::Records(records), bound: BTreeMap::new(), statements: 0 }
+    }
+
+    /// Whether the statement `id` has a part in the copy.
+    fn takes(&self, id: LoweredStmt) -> bool {
+        match &self.part {
+            CopiedPart::Input(_) => true,
+            CopiedPart::Records(records) => records.kept.contains(&id),
+        }
+    }
+
+    /// Whether a statement of the copy writes `local`.
+    fn writes(&self, local: u32) -> bool {
+        match &self.part {
+            CopiedPart::Input(needed) => needed.contains(&local),
+            CopiedPart::Records(records) => !records.flows.contains(&local),
+        }
+    }
+
+    /// Whether the copy writes the records of the code.
+    fn records(&self) -> bool {
+        matches!(&self.part, CopiedPart::Records(CopiedRecords { records: true, .. }))
+    }
+
     /// The place of `local` in the copy.
-    fn place(&self, local: u32) -> u32 {
+    pub(super) fn place(&self, local: u32) -> u32 {
         self.bound.get(&local).or_else(|| self.shadows.get(&local)).copied().unwrap_or(local)
     }
 }
@@ -479,15 +526,6 @@ impl AnalogLowering<'_, '_, '_> {
     fn give_inputs(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, site: MarkedSite, inputs: Vec<LoweredExpr>) {
         let mut inputs = inputs.into_iter();
         match site {
-            MarkedSite::Derivative(k) => {
-                // a state whose arm is off for the whole analysis is read by nothing in it: its rate holds no solve open
-                let off = if arm.on.is_some_and(|on| self.is_fixed_during_an_analysis(scope, on)) { WhereOff::Zero } else { WhereOff::Finite };
-                let state = inputs.next().map(|state| self.input(scope, walk, arm, (state, format!("d{k}_state")), off));
-                let abstol = inputs.next().map(|abstol| self.input(scope, walk, arm, (abstol, format!("d{k}_abstol")), WhereOff::Same));
-                let table = &mut self.state.digital.structure.derivatives[k as usize];
-                table.state = state.unwrap_or(table.state);
-                table.abstol = abstol;
-            }
             MarkedSite::Noise(k) => {
                 let density = inputs.next().map(|density| self.input(scope, walk, arm, (density, format!("noise{k}_density")), WhereOff::Zero));
                 let table = &mut self.state.digital.structure.noise_sources[k as usize];
@@ -505,11 +543,6 @@ impl AnalogLowering<'_, '_, '_> {
                 table.maximum = maximum;
             }
             MarkedSite::Convolution(k) => self.give_convolution(scope, walk, arm, k, inputs),
-            MarkedSite::LastAccepted(k) => {
-                let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("last_accepted{k}_input")), WhereOff::Finite));
-                let table = &mut self.state.digital.structure.last_accepted[k as usize];
-                table.input = input.unwrap_or(table.input);
-            }
             MarkedSite::BoundStep(site) => {
                 let Some(step) = inputs.next() else { return };
                 // where the call is always reached the statement holds the step itself
@@ -533,9 +566,10 @@ impl AnalogLowering<'_, '_, '_> {
     /// Gives the `convolve` site `k` its inputs: the values are bound as any input is, a closure is kept as one.
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
         let given = self.state.digital.structure.convolutions[k as usize].clone();
-        let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), WhereOff::Finite));
-        // an arm that is off for the whole analysis asks for no kernel: one that is not finite there is none of its own (§14.14.11)
-        let never = arm.on.filter(|on| self.is_fixed_during_an_analysis(scope, *on));
+        // an arm that is off for the whole analysis asks for no past and no kernel: one that is not finite there is none of its own (§14.14.11)
+        let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &scope.values).holds_local(*on));
+        let past = if never.is_some() { WhereOff::Zero } else { WhereOff::Finite };
+        let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), past));
         let steady = inputs.next().map(|steady| {
             let off = if never.is_some() { WhereOff::Zero } else { WhereOff::Same };
             self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), off)
@@ -569,33 +603,6 @@ impl AnalogLowering<'_, '_, '_> {
         let (Some(on), Some(Expression::Closure { params, body })) = (on, self.state.builder.expression_kind(closure).cloned()) else { return closure };
         let body = self.zero_where_off(on, body);
         self.like(closure, Expression::Closure { params, body })
-    }
-
-    /// Whether `local` holds one value during an analysis: what it was bound to reads literals, params and which
-    /// analysis runs alone.
-    fn is_fixed_during_an_analysis(&self, scope: &ElaboratorScope, local: u32) -> bool {
-        let (mut seen, mut pending) = (BTreeSet::new(), Vec::new());
-        let mut locals = vec![local];
-        loop {
-            while let Some(read) = locals.pop() {
-                if !seen.insert(read) {
-                    continue;
-                }
-                match scope.values.local_initializers.get(&read) {
-                    Some(value) if !scope.values.locals[read as usize].mutable => pending.push(*value),
-                    _ => return false,
-                }
-            }
-            let Some(at) = pending.pop() else { return true };
-            let Some(kind) = self.state.builder.expression_kind(at) else { return false };
-            match kind {
-                Expression::Local(read) => locals.push(*read),
-                Expression::Real(_) | Expression::Bool(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Unit | Expression::Param(_) | Expression::Environment(ValueEnvironment::Analysis(_)) => {}
-                Expression::Limit { .. } | Expression::Stimulus { .. } => return false,
-                other if other.operands().is_empty() && !matches!(other, Expression::VariantOf { .. }) || !other.statements().is_empty() => return false,
-                other => pending.extend(other.operands()),
-            }
-        }
     }
 
     /// Hoists the `limit` or the `ac_stim` whose node is marked at `id`. Read once at the top of the block it stays where it is;
@@ -818,7 +825,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A copy of `id` over the shadows of `arm`.
     fn copied(&mut self, scope: &mut ElaboratorScope, walk: &ShadowWalk, arm: &ShadowArm, id: LoweredExpr) -> LoweredExpr {
-        let mut code = CopiedCode { shadows: &arm.shadows, needed: walk.uses.needed(), bound: BTreeMap::new(), statements: 0 };
+        let mut code = CopiedCode::of_input(&arm.shadows, walk.uses.needed());
         let copy = self.copy_expression(scope, &mut code, id);
         let statements = code.statements;
         self.state.statistics.shadow_statements += statements;
@@ -860,18 +867,19 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The copies in `code` of the statements among `statements` that compute what an input reads: a contribution, a record and
-    /// a step bound are written once, where they stand.
-    fn copy_statements(&mut self, scope: &mut ElaboratorScope, code: &mut CopiedCode, statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
+    /// a step bound are written once, where they stand. In a copy of the records, or of one value, they are what computes it, and what
+    /// holds a part of that, evaluated for it alone.
+    pub(super) fn copy_statements(&mut self, scope: &mut ElaboratorScope, code: &mut CopiedCode, statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
         let mut copies = Vec::new();
         for id in statements {
-            let Some(statement) = self.state.builder.statement_kind(*id).cloned() else { continue };
+            let Some(statement) = self.state.builder.statement_kind(*id).cloned().filter(|_| code.takes(*id)) else { continue };
             let copy = match statement {
-                Statement::Let { local, initial_value } if code.needed.contains(&local) => {
+                Statement::Let { local, initial_value } if code.writes(local) => {
                     let initial_value = self.copy_expression(scope, code, initial_value);
                     code.statements += 1;
                     Statement::Let { local: self.copy_local(scope, code, local), initial_value }
                 }
-                Statement::Assign { place, operator, value } if code.needed.contains(&place.local) => {
+                Statement::Assign { place, operator, value } if code.writes(place.local) => {
                     let value = self.copy_expression(scope, code, value);
                     let path = place.path.iter().map(|step| match step {
                         Projection::Field(field) => Projection::Field(*field),
@@ -881,11 +889,30 @@ impl AnalogLowering<'_, '_, '_> {
                     Statement::Assign { place: Place { local: code.place(place.local), path }, operator, value }
                 }
                 Statement::Expression(expression) => Statement::Expression(self.copy_expression(scope, code, expression)),
+                mut record @ Statement::Trace { .. } if code.records() => {
+                    for field in record.operands_mut() {
+                        *field = self.copy_expression(scope, code, *field);
+                    }
+                    record
+                }
+                other if matches!(code.part, CopiedPart::Records(_)) => {
+                    for operand in other.operands().into_iter().filter(|operand| self.holds_taken(code, *operand)).collect::<Vec<_>>() {
+                        let copy = self.copy_expression(scope, code, operand);
+                        copies.push(self.evaluated(scope, copy));
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             copies.push(self.statement(copy));
         }
         copies
+    }
+
+    /// Whether a statement `code` takes stands in the expression `id`.
+    fn holds_taken(&self, code: &CopiedCode, id: LoweredExpr) -> bool {
+        let inside = SiteUses::expressions_in(&self.state.builder, id);
+        inside.into_iter().filter_map(|at| self.state.builder.expression_kind(at)).flat_map(Expression::statements).any(|statement| code.takes(*statement))
     }
 
     /// A new place for `local`, which the copied code binds.
@@ -899,7 +926,7 @@ impl AnalogLowering<'_, '_, '_> {
     // ---- locals and nodes ---------------------------------------------------------------------
 
     /// A new local with the name and the type of `local`.
-    fn like_local(&mut self, scope: &mut ElaboratorScope, local: u32, mutable: bool) -> u32 {
+    pub(super) fn like_local(&mut self, scope: &mut ElaboratorScope, local: u32, mutable: bool) -> u32 {
         let Local { name, value_type, .. } = scope.values.locals[local as usize].clone();
         self.new_local(scope, name, value_type, mutable)
     }
@@ -911,7 +938,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `form` with the type and the origin of `id`.
-    fn like(&mut self, id: LoweredExpr, form: Expression) -> LoweredExpr {
+    pub(super) fn like(&mut self, id: LoweredExpr, form: Expression) -> LoweredExpr {
         let value_type = self.type_of(id);
         let origin = self.state.values.expression_origins[id.index()].clone();
         self.emit(form, value_type, origin)

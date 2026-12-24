@@ -152,7 +152,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The enum type of the local `binding` when it holds a value of a group lowered as one, in `scope`.
     pub(super) fn leaf_type_of_binding(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<ValueType> {
-        if !Self::holds_leaf_enums(scope) {
+        // a function value held as a number is of no group (`numbered_types.rs`)
+        if !Self::holds_leaf_enums(scope) || self.typed_local(binding).is_some_and(|ty| self.state.values.numbered_types.mentions(self.state.types, &ty)) {
             return None;
         }
         if let Some((part, group)) = self.leaf_groups().of_tuple_binding(binding) {
@@ -172,6 +173,9 @@ impl ValueLowering<'_, '_, '_> {
     /// The group the expression `expr` holds: that of the carried parameter it reads under the specialisation being lowered,
     /// else the one its own leaves make.
     fn leaf_group_of_expression(&self, expr: BodyExpressionId) -> Option<usize> {
+        if self.is_numbered(expr) {
+            return None;
+        }
         let read = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(declaration)) => self.state.values.leaf_values.substitution.get(&declaration).copied(),
@@ -346,6 +350,9 @@ impl ValueLowering<'_, '_, '_> {
     fn function_arm(&mut self, scope: &ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(site).kind else { return None };
         let PomResolution::Declaration(function) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        if self.refuse_emitting_leaf(scope, site) {
+            return None;
+        }
         let (function, result) = self.functions().request(function)?;
         let origin = self.expression_origin(site);
         let mut read = Vec::with_capacity(arguments.len());
@@ -357,10 +364,23 @@ impl ValueLowering<'_, '_, '_> {
         Some(DispatchArm { environment: Vec::new(), body })
     }
 
+    /// Reports the leaf `site` when it writes a record: a function value chosen at run time is called by a function, which writes none,
+    /// so one that does is held as a number and is of no group. Whether it did.
+    fn refuse_emitting_leaf(&mut self, scope: &ElaboratorScope, site: BodyExpressionId) -> bool {
+        let emits = self.functions().expression_emits(scope, site);
+        if emits {
+            self.site_value_without_a_number();
+        }
+        emits
+    }
+
     /// The arm of the leaf `site`: its captures bound to fresh locals, the fields of its variant, its parameters standing for the
     /// argument locals `arguments`, its body lowered as a closure's (a `return` leaves the arm).
     fn leaf_arm(&mut self, scope: &mut ElaboratorScope, (group, id): (usize, IrTypeId), site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return self.function_arm(scope, site, arguments) };
+        if self.refuse_emitting_leaf(scope, site) {
+            return None;
+        }
         let types = LeafValueTypes::concrete(&self.leaf_environment_types(group, site)?, id);
         let mut environment = Vec::new();
         for (captured, value_type) in self.leaf_captures(site).into_iter().zip(types) {
@@ -370,12 +390,16 @@ impl ValueLowering<'_, '_, '_> {
             environment.push(local);
             scope.values.local_index.insert(captured, local);
         }
+        let mut patterns = Vec::new();
         for (param, argument) in params.iter().zip(arguments) {
-            if let BodyPatternKind::Identifier { binding, .. } = self.state.design.pattern_node(param.pattern).kind {
-                scope.values.local_index.insert(binding, *argument);
+            match self.state.design.pattern_node(param.pattern).kind {
+                BodyPatternKind::Identifier { binding, sub: None, .. } => {
+                    scope.values.local_index.insert(binding, *argument);
+                }
+                _ => patterns.push((param.pattern, *argument)),
             }
         }
-        let body = self.lower_closure_body(scope, site, body)?;
+        let body = self.lower_closure_over_patterns(scope, (site, body), &patterns)?;
         Some(DispatchArm { environment, body })
     }
 }

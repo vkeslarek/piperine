@@ -56,7 +56,7 @@ mod tests {
             rows: vec![
                 vec![TableCell::Text("Step.vin".into()), TableCell::Real(1.0)],
                 vec![TableCell::Text("Step.vout".into()), TableCell::Real(1.0)],
-            ],
+            ].into(),
         };
         assert_eq!(LaidOutTable::laid_out(&op), "signal     value\nStep.vin   1.000000e0\nStep.vout  1.000000e0\n");
         // a column wider in its header than in its cells, an absent `Option`, and a last column whose
@@ -66,7 +66,7 @@ mod tests {
             rows: vec![
                 vec![TableCell::Real(0.0), TableCell::Composite(Box::new(CompositeCell::Option(None))), TableCell::Bool(true)],
                 vec![TableCell::Real(1e-6), TableCell::Real(0.5), TableCell::Integer(7)],
-            ],
+            ].into(),
         };
         let text = LaidOutTable::laid_out(&tran);
         let want = [
@@ -78,7 +78,7 @@ mod tests {
         assert_eq!(text, want.join("\n"));
         assert!(text.lines().all(|l| l == l.trim_end()), "{text:?}");
         // a table with no row is its header
-        let empty = Table { columns: vec!["signal".into(), "value".into()], rows: vec![] };
+        let empty = Table { columns: vec!["signal".into(), "value".into()], rows: Default::default() };
         assert_eq!(LaidOutTable::laid_out(&empty), "signal  value\n");
     }
 }

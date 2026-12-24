@@ -19,8 +19,8 @@ fn the_operating_point_follows_the_call_sequence() {
     let mut d = ScriptedDiscrete::new(&log);
     let mut a = ScriptedAnalog::new(&log);
     d.instants.push_back(OperatingPointSequences::changing());
-    a.equilibria.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5] });
-    a.equilibria.push_back(AcceptedSolution { fired: vec![EventNetId(9)], samples: vec![0.75] });
+    a.equilibria.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() });
+    a.equilibria.push_back(AcceptedSolution { fired: vec![EventNetId(9)], samples: vec![0.75], ..AcceptedSolution::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
     p.operating_point().unwrap();
     assert_eq!(
@@ -35,6 +35,32 @@ fn the_operating_point_follows_the_call_sequence() {
             Call::Fire(9, 0),
             Call::RunInstant { at: 0, samples: vec![0.75], limit: ScriptedLog::horizon(0, 0), mode: QUIET },
             Call::RunInstant { at: 0, samples: vec![0.75], limit: ScriptedLog::horizon(0, 0), mode: SETTLE },
+        ]
+    );
+}
+
+#[test]
+fn core01_ac2_operating_point_computed_definitions_settle_before_first() {
+    // §16 step 2: the definitions settle after the initial commits and before the first equilibrium solve, and
+    // what they changed that the analog side reads is delivered to it first, so no first solve reads an unsettled
+    // value and no second round corrects it.
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let a = ScriptedAnalog::new(&log);
+    d.definitions.push_back(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }]);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
+    p.operating_point().unwrap();
+    assert_eq!(
+        ScriptedLog::calls(&log, |c| {
+            matches!(c, Call::Start | Call::SettleDefinitions(_) | Call::Equilibrium | Call::RunInstant { .. } | Call::Deliver(..))
+        }),
+        [
+            Call::Start,
+            Call::SettleDefinitions(0),
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None),
+            Call::Equilibrium,
+            Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode: QUIET },
+            Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode: SETTLE },
         ]
     );
 }
@@ -120,6 +146,57 @@ fn finish_at_the_operating_point_ends_the_run() {
     let mut p = Protocol::new(ScriptedDiscrete::new(&log), ScriptedAnalog::new(&log), ProtocolOptions::new(0.5));
     assert_eq!(p.operating_point().unwrap(), Ended::StopTime);
     assert_eq!(p.transient(1.0).unwrap(), Ended::StopTime);
+}
+
+#[test]
+fn a_finish_lets_the_rounds_and_the_settle_phase_complete() {
+    // §19 rule 5, Resolution: the instant that finishes changed a value the analog side reads, so it is delivered and the
+    // equilibrium solved again before the settle phase; the rounds are one instant, whose microsteps go on (§16 O2)
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let a = ScriptedAnalog::new(&log);
+    d.instants.push_back(InstantOutcome { finish: true, ..OperatingPointSequences::changing() });
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(0.5));
+    assert_eq!(p.operating_point().unwrap(), Ended::Finish(0.0));
+    let run = |mode| Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode };
+    let delivered = Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None);
+    assert_eq!(OperatingPointSequences::sequence(&log), [Call::Start, Call::Equilibrium, run(QUIET), delivered, Call::Equilibrium, run(QUIET), run(SETTLE)]);
+    assert_eq!(p.discrete().reopens, [(0, true), (0, false)], "round 2 goes on at the next microstep, the settle phase at the last");
+}
+
+#[test]
+fn what_a_settle_phase_changed_reaches_the_analog_side_when_a_time_point_follows() {
+    // §16.1 rule 4, §15 S3: a definition and a commit of the settle phase stay out of the analog side, which an analysis
+    // linearizes as it was solved; the transient that follows delivers both before its first step, the commit with the restart
+    let sides = || {
+        let log = ScriptedLog::new();
+        let mut d = ScriptedDiscrete::new(&log);
+        let settled = InstantOutcome { settle_boundary: vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], ..OperatingPointSequences::changing() };
+        d.instants.extend([InstantOutcome::default(), settled]);
+        let a = ScriptedAnalog::new(&log);
+        (log, d, a)
+    };
+    let delivered = |log: &Log| ScriptedLog::calls(log, |c| matches!(c, Call::Deliver(..) | Call::Attempt { .. }));
+    let (log, d, a) = sides();
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(0.5));
+    p.operating_point().unwrap();
+    assert!(delivered(&log).is_empty(), "{:?}", delivered(&log));
+    p.transient(1.0).unwrap();
+    assert_eq!(
+        delivered(&log),
+        [
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None),
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], Restart::Integrator),
+            Call::Attempt { to: 1.0, landing: true },
+        ]
+    );
+    // the last point of a sweep drops them
+    let (log, d, a) = sides();
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(0.5));
+    p.operating_point().unwrap();
+    p.end_sweep();
+    p.transient(1.0).unwrap();
+    assert_eq!(delivered(&log), [Call::Attempt { to: 1.0, landing: false }]);
 }
 
 #[test]

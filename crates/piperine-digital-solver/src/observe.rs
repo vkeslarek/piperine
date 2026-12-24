@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use crate::fused::FusedTable;
 use crate::net::DigitalNetId;
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::plan::NameRanks;
+use crate::plan::{NameRanks, PathOrder, UnitStream};
 use crate::queue::Instant;
 
 /// One thing the sink sees.
@@ -66,6 +66,22 @@ pub enum ObserveObservation {
         at: Instant,
         /// The bytes delivered by the commit.
         bytes: Vec<u8>,
+    },
+    /// The host forced a net.
+    Force {
+        /// The name of the forced net.
+        net: String,
+        /// The instant from which it is forced.
+        at: Instant,
+        /// The forced bytes.
+        bytes: Vec<u8>,
+    },
+    /// The host released a net from its force.
+    Release {
+        /// The name of the released net.
+        net: String,
+        /// The instant of the release.
+        at: Instant,
     },
 }
 
@@ -120,16 +136,38 @@ pub enum ObservedEvent<Bytes = Vec<u8>> {
         /// The bytes delivered by the commit.
         bytes: Bytes,
     },
+    /// The host forced a net.
+    Force {
+        /// The forced net.
+        net: DigitalNetId,
+        /// The element of an array net that is forced; `None` for a net of one carrier.
+        element: Option<u64>,
+        /// The instant from which it is forced.
+        at: Instant,
+        /// The forced bytes.
+        bytes: Bytes,
+    },
+    /// The host released a net from its force.
+    Release {
+        /// The released net.
+        net: DigitalNetId,
+        /// The element of an array net that is released; `None` for a net of one carrier.
+        element: Option<u64>,
+        /// The instant of the release.
+        at: Instant,
+    },
 }
 
 impl<Bytes> ObservedEvent<Bytes> {
-    /// The kind, in the order a microstep sorts kinds: changes, firings, commits, records.
+    /// The kind, in the order a microstep sorts kinds: changes, firings, commits, records, and the host's forces and
+    /// releases, which are one kind: those of one net stay in the order the host made them.
     fn kind(&self) -> u8 {
         match self {
             ObservedEvent::Change { .. } => 0,
             ObservedEvent::Fire { .. } => 1,
             ObservedEvent::Commit { .. } => 2,
             ObservedEvent::Record { .. } => 3,
+            ObservedEvent::Force { .. } | ObservedEvent::Release { .. } => 4,
         }
     }
 
@@ -141,13 +179,15 @@ impl<Bytes> ObservedEvent<Bytes> {
         }
     }
 
-    /// The same event with the bytes of its change or record where `place` puts them.
+    /// The same event with the bytes of its change, record or force where `place` puts them.
     fn with_bytes<Placed>(self, place: impl FnOnce(Bytes) -> Placed) -> ObservedEvent<Placed> {
         match self {
             ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: place(bytes) },
             ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
             ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
             ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: place(bytes) },
+            ObservedEvent::Force { net, element, at, bytes } => ObservedEvent::Force { net, element, at, bytes: place(bytes) },
+            ObservedEvent::Release { net, element, at } => ObservedEvent::Release { net, element, at },
         }
     }
 }
@@ -163,16 +203,16 @@ pub struct ObservationNames {
     /// The name of each pin of each instance, by position and place.
     pins: Vec<PinTables<String>>,
     /// The record streams named by the net their pin is bound to (a fused unit's, whose `RECORD` ports stand for its
-    /// members' streams): instance position, pin, name.
-    streams: Vec<(u32, PinPlace, String)>,
-    /// The rank of each name in text order, which the order inside a microstep compares instead of the text.
+    /// members' streams).
+    streams: Vec<UnitStream>,
+    /// The rank of each name in the order of paths, which the order inside a microstep compares instead of the name.
     ranks: NameRanks,
     /// How many observations were named (a diagnostic).
     named: AtomicU64,
 }
 
 /// The order of one observation inside its microstep: its kind, the rank of its name (none for an element of an array
-/// net, whose name `name[element]` has no rank and is compared by its text), and its statement.
+/// net, whose name `name[element]` has no rank and is compared as a path), and its statement.
 struct ObservationOrder {
     kind: u8,
     rank: Option<u32>,
@@ -185,14 +225,14 @@ impl ObservationOrder {
         ObservationOrder { kind: event.kind(), rank: names.ranks.of_event(event), statement: event.statement() }
     }
 
-    /// `self` (of `a`) against `other` (of `b`): by kind, then by rank, or by text when either has no rank, then by
-    /// statement. A rank order is the text order, so the result is the order of the names.
+    /// `self` (of `a`) against `other` (of `b`): by kind, then by rank, or by name when either has no rank, then by
+    /// statement. The ranks are in the order of the names, so the result is that order.
     fn compare<Bytes>(&self, other: &ObservationOrder, names: &ObservationNames, a: &ObservedEvent<Bytes>, b: &ObservedEvent<Bytes>) -> Ordering {
         self.kind
             .cmp(&other.kind)
             .then_with(|| match (self.rank, other.rank) {
                 (Some(mine), Some(theirs)) => mine.cmp(&theirs),
-                _ => names.text(a).cmp(&names.text(b)),
+                _ => PathOrder::compare(&names.text(a), &names.text(b)),
             })
             .then_with(|| self.statement.cmp(&other.statement))
     }
@@ -204,9 +244,9 @@ impl ObservationNames {
         ObservationNames::with_streams(nets, instances, pins, Vec::new())
     }
 
-    /// `new`, with the record streams of `streams` (instance position, pin, name) named by the name given instead of
+    /// `new`, with the record streams of `streams` named by the name given instead of
     /// `instance.pin`.
-    pub fn with_streams(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>, streams: Vec<(u32, PinPlace, String)>) -> ObservationNames {
+    pub fn with_streams(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>, streams: Vec<UnitStream>) -> ObservationNames {
         let ranks = NameRanks::of(&nets, &instances, &pins, &streams);
         ObservationNames { nets, instances, pins, streams, ranks, named: AtomicU64::new(0) }
     }
@@ -214,8 +254,8 @@ impl ObservationNames {
     /// The name of the record stream made through `pin` of the instance at `instance`: `instance.pin`, or the name a
     /// fused unit's port is given.
     fn stream(&self, instance: u32, pin: PinPlace) -> Cow<'_, str> {
-        match self.streams.iter().find(|(at, place, _)| *at == instance && *place == pin) {
-            Some((_, _, name)) => Cow::Borrowed(name),
+        match self.streams.iter().find(|stream| stream.instance == instance && stream.pin == pin) {
+            Some(stream) => Cow::Borrowed(&stream.name),
             None => Cow::Owned(format!("{}.{}", self.instances[instance as usize], self.pins[instance as usize][pin])),
         }
     }
@@ -224,8 +264,13 @@ impl ObservationNames {
     /// path, or the record stream's path (`instance.pin`).
     fn text<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Cow<'_, str> {
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
-            ObservedEvent::Change { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
+            ObservedEvent::Change { net, element: Some(element), .. }
+            | ObservedEvent::Force { net, element: Some(element), .. }
+            | ObservedEvent::Release { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
             ObservedEvent::Commit { instance, .. } => Cow::Borrowed(&self.instances[*instance as usize]),
             ObservedEvent::Record { instance, pin, .. } => self.stream(*instance, *pin),
         }
@@ -249,6 +294,8 @@ impl ObservationNames {
             ObservedEvent::Record { reaction, statement, at, bytes, .. } => {
                 ObserveObservation::Record { stream: name, reaction, statement, at, bytes }
             }
+            ObservedEvent::Force { at, bytes, .. } => ObserveObservation::Force { net: name, at, bytes },
+            ObservedEvent::Release { at, .. } => ObserveObservation::Release { net: name, at },
         }
     }
 
@@ -258,8 +305,13 @@ impl ObservationNames {
         self.named.fetch_add(1, AtomicOrdering::Relaxed);
         out.clear();
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => out.push_str(&self.nets[net.0 as usize]),
-            ObservedEvent::Change { net, element: Some(element), .. } => {
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => out.push_str(&self.nets[net.0 as usize]),
+            ObservedEvent::Change { net, element: Some(element), .. }
+            | ObservedEvent::Force { net, element: Some(element), .. }
+            | ObservedEvent::Release { net, element: Some(element), .. } => {
                 // writing into a `String` cannot fail
                 let _ = write!(out, "{}[{element}]", self.nets[net.0 as usize]);
             }
@@ -334,7 +386,7 @@ impl ObservationBytes {
 
 /// What the engine builds an observation of: a flag per net, a flag per record stream, and whether commits are
 /// observed. Everything by default; a sink that reads less narrows it (the interest a sink states to the owner), and the
-/// engine builds no observation of what is not watched. What the engine itself needs (the analog boundary, a host
+/// engine builds no observation of what is not watched; a force and a release of the host's are observed always. What the engine itself needs (the analog boundary, a host
 /// waiter, the dirty marks, a landing) never reads an observation, so a watch cannot take it away.
 #[derive(Clone, Debug)]
 pub struct WatchSet {
@@ -377,9 +429,9 @@ impl WatchSet {
             .zip(&names.pins)
             .map(|(path, pins)| pins.map(|pin| stream_paths.contains(format!("{path}.{pin}").as_str())))
             .collect();
-        for (instance, pin, name) in &names.streams {
-            if let Some(watched) = records.get_mut(*instance as usize).and_then(|table| table.get_mut(*pin)) {
-                *watched = stream_paths.contains(name.as_str());
+        for stream in &names.streams {
+            if let Some(watched) = records.get_mut(stream.instance as usize).and_then(|table| table.get_mut(stream.pin)) {
+                *watched = stream_paths.contains(stream.name.as_str());
             }
         }
         WatchSet { everything: false, nets, records, commits }
@@ -418,8 +470,8 @@ impl StoredEvent {
     /// One past the last arena byte the event holds; 0 for an event with no bytes.
     fn bytes_end(&self) -> usize {
         match self {
-            ObservedEvent::Change { bytes, .. } | ObservedEvent::Record { bytes, .. } => bytes.end(),
-            ObservedEvent::Fire { .. } | ObservedEvent::Commit { .. } => 0,
+            ObservedEvent::Change { bytes, .. } | ObservedEvent::Record { bytes, .. } | ObservedEvent::Force { bytes, .. } => bytes.end(),
+            ObservedEvent::Fire { .. } | ObservedEvent::Commit { .. } | ObservedEvent::Release { .. } => 0,
         }
     }
 }
@@ -541,6 +593,18 @@ impl ObservationBuffer {
             let RecordOrigin { instance, pin, reaction, statement } = site;
             self.hold(names, ObservedEvent::Record { instance, pin, reaction, statement, at, bytes });
         }
+    }
+
+    /// Observes that the host forced `net` (its `element`, for an array net) to `bytes`, whatever is watched: what the
+    /// host did to the design is always reported.
+    pub fn observe_force(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, element: Option<u64>, at: Instant, bytes: &[u8]) {
+        let bytes = self.bytes.store(bytes);
+        self.hold(names, ObservedEvent::Force { net, element, at, bytes });
+    }
+
+    /// Observes that the host released `net` (its `element`, for an array net), whatever is watched.
+    pub fn observe_release(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, element: Option<u64>, at: Instant) {
+        self.hold(names, ObservedEvent::Release { net, element, at });
     }
 
     /// Holds `event` in the microstep in progress.

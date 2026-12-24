@@ -1,17 +1,19 @@
-//! Scope: the buck converter's SPEC §10 scenarios S2 to S10 under a Rust host. The scenario package `tests/e2e/buck/` holds a top
-//! `Bench` over `examples/buck` and five runs, one per family of scenarios; the host drives the
-//! converter's ports and sets its params during a run (`Session::drive`, `Session::set_at`) and
+//! Scope: the buck converter's SPEC §10 scenarios S1 to S10 under a Rust host. The scenario package `tests/e2e/buck/` holds a top
+//! `Bench` over `examples/buck` and six runs, one per family of scenarios; the host drives the
+//! converter's ports and sets its params during a run (`Session::drive`, `Session::set`) and
 //! judges what the run printed against SPEC's own pass criteria. The measurements and the
 //! stimulus are `piperine_parity::scenario`'s. This target holds the package's own tests and one
 //! test per criterion of each family; every tolerance a test judges is SPEC's, never read off a
-//! run. The five families run once each, at once, behind one `Suite`.
+//! run. The six families run once each, at once, behind one `Suite`. S1 is read twice: off the setpoint run, which
+//! starts as S1 does, and in the module `startup` off a run of its own that the host sequences, waiting for the
+//! converter instead of scheduling against it.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use piperine::{RequestAnalysis, TableCell, RequestOverrides, ParamValue, ApiProject, Session};
+use piperine::{RequestAnalysis, TableCell, RequestOverrides, Project, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColumn, Ramp, ScenarioBatch, ScenarioRun, Stimulus, Trace};
 
@@ -19,8 +21,8 @@ use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColu
 struct Package;
 
 impl Package {
-    /// The five runs, one per family of scenarios (spec "Decisions taken" D4).
-    const RUNS: [&'static str; 5] = ["brownout", "faults", "load_line", "setpoint", "steady_state"];
+    /// The runs, one per family of scenarios (spec "Decisions taken" D4, and S1b's own).
+    const RUNS: [&'static str; 6] = ["brownout", "faults", "load_line", "setpoint", "steady_state", "uvlo_startup"];
 
     /// The signals every run prints, relative to the top `Bench`.
     const PRINTED: [&'static str; 13] = [
@@ -45,8 +47,8 @@ impl Package {
     }
 
     /// The package opened.
-    fn project() -> ApiProject {
-        ApiProject::at(&Package::directory()).unwrap_or_else(|failure| panic!("{failure}"))
+    fn project() -> Project {
+        Project::at(&Package::directory()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// A session of the run `run`, built into the cache the tests share.
@@ -75,7 +77,7 @@ impl Package {
 }
 
 #[test]
-fn the_package_declares_the_five_scenario_runs() {
+fn the_package_declares_every_scenario_run() {
     // BS-01 AC 1: the manifest depends on `examples/buck` by path and declares exactly these runs
     let manifest = std::fs::read_to_string(Package::directory().join("Piperine.toml")).expect("the manifest");
     assert!(manifest.contains("buck = { path = \"../../../examples/buck\" }"), "{manifest}");
@@ -108,12 +110,12 @@ fn every_run_accepts_the_five_ports_and_three_params() {
     // set of `buck.vin_nom`, `buck.r_load` and `buck.r_step` at 1 us; the run is opened, not run
     for run in Package::RUNS {
         let mut session = Package::open(run);
-        let ports = [("en", ParamValue::Bool(false)), ("sp_wr", ParamValue::Bool(false)), ("sp_data", ParamValue::Integer(100)), ("load_step", ParamValue::Bool(false)), ("inject", ParamValue::Bool(false))];
+        let ports = [("en", HostValue::Bool(false)), ("sp_wr", HostValue::Bool(false)), ("sp_data", HostValue::Integer(100)), ("load_step", HostValue::Bool(false)), ("inject", HostValue::Bool(false))];
         for (port, value) in ports {
-            session.drive(port, value, 0.0).unwrap_or_else(|failure| panic!("{run}: the drive of `{port}`: {failure}"));
+            session.drive(port, value, At::Start).unwrap_or_else(|failure| panic!("{run}: the drive of `{port}`: {failure}"));
         }
         for (param, value) in [("buck.vin_nom", 12.0), ("buck.r_load", 6.6), ("buck.r_step", 0.3)] {
-            session.set_at(param, value, 1e-6).unwrap_or_else(|failure| panic!("{run}: the set of `{param}`: {failure}"));
+            session.set(param, HostValue::Real(value), At::Time(1e-6)).unwrap_or_else(|failure| panic!("{run}: the set of `{param}`: {failure}"));
         }
     }
 }
@@ -203,11 +205,11 @@ impl BuckHost {
     /// `sp_data` at the reset code 100 (§7.1).
     fn at_rest() -> BuckHost {
         let stimulus = Stimulus::new()
-            .drive("en", ParamValue::Bool(false), 0.0)
-            .drive("sp_wr", ParamValue::Bool(false), 0.0)
-            .drive("sp_data", ParamValue::Integer(100), 0.0)
-            .drive("load_step", ParamValue::Bool(false), 0.0)
-            .drive("inject", ParamValue::Bool(false), 0.0);
+            .drive("en", HostValue::Bool(false), 0.0)
+            .drive("sp_wr", HostValue::Bool(false), 0.0)
+            .drive("sp_data", HostValue::Integer(100), 0.0)
+            .drive("load_step", HostValue::Bool(false), 0.0)
+            .drive("inject", HostValue::Bool(false), 0.0);
         BuckHost { stimulus }
     }
 
@@ -219,12 +221,12 @@ impl BuckHost {
 
     /// `en` rises at `at`.
     fn enable(&mut self, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("en", ParamValue::Bool(true), at))
+        self.push(|stimulus| stimulus.drive("en", HostValue::Bool(true), at))
     }
 
     /// `en` falls at `at`.
     fn disable(&mut self, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("en", ParamValue::Bool(false), at))
+        self.push(|stimulus| stimulus.drive("en", HostValue::Bool(false), at))
     }
 
     /// Writes the setpoint `code`: `sp_data` is presented 1 µs before `edge`, `sp_wr` rises at
@@ -232,20 +234,20 @@ impl BuckHost {
     fn write_setpoint(&mut self, code: i64, edge: f64) -> &mut BuckHost {
         self.push(|stimulus| {
             stimulus
-                .drive("sp_data", ParamValue::Integer(code), edge - BuckHost::DATA_LEAD)
-                .drive("sp_wr", ParamValue::Bool(true), edge)
-                .drive("sp_wr", ParamValue::Bool(false), edge + BuckHost::WRITE_PULSE)
+                .drive("sp_data", HostValue::Integer(i128::from(code)), edge - BuckHost::DATA_LEAD)
+                .drive("sp_wr", HostValue::Bool(true), edge)
+                .drive("sp_wr", HostValue::Bool(false), edge + BuckHost::WRITE_PULSE)
         })
     }
 
     /// `load_step` takes `high` at `at`: the load step of S3, the overload of S5.
     fn load_step(&mut self, high: bool, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("load_step", ParamValue::Bool(high), at))
+        self.push(|stimulus| stimulus.drive("load_step", HostValue::Bool(high), at))
     }
 
     /// `inject` rises at `at`: the back-drive of S6.
     fn inject(&mut self, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("inject", ParamValue::Bool(true), at))
+        self.push(|stimulus| stimulus.drive("inject", HostValue::Bool(true), at))
     }
 
     /// The base load becomes `ohms` at `at`.
@@ -278,80 +280,80 @@ impl BuckHost {
 
 /// The buck's columns of one run, as the traces the measurements read.
 struct Waveforms<'a> {
-    /// The completed run whose table the traces read.
-    ran: &'a CompletedRun,
+    /// The table of the run, which the traces read.
+    table: &'a Table,
 }
 
 impl<'a> Waveforms<'a> {
-    /// The columns of `ran`.
-    fn of(ran: &'a CompletedRun) -> Waveforms<'a> {
-        Waveforms { ran }
+    /// The columns of `table`.
+    fn of(table: &'a Table) -> Waveforms<'a> {
+        Waveforms { table }
     }
 
     /// The output voltage, in volts.
     fn vout(&self) -> Trace {
-        Trace::of(&self.ran.table, "buck.vout")
+        Trace::of(self.table, "buck.vout")
     }
 
     /// The input node, in volts.
     fn vin(&self) -> Trace {
-        Trace::of(&self.ran.table, "buck.vin")
+        Trace::of(self.table, "buck.vin")
     }
 
     /// The inductor current, in amperes (the sense output over 0.1 V/A, §2).
     fn inductor_current(&self) -> Trace {
-        Trace::of(&self.ran.table, "buck.isense").scaled(Timing::AMPERES_PER_VOLT)
+        Trace::of(self.table, "buck.isense").scaled(Timing::AMPERES_PER_VOLT)
     }
 
     /// The ramped reference, in ADC codes.
     fn reference(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.ctl.reference")
+        DiscreteTrace::of(self.table, "buck.ctl.reference")
     }
 
     /// The supervisor's mode (`Supervisor::OFF` to `Supervisor::HICCUP`): the table prints the variant's
     /// name, read here as its place in the declaration.
     fn mode(&self) -> DiscreteTrace {
-        DiscreteTrace::of_enum(&self.ran.table, "mode", &["Off", "SoftStart", "Regulate", "Hiccup"])
+        DiscreteTrace::of_enum(self.table, "mode", &["Off", "SoftStart", "Regulate", "Hiccup"])
     }
 
     /// The supervisor's fault code, read as the declaration index of the variant the table prints.
     fn fault(&self) -> DiscreteTrace {
-        DiscreteTrace::of_enum(&self.ran.table, "fault", &["Clear", "OverCurrent", "OverVoltage"])
+        DiscreteTrace::of_enum(self.table, "fault", &["Clear", "OverCurrent", "OverVoltage"])
     }
 
     /// Power-good.
     fn pgood(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "pgood")
+        DiscreteTrace::of(self.table, "pgood")
     }
 
     /// The high-side gate command.
     fn high_side(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.hs_cmd")
+        DiscreteTrace::of(self.table, "buck.hs_cmd")
     }
 
     /// The low-side gate command.
     fn low_side(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.ls_cmd")
+        DiscreteTrace::of(self.table, "buck.ls_cmd")
     }
 
     /// The cycle-by-cycle overcurrent comparator (§8.2).
     fn over_current(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.oc")
+        DiscreteTrace::of(self.table, "buck.oc")
     }
 
     /// The sink-limit comparator (§8.3).
     fn sink_limit(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.sink_oc")
+        DiscreteTrace::of(self.table, "buck.sink_oc")
     }
 
     /// The flag of a cut period (§8.2).
     fn cut(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.ctl.cut")
+        DiscreteTrace::of(self.table, "buck.ctl.cut")
     }
 
     /// The ADC code of every sample.
     fn code(&self) -> DiscreteTrace {
-        DiscreteTrace::of(&self.ran.table, "buck.code")
+        DiscreteTrace::of(self.table, "buck.code")
     }
 
     /// The value of `trace` at the grid row holding `time`.
@@ -370,8 +372,8 @@ impl<'a> Waveforms<'a> {
     /// The first time at or after `after` that the ADC code is outside the power-good window
     /// `reference ± reference / 16` (§8.6, in the integer arithmetic of the supervisor).
     fn first_code_outside_window(&self, after: f64) -> Option<f64> {
-        let (code, reference) = (NamedColumn::find(&self.ran.table, "buck.code"), NamedColumn::find(&self.ran.table, "buck.ctl.reference"));
-        self.ran.table.rows.iter().find_map(|row| match (&row[0], &row[code.index()], &row[reference.index()]) {
+        let (code, reference) = (NamedColumn::find(self.table, "buck.code"), NamedColumn::find(self.table, "buck.ctl.reference"));
+        self.table.rows.iter().find_map(|row| match (&row[0], &row[code.index()], &row[reference.index()]) {
             (TableCell::Real(time), TableCell::Integer(code), TableCell::Integer(reference)) if *time >= after && (code + reference / 16 < *reference || *code > reference + reference / 16) => Some(*time),
             _ => None,
         })
@@ -394,7 +396,7 @@ trait Family {
 
     /// The traces of the run.
     fn waves() -> Waveforms<'static> {
-        Waveforms::of(Self::ran())
+        Waveforms::of(&Self::ran().table)
     }
 
     /// At the first stimulus the converter regulates 3.3 V ± 1 % with `pgood` high.
@@ -416,7 +418,7 @@ trait Family {
     }
 }
 
-/// The five results, run once by one [`ScenarioBatch`] at the first access.
+/// The six results, run once by one [`ScenarioBatch`] at the first access.
 struct Suite {
     /// Each run's name with its completed run or the message of its failure.
     results: Vec<(&'static str, Result<CompletedRun, String>)>,
@@ -441,6 +443,7 @@ impl Suite {
             (LoadLineFamily::RUN, LoadLineFamily::stimulus()),
             (SetpointFamily::RUN, SetpointFamily::stimulus()),
             (SteadyStateFamily::RUN, SteadyStateFamily::stimulus()),
+            (UvloStartupFamily::RUN, UvloStartupFamily::stimulus()),
         ]
     }
 
@@ -485,6 +488,121 @@ impl Suite {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The start-up: S1 (HIII-14), sequenced by the host
+// ---------------------------------------------------------------------------------------------
+
+/// S1 of SPEC §10: `en` rises into the converter at rest, and the host waits for `mode` to take
+/// `Regulate` and for `pgood` to rise before it runs on to the end.
+mod startup {
+    use piperine::{At, HostValue, Record, RunSink, Stop, StopReason, Wait};
+
+    use super::{CompileCache, Package, RequestOverrides, Session, Supervisor, Table, TableCell, Timing, Waveforms};
+
+    /// The `checks` of the run: how many were written and how many did not pass (S10).
+    #[derive(Default)]
+    struct StartUpChecks {
+        /// The records of the stream.
+        seen: u64,
+        /// The ones whose `pass` is not true.
+        failed: u64,
+    }
+
+    impl RunSink for StartUpChecks {
+        fn record(&mut self, record: &Record) {
+            if record.stream == "checks" {
+                self.seen += 1;
+                self.failed += u64::from(!record.holds("pass"));
+            }
+        }
+    }
+
+    /// The start-up run and what the host saw in it.
+    struct StartUp {
+        /// Where `mode` took `Regulate`.
+        regulating: Stop,
+        /// Where `pgood` rose.
+        power_good: Stop,
+        /// The whole table, to [`StartUp::END`].
+        table: Table,
+        /// The checks of the run.
+        checks: StartUpChecks,
+    }
+
+    impl StartUp {
+        /// `en` rises here, the stimulus edge of S1.
+        const ENABLE: f64 = 1e-6;
+        /// The end of the run.
+        const END: f64 = 1.3e-3;
+
+        /// The package's `load_line` run, whose top, signals and step are every family's, to [`StartUp::END`].
+        fn session() -> Session {
+            let overrides = RequestOverrides { stop: Some(StartUp::END), ..RequestOverrides::default() };
+            let project = Package::project();
+            let spec = project.request(Some("load_line"), &overrides).unwrap_or_else(|failure| panic!("startup: {failure}"));
+            Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("startup: {failure}"))
+        }
+
+        /// The sequence: the converter at rest, `en` raised, two waits and the run to its stop.
+        fn run() -> StartUp {
+            let mut session = StartUp::session();
+            let rest = [("en", HostValue::Bool(false)), ("sp_wr", HostValue::Bool(false)), ("sp_data", HostValue::Integer(100)), ("load_step", HostValue::Bool(false)), ("inject", HostValue::Bool(false))];
+            for (port, value) in rest {
+                session.drive(port, value, At::Start).unwrap_or_else(|failure| panic!("startup: `{port}`: {failure}"));
+            }
+            session.drive("en", HostValue::Bool(true), At::Time(StartUp::ENABLE)).unwrap_or_else(|failure| panic!("startup: `en`: {failure}"));
+            let mut checks = StartUpChecks::default();
+            let regulate = Wait::Equals("mode".into(), HostValue::Text("Regulate".into()));
+            let regulating = session.run_until(&[regulate], None, &mut checks).unwrap_or_else(|failure| panic!("startup: {failure}"));
+            assert_eq!(session.read("mode").expect("a read of `mode`"), TableCell::Text("Regulate".into()));
+            let power_good = session.run_until(&[Wait::Rise("pgood".into())], None, &mut checks).unwrap_or_else(|failure| panic!("startup: {failure}"));
+            assert_eq!(session.read("pgood").expect("a read of `pgood`"), TableCell::Bool(true));
+            let table = session.run(&mut checks).unwrap_or_else(|failure| panic!("startup: {failure}"));
+            StartUp { regulating, power_good, table, checks }
+        }
+    }
+
+    #[test]
+    fn the_start_up_is_within_the_limits_of_s1() {
+        // HIII-14 AC 71, SPEC §10 S1
+        let start = StartUp::run();
+        for stop in [&start.regulating, &start.power_good] {
+            assert_eq!(stop.reason, StopReason::Wait { index: 0, record: None }, "the wait fired: {stop:?}");
+        }
+        let waves = Waveforms::of(&start.table);
+
+        // `mode` Off to SoftStart at the next sample
+        let soft_start = waves.mode().first_time(Supervisor::SOFT_START, StartUp::ENABLE).expect("mode never reads SoftStart");
+        let before = waves.mode().between(0.0, soft_start).holds(Supervisor::OFF);
+        let delay = soft_start - StartUp::ENABLE;
+        eprintln!("S1: mode reads SoftStart {:.3} us after en rises (limit 2.02 us)", delay * 1e6);
+        assert!(before.is_ok() && (0.0..=Timing::NEXT_SAMPLE).contains(&delay), "mode: {before:?} before SoftStart, which comes {delay:e} s after en");
+
+        // Vout reaches 3.3 V +- 1 % at 1.06 ms +- 0.05 ms
+        let settling = waves.settling_after(StartUp::ENABLE, StartUp::END, Timing::NOMINAL);
+        eprintln!("S1: vout is within 3.3 V +- 1 % from {:.3} ms after en rises (1.06 ms +- 0.05 ms)", settling * 1e3);
+        assert!((settling - 1.06e-3).abs() <= 0.05e-3, "vout reaches the band {settling:e} s after en");
+
+        // overshoot <= 15 mV
+        let peak = waves.vout().between(StartUp::ENABLE, StartUp::END).maximum();
+        eprintln!("S1: the largest vout is {:.6} V at {:e} s (limit 3.315 V)", peak.value, peak.time);
+        assert!(peak.value <= 3.315, "vout reaches {} V at {:e} s", peak.value, peak.time);
+
+        // peak inductor current <= 1.6 A
+        let current = waves.inductor_current().between(StartUp::ENABLE, StartUp::END).maximum();
+        eprintln!("S1: the largest inductor current is {:.4} A at {:e} s (limit 1.6 A)", current.value, current.time);
+        assert!(current.value <= 1.6, "the inductor current reaches {} A at {:e} s", current.value, current.time);
+
+        // `pgood` rises 128 us after `mode` = Regulate, judged to the grid the bench reads
+        let after = start.power_good.at.time - start.regulating.at.time;
+        eprintln!("S1: pgood rises {:.3} us after Regulate (128 us), {:.6} ms after en (about 1.19 ms)", after * 1e6, (start.power_good.at.time - StartUp::ENABLE) * 1e3);
+        assert!((after - 128e-6).abs() <= Timing::GRID, "pgood rises {after:e} s after Regulate");
+
+        // S10, which holds in any scenario
+        assert!(start.checks.seen > 0 && start.checks.failed == 0, "{} of {} checks failed", start.checks.failed, start.checks.seen);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // The setpoint family: S2 and S2b (BS-03)
 // ---------------------------------------------------------------------------------------------
 
@@ -498,6 +616,8 @@ impl SetpointFamily {
     const WRITE_DOWN: f64 = 2.00e-3;
     /// The end of the run.
     const END: f64 = 3.40e-3;
+    /// The edge of `en`.
+    const ENABLE: f64 = 1e-6;
 }
 
 impl Family for SetpointFamily {
@@ -505,7 +625,7 @@ impl Family for SetpointFamily {
 
     fn stimulus() -> Stimulus {
         let mut host = BuckHost::at_rest();
-        host.enable(1e-6).write_setpoint(168, SetpointFamily::WRITE_UP).write_setpoint(8, SetpointFamily::WRITE_DOWN);
+        host.enable(SetpointFamily::ENABLE).write_setpoint(168, SetpointFamily::WRITE_UP).write_setpoint(8, SetpointFamily::WRITE_DOWN);
         host.stimulus()
     }
 }
@@ -513,6 +633,25 @@ impl Family for SetpointFamily {
 #[test]
 fn setpoint_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus() {
     SetpointFamily::assert_regulating_before_the_first_stimulus();
+}
+
+#[test]
+fn s1_at_3v3_starts_and_regulates() {
+    // PROOF-02, SPEC §10 S1: the setpoint run is S1 until its first write. Times are from the edge of `en`.
+    let waves = SetpointFamily::waves();
+    let (enable, until) = (SetpointFamily::ENABLE, SetpointFamily::WRITE_UP);
+    let soft = waves.mode().first_time(Supervisor::SOFT_START, enable).expect("mode never reads SoftStart") - enable;
+    let settling = waves.settling_after(enable, until, Timing::NOMINAL);
+    let peak = waves.vout().between(enable, until).maximum();
+    let current = waves.inductor_current().between(enable, until).maximum();
+    let regulate = waves.mode().first_time(Supervisor::REGULATE, enable).expect("mode never reads Regulate");
+    let good = waves.pgood().first_time(1, enable).expect("pgood never rises") - regulate;
+    eprintln!("S1: SoftStart {:.3} us after en, vout within 1 % of 3.3 V at {:.4} ms, peak {:.6} V, peak current {:.4} A, pgood {:.3} us after Regulate", soft * 1e6, settling * 1e3, peak.value, current.value, good * 1e6);
+    assert!((0.0..=Timing::NEXT_SAMPLE).contains(&soft), "mode reads SoftStart {soft:e} s after en");
+    assert!((settling - 1.06e-3).abs() <= 0.05e-3, "vout settles {settling:e} s after en");
+    assert!(peak.value <= 3.315, "vout reaches {} V at {:e} s", peak.value, peak.time);
+    assert!(current.value <= 1.6, "the inductor current reaches {} A at {:e} s", current.value, current.time);
+    assert!((good - 128e-6).abs() <= Timing::NEXT_SAMPLE, "pgood rises {good:e} s after Regulate");
 }
 
 #[test]
@@ -1004,7 +1143,7 @@ fn scenario_6_reports_its_timing_and_rise_rate() {
 fn scenario_6_both_switches_stay_off_after_over_voltage() {
     // BS-05 AC 12, SPEC §8: both gate commands low from one grid row after the entry to the end
     let (waves, from) = (FaultsFamily::waves(), FaultsFamily::over_voltage_entry() + Timing::GRID);
-    let end = waves.ran.table.rows.last().map_or(0.0, |row| match row[0] {
+    let end = waves.table.rows.last().map_or(0.0, |row| match row[0] {
         TableCell::Real(time) => time + Timing::GRID,
         _ => 0.0,
     });
@@ -1360,4 +1499,42 @@ fn scenario_9_no_idle_tone_above_1_code_at_every_corner() {
 fn steady_state_passes_every_check() {
     // BS-08 AC 4, SPEC §10 S10
     SteadyStateFamily::assert_every_check_passed();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The under-voltage start: S1b
+// ---------------------------------------------------------------------------------------------
+
+/// S1b on a run of its own: `en` high while the supply ramps from 0 V to 12 V in 2 ms.
+struct UvloStartupFamily;
+
+impl UvloStartupFamily {
+    /// The 2 ms the supply takes from 0 V to 12 V (§10 S1b).
+    const RAMP: f64 = 2e-3;
+}
+
+impl Family for UvloStartupFamily {
+    const RUN: &'static str = "uvlo_startup";
+
+    fn stimulus() -> Stimulus {
+        let mut host = BuckHost::at_rest();
+        host.supply(0.0, 0.0).enable(1e-6).line(0.0, 12.0, 0.0, UvloStartupFamily::RAMP);
+        host.stimulus()
+    }
+}
+
+#[test]
+fn s1b_runs() {
+    // PROOF-02, SPEC §10 S1b and §8.1: no switching below 8.5 V, soft-start at the sample after Vin crosses it
+    let waves = UvloStartupFamily::waves();
+    let crossing = waves.vin().first_crossing(BrownoutFamily::UVLO_RISING, Crossing::Rising, 0.0).expect("buck.vin never rises through 8.5 V");
+    let soft = waves.mode().first_time(Supervisor::SOFT_START, 0.0).expect("mode never reads SoftStart");
+    let (high, low) = (waves.high_side().between(0.0, crossing).holds(0), waves.low_side().between(0.0, crossing).holds(0));
+    let off = waves.mode().between(0.0, crossing).holds(Supervisor::OFF);
+    eprintln!("S1b: buck.vin rises through 8.5 V at {crossing:e} s, SoftStart {:.3} us later (0 to 2.02 us); below it mode {off:?}, hs_cmd {high:?}, ls_cmd {low:?}", (soft - crossing) * 1e6);
+    assert!(high.is_ok(), "the high side switches below 8.5 V: {high:?}");
+    assert!(low.is_ok(), "the low side switches below 8.5 V: {low:?}");
+    assert!(off.is_ok(), "mode leaves Off below 8.5 V: {off:?}");
+    assert!((0.0..=Timing::NEXT_SAMPLE).contains(&(soft - crossing)), "mode reads SoftStart {:e} s after the crossing", soft - crossing);
+    UvloStartupFamily::assert_every_check_passed();
 }

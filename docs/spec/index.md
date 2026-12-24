@@ -47,6 +47,12 @@ across files. Appendices are lettered A–I; their items are cited as `A.2`, `B.
 Rule numbers are identifiers. Within a section the rules are grouped under *Static semantics*
 and *Dynamic semantics*, so they need not appear in ascending order. Each rule appears once.
 
+**Warning codes.** A warning is a diagnostic of severity `warning`. It has a code `Wppnn`, with
+the same `pp` as an error of the same part, and is listed in the table of the part that states
+it: `W0101` (`x as T` with `x: T`, §1.4.5), `W0301` (a connected `in` port discards its `= value`,
+§8.1.7), `W0501` (a non-finite value of a `cross` expression, §17.3). A warning changes no result
+and no exit status; with `--deny-warnings` the implementation treats each as an error.
+
 **Code font.** `monospace` marks source text: keywords, operators, names, literals and
 grammar symbols. An example block is MSL source unless it is labelled otherwise.
 
@@ -222,7 +228,7 @@ decides. Nothing with a rule of its own is left out of the table.
 | 4 | drive | what one module writes to one carrier; the carrier's value is its nature's combination of the drives | definitions (`=`), commits, initial values, `others()`; on a node, the module's branches | [5.2](part_ii_carriers.md#52-drives), [8.2](part_iii_structure.md#82-the-body) |
 | 5 | param | a value fixed during a solve; the model reads it, the host sets it | defaults, `where`, structural params | [8.1](part_iii_structure.md#81-ports-and-params), [9](part_iii_structure.md#9-quantities) |
 | 6 | module | ports, params and a netlist of signals and instances, fixed at elaboration; with its params bound it is a value, and calling that value places an instance; with some params bound it may be given a name, an alias | templates, aliases, generation, `extern` modules, `m`, `dtemp`, every operator with state (`ddt`, `cross`, `idt`, …) | [8](part_iii_structure.md#8-modules), [8.6](part_iii_structure.md#86-aliases) |
-| 7 | `let` | names an expression; every read in one context gives the same value (P5.4); an instance bound by a `let` has its name | value inputs and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
+| 7 | `let` | names an expression; every read in one context gives the same value (P5.4); an instance bound by a `let` has its name | operands and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
 | 8 | `analog for M` | `probe +> x` adds `x` to the flow or to the potential of a branch, a pair of nodes, at every Newton iteration | switch branches, small-signal, noise | [11](part_iv_behavior.md#11-analog) |
 | 9 | `digital for M` | a reaction `on ev { q <- x; }` runs once when `ev` fires; its commits apply at the next microstep | `after` | [12](part_iv_behavior.md#12-digital) |
 | 10 | event | a value of type `Event`: it fires at instants; `\|\|` and `&&` on events are the functions of `LogicalOr` and `LogicalAnd` | `changed`, `at`, `cross`, `settle()`, `\|\|`, guards | [13](part_iv_behavior.md#13-events) |
@@ -255,17 +261,26 @@ module Front(vin: Electrical, in clk: Bit, out q: Bit = false) {
     hyst: f64 = 50m;
     signal above_th: Bit = false;        // state: a signal
     signal d: Bit;
+    signal over: Tracked;                // two values followed over time
+    signal under: Tracked;
     d = above_th;                        // structure: a combinational definition
 }
 
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
 digital for Front {
-    on above(v(vin) - vth - hyst / 2.0) { above_th <- true; }    // an analog event
-    on above(vth - hyst / 2.0 - v(vin)) { above_th <- false; }
+    on above(over) { above_th <- true; }              // an analog event
+    on above(under) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }
 ```
 
-The module body is the netlist: ports, params, two signals, one definition. Behavior is in the
+The module body is the netlist: ports, params, four signals, one definition. The `analog` block says which two values are
+followed over time: a crossing is of a signal, never of an expression, and these two add no unknown to the solve
+([§6 rule 19](part_ii_carriers.md#6-continuous-carriers)). The rest of the behavior is in the
 `digital` block: three reactions, two on crossings of the input and one on the clock. `above`
 is a stdlib module with a result of type `Event` ([§22.2](part_vii_stdlib.md#222-analog-functions-and-modules));
 each use is an instance. Nothing in the model keeps state outside its signals. This instant is
@@ -293,7 +308,7 @@ traced in [§15.1](part_v_execution.md#151-an-instant-traced).
 | [`part_iv_behavior.md`](part_iv_behavior.md) | behavior blocks, `analog`, `digital`, events, core primitives | §10–14 | `E04xx` |
 | [`part_v_execution.md`](part_v_execution.md) | the instant, the jump, the operating point, analyses, transient, limiting | §15–18 | `E05xx` |
 | [`part_vi_io.md`](part_vi_io.md) | streams and checks, input data, metadata | §19–21 | `E06xx` |
-| [`part_vii_stdlib.md`](part_vii_stdlib.md) | the standard library | §22 | `E07xx` |
+| [`part_vii_stdlib.md`](part_vii_stdlib.md) | the standard library, with the SPICE model library (§22.13) and the generic MCU (§22.15) | §22 | `E07xx` |
 | [`part_viii_host.md`](part_viii_host.md) | testbenches, optimization, gradients across events | §23 | `E08xx` |
 | [`appendix_a_lexical.md`](appendix_a_lexical.md) | lexical structure: source text, identifiers, keywords, literals, comments, punctuation | App. A | `E09xx` |
 | [`appendix_b_grammar.md`](appendix_b_grammar.md) | B.1 the mixed-signal constructs, B.2 where each thing is allowed (B.2.1 the positions table), B.3 the complete grammar | App. B | — |
@@ -318,6 +333,7 @@ Each term has one defining occurrence. The table points at it.
 | alias, target (of an alias) | [§8.6](part_iii_structure.md#86-aliases) |
 | active (of a `limit` instance) | [§18](part_v_execution.md#18-limiting) rule 5 |
 | `analog` block | [§11](part_iv_behavior.md#11-analog) |
+| anonymous instance | [§8.3.3](part_iii_structure.md#83-instances-inside-expressions) (path `<module>#[<k>]`) |
 | analysis, `Analysis` | [§11.1](part_iv_behavior.md#111-one-block-every-analysis) |
 | behavior block | [§10](part_iv_behavior.md#10-behavior-blocks) |
 | bench | [§23](part_viii_host.md#23-testbenches-and-optimization) |
@@ -359,9 +375,10 @@ Each term has one defining occurrence. The table points at it.
 | extern module, implicit param | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | elaboration value, leaf, selector (of an elaboration value), environment | [§1.2.9](part_i_values.md#12-composite-types) |
 | required, conditional, specialised, residual (of an evaluation) | [§3](part_i_values.md#3-functions) rule 12 |
-| `force`, `release` | [§23.1](part_viii_host.md#231-testbenches) |
+| `force`, `release`, suspended transient, wait | [§23.1](part_viii_host.md#231-testbenches) |
 | stage, position | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
+| generic MCU, `GenericMcu`, `McuIo` | [§22.15](part_vii_stdlib.md#2215-the-generic-mcu) (PARA REVISÃO) |
 | `gnd` | [§6](part_ii_carriers.md#6-continuous-carriers) rule 1 |
 | gradient param | [§21](part_vi_io.md#21-metadata) rule 7 |
 | gradient, sensitivity, saltation correction, grazing crossing | [§23.3](part_viii_host.md#233-gradients-across-events) |
@@ -406,7 +423,7 @@ Each term has one defining occurrence. The table points at it.
 | place, local | [§1.5.12](part_i_values.md#15-expressions) |
 | param, structural param | [§8.1](part_iii_structure.md#81-ports-and-params) |
 | package, parse, elaboration, run, host (phases) | [§0.3](#03-conformance) |
-| port, value input | [§8.1](part_iii_structure.md#81-ports-and-params) |
+| port, operand | [§8.1](part_iii_structure.md#81-ports-and-params) |
 | probe | [§6](part_ii_carriers.md#6-continuous-carriers) |
 | quantity | [§9](part_iii_structure.md#9-quantities) |
 | reaction | [§12.1](part_iv_behavior.md#121-reactions) |
@@ -493,7 +510,7 @@ The identifiers are those of the code-clarity inventory (S1 to S21).
 | S2 | the reserved streams `sim` and `checks`, whose fields the compiler typed and whose texts the backends matched | `finish` and `check` are the writers of the two streams, `std` functions whose parameters are the fields; an `emit` to either stream is `E0603` (§19 rule 14) | [§19](part_vi_io.md#19-streams-and-checks), [§22.6.2](part_vii_stdlib.md#2262-finish-fatal), [§22.6.3](part_vii_stdlib.md#2263-check-require-cover-target) |
 | S3 | `include_str!`, the second `!` form | `include_str` is the `extern "intrinsic"` function `include_str(path: str) -> str` of `std/io.msl`; there is no `!` form, and A.1 rules 4 and 5 are one rule | [§20](part_vi_io.md#20-input-data), [§22.6.4](part_vii_stdlib.md#2264-include_str-parse_table-parse_hex) |
 | S4 | the 75 methods of Appendix H (the numbers and `bool`, `Option`, arrays, ranges and iterators) were rows of a catalogue in the compiler, with no declaration a model could read; a receiver type was looked up in that table before any `impl`, and a method could not have generic parameters of its own (any was `E0180`) | each is an `extern "intrinsic"` method of an inherent `impl` of `std` (`std/numbers.msl`: `impl<const N: usize> Float<N>`, `UInt<N>`, `Int<N>`, `impl bool`; `std/option.msl`: `impl<T> Option<T>`; `std/sequences.msl`: `impl<T, const N: usize> [T; N]`, `impl<T: PartialEq, const N: usize> [T; N]` for `contains`, `impl<T> Range<T>`, `impl<T> Iterator<T>`), found by the ordinary method lookup (§3.7.8) and lowered through the table from its declaration to its operation; one that takes a closure is generic with an `Fn` bound, a method may have generic parameters of its own (§3.8.1), `Float<N>` may name a const parameter as `UInt<N>` does (§1 rule 5), and `extern "intrinsic"` marks a method as it marks a function (§3 rule 10) | [§1 rule 5](part_i_values.md#1-value-types), [§3 rule 10](part_i_values.md#3-functions), [§3.8.1](part_i_values.md#38-generics-and-bounds), [H.1](appendix_h_library.md#h1-integer-types) to [H.7](appendix_h_library.md#h7-iterator-adaptors), [§22.10](part_vii_stdlib.md#2210-arrays-ranges-and-iterators) to [§22.12](part_vii_stdlib.md#2212-the-methods-of-the-numbers-and-bool) |
-| S5 | a range and an iterator had types no model could name (Appendix H.9), so `iter()` and the adaptors of H.7 had signatures MSL could not write | `Range<T>` and `Iterator<T>` are `extern "intrinsic"` structs of `std/sequences.msl`, the types of `a..b` and of `iter()`; `extern "intrinsic"` may mark a struct as it marks a function and a module (§3 rule 10). Naming them gives a range or an iterator no new position: a model writes neither type, and no struct expression makes one | [§1.5.11](part_i_values.md#15-expressions), [§3 rule 10](part_i_values.md#3-functions), [H.6](appendix_h_library.md#h6-ranges), [H.7](appendix_h_library.md#h7-iterator-adaptors), [H.9](appendix_h_library.md#h9-types), [§22.10](part_vii_stdlib.md#2210-arrays-ranges-and-iterators) |
+| S5 | a range and an iterator had types no model could name (Appendix H.9), so `iter()` and the adaptors of H.7 had signatures MSL could not write | `Range<T>` and `Iterator<T>` are `extern "intrinsic"` structs of `std/sequences.msl`, the types of `a..b` and of `iter()`; `extern "intrinsic"` may mark a struct as it marks a function and a module (§3 rule 10). A model may name them as well (H.9); they have no `Repr`, and no struct expression makes one | [§1.5.11](part_i_values.md#15-expressions), [§3 rule 10](part_i_values.md#3-functions), [H.6](appendix_h_library.md#h6-ranges), [H.7](appendix_h_library.md#h7-iterator-adaptors), [H.9](appendix_h_library.md#h9-types), [§22.10](part_vii_stdlib.md#2210-arrays-ranges-and-iterators) |
 | S6 | `Option`, `Some` and `None` were names the compiler provided with no declaration, three rows of its table of built-in names, read by spelling wherever `?`, an optional parameter or a pattern needed them | `Option` is `pub enum Option<T> { None, Some(T) }` of `std/option.msl`, its variants re-exported by the prelude; `?`, a left-out trailing parameter and the implicit `Some` name that declaration, and a model's own `Option` is another enum. The checker and the IR keep their option representation, so no run changes | [§1.2.8](part_i_values.md#12-composite-types), [H.4](appendix_h_library.md#h4-option), [H.9](appendix_h_library.md#h9-types), [§22.11](part_vii_stdlib.md#2211-option) |
 | S7 | the kinds of analysis were bare names (`Dc`, `Transient`, `Ac`, `Noise`) and `Static`, five rows of the compiler's table of built-in names, read by spelling | a kind is a variant of the enum `Analysis` of `std/core.msl`, written `Analysis::Dc` like any enum's variant (a model that wants the bare names writes `use std::core::Analysis::*;`); `Static` is no analysis, the equilibrium solve is `is_static()`; a bare `Dc` is the ordinary unresolved name | [§11.1.1](part_iv_behavior.md#111-one-block-every-analysis), [§14](part_iv_behavior.md#14-core-primitives), [§22.8](part_vii_stdlib.md#228-core-primitives) |
 | S8 | `Repr`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Default`, `Debug`, `Hash`, `From`, the six operator traits and `Resolve` were names the compiler provided with no declaration, their signatures written in the compiler | each is declared in `std/traits.msl` and re-exported by the prelude: an ordinary trait a model names, implements and may shadow; an `impl` of one is held to the rules of every trait `impl` (§3.7), and a generic parameter of a trait may be left out where it has a default (`impl BitAnd for Logic<N>`, §3.8.7) | [§2](part_i_values.md#2-repr), [§3.7](part_i_values.md#37-traits), [§4](part_ii_carriers.md) rule 8, [H.8](appendix_h_library.md#h8-traits), [H.10](appendix_h_library.md#h10-operator-traits), [§22.7](part_vii_stdlib.md#227-traits) |

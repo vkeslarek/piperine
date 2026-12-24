@@ -15,8 +15,10 @@ use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::index::ContinuousPinIndex;
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, FunctionSpecification, Linkage, SmallSignalSourceKind, SmallSignalSourceSpecification, Write,
+    ContinuousPinSpecification, CrossingSpecification, EventPinSpecification, FunctionSpecification, LimitSpecification, Linkage,
+    OperatingPointVariableSpecification, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
 use piperine_device_fixtures::examples::ShapeParts;
 use std::sync::OnceLock;
@@ -111,8 +113,8 @@ fn an_analog_bind_error_names_its_entry() {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 
-    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the shape `create` returns
-    // (ABI §8.2), so no instance of it reaches the bind.
+    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the device type's default
+    // shape before it creates anything, so no instance of it reaches the bind.
     let err = DeviceHandle::create(m.bad_limit, &[]).expect_err("V9").to_string();
     for part in ["BadLimit", "functions `both`", "fixture:bad_limit:fn0", "OWNS_LIMIT_CORRECTION"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
@@ -229,28 +231,83 @@ impl PlanCircuits {
     }
 }
 
-/// A device whose two analog functions both write the strength of its one stimulus source.
-struct DoubleWriter;
+/// A device whose two analog functions, `first` and `second`, both write one facet: which one `FACET` says, as the
+/// constants of the type name it.
+struct DoubleWriter<const FACET: usize>;
 
-impl DoubleWriter {
-    /// A pin, the source `drive`, and the functions `first` and `second`, each writing the strength of `drive`.
+/// The facets a `DoubleWriter` writes twice.
+struct Facet;
+
+impl Facet {
+    /// A limit's value.
+    const LIMIT_VALUE: usize = 0;
+    /// A limit's proposed value.
+    const LIMIT_PROPOSED: usize = 1;
+    /// A term's delay.
+    const TERM_DELAY: usize = 2;
+    /// A crossing's value.
+    const CROSSING_VALUE: usize = 3;
+    /// An operating-point variable.
+    const VARIABLE: usize = 4;
+    /// The strength of a small-signal source.
+    const STRENGTH: usize = 5;
+    /// How many facets there are.
+    const COUNT: usize = 6;
+}
+
+impl<const FACET: usize> DoubleWriter<FACET> {
+    /// A pin, the entry that holds the facet, and the functions `first` and `second`, each writing it.
     fn shape() -> SharedShape {
         let mut builder = ShapeBuilder::new();
-        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
-        let drive = builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus));
+        let pin = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let (written, bytes) = Self::entry(&mut builder, pin);
         for name in ["first", "second"] {
             let mut function = FunctionSpecification::new(name);
-            function.write_bytes(Write::small_signal_source_strength(drive), 16);
+            function.write_bytes(written, bytes);
             builder.function(function);
         }
         builder.freeze().expect("the double writer's shape is valid")
     }
+
+    /// Adds the entry that holds the facet; the write of the facet and its length.
+    fn entry(builder: &mut ShapeBuilder, pin: ContinuousPinIndex) -> (Write, u32) {
+        match FACET {
+            Facet::LIMIT_VALUE => (Write::limit_value(builder.limit(LimitSpecification::new("junction"))), 8),
+            Facet::LIMIT_PROPOSED => (Write::limit_proposed(builder.limit(LimitSpecification::new("junction"))), 8),
+            Facet::TERM_DELAY => {
+                let line = builder.term(TermSpecification::new("line", TermOperator::Delay, TermEnd::Pin(pin), TermEnd::Ground));
+                (Write::term_delay(line), 8)
+            }
+            Facet::CROSSING_VALUE => {
+                let fired = builder.event_pin(EventPinSpecification::new("fired", Linkage::private()));
+                (Write::crossing_value(builder.crossing(CrossingSpecification::new("edge", fired))), 8)
+            }
+            Facet::VARIABLE => {
+                let held = builder.operating_point_variable(OperatingPointVariableSpecification::new("gm", &piperine_abi::layout::F64));
+                (Write::operating_point_variable_value(held), 8)
+            }
+            _ => (Write::small_signal_source_strength(builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus))), 16),
+        }
+    }
+
+    /// Binds one instance of the device: the plan refuses it, naming `entry`, the `facet` and both functions.
+    fn refused(entry: &str, facet: &str) {
+        static MODULES: [OnceLock<RawDeviceType>; Facet::COUNT] = [const { OnceLock::new() }; Facet::COUNT];
+        let module = ShapeParts::module_of::<Self>(&MODULES[FACET], "double_writer");
+        let (net, n) = Circuits::netlist(1, &[]);
+        let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
+        let err = AnalogPlan::bind(vec![instance], &net).expect_err("one writer per written facet").to_string();
+        let said = format!("its {facet} is written by two functions, `first` and `second`");
+        for part in ["top.double", entry, said.as_str()] {
+            assert!(err.contains(part), "`{err}` does not name {part}");
+        }
+    }
 }
 
-impl DeviceImplementation for DoubleWriter {
+impl<const FACET: usize> DeviceImplementation for DoubleWriter<FACET> {
     fn default_shape() -> &'static SharedShape {
-        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
-        ShapeParts::shape_of(&SHAPE, DoubleWriter::shape)
+        static SHAPES: [OnceLock<SharedShape>; Facet::COUNT] = [const { OnceLock::new() }; Facet::COUNT];
+        ShapeParts::shape_of(&SHAPES[FACET], Self::shape)
     }
 
     fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
@@ -263,15 +320,33 @@ impl DeviceImplementation for DoubleWriter {
 }
 
 #[test]
+fn a_limit_value_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::LIMIT_VALUE }>::refused("limit `junction`", "value");
+}
+
+#[test]
+fn a_limit_proposal_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::LIMIT_PROPOSED }>::refused("limit `junction`", "proposed value");
+}
+
+#[test]
+fn a_term_delay_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::TERM_DELAY }>::refused("term `line`", "delay");
+}
+
+#[test]
+fn a_crossing_value_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::CROSSING_VALUE }>::refused("crossing `edge`", "value");
+}
+
+#[test]
+fn an_operating_point_variable_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::VARIABLE }>::refused("operating-point variable `gm`", "value");
+}
+
+#[test]
 fn a_strength_written_by_two_functions_is_refused_naming_both() {
-    static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
-    let module = ShapeParts::module_of::<DoubleWriter>(&MODULE, "double_writer");
-    let (net, n) = Circuits::netlist(1, &[]);
-    let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
-    let err = AnalogPlan::bind(vec![instance], &net).expect_err("one writer per strength").to_string();
-    for part in ["top.double", "small-signal source `drive`", "`first`", "`second`", "written by two functions"] {
-        assert!(err.contains(part), "`{err}` does not name {part}");
-    }
+    DoubleWriter::<{ Facet::STRENGTH }>::refused("small-signal source `drive`", "strength");
 }
 
 #[test]

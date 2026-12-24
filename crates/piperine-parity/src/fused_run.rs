@@ -105,7 +105,7 @@ pub struct Watch {
 impl Watch {
     /// The interest of a sink that reads this watch and no trace.
     pub fn interest(&self) -> SinkInterest {
-        SinkInterest::Selected { nets: self.nets.clone(), streams: self.streams.clone(), traces: false }
+        SinkInterest::Selected { nets: self.nets.clone(), streams: self.streams.clone(), traces: false, commits: false }
     }
 }
 
@@ -215,7 +215,7 @@ impl<'b> FusedRun<'b> {
         let result = solver.tran().and_then(|mut tran| tran.solve());
         drop(solver);
         let observations = kept.borrow().clone();
-        let records = observations.iter().filter_map(|o| self.streams.decode(o)).map(|decoded| decoded.unwrap_or_else(|f| panic!("{f}"))).collect();
+        let records = observations.iter().flat_map(|o| self.streams.records(o)).map(|decoded| decoded.unwrap_or_else(|f| panic!("{f}"))).collect();
         match result {
             Ok(result) => Observed { observations, records, steps: result.iter().map(|s| (s.time() * 1e15).round() as i64).collect(), rejected: result.stats.steps_rejected, error: None },
             Err(error) => Observed { observations, records, steps: Vec::new(), rejected: 0, error: Some(error.to_string()) },

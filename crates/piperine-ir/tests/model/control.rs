@@ -265,6 +265,35 @@ fn a_loop_trip_count_reaches_what_the_loop_assigns() {
     assert_eq!(Shape::reads(&ir).nodes, vec![0, 1], "the condition decides the trip count (§3.3.3)");
 }
 
+#[test]
+fn an_exit_in_the_condition_of_a_while_decides_the_loop_around_it() {
+    // `let mut n = 0.0; for k in 0..3 { while (if v(p, n) < 1.0 { break } else { false }) {} n += 1.0; }`: the `break` is of the
+    // `for` (§1.8.10), so how often `n` grew depends on the probe
+    let ir = Shape::ir(|b| {
+        let zero = Shape::digital_expression_builder(b, 2).real(0.0);
+        let declare = Shape::digital_expression_builder(b, 2).let_(0, zero);
+        let (probe, one) = (Shape::probe(b, 4), Shape::digital_expression_builder(b, 4).real(1.0));
+        let below = Shape::digital_expression_builder(b, 4).bin(BinaryOp::LessThan, probe, one, ValueType::Bool);
+        let leave = Shape::expression(b, Expression::Break(None), ValueType::Bool, 4);
+        let stay = Shape::expression(b, Expression::Bool(false), ValueType::Bool, 4);
+        let condition = Shape::expression(b, Expression::If { condition: below, then: leave, otherwise: stay }, ValueType::Bool, 4);
+        let whiled = Shape::expression(b, Expression::While { condition, body: vec![] }, ValueType::Unit, 4);
+        let whiled = b.statement(Statement::Expression(whiled));
+        let step = Shape::digital_expression_builder(b, 5).real(1.0);
+        let add = Shape::assign(b, 0, Some(BinaryOp::Add), step);
+        let (low, high) = {
+            let mut x = Shape::digital_expression_builder(b, 3);
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(3, ValueAliases::unsigned(8)))
+        };
+        let ranged = Shape::expression(b, Expression::ForRange { local: 1, low, high, inclusive: false, reverse: false, body: vec![whiled, add] }, ValueType::Unit, 3);
+        let ranged = b.statement(Statement::Expression(ranged));
+        let read = Shape::digital_expression_builder(b, 6).local(0, ValueType::F64);
+        Written { locals: vec![Shape::mutable("n", ValueType::F64), Shape::local("k", ValueAliases::unsigned(8))], statements: vec![declare, ranged], value: read }
+    });
+    assert_eq!(ir.check(), vec![]);
+    assert_eq!(Shape::reads(&ir).nodes, vec![0, 1], "the exit decides how many passes of the `for` ran");
+}
+
 // ---- T4: `return` (CV-03) ------------------------------------------------------------------------------
 
 #[test]
@@ -361,6 +390,28 @@ fn a_function_value_is_called_through_its_reference() {
     let broken = ir.check();
     assert_eq!(Entries::with(&broken, "expression is typed fn(bool) -> f64, its form gives fn(f64) -> f64").len(), 1, "{broken:?}");
     assert_eq!(Entries::with(&broken, "calls a function value with 0 args, it takes 1").len(), 1, "{broken:?}");
+}
+
+#[test]
+fn a_comparison_of_two_function_values_is_refused() {
+    // `let f = scale; if f == f { 1.0 } else { 0.0 }`: two function values have no equality, whichever operator asks.
+    for (operator, name) in [(BinaryOp::Eq, "Eq"), (BinaryOp::Ne, "Ne"), (BinaryOp::LessThan, "LessThan")] {
+        let ir = Shape::ir(|b| {
+            let scale = {
+                let read = Shape::digital_expression_builder(b, 9).local(0, ValueType::F64);
+                Shape::function(b, "scale", read)
+            };
+            let signature = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
+            let reference = Shape::expression(b, Expression::FunctionRef(scale), signature, 2);
+            let compared = Shape::digital_expression_builder(b, 3).bin(operator, reference, reference, ValueType::Bool);
+            let (one, zero) = (Shape::digital_expression_builder(b, 3).real(1.0), Shape::digital_expression_builder(b, 3).real(0.0));
+            let value = Shape::digital_expression_builder(b, 3).if_(compared, one, zero, ValueType::F64);
+            Written { locals: vec![], statements: vec![], value }
+        });
+        let broken = ir.check();
+        let message = format!("`{name}` does not apply to function pointers");
+        assert_eq!(Entries::with(&broken, &message).len(), 1, "{broken:?}");
+    }
 }
 
 /// `fn name(x) = if x > 0.0 { name(x - 1.0) + temperature() } else { x }`: the function is

@@ -16,7 +16,7 @@
 pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 pub use crate::circuit::bind::{ParamValue, BindPort};
 pub use crate::circuit::builder::CircuitBuilder;
-pub use crate::circuit::instance::CircuitInstance;
+pub use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
 pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
 pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
@@ -34,12 +34,15 @@ pub use crate::analyses::sensitivity::{
     ParamDerivative, ParamRequest, ParamStampCollector, SensitivityEngine,
 };
 pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
-pub use crate::analyses::transient::{Keep, Reentry, TransientAnalysisOptions};
+pub use crate::analyses::transient::{ExactStop, Keep, Reentry, StopTick, TransientAnalysisOptions};
+pub use crate::analyses::transient::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};
+pub use crate::analyses::last_instant::{InstantAnalysis, InstantResult};
 pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::analyses::Solver;
-pub use crate::protocol::{NetId, StepObserver, StepView};
+pub use crate::protocol::{CancelFlags, HostPlace, NetId, SetOutcome, SideObservation, Sink, StepObserver, StepView};
+pub use piperine_analog_solver::crossing::CrossDirection;
 pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────
@@ -51,7 +54,7 @@ pub use piperine_analog_solver::convergence::{
 
 // ── Results ────────────────────────────────────────────────────────────────
 pub use crate::circuit::result::{
-    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, NoiseAnalysisResult, NoiseContribution,
+    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowTerm, NoiseAnalysisResult, NoiseContribution,
     PoleZeroResult, SpResult, TransferFunctionAnalysisResult, TransferType, TransientAnalysisResult, TransientStep, DigitalNets,
 };
 

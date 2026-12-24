@@ -61,10 +61,36 @@ fn an_array_initial_value_of_another_type_is_e0210() {
 }
 
 #[test]
-fn an_array_of_carriers_as_a_function_parameter_is_refused_by_name() {
-    // QC3: §3 rule 7 makes a nature parameter a handle and is silent on an array of them: P0001 naming the form
-    StandardTopCheck::assert_one("fn f(a: [Bit; 8]) {}\nmodule Top() { }\nanalog for Top { let h = f; }", "P0001", "an array of carriers as a function parameter");
-    StandardTopCheck::assert_one("fn g() { let x: [Bit; 2] = [0; 2]; }\nmodule Top() { }\nanalog for Top { g(); }", "P0001", "an array of carriers as a `let` type");
+fn an_array_of_carriers_as_a_function_parameter_is_a_reference() {
+    // §3 rule 7, §5.1.3: the parameter names the array it is given, as one of a carrier does: its elements are read, have the
+    // carrier methods and are passed on, its length is written or inferred, and no value is stored through it
+    let reacting = |functions: &str, value: &str| format!("{functions}\nmodule Top(in clk: Bit, in x: [Bit<u8>; 2], out y: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ y <- {value}; }} }}");
+    StandardTopCheck::assert_clean(&reacting("fn f(a: [Bit<u8>; 2]) -> u8 { a[0] + a[1].prev() }", "f(x)"));
+    StandardTopCheck::assert_clean(&reacting("fn g(a: [Bit<u8>; 2]) -> u8 { a[1] }\nfn f(a: [Bit<u8>; 2]) -> u8 { g(a) }", "f(x)"));
+    StandardTopCheck::assert_clean(&reacting("fn f<const N: usize>(a: [Bit<u8>; N]) -> usize { a.len() }", "f(x) as u8"));
+    // another length and an array of values name no such array
+    StandardTopCheck::assert_one(&reacting("fn f(a: [Bit<u8>; 3]) -> u8 { a[0] }", "f(x)"), "E0180", "");
+    StandardTopCheck::assert_one(&reacting("fn f(a: [Bit<u8>; 2]) -> u8 { a[0] }", "{ let v = [1u8, 2u8]; f(v) }"), "E0180", "");
+}
+
+#[test]
+fn a_let_of_an_array_of_carriers_stands_for_the_array_it_names() {
+    // T881 (C123, §3.1.6, §5.1.3): the name reads as the array of the values, its element reads, has carrier methods and is the
+    // target of a commit, which keeps the rules of the array it stands for; an array of values names no carrier
+    let reacting = |body: &str| format!("module Top(in clk: Bit, in x: [Bit<u8>; 2], out y: [Bit<u8>; 2] = [0; 2]) {{ signal g: [[Bit<u8>; 2]; 2] = [[0, 0], [0, 0]]; }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}");
+    for body in [
+        "let r: [Bit<u8>; 2] = x; y[0] <- r[1];",
+        "let r: [Bit<u8>; 2] = x; let w = r; y[0] <- w[0] + r[0].prev();",
+        "let r: [Bit<u8>; 2] = y; r[0] <- 1; r[1] <- 2;",
+        "let r: [Bit<u8>; 2] = g[1]; let c: Bit<u8> = r[0]; c <- 3;",
+        "let r: [[Bit<u8>; 2]; 2] = g; let q: [Bit<u8>; 2] = r[0]; q[1] <- 3;",
+    ] {
+        StandardTopCheck::assert_clean(&reacting(body));
+    }
+    StandardTopCheck::assert_one(&reacting("let r: [Bit<u8>; 2] = x; r[0] <- 1;"), "E0222", "`in` port");
+    StandardTopCheck::assert_one(&reacting("let r: [Bit<u8>; 2] = y; r[0] = 1;"), "E0133", "a bound reference is not assigned");
+    StandardTopCheck::assert_one(&reacting("let r: [Bit<u8>; 2]; y[0] <- 1;"), "E0133", "binds its reference where it is declared");
+    StandardTopCheck::assert_one(&reacting("let v = [1u8, 2u8]; let r: [Bit<u8>; 2] = v; y[0] <- 1;"), "E0180", "");
 }
 
 #[test]
@@ -137,9 +163,10 @@ fn element_and_field_targets_type_their_levels() {
     StandardTopCheck::assert_one(&reaction("st.n <- true;"), "E0432", "");
     StandardTopCheck::assert_one(&reaction("bits[1] <- 3;"), "E0432", "");
     StandardTopCheck::assert_one(&reaction("word[2] <- 7;"), "E0432", "");
-    // §8.2.10: an `in` port is never a target, and a whole array of carriers is no target (name an element)
+    // §8.2.10: an `in` port is never a target; a whole array of carriers is written element by element (§5.1.8)
     StandardTopCheck::assert_one("module Top(in l: [Bit; 2]) { }\ndigital for Top { on l[0].rise() { l[1] <- true; } }", "E0222", "in");
-    StandardTopCheck::assert_one(&reaction("bits <- [true; 4];"), "P0001", "name an element");
+    StandardTopCheck::assert_clean(&reaction("bits <- [true; 4];"));
+    StandardTopCheck::assert_one(&reaction("bits <- [true; 3];"), "E0432", "");
     // an element of a scalar carrier is no place: indexing a `bool` is the ordinary mismatch
     StandardTopCheck::assert_one("module Top(in clk: Bit, out q: Bit = false) { }\ndigital for Top { on clk.rise() { q[0] <- true; } }", "E0180", "an array");
     // a definition of an element has the element's type (E0337)
@@ -242,19 +269,26 @@ fn an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names()
     StandardTopCheck::assert_clean(&top("signal b: [Bit; 4] = [false; 4];", "b[0] = clk;"));
     StandardTopCheck::assert_clean(&top("signal b: [Bit; 2] = [false; 2];", "b[0] = clk; b[1] = clk after 1n;"));
     StandardTopCheck::assert_one(&top("signal b: [Bit; 2] = [false; 2];", "b[0] = clk; b[1] = !clk;"), "E0338", "every element");
-    // a whole undelayed definition is refused (P0001) and an initial value beside it was E0338 before it: unchanged
+    // a whole undelayed definition defines every element: the initial value applies to none, as on one carrier
+    StandardTopCheck::assert_one(&top("signal b: [Bit; 2] = [false; 2];", "b = [clk, !clk];"), "E0338", "every element");
     StandardTopCheck::assert_one(&top("signal s: Bit = false;", "s = clk;"), "E0338", "initial value");
 }
 
 #[test]
-fn a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187() {
-    // the P0001 of a definition of a whole array (or of a sub-array) is the one diagnostic: the array counts as driven
+fn a_whole_array_definition_drives_every_element() {
+    // §5.1.8, §8.2.20: a definition of a whole array, or of a sub-array, drives each element it names, so it leaves none
+    // without a value, shares each with another drive of the element, and takes a value of the array's own shape (E0337)
+    StandardTopCheck::assert_clean("module Top(in x: Bit) { signal s: [Bit; 2]; s = [x, !x]; }");
+    StandardTopCheck::assert_clean("module Top(in x: Bit) { signal g: [[Bit; 2]; 2]; g[0] = [x, !x]; g[1] = g[0]; }");
+    StandardTopCheck::assert_one("module Top(in x: Bit) { signal g: [[Bit; 2]; 2]; g[0] = [x, !x]; }", "E0187", "`g[2..4]`");
+    StandardTopCheck::assert_one("module Top(in x: Bit) { signal s: [Bit; 2]; s = [x, !x]; s[1] = x; }", "E0335", "`s`");
+    StandardTopCheck::assert_one("module Top(in x: Bit) { signal s: [Bit; 2]; s = [x, !x]; }\ndigital for Top { on x.rise() { s[1] <- true; } }", "E0221", "one element");
     let found = StandardTopCheck::found("module Top(in x: Bit) { signal s: [Bit; 2]; s = x; }");
     let codes: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
-    assert_eq!(codes, ["P0001"], "{found:?}");
-    let found = StandardTopCheck::found("module Top(in x: Bit) { signal g: [[Bit; 2]; 2]; g[0] = x; }");
+    assert_eq!(codes, ["E0337"], "{found:?}");
+    let found = StandardTopCheck::found("module Top(in x: Bit) { signal g: [[Bit; 2]; 2]; g[0] = x; g[1] = [x, x]; }");
     let codes: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
-    assert_eq!(codes, ["P0001"], "{found:?}");
+    assert_eq!(codes, ["E0337"], "{found:?}");
 }
 
 #[test]

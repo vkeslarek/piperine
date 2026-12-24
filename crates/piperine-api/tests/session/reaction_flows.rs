@@ -2,10 +2,8 @@
 //! contributions alone and of a switch branch, in the direction the read names it, whatever other branches the module has.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session};
+use piperine_api::{Project, RecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -26,18 +24,18 @@ impl ReadFlow {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("reaction_flows.msl");
         std::fs::write(&file, &source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1.1e-3), max_step: Some(1e-5), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.0.clone();
         records
             .iter()
             .filter(|record| record.stream == "read")
             .filter_map(|record| match record.fields.iter().find(|(name, _)| name == "c") {
-                Some((_, ApiRecordField::Real(value))) => Some(*value),
+                Some((_, RecordField::Real(value))) => Some(*value),
                 _ => None,
             })
             .collect()
@@ -74,7 +72,7 @@ fn a_reaction_reads_the_flow_of_a_branch_that_flows_alone_contribute_to() {
     ReadFlow::assert_reads("i(q) +> v(q);", "i(q, p)", -1.0);
     ReadFlow::assert_reads("i(q) +> 0.25 * v(q); i(q) +> 0.75 * v(q);", "i(q)", 1.0);
     // a charge beside the resistor: the slope of `v(q)`, 1000 V/s, over 0.1 mF adds 0.1 A to what `(p, q)` gives
-    ReadFlow::assert_reads("v(q) +> 1000.0 * now(); i(p, q) +> ddt(1.0e-4 * v(p, q));", "i(p, q)", 1.1);
+    ReadFlow::assert_reads("v(q) +> 1000.0 * now(); i(p, q) +> 1.0e-4 * ddt(p, q);", "i(p, q)", 1.1);
     // a probe chooses the contribution of a flow branch
     ReadFlow::assert_reads("if v(q) > 0.5 { i(q) +> v(q); } else { i(q) +> 2.0 * v(q); }", "i(q)", 1.0);
     // no contribution reaches `(p, gnd)`

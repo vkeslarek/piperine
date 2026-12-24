@@ -1,4 +1,4 @@
-//! The nonlinear system of one transient stage: the device assembly, the solver's shunts and the UIC hold clamps.
+//! The nonlinear system of one transient stage: the device assembly and the solver's shunts.
 
 use ndarray::ArrayView1;
 use piperine_analog_solver::device::{DdtStage, LimitState, SolveEnvironment};
@@ -12,42 +12,8 @@ use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
 use crate::circuit::instance::CircuitInstance;
 
-// UIC hold clamps (ngspice `CKTsetIC` analog): an `@initial` branch seed
-// is enforced during the t=0 solve and held through the first accepted
-// step by a large conductance across the seeded branch carrying `G·ic` —
-// the seed value becomes the *consistent* t=0 solution (the rest of the
-// circuit solves against it), not just a Newton guess overlaid on an
-// inconsistent operating point.
-
-/// One seeded branch clamp: hold `V(plus) − V(minus) ≈ ic`.
-#[derive(Debug, Clone)]
-pub struct UicClamp {
-    pub plus: AnalogReference,
-    pub minus: Option<AnalogReference>,
-    pub initial_condition: f64,
-}
-
-impl UicClamp {
-    /// Clamp conductance: large enough to pin the branch against any circuit
-    /// admittance, small enough to keep the matrix conditioned.
-    pub const G: f64 = 1.0e12;
-
-    /// Stamp `G·(v − ic)`: conductance across the branch plus the `G·ic`
-    /// offset current that pins the branch voltage to `ic`.
-    pub fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
-        stamps.push(Stamp::Matrix(self.plus.clone(), self.plus.clone(), Self::G));
-        stamps.push(Stamp::RightHandSide(self.plus.clone(), Self::G * self.initial_condition));
-        if let Some(minus) = &self.minus {
-            stamps.push(Stamp::Matrix(minus.clone(), minus.clone(), Self::G));
-            stamps.push(Stamp::Matrix(self.plus.clone(), minus.clone(), -Self::G));
-            stamps.push(Stamp::Matrix(minus.clone(), self.plus.clone(), -Self::G));
-            stamps.push(Stamp::RightHandSide(minus.clone(), -Self::G * self.initial_condition));
-        }
-    }
-}
-
 /// The nonlinear system of one transient stage: the circuit, the shared context, the stage's time
-/// and TR-BDF2 phase, and the UIC hold clamps.
+/// and TR-BDF2 phase.
 pub struct TransientSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
     pub context: AnalysisContext,
@@ -67,11 +33,6 @@ pub struct TransientSystem<'a> {
     /// Time-loop state, kept by `AcceptUndo` and `AnalogResume`.
     pub last_read_jump: bool,
     pub tfinal: f64,
-    /// UIC hold clamps (ngspice `CKTsetIC`): `@initial` branch seeds pinned
-    /// through the t=0 solve and the first accepted step.
-    pub uic_clamps: Vec<UicClamp>,
-    /// While true, the clamps stamp — released after the first accepted step.
-    pub uic_hold: bool,
     /// An error a Newton callback met (they return nothing): the driver
     /// takes it after the solve that raised it.
     pub(super) callback_error: Option<piperine_analog_solver::error::AnalogError>,
@@ -87,19 +48,19 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         Ok(stamps)
     }
 
-    fn pattern(&mut self, state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
-        let (amb, stage) = (self.ambient(), self.stage());
-        let mut stamps = self.circuit.abi.analog.pattern(&vec![0.0; state.size()], amb, Some(stage))?;
-        self.push_solver_stamps(&mut stamps);
-        Ok(stamps)
-    }
-
     fn assemble_into(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> crate::circuit::result::Result<()> {
         self.assemble_device(state, out)
+    }
+
+    /// The positions the devices declare and those of the shunts: no device is called before the operating point.
+    fn positions(&mut self, _state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<(AnalogReference, AnalogReference)>> {
+        let mut positions = self.circuit.abi.analog.plan().pattern();
+        positions.extend(self.shunted_nodes().into_iter().map(|node| (node.clone(), node)));
+        Ok(positions)
     }
 
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
@@ -142,6 +103,7 @@ impl TransientSystem<'_> {
             time: self.time,
             frequency: 0.0,
             is_static: false,
+            equilibrium: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
         }
@@ -149,7 +111,7 @@ impl TransientSystem<'_> {
 
     /// Fills `out` with the stamps of one stage of a circuit of devices: `FLOW` terms in their
     /// Norton form, `DDT` terms through the TR-BDF2 companion over their own
-    /// history, `DELAY` terms from theirs, then the solver's shunts and clamps.
+    /// history, `DELAY` terms from theirs, then the solver's shunts.
     pub(super) fn assemble_device(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
@@ -170,7 +132,8 @@ impl TransientSystem<'_> {
         if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out) {
             return Err(err);
         }
-        self.push_solver_stamps(out);
+        let gshunt = self.context.tolerances.gshunt;
+        out.extend(self.shunted_nodes().into_iter().map(|node| Stamp::Matrix(node.clone(), node, gshunt)));
         Ok(())
     }
 
@@ -179,21 +142,13 @@ impl TransientSystem<'_> {
         DdtStage { phase: self.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump }
     }
 
-    /// Adds the solver's own stamps: the shunt of every node and the clamps of a held start.
-    fn push_solver_stamps(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
-        let gshunt = self.context.tolerances.gshunt;
-        if gshunt > 0.0 {
-            for r in self.circuit.netlist().all_references() {
-                if r.variable().is_node() && !r.variable().is_ground() {
-                    out.push(Stamp::Matrix(r.clone(), r.clone(), gshunt));
-                }
-            }
+    /// The nodes the user's `gshunt` ties to ground: every one, or none without a `gshunt`.
+    fn shunted_nodes(&self) -> Vec<AnalogReference> {
+        if self.context.tolerances.gshunt <= 0.0 {
+            return Vec::new();
         }
-        if self.uic_hold {
-            for clamp in &self.uic_clamps {
-                clamp.stamp(out);
-            }
-        }
+        let references = self.circuit.netlist().all_references().into_iter();
+        references.filter(|reference| reference.variable().is_node() && !reference.variable().is_ground()).cloned().collect()
     }
 
     /// The error a callback met during the solve just run, if any.

@@ -3,6 +3,8 @@
 
 //! The independent current source of ngspice (`I`).
 
+use std::spice::multiplicity::parallel_count;
+
 use std::spice::source::waveform::{Waveform, no_waveform};
 
 /// An independent current source; the current flows from `p` through the source to `n`. The value is as the voltage
@@ -25,6 +27,12 @@ pub module CurrentSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical,
     m: Option<f64>;
 }
 
+impl<W: Waveform + Fn() -> f64> InstanceMultiplicity for CurrentSource<W> {
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
+}
+
 analog<W> for CurrentSource<W> {
     let wave = waveform();
     let value = if W::GIVEN {
@@ -32,7 +40,6 @@ analog<W> for CurrentSource<W> {
     } else {
         dc.unwrap_or(0.0)
     };
-    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let magnitude = acmag.unwrap_or(
         if acphase.is_some() {
             1.0
@@ -42,13 +49,13 @@ analog<W> for CurrentSource<W> {
     );
     let radians = acphase.unwrap_or(0.0) * PI / 180.0;
     if dc.is_some() && !analysis(Analysis::Transient) {
-        i(p, n) +> multiplier * (dc.unwrap_or(0.0) * source_scale() + ac_stim(magnitude, radians));
+        i(p, n) +> dc.unwrap_or(0.0) * source_scale() + ac_stim(magnitude, radians);
     } else {
         let stepped = if analysis(Analysis::Transient) && is_static() {
             source_scale()
         } else {
             1.0
         };
-        i(p, n) +> multiplier * (value * stepped + ac_stim(magnitude, radians));
+        i(p, n) +> value * stepped + ac_stim(magnitude, radians);
     }
 }

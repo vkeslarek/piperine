@@ -8,8 +8,8 @@ use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{GROUND, RawRead, RawShape, SESSION_DEFAULT, aspect, linkage_kind, term_operator};
 use piperine_abi::validate::Validator;
 use piperine_ir::{
-    BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, Statement,
-    ValueType,
+    BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, IrReal, Statement,
+    ValueType, WholeDerivative,
 };
 use piperine_plan::{BodyPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
 
@@ -121,7 +121,7 @@ fn a_body_without_new_forms_keeps_its_shape() {
 
 #[test]
 fn a_derivative_site_has_a_rate_pin_and_two_terms() {
-    // `v(a, gnd) +> 2.0 * ddt(v(a, gnd))` on a potential branch (design mechanism 3): the pin
+    // `v(a, gnd) +> 2.0 * ddt(a, gnd)` on a potential branch (design mechanism 3): the pin
     // `d0.rate` follows the branch flow pin, and its two terms follow the branch terms.
     let ir = Switching::ir(BranchKind::Potential, |b| {
         let site = Switching::site(b, None);
@@ -181,6 +181,39 @@ fn a_derivative_abstol_names_its_pin() {
 }
 
 #[test]
+fn a_charge_term_names_the_smallest_tolerance_of_its_states() {
+    // Part IV §14.5.2: `i(a, gnd) +> ddt(q); i(a, gnd) +> ddt(r);` with tolerances 1e-6 and 1e-9 is one `TIME_DERIVATIVE` term, whose
+    // state has the smaller one: the private discrete pin `b0.charge.abstol` holds 1e-9 from the start and no function
+    // writes it. One state with the session's tolerance (`None`) leaves the term to the session.
+    let of = |tolerances: [Option<f64>; 2]| {
+        Switching::ir(BranchKind::Flow, |b| {
+            let mut writes = SwitchingWrites::default();
+            for abstol in tolerances {
+                let value = Switching::probe(b);
+                writes.analog.push(Switching::contribute_expression(b, QuantityRole::Flow, Operator::Ddt, value));
+                writes.whole_derivatives.push(WholeDerivative { value, abstol: abstol.map(IrReal::new), origin: Switching::at() });
+            }
+            writes
+        })
+    };
+    let ir = of([Some(1e-6), Some(1e-9)]);
+    let plan = Find::plan(&ir);
+    let shape = plan.shape();
+    assert_eq!(Find::pin_names(shape), (vec!["a"], vec!["tol", "en", "b0.charge.abstol"]));
+    let abstol = ShapeEntry::discrete_pin(shape, "b0.charge.abstol");
+    let pin = shape.discrete_pins.get(abstol as usize).expect("the tolerance pin");
+    assert_eq!((pin.linkage.linkage_kind, pin.initial_value.as_slice()), (linkage_kind::PRIVATE, 1e-9f64.to_le_bytes().as_slice()));
+    assert_eq!(shape.terms.iter().filter(|t| t.operator == term_operator::TIME_DERIVATIVE).map(|t| t.state_tolerance).collect::<Vec<_>>(), [abstol]);
+    assert!(plan.functions().iter().all(|f| f.mode == PlanMode::Terms), "nothing writes the tolerance");
+    assert_eq!(Validator::check(shape), Ok(()));
+    let ir = of([Some(1e-6), None]);
+    let plan = Find::plan(&ir);
+    let shape = plan.shape();
+    assert_eq!(Find::pin_names(shape).1, vec!["tol", "en"]);
+    assert_eq!(shape.terms.iter().map(|t| t.state_tolerance).collect::<Vec<_>>(), vec![SESSION_DEFAULT; shape.terms.iter().count()]);
+}
+
+#[test]
 fn a_derivative_read_is_a_differentiable_pin_read() {
     // `i(a, gnd) +> 2.0 * rate(D0)`: `terms` reads the node `a` (the state's) and the rate pin; both
     // are tangent slots, and the contribution has a partial against the rate (ABI §6.1: the
@@ -206,7 +239,7 @@ fn a_derivative_read_is_a_differentiable_pin_read() {
 
 #[test]
 fn a_guarded_limit_reads_its_enabled_sources() {
-    // `if en.high() { i(a, gnd) +> limit(v(a, gnd), ..); }` with `enabled = en.high()`: the
+    // `if en.high() { i(a, gnd) +> limit(a, .., b: gnd); }` with `enabled = en.high()`: the
     // function `limit:lim` reads the carrier `en` its `enabled` reads, after what the site reads
     // itself and before its own `LAST`, `AGE` and the ambient `STATIC`.
     let ir = Switching::ir(BranchKind::Flow, |b| {

@@ -10,7 +10,7 @@
 //! restates lines of `psmodel.c`, `jfet2load.c`, `jfet2temp.c` or `jfet2noi.c` in their order.
 //!
 //! The trapped gate voltages and the averaged power are states of ngspice that read the previous accepted time point
-//! (`CKTstate1`): they are body `let`s that read themselves through `last_accepted` (§14.15), as the gate charges are. In a
+//! (`CKTstate1`): they are explicit signals that read themselves through `last_accepted` (§14.15), as the gate charges are. In a
 //! small-signal sweep ngspice replaces them by first-order lags of time constants `taug` and `taud` (`PSacload`); the
 //! module states that response under `!analysis(Analysis::Transient)` on three nodes of the nature `State` (§22.2.1), each
 //! row the lag of its input, and holds them at zero in a transient. The three nodes exist on every instance, also with
@@ -353,6 +353,36 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
     /// In a small-signal sweep, the part of the dissipated power the average does not follow: the power less its lag of
     /// time constant `taud`. Zero outside a sweep.
     signal power_deviation: State;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The time of the solve, kept for the last accepted point.
+    signal moment: Tracked;
+    /// The trapped first gate voltage [V] (`VGSTRAP_NOW`): its value at the previous accepted point relaxed toward `first`.
+    signal first_trap: Tracked;
+    /// The trapped second gate voltage [V] (`VGDTRAP_NOW`), as `first_trap`.
+    signal second_trap: Tracked;
+    /// The averaged dissipated power [W] (`POWR_NOW`): its value at the previous accepted point relaxed toward the power.
+    signal power_average: Tracked;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The charge of the gate-source branch [C] (`QGS_NOW`): the whole gate charge outside a transient's steps, then the
+    /// previous charge plus the average of the two changes of the gate charge with `vgs`.
+    signal gate_source_charge: Charge;
+    /// The charge of the gate-drain branch [C] (`QGD_NOW`): the whole gate charge outside a transient's steps, then the
+    /// previous charge plus the average of the two changes of the gate charge with `vgd`.
+    signal gate_drain_charge: Charge;
+    /// The first gate voltage `PSids` reads, kept for its rate.
+    signal first_gate_voltage: Tracked;
+    /// The second gate voltage `PSids` reads, kept for its rate.
+    signal second_gate_voltage: Tracked;
+    /// The power the drain current dissipates, kept for its rate.
+    signal dissipated_power: Tracked;
+    /// The charge of the drain-source capacitance, kept for its rate.
+    signal stored_drain_source_charge: Charge;
 
     // jfet2temp.c: the model's quantities at `tnom`, then the instance's at its temperature, then PSinstanceinit
     /// The sign of the gate and drain voltages: 1 for an `Njf`, -1 for a `Pjf` (`JFET2type`).
@@ -418,13 +448,13 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
     // jfet2load.c: the gate voltages, limited by pnjlim then by fetlim
     /// The gate-source voltage of the transistor, limited [V] (`vgs`).
     let vgs = limit(
-        polarity_sign * v(g, source),
+        unlimited_gate_source,
         |new, old| fetlim(pnjlim(new, old, thermal, critical), old, vt0),
         seed,
     );
     /// The gate-drain voltage of the transistor, limited [V] (`vgd`).
     let vgd = limit(
-        polarity_sign * v(g, drain),
+        unlimited_gate_drain,
         |new, old| fetlim(pnjlim(new, old, thermal, critical), old, vt0),
         seed,
     );
@@ -447,7 +477,7 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
 
     // psmodel.c: the rate-dependent states, which read the previous accepted time point (`CKTstate1`)
     /// The time of the previous accepted point, `None` outside a transient's steps (`TRAN_ANAL` false).
-    let previous_time = last_accepted(now());
+    let previous_time = last_accepted(moment);
     /// The relaxation factor of the trap over the present step, 0 outside a transient's steps (`h` with `taug`).
     let gate_relaxation = match previous_time {
         Some(time) => relaxation_factor(taug, now() - time),
@@ -458,20 +488,10 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
         Some(time) => relaxation_factor(taud, now() - time),
         None => 0.0,
     };
-    /// The trapped first gate voltage [V] (`VGSTRAP_NOW`): its value at the previous accepted point relaxed toward `first`.
-    let first_trap = match last_accepted(first_trap) {
-        Some(before) => gate_relaxation * before + (1.0 - gate_relaxation) * first,
-        None => first,
-    };
-    /// The trapped second gate voltage [V] (`VGDTRAP_NOW`), as `first_trap`.
-    let second_trap = match last_accepted(second_trap) {
-        Some(before) => gate_relaxation * before + (1.0 - gate_relaxation) * second,
-        None => second,
-    };
     /// The trapped first gate voltage the current reads: in a small-signal sweep, its lag of time constant `taug` [V].
-    let first_trapped = first_trap - pos(first_trap_deviation);
+    let first_trapped = potential(first_trap) - pos(first_trap_deviation);
     /// The trapped second gate voltage the current reads: in a small-signal sweep, its lag of time constant `taug` [V].
-    let second_trapped = second_trap - pos(second_trap_deviation);
+    let second_trapped = potential(second_trap) - pos(second_trap_deviation);
     /// The dc drain feedback (`LFg - LFg1 vgstrap + LFg2 vgdtrap`).
     let drain_feedback = lfgam - lfg1 * first_trapped + lfg2 * second_trapped;
     /// The ac source feedback (`eta`).
@@ -485,13 +505,8 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
     let modulated_current = intrinsic_drain_current(vgst, vdst, vst, mvst, p, q, dual_power, knee, mxi, saturation_potential, z) * beta * area * (1.0 + lambda * vdst);
     /// The power the drain current dissipates at the present solution [W] (`vdst idrain`).
     let instant_power = vdst * modulated_current;
-    /// The averaged dissipated power [W] (`POWR_NOW`): its value at the previous accepted point relaxed toward the power.
-    let power_average = match last_accepted(power_average) {
-        Some(before) => thermal_relaxation * before + (1.0 - thermal_relaxation) * instant_power,
-        None => instant_power,
-    };
     /// The averaged power the thermal reduction reads: in a small-signal sweep, its lag of time constant `taud` [W].
-    let power_averaged = power_average - pos(power_deviation);
+    let power_averaged = potential(power_average) - pos(power_deviation);
     /// The drain current of `PSids` [A]: the modulated current reduced by the averaged power, `delta` read per area.
     let reduced_current = modulated_current / (1.0 + power_averaged * delta / area);
     /// The channel current from the drain to the source of the transistor [A] (`cd + cgd` of `jfet2load.c`).
@@ -501,40 +516,55 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
         reduced_current
     };
     /// Quiescent drain feedback potential [V] (ngspice reports the second trap, `VGDTRAP_NOW`).
-    let vtrap = second_trap;
+    let vtrap = potential(second_trap);
     /// Quiescent power dissipation [W] (`POWR_NOW`).
-    let vpave = power_average;
+    let vpave = potential(power_average);
 
     // psmodel.c PScharge: the gate charge, split between the two branches by the path integral between accepted points
     /// The gate-source voltage at the previous accepted point [V] (`VGS1`).
-    let vgs_before = last_accepted(vgs);
+    let vgs_before = last_accepted(gate_source_history);
     /// The gate-drain voltage at the previous accepted point [V] (`VGD1`).
-    let vgd_before = last_accepted(vgd);
+    let vgd_before = last_accepted(gate_drain_history);
     /// The gate charge of Statz at the present gate voltages [C] (`qgga`).
     let charge_present = gate_charge(vgs, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area);
-    /// The charge of the gate-source branch [C] (`QGS_NOW`): the whole gate charge outside a transient's steps, then the
-    /// previous charge plus the average of the two changes of the gate charge with `vgs`.
-    let gate_source_charge = match (last_accepted(gate_source_charge), vgs_before, vgd_before) {
+    /// The charge of the drain-source capacitance [C] (`JFET2qds`).
+    let drain_source_charge = cds * area * (vgs - vgd);
+}
+
+analog for Jfet2 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
+    potential(moment) +> now();
+    potential(first_trap) +> match last_accepted(first_trap) {
+        Some(before) => gate_relaxation * before + (1.0 - gate_relaxation) * first,
+        None => first,
+    };
+    potential(second_trap) +> match last_accepted(second_trap) {
+        Some(before) => gate_relaxation * before + (1.0 - gate_relaxation) * second,
+        None => second,
+    };
+    potential(power_average) +> match last_accepted(power_average) {
+        Some(before) => thermal_relaxation * before + (1.0 - thermal_relaxation) * instant_power,
+        None => instant_power,
+    };
+    potential(gate_source_history) +> vgs;
+    potential(gate_drain_history) +> vgd;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), vgs_before, vgd_before) {
         (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
             - gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             + gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
         _ => charge_present,
     };
-    /// The charge of the gate-drain branch [C] (`QGD_NOW`): the whole gate charge outside a transient's steps, then the
-    /// previous charge plus the average of the two changes of the gate charge with `vgd`.
-    let gate_drain_charge = match (last_accepted(gate_drain_charge), vgs_before, vgd_before) {
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), vgs_before, vgd_before) {
         (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
             - gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             + gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
         _ => charge_present,
     };
-    /// The charge of the drain-source capacitance [C] (`JFET2qds`).
-    let drain_source_charge = cds * area * (vgs - vgd);
-}
 
-analog for Jfet2 {
     // the internal nodes: each resistance that is not zero has its node and its thermal noise, the others are short
     if rd != 0.0 {
         i(d, drain) +> multiplier * drain_conductance * area * v(d, drain);
@@ -552,10 +582,13 @@ analog for Jfet2 {
     // PSacload: in a small-signal sweep the trap and the averaged power lag their inputs by `taug` and `taud` (in a `Dc`
     // solve `ddt` is 0 and the rows hold the deviations at zero); in a transient (its operating point included) they are the
     // states of the body, and the deviations are zero
+    potential(first_gate_voltage) +> first;
+    potential(second_gate_voltage) +> second;
+    potential(dissipated_power) +> instant_power;
     if !analysis(Analysis::Transient) {
-        rate(first_trap_deviation) +> taug * ddt(pos(first_trap_deviation)) + pos(first_trap_deviation) - taug * ddt(first);
-        rate(second_trap_deviation) +> taug * ddt(pos(second_trap_deviation)) + pos(second_trap_deviation) - taug * ddt(second);
-        rate(power_deviation) +> taud * ddt(pos(power_deviation)) + pos(power_deviation) - taud * ddt(instant_power);
+        rate(first_trap_deviation) +> taug * ddt(first_trap_deviation) + pos(first_trap_deviation) - taug * ddt(first_gate_voltage);
+        rate(second_trap_deviation) +> taug * ddt(second_trap_deviation) + pos(second_trap_deviation) - taug * ddt(second_gate_voltage);
+        rate(power_deviation) +> taud * ddt(power_deviation) + pos(power_deviation) - taud * ddt(dissipated_power);
     } else {
         rate(first_trap_deviation) +> pos(first_trap_deviation);
         rate(second_trap_deviation) +> pos(second_trap_deviation);
@@ -570,19 +603,20 @@ analog for Jfet2 {
     // PScharge: the capacitances are the derivatives of the branch charges; outside a transient ngspice stamps the
     // capacitances of the operating point (`JFET2qgs`, `JFET2qgd` at `MODEINITSMSIG`; in a `Dc` solve `ddt` is 0 either
     // way), in a transient the branches integrate the charges
-    let gate_source_capacitance = polarity_sign * ddx(gate_source_charge, v(g, source));
-    let gate_drain_capacitance = polarity_sign * ddx(gate_drain_charge, v(g, drain));
+    let gate_source_capacitance = polarity_sign * ddx(charge(gate_source_charge), v(g, source));
+    let gate_drain_capacitance = polarity_sign * ddx(charge(gate_drain_charge), v(g, drain));
     let gate_source_charge_current = if !analysis(Analysis::Transient) {
-        gate_source_capacitance * ddt(vgs)
+        gate_source_capacitance * ddt(gate_source_history)
     } else {
         ddt(gate_source_charge)
     };
     let gate_drain_charge_current = if !analysis(Analysis::Transient) {
-        gate_drain_capacitance * ddt(vgd)
+        gate_drain_capacitance * ddt(gate_drain_history)
     } else {
         ddt(gate_drain_charge)
     };
-    let drain_source_charge_current = ddt(drain_source_charge);
+    charge(stored_drain_source_charge) +> drain_source_charge;
+    let drain_source_charge_current = ddt(stored_drain_source_charge);
 
     // the quantities jfet2ask.c reports, scaled by the multiplicity as it scales them (`vgs`, `vgd`, `vtrap` and `vpave`
     // are the body's)
@@ -593,8 +627,8 @@ analog for Jfet2 {
     let gds = -multiplier * polarity_sign * ddx(channel_current, v(g, drain));
     let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(g, source));
     let ggd = multiplier * polarity_sign * ddx(gate_drain_current, v(g, drain));
-    let qgs = multiplier * gate_source_charge;
-    let qgd = multiplier * gate_drain_charge;
+    let qgs = multiplier * charge(gate_source_charge);
+    let qgd = multiplier * charge(gate_drain_charge);
     let cqgs = multiplier * gate_source_charge_current;
     let cqgd = multiplier * gate_drain_charge_current;
     let gd = drain_conductance;

@@ -66,7 +66,17 @@ impl RemovedNames {
     }
 }
 
-/// An MSL error: a spec code (`E09xx`, `E0121`, ...), a one-line message, a
+/// How much a diagnostic costs: an error refuses the design, a warning changes no result and no exit status (§0.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Severity {
+    /// The design is refused.
+    #[default]
+    Error,
+    /// A code `Wppnn`: reported, and an error only under `--deny-warnings`.
+    Warning,
+}
+
+/// An MSL diagnostic: a spec code (`E09xx`, `E0121`, `W0101`, ...), a one-line message, a
 /// primary label at the offending span, optional secondary labels and an
 /// optional help line naming the correct form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +91,25 @@ pub struct Diagnostic {
     pub secondary: Vec<(Span, String)>,
     /// Optional guidance on the correct form.
     pub help: Option<String>,
+    /// Whether the diagnostic is an error or a warning.
+    #[serde(default)]
+    pub severity: Severity,
+    /// Labels in other files than the primary span's: the user's call that reaches a fault in a `std` file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub foreign: Vec<ForeignLabel>,
+}
+
+/// A label in another file than the diagnostic's own, carrying the text it is rendered against.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForeignLabel {
+    /// The name of the file the span is in.
+    pub name: String,
+    /// The text of that file.
+    pub text: String,
+    /// The labelled span.
+    pub span: Span,
+    /// What the span is to the diagnostic.
+    pub label: String,
 }
 
 impl Diagnostic {
@@ -92,7 +121,25 @@ impl Diagnostic {
             primary: (span, label.into()),
             secondary: Vec::new(),
             help: None,
+            severity: Severity::Error,
+            foreign: Vec::new(),
         }
+    }
+
+    /// Creates a warning (a code `Wppnn`) with a primary source label.
+    pub fn warning(code: &'static str, message: impl Into<String>, span: Span, label: impl Into<String>) -> Self {
+        Self { severity: Severity::Warning, ..Self::new(code, message, span, label) }
+    }
+
+    /// Whether the diagnostic is a warning.
+    pub fn is_warning(&self) -> bool {
+        self.severity == Severity::Warning
+    }
+
+    /// The same diagnostic as an error: what `--deny-warnings` does to a warning.
+    pub fn denied(mut self) -> Self {
+        self.severity = Severity::Error;
+        self
     }
 
     /// Replaces the help text and returns the diagnostic.
@@ -119,9 +166,25 @@ impl Diagnostic {
             .with_source_code(NamedSource::new(name, src.to_string()));
         let handler = GraphicalReportHandler::new_themed(GraphicalTheme::unicode_nocolor());
         let mut out = String::new();
-        match handler.render_report(&mut out, report.as_ref()) {
-            Ok(()) => out,
-            Err(_) => format!("error[{}]: {}", self.code, self.message),
+        if handler.render_report(&mut out, report.as_ref()).is_err() {
+            return format!("error[{}]: {}", self.code, self.message);
+        }
+        for foreign in &self.foreign {
+            out.push_str(&self.at(foreign).render(&foreign.name, &foreign.text));
+        }
+        out
+    }
+
+    /// The report of the label `foreign` of this diagnostic: its code and severity at that span.
+    fn at(&self, foreign: &ForeignLabel) -> Diagnostic {
+        Diagnostic {
+            code: self.code.clone(),
+            message: foreign.label.clone(),
+            primary: (foreign.span, "called here".to_string()),
+            secondary: Vec::new(),
+            help: None,
+            severity: self.severity,
+            foreign: Vec::new(),
         }
     }
 }
@@ -137,6 +200,10 @@ impl std::error::Error for Diagnostic {}
 impl miette::Diagnostic for Diagnostic {
     fn code<'a>(&'a self) -> Option<Box<dyn fmt::Display + 'a>> {
         Some(Box::new(self.code.clone()))
+    }
+
+    fn severity(&self) -> Option<miette::Severity> {
+        self.is_warning().then_some(miette::Severity::Warning)
     }
 
     fn help<'a>(&'a self) -> Option<Box<dyn fmt::Display + 'a>> {

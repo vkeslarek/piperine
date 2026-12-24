@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::fixture_twins::FixtureTwin;
+
 /// The checks, over text or a scenario handed in.
 struct Guard;
 
@@ -208,7 +210,7 @@ impl Tree {
 #[test]
 fn every_twin_has_a_circuit_and_a_test() {
     let twins = Tree::stems("msl");
-    assert!(twins.iter().filter(|t| *t != "devices").count() == 24, "the corpus holds 24 twins: {twins:?}");
+    assert!(twins.iter().filter(|t| *t != "devices").count() == 26, "the corpus holds 26 twins: {twins:?}");
     let failures = Guard::unmatched_twins(&twins, &Tree::stems("cir"), &Tree::parity_targets());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -312,4 +314,75 @@ fn the_layout_guards_report_planted_trees() {
     let repaired = Scenario::read(&scenario_directory);
     let failures: Vec<String> = [Guard::twins_without_expected_output(&repaired), Guard::twins_without_command(&repaired), Guard::libraries_no_twin_loads(&repaired), Guard::benches_without_manifest(&repaired), Guard::the_old_home_exists(root.path())].concat();
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn every_bjt_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("bjt");
+}
+
+#[test]
+fn every_diode_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("diode");
+}
+
+#[test]
+fn every_homotopy_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("homotopy");
+}
+
+#[test]
+fn every_jfet_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("jfet");
+}
+
+#[test]
+fn every_mos1_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("mos1");
+}
+
+#[test]
+fn every_mos2_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("mos2");
+}
+
+#[test]
+fn every_mos3_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("mos3");
+}
+
+#[test]
+fn every_switch_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("switch");
+}
+
+#[test]
+fn every_passive_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("passive");
+}
+
+#[test]
+fn proof02_ac1_feature_merges_remaining_cir_fixture_have_msl() {
+    // PROOF-02 AC 1 (U1): every fixture has a twin, beside it or in the table, and the urc ladders are compared here
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins");
+    let entries = std::fs::read_dir(&directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display()));
+    let paths: Vec<PathBuf> = entries.map(|entry| entry.unwrap_or_else(|error| panic!("{}: {error}", directory.display())).path()).collect();
+    let mut without: Vec<String> = paths.iter().filter(|path| path.extension().is_some_and(|found| found == "cir") && !path.with_extension("msl").is_file()).filter_map(|path| path.file_stem().map(|stem| stem.to_string_lossy().into_owned())).collect();
+    without.sort();
+    let mut listed: Vec<String> = FixtureTwin::ALL.iter().map(|twin| twin.fixture.to_string()).collect();
+    listed.sort();
+    assert_eq!(listed, without, "the table names the fixtures with no model beside them, each once");
+    for twin in FixtureTwin::ALL {
+        assert!(twin.path().is_file(), "{}: no model at {}", twin.fixture, twin.model);
+    }
+    FixtureTwin::compare_family("urc");
 }

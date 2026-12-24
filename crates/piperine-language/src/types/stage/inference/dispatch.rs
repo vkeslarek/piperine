@@ -5,7 +5,7 @@
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::check::Checker;
-use crate::types::{ArgumentMatch, Callee, CheckedType, GenericSignature, GenericValue, Substitution};
+use crate::types::{AnyArgument, ArgumentMatch, Callee, CheckedType, GenericSignature, GenericValue, Substitution};
 
 use super::super::environments::EnvironmentId;
 use super::StageInference;
@@ -35,7 +35,7 @@ impl StageInference<'_, '_> {
         if receiver.has_param() {
             return None;
         }
-        let wanted: Vec<GenericValue> = wanted.iter().map(|value| outer.folded_value(self.design, value)).collect();
+        let wanted: Vec<GenericValue> = wanted.iter().map(|value| outer.folded_value(self.types, value)).collect();
         let trait_declaration = self.design.declaration_data(item).parent?;
         // a blanket `impl` is a candidate when the receiver meets its bounds, judged as a call of the checker judges them
         let design = self.design;
@@ -93,8 +93,8 @@ impl StageInference<'_, '_> {
     fn implementation_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
         let Some(header) = self.types.impl_header(entry) else { return Substitution::new() };
         let signature = GenericSignature::of(self.design, entry);
-        let mut admits = |_: DeclarationId, _: &GenericValue| true;
-        let mut matching = ArgumentMatch::new(self.design, signature.parameters().iter().map(|parameter| parameter.declaration), &mut admits);
+        let mut context = AnyArgument::over(self.types);
+        let mut matching = ArgumentMatch::new(signature.parameters().iter().map(|parameter| parameter.declaration), &mut context);
         matching.learn(&signature, &header.self_type, receiver);
         matching.found().clone()
     }
@@ -103,7 +103,7 @@ impl StageInference<'_, '_> {
     fn bind_method_arguments(&self, expr: BodyExpressionId, function: DeclarationId, outer: &Substitution, bindings: &mut Substitution) {
         let Some(arguments) = self.types.method_arguments(expr) else { return };
         for (parameter, argument) in GenericSignature::of(self.design, function).parameters().iter().zip(arguments) {
-            bindings.bind(parameter.declaration, outer.folded_value(self.design, argument));
+            bindings.bind(parameter.declaration, outer.folded_value(self.types, argument));
         }
     }
 
@@ -114,7 +114,7 @@ impl StageInference<'_, '_> {
         let mut bindings = Substitution::new();
         if let Some(instantiation) = self.types.instantiation(expr) {
             for (parameter, argument) in GenericSignature::of(self.design, instantiation.item).parameters().iter().zip(&instantiation.arguments) {
-                bindings.bind(parameter.declaration, outer.folded_value(self.design, argument));
+                bindings.bind(parameter.declaration, outer.folded_value(self.types, argument));
             }
         }
         if let Some(Callee::Method(function)) = self.types.callee(expr) {

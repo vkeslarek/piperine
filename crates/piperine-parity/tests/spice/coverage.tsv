@@ -5,7 +5,7 @@ passive/inductor	Inductor,GeometricInductor,MutualInductor	0
 source/independent	VoltageSource,CurrentSource	0
 source/waveform	pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated	0
 source/statistics	transient_noise,transient_random	0
-source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource	0
+source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource,SensingBehavioralVoltageSource,SensingBehavioralCurrentSource	0
 controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,CurrentControlledCurrentSource,CurrentControlledVoltageSource	0
 switch/switches	VoltageControlledSwitch,CurrentControlledSwitch	0
 line/uniform_rc	UniformRcLine	0
@@ -19,6 +19,7 @@ bipolar/currents	Bjt	39
 bipolar/vbic	Vbic,VbicSelfHeating	0
 bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
+multiplicity/parallel		0
 soi/smoke_soi3		0
 soi/smoke_bsim3_soi_pd		0
 soi/smoke_bsim3_soi_fd		0

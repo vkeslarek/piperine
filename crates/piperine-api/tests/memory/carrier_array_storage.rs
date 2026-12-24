@@ -3,11 +3,9 @@
 //! allocator around `Session::run`, and a positive control shows the meter sees the thousand written elements.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{RequestOverrides, ApiProject, Session};
+use piperine_api::{RequestOverrides, Project, Session};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -37,12 +35,12 @@ impl Store {
     fn peak(&self, directory: &Path, cache: &Path) -> usize {
         let file = directory.join("store.msl");
         std::fs::write(&file, self.source()).expect("write the model");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Bench".into()), stop: Some(1.1e-6), print_step: Some(1e-7), max_step: Some(1e-9), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let base = HEAP.begin();
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         HEAP.peak_since(base)
     }
 }

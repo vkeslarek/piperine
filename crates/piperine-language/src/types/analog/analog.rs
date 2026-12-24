@@ -1,16 +1,15 @@
 //! Analog forms: probes (`v(a, b)`, `potential`), contributions (`+>`) and the core primitives
-//! `std/core.msl` declares (the core modules `ddt`, `limit`, `cross`, .., the functions `ac_stim`, `bound_step` and the
+//! `std/core.msl` declares (the core modules `limit`, `noise`, `cross`, .., the functions `ac_stim`, `bound_step` and the
 //! environment functions of §14.4).
 
-use crate::refusal::forms::AnalogForm;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyTypeId, LanguageItem, ProbeRole, PomResolution};
 
+use crate::refusal::RefusedForm;
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
-use crate::types::module::tables::OpenPlacement;
+use crate::types::stage::{ConstArguments, ContinuousInputs, MisplacedPlacement, PlacementClass, StageContract};
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
-use crate::types::generics::generics::{GenericBound, GenericSignature};
+use crate::types::generics::generics::GenericBound;
 use crate::types::{Callee, CheckedType};
 use crate::types::value::call::CallParameters;
 
@@ -19,7 +18,7 @@ impl AnalogTyping<'_, '_> {
     /// (`E0417`).
     pub(in crate::types) fn contribution(&mut self, file: crate::pom::FileId, span: crate::msl::Span, lhs: BodyExpressionId, rhs: BodyExpressionId) {
         if self.state.values.context() != TypeCheckContext::Analog {
-            self.refuse(file, span, AnalogForm::ContributionOutsideAnalogBlock);
+            self.broken_invariant(file, span, "a contribution outside an `analog` block passed the placement check");
             return;
         }
         let target = self.state.design.expression_node(lhs).clone();
@@ -84,8 +83,7 @@ impl AnalogTyping<'_, '_> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let role = self.probe_access(*callee, node.span, file)?;
         let slots = self.probe_slots(expr, *callee, args)?;
-        // `None` in the place of the second node is the branch to the reference (§14.1)
-        let nodes: Vec<BodyExpressionId> = slots.iter().enumerate().filter_map(|(at, slot)| slot.filter(|value| at == 0 || !self.state.design.names_none(*value))).collect();
+        let nodes: Vec<BodyExpressionId> = slots.into_iter().flatten().collect();
         // a function body admits what its call site admits (Appendix B.2.1, row 24): a probe there is no fault in itself, and
         // a call that reads it where a position admits less is that position's code, at the call
         let typed = self.probe_natures(&nodes, file);
@@ -117,7 +115,8 @@ impl AnalogTyping<'_, '_> {
         let (params, _) = self.expressions().declared_signature(function)?;
         let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
         let binding = self.expressions().bind_arguments(expr, &parameters, args);
-        self.expressions().record_binding(expr, binding, None)
+        let slots = self.expressions().record_binding(expr, binding, None)?;
+        (!self.expressions().refuse_optional_nodes(slots.iter().copied().flatten())).then_some(slots)
     }
 
     /// The function a probe's callee `callee` names: `potential`, `flow` or a probe function written in MSL.
@@ -173,167 +172,67 @@ impl AnalogTyping<'_, '_> {
         false
     }
 
-    /// Record the placement of a core module as a position when `class` says it places instances: in a reaction body, a `fn` or
-    /// a closure it is a position of row 22 or 24 of T1, which the judge reports (`E0350`). What a core primitive's stage
-    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450` in a reaction, row 22).
-    fn note_core_placement(&mut self, class: PlacementClass, expr: BodyExpressionId) {
-        if class == PlacementClass::Structure {
-            let context = self.state.values.context();
-            MisplacedPlacement::note(&mut self.state.positions, context, expr);
-        }
-    }
-
     /// The role (`potential` or `flow`) a probe `callee(args)` reads: `potential`, `flow`, or the probe function the callee
     /// names (§6 rule 4). Which natures it reads is the bound of the probe function's first parameter, checked apart.
     /// `None` once the probe was refused.
     fn probe_access(&mut self, callee: BodyExpressionId, span: crate::msl::Span, file: crate::pom::FileId) -> Option<ProbeRole> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-        let form = match res {
-            PomResolution::Declaration(_) => match self.state.design.probe_role(res) {
-                Some(role) => return Some(role),
-                None => AnalogForm::ProbeThroughThisName,
-            },
-            PomResolution::PreludeFamily { .. } | PomResolution::Ground => AnalogForm::ProbeThroughThisName,
-            PomResolution::Deferred(_) | PomResolution::Unresolved => AnalogForm::ProbeThroughUnresolvedName,
-        };
-        self.refuse(file, span, form);
-        None
+        let role = self.state.design.probe_role(res);
+        if role.is_none() {
+            self.broken_invariant(file, span, "a probe through a name that is no probe function reached the checker");
+        }
+        role
     }
 
-    /// A placement of a core module of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
-    /// it (`E0350`, `E0352`, `E0450`, `E0323`). `cross` and `at`, the core modules with an `Event` result, are placed where a
-    /// module is (§13 rule 10): the event they give is then judged as any `Event` where it stands (`E0441`), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
-    /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
-    /// unknown in it, except through `last_accepted`, whose result has none (§14.15.3).
-    pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let (params, result) = self.core_module_signature(module)?;
-        if result == CheckedType::Event && self.state.values.event_slot() != Some(expr) {
-            // an event source in a reaction body or a function body is a placement there (`E0350`, rows 22 and 24 of T1); the
-            // expression may be typed again outside that context, where it is already a position the judge reports
-            let context = self.state.values.context();
+    /// Whether the placement `expr` of the core module `module` stands where none goes, once recorded for the judge (`E0350`,
+    /// rows 22 and 24 of T1). `at`, whose result is an `Event`, is placed where a module is (§13 rule 10), and in an
+    /// event position too, where the event is judged as any `Event` (`E0441`); the body of a function places one only when its result
+    /// is an `Event`. A core module whose stage says it is structure is
+    /// recorded, and its arguments are typed all the same: what its stage exceeds is the position's own row (`E0450`, row 22).
+    pub(in crate::types) fn core_module_is_misplaced(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument]) -> bool {
+        let context = self.state.values.context();
+        let gives_event = self.modules().placement_type(module) == Some(CheckedType::Event);
+        if gives_event && (self.state.values.event_slot() != Some(expr) || self.state.values.in_body_that_gives_no_event()) {
+            // the expression may be typed again outside that context, where it is already a position the judge reports
             if MisplacedPlacement::note(&mut self.state.positions, context, expr) {
                 for arg in args {
                     self.expressions().infer(arg.value);
                 }
-                return None;
+                return true;
             }
-            if self.state.positions.holds_misplaced(expr) {
-                return None;
-            }
+            return self.state.positions.holds_misplaced(expr);
         }
-        let class = StageContract::of(self.state.design, module).placement();
-        self.note_core_placement(class, expr);
-        self.state.result.callees.insert(expr, Callee::Core(item));
-        let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
-        // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
-        let placement = if item == LanguageItem::LastAccepted { OpenPlacement::AcceptedPast } else { OpenPlacement::DirectCore };
-        self.state.modules.begin_placement(placement);
-        let bound = self.expressions().bind_and_check(expr, &parameters, &params, args, None);
-        self.state.modules.end_placement();
-        let (design, bound, context) = (self.state.design, bound?, self.state.values.context());
-        ConstArguments::note(&mut self.state.positions, design, module, &bound);
-        AnalysisArguments::note(&mut self.state.positions, design, module, &bound);
-        CrossToleranceArguments::note(&mut self.state.positions, design, module, &bound);
+        if StageContract::of(self.state.design, module).placement() == PlacementClass::Structure {
+            MisplacedPlacement::note(&mut self.state.positions, context, expr);
+        }
+        false
+    }
+
+    /// The type an argument of the core module `module` takes at a port declared `written`.
+    pub(in crate::types) fn core_port_type(&mut self, module: DeclarationId, written: BodyTypeId) -> Option<CheckedType> {
+        // the types of a generic module are its parameters (`CheckedType::Param`), as in a generic signature
+        let generic_item = self.state.design.declaration_data(module).generics_span.map(|_| module);
+        let outer = self.state.generics.replace_generic_item(generic_item);
+        let declared = self.expressions().lower_type(written);
+        self.state.generics.replace_generic_item(outer);
+        declared
+    }
+
+    /// The arguments `slots` holds for the ports of the core module `module`, which is `item`, recorded as positions of the rows
+    /// their declarations give them: a `#[stage(const)]` limit its own row, `at` row 14, any other input row 20 (Appendix B.2.1).
+    pub(in crate::types) fn note_core_inputs(&mut self, module: DeclarationId, item: LanguageItem, args: &[BodyArgument], slots: &[Option<BodyExpressionId>]) {
+        let (design, context) = (self.state.design, self.state.values.context());
+        ConstArguments::note(&mut self.state.positions, design, module, slots);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }
-        if item == LanguageItem::Delay {
-            let state = &mut self.state;
-            DelayArguments::note(&mut state.positions, design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), &bound);
-        }
-        ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
-        Some(result)
-    }
-
-    /// The types of the ports of the core module `module`, in order, and of its result. A port whose type is a parameter
-    /// bounded by `Fn(P) -> R` (`limit`'s `f`) takes a function or a closure of that type (§3.8.6).
-    fn core_module_signature(&mut self, module: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
-        let data = self.state.design.declaration_data(module).clone();
-        let DeclarationKind::Module(m) = &data.kind else { return None };
-        // the types of a generic module are its parameters (`CheckedType::Param`), as in a generic signature
-        let outer = self.state.generics.replace_generic_item(data.generics_span.map(|_| module));
-        let mut params = Some(Vec::new());
-        for child in &data.children {
-            let DeclarationKind::Port(port) = &self.state.design.declaration_data(*child).kind else { continue };
-            let ty = match self.expressions().lower_type(port.value_type) {
-                Some(CheckedType::Param(parameter)) => self.generics().callable_of(parameter),
-                ty => ty,
-            };
-            params = params.zip(ty).map(|(mut params, ty)| {
-                params.push(ty);
-                params
-            });
-        }
-        let result = match m.return_type {
-            Some(ret) => self.expressions().lower_type(ret),
-            None => Some(CheckedType::Unit),
-        };
-        self.state.generics.replace_generic_item(outer);
-        params.zip(result)
-    }
-
-    /// A call of a core function of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
-    /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
-    /// `analysis` judge their argument themselves (`E0451`, `P0001`).
-    pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let class = StageContract::of(self.state.design, function).placement();
-        self.note_core_placement(class, expr);
-        self.state.result.callees.insert(expr, Callee::Core(item));
-        match item {
-            LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),
-            _ => {}
-        }
-        let (params, result) = self.expressions().declared_signature(function)?;
-        let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
-        let probes = self.probe_bounded_slots(function);
-        self.state.modules.begin_placement(OpenPlacement::DirectCore);
-        let bound = self.bind_core_arguments(expr, &parameters, &params, args, &probes);
-        self.state.modules.end_placement();
-        let (design, bound) = (self.state.design, bound?);
-        ConstArguments::note(&mut self.state.positions, design, function, &bound);
-        // a result of a type parameter no parameter writes is a value the function never gives (`panic<T>`)
-        if matches!(result, CheckedType::Param(_)) && !params.contains(&result) {
-            return self.expressions().generics().diverging_result(expr, function, &result);
-        }
-        Some(result)
-    }
-
-    /// The slots of the parameters of `function` whose type is a type parameter bounded by `Probe` (`ddx<P: Probe>`): an
-    /// argument checked against such a bound is the reference to its branch, and anywhere else a probe call is its `f64`
-    /// value (§14.2.2).
-    fn probe_bounded_slots(&mut self, function: DeclarationId) -> Vec<usize> {
-        let design = self.state.design;
-        let signature = GenericSignature::of(design, function);
-        let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::Named { .. })));
-        let is_probe_bound = |bound: &GenericBound| matches!(bound, GenericBound::Trait { declaration, .. } if design.language_items().item(*declaration) == Some(LanguageItem::Probe));
-        parameters
-            .enumerate()
-            .filter(|(_, parameter)| match design.declared_type(*parameter).map(|ty| design.type_resolution(ty)) {
-                Some(PomResolution::Declaration(generic)) => signature.parameters().iter().any(|candidate| candidate.declaration == generic && candidate.bounds.iter().any(is_probe_bound)),
-                _ => false,
-            })
-            .map(|(slot, _)| slot)
-            .collect()
-    }
-
-    /// [`crate::types::value::ExpressionTyping::bind_arguments`] for a core function: the arguments of the slots `probes` are checked against their
-    /// `P: Probe` bound, the others against their parameter's type in `params`.
-    fn bind_core_arguments(&mut self, expr: BodyExpressionId, parameters: &CallParameters, params: &[CheckedType], args: &[BodyArgument], probes: &[usize]) -> Option<Vec<Option<BodyExpressionId>>> {
-        let binding = self.expressions().bind_arguments(expr, parameters, args);
-        for (value, slot) in &binding.bound {
-            if probes.contains(slot) {
-                self.probe_bound_argument(*value);
-            } else {
-                self.expressions().check_argument(*value, &params[*slot]);
-            }
-        }
-        self.expressions().record_binding(expr, binding, None)
+        ContinuousInputs::note(&mut self.state.positions, design, context, module, slots);
     }
 
     /// The argument `value` checked against a `P: Probe` bound: a probe call of a potential or a flow of a branch of this
     /// module is the reference to that branch, and anything else (`p.inflow()`, a value, a handle) is `E0451`.
-    fn probe_bound_argument(&mut self, value: BodyExpressionId) {
+    pub(in crate::types) fn probe_bound_argument(&mut self, value: BodyExpressionId) {
         if self.state.design.call_is_probe(value) {
             self.state.result.expressions[value.index()] = self.probe(value, true);
             return;
@@ -345,8 +244,9 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
-    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `P0001` naming `analysis`.
-    fn analysis_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `E0180`.
+    pub(in crate::types) fn analysis_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        self.state.result.callees.insert(expr, Callee::Core(LanguageItem::AnalysisFunction));
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let [arg] = args else {
@@ -366,7 +266,16 @@ impl AnalogTyping<'_, '_> {
             _ => false,
         };
         if !kind {
-            self.refuse(file, span, AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant);
+            let at = self.state.design.expression_node(arg.value).span;
+            let found = match resolution {
+                Some(PomResolution::Declaration(declaration)) => {
+                    let data = self.state.design.declaration_data(declaration);
+                    let name = data.name.as_ref().map_or_else(String::new, |name| format!("{}, a ", name.text));
+                    format!("{name}{}", RefusedForm::declaration_name(&data.kind))
+                }
+                _ => "another expression".to_string(),
+            };
+            self.mismatch_text(file, at, "a variant of `Analysis`, written by its name (§14.4)", &found);
             return None;
         }
         Some(CheckedType::Bool)

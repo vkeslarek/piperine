@@ -18,10 +18,8 @@ use mixed_design::Seen;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::host::HostRun;
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_api::{Project, Failure, RequestOverrides, Session};
 use piperine_parity::sinks::Ignore;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;
@@ -99,11 +97,11 @@ impl FixesReadings {
     /// does: a run that must fail.
     fn op_failure(file: &str, top: &str) -> Failure {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
         let overrides = RequestOverrides { top: Some(top.to_string()), analysis: Some("op".to_string()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{file}: request: {f}"));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{file}: open: {f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")
+        session.run(&mut Ignore).expect_err("the run of this design must fail")
     }
 }
 
@@ -252,7 +250,7 @@ fn a_cross_over_a_maybe_unknown_carrier_builds() {
 
 #[test]
 fn absdelta_fires_every_two_tenths_of_a_volt() {
-    // FIX-05 AC 2: `v(a)` = 1 V/µs · t; `absdelta(v(a), 0.2)` writes `hit` at 0 (`init()`) and at
+    // FIX-05 AC 2: `v(a)` = 1 V/µs · t; `absdelta(a, 0.2)` writes `hit` at 0 (`init()`) and at
     // 0.2, 0.4, 0.6 and 0.8 µs, each within the solver's default `ttol` (1 ps, `SeenSink` docs of
     // `TransientAnalysisOptions::ttol`) of the exact time.
     let times = FixesReadings::record_times("absdelta.msl", "AbsdeltaBench", 0.9e-6, 0.05e-6);
@@ -264,21 +262,19 @@ fn absdelta_fires_every_two_tenths_of_a_volt() {
 }
 
 #[test]
-fn a_cross_over_a_nan_of_known_values_fails_the_solve() {
-    // FIX-05 (Q2 amends ABI §9.5 for an unknown value only): only an unknown value is NaN to the solver; `ln` of a negative
-    // number, from known inputs, is a defect and fails the transient loud, naming the watch.
-    let built = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench");
-    let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
-    let mut options = piperine_solver::prelude::TransientAnalysisOptions::new(0.5e-6, 0.1e-6);
-    options.max_time_step = 0.1e-6;
-    let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).build();
-    let err = solver.tran().and_then(|mut t| t.solve()).err().expect("the run fails").to_string();
-    assert!(err.contains("not finite") && err.contains("ABI §9.5"), "{err}");
+fn a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on() {
+    // DIAG-03 AC 4 (§17.3, ABI §9.5): `ln` of a negative number at every solution is no failure: the crossing never fires,
+    // the transient completes, and each accepted solution raises `W0501` under the instance.
+    let seen = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench").run(0.5e-6, 0.1e-6);
+    let warnings: Vec<_> = seen.all().iter().filter(|o| matches!(o.kind, ObservationKind::Warning { .. })).cloned().collect();
+    assert!(!warnings.is_empty(), "the run warns");
+    assert!(warnings.iter().all(|o| o.path == "NanBench.w" && matches!(o.kind, ObservationKind::Warning { code: "W0501", .. })), "{warnings:?}");
+    assert!(NetChanges::transient(&seen, "NanBench.hit").is_empty(), "the crossing never fires");
 }
 
 #[test]
 fn cross_with_tolerances_runs() {
-    // FIX-12 AC 1: `cross(e, 1p)`, `cross(e, etol: 1u)` and `cross(e, 1p, 1u)` type-check, build
+    // FIX-12 AC 1: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)` and `cross(a, gnd, 1p, 1u)` type-check, build
     // and run: each fires once, at the 0.5 V of a 1 V/µs ramp (0.5 µs), within the solver's default
     // `ttol` (1 ps).
     let seen = BuiltDesign::of(&FixesModels::project("cross_tol.msl"), "SpellingsBench").run(0.8e-6, 0.05e-6);
@@ -329,7 +325,7 @@ fn a_cross_ttol_that_is_not_positive_is_e0510() {
 
 #[test]
 fn above_with_an_emit_writes_one_record_at_its_crossing() {
-    // FIX-13 AC 1: `on above(v(a) - 0.5) { emit("hit", x: 1); }` on a 1 V/µs ramp to 1 µs writes
+    // FIX-13 AC 1: `on above(over) { emit("hit", x: 1); }` with `over` 0.5 V below a 1 V/µs ramp to 1 µs writes
     // exactly one record, within the default `ttol` (1 ps) of 0.5 µs.
     let times = FixesReadings::record_times("fired.msl", "RampBench", 1e-6, 0.05e-6);
     assert_eq!(times.len(), 1, "one record: {times:?}");
@@ -449,6 +445,8 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
     // generic impl reaches through its own parameter (`Bx<Q>`, 0.75); in a body and in a param value
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BodyBench", "v(a)", Coordinate::OperatingPoint), 333.25, FixesReadings::source_op("trait_function_through_bound.msl", "BodyBench"));
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("ParamBench", "v(a)", Coordinate::OperatingPoint), 828.25, FixesReadings::source_op("trait_function_through_bound.msl", "ParamBench"));
+    // `opt(mk::<f64?>())` in a body: std's `None` (0.25), beside a `Some` of the model's own default (10 * 0.75): 7.75
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("OptionBodyBench", "v(a)", Coordinate::OperatingPoint), 7.75, FixesReadings::source_op("trait_function_through_bound.msl", "OptionBodyBench"));
     // H.8 rule 4: the default of a tuple, an array and a derived struct is the default of each part through its own impl, in a
     // body and in a param value: 1.0, 1.0, 1.0, 0.75 (it was the IR's zero, 0.25 and 0.0, or an internal error)
     for top in ["PartsBodyBench", "PartsParamBench"] {
@@ -702,6 +700,14 @@ fn a_closure_exit_runs_in_every_position() {
 }
 
 #[test]
+fn table_model_reads_the_table_a_param_of_its_instance_holds() {
+    // §22.2.15 (T303): the line of the default table gives 1 at 0.5 and that of the table one instance is given 2
+    for (node, value) in [("a", 1.0), ("b", 2.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchT", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("table_models.msl", "BenchT", node));
+    }
+}
+
+#[test]
 fn table_model_runs_in_a_param_value_and_a_reaction() {
     // §22.2.15: `table_model` reads the one interpolant in a param value, an analog body and a reaction: a line at 0.5 gives 1, the
     // not-a-knot cubic through the squares gives 6.25 at 2.5 and a constant end gives 1 below the table, so 1 + 10 * 6.25 + 1000 =
@@ -916,6 +922,18 @@ impl FixesReadings {
                 assert_eq!(committed, vec![(NS, CarrierBytes::real(*value))], "{file} row {}: the reaction commits the same value", row + 1);
             }
         }
+    }
+}
+
+#[test]
+fn a_written_repr_is_the_layout_wherever_its_values_go() {
+    // §2 rules 2 and 4. `rank` numbers `Gray` from 1 at `A`; `read` is `a`, plus 10 where `b`; `read_both` is `read(h)` plus 100 times the
+    // rank of `g` plus 1000 times `k`. The defaults: 4, 3 + 10, and 12 + 300 + 5000. The values given: 2, 1, and 0 + 400 + 1000. The
+    // carriers: the same `Both` as the default, 2 + 40 + 300 of three elements, and 3 + 90 of a pair. The levels: `[0, 1, 1]` of the type no
+    // carrier holds is 2 + 4; `Both` is `[0, 0, 1, 0, 1, 0]`, `[1, 1]` and 5 at level 8, 4 + 16 + 64 + 128 + 5 * 256, of 6 + 2 + 4 levels
+    let rows = [("p1", 4.0), ("q1", 13.0), ("r1", 5312.0), ("p2", 2.0), ("q2", 1.0), ("r2", 1400.0), ("c1", 5312.0), ("c2", 342.0), ("c3", 93.0), ("s1", 6.0), ("s2", 1492.0), ("s3", 12.0)];
+    for (node, value) in rows {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Top", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("hand_written_repr.msl", "Top", node));
     }
 }
 
@@ -1195,6 +1213,16 @@ fn a_generic_function_is_held_as_a_function_value() {
 }
 
 #[test]
+fn the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound() {
+    // T582 (§2 rules 2 to 6): the tag bit of `Option` and the three bits of `E`
+    for node in ["a", "b"] {
+        let found = FixesReadings::node_op("option_widths.msl", "OptionWidthBench", node);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("option width", &format!("v({node})"), Coordinate::OperatingPoint), 4.0, found);
+    }
+    assert_eq!(FixesReadings::first_commit("option_widths.msl", "OptionWidthBench", "OptionWidthBench.hit"), [(2_500_000, vec![4])]);
+}
+
+#[test]
 fn rest_stands_for_the_parts_a_pattern_leaves_out() {
     // §8.3 (T264): `..` in a tuple (first, middle, last), a tuple struct, a variant, an array (with and without a name) and an
     // `Option`, in a param value as in an analog body and a reaction
@@ -1238,21 +1266,26 @@ fn a_const_takes_the_forms_a_run_takes() {
 #[test]
 fn a_const_computes_over_wide_ranges_and_written_sums() {
     // §1.5, H.7 rule 9 (T264): ranges and `for` over integers wider than 64 bits (5 + 60 + 600 + 1000), and `sum` through a
-    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), values a run refuses by name
+    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), in a param value
     for (node, value) in [("a1", 1665.0), ("a2", 3.5)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_only_forms.msl", "BenchP", node));
     }
 }
 
 #[test]
-fn a_form_no_run_writes_is_refused_by_name() {
-    // GAPS L114 and L115 (T753): a `sum` through a written `impl Add` at run time and a cast to a const-expression width are
-    // `P0001` naming the form, never an internal error
-    for (top, form) in [("BenchSum", "`sum` at run time of a type whose `+` is a written `impl`"), ("BenchCast", "a cast to an integer width written as a const expression")] {
-        let refused = FixesModels::project("refused_forms.msl").compile(top).err().unwrap_or_else(|| panic!("{top} is refused"));
-        let named = refused.diagnostics.iter().any(|found| found.diagnostic.code.to_string() == "P0001" && found.diagnostic.message.contains(form));
-        assert!(named, "{top}: {refused}");
-    }
+fn a_sum_through_a_written_add_and_a_cast_to_a_const_width_run() {
+    // §1.3, H.7 rule 9 (T753): a `sum` through a written `impl Add` from its `impl Zero` (0.5 + 1 + 2 and 0.5 + 1 + 4 + 8) and
+    // casts to `UInt<{N + 1}>`, `Int<{N + 1}>` and `UInt<{two() + N}>` (200 and 13 in 4 bits: 8, -3, 8), in a param value, an
+    // analog body and a reaction
+    FixesReadings::assert_rows(&["written_forms.msl"], &[3.5, 13.5, 8.0, -3.0, 8.0]);
+}
+
+#[test]
+fn an_enum_tag_of_128_levels_is_read_at_one_width_everywhere() {
+    // §1.3.7, §2 rule 5 (T715): `#[repr(u128)]` with `A` all ones: `E::A as u8` is 255 written in a body, held in a record,
+    // in a const and in a param, `B` is 0, and a signal that takes `A` is read as 255
+    FixesReadings::assert_rows(&["wide_tags.msl"], &[255.0, 256.0, 255.0, 1.0, 255.0, 0.0]);
+    assert_eq!(FixesReadings::first_commit("wide_tags.msl", "BenchS", "BenchS.s1"), vec![(NS, CarrierBytes::real(255.0))], "the reader of the signal");
 }
 
 #[test]
@@ -1260,4 +1293,143 @@ fn a_parser_through_a_generic_fn_runs_in_a_body() {
     // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
     // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
     FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
+}
+
+#[test]
+fn every_pattern_binds_in_a_closure_and_a_let() {
+    // §1.5.14, §1.6.11, §1.8.6 and H.6 rule 2 (T298, T302): a param value, an analog body and a reaction give one value.
+    // 17 + 120 + 4; 10 + 30 + 1 + 2 + 400 + 5 000 + 60 000; 8 + 2 * 10; 1 + 2 + 20
+    FixesReadings::assert_rows(&["pattern_forms.msl"], &[141.0, 65_443.0, 28.0, 23.0]);
+}
+
+#[test]
+fn a_function_takes_an_array_of_carriers_or_of_nodes() {
+    // §3 rule 7 and §5.1.3 (T300): an array of carriers is a handle, as each of its elements is, at a length written or
+    // generic: 6 + 6 * 10; and 5 - 2 over an array of nodes
+    for (top, value) in [("CarrierBench", 66.0), ("NodeBench", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
+    // §1.8.10: the first pass `v(x)` does not skip gives 1 + k through 1 ohm and ends the loop: k = 0 at 0, k = 1 at 0.5, k = 2 at
+    // 1.5; at 5 every pass is skipped
+    for (node, value) in [("a1", 1.0), ("a2", 2.0), ("a3", 3.0), ("a4", 0.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_break_after_continue.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn an_assigned_loop_variable_and_a_text_in_a_constant_run() {
+    // §1.5.12: the variable of an unrolled loop is a local of its pass, 1 + 2 into 1 ohm; §1.2.9: a constant that holds a `str`
+    // read in a function, 9 + 4 * 10, and a closure that captured one, 8 (T298, T301)
+    for (top, value) in [("LoopBench", 3.0), ("TextBench", 49.0), ("CaptureBench", 8.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_trait_implemented_for_a_bundle_is_called_on_a_carrier_of_it() {
+    // §3.1.9 (T300): twice the 3 V the pair is held at
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("GapBench", "v(a)", Coordinate::OperatingPoint), 6.0, FixesReadings::source_op("hardware_forms.msl", "GapBench"));
+}
+
+#[test]
+fn a_module_placed_in_an_expression_reads_its_inflow() {
+    // §6 rule 5 (T300): the ammeter stands between the caller's node and the instance: 6 / 2 + 10 * 6 / 3, and per element of an
+    // array of ports 2 / 2 - 5
+    for (top, value) in [("InflowBench", 23.0), ("InflowArrayBench", -4.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_generation_over_a_range_wider_than_64_bits_places_each_item() {
+    // conductances 1 + 2 + 3 = 6 S and 1 + 2 = 3 S under 1 A; an empty range leaves the 2 ohm load alone
+    for (node, value) in [("a1", 1.0 / 6.0), ("a2", 1.0 / 3.0), ("a3", 2.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_generation_range.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn an_event_waits_for_an_instant_computed_over_locals() {
+    // §13 rule 4 (T301): the argument of `at` is an expression like any other, a loop and an assignment included
+    for (path, instant) in [("TimeBench.s", 3 * NS), ("TimeBench.t", 2 * NS)] {
+        assert_eq!(FixesReadings::first_commit("hardware_forms.msl", "TimeBench", path), vec![(instant, CarrierBytes::real(1.0))], "{path}");
+    }
+}
+
+#[test]
+fn the_closures_of_a_loop_over_a_sequence_capture_by_value() {
+    // §1.5.14, §1.8.15: `map(|x| x * g)` over 1 and 2 with `g` 1 is 1 + 2, whatever the body assigns to `g` (it was 1 + 20 in a run);
+    // `filter(|x| x < g)` keeps 1 and 2 of 3; a closure that leaves early gives 2 + 4 + 0; the second sequence of a `zip`, 4 + 8
+    FixesReadings::assert_rows(&["loop_captures.msl"], &[3.0, 3.0, 6.0, 12.0]);
+}
+
+#[test]
+fn the_operands_of_get_and_contains_are_evaluated_once_in_their_order() {
+    // §1.5.18: `get({ n += 1; n })` of 1, 2, 3 is 2 with `n` 1; `(0..1).contains({ n += 1; n })` is false with `n` 1; `0..=n` is
+    // 0..=5 before the argument leaves `n` 0; a value below `7` still counts 1; `a.get` reads 2 of the old array and 7 of the new
+    FixesReadings::assert_rows(&["operands_once.msl"], &[12.0, 1.0, 100.0, 1.0, 9.0]);
+}
+
+#[test]
+fn a_guard_that_assigns_the_scrutinee_leaves_the_later_tests_what_it_was() {
+    // the second arm binds 1 while `w` is 5: 1 + 50; the literal `1` still matches after `w = 2`; a guard that holds binds 4, not 9
+    FixesReadings::assert_rows(&["guard_assigns.msl"], &[51.0, 3.0, 4.0]);
+}
+
+#[test]
+fn a_loop_of_the_run_counts_integers_wider_than_64_bits() {
+    // §1.8.9: 1, 2, 3 as digits; an empty range and 5; 1 and 3 past a `continue`; -2, -1, 0 as 1, 2, 3 and a `break` at 1; the sum of
+    // a `map`; the two last values of `u128`
+    FixesReadings::assert_rows(&["wide_loops.msl"], &[123.0, 5.0, 13.0, 123.0, 6.0, 2.0]);
+}
+
+#[test]
+fn a_loop_that_unrolls_goes_over_a_range_wider_than_64_bits() {
+    // 1 + 2 + 3 A into 1 ohm; the element at 0 takes 1 A and the one at 2 takes 3 A
+    for (node, value) in [("a1", 6.0), ("a2", 1.0), ("a3", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_unrolled_loop.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn an_iteration_of_an_unrolled_loop_assigns_its_own_variable() {
+    // §1.5.12, §1.8.9: `k += 1` over 0 and 1 gives 1 + 2; `k = 10` in the second of three iterations gives 0 + 10 + 2
+    for (node, value) in [("a1", 3.0), ("a2", 12.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_variable_assigned.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn the_constant_of_any_trait_is_a_length() {
+    // §1.2.5, §3.7.1: the levels of 5, of the pair 5 and 3 (5 + 8 * 3), 2 * 3 high levels (2^6 - 1), 6 there and back, and 2 * 7 high
+    // levels of a type whose layout is written by hand (2^14 - 1), where its one field alone would give 2 * 2
+    FixesReadings::assert_rows(&["associated_lengths.msl"], &[5.0, 29.0, 63.0, 6.0, 16383.0]);
+}
+
+#[test]
+fn a_length_is_any_const_expression_and_its_whole_meaning() {
+    // §1.2.3, §3.8.5, §3.9.2: `area(a: Some(3))` is 32 and `area(b: Some(3))` 13; `T::WIDTH + 1` and `U::WIDTH + 1` are 9 and 17, as the
+    // arguments of a function and as the fields of a struct; an `if` gives 2 and 5; `T::COUNT + N` and `T::COUNT + 1` are 4; a call that
+    // names a type gives 8 and 16; a block with a `let` 8; a function called through `Self` 2 * 2 + 1; a
+    // lone `N`, a lone `T::WIDTH` and `2 + 1` as counts 5, 8 and 3
+    FixesReadings::assert_rows(&["const_lengths.msl"], &[32_013.0, 9_017.0, 9_017.0, 25.0, 44.0, 816.0, 8.0, 5.0, 5_083.0]);
+    // over the param of a module, the braces and the call of a plain function: 4 and 6 elements at 3, 6 and 10 at 5; over a `let` of the
+    // module, by its name alone or inside an expression: 2, 4 and 7 elements, then 2, 6 and 11; over a param and a `let` of an instance,
+    // whatever the order they are written in (§8.2.8): 3, 4, 6 and 9 elements, then 4, 6, 8 and 12
+    for (node, value) in [("a1", 406.0), ("a2", 610.0), ("a3", 20_407.0), ("a4", 20_611.0), ("a5", 3_040_609.0), ("a6", 4_060_812.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_lengths.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn a_local_written_beside_a_flow_reaches_the_contributions_that_read_it() {
+    // §11 rule 1: every node stands at 1 less the sum of the contributions to it. An inner `if` that closes the arm: 2 and 1; an arm that
+    // reads `n` and then gives it the flow: 4 and 4; the same in the `else`: 3 and 6; a condition that assigns: 2 and 5
+    for (node, value) in [("a1", -1.0), ("o1", 0.0), ("a2", -3.0), ("o2", -3.0), ("a3", -2.0), ("o3", -5.0), ("a4", -1.0), ("o4", -4.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("nested_flow_versions.msl", "Bench", node));
+    }
 }

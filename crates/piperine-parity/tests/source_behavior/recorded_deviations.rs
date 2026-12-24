@@ -2,11 +2,9 @@
 //! (`.specs/features/spice-models/deviations.md`): held to a value derived without ngspice's small-signal
 //! load, and shown to be apart from the number ngspice prints.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::deep_stack::DeepStack;
@@ -23,11 +21,11 @@ struct RecordedTwin {
 impl RecordedTwin {
     /// The value of `node`, the first column after the axis, in the first row of a run of `analysis` with `param` set.
     fn first(&self, node: &str, analysis: &str, frequency: Option<f64>, param: Option<(&str, f64)>) -> f64 {
-        let project = ApiProject::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice").join(self.file)).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice").join(self.file)).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some(self.top.into()), print: vec![node.into()], from: frequency, to: frequency, per_decade: frequency.map(|_| 1), reltol: Some(1e-9), params: param.map(|(path, value)| (path.to_string(), value)).into_iter().collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         match &table.rows[0][1] {
             TableCell::Real(value) => *value,
             other => panic!("{other:?} in {:?}", table.columns),
@@ -64,7 +62,7 @@ fn the_gain_of_mesa_takes_every_term_at_the_lambda_of_the_frequency() {
 fn the_input_noise_total_refers_each_density_by_its_own_gain() {
     // NOISE-1: the power-law integral of ngspice-47's own 13 per-source densities of `deck_noise_scale`, each divided by the gain
     // of its frequency; ngspice prints 5.398254e-5, the previous density divided by the gain of the present frequency
-    let project = ApiProject::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/bipolar/vbic/deck_noise_scale.msl")).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/bipolar/vbic/deck_noise_scale.msl")).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides {
         analysis: Some("noise".into()),
         top: Some("DeckNoiseScale".into()),
@@ -77,8 +75,8 @@ fn the_input_noise_total_refers_each_density_by_its_own_gain() {
     };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-    let found = session.noise_report().and_then(|report| report.input_total).expect("a noise run with an input has its total");
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let found = session.outcome().noise.as_ref().and_then(|report| report.input_total).expect("a noise run with an input has its total");
     let point = Point::new("deck_noise_scale", "inoise_total", Coordinate::Band(1e3, 1e8));
     ToleranceContract::NOISE.assert(&point, 5.2472653e-5, found);
     assert!(!ToleranceContract::NOISE.holds(5.398254e-5, found), "ngspice's total holds: the deviation is gone");

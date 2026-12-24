@@ -1,6 +1,7 @@
 //! Lowering of value code (§1.5, §3): [`ValueLowering`] and the state it keeps.
 
 mod aggregate;
+mod callable_params;
 mod closures;
 pub(super) mod compound;
 mod control;
@@ -8,6 +9,8 @@ mod derived_equality;
 mod exits;
 pub(super) mod expressions;
 pub(super) mod files;
+mod filtered_sequences;
+pub(super) mod link;
 mod imported;
 mod intrinsics;
 mod iterators;
@@ -15,11 +18,16 @@ pub(super) mod leaf_values;
 mod levels;
 mod logical_impls;
 mod methods;
+mod node_exits;
+pub(super) mod numbered_functions;
+pub(super) mod numbered_types;
 pub(super) mod optional_inputs;
+pub(super) mod operand_exits;
 pub(super) mod bound_lets;
 pub(super) mod patterns;
 mod repr;
 mod residual_lowering;
+mod sequence_values;
 mod returns;
 mod try_impls;
 pub(super) mod state;

@@ -1,8 +1,9 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
-use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
+use super::generated::GeneratedRead;
+use super::{Bindings, ConstEval, ConstFault};
+use crate::elaboration::constants::HeldConstant;
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elaboration::value::compound::EnumLayout;
@@ -36,6 +37,9 @@ impl ConstEval<'_, '_> {
             return self.associated_value(expr, read);
         }
         let PomResolution::Declaration(decl) = res else {
+            if let Some(node) = self.named_node(expr, bindings) {
+                return Ok(node);
+            }
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         match &self.design.declaration_data(decl).kind {
@@ -49,7 +53,7 @@ impl ConstEval<'_, '_> {
             // A unit struct, and a unit variant of an enum with fields, are held with their parts (`composite.rs`).
             DeclarationKind::Struct(_) | DeclarationKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).
-            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_name(expr, decl, bindings),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.port_or_signal_name(expr, decl, bindings),
             _ => Err(ConstFault::mistyped(expr, "this name in a const expression")),
@@ -94,10 +98,25 @@ impl ConstEval<'_, '_> {
                 Some(tree) => Ok(self.adopt(&tree)),
                 None => Err(ConstFault::without_row(expr, "a composite param in a const expression")),
             },
-            Some(value) => Ok(value),
+            Some(value) => Ok(self.passed_callable(decl, value)),
             // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
             None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
+        }
+    }
+
+    /// What the operand `expr` is when it ran before this evaluation (`Bindings::held`); `None` for one that did not.
+    pub(super) fn held_operand(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        let held = bindings.held(expr)?.clone();
+        Some(self.held_value(expr, held))
+    }
+
+    /// The value `held` is in this evaluation, for the read at `expr`.
+    pub(super) fn held_value(&mut self, expr: BodyExpressionId, held: HeldConstant) -> Result<TypeConstant, ConstFault> {
+        match held {
+            HeldConstant::Known(constant) => Ok(constant),
+            HeldConstant::Composite(tree) => Ok(self.adopt(&tree)),
+            HeldConstant::AtRun => Err(ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() }),
         }
     }
 
@@ -107,15 +126,18 @@ impl ConstEval<'_, '_> {
             (Some(value), _) => Ok(value),
             // the loop variable of an unrolled analog loop, or the parameter of an unrolled
             // recursion, bound to its constant for this iteration or call (`unroll.rs`)
-            // a composite bound from outside is an IR constant, which this evaluator's composites are not, but for a `str` the
-            // code around the evaluation bound (`bind_text`)
-            (None, Some(TypeConstant::Aggregate(_))) => match bindings.tree(decl) {
-                Some(tree @ ConstTree::Composite { kind: CompositeKind::Text(_), .. }) => Ok(self.adopt(&tree.clone())),
-                _ => Err(ConstFault::without_row(expr, "a composite value bound from outside the evaluation")),
+            // a composite bound from outside is an IR constant, which this evaluator's composites are not: it reads the tree bound
+            // with it (`bind_text`, a name of an arm taken at elaboration)
+            (None, Some(TypeConstant::Aggregate(_))) => match bindings.tree(decl).cloned() {
+                Some(tree) => Ok(self.adopt(&tree)),
+                None => Err(ConstFault::without_row(expr, "a composite value bound from outside the evaluation")),
             },
             (None, Some(value)) => Ok(value),
-            // a probe reads a `let` of an `analog` block or a reaction through the values it takes (`presence.rs`)
+            // a parameter of a function expanded where it is called stands for the argument (`presence.rs`)
+            (None, None) if self.probing() && matches!(self.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) => Ok(self.unknown_input(expr, decl)),
+            // a probe reads a local of a body as the flow left it (`flow_reads.rs`)
             (None, None) if self.probing() && Self::body_let_source(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
+            (None, None) if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
@@ -125,9 +147,11 @@ impl ConstEval<'_, '_> {
         let is_port = matches!(self.design.declaration_data(decl).kind, DeclarationKind::Port(_));
         match bindings.get(decl) {
             Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::without_row(expr, "a composite value input in a const expression")),
-            Some(value) if is_port => Ok(value),
+            // a signal is bound only where its `where` judges a value (§5.1.11)
+            Some(value) => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
             None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
+            None if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }
@@ -138,6 +162,11 @@ impl ConstEval<'_, '_> {
     /// that reads a carrier, a probe, the environment or the result of an instance has no constant
     /// value: the fault names the `let`. A `let` that reads itself is one too.
     pub(super) fn body_let(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.body_let_element(expr, decl, &[], bindings)
+    }
+
+    /// [`Self::body_let`] of the element `indexes` name of a `let` written in generation (`generated.rs`); no index reads the whole.
+    pub(super) fn body_let_element(&mut self, expr: BodyExpressionId, decl: DeclarationId, indexes: &[i128], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(value) = Self::body_let_source(self.design, decl) else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
         };
@@ -145,16 +174,17 @@ impl ConstEval<'_, '_> {
         if self.open_lets.contains(&decl) {
             return Err(ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads itself") });
         }
+        let read = self.let_read(decl, indexes, bindings);
         if self.let_depth == 0 {
             self.let_values.clear();
-        } else if let Some(known) = self.let_values.get(&decl) {
+        } else if let Some(known) = self.let_values.get(&read) {
             return Ok(*known);
         }
         self.open_lets.push(decl);
         self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
         // a `let` written in generation: the iteration's value, or the array of them outside its loops (`generated.rs`)
-        let result = self.generated_let(expr, decl, value, bindings);
+        let result = self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings);
         self.locals = outer;
         self.let_depth -= 1;
         self.open_lets.pop();
@@ -162,7 +192,7 @@ impl ConstEval<'_, '_> {
         if let Ok(found) = &result
             && self.composite_of(*found).is_none()
         {
-            self.let_values.insert(decl, *found);
+            self.let_values.insert(read, *found);
         }
         result.map_err(|fault| match fault {
             ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },

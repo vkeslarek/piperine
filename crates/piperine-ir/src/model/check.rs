@@ -40,6 +40,7 @@ mod carrier_array;
 mod classes;
 mod code;
 mod expressions;
+mod external;
 mod ids;
 mod parents;
 mod resolved;
@@ -124,7 +125,7 @@ impl<'a> IrReader<'a> {
     }
 
     /// Whether `value` is a value of the scalar type `value_type`: a `bool` for `bool`, a real for `f64`,
-    /// an integer within the `N`-bit range for `UnsignedInteger<N>`/`Integer<N>`.
+    /// an integer within the `N`-bit range for `UnsignedInteger<N>`/`Integer<N>`, an index of the table of texts for a text.
     fn holds(&self, value_type: &ValueType, value: TypeConstant) -> bool {
         match (value_type, value) {
             (_, TypeConstant::Aggregate(id)) => self.ir.aggregates.get(id.index()).is_some_and(|data| data.value_type == *value_type),
@@ -137,6 +138,8 @@ impl<'a> IrReader<'a> {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Integer(v)) => {
                 value_type.integer_range().is_some_and(|(lo, hi)| (lo..=hi).contains(&v))
             }
+            // a text in a constant is its index in the table, as `Literal::Text` names it
+            (ValueType::Text, TypeConstant::Integer(v)) => usize::try_from(v).is_ok_and(|index| index < self.ir.texts.len()),
             (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => self.float_bits_fit(value_type, bits),
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Wide(id)) => self.wide_fits(value_type, id),
             _ => false,
@@ -146,8 +149,9 @@ impl<'a> IrReader<'a> {
 
 /// The reference check (`ids.rs`, with the node and carrier arrays of `carrier_array.rs` and the
 /// net resolutions of `resolved.rs`): every id names an entry of its arena, every instance agrees with
-/// its body and its parent, a body's structure records are in range and kept by its instances, and
-/// no two instances, nodes or nets share a path.
+/// its body and its parent, a body's structure records are in range and kept by its instances, an
+/// external body (`external.rs`) holds ports and listed params only, and no two instances, nodes or
+/// nets share a path.
 struct IdCheck<'a> {
     reader: IrReader<'a>,
     findings: &'a mut BrokenInvariants,

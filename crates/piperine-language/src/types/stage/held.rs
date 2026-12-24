@@ -81,7 +81,7 @@ impl PartPaths {
 
 /// One function value held at a path: what its call reads and why, and why its call emits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::types) struct Held {
+pub(in crate::types) struct HeldFunction {
     /// The latest stage a call of the value reads.
     pub(in crate::types) stage: Stage,
     /// What set it.
@@ -94,21 +94,21 @@ pub(in crate::types) struct Held {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::types) struct HeldValues {
     /// The joined function value at each path.
-    at: BTreeMap<PartPath, Held>,
+    at: BTreeMap<PartPath, HeldFunction>,
 }
 
 impl HeldValues {
     /// One function value, `held`, at `path`.
-    pub(in crate::types) fn single(path: PartPath, held: Held) -> HeldValues {
+    pub(in crate::types) fn single(path: PartPath, held: HeldFunction) -> HeldValues {
         HeldValues { at: BTreeMap::from([(path, held)]) }
     }
 
     /// Holds `held` at `path`, joined with what is held there: the later stage (on a tie the first cause) and the first
     /// effect.
-    pub(in crate::types) fn join_at(&mut self, path: PartPath, held: Held) {
+    pub(in crate::types) fn join_at(&mut self, path: PartPath, held: HeldFunction) {
         let joined = match self.at.get(&path) {
-            Some(known) if held.stage > known.stage => Held { emits: known.emits.or(held.emits), ..held },
-            Some(known) => Held { emits: known.emits.or(held.emits), ..*known },
+            Some(known) if held.stage > known.stage => HeldFunction { emits: known.emits.or(held.emits), ..held },
+            Some(known) => HeldFunction { emits: known.emits.or(held.emits), ..*known },
             None => held,
         };
         self.at.insert(path, joined);
@@ -122,12 +122,12 @@ impl HeldValues {
     }
 
     /// The function value held at `path`, if any.
-    pub(in crate::types) fn at(&self, path: PartPath) -> Option<Held> {
+    pub(in crate::types) fn at(&self, path: PartPath) -> Option<HeldFunction> {
         self.at.get(&path).copied()
     }
 
     /// Every path that holds a function value, with it.
-    pub(in crate::types) fn iter(&self) -> impl Iterator<Item = (PartPath, Held)> + '_ {
+    pub(in crate::types) fn iter(&self) -> impl Iterator<Item = (PartPath, HeldFunction)> + '_ {
         self.at.iter().map(|(path, held)| (*path, *held))
     }
 }
@@ -208,23 +208,6 @@ impl FunctionFlow {
     /// the closures it writes. The same rule as a function body's.
     pub(in crate::types) fn yields_of_closure(design: &Design, body: BodyExpressionId) -> Vec<BodyExpressionId> {
         std::iter::once(body).chain(Self::returns_in(design, vec![body])).collect()
-    }
-
-    /// The value of each `break` of the `loop` whose body is `body`: the ones written in it, outside the closures it writes and the
-    /// loops inside it (a `break` there ends that loop). A `loop` yields the join of these, as a block yields its tail.
-    pub(in crate::types) fn breaks_of_loop(design: &Design, body: &BlockNode) -> Vec<BodyExpressionId> {
-        let walk = crate::pom::BodyWalk::new(design);
-        let mut pending = walk.block_expressions(body);
-        let mut breaks = Vec::new();
-        while let Some(expr) = pending.pop() {
-            match &design.expression_node(expr).kind {
-                BodyExpressionKind::Closure { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => continue,
-                BodyExpressionKind::Break(Some(value)) => breaks.push(*value),
-                _ => {}
-            }
-            pending.extend(walk.expression_children(&design.expression_node(expr).kind));
-        }
-        breaks
     }
 
     /// The value of each `return` written in `roots` and their parts, outside the closures they write.

@@ -5,12 +5,12 @@
 //! naming it. The call is then typed by the signature with the arguments substituted.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, PomResolution, BodyTypeKind};
+use crate::pom::{BodyArgument, BodyFieldInitializer, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, PomResolution, BodyTypeKind};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
-use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Nominal, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::value::waiting::WaitingForm;
 use crate::types::value::tables::LiftAlternatives;
@@ -276,7 +276,7 @@ impl<'s> Inference<'s> {
     pub(in crate::types) fn owns_every_parameter_of(&self, ty: &CheckedType) -> bool {
         let term = |term: &ConstTerm| match term {
             ConstTerm::Param(parameter) => self.owns(*parameter),
-            ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) => false,
+            ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_) => false,
             _ => true,
         };
         match ty {
@@ -430,7 +430,10 @@ impl GenericsSolver<'_, '_> {
     fn recorded_argument(&mut self, parameter: &GenericParameter, declared: &[CheckedType], args: &[BodyArgument], substitution: &Substitution) -> Option<GenericValue> {
         let callable = parameter.bounds.iter().any(|bound| matches!(bound, GenericBound::Callable { .. }));
         let passed = declared.iter().position(|ty| *ty == CheckedType::Param(parameter.declaration)).and_then(|index| args.get(index));
-        if let (true, Some(arg)) = (callable, passed) {
+        // a generic function passed for such a parameter is held as the value its instance is (§3.8.6)
+        if let (true, Some(arg)) = (callable, passed)
+            && self.expressions().generic_function_named(arg.value).is_none()
+        {
             if let Some(closure) = self.expressions().closure_expression(arg.value) {
                 return Some(GenericValue::Closure(closure));
             }
@@ -517,6 +520,53 @@ impl GenericsSolver<'_, '_> {
         Some(())
     }
 
+    /// What the block of the alias `alias` of `module` is checked under where it is declared (§8.6.4): the arguments the
+    /// targets of its chain write, its own generic parameters and those of the aliases it goes through left as written, and
+    /// the `bindings` whose param type names no parameter of the module that is left open.
+    pub(in crate::types) fn alias_block_arguments(&mut self, alias: DeclarationId, module: DeclarationId, bindings: &[BodyFieldInitializer]) -> (Substitution, Vec<BodyFieldInitializer>) {
+        let signature = self.generic_signature(module);
+        let mut inference = Inference::new(&signature);
+        let file = self.state.design.declaration_data(alias).file;
+        let mut given = Substitution::new();
+        for link in self.state.design.alias_chain(alias) {
+            let (DeclarationKind::Alias(data), Some(target)) = (&self.state.design.declaration_data(link).kind, self.state.design.alias_target(link)) else { break };
+            let span = self.state.design.path_node(data.target).span;
+            let mut nodes = Self::angle_arguments(self.state.design.path_node(data.target).segments.last().and_then(|segment| segment.arguments.clone()));
+            if !matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Alias(_)) {
+                // a list longer than the target's is refused at the head that writes through the alias (§8.6.12)
+                nodes.truncate(signature.parameters().len());
+                self.give_written_arguments(&mut inference, &signature, &nodes, target, (&given, file, span));
+                break;
+            }
+            let target_signature = self.generic_signature(target);
+            let mut target_inference = Inference::new(&target_signature);
+            nodes.truncate(target_signature.parameters().len());
+            self.give_written_arguments(&mut target_inference, &target_signature, &nodes, target, (&given, file, span));
+            given = target_inference.found().clone();
+        }
+        let checkable = bindings.iter().filter(|field| {
+            let PomResolution::Declaration(param) = field.resolution else { return true };
+            let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { return true };
+            let value_type = data.value_type;
+            let declared = self.expressions().lower_type_quietly(value_type);
+            !declared.is_some_and(|declared| self.mentions_open_parameter(&declared, &inference))
+        }).cloned().collect();
+        (inference.found().clone(), checkable)
+    }
+
+    /// The type the alias `alias`, written at `path` as the head of an `impl`, names (§8.6.11): its module with the generic
+    /// arguments the alias fixes over those `path` writes, `Fifo<u8>` for `alias F8 = Fifo::<u8>`. `None` for an alias with
+    /// no module (`E0380`, `E0381`) and after a diagnostic.
+    pub(in crate::types) fn alias_module_type(&mut self, alias: DeclarationId, path: crate::pom::PathId, file: FileId, span: Span) -> Option<CheckedType> {
+        let module = self.state.design.alias_module(alias)?;
+        let signature = self.generic_signature(module);
+        let mut inference = Inference::new(&signature);
+        self.alias_arguments(&mut inference, &signature, (path, alias), file, span)?;
+        let substitution = self.complete_arguments(&mut inference, &signature, module, module, file, span)?;
+        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        Some(CheckedType::Module(Nominal { declaration: module, arguments }))
+    }
+
     /// Learns from the arguments: each argument whose type does not depend on its context first, in
     /// order, then the literals, which take the type already found (`larger(3u8, 200)`) or else their default (§1.4.2).
     pub(in crate::types) fn learn_from_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
@@ -546,10 +596,19 @@ impl GenericsSolver<'_, '_> {
                 }
             }
             for (declared, value, _) in staged.iter().filter(|(_, _, of)| *of == stage) {
+                // a generic function's name takes its arguments from its parameter, so it teaches nothing: it is judged where
+                // the argument is checked (§1.4.4)
+                if self.expressions().generic_function_named(*value).is_some() {
+                    continue;
+                }
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
                     continue;
                 }
-                let found = if self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
+                if self.modules().is_bundle_type(declared) {
+                    self.modules().note_bundle_position(*value);
+                }
+                let array_of_carriers = matches!(declared, CheckedType::Array(..)) && (declared.is_carrier_element() || self.modules().takes_reference(declared.innermost()));
+                let found = if array_of_carriers || self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
                     inference.unify(declared, &found);
                     if stage == ArgumentStage::Lifted {
@@ -594,7 +653,7 @@ impl GenericsSolver<'_, '_> {
     /// `impl<const N: usize, const M: usize> Shl<UInt<M>> for UInt<N>`, §3.8.5).
     pub(in crate::types) fn open_argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
         for (arg, declared) in args.iter().zip(params) {
-            if !self.mentions_open_parameter(declared, inference) || self.callable_bound_of(declared).is_some() {
+            if !self.mentions_open_parameter(declared, inference) || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
             if let Some(given) = self.expressions().infer(arg.value) {
@@ -612,7 +671,13 @@ impl GenericsSolver<'_, '_> {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
             let wanted = outer.apply(&wanted);
             let expected = inference.found().apply(&wanted);
-            let ty = if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
+            let generic = self.expressions().generic_function_named(arg.value);
+            let ty = if let (CheckedType::Fn(parameters, ..), Some(function)) = (&expected, generic)
+                && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
+            {
+                // a generic function's name is the instance the bound's parameters pick; its result gives the open one
+                self.expressions().generic_function_for(arg.value, function, parameters, None)
+            } else if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);
                 self.state.result.expressions[arg.value.index()].clone()
             } else if let (CheckedType::Fn(parameters, ..), Some(closure)) = (&expected, self.expressions().closure_expression(arg.value))
@@ -635,7 +700,9 @@ impl GenericsSolver<'_, '_> {
             };
             if let Some(ty) = ty {
                 inference.unify(declared, &ty);
-                inference.unify(&wanted, &ty);
+                // a value of a type parameter bounded by `Fn(A) -> R`, forwarded, gives what that bound writes (§3.8.6)
+                let called = self.callable_bound_of(&ty).unwrap_or(ty);
+                inference.unify(&wanted, &called);
             }
         }
     }
@@ -695,6 +762,10 @@ impl GenericsSolver<'_, '_> {
             return;
         }
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            // an `Event` is judged where the call stands, which may read it as a `bool` (§13 rules 2, 8 and 9)
+            if *result == CheckedType::Event {
+                return;
+            }
             // a result that cannot be the expected type is the mismatch of the position, not a parameter left open
             if !inference.agrees(result, &expected) && !expected.has_param() {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -808,7 +879,7 @@ impl GenericsSolver<'_, '_> {
     /// for the binder to refuse.
     fn arguments_meet_their_parameters(&mut self, params: &[CheckedType], args: &[BodyArgument], substitution: &Substitution) {
         for (declared, arg) in params.iter().zip(args) {
-            if !declared.has_param() || self.callable_bound_of(declared).is_some() {
+            if !declared.has_param() || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
             // the type the argument was already found to have, else its own type when it has one (a call of a generic `impl`'s
@@ -839,7 +910,7 @@ impl GenericsSolver<'_, '_> {
             return Some(());
         }
         for (declared, arg) in params.iter().zip(args) {
-            if !declared.has_param() || self.callable_bound_of(declared).is_some() {
+            if !declared.has_param() || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
             let Some(found) = self.expressions().infer(arg.value) else { continue };

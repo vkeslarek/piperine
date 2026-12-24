@@ -287,11 +287,11 @@ One row per in-scope device, generated from the sources (the same extraction as 
 | ngspice | MSL | Reference |
 | --- | --- | --- |
 | a current stamped between two nodes | `i(a, b) +> expr;` | §11 rule 1 |
-| a charge in the state vector, integrated by `NIintegrate` | `i(a, b) +> ddt(q);` | §14.5 |
-| a capacitance integrated as `C·dV` (the Meyer model of `mos1` to `mos9`, `DEVqmeyer`) | `i(a, b) +> c * ddt(v(a, b));` with `c` the Meyer capacitance at the present solution | §14.5; risk R4 |
+| a charge in the state vector, integrated by `NIintegrate` | a `signal q: Charge;` of the module, `charge(q) +> …;` at the top level of the `analog` block, so that it is an explicit node with no unknown (§6 rule 19), and `i(a, b) +> ddt(q);` | §14.5, §6 rule 19 |
+| a capacitance integrated as `C·dV` (the Meyer model of `mos1` to `mos9`, `DEVqmeyer`) | `i(a, b) +> c * ddt(a, b);` with `c` the Meyer capacitance at the present solution | §14.5; risk R4 |
 | a voltage source or an inductor branch | `v(a, b) +> expr;` | §11 rule 1 |
 | a series resistance with an internal node, absent when the resistance is zero | `signal`, and `if rs > 0.0 { i(a, ai) +> v(a, ai) / rs; } else { v(a, ai) +> 0.0; }` | §11 rule 3, the `Diode` of §18 |
-| `DEVpnjlim`, `DEVfetlim`, `DEVlimvds` | `limit(x, …)` with `std`'s `pnjlim`, `fetlim`, `limvds` | §18, §22.2 |
+| `DEVpnjlim`, `DEVfetlim`, `DEVlimvds` | `limit(a, …, b: k)` of a branch, or `limit(x, …)` of a `signal x: Tracked` that holds the voltage before its limit, with `std`'s `pnjlim`, `fetlim`, `limvds` | §18, §22.2 |
 | `DEVlimitlog` (diode, VBIC, HICUM, VDMOS thermal and tunnel branches), `DEVsoipnjlim` | functions of `spice::junction`, transliterated from `devsup.c`, passed to `limit` | §14.7 |
 | `MODEINITJCT`, `off` | the `seed` of `limit` | §18 rules 1, 2 |
 | `CKTgmin` across a junction | `gmin() * v` | §14.4 |
@@ -302,7 +302,7 @@ One row per in-scope device, generated from the sources (the same extraction as 
 | correlated noise (induced gate noise of BSIM4 `tnoimod`) | one `noise` instance read in two contributions | §11.1.8 |
 | excess phase (`ptf` of the BJT), NQS charge nodes (`BSIM3`, `BSIM4`, HiSIM) | internal nodes with their own equation, as ngspice has them | §11 rule 14 |
 | breakpoints of a source | `at(t)` in the waveform module's `digital` block | §13 |
-| the delay of a lossless line | `delay(x, td)` | §14.6 |
+| the delay of a lossless line | `delay(w, td)` of the signal `w` that holds the wave | §14.6 |
 | a switch's state | a `signal` of `Bit`, changed by reactions on `above` | §12, §11.2 |
 | lumps of the URC line | generation `for` over a structural param | §8.2.7 |
 | a self-heating node | a port of nature `Thermal`; the power is a flow contribution | §4 |
@@ -310,13 +310,13 @@ One row per in-scope device, generated from the sources (the same extraction as 
 
 ### 5.2 Per-family notes
 
-**Passive.** `res`: the conductance and its temperature factor are discrete `let`s; noise is thermal `4kT/R` scaled by `m`, plus flicker over the effective noise area. `cap`: `ddt(c_effective * v)`; the semiconductor capacitor's value is a `let` from geometry. `ind`: `v +> ddt(l * i + sqrt(l) * coupled_flux)`, where the coupled flux arrives through the `link` node (D10): the inductor pins `potential(link)` to `sqrt(l)·i` and reads the branch's flow, and each `MutualInductor` contributes `k · potential(other)` into it, which gives `M = k·sqrt(l1·l2)`.
+**Passive.** `res`: the conductance and its temperature factor are discrete `let`s; noise is thermal `4kT/R` scaled by `m`, plus flicker over the effective noise area. `cap`: `ddt(q)` of the signal `q`, `charge(q) +> c_effective * v`; the semiconductor capacitor's value is a `let` from geometry. `ind`: `v +> ddt(phi)` of the flux `l * i + sqrt(l) * coupled_flux` held by signals of nature `Flux`, where the coupled flux arrives through the `link` node (D10): the inductor pins `potential(link)` to `sqrt(l)·i` and reads the branch's flow, and each `MutualInductor` contributes `k · potential(other)` into it, which gives `M = k·sqrt(l1·l2)`.
 
 **Sources.** `vsrc` and `isrc`: `dc * source_scale()`, `ac_stim(acmag, acphase in radians)`, and the waveform under `analysis(Transient)`. Each waveform module is a result module with params; `pulse` and `piecewise_linear` keep the index of the present segment in a signal and schedule the next corner with `at` (the `Pwl` of Appendix D.1). `transient_noise` and `transient_random` draw from `std`'s `normal` with a seeded state carried in a signal.
 
 **Switches.** A `Bit` state with hysteresis; conductance `1/ron` or `1/roff`; thermal noise of the present resistance. The operating point settles the state by the rounds of §16.
 
-**Lines.** `tra`: the two ports of the method of characteristics, each a potential contribution `z0 * i + delay(v_other + z0 * i_other, td)`. `urc`: generation. `txl` and `cpl`: ngspice approximates the line by a delay and a rational (Padé) function per mode; in MSL the same poles and residues are a `laplace_*` filter per mode and a `delay`, with the coefficients computed in body `let`s by the algorithm of `txlsetup.c` and `cplsetup.c`. `ltra`: a convolution of the port quantities with the line's impulse responses over the whole accepted history, whose kernels ngspice integrates anew for each step. This is the core primitive `convolve` (§15), which the feature adds; the line supplies the closed-form integrals of `ltramisc.c`.
+**Lines.** `tra`: the two ports of the method of characteristics, each a potential contribution `z0 * i + delay(w_other, td)`, `w_other` the signal that holds `v_other + z0 * i_other`. `urc`: generation. `txl` and `cpl`: ngspice approximates the line by a delay and a rational (Padé) function per mode; in MSL the same poles and residues are a `laplace_*` filter per mode and a `delay`, with the coefficients computed in body `let`s by the algorithm of `txlsetup.c` and `cplsetup.c`. `ltra`: a convolution of the port quantities with the line's impulse responses over the whole accepted history, whose kernels ngspice integrates anew for each step. This is the core primitive `convolve` (§15), which the feature adds; the line supplies the closed-form integrals of `ltramisc.c`.
 
 **Junction devices** (`dio`, `bjt`, `jfet`, `mes`, the bulk diodes of every MOSFET). The shared functions of `spice::junction`: depletion charge with the `fc` linearization, the temperature laws of saturation current, built-in potential and capacitance for each `tlev`/`tlevc`, the critical voltage, `limitlog`. A device calls them with its own parameters. Known traps from the earlier ports, to be re-checked by twins: the BJT's substrate junction polarity for lateral devices, the JFET's `b` (doping tail) term, the diode's breakdown matching (`bv` is adjusted so the two exponentials meet at `ibv`), and the dependence of convergence on `gmin` stepping.
 
@@ -684,12 +684,13 @@ ngspice's LTRA model writes each port of a lossy line as the sum of three things
 
 ### 15.2 The primitive
 
-A core module with a result (§14), beside `ddt`, `delay`, `limit` and `noise`:
+An operator of `std::core` (§14), beside `ddt`, `delay`, `limit` and `noise`:
 
 ```
-module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
-    x: f64, second_integral: K, steady: f64, response: R,
-    reltol: Option<f64>, abstol: Option<f64>) -> f64
+fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+    a: N, second_integral: K, steady: f64, response: R,
+    reltol: Option<f64>, abstol: Option<f64>, b: Option<N>) -> f64
+    // x is the potential of the branch (a, b): a value has no past, a signal does (spec-closure 7d)
     // second_integral: lag -> K(lag)
     // response:        frequency -> (real, imaginary)
 ```
@@ -711,7 +712,7 @@ The model supplies all three because no one of them gives the others cheaply: th
 
 **Static.**
 
-1. `x` and `steady` are value inputs: `f64` expressions (§14 rule 5). `second_integral` and `response` are functions or closures that keep no state (§3), as the `f` of `limit` is; what they capture **MUST** be constant during an analysis (params, constants, the environment of §14.4.1). A capture that reads a probe or a carrier is an error at the placement.
+1. `x` is the potential of the branch `(a, b)`, `b` left out the ground; `steady` is an `f64` expression (§14 rule 5). `second_integral` and `response` are functions or closures that keep no state (§3), as the `f` of `limit` is; what they capture **MUST** be constant during an analysis (params, constants, the environment of §14.4.1). A capture that reads a probe or a carrier is an error at the placement.
 2. `convolve` is allowed where instances go (§8.3.4) and `analog` reads them. Its result is a continuous expression with a direct dependence on `x` (§8.3.6).
 3. For `ddx`, the result of `convolve` is held constant, as the result of any instance is (§14.2.3). For the solver's own linearization the partial is rule 6's.
 
@@ -729,7 +730,7 @@ The model supplies all three because no one of them gives the others cheaply: th
 
 **Errors.** `E0450` covers a placement where the table does not allow it. One new code, `E0458`: a kernel or response closure that captures what is not constant during an analysis (rule 1). T84 confirms the number.
 
-**A worked case.** A first-order low-pass with time constant `τ` has `k(t) = exp(−t/τ)/τ`, so `K(t) = t − τ·(1 − exp(−t/τ))`, `steady = 1`, and the response `1/(1 + jωτ)`. `convolve(v(a), |lag| lag − tau * (1.0 − (−lag / tau).exp()), 1.0, |f| …)` must equal an RC filter in DC, AC and transient: that is the primitive's first proof (T86, T87).
+**A worked case.** A first-order low-pass with time constant `τ` has `k(t) = exp(−t/τ)/τ`, so `K(t) = t − τ·(1 − exp(−t/τ))`, `steady = 1`, and the response `1/(1 + jωτ)`. `convolve(a, |lag| lag − tau * (1.0 − (−lag / tau).exp()), 1.0, |f| …)` must equal an RC filter in DC, AC and transient: that is the primitive's first proof (T86, T87).
 
 ### 15.4 What it needs below the language
 

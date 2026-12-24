@@ -4,12 +4,15 @@
 //! shared immutable bundle handed to every analysis, and the owner of the
 //! one-time process init, MD-06).
 
+use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::Tolerances;
 use faer::{Par, set_global_parallelism};
 use std::num::NonZeroUsize;
 use std::sync::Once;
+
+use crate::protocol::CancelFlags;
 
 static INIT: Once = Once::new();
 
@@ -59,6 +62,13 @@ pub struct AnalysisContext {
     /// host's `nodeset` gives (ngspice `.nodeset`). Empty leaves the solver's own start. The
     /// solution still converges to the circuit's own equation; only the start moves.
     pub nodeset: Vec<InitialValue<AnalogReference, f64>>,
+    /// The host's flags that stop the analysis: once one is set, the next Newton attempt of an operating point, the next
+    /// frequency of a sweep or the next accepted step of a transient ends it with `AnalogError::Cancelled`. `None`
+    /// reads nothing.
+    pub cancel: Option<CancelFlags>,
+    /// Whether the host reads operating-point variables (§21 rule 5). The analog side of a circuit with no unknown is evaluated for
+    /// them, and left alone in a run that reads none.
+    pub reads_variables: bool,
 }
 
 impl std::fmt::Debug for AnalysisContext {
@@ -67,6 +77,8 @@ impl std::fmt::Debug for AnalysisContext {
             .field("tolerances", &self.tolerances)
             .field("max_rounds", &self.max_rounds)
             .field("nodeset", &self.nodeset.len())
+            .field("cancel", &self.cancel)
+            .field("reads_variables", &self.reads_variables)
             .finish()
     }
 }
@@ -77,6 +89,8 @@ impl Default for AnalysisContext {
             tolerances: Tolerances::default(),
             max_rounds: Self::DEFAULT_MAX_ROUNDS,
             nodeset: Vec::new(),
+            cancel: None,
+            reads_variables: false,
         }
     }
 }
@@ -84,6 +98,14 @@ impl Default for AnalysisContext {
 impl AnalysisContext {
     /// The default bound on the rounds of an operating point.
     pub const DEFAULT_MAX_ROUNDS: u32 = 20;
+
+    /// `AnalogError::Cancelled` at `time` when a flag of the host's is set.
+    pub(crate) fn refuse_cancelled(&self, time: f64) -> crate::circuit::result::Result<()> {
+        match &self.cancel {
+            Some(flags) if flags.is_set() => Err(AnalogError::Cancelled { time }),
+            _ => Ok(()),
+        }
+    }
 
     /// Initializes process-wide tracing and linear algebra parallelism once.
     pub fn initialize_global() {

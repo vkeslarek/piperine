@@ -5,7 +5,7 @@
 //! rules and fed what the table holds before each edge; the capacitor is judged against
 //! [`PiecewiseRc`] built on the reference's phases, under TRAN_VOLTAGE.
 
-use piperine::{TableCell, ApiRecordField, ParamValue, Record};
+use piperine::{HostValue, TableCell, RecordField, Record};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::{CompletedRun, NamedColumn, Stimulus};
 
@@ -24,7 +24,7 @@ impl StateMachineHost {
 
     /// The schedule the run takes.
     fn stimulus() -> Stimulus {
-        let stimulus = Stimulus::new().drive("en", ParamValue::Bool(false), 0.0).drive("en", ParamValue::Bool(true), 1.0e-6);
+        let stimulus = Stimulus::new().drive("en", HostValue::Bool(false), 0.0).drive("en", HostValue::Bool(true), 1.0e-6);
         StateMachineHost::SOURCE.iter().fold(stimulus, |stimulus, (at, volts)| stimulus.set("source.dc", *volts, *at))
     }
 
@@ -220,8 +220,8 @@ impl Stream {
     /// The declaration index of the phase the field `name` of `record` names.
     fn phase(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value) {
-            Some(ApiRecordField::Variant(variant)) => Printed::index("phase", variant),
-            other => panic!("the `{}` record at {:e} s has no variant `{name}`: {other:?}", record.stream, record.time),
+            Some(RecordField::Variant(variant)) => Printed::index("phase", variant),
+            other => panic!("the `{}` record at {:e} s has no variant `{name}`: {other:?}", record.stream, record.time.expect("a time")),
         }
     }
 }
@@ -330,9 +330,9 @@ fn the_trip_record_is_where_the_capacitor_crosses_0_91_volts() {
     let trips = Stream::of(&ran.records, "trips");
     assert_eq!(trips.len(), 1, "one over-voltage in the run: {trips:?}");
     let closed_form = Timeline::of(ran).capacitor();
-    let at = Point::new("integrated/state_machine", "v(cap) at the trip record", Coordinate::Time(trips[0].time));
-    println!("state_machine: the trip at {:e} s, analytic {:e} V, threshold 0.91 V", trips[0].time, closed_form.at(trips[0].time));
-    ToleranceContract::TRAN_VOLTAGE.assert(&at, 0.91, closed_form.at(trips[0].time));
+    let at = Point::new("integrated/state_machine", "v(cap) at the trip record", Coordinate::Time(trips[0].time.expect("a time")));
+    println!("state_machine: the trip at {:e} s, analytic {:e} V, threshold 0.91 V", trips[0].time.expect("a time"), closed_form.at(trips[0].time.expect("a time")));
+    ToleranceContract::TRAN_VOLTAGE.assert(&at, 0.91, closed_form.at(trips[0].time.expect("a time")));
 }
 
 #[test]
@@ -388,7 +388,7 @@ fn one_phase_record_per_change_at_its_edge() {
     println!("state_machine: {} phase records for {} changes in the table", records.len(), changes.len());
     assert_eq!(records.len(), changes.len(), "one record per change");
     for (record, edge) in records.iter().zip(changes) {
-        assert!((record.time - Timeline::clock().rising(edge)).abs() < 1e-12, "the record at {:e} s is at edge {edge} ({:e} s)", record.time, Timeline::clock().rising(edge));
+        assert!((record.time.expect("a time") - Timeline::clock().rising(edge)).abs() < 1e-12, "the record at {:e} s is at edge {edge} ({:e} s)", record.time.expect("a time"), Timeline::clock().rising(edge));
         assert_eq!(Stream::phase(record, "to"), phase[edge], "the new phase of edge {edge}");
     }
 }

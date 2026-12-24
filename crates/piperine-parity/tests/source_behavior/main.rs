@@ -1,4 +1,4 @@
-//! Analog behavior run from MSL source: `ddt` (a `ddt` of a `ddt` included) and `ddx`, contributions under control flow, `delay`, `slew`, `limexp`, values read within one instant and the environment functions. Each former target is a module of this one.
+//! Analog behavior run from MSL source: `ddt` (a `ddt` of a `ddt` included) and `ddx`, contributions under control flow, `delay`, `slew`, `limexp`, values read within one instant or by a reaction and the environment functions. Each former target is a module of this one.
 
 
 mod assigned_derivative;
@@ -15,11 +15,14 @@ mod environment;
 mod flow_inputs;
 mod last_accepted;
 mod local_values;
+mod multiplicity;
 mod nested_derivative;
 mod limited_exponential;
 mod loop_exits;
 mod noise_density;
+mod operands;
 mod partial;
+mod reactions;
 mod recorded_deviations;
 mod slew;
 mod spice_temperature;

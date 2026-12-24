@@ -107,7 +107,7 @@ fn a_generic_placement_feeds_back_through_its_unknown() {
     // GN-16 AC 2 (§8.3.5): `let y = idt((x - y) / tau)` reads its own result, legal because `idt`'s result reads only its
     // node; a generic placement is pushed on `placing` like any other, so the feedback rule runs (no `E0332`)
     let items = "module Integ<S: Conservative>(x: f64) -> f64 { signal n: S; potential(n) }\n\
-                 analog<S> for Integ<S> { flow(n) +> ddt(potential(n)) - x; }\n";
+                 analog<S> for Integ<S> { flow(n) +> ddt(n) - x; }\n";
     let clean = format!("{items}module Lowpass(o: Electrical) {{ input: f64; let y = Integ::<Electrical>(input - y); }}\n");
     let found = GenericModuleCheck::pairs(&clean);
     assert!(found.iter().all(|(code, _)| code != "E0332"), "{found:?}");
@@ -133,7 +133,7 @@ fn a_behavior_block_binds_its_modules_generic_names() {
     // GN-13 AC 2 (§8): inside `analog<S> for idt<S>` and `digital<T> for Setup<T>` the module's names are in scope with the
     // module's types: `signal y: S` is a node of the nature parameter, `Bit<T>` a carrier of the type parameter
     let analog = "module Integ<S: Conservative>(x: f64) -> f64 { signal y: S; potential(y) }\n\
-                  analog<S> for Integ<S> { flow(y) +> ddt(potential(y)) - x; }\n";
+                  analog<S> for Integ<S> { flow(y) +> ddt(y) - x; }\n";
     assert_eq!(GenericModuleCheck::pairs(analog), vec![], "the nature parameter is read inside the block");
     let digital = "module Latch<T: Repr + Default>(in clk: Bit, in d: Bit<T>) { signal q: Bit<T>; }\n\
                    digital<T> for Latch<T> { on clk.rise() { q <- d; } }\n";
@@ -298,11 +298,11 @@ fn name04_ac4_probe_carrier_method_checked_definition_bounds_n() {
     // NAME-04 AC 4 (C56): a probe or a carrier method on an `N` is judged once, in the definition, against the bounds of `N`:
     // what a bound gives is clean, and a use no bound gives is `E0187` where it is written, though `Top` places the module on
     // `Electrical`, which has the capability
-    for (bounds, body) in [("Continuous", "let y = potential(a, None);"), ("Potential<Voltage>", "let y = v(a);"), ("Conservative", "let y = flow(a, None) + a.inflow();"), ("Flow<Current>", "let y = i(a);"), ("Conservative + Potential<Voltage>", "let y = v(a) + a.inflow();")] {
+    for (bounds, body) in [("Continuous", "let y = potential(a);"), ("Potential<Voltage>", "let y = v(a);"), ("Conservative", "let y = flow(a) + a.inflow();"), ("Flow<Current>", "let y = i(a);"), ("Conservative + Potential<Voltage>", "let y = v(a) + a.inflow();")] {
         let src = BoundedNatures::placed(bounds, body);
         assert_eq!(GenericModuleCheck::codes(&src), Vec::<String>::new(), "{bounds}: {body}");
     }
-    for (bounds, body) in [("Nature", "let y = potential(a, None);"), ("Continuous", "let y = flow(a, None);"), ("Continuous", "let y = v(a);"), ("Potential<Voltage>", "let y = i(a);"), ("Potential<Temperature>", "let y = v(a);"), ("Continuous", "let y = a.inflow();"), ("Nature", "let y = a.inflow();")] {
+    for (bounds, body) in [("Nature", "let y = potential(a);"), ("Continuous", "let y = flow(a);"), ("Continuous", "let y = v(a);"), ("Potential<Voltage>", "let y = i(a);"), ("Potential<Temperature>", "let y = v(a);"), ("Continuous", "let y = a.inflow();"), ("Nature", "let y = a.inflow();")] {
         let src = BoundedNatures::module(bounds, body);
         let codes = GenericModuleCheck::codes(&src);
         assert_eq!(codes, ["E0187"], "{bounds}: {body}: {:?}", GenericModuleCheck::pairs(&src));
@@ -323,10 +323,10 @@ fn name04_ac4_probe_carrier_method_checked_definition_bounds_n() {
 fn name15_ac3_generic_module_n_continuous_checked_once_definition() {
     // NAME-15 AC 3 (C410): a module over `N: Continuous` that calls `potential` is checked once, in its definition, and is placed
     // on every continuous nature; `flow` asks `N: Conservative`, so a `VSignal` placed at a `Conservative` parameter is `E0187`
-    let continuous = "module Probe<N: Continuous>(a: N) { }\nanalog<N> for Probe<N> { let y = potential(a, None); }\n";
+    let continuous = "module Probe<N: Continuous>(a: N) { }\nanalog<N> for Probe<N> { let y = potential(a); }\n";
     let placed = format!("{continuous}module Top() {{ signal e: Electrical; signal t: Thermal; signal s: VSignal; let p = Probe(e); let q = Probe(t); let r = Probe(s); }}");
     assert_eq!(GenericSources::codes_of(&GenericSources::reached_found(&placed, "Top")), Vec::<String>::new());
-    let conservative = "module Drain<N: Conservative>(a: N) { }\nanalog<N> for Drain<N> { let y = flow(a, None); }\n";
+    let conservative = "module Drain<N: Conservative>(a: N) { }\nanalog<N> for Drain<N> { let y = flow(a); }\n";
     let wrong = format!("{conservative}module Top() {{ signal e: Electrical; signal s: VSignal; let p = Drain(e); let q = Drain(s); }}");
     let found = GenericSources::reached_found(&wrong, "Top");
     assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{:?}", found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());

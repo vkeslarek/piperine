@@ -111,7 +111,7 @@ A `Diode` with a thermal terminal `tj` of the nature `Thermal` (ngspice's third 
 | `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; left out, the module has no self-heating term (ngspice: `selfheat` requires `rth0` given), the terminal is held at zero rise (`potential(tj, gnd) +> 0.0`, so its node has an equation; deviation DIO-5 of `deviations.md`). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 | `cth0` | `cth0` | `f64 = 1e-5` | J/K | Thermal capacitance. | default | `cth0 >= 0.0` |
 
-The junction temperature is `device_kelvin(temp, dtemp) + potential(tj)`; the temperature quantities are then continuous expressions (design §3.7 rule 3) and the thermal terminal receives the dissipated power `vd·(id + ddt(q)) + vrs²·gspr` (plus the sidewall's, `vdsw·(idsw + ddt(qsw)) + vrssw²·gsw`, `dioload.c` lines 671 and 771) as its flow, with `ddt(cth0 · potential(tj))` and `potential(tj) / rth0` against it.
+The junction temperature is `device_kelvin(temp, dtemp) + potential(tj)`; the temperature quantities are then continuous expressions (design §3.7 rule 3) and the thermal terminal receives the dissipated power `vd·(id + ddt(q)) + vrs²·gspr` (plus the sidewall's, `vdsw·(idsw + ddt(qsw)) + vrssw²·gsw`, `dioload.c` lines 671 and 771) as its flow, with `ddt` of the signal of nature `StoredHeat` that holds `cth0 · potential(tj)` and `potential(tj) / rth0` against it.
 
 ## `GeometricDiodeSelfHeating(a, k, tj)`
 

@@ -310,15 +310,18 @@ fn a_nan_cross_watch_is_unknown_and_never_fires() {
 }
 
 #[test]
-fn an_infinite_cross_watch_fails_the_solve() {
-    // FIX-05 AC 4: plus or minus infinity fails the solve naming the watch (ABI A4).
+fn an_infinite_cross_watch_warns_and_never_fires() {
+    // DIAG-03 AC 4 (§17.3, ABI §9.5): plus or minus infinity fires nothing and raises `W0501` naming the watch.
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     for inf in [f64::INFINITY, f64::NEG_INFINITY] {
         let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
-        let err = assembly.accept(&[inf, 0.0], AssemblySolves::at_time(0.0)).expect_err("an infinite watch fails").to_string();
-        assert!(err.contains("watch `up`") && err.contains("not finite") && err.contains(&format!("{inf}")), "{err}");
+        let accepted = assembly.accept(&[inf, 0.0], AssemblySolves::at_time(0.0)).expect("an infinite watch is accepted");
+        assert_eq!(accepted.fired, vec![]);
+        let warnings = assembly.drain_warnings();
+        assert!(warnings.iter().all(|w| w.code == "W0501" && w.instance == "cmp"), "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.message.contains("watch `up`") && w.message.contains("not finite") && w.message.contains(&format!("{inf}"))), "{warnings:?}");
     }
 }
 

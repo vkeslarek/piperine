@@ -40,7 +40,10 @@ periodic steady state.
 and runs the digital functions once. The analog solver solves the equilibrium; while it does, every
 continuous pin that has a hold is tied to its hold potential. Crossings that fired are committed
 to their events; the digital solver runs the instant; changed discrete pins that analog functions
-read are delivered, and the round repeats, at most 20 times.
+read are delivered, and the round repeats, at most 20 times. The rounds are one instant: each goes on
+at the microstep after the last one run, and the settle phase that follows them runs at the last. What
+the settle phase changes is delivered only when a time point or a sweep point follows, so an analysis
+that linearizes the operating point reads the state its last round was solved with.
 
 **A transient step.** The owner takes a checkpoint of both sub-solvers and of the observation buffer.
 The analog solver proposes the end of the step (step control, step bounds, the stop time, the next due
@@ -96,7 +99,9 @@ the write is refused inside a transient; between analyses the owner destroys, re
 the instances. A write to a `STRUCTURAL` parameter re-creates on every accepted write and is refused
 during a run. A host write may address a byte offset inside a net, and may be tried without being made.
 A host drive of any other net is an ordinary commit by the host. A host waiter on an event is treated
-as an `IRREVERSIBLE` reaction.
+as an `IRREVERSIBLE` reaction. A host watch on a discrete net or a record stream does the same to the
+instant that fires it. `HORIZON` ends before the tick the host waits for or stops at, and is the instant
+itself while a watch on a net, a record or a crossing is armed.
 
 **Observation.** One sink receives changes of discrete nets, commits with the reaction and commit site
 that made them, crossings, records and traces. What the digital side observed is buffered until the

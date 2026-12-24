@@ -12,13 +12,15 @@
 //! is exact on the segment, so a transient lands on every corner. A jump is a timed set with
 //! `v0 = v1`.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use piperine_ir::{CarrierRole, Ir, NodeRole};
 use piperine_language::elaboration::HostSourceParam;
 
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 use crate::request::RequestAnalysis;
+use crate::run_control::{At, SessionCall};
 use crate::session::Session;
 
 /// The potential the host holds on one node port of the top, against `gnd` (§23.1 rule 1).
@@ -107,20 +109,21 @@ impl NodeSource {
 /// The node ports of the top the host has given a source so far.
 #[derive(Debug, Default)]
 pub(crate) struct NodeSources {
-    driven: BTreeSet<String>,
+    /// Each such port, by its name in the top, with its source: the corners after the stop are scheduled when the stop moves.
+    driven: BTreeMap<String, NodeSource>,
 }
 
 impl NodeSources {
-    /// Records that the host gave the node port `port` (its name in the top) a source.
-    fn mark(&mut self, port: &str) {
-        self.driven.insert(port.to_string());
+    /// Records that the host gave the node port `port` (its name in the top) `source`.
+    fn mark(&mut self, port: &str, source: NodeSource) {
+        self.driven.insert(port.to_string(), source);
     }
 
     /// `E0810` naming the first node port of `ir`'s top without a source: a run needs every one
     /// (§23.1 rule 1).
     pub(crate) fn require_all(&self, ir: &Ir) -> Result<(), Failure> {
         let top = ir.top();
-        let undriven = top.body().nodes().iter().filter(|node| node.role == NodeRole::Port).find(|node| !self.driven.contains(&node.name));
+        let undriven = top.body().nodes().iter().filter(|node| node.role == NodeRole::Port).find(|node| !self.driven.contains_key(&node.name));
         match undriven {
             Some(node) => Err(Failure::Host { code: "E0810", message: format!("the node port `{}` of the top `{}` has no host source: give it one with `Session::source` before the run", node.name, top.path()) }),
             None => Ok(()),
@@ -140,6 +143,11 @@ impl NodeSources {
             return Err(Failure::Host { code: "E0806", message: format!("the corner of the source of `{port}` at {time:e} s is a time already past") });
         }
         Ok(source.segments(*stop))
+    }
+
+    /// Whether `port` (as written or `<top>.<port>`) names a node port of the top.
+    pub(crate) fn is_node_port(ir: &Ir, port: &str) -> bool {
+        NodeSources::node_port(ir, port).is_ok()
     }
 
     /// The name in the top of the node port `port` (as written or `<top>.<port>`): `E0804` for a
@@ -168,33 +176,50 @@ impl Session {
     /// corners on a run that is not a transient; a session that has run is refused; each refusal
     /// leaves the session as it was.
     pub fn source(&mut self, port: &str, source: NodeSource) -> Result<(), Failure> {
+        self.admit(SessionCall::Source)?;
         let name = NodeSources::node_port(self.ir(), port)?;
         source.refuse_malformed(port)?;
         let schedule = NodeSources::schedule(&source, port, &self.spec().analysis)?;
         let instance = self.source_instance(&name);
         for (param, value) in source.params() {
-            self.set_at(&format!("{instance}.{}", param.name()), value, 0.0)?;
+            self.set(&format!("{instance}.{}", param.name()), HostValue::Real(value), At::Start)?;
         }
         for set in schedule {
-            self.set_at(&format!("{instance}.{}", set.param.name()), set.value, set.at)?;
+            self.set(&format!("{instance}.{}", set.param.name()), HostValue::Real(set.value), At::Time(set.at))?;
         }
-        self.sources.mark(&name);
+        self.sources.mark(&name, source);
         Ok(())
     }
 
-    /// Changes the node port `port` to `value` at time `at`: a jump (§15.2), the
-    /// source's segment becoming the constant `value` from `at` on. The port has a source already
-    /// (`E0810` at the run otherwise); the errors are those of [`Session::set_at`] (`E0806` for
-    /// a time already past or after the stop) and `Session::source`'s for the port.
-    /// Kept for a Rust host that reads the source at a node (`tests/host_sources.rs`).
-    pub fn source_at(&mut self, port: &str, value: f64, at: f64) -> Result<(), Failure> {
-        let name = NodeSources::node_port(self.ir(), port)?;
-        if !value.is_finite() {
-            return Err(Failure::Host { code: "E0802", message: format!("the jump of `{port}` to {value} is not a finite number") });
+    /// Schedules the corners of the host's sources that lie after `before`, the stop as it was, and not after `stop`, the one
+    /// it moved to: a run that goes on follows the waveform it was given.
+    pub(crate) fn schedule_corners(&mut self, before: f64, stop: f64) -> Result<(), Failure> {
+        let mut sets = Vec::new();
+        for (port, source) in &self.sources.driven {
+            let instance = self.source_instance(port);
+            sets.extend(source.segments(stop).into_iter().filter(|set| set.at > before).map(|set| (format!("{instance}.{}", set.param.name()), set)));
         }
+        for (path, set) in sets {
+            self.set(&path, HostValue::Real(set.value), At::Time(set.at))?;
+        }
+        Ok(())
+    }
+
+    /// Changes the node port `port` to `value` at `at`: a jump (§15.2), the
+    /// source's segment becoming the constant `value` from `at` on. The port has a source already
+    /// (`E0810` at the run otherwise). `E0802` for a value that is no finite real; the times are those of `Session::set`.
+    pub(crate) fn jump(&mut self, port: &str, value: &HostValue, at: At) -> Result<(), Failure> {
+        let name = NodeSources::node_port(self.ir(), port)?;
+        let HostValue::Real(potential) = value else {
+            return Err(Failure::Host { code: "E0802", message: format!("`{port}` is a node port: the value {value:?} is not a potential, a real number") });
+        };
+        if !potential.is_finite() {
+            return Err(Failure::Host { code: "E0802", message: format!("the jump of `{port}` to {potential} is not a finite number") });
+        }
+        self.action_time(at, &format!("the drive of `{port}`"))?;
         let instance = self.source_instance(&name);
         for param in [HostSourceParam::Potential0, HostSourceParam::Potential1] {
-            self.set_at(&format!("{instance}.{}", param.name()), value, at)?;
+            self.set(&format!("{instance}.{}", param.name()), HostValue::Real(*potential), at)?;
         }
         Ok(())
     }

@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, Failure, RequestOverrides, TableCell};
+use piperine::{At, RecordField, Failure, HostValue, RequestOverrides, TableCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -21,7 +21,7 @@ struct Parts;
 
 impl Parts {
     /// The resistor, the capacitor, the source and the RC section of the ladder listing.
-    const TEXT: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule RcSection(a: Electrical, b: Electrical) {\n    r: f64 = 1k where r > 0.0;\n    c: f64 = 1n where c > 0.0;\n    let r1 = Resistor(a, b) { r: r };\n    let c1 = Capacitor(b, gnd) { c: c };\n}\n";
+    const TEXT: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule RcSection(a: Electrical, b: Electrical) {\n    r: f64 = 1k where r > 0.0;\n    c: f64 = 1n where c > 0.0;\n    let r1 = Resistor(a, b) { r: r };\n    let c1 = Capacitor(b, gnd) { c: c };\n}\n";
 
     /// The ladder of three sections written out section by section, the design the generic `Ladder`
     /// of the listing stands for while generic modules are refused.
@@ -79,18 +79,19 @@ fn the_half_reactions_report_each_stage_in_time_order() {
     // modules#2 (run): the digital block that reports when each tap passes half of the step; modules~87ce6f6e "Swap the DC source
     // for the Step ... and add a block that reports when each tap passes half of the step" and modules~3f8e84ba "The stream gets
     // one record per stage": three reactions, one per tap, and one record per stage, `stage=1` to `stage=3`, in time order.
-    // The source is the ladder's own with its `Vdc` swapped for a step of 1 V at 1 us (a ramp of 1 ns, which keeps the solve
+    // The top declares `signal over: [Tracked; 4];`, as the block's first line asks. The source is the ladder's own with its
+    // `Vdc` swapped for a step of 1 V at 1 us (a ramp of 1 ns, which keeps the solve
     // continuous); the times the Book leaves to the reader are checked against its own rule of thumb (modules~1a89f2ad)
     let chapter = Chapter::read();
     let step = "module StepSource(p: Electrical) { at: f64 = 1u; rise: f64 = 1n; }\nanalog for StepSource { v(p) +> if now() < at { 0.0 } else if now() < at + rise { (now() - at) / rise } else { 1.0 }; }\n";
-    let ladder = chapter.text("modules#1").replace("let src = Vdc(vin) { dc: 1.0 };", "let src = StepSource(vin);");
+    let ladder = chapter.text("modules#1").replace("let src = Vdc(vin) { dc: 1.0 };", "signal over: [Tracked; 4];\n    let src = StepSource(vin);");
     assert_ne!(ladder, chapter.text("modules#1"), "the listing places its DC source as written");
     let model = chapter.wrapped("ladder.msl", &format!("{step}{ladder}\n"), "modules#2", "");
     let ran = model.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#2")));
     let half = ran.stream("half");
     assert_eq!(half.len(), 3, "one record per tap: {:?}", half.iter().map(|record| &record.fields).collect::<Vec<_>>());
-    let stages: Vec<ApiRecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
-    assert_eq!(stages, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(3)], "the stages in order");
+    let stages: Vec<RecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
+    assert_eq!(stages, [RecordField::Integer(1), RecordField::Integer(2), RecordField::Integer(3)], "the stages in order");
     let times: Vec<f64> = half.iter().map(|record| Fields::real(record, "t")).collect();
     assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "the edge reaches the taps one after another: {times:?}");
     // 0.69 times the Elmore delay of 3, 5 and 6 times r * c after the step at 1 us: the rule over-estimates a ladder
@@ -158,6 +159,10 @@ fn the_lowpass_module_runs_over_the_generic_integrator() {
         checked += 1;
     }
     assert!(checked > 100, "the step response is read at {checked} times");
+    // modules~0ead614c "Their type is a plain value and not a nature, which only a module with a result may ask for: one you
+    // wire up takes carriers, and an ordinary value reaches it as a param"
+    let wired = Faulty::elaborating("modules~0ead614c", "module Wired(p: Electrical, x: f64) {}\nmodule Top() { signal a: Electrical; let w = Wired(a, 1.0); }\n", "Top");
+    assert!(wired.first("E0324").message.contains("declare `x` as a param"), "{}", wired.first("E0324").message);
 }
 
 #[test]
@@ -196,7 +201,7 @@ fn the_switched_capacitor_integrator_is_a_netlist_that_runs() {
     // modules#9 (run): the RSwitch, the ideal op-amp, the two-phase clock and the integrator that is only
     // structure, placed in a top with the clock as an `in` port. `Capacitor` is chapter 1's, written first
     let chapter = Chapter::read();
-    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n";
+    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
     let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.rows.len(), 3, "the clock and the two analog nodes");
@@ -213,8 +218,8 @@ fn the_memory_bank_of_bundle_cells_runs() {
     // array net `wl` (`ron` when it is high, `rleak` when it is low), and the top raises `wl[0]`: the storage node of a cell
     // of row 0 follows its bit line, one of row 1 sits between the bit line and ground through two `rleak` (half of it)
     let chapter = Chapter::read();
-    let top = format!("module Top() {{\n    signal wl: [Bit; 64] = [false; 64];\n    signal bl: [Electrical; 32];\n    {}\n}}\nanalog for Top {{ for k in 0..32 {{ i(bl[k], gnd) +> (v(bl[k]) - 1.0) / 1k; }} }}\ndigital for Top {{ on at(0n) {{ wl[0] <- true; }} }}\n", chapter.text("modules#11"));
-    let cell = "analog for Dram1T1C {\n    i(c.bl, sn) +> v(c.bl, sn) / (if c.wl { ron } else { rleak });\n    i(sn, gnd) +> v(sn) / rleak + ddt(cs * v(sn));\n}\n";
+    let top = format!("module Top() {{\n    signal wl: [Bit; 64] = [false; 64];\n    signal bl: [Electrical; 32];\n    {}\n}}\nanalog for Top {{ for k in 0..32 {{ i(bl[k], gnd) +> (v(bl[k]) - 1.0) / 1k; }} }}\ndigital for Top {{ on init() {{ wl[0] <- true; }} }}\n", chapter.text("modules#11"));
+    let cell = "analog for Dram1T1C {\n    i(c.bl, sn) +> v(c.bl, sn) / (if c.wl { ron } else { rleak });\n    i(sn, gnd) +> v(sn) / rleak + cs * ddt(sn);\n}\n";
     let overrides = RequestOverrides { print: ["Top.bl[0]", "Top.bl[31]", "Top.bank.cells[0][0].sn", "Top.bank.cells[0][31].sn", "Top.bank.cells[1][0].sn", "Top.bank.cells[63][31].sn"].map(String::from).to_vec(), ..Commands::of_top() };
     let ran = chapter.wrapped("bank.msl", "", "modules#10", &format!("{cell}{top}")).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     for line in ["Top.bl[0]", "Top.bl[31]"] {
@@ -467,9 +472,9 @@ fn the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias() {
     assert_eq!(kilo.instances, ["Divider.top", "Divider.bottom"]);
     let listed = |name: &str| metadata.aliases.iter().find(|alias| alias.path == name).map(|alias| alias.instances.clone());
     assert_eq!(listed("Hundred"), Some(Vec::new()), "no placement of Hundred in Divider");
-    let Err(refused) = session.set_at("top.r", -1.0, 0.0) else { panic!("a negative resistance breaks the where") };
+    let Err(refused) = session.set("top.r", HostValue::Real(-1.0), At::Start) else { panic!("a negative resistance breaks the where") };
     assert!(matches!(refused, Failure::Host { code: "E0802", .. }), "{refused}");
-    session.set_at("top.r", 2000.0, 0.0).unwrap_or_else(|failure| panic!("{failure}"));
+    session.set("top.r", HostValue::Real(2000.0), At::Start).unwrap_or_else(|failure| panic!("{failure}"));
     let moved = session.metadata().params.into_iter().find(|param| param.path == "Divider.top.r").expect("the param");
     assert_eq!(moved.origin.to_string(), "host");
     // the other tops list the chain: `Bank` places `KiloQuad` and `Hundred`, both reaching `Kilo`

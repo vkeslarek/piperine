@@ -1,6 +1,6 @@
-"""Verdicts from the Rust host: pass/fail, checks, fatal records and target margins.
+"""Verdicts from the Rust host: pass/fail, checks, fatal records, target margins and cover hits.
 
-The verdict is ``ApiVerdict``'s. A model ``fatal`` is an outcome of a completed run, not an
+The verdict is ``Verdict``'s. A model ``fatal`` is an outcome of a completed run, not an
 exception; a target's margin, negative or not, informs and never fails a check; before a completed
 run the call refuses instead of reporting a pass.
 """
@@ -20,6 +20,33 @@ module Mon() {}
 digital for Mon {
     on at(0.5u) { target("gain", -0.25); }
     on at(1u) { require("ok", true); }
+}
+module Top() { let m = Mon(); }
+"""
+
+COVER_SOURCE = """
+module Mon() {}
+digital for Mon {
+    on at(0.5u) { cover("seen", true); }
+    on at(1u) { cover("never", false); cover("seen", false); }
+}
+module Top() { let m = Mon(); }
+"""
+
+PIECES_SOURCE = """
+module Mon() {}
+digital for Mon {
+    on at(0.5u) { require("low", false); }
+    on at(1.5u) { require("high", true); }
+}
+module Top() { let m = Mon(); }
+"""
+
+KEPT_SOURCE = """
+module Mon() {}
+digital for Mon {
+    on at(0.5u) { emit("seen", t: now()); }
+    on at(1u) { require("low", false); }
 }
 module Top() { let m = Mon(); }
 """
@@ -90,7 +117,7 @@ def test_targets_keep_the_last_margin_and_never_fail_a_run(repository: Path) -> 
     assert verdict.checks == 4
     assert verdict.failed == ()
     assert verdict.fatal is None
-    assert verdict.targets == (("gain", -0.25), ("power", 1.5))
+    assert verdict.targets == (("Margins.m.gain", -0.25), ("Margins.m.power", 1.5))
 
 
 def test_a_negative_target_does_not_fail_a_passing_require(tmp_path: Path) -> None:
@@ -101,7 +128,17 @@ def test_a_negative_target_does_not_fail_a_passing_require(tmp_path: Path) -> No
     assert verdict.passed is True
     assert verdict.checks == 2
     assert verdict.failed == ()
-    assert verdict.targets == (("gain", -0.25),)
+    assert verdict.targets == (("Top.m.gain", -0.25),)
+
+
+def test_covers_count_their_hits_by_name_and_never_fail_a_run(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "covers", NEGATIVE_TARGET_RUN, {"src/lib.msl": COVER_SOURCE})
+    session = piperine.Project.open(package).session("main")
+    session.run()
+    verdict = session.verdict()
+    assert verdict.covers == (("seen", 1), ("never", 0))
+    assert verdict.passed is True
+    assert verdict.checks == 3
 
 
 def test_a_verdict_before_a_completed_run_refuses(repository: Path) -> None:
@@ -123,3 +160,27 @@ def test_a_failed_run_has_no_verdict(repository: Path) -> None:
     with pytest.raises(piperine.HostError) as raised:
         session.verdict()
     assert raised.value.code is None
+
+
+def test_a_verdict_is_of_every_piece_of_the_run(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "pieces", NEGATIVE_TARGET_RUN, {"src/lib.msl": PIECES_SOURCE})
+    session = piperine.Project.open(package).session("main")
+    session.run_until(stop=1e-6)
+    with pytest.raises(piperine.HostError) as raised:
+        session.verdict()
+    assert "not completed a run" in raised.value.message
+    session.run_until()
+    verdict = session.verdict()
+    assert verdict.checks == 2
+    assert verdict.passed is False, "the check that failed in the first piece counts"
+    assert [record.field("name") for record in verdict.failed] == ["low"]
+
+
+def test_the_verdict_reads_the_checks_a_session_does_not_keep(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "kept", NEGATIVE_TARGET_RUN, {"src/lib.msl": KEPT_SOURCE})
+    session = piperine.Project.open(package).session("main", streams=["seen"])
+    session.run()
+    assert [record.stream for record in session.records] == ["seen"]
+    verdict = session.verdict()
+    assert verdict.passed is False
+    assert [failed.field("name") for failed in verdict.failed] == ["low"]

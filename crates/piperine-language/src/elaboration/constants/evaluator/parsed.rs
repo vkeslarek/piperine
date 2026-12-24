@@ -10,6 +10,7 @@ use piperine_numbers::dynamic::DynamicInteger;
 
 use super::composite::CompositeKind;
 use super::table_cells::TableRowSite;
+use crate::elaboration::constants::HeldConstant;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
 use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, BodyExpressionKind, LiteralKind};
@@ -35,7 +36,7 @@ impl ConstEval<'_, '_> {
         };
         let (source, text) = self.text_of(*text_expr, bindings)?;
         let count = match length {
-            Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::past_bound(expr, "an array too long to parse"))?,
+            Length::Fixed(length) => Self::array_count(expr, u128::from(length))?,
             Length::Generic(_) => return Err(ConstFault::without_row(expr, "a parsed array whose length is a generic argument")),
         };
         let table = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };
@@ -97,6 +98,11 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// The text of the entry `held` of the arena of texts: what a `str` in a tree the evaluator gave out is.
+    pub(in crate::elaboration) fn held_text_at(&self, held: u32) -> Arc<str> {
+        self.texts[held as usize].text.clone()
+    }
+
     /// The `str` value of the text `text`, named in a diagnostic as `name`: an entry of the arena of texts, which no scope
     /// truncates, so the value stays good wherever it is copied.
     pub(super) fn text_value(&mut self, name: String, text: Arc<str>) -> TypeConstant {
@@ -112,12 +118,10 @@ impl ConstEval<'_, '_> {
         bindings.bind_composite(name, value, tree);
     }
 
-    /// Whether `value` holds a `str`, itself or in a part: such a value is the evaluator's own, no constant of the IR.
-    pub(super) fn holds_text(&self, value: TypeConstant) -> bool {
-        match self.composite_of(value) {
-            Some(composite) => matches!(composite.kind, CompositeKind::Text(_)) || composite.parts.iter().any(|part| self.holds_text(*part)),
-            None => false,
-        }
+    /// What the text `text` of an operand that ran already is to a fold.
+    pub(in crate::elaboration) fn hold_text(&mut self, text: &str) -> HeldConstant {
+        let value = self.text_value("a `str` of the body".to_string(), Arc::from(text));
+        HeldConstant::Composite(self.export(value))
     }
 
     /// The value of the string literal `lit` at `expr`: its text, or the refusal of an undefined escape.

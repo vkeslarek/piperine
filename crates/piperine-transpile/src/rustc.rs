@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use crate::error::TranspileError;
 use crate::linker::Linker;
 use crate::settings::{Mirror, Settings};
+use crate::spawn_gate::SpawnGate;
 use crate::toolchain::Toolchain;
 
 /// Where [`Rustc::locate_with`] looks when `PIPERINE_RUSTC` is unset: the `PATH` program, then
@@ -116,7 +117,7 @@ impl Rustc {
     fn version_output(program: &Path) -> std::io::Result<std::process::Output> {
         let mut attempt = 1;
         loop {
-            match Command::new(program).arg("-vV").output() {
+            match SpawnGate::output(Command::new(program).arg("-vV")) {
                 Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < Rustc::BUSY_ATTEMPTS => {
                     attempt += 1;
                     std::thread::sleep(Rustc::BUSY_WAIT);
@@ -172,8 +173,7 @@ impl Rustc {
             }
         }
         command.arg(src).arg("-o").arg(out);
-        let output = command
-            .output()
+        let output = SpawnGate::output(&mut command)
             .map_err(|e| TranspileError::NoCompiler { looked_for: format!("{}: {e}", self.program.display()) })?;
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if output.status.success() {

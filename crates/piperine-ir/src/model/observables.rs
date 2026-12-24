@@ -7,19 +7,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, ExpressionId};
+use crate::model::observed_mirrors::ObservedMirrors;
 use crate::model::body::BodyData;
 use crate::model::{Ir, IrOrigin};
 
-/// Where a named `let` is written in its module.
+/// Where a named value is written in its module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObservableScope {
     /// At the top level of the module body.
     Body,
     /// At the top level of an `analog` block of the module.
     Analog,
+    /// No `let`: an explicit node of the module (Part II §6 rule 19), a `signal` whose value is the expression contributed to it.
+    Signal,
 }
 
-/// A named `let` of a body, at the top level of the body or of its `analog` block, of a type with `Repr`.
+/// A named `let` of a body, at the top level of the body or of its `analog` block, of a type with `Repr`, or an explicit node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Observable {
     /// The name of the `let`, the last component of the path the host names.
@@ -110,7 +113,7 @@ impl ObservableIndex {
     pub(crate) fn list(&mut self, listed: &mut Vec<Observable>, mut observable: Observable) -> bool {
         match observable.scope {
             ObservableScope::Analog => observable.shadowed = self.reserved.contains(&observable.name) || self.body.contains(&observable.name),
-            ObservableScope::Body => {
+            ObservableScope::Body | ObservableScope::Signal => {
                 for place in self.analog.get(&observable.name).into_iter().flatten().copied() {
                     let entry = &mut listed[place];
                     self.entries_read += 1;
@@ -139,7 +142,7 @@ impl ObservableIndex {
             ObservableScope::Analog => {
                 self.analog.entry(observable.name.clone()).or_default().insert(place);
             }
-            ObservableScope::Body => {
+            ObservableScope::Body | ObservableScope::Signal => {
                 self.body.insert(observable.name.clone());
             }
         }
@@ -165,14 +168,18 @@ impl ObservableIndex {
 
 impl Ir {
     /// This design with the named `let`s `wanted` marks observed (`Observable::observed`), each named by its body and its
-    /// index in `Body::observables`, and every other one not: the design a host that reads those `let`s compiles. Only the
-    /// marks change, so every handle of the design still names what it named.
+    /// index in `Body::observables`, and every other one not: the design a host that reads those `let`s compiles. The marks
+    /// change, and each element of an array of carriers a wanted `let` reads gets its mirror (`ObservedMirrors`), added after
+    /// the carriers, the nets and the expressions there are, so every handle of the design still names what it named.
     pub fn with_observed(&self, wanted: &[(BodyId, usize)]) -> Ir {
         let mut design = self.clone();
         for (b, body) in design.bodies.iter_mut().enumerate() {
             for (k, observable) in body.observables.iter_mut().enumerate() {
                 observable.observed = wanted.iter().any(|(id, at)| id.index() == b && *at == k);
             }
+        }
+        for (body, at) in wanted {
+            ObservedMirrors::observe(&mut design, *body, *at);
         }
         design
     }

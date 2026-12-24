@@ -2,13 +2,14 @@
 //! `TEMPERATURE` global holds the run's temperature before the first
 //! evaluation, a host running a temperature sweep re-seeds it through
 //! `CircuitInstance::set_temperature`, and a device with no `TEMPERATURE` pin
-//! is untouched by either.
+//! is untouched by either. A pin a function writes from the temperature or a param is
+//! written before any device reads it.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::temperature::{Thermal};
+use piperine_device_fixtures::solver_devices::temperature::{PreparedConductance, Thermal};
 
-use piperine_solver::device_authoring::{AnalogReference, BindPort};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Solver, Tolerances};
+use piperine_solver::device_authoring::{AnalogReference, BindPort, ParamValue};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Solver, Tolerances, TransientAnalysisOptions};
 
 /// When the solver enters an analysis, the `TEMPERATURE` global
 /// holds the run's temperature before the first evaluation: the very first
@@ -87,5 +88,89 @@ impl TemperatureCircuit {
     /// The v out helper `output_voltage`.
     fn output_voltage(circuit: &mut CircuitInstance, out: &AnalogReference) -> f64 {
         circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(out)).unwrap()
+    }
+}
+
+#[test]
+fn a_pin_a_function_writes_is_written_before_a_device_reads_it() {
+    // k7 of the Book: `i(a, k) +> 1e-3 * v(a, k) / kelvin`, `kelvin` a pin of its own made from the temperature. 0.7 V through a
+    // kilohm: v = 0.7 / (1 + 1 / T), and 0 / 0 in a device called before `kelvin` is written
+    let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+    PreparedCircuit::assert_load(&mut circuit, &load, 0.7, Tolerances::default().temperature);
+    // a run that gives its temperature, in a circuit of its own
+    let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+    let result = circuit.dc(PreparedCircuit::context(323.15)).expect("dc").solve().expect("solve");
+    let voltage = result.get_node(&CircuitBuilding::node_id(&load)).expect("load");
+    assert!((voltage - PreparedCircuit::expected(0.7, 323.15)).abs() < 1e-9, "v(load) = {voltage}");
+}
+
+#[test]
+fn a_swept_temperature_reaches_a_pin_a_function_writes() {
+    // the points of one sweep, each after the one before, then as runs of their own
+    for sweeps in [true, false] {
+        let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+        // the first analysis takes the temperature of its context
+        PreparedCircuit::assert_load(&mut circuit, &load, 0.7, Tolerances::default().temperature);
+        for (index, kelvin) in [2.0, 100.0, 1.0, 400.0].into_iter().enumerate() {
+            circuit.set_temperature(kelvin);
+            let solver = circuit.dc(AnalysisContext::default()).expect("dc");
+            let mut solver = if sweeps { solver.as_a_sweep_point().followed_by_another_point(true).after_another_point(index > 0) } else { solver };
+            let voltage = solver.solve().expect("solve").get_node(&CircuitBuilding::node_id(&load)).expect("load");
+            assert!((voltage - PreparedCircuit::expected(0.7, kelvin)).abs() < 1e-9, "{kelvin} K, sweeps {sweeps}: {voltage}");
+        }
+    }
+}
+
+#[test]
+fn a_written_param_reaches_a_pin_a_function_writes() {
+    // the device draws k mA more: v = (0.7 - k) / (1 + 1 / T). At k = 0 the pin that holds it is zero in every byte, as a pin
+    // nothing wrote is
+    let nominal = Tolerances::default().temperature;
+    let (mut circuit, load) = PreparedCircuit::circuit(1.0);
+    PreparedCircuit::assert_load(&mut circuit, &load, -0.3, nominal);
+    for k in [0.0, 0.5, 0.0] {
+        circuit.set("d1", "k", ParamValue::Real(k)).expect("set");
+        PreparedCircuit::assert_load(&mut circuit, &load, 0.7 - k, nominal);
+    }
+}
+
+#[test]
+fn a_transient_calls_no_device_before_its_pins_are_written() {
+    let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+    let result = circuit.transient(TransientAnalysisOptions::new(1.0e-6, 1.0e-7), PreparedCircuit::context(350.0)).expect("tran").solve().expect("solve");
+    let voltage = result.last().expect("steps").get_node(&CircuitBuilding::node_id(&load)).expect("load");
+    assert!((voltage - PreparedCircuit::expected(0.7, 350.0)).abs() < 1e-9, "v(load) = {voltage}");
+}
+
+/// 0.7 V through a kilohm into a `PreparedConductance`.
+struct PreparedCircuit;
+
+impl PreparedCircuit {
+    /// The circuit whose device draws `drawn` mA besides its conductance, and the node the device loads.
+    fn circuit(drawn: f64) -> (CircuitInstance, AnalogReference) {
+        let mut builder = CircuitBuilder::new("prepared");
+        let (ground, vin, load) = (builder.ground(), builder.node("vin"), builder.node("load"));
+        CircuitBuilding::add_voltage_source(&mut builder, "v1", 0.7, &vin, &ground);
+        CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &vin, &load);
+        let ends = [BindPort::Node(load.clone()), BindPort::Node(ground.clone())];
+        builder.device(PreparedConductance::module(), "d1", &[("k", ParamValue::Real(drawn))], &ends);
+        (builder.build().expect("build"), load)
+    }
+
+    /// The context of a run at `kelvin`.
+    fn context(kelvin: f64) -> AnalysisContext {
+        AnalysisContext { tolerances: Tolerances { temperature: kelvin, ..Tolerances::default() }, ..AnalysisContext::default() }
+    }
+
+    /// The voltage of the load where `source` volts drive a kilohm and `1 mS / kelvin`.
+    fn expected(source: f64, kelvin: f64) -> f64 {
+        source / (1.0 + 1.0 / kelvin)
+    }
+
+    /// Holds the operating point of `circuit` to that voltage.
+    fn assert_load(circuit: &mut CircuitInstance, load: &AnalogReference, source: f64, kelvin: f64) {
+        let voltage = TemperatureCircuit::output_voltage(circuit, load);
+        let expected = Self::expected(source, kelvin);
+        assert!((voltage - expected).abs() < 1e-9, "{source} V, {kelvin} K: {voltage}, not {expected}");
     }
 }

@@ -9,7 +9,7 @@ use crate::pom::{BodyExpressionId, BodyStatementKind, DeclarationId, Declaration
 use crate::types::check::TypeCheckContext;
 
 use super::super::judge::PositionSites;
-use super::super::{Stage, StageContract};
+use super::super::StageContract;
 use super::RowRule;
 
 /// The rule of the rows that admit `continuous` and refuse a placement.
@@ -27,24 +27,23 @@ impl RowRule for ContinuousRows {
     }
 }
 
-/// The inputs of a core module, recorded once the call is bound.
+/// The inputs of a core module or of a function over a carrier, recorded once the call is bound.
 pub(in crate::types) struct ContinuousInputs;
 
 impl ContinuousInputs {
-    /// Record, as a position of row 20, the argument `slots` holds for each port of `module` that writes no `#[stage]` limit or
-    /// the limit `linearized` (the input of `last_accepted`, whose result does not read it); one with another limit is a
-    /// position of its own row. `slots` has one entry per port, in order. A call that is itself a position reports the excess
-    /// once, at the outer one. A core module placed in an `analog` block takes `linearized` inputs (§14.3.1).
-    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, context: TypeCheckContext, module: DeclarationId, slots: &[Option<BodyExpressionId>]) {
-        let contract = StageContract::of(design, module);
-        let ports = design.declaration_data(module).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::Port(_)));
-        for (port, slot) in ports.zip(slots) {
-            let limit = contract.limit(*port);
-            // in an `analog` block a core module is a statement of row 23, whose inputs admit `linearized` (§14.3.1); the input of
-            // `last_accepted` is evaluated at every accepted solution wherever it stands (§14.15.1)
-            let free = limit.is_none() && context != TypeCheckContext::Analog;
-            if let (true, Some(argument)) = (free || limit == Some(Stage::Linearized), slot) {
-                positions.note(*argument, 20, "an input of a core module");
+    /// Record, as a position of row 20, the argument `slots` holds for each port or parameter of `callee` that writes no `#[stage]`
+    /// limit; one with a limit is a position of its own row. `slots` has one entry per port or parameter, in order; the carriers of
+    /// a function over one are in no row, so their entries are `None`. A call that is itself a position reports the excess once, at the
+    /// outer one. In an `analog` block the call is a part of a statement of row 23, whose inputs admit `linearized` (§14.3.1).
+    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, context: TypeCheckContext, callee: DeclarationId, slots: &[Option<BodyExpressionId>]) {
+        if context == TypeCheckContext::Analog {
+            return;
+        }
+        let contract = StageContract::of(design, callee);
+        let parameters = design.declaration_data(callee).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)));
+        for (parameter, slot) in parameters.zip(slots) {
+            if let (None, Some(argument)) = (contract.limit(*parameter), slot) {
+                positions.note(*argument, 20, "an input of a core primitive");
             }
         }
     }

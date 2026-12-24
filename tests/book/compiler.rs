@@ -10,7 +10,7 @@ use crate::support;
 
 use std::path::{Path, PathBuf};
 
-use piperine::{TableCell, RequestOverrides, ApiProject, Session};
+use piperine::{TableCell, RequestOverrides, Project, Session};
 use piperine_cli::{Cli, Invocation};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
@@ -54,7 +54,7 @@ impl BuiltFiles {
     /// Opens a session of `model` building into a new cache directory.
     fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
         let cache = FreshCache::seeded();
-        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &RequestOverrides { ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &cache.settings()).unwrap_or_else(|failure| panic!("{failure}"));
         let mut files = Vec::new();
@@ -123,10 +123,10 @@ fn the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same() {
 
 #[test]
 fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() {
-    // compiler#2 (run): `Diode`, `limit(..)`, `gmin()` and `ddt(cj0 * vd)`: fed from 5 V through 1k, its
+    // compiler#2 (run): `Diode`, `limit(..)`, `gmin()` and the `ddt` of the charge `cj0 * vd`: fed from 5 V through 1k, its
     // node settles where the current of the resistor is the junction's (is = 1e-14, n = 1, 300.15 K)
     let chapter = Chapter::read();
-    let before = "module Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule R(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { n: f64 = 1.0; is: f64 = 1e-14; cj0: f64 = 0.0; }\n";
+    let before = "module Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule R(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { n: f64 = 1.0; is: f64 = 1e-14; cj0: f64 = 0.0; signal q: Charge; }\n";
     let after = "module Top() { signal s: Electrical; signal a: Electrical; let v = Vdc(s) { dc: 5.0 }; let r = R(s, a); let d = Diode(a, gnd); }\n";
     let ran = chapter.wrapped("diode.msl", before, "compiler#2", after).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
     let a = ran.signal("Top.a");
@@ -162,13 +162,12 @@ fn a_compiler_code_says_what_the_chapter_says() {
     // (`P0002`, a value of the wrong type, is gone: a mismatch is `E0180` of chapter 11, PI-06.)
     // compiler~79f44fb1 "P0003": the top module asked for does not exist. (compiler~79f44ab1 "P0004" is
     // a bug of Piperine no source raises: a `prose` row.)
-    // the example is a param of a function pointer type, valid MSL the compiler refuses by name; a `str` param was the example until
-    // `spec-closure` T287, an array of module templates was
-    // the example until `generics` phase E ran it, a bundle until `resolved-nets-bundles` ran it, an `extern` module before that (the Book left `foreign-models` to its own
-    // feature), a module template as a value (`R { r: 2.0 }`, §8.4) until `generics` phase D ran it, and a generic module until phase C
-    let pointed = "module Top() { f: fn(f64) -> f64; }\n";
-    let given = Refusal::of(Model::written("m.msl", pointed).run(Faulty::operating_point_of("Top")), "compiler~79f44db1");
-    assert!(given.iter().any(|(code, message)| code == "P0001" && message == "param of type `fn(f64) -> f64` is not supported yet"), "P0001 names the construct it cannot run: {given:?}");
+    // the example is an `extern` module, valid MSL the compiler refuses by name until `foreign-models` runs it; a param of a function type was
+    // the example until `spec-closure` T853 ran it, a `str` param until T287, an array of module templates
+    // until `generics` phase E ran it, a bundle until `resolved-nets-bundles` ran it, a module template as a value (`R { r: 2.0 }`, §8.4) until `generics` phase D ran it, and a generic module until phase C
+    let foreign = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal a: Electrical; let x = X(a); }\n";
+    let given = Refusal::of(Model::written("m.msl", foreign).run(Faulty::operating_point_of("Top")), "compiler~79f44db1");
+    assert!(given.iter().any(|(code, message)| code == "P0001" && message == "`extern` module is not supported yet"), "P0001 names the construct it cannot run: {given:?}");
     Refusal::expect(Model::written("m.msl", "module Top() { }\n").run(Faulty::operating_point_of("Nope")), "compiler~79f44fb1", "P0003", "`Nope` is not a module of the root crate");
 }
 

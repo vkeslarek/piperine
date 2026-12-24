@@ -2,7 +2,7 @@
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13 rule 10). A model that reads a
-//! temperature calls `device_kelvin` and never `temperature()`.
+//! temperature calls `device_kelvin` and never `temperature()`. Also the nature `StoredHeat` of a model with self-heating.
 
 use std::spice::constants::REFERENCE_TEMPERATURE;
 
@@ -13,4 +13,16 @@ pub fn device_kelvin(temp: Option<f64>, dtemp: f64) -> f64 {
         Some(celsius) => celsius + CELSIUS_TO_KELVIN,
         None => temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp,
     }
+}
+
+/// The quantity of a heat.
+pub struct Joule;
+
+/// The heat a thermal capacitance holds, a signal-flow nature: a model with self-heating contributes it once and reads its
+/// rate. Its tolerance is that of `Charge`, because ngspice tests every state against `chgtol` (`cktterr.c`).
+pub nature StoredHeat;
+
+impl Potential<Joule> for StoredHeat {
+    const UNITS: str = "J";
+    const ABSTOL: f64 = 1e-14;
 }

@@ -216,6 +216,49 @@ fn an_array_of_nodes_names_consecutive_body_nodes_and_round_trips() {
     assert!(broken.iter().any(|e| e.what.contains("array of nodes bl holds nodes 0..4, out of range (0 nodes)")), "{broken:#?}");
 }
 
+#[test]
+fn an_array_of_nodes_generation_made_may_lack_elements_and_its_order_may_not_break() {
+    // §8.2.7: the nodes of a generated array keep the indexes of their iterations, ascending; a gap is legal, a repeat is not
+    let checked = |names: [&str; 3]| {
+        let mut b = IrBuilder::new();
+        let potential = piperine_ir::IrQuantity { name: "Voltage".into(), access: "v".into(), units: "V".into(), abstol: piperine_ir::IrReal::new(1e-6) };
+        let nature = b.nature("Electrical", potential, None);
+        let nodes: Vec<BodyNode> = names.iter().map(|name| BodyNode { name: name.to_string(), nature, role: NodeRole::Signal, initial_value: None, origin: CarrierArrayDesign::origin(2) }).collect();
+        let body = b.body(CarrierArrayDesign::spec("Ladder", nodes));
+        b.node_array(body, NodeArray { name: "bl".into(), first: 0, count: 3, origin: CarrierArrayDesign::origin(2) }).expect("a body this builder handed out");
+        CarrierArrayDesign::design_with_nodes(b, body, &[], 3).check()
+    };
+    assert_eq!(checked(["bl[0]", "bl[2]", "bl[3]"]), vec![]);
+    assert_eq!(checked(["bl[0][1]", "bl[1][0]", "bl[2][1]"]), vec![]);
+    for broken in [["bl[0]", "bl[2]", "bl[1]"], ["bl[0]", "bl[0]", "bl[1]"], ["bl[0]", "bl[1][0]", "bl[2]"]] {
+        assert!(checked(broken).iter().any(|e| e.what.contains("is no element after the one before it")), "{broken:?}");
+    }
+}
+
+#[test]
+fn the_element_names_of_an_array_name_each_of_its_elements() {
+    // §8.2.7: `names` of 8 elements: places of a [3, 4] array, ascending and inside it, one per element
+    let checked = |lengths: Vec<u64>, held: Option<Vec<u64>>| {
+        let mut b = IrBuilder::new();
+        let body = CarrierArrayDesign::memory(&mut b);
+        b.element_names(body, piperine_ir::ElementNames { name: "mem".into(), lengths, held, origin: CarrierArrayDesign::origin(2) }).expect("a body this builder handed out");
+        let ir = CarrierArrayDesign::design(b, body, &[("mem", ValueType::UnsignedInteger(8)), ("en", ValueType::Bool)]);
+        let names = ir.body(body).element_names("mem").expect("the record").clone();
+        (ir.check(), names)
+    };
+    let (broken, names) = checked(vec![3, 4], Some(vec![0, 1, 2, 4, 5, 6, 8, 11]));
+    assert_eq!(broken, vec![]);
+    assert_eq!(names.indexes(3), Some(vec![1, 0]), "place 4 of [3, 4]");
+    assert_eq!(names.stored(&[2, 3]), Some(7), "place 11 is the last element");
+    assert_eq!(names.stored(&[0, 3]), None, "a gap");
+    assert_eq!(names.stored(&[3, 0]), None, "past the end");
+    assert_eq!(checked(vec![2, 4], None).0, vec![]);
+    for (lengths, held) in [(vec![3, 4], None), (vec![3, 4], Some(vec![0, 1])), (vec![2, 4], Some(vec![0, 1, 2, 3, 4, 5, 6, 8])), (vec![3, 4], Some(vec![1, 0, 2, 4, 5, 6, 8, 11]))] {
+        let broken = checked(lengths, held).0;
+        assert!(broken.iter().any(|e| e.what.contains("the element names of mem do not name its 8 elements")), "{broken:?}");
+    }
+}
+
 /// The body `Regs`: `mem: [Bit<u8>; 8]` (carrier 0), `st: Bit<(u8, bool)>` (carrier 1), `en: Bit` (carrier 2).
 struct Registers;
 

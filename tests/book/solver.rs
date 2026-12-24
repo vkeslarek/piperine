@@ -25,7 +25,7 @@ struct Crossing;
 
 impl Crossing {
     /// The analog side: node `n` takes 1 V when `d` is high, 0 V otherwise.
-    const ANALOG: &'static str = "module Top() { signal n: Electrical; signal d: Bit = false; }\nanalog for Top { v(n) +> transition(if d { 1.0 } else { 0.0 }); }\n";
+    const ANALOG: &'static str = "module Top() { signal n: Electrical; signal d: Bit = false; signal over: Tracked; signal under: Tracked; }\nanalog for Top { v(n) +> transition(if d { 1.0 } else { 0.0 }); potential(over) +> v(n) - 0.5; potential(under) +> 0.5 - v(n); }\n";
 }
 
 #[test]
@@ -44,11 +44,11 @@ fn an_operating_point_that_never_settles_stops_after_20_rounds_with_e0506_naming
     // simulation~5c44ef1d "E0506"; solver~53123473 "After 20 rounds that still change something the solver stops with E0506 and names
     // the nets that kept moving, rather than return a wrong answer.": a comparator that inverts the
     // level it reads never settles
-    let source = format!("{}digital for Top {{ on above(v(n) - 0.5) {{ d <- false; }} on above(0.5 - v(n)) {{ d <- true; }} }}\n", Crossing::ANALOG);
+    let source = format!("{}digital for Top {{ on above(over) {{ d <- false; }} on above(under) {{ d <- true; }} }}\n", Crossing::ANALOG);
     let failure = Model::written("m.msl", &source).run(Faulty::operating_point_of("Top")).err().expect("the operating point does not settle");
     let said = format!("{failure:#}");
     assert!(said.contains("E0506: the operating point did not settle in 20 rounds; nets still changing: "), "{said}");
-    assert!(said.contains("Top.transition$0.x"), "the nets that kept moving are named: {said}");
+    assert!(said.contains("Top.transition#[0].x"), "the nets that kept moving are named: {said}");
 }
 
 #[test]
@@ -112,12 +112,12 @@ impl Filter {
     }
 
     /// The filter with a monitor on its output, on the top `Top`: `reactions` is the body of the monitor's
-    /// `digital` block.
+    /// `digital` block, which may watch `over`, the output less 2.5 V.
     fn watched(reactions: &str) -> Model {
         let parts = Chapter::read().text("solver#1");
         let parts = parts.split("/// 5 V into").next().expect("the parts come before the top").to_string();
         let top = "module Top() { signal vin: Electrical; signal vout: Electrical = 0.0; let v1 = Source(vin, gnd) { dc: 5.0 }; let r1 = Resistor(vin, vout) { r: 1k }; let c1 = Capacitor(vout, gnd) { c: 1u }; let w = Watch(vout); }";
-        Model::written("watched.msl", &format!("{parts}module Watch(a: Electrical) {{}}\ndigital for Watch {{ {reactions} }}\n{top}\n"))
+        Model::written("watched.msl", &format!("{parts}module Watch(a: Electrical) {{ signal over: Tracked; }}\nanalog for Watch {{ potential(over) +> v(a) - 2.5; }}\ndigital for Watch {{ {reactions} }}\n{top}\n"))
     }
 
     /// The times of the rows of a transient table.
@@ -192,9 +192,11 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
     assert!(Filter::refused(grid(|_| {})).contains("P0010: run `filter`: an `ac` run gives exactly one of `per_decade` and `points`"));
 
     // solver~871f37eb "The run starts at time zero from the initial values the design gives, here vout at 0 V.";
-    // solver~b1a27ddc "An initial value is not an option of a run: it belongs to the design. signal vout: Electrical
+    // solver~1d2d1881 "An initial value is not an option of a run: it belongs to the design. signal vout: Electrical
     // = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the
-    // operating point pays it no attention, as the first listing shows." (the operating point above is 5 V)
+    // operating point uses it only as Newton's starting guess (a nodeset takes precedence), which is why the first
+    // listing does not show 0 V."; solver~2f2b78ce "The = 0.0 on vout is not a constraint here: it only gives Newton's
+    // starting guess, and this circuit has one answer whatever the guess." (the operating point above is 5 V)
     let transient = Filter::ran(Filter::asked("transient", |o| {
         (o.stop, o.print_step) = (Some(5e-3), Some(1e-3));
         o.print = vec!["vout".to_string()];
@@ -278,7 +280,7 @@ fn the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run() {
     // solver~bfc62286 "How many times an operating point of a mixed design may alternate between the analog solve
     // and the digital reactions before it fails with E0506.": the comparator that never settles stops after 5
     // rounds when the run says 5 (after 20 by default: solver~53123473)
-    let source = format!("{}digital for Top {{ on above(v(n) - 0.5) {{ d <- false; }} on above(0.5 - v(n)) {{ d <- true; }} }}\n", Crossing::ANALOG);
+    let source = format!("{}digital for Top {{ on above(over) {{ d <- false; }} on above(under) {{ d <- true; }} }}\n", Crossing::ANALOG);
     let failure = Model::written("m.msl", &source).run(RequestOverrides { maxrounds: Some(5), ..Faulty::operating_point_of("Top") }).err().expect("the operating point does not settle");
     assert!(format!("{failure:#}").contains("E0506: the operating point did not settle in 5 rounds;"), "{failure:#}");
 }
@@ -367,12 +369,12 @@ fn a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models() 
 
 #[test]
 fn a_crossing_takes_its_own_ttol_and_etol() {
-    // solver~da323789 "Per crossing: cross(e, 1n)."; solver~a7fb5a0a "Per crossing: cross(e, etol: 1m).": both forms
+    // solver~413c1be1 "Per crossing: cross(a, ttol: 1n)."; solver~023c43a3 "Per crossing: cross(a, etol: 1m).": both forms
     // run, and each locates the output's rise through 2.5 V at RC ln 2
-    let ran = Filter::watched("on cross(v(a) - 2.5, 1n) { emit(\"tight\", t: now()); } on cross(v(a) - 2.5, etol: 1m) { emit(\"loose\", t: now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
+    let ran = Filter::watched("on cross(over, ttol: 1n) { emit(\"tight\", t: now()); } on cross(over, etol: 1m) { emit(\"loose\", t: now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
     for stream in ["tight", "loose"] {
         let records = ran.stream(stream);
         assert_eq!(records.len(), 1, "one crossing: {:?}", ran.records);
-        assert!((records[0].time - 1e-3 * 2.0f64.ln()).abs() < 1e-6, "{stream}: located at {}, RC ln 2 is {}", records[0].time, 1e-3 * 2.0f64.ln());
+        assert!((records[0].time.expect("a time") - 1e-3 * 2.0f64.ln()).abs() < 1e-6, "{stream}: located at {}, RC ln 2 is {}", records[0].time.expect("a time"), 1e-3 * 2.0f64.ln());
     }
 }

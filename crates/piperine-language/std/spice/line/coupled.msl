@@ -2817,6 +2817,10 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
     signal near_end: [Electrical; N];
     /// The far ends behind the sensing branches.
     signal far_end: [Electrical; N];
+    /// The modal voltages of each end, `[end][mode]`, end 0 the near one, kept for their delays.
+    signal kept_voltage: [[Tracked; N]; 2];
+    /// The modal currents of each end, `[end][mode]`, end 0 the near one, kept for their delays.
+    signal kept_current: [[Tracked; N]; 2];
 
     // once per instance: the voltage modes, each mode set up by txlsetup.c, and the fitted terms of a coupled loss
     let approximation = coupled_line_approximation(r, l, g, c, length);
@@ -2859,6 +2863,13 @@ analog<N> for CoupledTransmissionLines<N> {
             modal_current[1][mode] += modes[k][mode] * i(far[k], far_end[k]);
         }
     }
+    // contributed outside the branch below, so that each element is an explicit signal with no unknown (§6 rule 19)
+    for end in 0..2 {
+        for mode in 0..N {
+            potential(kept_voltage[end][mode]) +> modal_voltage[end][mode];
+            potential(kept_current[end][mode]) +> modal_current[end][mode];
+        }
+    }
     // the modal current each end draws
     let drawn = [[0.0; N]; 2];
     if approximation.coupled {
@@ -2870,9 +2881,9 @@ analog<N> for CoupledTransmissionLines<N> {
             for m in 0..N {
                 let delay_time = approximation.delays[m];
                 for k in 0..N {
-                    delayed_voltage[m][k] = delay(modal_voltage[other][k], delay_time, None);
+                    delayed_voltage[m][k] = delay(kept_voltage[other][k], delay_time, None);
                     // the operating point's current before the delay (`cplload.c` holds it at zero: deviation CPL-8)
-                    delayed_current[m][k] = delay(modal_current[other][k], delay_time, None);
+                    delayed_current[m][k] = delay(kept_current[other][k], delay_time, None);
                 }
             }
             // sum_m P_m vm'(t - T_m) and sum_m H_m im'(t - T_m), at the Padé poles (set 0) and the extra poles (set 1) of
@@ -2968,11 +2979,11 @@ analog<N> for CoupledTransmissionLines<N> {
             let admittance = line.admittance;
             let propagation = line.propagation;
             let coupled = line.coupled_admittance;
-            let delayed_near = delay(near_voltage, delay_time, None);
-            let delayed_far = delay(far_voltage, delay_time, None);
+            let delayed_near = delay(kept_voltage[0][mode], delay_time, None);
+            let delayed_far = delay(kept_voltage[1][mode], delay_time, None);
             // the operating point's currents before the delay (`cplload.c` holds them at zero: deviation CPL-8)
-            let held_near = delay(near_current, delay_time, None);
-            let held_far = delay(far_current, delay_time, None);
+            let held_near = delay(kept_current[0][mode], delay_time, None);
+            let held_far = delay(kept_current[1][mode], delay_time, None);
             let admitted_near = admittance.constant * near_voltage
                 + laplace_nd::<1, 2>(near_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
                 + laplace_nd::<2, 3>(near_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };

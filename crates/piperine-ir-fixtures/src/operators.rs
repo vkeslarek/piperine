@@ -135,7 +135,7 @@ impl Operators {
         Self::contribute(b, value)
     }
 
-    /// The site `delay(v(a), td, <maximum>)` named `d`.
+    /// The site `delay(a, td, <maximum>)` named `d`.
     pub fn delay_site(b: &mut IrBuilder, maximum: Option<f64>) -> DelaySite {
         let input = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let time = b.expression(Expression::Param(0), ValueType::F64, Self::at());
@@ -211,7 +211,7 @@ impl Operators {
         Self::contribute(b, read)
     }
 
-    /// The site `convolve(v(a), |lag| lag * td, 1.0, |f| (1.0, f * td), <relative_tolerance>)` named `c`: its two
+    /// The site `convolve(a, |lag| lag * td, 1.0, |f| (1.0, f * td), <relative_tolerance>)` named `c`: its two
     /// closures bind the site's own locals `lag` (0) and `f` (1).
     pub fn convolution_site(b: &mut IrBuilder, relative_tolerance: Option<f64>) -> ConvolutionSite {
         let mut e = Self::expression_builder(b);
@@ -281,5 +281,15 @@ impl Operators {
     /// A design tracing the probe, the trace being in the `analog` block.
     pub fn tracing() -> Ir {
         Self::ir(|b| OperatorWrites { analog: vec![Self::trace_the_probe(b, 0)], streams: vec![Self::newton()], traces: vec![Self::trace_site()], ..OperatorWrites::default() })
+    }
+
+    /// The same trace in a `loop` that a `break` leaves: one site whose record one evaluation may write several times.
+    pub fn tracing_in_a_loop() -> Ir {
+        Self::ir(|b| {
+            let leave = b.expression(Expression::Break(None), ValueType::Unit, Self::at());
+            let body = vec![Self::trace_the_probe(b, 0), b.statement(Statement::Expression(leave))];
+            let looped = b.expression(Expression::Loop { body }, ValueType::Unit, Self::at());
+            OperatorWrites { analog: vec![b.statement(Statement::Expression(looped))], streams: vec![Self::newton()], traces: vec![Self::trace_site()], ..OperatorWrites::default() }
+        })
     }
 }

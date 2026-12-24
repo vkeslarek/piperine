@@ -17,7 +17,7 @@ use std::spice::mosfet::MosfetPolarity;
 
 use std::spice::soi::terminals::SoiBody;
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The largest value of `exp` the model uses, `MAX_EXP` of `b3soifdld.c`; also the value of `VACLM` and `VADIBL` when the
 /// effect is off.
@@ -1511,6 +1511,22 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// external temperature node and the body is the contact `p` or, with a body resistance, an internal node, ngspice's
     /// `Body`); held at the ground otherwise, where `b` itself is the body.
     signal body_node: Electrical;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The surface potential at the temperature of the device, kept for its last accepted value.
+    signal surface_potential_history: Tracked;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The sum of the charges of the gate, the body, the drain and the back gate, kept for its rate.
+    signal stored_total_charge: Charge;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the back gate, kept for its rate.
+    signal stored_back_gate_charge: Charge;
+    /// The heat of the device, kept for its rate.
+    signal stored_heat: StoredHeat;
 }
 
 analog for Bsim3SoiFdDevice {
@@ -1927,10 +1943,10 @@ analog for Bsim3SoiFdDevice {
     let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0), ic[3].unwrap_or(0.0), ic[4].unwrap_or(0.0)]; // icVDS, icVGS, icVBS, icVES, icVPS
     let (seed_drain, seed_gate, seed_back, seed_body) = seed_voltages(off, sign, vth0_value, initial_voltages);
     let held = analysis(Analysis::Transient) && is_static();
-    let vg = limit(v(g), |new, old| absolute_voltage_limit(new, old, 3.0), seed_gate);
-    let vd = limit(v(drain), |new, old| absolute_voltage_limit(new, old, 3.0), seed_drain);
-    let vs = limit(v(source), |new, old| absolute_voltage_limit(new, old, 3.0), 0.0);
-    let ve = limit(v(e), |new, old| absolute_voltage_limit(new, old, 3.0), seed_back);
+    let vg = limit(g, |new, old| absolute_voltage_limit(new, old, 3.0), seed_gate);
+    let vd = limit(drain, |new, old| absolute_voltage_limit(new, old, 3.0), seed_drain);
+    let vs = limit(source, |new, old| absolute_voltage_limit(new, old, 3.0), 0.0);
+    let ve = limit(e, |new, old| absolute_voltage_limit(new, old, 3.0), seed_back);
     let body_potential = if body == SoiBody::Node {
         v(body_node)
     } else {
@@ -1940,13 +1956,15 @@ analog for Bsim3SoiFdDevice {
     let ves = sign * (ve - vs);
     let vds = sign * (vd - vs);
     let vbs_new = sign * (body_potential - vs);
+    potential(unlimited_body_source) +> vbs_new;
+    potential(unlimited_body_drain) +> vbs_new - vds;
     let vbs = if vds >= 0.0 {
-        limit(vbs_new, |new, old| absolute_voltage_limit(new, old, 0.2), seed_body)
+        limit(unlimited_body_source, |new, old| absolute_voltage_limit(new, old, 0.2), seed_body)
     } else {
-        limit(vbs_new - vds, |new, old| absolute_voltage_limit(new, old, 0.2), seed_body) + vds
+        limit(unlimited_body_drain, |new, old| absolute_voltage_limit(new, old, 0.2), seed_body) + vds
     };
     let rise = if selfheat {
-        limit(potential(t), |new, old| absolute_voltage_limit(new, old, 5.0), 0.0)
+        limit(t, |new, old| absolute_voltage_limit(new, old, 5.0), 0.0)
     } else {
         0.0
     };
@@ -1958,7 +1976,8 @@ analog for Bsim3SoiFdDevice {
     let heated_vtm = BOLTZMANN_OVER_CHARGE_DEVICE * heated;
     let heated_intrinsic = intrinsic_density_heated(heated, silicon_gap(heated), heated_vtm);
     let heated_phi = 2.0 * heated_vtm * (npeak / heated_intrinsic).ln();
-    let lagged_phi = last_accepted(heated_phi).unwrap_or(phi_nominal);
+    potential(surface_potential_history) +> heated_phi;
+    let lagged_phi = last_accepted(surface_potential_history).unwrap_or(phi_nominal);
     let heated_step = heated_ratio - 1.0;
     let vbi = if selfheat {
         heated_vtm * (1.0e20 * npeak / (heated_intrinsic * heated_intrinsic)).ln()
@@ -2293,20 +2312,24 @@ analog for Bsim3SoiFdDevice {
         i(d, s) +> 0.0;
     }
     i(drain, source) +> multiplier * sign * mode_sign * channel_current + white_noise(channel_thermal, "id") + noise(flicker, "1overf") + white_noise(0.0, "fb");
-    i(drain) +> multiplier * sign * (0.5 * minimum_isub + ddt(qdrn));
-    i(source) +> multiplier * sign * (0.5 * minimum_isub - ddt(qgate + qbody + qdrn + qsub));
+    charge(stored_drain_charge) +> qdrn;
+    i(drain) +> multiplier * sign * (0.5 * minimum_isub + ddt(stored_drain_charge));
+    charge(stored_total_charge) +> qgate + qbody + qdrn + qsub;
+    i(source) +> multiplier * sign * (0.5 * minimum_isub - ddt(stored_total_charge));
     if ic[1].is_some() && held {
         v(g, s) +> initial_voltages[1];
     } else {
         i(g, s) +> 0.0;
     }
-    i(g) +> multiplier * sign * ddt(qgate);
+    charge(stored_gate_charge) +> qgate;
+    i(g) +> multiplier * sign * ddt(stored_gate_charge);
     if ic[3].is_some() && held {
         v(e, s) +> initial_voltages[3];
     } else {
         i(e, s) +> 0.0;
     }
-    i(e) +> multiplier * sign * ddt(qsub);
+    charge(stored_back_gate_charge) +> qsub;
+    i(e) +> multiplier * sign * ddt(stored_back_gate_charge);
     i(g, drain) +> multiplier * gmin() * v(g, drain);
 
     // b3soifdset.c 1007-1025: the body; the fully depleted body is not a node of the equations, its voltage is reported
@@ -2333,9 +2356,10 @@ analog for Bsim3SoiFdDevice {
         v(p, s) +> initial_voltages[4];
     }
 
+    potential(stored_heat) +> thermal_capacitance * rise;
     // b3soifdld.c 2912-2947, 3140-3142, 3257: the temperature node (`rth`, `cth`, the dissipated power)
     if selfheat {
-        flow(t) +> multiplier * (rise / thermal_resistance + ddt(thermal_capacitance * rise) - channel_current * frame_vds);
+        flow(t) +> multiplier * (rise / thermal_resistance + ddt(stored_heat) - channel_current * frame_vds);
     } else if !thermal_port {
         potential(t) +> 0.0;
     }

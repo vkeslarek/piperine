@@ -5,15 +5,28 @@
 
 use std::fmt::Write;
 
+use piperine_language::pom::{Design, DesignDiagnostic};
+
 use crate::failure::Failure;
 
 impl Failure {
+    /// One diagnostic of `design` as the language renders it against its file.
+    pub(crate) fn rendered(design: &Design, found: &DesignDiagnostic) -> String {
+        match design.files().get(found.file.index()) {
+            Some(file) => found.diagnostic.render(file.name(), file.text()),
+            None => format!("{}[{}]: {}", if found.diagnostic.is_warning() { "warning" } else { "error" }, found.diagnostic.code, found.diagnostic.message),
+        }
+    }
+
     /// The report a host writes for this failure: the package errors or the language and request
     /// diagnostics in their own order, each as the language renders it (never coloured), then
     /// `error: <the failure's own message>`. A failure with no structured detail (a `NoRun`, a
-    /// `Host`, a `Backend`, a `Solver` or an `Io`) is that last line alone. The report ends with a
-    /// newline. This is the text `piperine check` writes to standard error.
+    /// `Host`, a `Backend`, a `Solver`, an `Io`, a `Cancelled` or an `Infeasible`) is that last line alone. A `Structure` is a
+    /// line naming its values, then the report of its cause. The report ends with a newline. This is the text `piperine check` writes to standard error.
     pub fn report(&self) -> String {
+        if let Failure::Structure { values, cause } = self {
+            return format!("the design for {values} did not build\n{}", cause.report());
+        }
         let mut text = String::new();
         match self {
             Failure::Package(errors) => {
@@ -23,23 +36,15 @@ impl Failure {
                 }
             }
             Failure::Diagnostics { design, found, .. } => {
-                let files = design.files();
                 for d in found {
-                    match files.get(d.file.index()) {
-                        Some(file) => {
-                            let _ = writeln!(text, "{}", d.diagnostic.render(file.name(), file.text()));
-                        }
-                        None => {
-                            let _ = writeln!(text, "error[{}]: {}", d.diagnostic.code, d.diagnostic.message);
-                        }
-                    }
+                    let _ = writeln!(text, "{}", Failure::rendered(design, d));
                 }
             }
             Failure::Request { diagnostic, file, text: source } => {
                 let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
                 let _ = writeln!(text, "{}", diagnostic.render(&name, source));
             }
-            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } => {}
+            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Structure { .. } | Failure::Infeasible { .. } => {}
         }
         // a `String` takes every write
         let _ = writeln!(text, "error: {self}");
@@ -50,6 +55,7 @@ impl Failure {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use piperine_language::msl::{Diagnostic, Span};
     use piperine_language::pom::Design;
@@ -106,5 +112,17 @@ mod tests {
     #[test]
     fn a_failure_with_no_structured_detail_is_the_error_line_alone() {
         assert_eq!(Reported::of(&Failure::Host { code: "P0011", message: "no top".into() }), "error: P0011: no top\n");
+        assert_eq!(Reported::of(&Failure::Cancelled), "error: the run was cancelled\n");
+        assert_eq!(Failure::Cancelled.stage(), "cancelled");
+        let infeasible = Failure::Infeasible { constraint: "area_margin".into(), margin: -0.25, values: vec![("Top.r".into(), 2000.0), ("Top.c".into(), 2e-10)] };
+        assert_eq!(Reported::of(&infeasible), "error: no candidate meets every constraint: `area_margin` is -0.25 at the best one (Top.r = 2000, Top.c = 2e-10)\n");
+    }
+
+    #[test]
+    fn a_structure_failure_names_its_values_then_reports_its_cause() {
+        let cause = Failure::Host { code: "P0011", message: "no top".into() };
+        let failure = Failure::Structure { values: "sections = 3".into(), cause: Arc::new(cause) };
+        assert_eq!(failure.stage(), "host");
+        assert_eq!(Reported::of(&failure), "the design for sections = 3 did not build\nerror: P0011: no top\n");
     }
 }

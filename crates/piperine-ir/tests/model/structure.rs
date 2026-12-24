@@ -461,7 +461,7 @@ impl Switching {
         AnalogSite { name: name.into(), origin: Self::at(), enabled }
     }
 
-    /// `limit(v(a), |..| 0.0)` of site 0.
+    /// `limit(a, |..| 0.0)` of site 0.
     fn limit_read(b: &mut IrBuilder) -> ExpressionId {
         let x = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let function = Self::expression_builder(b).real(0.0);
@@ -715,7 +715,7 @@ fn the_structure_records_print_and_round_trip() {
     spec.branches = vec![Branch { plus: Terminal::Node(1), minus: Terminal::Node(0), kind: BranchKind::Potential }];
     let body = b.body(spec);
     b.inflow(body, Inflow { port: 0, branch: 0 }).expect("a body this builder handed out");
-    b.hoisted(body, Hoisted { name: "lag".into(), module: "Lag".into(), origin: Placements::at(7) }).expect("a body this builder handed out");
+    b.hoisted(body, Hoisted { name: "lag".into(), module: "Lag".into(), origin: Placements::at(7), params: vec![], branches: vec![] }).expect("a body this builder handed out");
     b.merge(body, Merge { plus: Terminal::Node(0), minus: Terminal::Node(1) }).expect("a body this builder handed out");
     let top = b.instance(InstanceSpec { path: "Rec".into(), name: "Rec".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: vec![], origin: Placements::at(1) });
     let ir = b.finish(top);

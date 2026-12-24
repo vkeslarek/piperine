@@ -6,10 +6,9 @@
 //! scrutinee faults so runs every arm it may take (`open_branches.rs`), and the params read as values on some path are the ones
 //! that decide the tag. What only builds the payload of a given `Option` (the argument of `Some`, the result of the function
 //! `map` applies, an argument of a call) is not needed for the tag, so a fault there makes an unknown payload and a read there
-//! decides nothing. A `let` of an `analog` block or of a reaction, bound by name or by a pattern, is read through its value and
-//! the values assigned to it: the tag is known when they all have the same one; a local whose values differ by the flow is a
-//! form the probe does not follow yet, refused by name (GAPS L111). A value input stands for its caller's argument, an
-//! `Option` of the tag the demand settled for it (the argument map of the placements).
+//! decides nothing. A local of an `analog` block, of a reaction or of a function holds what the flow that reaches the read left in
+//! it (`flow_reads.rs`). A value input stands for its caller's argument, an `Option` of the tag and the payload the demand settled
+//! for it (the argument map of the placements), and a parameter of a function expanded where it is called for the argument.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,8 +16,7 @@ use piperine_ir::{AggregateId, TypeConstant};
 
 use super::kept_region::KeptRegion;
 use super::{Bindings, CompositeKind, ConstEval, ConstFault};
-use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, PatternId, PomResolution};
+use crate::pom::{BodyExpressionId, DeclarationId};
 
 /// The state of one probe: the unknown values made and the params read as values on some path.
 #[derive(Debug, Default)]
@@ -28,12 +26,19 @@ pub(super) struct PresenceProbe {
     stands_for: Vec<ConstFault>,
     /// Whether the next `fold` carries its value (a payload, an argument, a `let`) rather than reads it.
     carry: bool,
-    /// The tag of each value input whose caller's argument the demand read first, or why it is not settled.
-    inputs: BTreeMap<DeclarationId, Result<bool, ConstFault>>,
+    /// Each value input whose caller's argument the demand read first.
+    inputs: BTreeMap<DeclarationId, GivenInput>,
     /// Each param read as a value where it decides which way the evaluation goes, in the order met.
     pub(super) deciding: Vec<DeclarationId>,
     /// How many branches the probe has explored past an unknown.
     pub(super) branches_opened: u32,
+    /// How deep the calls nest where the probe follows the flow of a body to a read (`flow_reads.rs`); `None` elsewhere. There a
+    /// branch decides only through the locals it leaves, so the params it reads wait beside the param that left it open.
+    pub(super) flow: Option<usize>,
+    /// The params that decide beside a param, for the branches the flow met: whoever reads what such a branch left reads them all.
+    pub(super) beside: BTreeMap<DeclarationId, BTreeSet<DeclarationId>>,
+    /// The params that decide beside a read of the run, for the branches the flow met.
+    pub(super) beside_the_run: Vec<DeclarationId>,
 }
 
 impl PresenceProbe {
@@ -46,37 +51,82 @@ impl PresenceProbe {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbedTag {
     /// `Ok(true)` for a given `Option`, `Ok(false)` for `None`, else the fault that left it unknown: a read of the run
-    /// (`Dynamic`), of an unbound param, or a form the probe does not follow (`Refused`).
+    /// (`Dynamic`), of an unbound param, or a form no evaluation follows (`Refused`).
     pub tag: Result<bool, ConstFault>,
     /// The params read as values where they decide which way the evaluation goes, on some path.
     pub deciding: BTreeSet<DeclarationId>,
-    /// The payload of a given `Option` when the evaluation knows it as one real number (no unknown, no aggregate).
-    pub payload: Option<TypeConstant>,
+    /// The payload of a given `Option`: one scalar, or the fault it stands for when the probe does not know it; `None` when it is a
+    /// composite, or there is none.
+    pub payload: Option<Result<TypeConstant, ConstFault>>,
+}
+
+impl ProbedTag {
+    /// What was found, as the value input a caller gives it to stands for it.
+    pub fn as_given(self) -> GivenInput {
+        GivenInput { tag: self.tag, payload: self.payload }
+    }
+}
+
+/// What a caller gives a value input, or a parameter of a function expanded where it is called: an `Option` whose tag was read first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GivenInput {
+    /// Whether it is given, or why that is not settled.
+    pub tag: Result<bool, ConstFault>,
+    /// Its payload, as [`ProbedTag::payload`].
+    pub payload: Option<Result<TypeConstant, ConstFault>>,
+}
+
+impl GivenInput {
+    /// The input a caller leaves out: `None`.
+    pub fn left_out() -> GivenInput {
+        GivenInput { tag: Ok(false), payload: None }
+    }
+
+    /// The input whose tag `fault` leaves unsettled.
+    pub fn unsettled(fault: ConstFault) -> GivenInput {
+        GivenInput { tag: Err(fault), payload: None }
+    }
 }
 
 impl ConstEval<'_, '_> {
     /// The variant tag of the `Option` `expr` evaluated with the params of `bindings` bound and every other param unknown, each
     /// value input of `inputs` an `Option` of the tag given there (or unknown by the fault given there).
-    pub fn probe_tag(&mut self, expr: BodyExpressionId, bindings: &Bindings, inputs: &BTreeMap<DeclarationId, Result<bool, ConstFault>>) -> ProbedTag {
-        // a value the check made the `Some` of its `Option` parameter (§3.2.3) is given, whatever it holds
-        if self.types.implicit_some(expr) {
-            return ProbedTag { tag: Ok(true), deciding: BTreeSet::new(), payload: None };
-        }
+    pub fn probe_tag(&mut self, expr: BodyExpressionId, bindings: &Bindings, inputs: &BTreeMap<DeclarationId, GivenInput>) -> ProbedTag {
         let outer = self.probe.replace(PresenceProbe { inputs: inputs.clone(), ..PresenceProbe::default() });
         let outer_locals = std::mem::take(&mut self.locals);
-        let (tag, payload) = match self.fold(expr, bindings) {
-            Ok(value) => match self.composite_of(value).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| composite.parts.first().copied()) {
-                Some(part) => (Ok(part.is_some()), part.filter(|part| matches!(part, TypeConstant::Real(_)))),
+        let (tag, payload) = match self.types.implicit_some(expr) {
+            // a value the check made the `Some` of its `Option` parameter (§3.2.3) is given, whatever it holds
+            true => (Ok(true), self.payload_of(|this| this.carried(expr, bindings)).ok().and_then(|value| self.known_payload(value))),
+            false => self.option_of(expr, bindings),
+        };
+        self.locals = outer_locals;
+        let mut probe = std::mem::replace(&mut self.probe, outer).unwrap_or_default();
+        if tag.is_err() {
+            probe.deciding.append(&mut probe.beside_the_run);
+        }
+        ProbedTag { tag, deciding: probe.deciding.into_iter().collect(), payload }
+    }
+
+    /// The tag of the `Option` `expr`, or the fault that leaves it unsettled, and its payload (`known_payload`).
+    fn option_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> (Result<bool, ConstFault>, Option<Result<TypeConstant, ConstFault>>) {
+        match self.fold(expr, bindings) {
+            Ok(value) => match self.composite_of(value).filter(|composite| matches!(composite.kind, CompositeKind::Variant(_))).map(|composite| composite.parts.first().copied()) {
+                Some(part) => (Ok(part.is_some()), part.and_then(|part| self.known_payload(part))),
                 None => (Err(ConstFault::internal(expr, "a presence probe of a value that is no `Option`")), None),
             },
             Err(fault) => {
                 self.decided_by(&fault);
                 (Err(fault), None)
             }
-        };
-        self.locals = outer_locals;
-        let probe = std::mem::replace(&mut self.probe, outer).unwrap_or_default();
-        ProbedTag { tag, deciding: probe.deciding.into_iter().collect(), payload }
+        }
+    }
+
+    /// The payload `part` of a given `Option` as one scalar, or the fault it stands for; `None` for a composite.
+    fn known_payload(&self, part: TypeConstant) -> Option<Result<TypeConstant, ConstFault>> {
+        match self.unknown_of(part) {
+            Some(fault) => Some(Err(fault.clone())),
+            None => (!matches!(part, TypeConstant::Aggregate(_) | TypeConstant::Wide(_))).then_some(Ok(part)),
+        }
     }
 
     /// Whether a probe is running.
@@ -92,28 +142,27 @@ impl ConstEval<'_, '_> {
         TypeConstant::Aggregate(AggregateId(index))
     }
 
-    /// The value the value input `decl` no caller bound stands for in a probe: an `Option` of the tag the demand settled for
-    /// its caller's argument, its payload a value the probe does not follow, or an unknown by the fault that left it unsettled.
+    /// The value the value input or the function parameter `decl` nothing bound stands for in a probe: an `Option` of the tag and the
+    /// payload the demand settled for its caller's argument, or an unknown by the fault that left it unsettled.
     pub(super) fn unknown_input(&mut self, expr: BodyExpressionId, decl: DeclarationId) -> TypeConstant {
-        let given = self.probe.as_ref().and_then(|probe| probe.inputs.get(&decl).cloned());
-        match given {
-            Some(Ok(true)) => {
-                let payload = self.unknown_from(Self::not_followed(expr, "the value a caller gives a value input"));
-                self.make(CompositeKind::Option, vec![payload])
+        let caller_gives = ConstFault::Dynamic { expression: expr, what: "the value a caller gives".to_string() };
+        let Some(given) = self.probe.as_ref().and_then(|probe| probe.inputs.get(&decl).cloned()) else { return self.unknown_from(caller_gives) };
+        match given.tag {
+            Ok(true) => {
+                let payload = match given.payload {
+                    Some(Ok(known)) => known,
+                    Some(Err(fault)) => self.unknown_from(fault),
+                    None => self.unknown_from(caller_gives),
+                };
+                self.optional(Some(payload))
             }
-            Some(Ok(false)) => self.make(CompositeKind::Option, Vec::new()),
-            Some(Err(fault)) => self.unknown_from(fault),
-            None => self.unknown_from(Self::not_followed(expr, "a value input no caller settles")),
+            Ok(false) => self.optional(None),
+            Err(fault) => self.unknown_from(fault),
         }
     }
 
-    /// The refusal of a form the probe does not follow yet, `what` naming it (GAPS L111).
-    pub(super) fn not_followed(expr: BodyExpressionId, what: &str) -> ConstFault {
-        ConstFault::refused_with(expr, ValueForm::PresenceReadThroughFormProbeDoesNotFollow, [what.to_string()])
-    }
-
     /// The fault `value` stands for when it is an unknown of the probe running.
-    fn unknown_of(&self, value: TypeConstant) -> Option<&ConstFault> {
+    pub(super) fn unknown_of(&self, value: TypeConstant) -> Option<&ConstFault> {
         let probe = self.probe.as_ref()?;
         let TypeConstant::Aggregate(id) = value else { return None };
         let index = id.0.checked_sub(PresenceProbe::FIRST_UNKNOWN)?;
@@ -157,77 +206,5 @@ impl ConstEval<'_, '_> {
             Err(fault) if !matches!(fault, ConstFault::Leaves { .. }) => Ok(self.unknown_from(fault)),
             other => other,
         }
-    }
-
-    /// The `let` `decl` of an `analog` block or a reaction read at `expr` during a probe: its value when nothing assigns it,
-    /// the value every value it takes has when they are one, an `Option` of their tag when they agree on it; a form the probe
-    /// does not follow otherwise.
-    pub(super) fn probed_local(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(values) = self.local_values(decl) else { return Err(Self::not_followed(expr, "a local with no value, or changed by a compound assignment")) };
-        if self.open_lets.contains(&decl) {
-            return Err(Self::not_followed(expr, "a local that reads itself"));
-        }
-        self.open_lets.push(decl);
-        let outer = std::mem::take(&mut self.locals);
-        let folded: Vec<Result<TypeConstant, ConstFault>> = values.iter().map(|(pattern, value)| self.local_value(decl, *pattern, *value, bindings)).collect();
-        self.locals = outer;
-        self.open_lets.pop();
-        let folded = folded.into_iter().collect::<Result<Vec<_>, _>>()?;
-        if folded.iter().all(|value| *value == folded[0]) {
-            return Ok(folded[0]);
-        }
-        let tags: BTreeSet<Option<bool>> = folded.iter().map(|value| self.composite_of(*value).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| !composite.parts.is_empty())).collect();
-        let differs = Self::not_followed(expr, "a local whose values differ by the flow");
-        match tags.into_iter().collect::<Vec<_>>().as_slice() {
-            [Some(true)] => {
-                let payload = self.unknown_from(differs);
-                Ok(self.make(CompositeKind::Option, vec![payload]))
-            }
-            [Some(false)] => Ok(self.make(CompositeKind::Option, Vec::new())),
-            _ => Err(differs),
-        }
-    }
-
-    /// The value `value` gives the local `decl`: itself, or, under the `let` pattern `pattern`, the part the pattern binds to
-    /// `decl` (a tuple or a struct destructured).
-    fn local_value(&mut self, decl: DeclarationId, pattern: Option<PatternId>, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let folded = self.carried(value, bindings)?;
-        let Some(pattern) = pattern else { return Ok(folded) };
-        self.taken_part(decl, pattern, folded, value, bindings)
-    }
-
-    /// The part of `folded`, the value of `value`, that `pattern` binds to `decl`.
-    pub(super) fn taken_part(&mut self, decl: DeclarationId, pattern: PatternId, folded: TypeConstant, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        if !self.matches(pattern, folded, value, bindings)? {
-            return Err(ConstFault::panicked(value, "a `let` whose pattern does not match its value"));
-        }
-        self.locals.get(&decl).copied().ok_or_else(|| ConstFault::internal(value, "a `let` pattern that does not bind the local it names"))
-    }
-
-    /// The values the local `decl` takes: the value of the `let` that binds it (by name, or by a pattern, which is kept to take
-    /// its part), then the value of each plain assignment to it. `None` for a local with no value, or changed by a compound
-    /// assignment.
-    fn local_values(&self, decl: DeclarationId) -> Option<Vec<(Option<PatternId>, BodyExpressionId)>> {
-        let initial = (0..self.design.statement_count()).map(|index| BodyStatementId(index as u32)).find_map(|statement| match &self.design.statement_node(statement).kind {
-            BodyStatementKind::Let { pattern, initial_value, .. } if self.design.pattern_bindings(*pattern).contains(&decl) => {
-                let by_name = matches!(&self.design.pattern_node(*pattern).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == decl);
-                Some(initial_value.map(|value| ((!by_name).then_some(*pattern), value)))
-            }
-            _ => None,
-        })??;
-        let mut values = vec![initial];
-        for index in 0..self.design.expression_count() {
-            let BodyExpressionKind::Assign { op, left, right } = &self.design.expression_node(BodyExpressionId(index as u32)).kind else { continue };
-            let target = self.design.same_value(*left);
-            let BodyExpressionKind::Path(path) = &self.design.expression_node(target).kind else { continue };
-            if self.design.path_node(*path).segments.last().map(|segment| segment.resolution) != Some(PomResolution::Declaration(decl)) {
-                continue;
-            }
-            if op.is_some() {
-                return None;
-            }
-            values.push((None, *right));
-        }
-        Some(values)
     }
 }

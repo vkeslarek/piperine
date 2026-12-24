@@ -6,6 +6,7 @@ use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironm
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
+use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -13,11 +14,115 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
+use crate::protocol::{StepObserver, StepView, Tick};
 
 use ndarray::ArrayView1;
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 // ── driver ───────────────────────────────────────────────────────────────
+
+/// A conductance from a node to ground that an analysis adds to its own operating point: the termination of a port of
+/// a scattering run, which is no device of the circuit.
+#[derive(Debug, Clone)]
+pub(crate) struct PortTermination {
+    /// The node the conductance goes from.
+    pub(crate) node: AnalogReference,
+    /// The conductance in siemens.
+    pub(crate) conductance: f64,
+}
+
+impl PortTermination {
+    /// Adds the conductance to `stamps`.
+    fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+        stamps.push(Stamp::Matrix(self.node.clone(), self.node.clone(), self.conductance));
+    }
+}
+
+/// What the solves of an operating point depend on from the first: its place in time, and what the pattern of its matrix holds beside
+/// the devices.
+struct SolveStart {
+    /// The `TIME` the devices read.
+    time: f64,
+    /// Whether the devices read `STATIC` as true.
+    is_static: bool,
+    /// The nodes held through every solve.
+    held: HeldNodes,
+    /// The terminations of a scattering run's ports.
+    port_terminations: Vec<PortTermination>,
+}
+
+/// The host's observer of solved points where an analysis at an instant keeps it, behind a cell. Its own lifetime is
+/// not part of the trait, as for the sink (`SinkCell`).
+pub(crate) trait PointObserver {
+    /// Hands the observer a solved point.
+    fn observe(&self, point: &StepView<'_>);
+}
+
+impl PointObserver for RefCell<Box<dyn StepObserver + '_>> {
+    fn observe(&self, point: &StepView<'_>) {
+        self.borrow_mut().step(point);
+    }
+}
+
+/// The observer of an analysis at an instant as one run's protocol owns it.
+struct LentObserver<'p>(&'p dyn PointObserver);
+
+impl StepObserver for LentObserver<'_> {
+    fn step(&mut self, step: &StepView<'_>) {
+        self.0.observe(step);
+    }
+}
+
+/// Which analysis globals hold while an analysis runs (§11.1.1): the one rule for an analysis run alone and for one at the
+/// last instant of a transient, so that `analysis(kind)` answers the same in both. `is_static()`, and `is_operating_point()`
+/// with it, is the solve's own flag, false at a last instant (§16.4 rule 2).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AnalysisGlobals {
+    /// The linkage of the analysis: `AnalysisDc`, `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`.
+    analysis: LinkageKind,
+    /// The solve is a point of a DC sweep, so `ANALYSIS_DC_SWEEP` holds beside `ANALYSIS_DC`.
+    sweep_point: bool,
+}
+
+impl AnalysisGlobals {
+    /// The globals of the analysis of `analysis`, no point of a sweep.
+    pub(crate) fn of(analysis: LinkageKind) -> AnalysisGlobals {
+        AnalysisGlobals { analysis, sweep_point: false }
+    }
+
+    /// The globals of a point of a DC sweep.
+    pub(crate) fn of_a_sweep_point() -> AnalysisGlobals {
+        AnalysisGlobals { analysis: LinkageKind::AnalysisDc, sweep_point: true }
+    }
+
+    /// The linkages of the globals that hold.
+    pub(crate) fn linkages(self) -> Vec<LinkageKind> {
+        std::iter::once(self.analysis).chain(self.sweep_point.then_some(LinkageKind::AnalysisDcSweep)).collect()
+    }
+}
+
+/// The last instant of a transient, where an analysis without time is run (§16.4 rule 2).
+#[derive(Clone, Copy)]
+pub(crate) struct InstantPoint<'p> {
+    /// Its time, seconds: what `now()` reads.
+    pub(crate) time: f64,
+    /// Its tick, the one the discrete side is at.
+    pub(crate) tick: Tick,
+    /// The transient's solution there, by unknown index.
+    pub(crate) solution: &'p [f64],
+    /// The analysis globals that hold in the analysis run there.
+    pub(crate) globals: AnalysisGlobals,
+}
+
+impl InstantPoint<'_> {
+    /// The solution as the solved point a small-signal analysis of `circuit` is linearized around.
+    pub(crate) fn solved(&self, circuit: &CircuitInstance) -> DcAnalysisResult {
+        let references = circuit.netlist().all_references().into_iter();
+        let value = |reference: &AnalogReference| Some((reference.variable().clone(), *self.solution.get(reference.index()?)?));
+        DcAnalysisResult::new(references.filter_map(value).collect())
+    }
+}
 
 /// Non-linear system representation for DC analysis.
 ///
@@ -36,12 +141,17 @@ pub struct DcSystem<'a> {
     /// normal operation, ramped 0 → 1 by `SourceStepping::converge`.
     /// Read by the devices as the `SOURCE_SCALE` ambient input.
     pub source_scale: f64,
-    /// UIC hold clamps (ngspice `CKTsetIC`): stamped only by the transient
-    /// driver's internal t=0 solve — empty for a standalone DC analysis.
-    pub uic_clamps: Vec<crate::analyses::transient::UicClamp>,
+    /// The nodes held at their initial value: those of the circuit in the operating point of a transient, none in any other
+    /// analysis (§16, H1 and H3).
+    pub held: HeldNodes,
+    /// The terminations of a scattering run's ports; empty for every other analysis.
+    pub(crate) port_terminations: Vec<PortTermination>,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
-    /// operating point of a transient that starts later.
+    /// operating point of a transient that starts later, the instant for one at a transient's last instant.
     pub time: f64,
+    /// Whether the devices read `STATIC` as true: in every operating point but one at a transient's last instant,
+    /// which is an equilibrium for the solver alone (§16.4).
+    pub(crate) is_static: bool,
 }
 
 impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
@@ -54,11 +164,17 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         self.assemble_device(state)
     }
 
-    fn pattern(&mut self, state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
-        let amb = self.ambient();
-        let mut stamps = self.circuit.abi.analog.pattern(&vec![0.0; state.size()], amb, None)?;
-        self.push_solver_stamps(&mut stamps);
-        Ok(stamps)
+    /// The positions the devices declare and those of what the solver adds: no device is called before the discrete side
+    /// starts, which gives the discrete pins its functions write (the values params alone give among them).
+    fn positions(&mut self, _state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<(AnalogReference, AnalogReference)>> {
+        let mut positions = self.circuit.abi.analog.plan().pattern();
+        let mut added = Vec::new();
+        self.push_solver_stamps(&mut added);
+        positions.extend(added.into_iter().filter_map(|stamp| match stamp {
+            Stamp::Matrix(row, column, _) => Some((row, column)),
+            Stamp::RightHandSide(..) => None,
+        }));
+        Ok(positions)
     }
 
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
@@ -97,7 +213,7 @@ impl DcSystem<'_> {
     /// The stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
     /// the assembly's `FLOW`/`DELAY` rows at the iterate, with the homotopy's
     /// continuation values as the `GMIN` and `SOURCE_SCALE` ambient inputs,
-    /// then the solver's own shunts and the hold clamps. There is no stamp
+    /// then the solver's own shunts and the held nodes. There is no stamp
     /// cache: a function whose reads did not change is not called (F3).
     fn assemble_device(
         &mut self,
@@ -117,21 +233,22 @@ impl DcSystem<'_> {
         Ok(all_stamps)
     }
 
-    /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC`, with
+    /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC` but at a transient's last instant, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
     pub(crate) fn ambient(&self) -> SolveEnvironment {
         SolveEnvironment {
             time: self.time,
             frequency: 0.0,
-            is_static: true,
+            is_static: self.is_static,
+            equilibrium: true,
             gmin: self.context.tolerances.gmin + self.gmin_extra,
             source_scale: self.source_scale,
         }
     }
 
     /// What the solver adds to every circuit: the gmin-stepping shunt, the
-    /// user's `gshunt` and the hold clamps.
-    fn push_solver_stamps(&self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+    /// user's `gshunt`, the held nodes and the port terminations.
+    fn push_solver_stamps(&mut self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         if self.gmin_extra > 0.0 {
             let g = self.gmin_extra;
             for r in self.circuit.netlist().all_references() {
@@ -148,9 +265,11 @@ impl DcSystem<'_> {
                 }
             }
         }
-        for clamp in &self.uic_clamps {
-            clamp.stamp(all_stamps);
+        for termination in &self.port_terminations {
+            termination.stamp(all_stamps);
         }
+        // last: a hold takes the whole row of its node, whatever else was put in it
+        self.held.hold(all_stamps);
     }
 }
 
@@ -179,24 +298,71 @@ pub struct DcSolver<'a> {
     /// The homotopy that converged the first equilibrium of a circuit of devices.
     homotopy_strategy: Option<&'static str>,
     /// The host's sink and waiters, for a circuit of devices.
-    pub(crate) host: crate::analyses::adapters::HostHooks,
-    /// The analysis linkage (`AnalysisDc`, `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`) the operating
-    /// point's digital side carries: the analysis the operating point is for.
-    analysis: LinkageKind,
+    pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
+    /// The analysis globals the operating point's digital side carries: those of the analysis it is for.
+    globals: AnalysisGlobals,
     /// Another point of a sweep follows this one, so the settle commits it holds are kept for it
     /// (§15 S6); otherwise `solve` drops them.
     more_points: bool,
-    /// The solve is a point of a DC sweep, so `ANALYSIS_DC_SWEEP` holds beside `ANALYSIS_DC` (§11.1.1).
-    sweep_point: bool,
     /// Another point of a sweep came before this one: the discrete side goes on from the state it left (§16.1 rule 2).
     after_point: bool,
     /// The solution of the point before this one, until the first solve starts from it (§16.1 rule 5).
     previous_point: Option<Vec<f64>>,
+    /// Whether the model wrote `finish` in the last solve, which ends a sweep at its point (§19 rule 5).
+    finished: bool,
+    /// The tick of the transient's last instant the operating point is solved at, and who sees it solved; `None` for
+    /// one that starts from initial values or follows a sweep point.
+    instant: Option<(Tick, &'a dyn PointObserver)>,
 }
 
 impl<'a> DcSolver<'a> {
     /// Prepares the circuit and Newton system for operating-point analysis.
-    pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::circuit::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::circuit::result::Result<Self> {
+        Self::holding(circuit, context, HeldNodes::default())
+    }
+
+    /// [`Self::new`] with the nodes of `held` held through every solve: the operating point of a transient (§16, H1).
+    pub(crate) fn holding(circuit: &'a mut CircuitInstance, context: AnalysisContext, held: HeldNodes) -> crate::circuit::result::Result<Self> {
+        Self::starting(circuit, context, SolveStart { time: 0.0, is_static: true, held, port_terminations: Vec::new() })
+    }
+
+    /// As [`new`](Self::new), with the conductances `port_terminations` in every solve. They are given here and not
+    /// set later because the pattern of the matrix is read from the system as it is built.
+    pub(crate) fn terminated(
+        circuit: &'a mut CircuitInstance,
+        context: AnalysisContext,
+        port_terminations: Vec<PortTermination>,
+    ) -> crate::circuit::result::Result<Self> {
+        Self::starting(circuit, context, SolveStart { time: 0.0, is_static: true, held: HeldNodes::default(), port_terminations })
+    }
+
+    /// The operating point at `point`, the last instant of a transient (§16.4 rule 2): one more instant there. The
+    /// discrete side goes on from the state it holds and commits only what the host changed since, `now()` is the
+    /// instant, the devices and the reactions read `STATIC` as false, and Newton starts from the transient's solution, or
+    /// from that of the sweep point before; when it fails from the latter it starts from the transient's, and the
+    /// homotopies come last, as in any operating point. `observer` receives the point once it is
+    /// solved. The digital engine of `circuit` must be the transient's own, its state set aside.
+    pub(crate) fn at_instant(
+        circuit: &'a mut CircuitInstance,
+        context: AnalysisContext,
+        point: InstantPoint<'_>,
+        observer: &'a dyn PointObserver,
+    ) -> crate::circuit::result::Result<Self> {
+        let start = SolveStart { time: point.time, is_static: false, held: HeldNodes::default(), port_terminations: Vec::new() };
+        let mut dc = Self::starting(circuit, context, start)?;
+        let references = dc.system.circuit.netlist().all_references().into_iter();
+        let value = |reference: &AnalogReference| Some(InitialValue { reference: reference.clone(), value: *point.solution.get(reference.index()?)? });
+        let start = references.filter_map(value).collect();
+        dc.apply_initial_conditions(start);
+        dc.globals = point.globals;
+        dc.after_point = true;
+        dc.instant = Some((point.tick, observer));
+        Ok(dc)
+    }
+
+    /// The driver of an operating point whose first solve reads what `start` says.
+    fn starting(circuit: &'a mut CircuitInstance, mut context: AnalysisContext, start: SolveStart) -> crate::circuit::result::Result<Self> {
+        let SolveStart { time, is_static, held, port_terminations } = start;
         AnalysisContext::initialize_global();
         let bound = &circuit.abi;
         bound.tighten(&mut context.tolerances);
@@ -210,8 +376,10 @@ impl<'a> DcSolver<'a> {
             context,
             gmin_extra: 0.0,
             source_scale: 1.0,
-            time: 0.0,
-            uic_clamps: Vec::new(),
+            time,
+            is_static,
+            held,
+            port_terminations,
         };
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
@@ -229,11 +397,12 @@ impl<'a> DcSolver<'a> {
             plan: std::sync::Arc::new(ConvergencePlan::default()),
             homotopy_strategy: None,
             host: Default::default(),
-            analysis: LinkageKind::AnalysisDc,
+            globals: AnalysisGlobals::of(LinkageKind::AnalysisDc),
             more_points: false,
-            sweep_point: false,
+            finished: false,
             after_point: false,
             previous_point: None,
+            instant: None,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -259,8 +428,14 @@ impl<'a> DcSolver<'a> {
     /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1).
     pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: LinkageKind) -> crate::circuit::result::Result<Self> {
         let mut dc = Self::new(circuit, context)?;
-        dc.analysis = analysis;
+        dc.globals = AnalysisGlobals::of(analysis);
         Ok(dc)
+    }
+
+    /// This solve with its digital side carrying `analysis`, as [`under`](Self::under) does, for a solver built another way.
+    pub(crate) fn linked_as(mut self, analysis: LinkageKind) -> Self {
+        self.globals = AnalysisGlobals::of(analysis);
+        self
     }
 
     /// Whether another point of a sweep follows this solve (§15 S6): the settle commits this
@@ -273,7 +448,7 @@ impl<'a> DcSolver<'a> {
     /// The solve as a point of a DC sweep (§11.1.1): the session net of linkage `ANALYSIS_DC_SWEEP` holds in it beside
     /// that of `ANALYSIS_DC`, so `is_operating_point()` is false here and true at an operating point alone.
     pub fn as_a_sweep_point(mut self) -> Self {
-        self.sweep_point = true;
+        self.globals = AnalysisGlobals::of_a_sweep_point();
         self
     }
 
@@ -318,9 +493,12 @@ impl<'a> DcSolver<'a> {
             let plan = std::sync::Arc::clone(&self.plan);
             let trace = self.policy.trace.clone();
             self.first_non_finite = None;
-            // A plan that does not converge reports the first value that was not finite, which names its instance and
-            // term; with none, its last failure.
-            let outcome = plan.solve_traced(self, trace).map_err(|last| self.first_non_finite.take().map_or(last, piperine_analog_solver::error::AnalogError::Run))?;
+            // a plan that does not converge reports the first value that was not finite, which names its instance and term; with
+            // none, its last failure
+            let outcome = plan.solve_traced(self, trace).map_err(|last| {
+                let reported = self.first_non_finite.take().map_or(last, piperine_analog_solver::error::AnalogError::Run);
+                self.system.held.named(reported)
+            })?;
             self.homotopy_strategy = outcome.strategy;
             return Ok(outcome.solution);
         }
@@ -329,9 +507,11 @@ impl<'a> DcSolver<'a> {
 
     /// One Newton solve from the newest row of the solver's history, with the plan's Newton strategy.
     fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
+        self.system.context.refuse_cancelled(self.system.time)?;
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
-        self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy)
+        let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
+        solved.map_err(|error| self.system.held.named(error))
     }
 
     /// The solution Newton reaches from that of the sweep point before this one (§16.1 rule 5), where the limits still
@@ -355,19 +535,24 @@ impl<'a> DcSolver<'a> {
         }
     }
 
+    /// Whether the model wrote `finish` in the last solve.
+    pub(crate) fn has_finished(&self) -> bool {
+        self.finished
+    }
+
     /// The operating point of a circuit of devices, through the protocol
     /// (ABI Annex D): the digital engine leaves the circuit for the run and
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
-        use crate::protocol::{Protocol, ProtocolOptions};
+        use crate::protocol::{Ended, Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
         self.newton_calls = 0;
         let more_points = self.more_points;
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
-        let analyses: &[LinkageKind] = if self.sweep_point { &[self.analysis, LinkageKind::AnalysisDcSweep] } else { &[self.analysis] };
-        bound.enter_analyses(analyses);
+        let analyses = self.globals.linkages();
+        bound.enter_analyses(&analyses);
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
@@ -375,9 +560,10 @@ impl<'a> DcSolver<'a> {
         let changes = std::mem::take(&mut bound.host_changes);
         self.previous_point = bound.sweep_solution.take().filter(|_| self.after_point);
         let after_point = self.after_point;
-        let mut side = DigitalSolverAdapter::new(digital, bound, analyses)?;
+        let (time, instant) = (self.system.time, self.instant);
+        let mut side = DigitalSolverAdapter::new(digital, bound, &analyses)?;
         if after_point {
-            side = side.continuing(changes)?;
+            side = side.continuing(bound, changes)?;
         }
         let hooks = self.host.clone();
         let nets = hooks.nets(bound);
@@ -386,19 +572,28 @@ impl<'a> DcSolver<'a> {
         if after_point {
             protocol = protocol.continue_sweep();
         }
+        if let Some((tick, observer)) = instant {
+            protocol.resume_at_tick(time, tick, Vec::new());
+            protocol = protocol.with_step_observer(Box::new(LentObserver(observer)));
+        }
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
         let ran = nets.and_then(|_| protocol.operating_point());
+        if instant.is_some() && ran.is_ok() {
+            protocol.observe_step(time);
+        }
+        let finished = protocol.has_finished();
         if !more_points {
             protocol.end_sweep();
         }
         let (side, analog) = protocol.into_sides();
         let solution = analog.solution;
+        self.finished = finished;
         let bound = &mut self.system.circuit.abi;
         bound.digital = side.into_digital();
         if ran.is_ok() && more_points {
             bound.sweep_solution = solution.as_ref().map(|solution| solution.to_vec());
         }
-        ran.map_err(|error| self.system.circuit.name_error(error))?;
+        let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
         // A design with no continuous pin runs its instants with no solve.
         let mut values = HashMap::new();
         if let Some(solution) = solution {
@@ -408,7 +603,7 @@ impl<'a> DcSolver<'a> {
                 }
             }
         }
-        let mut result = DcAnalysisResult::new(values);
+        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, Ended::Finish(_)));
         result.stats.newton_iterations = self.solver.total_iterations();
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);
@@ -421,14 +616,23 @@ impl<'a> DcSolver<'a> {
 }
 
 impl HomotopyDriver for DcSolver<'_> {
-    /// One attempt of the plan. One that fails leaves the iterate and the limits as they were before it, so the next
-    /// starts from the last solution reached (or from the first guess) and never from where this one ran to.
+    /// One attempt of the plan. One that fails leaves the iterate and the limits as they were before it, so the next starts from the
+    /// last solution reached, or from the first guess, and never from where this one ran to.
     fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         use piperine_analog_solver::error::{AnalogError, RunCode};
+        self.system.context.refuse_cancelled(self.system.time)?;
         self.newton_calls += 1;
         let rows = self.solver.state_snapshot();
         let devices = self.system.circuit.abi.analog.snapshot();
-        self.newton_from_latest().inspect_err(|error| {
+        let policy = self.policy.clone();
+        let tolerances = self.system.context.tolerances.clone();
+        self.solver.solve_with_strategy(
+            &mut self.system,
+            self.plan.newton(),
+            &tolerances,
+            &policy,
+        )
+        .inspect_err(|error| {
             self.solver.restore_state(rows);
             self.system.circuit.abi.analog.restore(&devices);
             if let AnalogError::Run(run) = error

@@ -1,13 +1,13 @@
-//! `last_accepted(x)` (Part IV §14.15, ABI §6.1.2): one site per call per frame, whose output is the private pin
-//! `last_accepted<k>.value`; every read of the call is `Expr::LastAccepted(k)` paired with whether a time point precedes.
+//! `last_accepted(a, b)` (Part IV §14.15, ABI §6.1.2): one site per branch of the body, whose output is the private pin
+//! `last_accepted<k>.value`; every read of a call is `Expr::LastAccepted(k)` paired with whether a time point precedes.
 //!
-//! `x` is lowered where the call stands, as a delay's input is (§14 rule 9): a core module's inputs are evaluated at every
+//! The potential of the branch is computed at the top of the block, as that of a `ddt` is (`histories.rs`): it is evaluated at every
 //! accepted solution whatever control flow surrounds the call. The result is an `Option<f64>`: `Some` in a transient
 //! analysis of a solve, `None` in every other analysis and in the equilibrium solves of the transient (§14.15). The
 //! front end writes that choice as `analysis(Transient) && !is_static()`; the value the solver keeps is the pin's.
 
 use super::AnalogLowering;
-use super::site_shadow::MarkedSite;
+use super::histories::HistoryBranch;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, UnaryOp, ValueAnalysisKind, ValueEnvironment, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -15,10 +15,10 @@ use crate::pom::BodyExpressionId;
 use piperine_ir::LastAcceptedSite;
 
 impl AnalogLowering<'_, '_, '_> {
-    /// A `last_accepted` placement read as a value: the `Option<f64>` (`ty`), `Some` of the site's pin when the analysis is a
+    /// A `last_accepted` call over the branch `branch` read as a value: the `Option<f64>` (`ty`), `Some` of the site's pin when the analysis is a
     /// transient one at a time point; `None` after a diagnostic.
-    pub(super) fn lower_last_accepted_option(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let value = self.lower_last_accepted_site(scope, call, args, origin.clone())?;
+    pub(super) fn lower_last_accepted_option(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let value = self.lower_last_accepted_site(scope, call, branch, origin.clone())?;
         let transient = self.emit(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Transient)), ValueType::Bool, origin.clone());
         let at_rest = self.emit(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, origin.clone());
         let moving = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: at_rest }, ValueType::Bool, origin.clone());
@@ -26,22 +26,20 @@ impl AnalogLowering<'_, '_, '_> {
         self.values().option_when(&ty, present, value, origin)
     }
 
-    /// The site of the call, made the first time it is read in the frame: `Expr::LastAccepted(k)`. A read of the call while
-    /// its input is lowered (feedback, §14.15.3) is the same read.
-    fn lower_last_accepted_site(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
-        if let Some(site) = self.state.structure.frames[scope.values.frame].last_accepted.get(&call).copied() {
+    /// The site of the branch, made the first time it is read in the body: `Expr::LastAccepted(k)`. A read of the branch while
+    /// its potential is lowered (feedback, §14.15.3) is the same read.
+    fn lower_last_accepted_site(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(site) = self.state.digital.structure.histories.last_accepted.get(&branch).copied() {
             return Some(self.emit(Expression::LastAccepted(site), ValueType::F64, origin));
         }
-        let [input] = args else { return None };
-        // the site is made before its input is lowered: an input that reads the call's own result (a body `let` read in its
-        // own value, legal feedback by §14.15.3) reads the site, whose value is that of the last accepted point; the input
-        // holds the site's own read until it is lowered
+        // the site is made before its input is lowered: a potential defined from its own last value (legal feedback by §14.15.3)
+        // reads the site, whose value is that of the last accepted point; the input holds the site's own read until it is lowered
         let site = self.state.digital.structure.last_accepted.len() as u32;
         let read = self.emit(Expression::LastAccepted(site), ValueType::F64, origin.clone());
         self.state.digital.structure.last_accepted.push(LastAcceptedSite { name: format!("last_accepted{site}"), input: read, origin: origin.clone() });
-        self.state.structure.frames[scope.values.frame].last_accepted.insert(call, site);
-        let input = self.lower_site_inputs(scope, |this, scope| this.lower_site_value(scope, *input))?;
+        self.state.digital.structure.histories.last_accepted.insert(branch, site);
+        let input = self.lower_site_inputs(scope, |this, scope| this.carrier_potential(scope, call, branch, origin.clone()))?;
         self.state.digital.structure.last_accepted[site as usize].input = input;
-        Some(self.site_call(scope, MarkedSite::LastAccepted(site), vec![input], Expression::LastAccepted(site), origin))
+        Some(self.emit(Expression::LastAccepted(site), ValueType::F64, origin))
     }
 }

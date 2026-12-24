@@ -11,7 +11,7 @@ use std::spice::constants::{BOLTZMANN, CHARGE, SILICON_DIOXIDE_PERMITTIVITY};
 
 use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, depletion_charge, limitlog, linear_capacitance, linear_potential, matched_breakdown_voltage, potential_at_temperature, saturation_factor_band_gap, saturation_factor_linear, thermal_voltage};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The least saturation current and the least knee current ngspice takes (`CKTepsmin`, 1e-28).
 const MINIMUM_CURRENT: f64 = 1e-28;
@@ -785,6 +785,12 @@ pub module Diode(a: Electrical, k: Electrical) {
     signal asw: Electrical;
     /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
     signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let scale = area * multiplier;
     let sidewall_scale = pj * multiplier;
@@ -855,9 +861,9 @@ analog for Diode {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(v(ai, k), |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed);
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
     let vdsw = if separate {
-        limit(v(asw, k), |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall)
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
     } else {
         vd
     };
@@ -870,9 +876,11 @@ analog for Diode {
     };
     let current_sidewall = sidewall + gmin() * vdsw;
     let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
-    let capcur = ddt(junction);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
     let recovery_rate = if recovery {
-        ddt(state.transit_time * v(qp, gnd))
+        ddt(recovery_charge)
     } else {
         0.0
     };
@@ -887,9 +895,14 @@ analog for Diode {
     } else {
         v(a, ai) +> 0.0;
     }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
     if separate {
         i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
-        i(asw, k) +> current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state)) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
     } else {
         v(a, asw) +> 0.0;
     }
@@ -1128,6 +1141,12 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     signal asw: Electrical;
     /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
     signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let drawn = w.is_some() && l.is_some();
     let effective_area = if drawn {
@@ -1209,9 +1228,9 @@ analog for GeometricDiode {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(v(ai, k), |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed);
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
     let vdsw = if separate {
-        limit(v(asw, k), |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall)
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
     } else {
         vd
     };
@@ -1224,9 +1243,11 @@ analog for GeometricDiode {
     };
     let current_sidewall = sidewall + gmin() * vdsw;
     let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
-    let capcur = ddt(junction);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
     let recovery_rate = if recovery {
-        ddt(state.transit_time * v(qp, gnd))
+        ddt(recovery_charge)
     } else {
         0.0
     };
@@ -1241,9 +1262,14 @@ analog for GeometricDiode {
     } else {
         v(a, ai) +> 0.0;
     }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
     if separate {
         i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
-        i(asw, k) +> current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state)) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
     } else {
         v(a, asw) +> 0.0;
     }
@@ -1461,6 +1487,14 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     signal asw: Electrical;
     /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
     signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let scale = area * multiplier;
     let sidewall_scale = pj * multiplier;
@@ -1520,7 +1554,7 @@ analog for DiodeSelfHeating {
     let ambient = device_kelvin(temp, dtemp);
     let heating = rth0.is_some();
     let rise = if heating {
-        limit(potential(tj, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+        limit(tj, |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
     } else {
         0.0
     };
@@ -1537,9 +1571,9 @@ analog for DiodeSelfHeating {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(v(ai, k), |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed);
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
     let vdsw = if separate {
-        limit(v(asw, k), |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall)
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
     } else {
         vd
     };
@@ -1552,9 +1586,11 @@ analog for DiodeSelfHeating {
     };
     let current_sidewall = sidewall + gmin() * vdsw;
     let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
-    let capcur = ddt(junction);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
     let recovery_rate = if recovery {
-        ddt(state.transit_time * v(qp, gnd))
+        ddt(recovery_charge)
     } else {
         0.0
     };
@@ -1569,9 +1605,14 @@ analog for DiodeSelfHeating {
     } else {
         v(a, ai) +> 0.0;
     }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
     if separate {
         i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
-        i(asw, k) +> current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state)) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
     } else {
         v(a, asw) +> 0.0;
     }
@@ -1585,15 +1626,16 @@ analog for DiodeSelfHeating {
     } else {
         v(qp, gnd) +> 0.0;
     }
+    potential(stored_heat) +> cth0 * potential(tj, gnd);
     if heating {
         let vrs = v(a, ai);
         let vrssw = v(a, asw);
         let dissipated = vd * (current + capcur) + vrs * vrs * state.conductance + if separate {
-            vdsw * (current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state))) + vrssw * vrssw * state.conductance_sidewall
+            vdsw * (current_sidewall + ddt(sidewall_charge)) + vrssw * vrssw * state.conductance_sidewall
         } else {
             0.0
         };
-        flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(cth0 * potential(tj, gnd)) - dissipated;
+        flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(stored_heat) - dissipated;
     } else {
         potential(tj, gnd) +> 0.0;
     }
@@ -1829,6 +1871,14 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     signal asw: Electrical;
     /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
     signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let drawn = w.is_some() && l.is_some();
     let effective_area = if drawn {
@@ -1899,7 +1949,7 @@ analog for GeometricDiodeSelfHeating {
     let ambient = device_kelvin(temp, dtemp);
     let heating = rth0.is_some();
     let rise = if heating {
-        limit(potential(tj, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+        limit(tj, |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
     } else {
         0.0
     };
@@ -1916,9 +1966,9 @@ analog for GeometricDiodeSelfHeating {
     } else {
         state.critical_sidewall
     };
-    let vd = limit(v(ai, k), |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed);
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
     let vdsw = if separate {
-        limit(v(asw, k), |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall)
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
     } else {
         vd
     };
@@ -1931,9 +1981,11 @@ analog for GeometricDiodeSelfHeating {
     };
     let current_sidewall = sidewall + gmin() * vdsw;
     let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
-    let capcur = ddt(junction);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
     let recovery_rate = if recovery {
-        ddt(state.transit_time * v(qp, gnd))
+        ddt(recovery_charge)
     } else {
         0.0
     };
@@ -1948,9 +2000,14 @@ analog for GeometricDiodeSelfHeating {
     } else {
         v(a, ai) +> 0.0;
     }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
     if separate {
         i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
-        i(asw, k) +> current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state)) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
     } else {
         v(a, asw) +> 0.0;
     }
@@ -1964,15 +2021,16 @@ analog for GeometricDiodeSelfHeating {
     } else {
         v(qp, gnd) +> 0.0;
     }
+    potential(stored_heat) +> cth0 * potential(tj, gnd);
     if heating {
         let vrs = v(a, ai);
         let vrssw = v(a, asw);
         let dissipated = vd * (current + capcur) + vrs * vrs * state.conductance + if separate {
-            vdsw * (current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state))) + vrssw * vrssw * state.conductance_sidewall
+            vdsw * (current_sidewall + ddt(sidewall_charge)) + vrssw * vrssw * state.conductance_sidewall
         } else {
             0.0
         };
-        flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(cth0 * potential(tj, gnd)) - dissipated;
+        flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(stored_heat) - dissipated;
     } else {
         potential(tj, gnd) +> 0.0;
     }

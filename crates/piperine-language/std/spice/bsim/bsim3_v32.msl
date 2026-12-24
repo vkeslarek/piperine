@@ -1555,6 +1555,22 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     /// The non-quasi-static charge node (ngspice: `charge`): its potential is the deficit charge over `CHARGE_NODE_SCALE`;
     /// at ground when `nqsmod` is not 1.
     signal charge: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
+    /// The charge of the charge-deficit node, kept for its rate.
+    signal stored_deficit_charge: Charge;
+    /// The quasi-static charge of the channel, kept for its rate.
+    signal stored_channel_charge: Charge;
 }
 
 analog for Bsim3V32 {
@@ -2164,9 +2180,12 @@ analog for Bsim3V32 {
         polarity_sign * initial_voltages[2]
     };
     let fet_threshold = polarity_sign * threshold;
-    let gate_source = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, fet_threshold), seed_gate); // vgs
-    let drain_source = limit(polarity_sign * v(drain, source), limvds, seed_drain); // vds
-    let bulk_source = limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk); // vbs
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    let gate_source = limit(unlimited_gate_source, |new, old| fetlim(new, old, fet_threshold), seed_gate); // vgs
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
+    let drain_source = limit(unlimited_drain_source, limvds, seed_drain); // vds
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    let bulk_source = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk); // vbs
     let bulk_drain = bulk_source - drain_source; // vbd
     let gate_drain = gate_source - drain_source; // vgd
     let gate_bulk = gate_source - bulk_source; // vgb
@@ -2791,9 +2810,12 @@ analog for Bsim3V32 {
     } else {
         -drain_current
     };
-    let gate_current = ddt(gate_state) - relaxation_current;
-    let drain_terminal_current = ddt(drain_state) + channel_current - drain_junction_current + drain_share * relaxation_current;
-    let bulk_current = ddt(bulk_state) + source_junction_current + drain_junction_current - substrate_current;
+    potential(stored_gate_charge) +> gate_state;
+    let gate_current = ddt(stored_gate_charge) - relaxation_current;
+    potential(stored_drain_charge) +> drain_state;
+    let drain_terminal_current = ddt(stored_drain_charge) + channel_current - drain_junction_current + drain_share * relaxation_current;
+    potential(stored_bulk_charge) +> bulk_state;
+    let bulk_current = ddt(stored_bulk_charge) + source_junction_current + drain_junction_current - substrate_current;
 
     // each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at the node difference it
     // names: `b3v32getic.c` 28-37 stores node differences and `b3v32ld.c` 195-197 sets the device frame to `type * icV…`,
@@ -2818,9 +2840,11 @@ analog for Bsim3V32 {
         i(b, s) +> 0.0;
     }
     i(b, source) +> multiplier * polarity_sign * bulk_current;
+    potential(stored_deficit_charge) +> CHARGE_NODE_SCALE * deficit;
+    potential(stored_channel_charge) +> channel_charge;
     if non_quasi_static {
         i(charge) +> multiplier * polarity_sign
-            * (ddt(CHARGE_NODE_SCALE * deficit) + relaxation_rate * deficit - ddt(channel_charge));
+            * (ddt(stored_deficit_charge) + relaxation_rate * deficit - ddt(stored_channel_charge));
     } else {
         v(charge) +> 0.0;
     }
@@ -2849,11 +2873,11 @@ analog for Bsim3V32 {
     let gbd = multiplier * polarity_sign * ddx(drain_junction_current, v(b, source));
     let gbs = multiplier * polarity_sign * ddx(source_junction_current, v(b, source));
     let qb = multiplier * bulk_state;
-    let cqb = multiplier * ddt(bulk_state);
+    let cqb = multiplier * ddt(stored_bulk_charge);
     let qg = multiplier * gate_state;
-    let cqg = multiplier * ddt(gate_state);
+    let cqg = multiplier * ddt(stored_gate_charge);
     let qd = multiplier * drain_state;
-    let cqd = multiplier * ddt(drain_state);
+    let cqd = multiplier * ddt(stored_drain_charge);
     let gate_by_gate = polarity_sign * ddx(intrinsic_gate, v(g, source));
     let gate_by_bulk = polarity_sign * ddx(intrinsic_gate, v(b, source));
     let gate_drain_partial = polarity_sign * ddx(intrinsic_gate, v(drain, source));

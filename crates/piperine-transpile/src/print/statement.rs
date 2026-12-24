@@ -25,6 +25,8 @@ pub struct StatementPrinter {
     /// The accumulators a contribution adds to, in the structured form of an `analog` block
     /// (`ContributionSums`); `None` where a contribution has no lowering.
     sums: Option<ContributionSums>,
+    /// Whether the code leaves out the contributions and the traces: that of a function other than `terms`, which alone writes them.
+    leaves_out_terms: bool,
 }
 
 impl StatementPrinter {
@@ -35,12 +37,24 @@ impl StatementPrinter {
             mutable: locals.iter().map(|l| l.mutable).collect(),
             synthesized: locals.iter().map(Self::is_synthesized).collect(),
             sums: None,
+            leaves_out_terms: false,
         }
     }
 
     /// This printer with a contribution printing as an addition to the accumulators `sums` names.
     pub(crate) fn with_contribution_sums(self, sums: ContributionSums) -> StatementPrinter {
         StatementPrinter { sums: Some(sums), ..self }
+    }
+
+    /// This printer without the contributions and the traces, which are the business of `terms` (ABI §6.6 rule 4): what they read is
+    /// no read of the function printed.
+    pub(crate) fn without_terms(self) -> StatementPrinter {
+        StatementPrinter { leaves_out_terms: true, ..self }
+    }
+
+    /// Whether the code leaves out the contributions and the traces.
+    pub(crate) fn leaves_out_terms(&self) -> bool {
+        self.leaves_out_terms
     }
 
     /// The type of local `local` of the owner; `None` for an index out of range.

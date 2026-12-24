@@ -1,6 +1,6 @@
 //! Whether an `Option` is given, evaluated with what the evaluator does not know as unknowns (Part III §8.1.2, the residual
 //! mode asked for a tag only). Elaboration knows every structural param of the instance: the tag is settled by one probe, or
-//! the probe says why not (it reads the run, or a form it does not follow). The checker knows no instance: the params that
+//! the probe says why not (it reads the run). The checker knows no instance: the params that
 //! decide the tag are the ones the probe reads as values on some path, every branch past an unknown explored; a payload
 //! (`Some(k * w)`, the function `map` applies) is never needed for the tag, so the params only it reads are not. A value input
 //! read in the expression stands for its caller's argument: the demand reads that argument's tag first and gives it in
@@ -8,11 +8,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::elaboration::{Bindings, ConstEval, ConstFault, ProbedTag};
+use crate::elaboration::{Bindings, ConstEval, ConstFault, GivenInput, ProbedTag};
 use crate::pom::{BodyExpressionId, DeclarationId};
 
-/// The tag of each value input whose caller's argument was read first, or why it is not settled.
-pub type InputTags = BTreeMap<DeclarationId, Result<bool, ConstFault>>;
+/// Each value input whose caller's argument was read first: its tag, or why it is not settled, and its payload.
+pub type InputTags = BTreeMap<DeclarationId, GivenInput>;
 
 /// The presence of one `Option` expression, read by the evaluator's engine.
 pub struct Presence<'e, 'd, 't> {
@@ -44,6 +44,6 @@ impl<'e, 'd, 't> Presence<'e, 'd, 't> {
     /// The params that decide whether `expression` is given, every param unknown and each value input of `inputs` as given.
     pub fn deciding(&mut self, expression: BodyExpressionId, inputs: &InputTags) -> Deciding {
         let probed = self.engine.probe_tag(expression, &Bindings::new(), inputs);
-        Deciding { params: probed.deciding, refused: matches!(probed.tag, Err(ConstFault::Refused { .. })) }
+        Deciding { params: probed.deciding, refused: matches!(probed.tag, Err(ConstFault::Internal { .. })) }
     }
 }

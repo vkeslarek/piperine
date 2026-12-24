@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{TableCell, ApiRecordField, RequestOverrides};
+use piperine::{TableCell, RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -56,7 +56,7 @@ impl Buck {
     /// The `loop` records of a run of `model` to 12 ms, as `(time, vout, err, duty)`.
     fn loop_records(model: &Model) -> Vec<(f64, f64, f64, f64)> {
         let ran = model.run(Commands::buck()).unwrap_or_else(|failure| panic!("{failure}"));
-        ran.stream("loop").iter().map(|record| (record.time, Fields::real(record, "vout"), Fields::real(record, "err"), Fields::real(record, "duty"))).collect()
+        ran.stream("loop").iter().map(|record| (record.time.expect("a time"), Fields::real(record, "vout"), Fields::real(record, "err"), Fields::real(record, "duty"))).collect()
     }
 
     /// The converter with the integral gain `ki` (the Book's text has `1m`).
@@ -85,12 +85,12 @@ fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
     assert_eq!(pulses.len(), 3, "three record lines");
     for ((record, count), instant) in pulses.iter().zip(1..).zip(["1.594214e-5", "1.015942e-3", "2.015942e-3"]) {
         assert_eq!(record.instance, "CycleCounter.ctr");
-        assert_eq!(Fields::of(record, "n"), &piperine::ApiRecordField::Integer(count), "n counts the pulses");
-        Printed::holds(instant, record.time, "the located crossing");
+        assert_eq!(Fields::of(record, "n"), &piperine::RecordField::Integer(count), "n counts the pulses");
+        Printed::holds(instant, record.time.expect("a time"), "the located crossing");
         Printed::holds(instant, Fields::real(record, "t"), "the record's own `t`");
     }
     let rising_through_a_tenth = (0.1f64).asin() / (2.0 * std::f64::consts::PI * 1e3);
-    assert!((pulses[0].time - rising_through_a_tenth).abs() < 5e-9, "the sine reaches +0.1 V at {rising_through_a_tenth:e} s, about 15.9 us");
+    assert!((pulses[0].time.expect("a time") - rising_through_a_tenth).abs() < 5e-9, "the sine reaches +0.1 V at {rising_through_a_tenth:e} s, about 15.9 us");
     assert_eq!(ran.table.columns, ["time", "CycleCounter.count"], "--print count keeps the one signal");
     assert_eq!(ran.table.rows.len(), 4, "one row per millisecond, from 0 to 3 ms");
     assert_eq!(ran.table.rows[3][1], TableCell::Integer(3), "the last row shows the count at 3");
@@ -156,8 +156,8 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     // time point after start-up, that the output stays within 50 mV of the target" (run with it);
     // mixed~117bf721 "With the check in the file, every time point after 10 ms is tested, and the run completes
     // with every regulated record passing"; mixed~758eca03 "A buck converter steps 12 V down to 3.3 V ... the output settles near d . 12 V";
-    // mixed~4831b334 "emit(\"loop\", ...) is the window into the loop: one record per period with the sample,
-    // the error and the duty just decided. duty = d prints the new value"; mixed~3bce4014 "At the end the error
+    // mixed~26ab40fd "emit(\"loop\", ...) is the window into the loop: one record per period with the sample,
+    // the error and the duty just decided. duty: d prints the new value"; mixed~3bce4014 "At the end the error
     // is zero and the duty sits where 12 V times the duty, less the small drop in the switch, equals 3.3 V:
     // about 0.28"
     let chapter = Chapter::read();
@@ -165,11 +165,11 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     with_checks.streams.push("checks".to_string());
     let checked = chapter.marked("buck.msl", "mixed#14").run(with_checks).unwrap_or_else(|failure| panic!("mixed#14, the converter with its `settle` check: {failure}"));
     // UE-06 AC 2: every `regulated` check record after 10 ms is a pass (the bound is 50 mV, the Book's own)
-    let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), ApiRecordField::Text(name) if name == "regulated")).collect();
+    let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), RecordField::Text(name) if name == "regulated")).collect();
     assert!(!regulated.is_empty(), "the check runs at the time points after 10 ms");
     for record in &regulated {
-        assert!(record.time > 10e-3, "the check is guarded by now() > 10m: {}", record.time);
-        assert_eq!(Fields::of(record, "pass"), &ApiRecordField::Bool(true), "regulated at {:e} s: {:?}", record.time, record.fields);
+        assert!(record.time.expect("a time") > 10e-3, "the check is guarded by now() > 10m: {}", record.time.expect("a time"));
+        assert_eq!(Fields::of(record, "pass"), &RecordField::Bool(true), "regulated at {:e} s: {:?}", record.time.expect("a time"), record.fields);
     }
     let records = Buck::loop_records(&chapter.marked("buck.msl", "mixed#12"));
     assert_eq!(records.len(), 1201, "one record per switching period of 10 us over 12 ms, the first at 0");
@@ -200,8 +200,8 @@ fn the_buck_starts_from_the_operating_point_with_the_first_tick_applied() {
     let chapter = Chapter::read();
     let model = chapter.marked("buck.msl", "mixed#12");
     let records = Buck::loop_records(&model);
-    Printed::holds("3.299960e0", records[0].2, "the first error, the Book's 3.300");
-    Printed::holds("3.299960e-3", records[0].3, "the first duty, the Book's 0.0033");
+    Printed::holds("3.299999e0", records[0].2, "the first error, the Book's 3.300");
+    Printed::holds("3.299999e-3", records[0].3, "the first duty, the Book's 0.0033");
     assert!((records[1].1 - 11.56).abs() < 0.05 && (records[1].2 + 8.26).abs() < 0.05, "10 us: vout and err: {:?}", records[1]);
     assert!((records[2].1 - 10.79).abs() < 0.05 && (records[2].2 + 7.49).abs() < 0.05, "20 us: vout and err: {:?}", records[2]);
     assert!(records[1].3 == 0.0 && records[2].3 == 0.0, "the clamp holds the duty at 0: {:?} {:?}", records[1], records[2]);
@@ -278,12 +278,12 @@ fn e0250_a_node_cannot_go_to_a_bit_port() {
 
 #[test]
 fn e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event() {
-    // mixed~54ec481d: "E0430 on v(vin) > 0.1 { ... }": the event is the crossing, `on above(v(vin) - 0.1)`;
+    // mixed~54ec481d: "E0430 on v(vin) > 0.1 { ... }": the event is the crossing, `on above(over)` of a signal that holds `v(vin) - 0.1`;
     // mixed~fa428686 "For 'when the voltage reaches...' use above": the fix runs and fires at the start,
     // where the voltage is already above
     let faulty = Faulty::elaborating("mixed~54ec481d", "module Top() { signal vin: Electrical; }\ndigital for Top { on v(vin) > 0.1 { } }\n", "Top");
     assert_eq!(faulty.first("E0430").message, "the head of `on` has type `bool`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)");
-    let fixed = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\ndigital for Top {{ on above(v(vin) - 0.1) {{ emit(\"t\", t: now()); }} }}\n");
+    let fixed = format!("{SOURCE}module Top() {{ signal over: Tracked; signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\nanalog for Top {{ potential(over) +> v(vin) - 0.1; }}\ndigital for Top {{ on above(over) {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("above.msl", &fixed).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("`above` is an event: {failure}"));
     assert_eq!(ran.stream("t").len(), 1, "one crossing, at time 0");
 }

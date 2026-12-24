@@ -10,6 +10,7 @@ use piperine_abi::shape::specification::LinkageKind;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
@@ -473,49 +474,114 @@ impl DigitalInstancePlan {
     }
 }
 
-/// The rank of every name an observation is ordered by, in text order, computed once at bind: each net name, each
-/// instance path and each record stream path (`instance.pin`, for every pin of every instance). Equal texts have equal
-/// ranks, and a smaller rank is a smaller text, so comparing ranks is comparing names.
+/// The order of hierarchical paths (§4 rule 2): segment by segment, names by code point and indexes as numbers, so
+/// `cells[2]` comes before `cells[10]` and an instance before those in it.
+pub(crate) struct PathOrder;
+
+impl PathOrder {
+    /// `a` against `b`; two paths that differ are never equal.
+    pub(crate) fn compare(a: &str, b: &str) -> Ordering {
+        let Some(at) = a.bytes().zip(b.bytes()).position(|(mine, theirs)| mine != theirs) else { return a.len().cmp(&b.len()) };
+        let start = a.as_bytes()[..at].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
+        PathOrder::segment(&a[start..]).cmp(&PathOrder::segment(&b[start..])).then_with(|| a.cmp(b))
+    }
+
+    /// The name and the indexes of the first segment of `path`.
+    fn segment(path: &str) -> (&str, Vec<u64>) {
+        let segment = path.split_once('.').map_or(path, |(segment, _)| segment);
+        match segment.split_once('[') {
+            Some((name, indexes)) => (name, indexes.trim_end_matches(']').split("][").filter_map(|index| index.parse().ok()).collect()),
+            None => (segment, Vec::new()),
+        }
+    }
+
+    /// The record stream `a` against `b`, each the instance path of its site and its pin: by the path, then by the pin (§19 rule 8).
+    fn compare_streams(a: &(&str, &str), b: &(&str, &str)) -> Ordering {
+        PathOrder::compare(a.0, b.0).then_with(|| a.1.cmp(b.1))
+    }
+}
+
+/// A record stream of a fused unit, named by the net its pin is bound to: the member's stream, as the member's own pin would
+/// name it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnitStream {
+    /// The position of the unit among the instances.
+    pub instance: u32,
+    /// The unit's pin.
+    pub pin: PinPlace,
+    /// The member's stream, `<member path>.<pin>`.
+    pub name: String,
+    /// The length of the member's path in `name`.
+    pub site: usize,
+}
+
+impl UnitStream {
+    /// The path of the member and its pin.
+    fn parts(&self) -> (&str, &str) {
+        (&self.name[..self.site], self.name[self.site..].trim_start_matches('.'))
+    }
+}
+
+/// The rank of every name an observation is ordered by, computed once at bind: each net name and each instance path in the
+/// order of `PathOrder::compare`, and each record stream (for every pin of every instance) in that of
+/// `PathOrder::compare_streams`. Equal names of one kind have equal ranks, so comparing ranks is comparing names.
 #[derive(Debug, Default)]
 pub struct NameRanks {
     /// The rank of each net's name, by id.
     nets: Vec<u32>,
     /// The rank of each instance's path, by position.
     instances: Vec<u32>,
-    /// The rank of each stream path `instance.pin`, by instance position and pin place.
+    /// The rank of each stream `instance.pin`, by instance position and pin place.
     streams: Vec<PinTables<u32>>,
 }
 
 impl NameRanks {
-    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`, a stream of `renamed`
-    /// (instance position, pin, name) by the name given.
-    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>], renamed: &[(u32, PinPlace, String)]) -> NameRanks {
-        let mut streams: Vec<PinTables<String>> =
-            instances.iter().zip(pins).map(|(path, table)| table.map(|pin| format!("{path}.{pin}"))).collect();
-        for (instance, pin, name) in renamed {
-            if let Some(text) = streams.get_mut(*instance as usize).and_then(|table| table.get_mut(*pin)) {
-                text.clone_from(name);
+    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`, a stream of `renamed` by the
+    /// name given.
+    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>], renamed: &[UnitStream]) -> NameRanks {
+        let mut streams: Vec<PinTables<(&str, &str)>> = instances.iter().zip(pins).map(|(path, table)| NameRanks::sites(path, table)).collect();
+        for stream in renamed {
+            if let Some(site) = streams.get_mut(stream.instance as usize).and_then(|table| table.get_mut(stream.pin)) {
+                *site = stream.parts();
             }
         }
-        let mut texts: Vec<&str> = nets.iter().chain(instances).map(String::as_str).collect();
-        for table in &streams {
-            texts.extend(table.continuous.iter().chain(&table.discrete).chain(&table.event).map(String::as_str));
-        }
-        texts.sort_unstable();
-        texts.dedup();
-        let rank = |text: &str| texts.binary_search(&text).map_or(u32::MAX, |at| at as u32);
+        let path_order = |a: &&str, b: &&str| PathOrder::compare(a, b);
+        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).collect(), path_order);
+        let sites = streams.iter().flat_map(|table| table.continuous.iter().chain(&table.discrete).chain(&table.event)).copied().collect();
+        let sites = NameRanks::sorted(sites, PathOrder::compare_streams);
         NameRanks {
-            nets: nets.iter().map(|name| rank(name)).collect(),
-            instances: instances.iter().map(|path| rank(path)).collect(),
-            streams: streams.iter().map(|table| table.map(|path| rank(path))).collect(),
+            nets: nets.iter().map(|name| NameRanks::rank(&paths, |held| PathOrder::compare(held, name))).collect(),
+            instances: instances.iter().map(|path| NameRanks::rank(&paths, |held| PathOrder::compare(held, path))).collect(),
+            streams: streams.iter().map(|table| table.map(|site| NameRanks::rank(&sites, |held| PathOrder::compare_streams(held, site)))).collect(),
         }
     }
 
-    /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
+    /// The streams of the instance at `path` with the pins `table`, each its path and its pin.
+    fn sites<'a>(path: &'a str, table: &'a PinTables<String>) -> PinTables<(&'a str, &'a str)> {
+        let sites = |names: &'a [String]| names.iter().map(|pin| (path, pin.as_str())).collect();
+        PinTables { continuous: sites(&table.continuous), discrete: sites(&table.discrete), event: sites(&table.event) }
+    }
+
+    /// `names`, each once, in the order of `compare`.
+    fn sorted<Name: PartialEq>(mut names: Vec<Name>, compare: impl Fn(&Name, &Name) -> Ordering) -> Vec<Name> {
+        names.sort_unstable_by(compare);
+        names.dedup();
+        names
+    }
+
+    /// The place among `sorted` of the name `against` orders each held one against.
+    fn rank<Name>(sorted: &[Name], against: impl FnMut(&Name) -> Ordering) -> u32 {
+        sorted.binary_search_by(against).map_or(u32::MAX, |at| at as u32)
+    }
+
+    /// The rank of the name `event` is ordered by; none for a change, a force or a release of an element of an array net (`name[element]`).
     pub(crate) fn of_event<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Option<u32> {
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => self.nets.get(net.0 as usize).copied(),
-            ObservedEvent::Change { element: Some(_), .. } => None,
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => self.nets.get(net.0 as usize).copied(),
+            ObservedEvent::Change { element: Some(_), .. } | ObservedEvent::Force { element: Some(_), .. } | ObservedEvent::Release { element: Some(_), .. } => None,
             ObservedEvent::Commit { instance, .. } => self.instances.get(*instance as usize).copied(),
             ObservedEvent::Record { instance, pin, .. } => self.streams.get(*instance as usize).and_then(|table| table.get(*pin)).copied(),
         }
@@ -670,18 +736,26 @@ impl DigitalPlan {
 
     /// The record streams of the fused units, each named by the record net its port is bound to: the member's stream,
     /// as the member's own pin would name it (design.md §8.5).
-    fn unit_streams(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], fused: &FusedTable) -> Vec<(u32, PinPlace, String)> {
+    fn unit_streams(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], fused: &FusedTable) -> Vec<UnitStream> {
         let mut streams = Vec::new();
-        for (position, _) in fused.units() {
-            for (place, binding) in instances[position].pins.iter() {
+        for (position, unit) in fused.units() {
+            for (pin, binding) in instances[position].pins.iter() {
                 if let DigitalBinding::Net(net) = binding
                     && nets[net.0 as usize].record
                 {
-                    streams.push((position as u32, place, nets[net.0 as usize].name.clone()));
+                    let name = nets[net.0 as usize].name.clone();
+                    let site = Self::member_path(&unit.members, &name).len();
+                    streams.push(UnitStream { instance: position as u32, pin, name, site });
                 }
             }
         }
         streams
+    }
+
+    /// The path of the innermost of `members` the net `name` is of; empty for none.
+    fn member_path<'a>(members: &'a [String], name: &str) -> &'a str {
+        let holds = |member: &&String| name.strip_prefix(member.as_str()).is_some_and(|rest| rest.starts_with('.'));
+        members.iter().filter(holds).max_by_key(|member| member.len()).map_or("", String::as_str)
     }
 
     /// The table of the fused unit at instance position `instance`, if the instance is one.
@@ -697,6 +771,13 @@ impl DigitalPlan {
     /// Whether some instance of the plan is a fused unit.
     pub fn holds_units(&self) -> bool {
         self.fused.holds_units()
+    }
+
+    /// Whether a pin of some instance is on `net`, or `net` is a member's of a fused unit. The analog side alone reads one
+    /// that is neither.
+    pub fn is_on_a_pin(&self, net: DigitalNetId) -> bool {
+        let on_a_pin = |instance: &DigitalInstancePlan| instance.pins.discrete.iter().chain(&instance.pins.event).any(|binding| binding.net() == Some(net));
+        self.slice(net).is_some() || self.instances.iter().any(on_a_pin)
     }
 
     /// The names an observation of this plan is named and ordered by.

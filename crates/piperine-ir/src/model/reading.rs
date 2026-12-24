@@ -3,15 +3,16 @@
 pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
 pub(crate) mod fault_reach;
+mod variant_reads;
 
 pub use crate::build::fault_free::FaultFree;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
-    CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
-    IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
+    CarrierWindow, ElementNames, EmptyArray, NodeArray,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
+    IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
@@ -86,8 +87,18 @@ impl Ir {
         &self.aggregates
     }
 
+    /// The levels of the `Repr` the author of the struct or enum `value_type` wrote by hand (§2 rule 2); `None` for every other
+    /// type, a derived layout included.
+    pub fn hand_written_levels(&self, value_type: &ValueType) -> Option<u32> {
+        let (ValueType::Struct(id) | ValueType::Enum(id)) = value_type else { return None };
+        match self.types.get(id.index())?.repr {
+            ReprForm::HandWritten { width, .. } => Some(width),
+            ReprForm::Derived => None,
+        }
+    }
+
     /// The value type a pin carries: an enum with a handwritten representation of at most 64 bits
-    /// uses that width; otherwise a fieldless enum with a positive tag width uses its tag.
+    /// uses that width; otherwise a fieldless enum with a tag of 1 to 64 levels uses its tag.
     /// All remaining types remain unchanged.
     pub fn carried(&self, value_type: &ValueType) -> ValueType {
         match value_type {
@@ -97,32 +108,24 @@ impl Ir {
                 ReprForm::Derived => value_type.clone(),
             },
             ValueType::Enum(id) => match &self.types[id.index()].kind {
-                ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 0 && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
+                ModelTypeKind::Enum { tag_levels, variants } if (1..=64).contains(tag_levels) && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
                 _ => value_type.clone(),
             },
             other => other.clone(),
         }
     }
 
-    /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
-    /// `(u8, bool)`, `Option<u8>`. A type the source cannot write is spelt as `Display` spells it.
+    /// `value_type` as the source writes it (`TypeNames::written`).
     pub fn written(&self, value_type: &ValueType) -> String {
-        match value_type {
-            ValueType::Tuple(parts) => {
-                let parts: Vec<String> = parts.iter().map(|part| self.written(part)).collect();
-                if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
-            }
-            ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
-            other => other.to_string(),
-        }
+        TypeNames::of(&self.types).written(value_type)
     }
 
     /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
-    /// or an enum some variant of which has fields. A unit enum is its tag and is not one.
+    /// or an enum some variant of which has fields. A unit enum is its tag and is not one, unless its tag has more than 64
+    /// levels: no scalar leaf holds it, so it is held as bytes too.
     pub fn is_composite_value(&self, value_type: &ValueType) -> bool {
         match value_type {
-            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { variants, .. } if variants.iter().any(|variant| !variant.fields.is_empty())),
+            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 64 || variants.iter().any(|variant| !variant.fields.is_empty())),
             other => other.is_composite(),
         }
     }
@@ -225,15 +228,16 @@ impl Ir {
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
     /// ABI §4.2) and `reaction`/`statement` the site the record carries. Gives the instance
-    /// that made it and the stream and text fields of its `emit`; `None` when no instance has
+    /// whose body made it (the placer of an operator, `Body::stream_instance`) and the stream and text fields of its `emit`; `None` when no instance has
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
     pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(InstanceHandle<'_>, RecordSite<'_>)> {
-        let (path, stream) = pin.rsplit_once('.')?;
-        let instance = self.instance_at(path)?;
-        let site = instance.body().record_site(reaction, statement)?;
-        (site.stream == stream).then_some((instance, site))
+        pin.rmatch_indices('.').find_map(|(dot, _)| {
+            let instance = self.instance_at(&pin[..dot])?;
+            let site = instance.body().record_site(reaction, statement)?;
+            (site.stream == &pin[dot + 1..]).then_some((instance, site))
+        })
     }
 
     /// The node with this path, or nothing. The path of a node a merge removed (a fixed
@@ -322,6 +326,11 @@ impl<'a> Body<'a> {
         self.data().instance.as_ref()
     }
 
+    /// The foreign device this body stands for (`extern "cosim" module`), `None` for a body lowered from MSL.
+    pub fn external(&self) -> Option<&'a ExternalBody> {
+        self.data().external.as_ref()
+    }
+
     /// The parameters declared by this body.
     pub fn params(&self) -> &'a [BodyParam] {
         &self.data().params
@@ -375,7 +384,7 @@ impl<'a> Body<'a> {
         Contributions::new(self.ir).of(self.analog().unwrap_or_default())
     }
 
-    /// The modules placed in an expression whose nodes or `analog` statements joined this body.
+    /// The instances of modules with a result this body places, whose items joined it (`operators.rs`), in the order it placed them.
     pub fn hoisted(&self) -> &'a [Hoisted] {
         &self.data().hoisted
     }
@@ -477,6 +486,12 @@ impl<'a> Body<'a> {
         &self.data().traces
     }
 
+    /// Whether one evaluation may write the record of a trace site more than once: a trace stands in a loop of the
+    /// `analog` block.
+    pub fn repeats_traces(&self) -> bool {
+        !self.data().traces.is_empty() && Statements::repeat_a_trace(self.ir, self.data().analog.as_deref().unwrap_or(&[]))
+    }
+
     /// The authored placements, in source order.
     pub fn children(&self) -> &'a [Child] {
         &self.data().children
@@ -525,6 +540,11 @@ impl<'a> Body<'a> {
         &self.data().empty_arrays
     }
 
+    /// How the elements of the array of carriers `name` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&self, name: &str) -> Option<&'a ElementNames> {
+        self.data().element_names.iter().find(|names| names.name == name)
+    }
+
     /// The arrays of nodes: each names consecutive entries of the body's nodes.
     pub fn node_arrays(&self) -> &'a [NodeArray] {
         &self.data().node_arrays
@@ -539,6 +559,12 @@ impl<'a> Body<'a> {
     /// The definitions of carriers, in source order.
     pub fn drives(&self) -> &'a [Drive] {
         &self.data().drives
+    }
+
+    /// The table of locals the value and the delay of a drive, and the argument, the tolerances and the guard of an event,
+    /// index: their own, or the body's when none of them binds a local.
+    pub fn drive_locals(&self) -> &'a [Local] {
+        self.data().locals_of_drives()
     }
 
     /// The events the reactions wait on, by index.
@@ -556,6 +582,14 @@ impl<'a> Body<'a> {
         &self.data().streams
     }
 
+    /// The instance whose code writes the stream named `stream` and the name it writes: the name in the body of an operator the body
+    /// places, `None` for the body's own.
+    pub fn stream_instance(&self, stream: &'a str) -> (Option<&'a str>, &'a str) {
+        let written = |hoisted: &'a Hoisted| Some((hoisted.name.as_str(), stream.strip_prefix(hoisted.name.as_str())?.strip_prefix('.')?));
+        let innermost = self.hoisted().iter().filter_map(written).max_by_key(|(operator, _)| operator.len());
+        innermost.map_or((None, stream), |(operator, name)| (Some(operator), name))
+    }
+
     /// The commits, emits and traces reachable from reaction `reaction`, in traversal order,
     /// nested ones included. A reaction out of range has none.
     pub fn reaction_statements(&self, reaction: u32) -> Vec<StatementId> {
@@ -563,6 +597,21 @@ impl<'a> Body<'a> {
             Some(r) => Statements::of(self.ir, &r.statements),
             None => Vec::new(),
         }
+    }
+
+    /// Every `emit` of the body, with the stream it writes (its index in `streams`) and its fields in source order: those of the
+    /// reactions, then those of the `analog` block.
+    pub fn emit_sites(&self) -> Vec<(u32, &'a [EmitField])> {
+        let reactions = self.data().reactions.iter().flat_map(|reaction| Statements::of(self.ir, &reaction.statements));
+        let analog = self.data().analog.iter().flat_map(|statements| Statements::of(self.ir, statements));
+        reactions
+            .chain(analog)
+            .filter_map(|id| match &self.ir.statements[id.index()] {
+                Statement::Emit { stream, fields } => Some((*stream, fields.as_slice())),
+                Statement::Trace { site, fields } => self.data().traces.get(*site as usize).map(|trace| (trace.stream, fields.as_slice())),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Where a record delivered by the solver came from: the stream and the text fields of the

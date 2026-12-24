@@ -6,16 +6,14 @@
 /// The first-order low-pass of §14.14, as written there.
 module Lowpass(a: Electrical, b: Electrical) {
     tau: f64 = 1u;
-    let y = convolve(v(a),
-        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
-        1.0,
-        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    let y = convolve(a, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 analog for Lowpass { v(b) +> y; }
 
 /// The low-pass of `tau = 1 ms` and the RC network of `R = 1 kOhm`, `C = 1 uF` driven by one source: the ramp,
 /// plus a unit stimulus for the sweep.
 module LowpassBench() {
+    signal q: Charge;
     signal src: Electrical;
     signal o: Electrical;
     signal rc: Electrical;
@@ -24,7 +22,8 @@ module LowpassBench() {
 analog for LowpassBench {
     v(src, gnd) +> 1000.0 * now() + ac_stim(1.0);
     i(src, rc) +> v(src, rc) / 1k;
-    i(rc, gnd) +> ddt(1u * v(rc, gnd));
+    charge(q) +> 1u * v(rc, gnd);
+    i(rc, gnd) +> ddt(q);
 }
 
 /// A kernel that is the impulse `T = 0.25 ms` late: `K(lag) = max(lag - T, 0)`, gain 1, response `exp(-j w T)`.
@@ -37,8 +36,8 @@ module DelayKernelBench() {
 }
 analog for DelayKernelBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> convolve(v(src, gnd), |lag| (lag - late).max(0.0), 1.0, |f| { let wt = 2.0 * PI * f * late; (wt.cos(), -wt.sin()) });
-    v(d, gnd) +> delay(v(src, gnd), late);
+    v(o, gnd) +> convolve(src, |lag| (lag - late).max(0.0), 1.0, |f| { let wt = 2.0 * PI * f * late; (wt.cos(), -wt.sin()) }, b: gnd);
+    v(d, gnd) +> delay(src, late, b: gnd);
 }
 
 /// The low-pass of §14.14 with a gain of its own: the steady gain is `gain²`, so the output at a constant input
@@ -46,10 +45,7 @@ analog for DelayKernelBench {
 module GainedLowpass(a: Electrical, b: Electrical) {
     gain: f64 = 1.0;
     tau: f64 = 1u;
-    let y = convolve(v(a),
-        |lag| gain * gain * (lag - tau * (1.0 - (-lag / tau).exp())),
-        gain * gain,
-        |f| { let wt = 2.0 * PI * f * tau; (gain * gain / (1.0 + wt * wt), -gain * gain * wt / (1.0 + wt * wt)) });
+    let y = convolve(a, |lag| gain * gain * (lag - tau * (1.0 - (-lag / tau).exp())), gain * gain, |f| { let wt = 2.0 * PI * f * tau; (gain * gain / (1.0 + wt * wt), -gain * gain * wt / (1.0 + wt * wt)) });
 }
 analog for GainedLowpass { v(b) +> y; }
 
@@ -65,28 +61,34 @@ analog for GainBench {
 
 /// The low-pass written with its input and its steady gain inline: `3 V * 2` in, a steady gain of `2 * 1.5`.
 module InlineForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
 }
 analog for InlineForm {
-    v(b) +> convolve(2.0 * v(a), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 2.0 * 1.5, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> 2.0 * v(a);
+    v(b) +> convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 2.0 * 1.5, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 
 /// The same, the input and the steady gain through a closure bound by a `let`.
 module ClosureForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
 }
 analog for ClosureForm {
     let twice = |x: f64| 2.0 * x;
-    v(b) +> convolve(twice(v(a)), |lag| lag - tau * (1.0 - (-lag / tau).exp()), twice(1.5), |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> twice(v(a));
+    v(b) +> convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), twice(1.5), |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 
 /// The same, the input and the steady gain through an `Option` param bound by a `match`.
 module OptionForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
     scale: Option<f64> = Some(2.0);
 }
 analog for OptionForm {
-    v(b) +> convolve(match scale { Some(k) => k * v(a), None => v(a) }, |lag| lag - tau * (1.0 - (-lag / tau).exp()), match scale { Some(k) => k * 1.5, None => 1.5 }, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> match scale { Some(k) => k * v(a), None => v(a) };
+    v(b) +> convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), match scale { Some(k) => k * 1.5, None => 1.5 }, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 
 /// A constant 3 V through each form: the output at the operating point is `3 * 2 * (2 * 1.5) = 18 V`.
@@ -100,38 +102,46 @@ analog for OptionFormBench { v(src, gnd) +> 3.0; }
 /// The low-pass (steady gain 1) of an input that binds locals of its own, a constant 3 V in: the output at the
 /// operating point is the input itself (§14.14.12).
 module CompareOptionForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
 }
 analog for CompareOptionForm {
-    v(b) +> convolve(if Some(v(a)) == None { 1.0 } else { v(a) }, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> if Some(v(a)) == None { 1.0 } else { v(a) };
+    v(b) +> convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 module CompareOptionBench() { signal src: Electrical; signal o: Electrical; let f = CompareOptionForm(src, o); }
 analog for CompareOptionBench { v(src, gnd) +> 3.0; }
 
 module ArraySumForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
 }
 analog for ArraySumForm {
-    v(b) +> convolve([v(a), 2.0].iter().sum(), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> [v(a), 2.0].iter().sum();
+    v(b) +> convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 module ArraySumBench() { signal src: Electrical; signal o: Electrical; let f = ArraySumForm(src, o); }
 analog for ArraySumBench { v(src, gnd) +> 3.0; }
 
 module OptionMapForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
 }
 analog for OptionMapForm {
-    v(b) +> convolve(Some(v(a)).map(|y: f64| y * 2.0).unwrap_or(0.0), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> Some(v(a)).map(|y: f64| y * 2.0).unwrap_or(0.0);
+    v(b) +> convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 module OptionMapBench() { signal src: Electrical; signal o: Electrical; let f = OptionMapForm(src, o); }
 analog for OptionMapBench { v(src, gnd) +> 3.0; }
 
 /// The three forms in one input, the convolved value read under a `ddx` (held constant, §14.14.4): the input is `4 F + 2`, 14 V.
 module MixedForm(a: Electrical, b: Electrical) {
+    signal held: Tracked;
     tau: f64 = 1m;
 }
 analog for MixedForm {
-    let y = convolve(Some(v(a)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(a), 2.0].iter().sum() + (if Some(v(a)) == None { 1.0 } else { v(a) }), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    potential(held) +> Some(v(a)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(a), 2.0].iter().sum() + (if Some(v(a)) == None { 1.0 } else { v(a) });
+    let y = convolve(held, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
     v(b) +> ddx(y * v(a), v(a));
 }
 module MixedBench() { signal src: Electrical; signal o: Electrical; let f = MixedForm(src, o); }

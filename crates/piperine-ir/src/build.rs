@@ -12,9 +12,9 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
-    Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
+    Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
 /// The parts of a body, in the order a handle lists them.
@@ -237,6 +237,11 @@ impl IrBuilder {
         NatureId(self.natures.len() as u32 - 1)
     }
 
+    /// The `ABSTOL` of the potential of `nature`; `None` for a nature that is not here.
+    pub fn potential_tolerance(&self, nature: NatureId) -> Option<IrReal> {
+        self.natures.get(nature.0 as usize).map(|data| data.potential.abstol)
+    }
+
     /// The nature already added under `name`, if any.
     /// Kept for the IR builders of the test support, which look a nature up by name.
     pub fn find_nature(&self, name: &str) -> Option<NatureId> {
@@ -261,8 +266,10 @@ impl IrBuilder {
             carriers: Vec::new(),
             node_arrays: Vec::new(),
             empty_arrays: Vec::new(),
+            element_names: Vec::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
+            drive_locals: Vec::new(),
             events: Vec::new(),
             reactions: Vec::new(),
             streams: Vec::new(),
@@ -285,6 +292,7 @@ impl IrBuilder {
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
+            external: None,
             dependencies: DependenciesMemo::default(),
         });
         BodyId(self.bodies.len() as u32 - 1)
@@ -309,6 +317,12 @@ impl IrBuilder {
         let drives = &mut self.body_data(body)?.drives;
         drives.push(drive);
         Ok(drives.len() as u32 - 1)
+    }
+
+    /// Gives the drives of `body` a table of locals of their own, in place of the body's.
+    pub fn drive_locals(&mut self, body: BodyId, locals: Vec<Local>) -> Result<(), BuildError> {
+        self.body_data(body)?.drive_locals = locals;
+        Ok(())
     }
 
     /// Adds an event to `body` and returns its index for reactions to reference.
@@ -348,6 +362,12 @@ impl IrBuilder {
     /// Records the array `array` of `body` declared with no element: no carrier and no node stand for it.
     pub fn empty_array(&mut self, body: BodyId, array: EmptyArray) -> Result<(), BuildError> {
         self.body_data(body)?.empty_arrays.push(array);
+        Ok(())
+    }
+
+    /// Records how the elements of an array of carriers of `body` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
+        self.body_data(body)?.element_names.push(names);
         Ok(())
     }
 
@@ -429,8 +449,7 @@ impl IrBuilder {
         Ok(parameters.len() as u32 - 1)
     }
 
-    /// Records that `body` placed a module in an expression whose node or `analog` statements
-    /// joined it: returns its index.
+    /// Records an instance of a module with a result that `body` places, whose items joined it: returns its index.
     pub fn hoisted(&mut self, body: BodyId, hoisted: Hoisted) -> Result<u32, BuildError> {
         let list = &mut self.body_data(body)?.hoisted;
         list.push(hoisted);
@@ -536,6 +555,11 @@ impl IrBuilder {
         FunctionId(self.functions.len() as u32 - 1)
     }
 
+    /// `value_type` as the source writes it, a struct or an enum by its name.
+    pub fn written(&self, value_type: &ValueType) -> String {
+        TypeNames::of(&self.types).written(value_type)
+    }
+
     /// How many structs and enums the type arena holds: the id the next one takes.
     pub fn type_count(&self) -> usize {
         self.types.len()
@@ -554,11 +578,38 @@ impl IrBuilder {
         Ok(())
     }
 
+    /// Records that `body` stands for the foreign device `external` (`extern "cosim" module`): set after `body`, so a body
+    /// lowered from MSL needs no extra field in its `BodySpec`. `Ir::check` holds the body to ports and listed params.
+    pub fn external(&mut self, body: BodyId, external: ExternalBody) -> Result<(), BuildError> {
+        self.body_data(body)?.external = Some(external);
+        Ok(())
+    }
+
     /// Records that `function` is `instance` of a generic item; the function's name must
     /// be the instance's (`Ir::check`). Set after `function` so that a function as written needs
     /// no extra field in its `BuildFunctionSpec`.
     pub fn mark_instance(&mut self, function: FunctionId, instance: GenericInstance) {
         self.functions[function.index()].instance = Some(instance);
+    }
+
+    /// Every constant a pin of the design starts from: the defaults of the params of the bodies, the values the placements, the
+    /// operators and the instances give them, and the initial values of the carriers and the nets. The elaborator writes the
+    /// constants of a type whose `Repr` the author wrote in place, as the levels `encode` gives.
+    pub fn pin_constants(&mut self) -> Vec<&mut TypeConstant> {
+        let mut found: Vec<&mut TypeConstant> = Vec::new();
+        for body in &mut self.bodies {
+            found.extend(body.params.iter_mut().filter_map(|param| param.default.as_mut()));
+            found.extend(body.children.iter_mut().flat_map(|child| &mut child.params).map(|(_, value)| value));
+            found.extend(body.child_params.iter_mut().flatten().filter_map(|(_, value)| match value {
+                ChildValue::Const(value) => Some(value),
+                ChildValue::Expression(_) => None,
+            }));
+            found.extend(body.hoisted.iter_mut().flat_map(|operator| &mut operator.params).filter_map(|param| param.value.as_mut()));
+            found.extend(body.carriers.iter_mut().filter_map(|carrier| carrier.initial_value.as_mut()));
+        }
+        found.extend(self.instances.iter_mut().flat_map(|instance| &mut instance.params));
+        found.extend(self.nets.iter_mut().filter_map(|net| net.initial_value.as_mut()));
+        found
     }
 
     /// Sets how `value_type` crosses the device ABI. Set after the type and its `encode` and `decode`
@@ -636,6 +687,11 @@ impl IrBuilder {
         self.expressions.len()
     }
 
+    /// How many statements were added so far.
+    pub fn statement_count(&self) -> usize {
+        self.statements.len()
+    }
+
     /// The type of expression `id` added before; `None` for an id this builder never handed out.
     pub fn expression_type(&self, id: ExpressionId) -> Option<&ValueType> {
         self.expressions.get(id.index()).map(|e| &e.value_type)
@@ -655,6 +711,11 @@ impl IrBuilder {
     /// The function `id` added before; `None` for an id this builder never handed out.
     pub(crate) fn function_data(&self, id: FunctionId) -> Option<&FunctionData> {
         self.functions.get(id.index())
+    }
+
+    /// The body of the function `id` added before; `None` for an id this builder never handed out.
+    pub fn function_code(&self, id: FunctionId) -> Option<ExpressionId> {
+        self.function_data(id).map(|function| function.body)
     }
 
     /// The tangent function of `function` the differentiation made or is making (`None` when none is made).

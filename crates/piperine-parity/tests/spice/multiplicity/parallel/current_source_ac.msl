@@ -1,0 +1,12 @@
+//! Twin of `current_source_ac.cir`: a stimulus of 2 A with a multiplier of three into an RC.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::source::CurrentSource;
+
+module CurrentSourceAc() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: Some(1m), acmag: Some(2.0), m: Some(3.0) }(gnd, r#out);
+    let rl = Resistor { r: 1000.0 }(r#out, gnd);
+    let c1 = Capacitor { c: 1u }(r#out, gnd);
+}

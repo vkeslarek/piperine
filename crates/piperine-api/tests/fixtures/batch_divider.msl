@@ -1,0 +1,23 @@
+//! Two equal resistors under 1 V: the middle is 0.5 V, held within 5 mV by a target and by a require.
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+module Divider() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Vsource(vin, gnd);
+    let r1 = Resistor(vin, r#out);
+    let r2 = Resistor(r#out, gnd);
+}
+digital for Divider {
+    on at(1u) {
+        let away = (v(r#out) - 0.5).abs();
+        target("vout_margin", 0.005 - away);
+        require("vout_window", away < 0.005);
+    }
+}

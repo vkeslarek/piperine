@@ -1,5 +1,5 @@
 //! The Book, chapter by chapter, run through `piperine::`: each chapter's models
-//! run through `ApiProject` and `Session`, a model the Book shows refused is asserted refused with the codes and messages
+//! run through `Project` and `Session`, a model the Book shows refused is asserted refused with the codes and messages
 //! the tool gives, and the two guards read the Book's text itself: `inventory_guard` (every block has one row of
 //! `tests/book/inventory.tsv`) and `claims_guard` (every sentence that states a value or an outcome has a row).
 //! One module per chapter; the support modules the chapters share are declared once, here. The files under
@@ -10,6 +10,7 @@
 mod support {
     pub mod book;
     pub mod chapter;
+    pub mod decisions;
     pub mod faulty;
     pub mod followed;
     pub mod gaps;
@@ -52,9 +53,21 @@ mod natures;
 mod packages;
 mod pom;
 mod simulation;
+mod sizing;
 mod solver;
 mod spice_bipolar;
 mod spice_bsim;
+mod spice_bsim_family;
+mod spice_diode;
+mod spice_gummel_poon;
+mod spice_jfet;
+mod spice_library;
+mod spice_lines;
+mod spice_mos;
+mod spice_passive;
+mod spice_reference;
+mod spice_soi;
+mod spice_sources;
 mod structure;
 mod types;
 mod values;

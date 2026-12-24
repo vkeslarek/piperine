@@ -346,7 +346,7 @@ impl<'d> Rebuild<'d> {
             BodyStatementKind::Empty => ast::SyntaxStatementKind::Empty,
             BodyStatementKind::Signal(d) => {
                 let DeclarationKind::Signal(s) = &self.data(*d).kind else { unreachable!("a Signal statement holds a Signal") };
-                ast::SyntaxStatementKind::Signal { name: Self::identifier(self.name(*d)), value_type: self.value_type(s.value_type), initial_value: s.initial_value.map(|e| self.expression(e)) }
+                ast::SyntaxStatementKind::Signal { name: Self::identifier(self.name(*d)), value_type: self.value_type(s.value_type), initial_value: s.initial_value.map(|e| self.expression(e)), where_: s.where_.map(|e| self.expression(e)) }
             }
             BodyStatementKind::Reaction(d) => ast::SyntaxStatementKind::Reaction(self.reaction(*d)),
         };
@@ -566,6 +566,7 @@ impl<'d> Rebuild<'d> {
                 name: Self::identifier(self.name(c)),
                 value_type: self.value_type(s.value_type),
                 initial_value: s.initial_value.map(|e| self.expression(e)),
+                where_: s.where_.map(|e| self.expression(e)),
             },
             DeclarationKind::Let(l) => ast::ModuleItemKind::Let { pattern: self.pattern(l.pattern), value: self.expression(l.value) },
             DeclarationKind::Definition(def) => ast::ModuleItemKind::Definition {

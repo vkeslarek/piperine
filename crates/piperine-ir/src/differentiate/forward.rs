@@ -241,9 +241,11 @@ impl Differentiation<'_> {
                 return self.flat_form(expression, true);
             }
             Expression::Ddx { variable, .. } if variable == self.variable => Flat { moves: true, acts: false },
-            Expression::Probe { plus, minus } => Flat { moves: matches!(self.variable, Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) || (plus, minus) == (m, p)), acts: false },
+            Expression::Probe { plus, minus } => Flat { moves: self.signals.reverses(self.variable, plus, minus).is_some() || self.signal_tangent(plus, minus, &origin)? != Tangent::Zero, acts: false },
             Expression::Flow { branch } => Flat { moves: self.variable == Variable::Flow { branch }, acts: false },
             Expression::Local(local) => Flat { moves: self.local(local, &origin)? != Tangent::Zero, acts: false },
+            Expression::Derivative(site) => Flat { moves: self.rate_tangent(site, &origin)? != Tangent::Zero, acts: false },
+            Expression::Delay(site) => Flat { moves: self.delay_tangent(site, &origin)? != Tangent::Zero, acts: false },
             // the parts of a pair have their tangents one by one (`widening`): the local has none
             Expression::Field { expression: base, index } if let Some(tangent) = self.pair_part_tangent(base, index, &value_type, &origin) => Flat { moves: tangent != Tangent::Zero, acts: false },
             // the body of a closure is copied into its tangent and into its calls, never changed where it is
@@ -803,7 +805,7 @@ impl Differentiation<'_> {
 
     /// `callee(arguments)` through a function value, wanted, written where it stands (`dispatch`): a named function's call
     /// is that call; a closure's binds its params to the arguments and runs a copy of its body; a callee chosen at run time
-    /// is the same choice over the calls of its leaves, whose arguments may not move (§14.2.3, the one refusal). A call of a
+    /// is the same choice over the calls of its leaves, whose arguments may not move (§14.2.3, the refusal of a call). A call of a
     /// value whose leaves the frame cannot name is read as it is (`value_call`).
     fn flat_call_value(&mut self, expression: ExpressionId, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         if self.code()?.closure_calls.contains(&expression) {

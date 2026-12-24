@@ -336,7 +336,7 @@ fn affine_means_probes_meet_only_linear_operators() {
     }));
 }
 
-/// `limit(v(p, n), |new, old| new, 0.0)` at `site`: the limited iterate of the branch potential.
+/// `limit(p, |new, old| new, 0.0, b: n)` at `site`: the limited iterate of the branch potential.
 struct Limited;
 
 impl Limited {

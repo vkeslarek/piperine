@@ -1,7 +1,8 @@
 //! Constants of the IR's arena read back as the trees the evaluator folds: a param bound taken apart, and the text that keys a body by its params.
 
-use piperine_ir::{TypeConstant, ValueType};
+use piperine_ir::{AggregateData, TypeConstant, ValueType};
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstTree};
+use crate::elaboration::structure::templates::HeldTrees;
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -14,17 +15,27 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
+    /// The constant of the IR's arena that stands for `tree`, a value with a template or a `str` in a part (`structure/templates.rs`): the
+    /// number of the tree, the same for two equal ones.
+    pub(in crate::elaboration) fn held_constant(&mut self, tree: ConstTree) -> TypeConstant {
+        let number = self.state.constants.held_trees_mut().intern(tree);
+        let constant = self.state.builder.aggregate(AggregateData { value_type: HeldTrees::value_type(), variant: None, parts: vec![TypeConstant::Integer(number as i128)] });
+        self.state.constants.held_trees_mut().name(constant, number);
+        TypeConstant::Aggregate(constant)
+    }
+
     /// The constant `value` of the IR's arena as the tree the evaluator reads: the reverse of
-    /// `import_tree`. A unit variant of an enum with no field is its tag.
+    /// `import_tree`. A unit variant of an enum with no field is its tag, and a constant that stands for a tree is that tree.
     pub(in crate::elaboration) fn imported_tree(&self, value: TypeConstant) -> ConstTree {
         let TypeConstant::Aggregate(id) = value else { return ConstTree::Scalar(value) };
+        if let Some(held) = self.state.constants.held_trees().of(id) {
+            return held.clone();
+        }
         let data = self.state.builder.aggregate_at(id);
         let parts: Vec<ConstTree> = data.parts.iter().map(|part| self.imported_tree(*part)).collect();
         let kind = match (&data.value_type, data.variant) {
             (ValueType::Tuple(_), _) => CompositeKind::Tuple,
             (ValueType::Array(..), _) => CompositeKind::Array,
-            // the evaluator folds an `Option` as its own composite: `Some` of its one part, `None` of none
-            (ValueType::Enum(type_id), Some(_)) if self.state.values.type_arena.declaration_of(*type_id) == self.state.design.language_items().optional_type_declaration() => CompositeKind::Option,
             (ValueType::Enum(type_id), Some(position)) => {
                 if self.state.values.type_arena.is_unit_only(*type_id) {
                     return ConstTree::Scalar(TypeConstant::Integer(i128::from(position)));
@@ -54,13 +65,14 @@ impl<'d, 't> Elaboration<'d, 't> {
             CompositeKind::Tuple => format!("({written})"),
             CompositeKind::Array => format!("[{written}]"),
             CompositeKind::Struct => format!("{{{written}}}"),
-            CompositeKind::Option => format!("option({written})"),
             CompositeKind::Variant(position) => format!("v{position}({written})"),
             CompositeKind::Range { .. } => format!("range({written})"),
             // a function value is told apart by its entry: two entries are two keys, never one key for two functions
             CompositeKind::Function(index) => format!("fn{index}"),
             // a `str` is told apart by its entry, as a function value is: no tree that holds one leaves the evaluator
             CompositeKind::Text(index) => format!("text{index}"),
+            // a node is told apart by what names it
+            CompositeKind::Node(expression) => format!("node{}", expression.0),
         }
     }
 }

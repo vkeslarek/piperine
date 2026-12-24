@@ -1,12 +1,10 @@
 //! [`ScenarioRun`] and [`ScenarioBatch`]: runs of a scenario package, each executed once under its
 //! stimulus, several at the same time.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use piperine_api::{RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_ir::ReservedStream;
 
 use super::stimulus::Stimulus;
@@ -23,7 +21,7 @@ pub struct CheckTally {
     pub failed: usize,
 }
 
-impl RecordSink for CheckTally {
+impl RunSink for CheckTally {
     fn record(&mut self, record: &Record) {
         if ReservedStream::Checks.is(&record.stream) {
             self.seen += 1;
@@ -34,7 +32,7 @@ impl RecordSink for CheckTally {
     }
 }
 
-/// Every record a run delivers, in delivery order, with the tally of its `checks` (a [`RecordSink`]).
+/// Every record a run delivers, in delivery order, with the tally of its `checks` (a [`RunSink`]).
 #[derive(Debug, Default)]
 pub struct RunRecords {
     /// The records of every stream, as delivered.
@@ -43,7 +41,7 @@ pub struct RunRecords {
     checks: CheckTally,
 }
 
-impl RecordSink for RunRecords {
+impl RunSink for RunRecords {
     fn record(&mut self, record: &Record) {
         self.checks.record(record);
         self.records.push(record.clone());
@@ -101,17 +99,17 @@ impl ScenarioRun {
         let started = Instant::now();
         let fail = |stage: &str, what: &dyn std::fmt::Display| format!("run `{}`: {stage}: {what}", self.run);
         let build = FreshCache::seeded();
-        let project = ApiProject::at(&self.package).map_err(|failure| fail("project", &failure))?;
+        let project = Project::at(&self.package).map_err(|failure| fail("project", &failure))?;
         let spec = project.request(Some(&self.run), &RequestOverrides::default()).map_err(|failure| fail("request", &failure))?;
         let settings = build.settings();
         let mut session = Session::open(&project, &spec, &settings).map_err(|failure| fail("open", &failure))?;
         self.stimulus.apply(&mut session).map_err(|refusal| fail("stimulus", &refusal))?;
-        let delivered = Rc::new(RefCell::new(RunRecords::default()));
-        let table = session.run(delivered.clone()).map_err(|failure| fail("run", &failure))?;
-        let accepted_steps = session.statistics().map_or(0, |statistics| statistics.steps().accepted());
+        let mut delivered = RunRecords::default();
+        let table = session.run(&mut delivered).map_err(|failure| fail("run", &failure))?;
+        let accepted_steps = session.outcome().statistics.as_ref().map_or(0, |statistics| statistics.steps().accepted());
         // the session holds the build's libraries: it goes before the directory does
         drop(session);
-        let RunRecords { records, checks } = std::mem::take(&mut *delivered.borrow_mut());
+        let RunRecords { records, checks } = delivered;
         Ok(CompletedRun { run: self.run.clone(), table, checks, records, accepted_steps, started, ended: Instant::now(), build: build.path().to_path_buf() })
     }
 }
@@ -152,7 +150,7 @@ impl ScenarioBatch {
 
 #[cfg(test)]
 mod tests {
-    use piperine_api::{ApiRecordField, ParamValue};
+    use piperine_api::{HostValue, RecordField};
 
     use super::*;
     use crate::scenario::planted::PlantedPackage;
@@ -163,7 +161,7 @@ mod tests {
     impl Records {
         /// A record of `stream` with the field `pass`, when given.
         fn of(stream: &str, pass: Option<bool>) -> Record {
-            Record { time: 0.0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), ApiRecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
+            Record { time: Some(0.0), point: None, microstep: 0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), RecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
         }
     }
 
@@ -187,11 +185,11 @@ mod tests {
     #[test]
     fn a_failed_run_is_kept_as_its_message_and_the_others_still_run() {
         let package = PlantedPackage::write();
-        let driven = Stimulus::new().drive("level", ParamValue::Integer(3), 0.0);
+        let driven = Stimulus::new().drive("level", HostValue::Integer(3), 0.0);
         let results = ScenarioBatch::new(vec![
             ScenarioRun::new(package.path(), "short", driven.clone()),
             ScenarioRun::new(package.path(), "absent", Stimulus::new()),
-            ScenarioRun::new(package.path(), "short", Stimulus::new().drive("nothing", ParamValue::Bool(true), 0.0)),
+            ScenarioRun::new(package.path(), "short", Stimulus::new().drive("nothing", HostValue::Bool(true), 0.0)),
         ])
         .execute();
         let ran = results[0].as_ref().unwrap_or_else(|message| panic!("{message}"));
@@ -211,8 +209,8 @@ mod tests {
         assert_eq!(ran.records.len(), 4, "{:?}", ran.records);
         for (index, record) in ran.records.iter().enumerate() {
             assert_eq!(record.stream, "tick");
-            assert_eq!(record.fields, vec![("edge".to_string(), ApiRecordField::Integer(index as i128))], "record {index}");
-            assert!((record.time - (index as f64 + 0.5) * 1e-6).abs() < 1e-12, "record {index} at {}", record.time);
+            assert_eq!(record.fields, vec![("edge".to_string(), RecordField::Integer(index as i128))], "record {index}");
+            assert!((record.time.expect("a time") - (index as f64 + 0.5) * 1e-6).abs() < 1e-12, "record {index} at {}", record.time.expect("a time"));
         }
         assert_eq!(ran.checks, CheckTally::default(), "no stream of the run is `checks`");
     }

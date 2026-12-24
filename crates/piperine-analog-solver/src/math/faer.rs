@@ -7,6 +7,8 @@ use faer::prelude::{Solve, SparseColMat};
 use faer::sparse::Triplet;
 use faer::sparse::linalg::solvers::SymbolicLu;
 use faer::Col;
+
+use crate::math::singular::StructuralRank;
 use ndarray::Array1;
 
 /// Reusable symbolic sparse LU analysis of a matrix pattern.
@@ -34,6 +36,13 @@ impl FaerSymbolicMatrix {
                 && let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
                     triplets.push(Triplet::new(ri, ci, val));
                 }
+        }
+
+        if !StructuralRank::is_full(size, triplets.iter().map(|entry| (entry.row, entry.col))) {
+            return Err(AnalogError::simple(
+                crate::error::SolverDomain::SpaceMatrix,
+                "the pattern of the matrix is structurally singular: its rows cannot be matched with its columns",
+            ));
         }
 
         let mat = SparseColMat::try_new_from_triplets(size, size, &triplets).map_err(|err| {
@@ -194,6 +203,10 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         &self,
         symbolic: &FaerSymbolicMatrix,
     ) -> crate::error::Result<Array1<E>> {
+        // a circuit whose every node is explicit has no equation: its solution is empty
+        if self.size == 0 {
+            return Ok(Array1::zeros(0));
+        }
         let a = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets).map_err(
             |err| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix,
                                "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(err))

@@ -2,7 +2,7 @@
 //! a name that matches nothing is `E0801`, never a solver fault.
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisResult};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
 use crate::probe::Probe;
@@ -40,6 +40,15 @@ impl NoiseProbe {
         Ok(NoiseProbe { label: output.to_string(), output: NoiseProbe::output_of(ir, top, output)?, input: input.map(|path| NoiseProbe::input_of(ir, top, path)).transpose()? })
     }
 
+    /// What the solver is asked for this run over `sweep_options`.
+    pub(crate) fn options(&self, sweep_options: AcSweepAnalysisOptions) -> NoiseAnalysisOptions {
+        let (output_node, reference_node, output_flow) = match &self.output {
+            NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
+            NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
+        };
+        NoiseAnalysisOptions { sweep_options, output_node, reference_node, input_source_name: self.input.clone(), output_flow }
+    }
+
     /// The unit of the output density: volts or amperes per root hertz.
     pub fn unit(&self) -> &'static str {
         match self.output {
@@ -61,7 +70,7 @@ impl NoiseProbe {
         if text.starts_with("i(") {
             return match Probe::resolve(ir, top, text)? {
                 Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(FlowOutput::Branch(branch))),
-                Probe::Term { instance, term } => Ok(NoiseOutput::Flow(FlowOutput::Term { instance, term })),
+                Probe::Term { instance, term, .. } => Ok(NoiseOutput::Flow(FlowOutput::Term { instance, term })),
                 other => Err(NoiseProbe::nothing(entry, &format!("`{}` is not a flow", other.label()))),
             };
         }
@@ -87,7 +96,12 @@ impl NoiseProbe {
     /// The full path of the instance `path` names, which must have an `ac_stim`.
     fn input_of(ir: &Ir, top: &str, path: &str) -> Result<String, Failure> {
         let found = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|full| ir.instance_at(&full));
-        let Some(instance) = found else { return Err(NoiseProbe::nothing(path, "no instance of that path")) };
+        let Some(instance) = found else {
+            // an operator's stimuli are those of the body that holds its code, excited with it
+            let operator = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|full| ir.operator_at(&full));
+            let why = operator.map_or_else(|| "no instance of that path".to_string(), |operator| format!("the code of `{}` runs in `{}`, whose `ac_stim`s are excited together: name that instance", operator.path(), operator.placer().path()));
+            return Err(NoiseProbe::nothing(path, &why));
+        };
         if instance.body().stimuli().is_empty() {
             return Err(NoiseProbe::nothing(path, &format!("the instance `{}` has no `ac_stim`, so it cannot be the input of a noise run", instance.path())));
         }

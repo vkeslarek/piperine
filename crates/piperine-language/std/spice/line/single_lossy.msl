@@ -504,6 +504,10 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     signal end_one: Electrical;
     /// The end of the line behind the sensing branch of `p2`.
     signal end_two: Electrical;
+    /// The current into the end 1, kept for its delay.
+    signal kept_current_one: Tracked;
+    /// The current into the end 2, kept for its delay.
+    signal kept_current_two: Tracked;
 
     // txlsetup.c, once per instance: the delay and the Padé terms
     let approximation = lossy_line_approximation(r, l, g, c, length, LineSetup::Single);
@@ -528,12 +532,14 @@ analog for SingleLossyTransmissionLine {
     let leak = 0.1 * gmin() * (v(p1) + v(p2));
     i(p1) +> leak;
     i(p2) +> leak;
-    let voltage_one = delay(v(p1), delay_time, None);
-    let voltage_two = delay(v(p2), delay_time, None);
+    let voltage_one = delay(p1, delay_time, None);
+    let voltage_two = delay(p2, delay_time, None);
     // before the delay both the voltage and the current are the operating point's (`txlload.c` holds the current at
     // zero, so a line that starts from a nonzero state jumps: deviation TXL-3)
-    let held_one = delay(current_one, delay_time, None);
-    let held_two = delay(current_two, delay_time, None);
+    potential(kept_current_one) +> current_one;
+    potential(kept_current_two) +> current_two;
+    let held_one = delay(kept_current_one, delay_time, None);
+    let held_two = delay(kept_current_two, delay_time, None);
     let admitted_one = admittance.constant * v(p1)
         + laplace_nd::<1, 2>(v(p1)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
         + laplace_nd::<2, 3>(v(p1)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };

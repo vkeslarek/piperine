@@ -1,0 +1,8 @@
+// A potential source over three points, loaded by a resistor.
+module Load(p: Electrical, n: Electrical) {}
+analog for Load { i(p, n) +> v(p, n) / 1000.0; }
+module Gallery() {
+    signal sink: Electrical;
+    let source = Pwl::<3>(sink, gnd) { points: [(0.0, 0.0), (1u, 2.0), (3u, 1.0)] };
+    let load = Load(sink, gnd);
+}

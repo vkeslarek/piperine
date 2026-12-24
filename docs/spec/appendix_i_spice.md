@@ -35,7 +35,15 @@ The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13
 | --- | --- |
 | `fn device_kelvin(temp: Option<f64>, dtemp: f64) -> f64` | The temperature of a device instance, kelvin. `temp` (degrees Celsius), when given, is the temperature and `dtemp` is not used; else it is the run's temperature (27 degrees Celsius when the run sets none) plus `dtemp`, kelvin. |
 
-## I.4 `std::spice::junction`
+## I.4 `std::spice::multiplicity`
+
+The multiplicity of the devices of `std::spice` that implement `InstanceMultiplicity` (§8.5.6, §22.13 rule 11).
+
+| Function | Meaning |
+| --- | --- |
+| `fn parallel_count(m: Option<f64>) -> f64` | The number of copies of a device in parallel: its `m` param, else the run's `multiplicity()`, else `DEFAULT_MULTIPLICITY`. |
+
+## I.5 `std::spice::junction`
 
 The functions every junction of `std::spice` shares: the temperature laws of the junction potential, the capacitance and the saturation current, the depletion charge with its linearization above `fc`, the critical voltage, the breakdown matching and `limitlog`. Each is a pure function that restates lines of ngspice's `diotemp.c`, `bjttemp.c` or `devsup.c` in their order; a device passes its own parameters. The one `limit` form of a junction, `pnjlim`, is `std`'s.
 
@@ -61,17 +69,17 @@ The functions every junction of `std::spice` shares: the temperature laws of the
 | `fn matched_breakdown_voltage(breakdown: f64, current: f64, saturation: f64, thermal: f64, emission: f64) -> f64` | The breakdown voltage a diode's reverse exponential must have for its current to meet the forward one at `current` (`ibv`): the 25-step fixed-point iteration of `diotemp.c`, stopped when the current is within `RELATIVE_TOLERANCE` of `current`. `breakdown` is the breakdown voltage at the device's temperature, `saturation` the total saturation current, `thermal` the thermal voltage and `emission` the breakdown emission coefficient. When `current` is below `saturation * breakdown / thermal` the two regions cannot be matched and `breakdown` itself is returned, as ngspice does. From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`. |
 | `fn limitlog(new: f64, old: f64, tolerance: f64) -> f64` | The logarithmic damping of a temperature rise: beyond `tolerance` from `old`, `new` is brought back by the base-10 logarithm of how far it went (`DEVlimitlog`); a NaN on either side gives 0. `limitlog(x, x, t) == x`, as `limit` asks. From ngspice-47 `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`. |
 
-## I.5 `std::spice::passive`
+## I.6 `std::spice::passive`
 
 The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K). The capacitors and the inductors are delivered.
 
-## I.6 `std::spice::passive::capacitor`
+## I.7 `std::spice::passive::capacitor`
 
 The capacitors of ngspice (`C`): a capacitor by its value and a capacitor by its geometry.
 
 ### `Capacitor`
 
-A capacitor by its value: the branch current is the derivative of `m` times the capacitance times the voltage. Given `ic`, the branch is held at it in the operating point of a transient and released at the first step (§16 H7). From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
+A capacitor by its value: the branch current of one copy is the derivative of the capacitance times the voltage, and `m` copies stand in parallel. Given `ic`, the branch is held at it in the operating point of a transient and released at the first step (§16 H7). From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -122,7 +130,7 @@ A capacitor by its geometry: `c`, when given, is the capacitance; else it is `cj
 | `tnom` | `f64` | `27.0` | — | Temperature at which the capacitance holds [°C]. |
 | `bv_max` | `Option<f64>` | required | — | Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written. |
 
-## I.7 `std::spice::passive::inductor`
+## I.8 `std::spice::passive::inductor`
 
 The inductors of ngspice (`L`) and their coupling (`K`): an inductor by its value, an inductor by its coil geometry and the mutual inductor.
 
@@ -200,11 +208,11 @@ A coupling between two inductors, the `link` nodes `a` and `b`: the mutual induc
 | --- | --- | --- | --- | --- |
 | `k` | `f64` | required | `k.abs() <= 1.0` | Coupling coefficient (ngspice: `k`, `coefficient`). |
 
-## I.8 `std::spice::source`
+## I.9 `std::spice::source`
 
 The SPICE source: independent and behavioural sources and their waveforms (V, I, B). The independent sources are delivered.
 
-## I.9 `std::spice::source::voltage_source`
+## I.10 `std::spice::source::voltage_source`
 
 The independent voltage source of ngspice (`V`).
 
@@ -224,7 +232,7 @@ An independent voltage source. In the operating point and a DC sweep it forces `
 | `acmag` | `Option<f64>` | required | — | Small-signal magnitude [V] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 
-## I.10 `std::spice::source::current_source`
+## I.11 `std::spice::source::current_source`
 
 The independent current source of ngspice (`I`).
 
@@ -245,7 +253,7 @@ An independent current source; the current flows from `p` through the source to 
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.11 `std::spice::source::waveform`
+## I.12 `std::spice::source::waveform`
 
 The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`): each a result module that implements `Waveform` and is the `waveform` template of a `VoltageSource` or a `CurrentSource`.
 
@@ -306,8 +314,8 @@ A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `
 | `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
 | `tr` | `f64` | required | `tr > 0.0` | Rise time [s] (ngspice: `tr`; the print step when 0 or left out). |
 | `tf` | `f64` | required | `tf > 0.0` | Fall time [s] (ngspice: `tf`; the print step when 0 or left out). |
-| `pw` | `Option<f64>` | required | — | Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall. |
-| `per` | `Option<f64>` | required | — | Period [s] (ngspice: `per`); left out, the pulse does not repeat. |
+| `pw` | `Option<f64>` | required | `pw.is_none() \|\| pw.unwrap_or(0.0) >= 0.0` | Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall. |
+| `per` | `Option<f64>` | required | `per.is_none() \|\| per.unwrap_or(1.0) > 0.0` | Period [s] (ngspice: `per`); left out, the pulse does not repeat. |
 | `np` | `Option<u32>` | required | — | Number of pulses (ngspice: `np`, its seventh position); after them the value is `v1`. |
 
 ### `sine`
@@ -344,7 +352,7 @@ A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t 
 
 ### `piecewise_linear<const N: usize>`
 
-A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point: `corner` counts the corners passed, which chooses the line, and the next is scheduled with `at`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -393,7 +401,7 @@ A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem
 
 ### `transient_random`
 
-A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw that changes the value is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -428,18 +436,18 @@ A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by
 | `seed` | `u64` | `1` | — | Seed of the generator (not an ngspice parameter: ngspice seeds from the clock). |
 | `dc` | `f64` | `0.0` | — | A value added to the waveform: the `DC` of the card of ngspice, which adds it to `TRNOISE` (`vsrcload.c`). |
 
-## I.12 `std::spice::source::behavioral`
+## I.13 `std::spice::source::behavioral`
 
 The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages of the design, the law the source takes as its param `value` and calls over its controls.
 
 ### struct `BehavioralEnvironment`
 
-What the law of a behavioural source may read besides its controls: the time of the solve, the device's temperature and the frequency of the sweep point (ngspice's `time`, `temper` and `hertz`).
+What the law of a behavioural source may read besides its controls: the time of the solve, the run's temperature and the frequency of the sweep point (ngspice's `time`, `temper` and `hertz`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `time` | `f64` | The time of the solve [s]. |
-| `temper` | `f64` | The device's temperature [°C]. |
+| `temper` | `f64` | The temperature of the run [°C], not the instance's: a source's `temp` and `dtemp` scale its coefficients alone, as ngspice-47 reads `temper` from the circuit (`ifeval.c`). |
 | `hertz` | `f64` | The frequency of the sweep point [Hz]. |
 
 ### `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>`
@@ -484,11 +492,57 @@ A current that is a law over the controls: `i(p, n)` is `value(controls, environ
 | `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
 | `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
 
-## I.13 `std::spice::controlled`
+### `SensingBehavioralVoltageSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>`
+
+[`BehavioralVoltageSource`] with branch currents for its law: each pair `(sense_p[k], sense_n[k])` is a branch the device owns, a short (0 V) whose flow the law reads as `i(sense_p[k], sense_n[k])`. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `controls` | `[Electrical; V]` |
+| `sense_p` | `[Electrical; I]` |
+| `sense_n` | `[Electrical; I]` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `value` | `F` | required | — | The law: a function, closure or module with a result over the controls, the two ends of each sensed branch and the environment, called in `analog`. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `reciproctc` | `bool` | `false` | — | The temperature factor divides instead of multiplies. |
+| `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
+| `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
+
+### `SensingBehavioralCurrentSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>`
+
+[`BehavioralCurrentSource`] with branch currents for its law: each pair `(sense_p[k], sense_n[k])` is a branch the device owns, a short (0 V) whose flow the law reads as `i(sense_p[k], sense_n[k])`. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `controls` | `[Electrical; V]` |
+| `sense_p` | `[Electrical; I]` |
+| `sense_n` | `[Electrical; I]` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `value` | `F` | required | — | The law: a function, closure or module with a result over the controls, the two ends of each sensed branch and the environment, called in `analog`. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `reciproctc` | `bool` | `false` | — | The temperature factor divides instead of multiplies. |
+| `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
+| `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
+
+## I.14 `std::spice::controlled`
 
 The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
 
-## I.14 `std::spice::controlled::voltage_controlled_voltage_source`
+## I.15 `std::spice::controlled::voltage_controlled_voltage_source`
 
 The voltage-controlled voltage source of ngspice (`E`).
 
@@ -507,7 +561,7 @@ A voltage-controlled voltage source: `v(p, n) = gain * v(cp, cn)`. From ngspice-
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Voltage gain. |
 
-## I.15 `std::spice::controlled::voltage_controlled_current_source`
+## I.16 `std::spice::controlled::voltage_controlled_current_source`
 
 The voltage-controlled current source of ngspice (`G`).
 
@@ -527,7 +581,7 @@ A voltage-controlled current source: the current `m * gain * v(cp, cn)` flows fr
 | `gain` | `f64` | required | — | Transconductance [S]. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.16 `std::spice::controlled::current_controlled_current_source`
+## I.17 `std::spice::controlled::current_controlled_current_source`
 
 The current-controlled current source of ngspice (`F`).
 
@@ -547,7 +601,7 @@ A current-controlled current source: the device owns its sensing branch `(sp, sn
 | `gain` | `f64` | required | — | Current gain. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.17 `std::spice::controlled::current_controlled_voltage_source`
+## I.18 `std::spice::controlled::current_controlled_voltage_source`
 
 The current-controlled voltage source of ngspice (`H`).
 
@@ -566,15 +620,15 @@ A current-controlled voltage source: the device owns its sensing branch `(sp, sn
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Transresistance [ohm]. |
 
-## I.18 `std::spice::switch`
+## I.19 `std::spice::switch`
 
 The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
 
-## I.19 `std::spice::line`
+## I.20 `std::spice::line`
 
 The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line is delivered.
 
-## I.20 `std::spice::line::lossless`
+## I.21 `std::spice::line::lossless`
 
 The lossless transmission line of ngspice (`T`).
 
@@ -600,11 +654,11 @@ A lossless line by the method of characteristics: the wave that leaves each end,
 | `v2` | `Option<f64>` | required | — | Initial voltage at end 2 [V]. |
 | `i2` | `Option<f64>` | required | — | Initial current at end 2 [A]. |
 
-## I.21 `std::spice::diode`
+## I.22 `std::spice::diode`
 
 The SPICE diode: the diodes (D). The DC current of the junction diode with its temperature update is delivered.
 
-## I.22 `std::spice::diode::diode`
+## I.23 `std::spice::diode::diode`
 
 The junction diodes of ngspice (`D`): the DC current of a diode by its area and perimeter, with the temperature update of its quantities. The functions of this file restate `dioload.c` region by region; the temperature laws are those of `std::spice::junction`.
 
@@ -661,11 +715,11 @@ A junction diode by its area and perimeter (ngspice level 1): the DC current of 
 | `isr` | `f64` | `0.0` | — | Saturation current of the recombination current per unit of `area` [A]; zero is no recombination current. |
 | `nr` | `f64` | `2.0` | `nr > 0.0` | Emission coefficient of the recombination current. |
 
-## I.23 `std::spice::bipolar`
+## I.24 `std::spice::bipolar`
 
 The SPICE bipolar transistor (Q). The currents and the temperature update of the junction transistor are delivered.
 
-## I.24 `std::spice::bipolar::bjt`
+## I.25 `std::spice::bipolar::bjt`
 
 The bipolar junction transistor of ngspice (`Q`, level 1): the Gummel-Poon currents with the Early effect, the high-injection roll-off (`nkf`), leakage, the base resistance with its current crowding, the resistances of the three terminals with their internal nodes, the substrate junction (vertical or lateral), Kull's quasi-saturation resistance, the limiting of the junction voltages and the temperature update. The charges, the noise and the reported quantities are not in this file yet.
 
@@ -816,19 +870,19 @@ A bipolar junction transistor with collector `c`, base `b`, emitter `e` and subs
 | `te_max` | `f64` | `1e99` | — | Maximum temperature [K]. |
 | `rth0` | `Option<f64>` | required | — | Thermal resistance junction to ambient [K/W]. |
 
-## I.25 `std::spice::jfet`
+## I.26 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.26 `std::spice::mesfet`
+## I.27 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.27 `std::spice::mosfet`
+## I.28 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). The parts they share are delivered.
 
-## I.28 `std::spice::mosfet::meyer`
+## I.29 `std::spice::mosfet::meyer`
 
 The parts every MOS transistor of `std::spice` shares: the Meyer gate capacitances, the limiting of the gate and drain voltages, the current and the depletion charge of a bulk junction with its area and perimeter, the overlap capacitances and the drain and source conductances. Each is a pure function that restates lines of `devsup.c`, `mos1load.c` or `mos1temp.c`, in their order; a device passes its own parameters.
 
@@ -846,15 +900,42 @@ The parts every MOS transistor of `std::spice` shares: the Meyer gate capacitanc
 | `fn resistance_conductance(resistance: f64, multiplier: f64) -> f64` | The conductance of a series resistance given by its value: the multiplier over the resistance, zero for a resistance of zero. From ngspice-47 `src/spicelib/devices/mos1/mos1temp.c`; see `std/spice/NOTICE`. |
 | `fn sheet_conductance(sheet_resistance: f64, squares: f64, multiplier: f64) -> f64` | The conductance of a series resistance given by the sheet resistance and the squares of the diffusion: the multiplier over their product, zero when the sheet resistance or the squares are zero. From ngspice-47 `src/spicelib/devices/mos1/mos1temp.c`; see `std/spice/NOTICE`. |
 
-## I.29 `std::spice::bsim`
+## I.30 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.30 `std::spice::soi`
+## I.31 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.31 `std::spice::hisim`
+## I.32 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
+
+## I.33 Not provided
+
+Devices and code models of ngspice-47 that `std::spice` does not write, each by name. There is no follow-up planned for any of them and no owner: they are out of the language's scope, not deferred. A design that needs a behavior of the second kind writes the module (MSL expresses the same blocks); one that needs the first kind reaches an external simulator by `extern "cosim"` (§8.5).
+
+**Devices: 6, not provided.** A CIDER device solves drift-diffusion on a mesh and is a solver, not a compact model; `ndev` is a socket to an external simulator.
+
+| Name | What it is |
+| --- | --- |
+| `numd` | CIDER one-dimensional numerical diode |
+| `numd2` | CIDER two-dimensional numerical diode |
+| `nbjt` | CIDER one-dimensional numerical BJT |
+| `nbjt2` | CIDER two-dimensional numerical BJT |
+| `numos` | CIDER two-dimensional numerical MOSFET |
+| `ndev` | socket to an external device simulator |
+
+**XSPICE code models: 81, not provided.** A behavioural block library, not device physics; MSL writes the same blocks as modules.
+
+| Family | Code models |
+| --- | --- |
+| analog (24) | `astate`, `climit`, `d_dt`, `delay`, `divide`, `filesource`, `gain`, `hyst`, `ilimit`, `int`, `limit`, `mult`, `multi_input_pwl`, `oneshot`, `ota`, `pwl`, `pwlts`, `sine`, `slew`, `square`, `summer`, `s_xfer`, `triangle`, `xfer` |
+| digital (32) | `adc_bridge`, `bidi_bridge`, `dac_bridge`, `d_and`, `d_buffer`, `d_cosim`, `d_dff`, `d_dlatch`, `d_fdiv`, `d_genlut`, `d_inverter`, `d_jkff`, `d_lut`, `d_nand`, `d_nor`, `d_open_c`, `d_open_e`, `d_or`, `d_osc`, `d_process`, `d_pulldown`, `d_pullup`, `d_pwm`, `d_ram`, `d_source`, `d_srff`, `d_srlatch`, `d_state`, `d_tff`, `d_tristate`, `d_xnor`, `d_xor` |
+| spice2poly (1) | `spice2poly` |
+| table (2) | `table2d`, `table3d` |
+| tlines (5) | `cpline`, `cpmlin`, `mlin`, `msopen`, `tline` |
+| xtradev (13) | `aswitch`, `capacitoric`, `cmeter`, `core`, `inductoric`, `lcouple`, `lmeter`, `memristor`, `potentiometer`, `pswitch`, `seegen`, `sidiode`, `zener` |
+| xtraevt (4) | `d_to_real`, `real_delay`, `real_gain`, `real_to_v` |
 

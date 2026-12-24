@@ -4,10 +4,8 @@
 //! ngspice's models report at `.op` and not along a sweep, written
 //! `if analysis(Analysis::Dc) && is_operating_point() { 2.0 * v(a) } else { 0.0 }`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -38,11 +36,11 @@ impl OperatingPointRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("operating.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = ["dc", "operating", "reported"].iter().map(|name| format!("Top.m.{name}")).collect();
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), print, ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The cells of `row` after its first: `dc`, `operating` and `reported`.
@@ -79,7 +77,7 @@ fn sm28_ac3_the_operating_point_of_a_transient_is_one_and_its_steps_are_not() {
     let table = OperatingPointRun::table(RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), ..RequestOverrides::default() });
     assert!(table.rows.len() > 1, "{table:?}");
     assert_eq!(OperatingPointRun::values(&table.rows[0]), [TableCell::Real(0.0), TableCell::Real(1.0), TableCell::Real(0.0)], "{:?}", table.rows[0]);
-    for row in &table.rows[1..] {
+    for row in table.rows.iter().skip(1) {
         assert_eq!(OperatingPointRun::values(row), [TableCell::Real(0.0), TableCell::Real(0.0), TableCell::Real(0.0)], "{row:?}");
     }
 }

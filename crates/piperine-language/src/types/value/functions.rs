@@ -41,16 +41,9 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The declared parameter types and result of a function, or `None` after a `P0001`.
+    /// The declared parameter types and result of a function with no generic parameter, or `None` after a diagnostic. A
+    /// generic one has no signature until a use instantiates it (`generic_call`, `generic_function_value`).
     pub(in crate::types) fn signature(&mut self, decl: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
-        let data = self.state.design.declaration_data(decl);
-        if data.generics_span.is_some() {
-            // a use of a generic function binds its arguments after inference (T20, T21): until then
-            // a call or a function value of one is outside the subset
-            let (file, span) = (data.file, data.span);
-            self.refuse(file, span, ValueForm::GenericFunction);
-            return None;
-        }
         let parts = self.signature_parts(decl)?;
         let params: Option<Vec<CheckedType>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
         match (parts.ok, params, parts.return_type) {
@@ -107,23 +100,20 @@ impl ExpressionTyping<'_, '_> {
         for child in data.children.iter().copied() {
             let DeclarationKind::FnParam(p) = &self.state.design.declaration_data(child).kind else { continue };
             let ty = match p {
-                FnParamData::Named { value_type: ty } => self.lower_type(*ty),
+                FnParamData::Named { value_type: ty } => self.lower_reference_type(*ty),
                 FnParamData::SelfValue => self.self_parameter(decl, child),
                 FnParamData::Variadic { value_type: ty } => {
                     let written = self.lower_type(*ty);
                     self.named_variadic_type(decl, child, written)
                 }
-                FnParamData::Error => {
-                    let d = self.state.design.declaration_data(child);
-                    self.refuse(d.file, d.span, ValueForm::SelfParameter);
-                    None
-                }
+                // a malformed parameter has the parser's diagnostic
+                FnParamData::Error => None,
             };
             ok &= ty.is_some();
             params.push((child, ty));
         }
         let ret = match f.return_type {
-            Some(r) => self.lower_type(r),
+            Some(r) => self.lower_reference_type(r),
             None => Some(CheckedType::Unit),
         };
         ok &= ret.is_some();
@@ -161,14 +151,9 @@ impl ExpressionTyping<'_, '_> {
         }
         for (param, ty) in parts.params {
             match ty {
-                // QC3: §3 rule 7 makes a nature parameter a handle and says nothing of an array of them
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => {
-                    let (file, span) = (self.state.design.declaration_data(param).file, self.state.design.declaration_data(param).span);
-                    self.refuse(file, span, ValueForm::ArrayOfCarriersAsFunctionParameter);
-                    self.state.values.poison(param);
-                }
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
+                    let ty = self.read_in_the_body(ty);
                     self.state.result.locals.insert(param, ty);
                 }
                 None => {
@@ -192,7 +177,8 @@ impl ExpressionTyping<'_, '_> {
             (None, _) if data.parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_))) => {}
             // an `extern` function is implemented outside the language: its signature is all there is to check
             (None, _) if f.abi.is_some() => {}
-            (None, _) => self.refuse(data.file, data.span, ValueForm::FunctionWithoutBody),
+            // the resolver refused any other function that has none (`E0125`, §3 rule 2)
+            (None, _) => {}
         }
         self.state.values.set_context(TypeCheckContext::Module);
     }

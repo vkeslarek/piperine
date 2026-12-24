@@ -6,11 +6,9 @@
 //! written by the test. Sessions build into a cache directory of this target.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{RecordField, Project, Failure, Record, RunSink, RequestOverrides, Session, Table, TableCell, Advanced};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -28,14 +26,14 @@ impl GridRun {
     }
 
     fn session(path: &Path, overrides: RequestOverrides) -> Session {
-        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The rows of the run of `overrides`.
     fn run(path: &Path, overrides: RequestOverrides) -> Table {
-        GridRun::session(path, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        GridRun::session(path, overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The table of the same run that keeps every accepted step: the solver's options as the session
@@ -47,7 +45,7 @@ impl GridRun {
         if let Some(from) = from {
             options = options.with_record_from(from);
         }
-        let circuit = session.circuit().expect("a circuit before any run");
+        let circuit = Advanced::circuit(&mut session).expect("a circuit before any run");
         let result = circuit.transient(options, AnalysisContext::default()).and_then(|mut t| t.solve()).unwrap_or_else(|e| panic!("{e}"));
         Table::transient(&probes, &result).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -144,9 +142,9 @@ fn a_run_table_and_flags_give_equal_tables() {
     // LR-07 AC 2: `examples/rc`'s `step` (a `[run]` table with `print_step`) and the same run
     // given as flags on its bench are one table
     let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
-    let project = ApiProject::at(&rc).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::at(&rc).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
-    let from_table = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let from_table = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let bench = rc.join("benches/step.msl");
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), print_step: Some(1e-6), ..RequestOverrides::default() };
     let from_flags = GridRun::run(&bench, flags);
@@ -163,7 +161,7 @@ fn a_printed_signal_with_no_value_fails_before_the_first_step() {
     // own (`Probe::column` on the session's circuit); the run's probes all resolve.
     let mut session = GridRun::session(&GridRun::twin("tran_rc.msl"), GridRun::tran(10e-6, &["vin", "out", "i(v1)"]));
     let probes = session.probes().to_vec();
-    let circuit = session.circuit().expect("a circuit before any run");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit before any run");
     for probe in &probes {
         assert!(probe.column(circuit).is_ok(), "{}", probe.label());
     }
@@ -171,5 +169,82 @@ fn a_printed_signal_with_no_value_fails_before_the_first_step() {
     match ghost.column(circuit) {
         Err(Failure::Backend(message)) => assert!(message.contains("TranRc.ghost"), "{message}"),
         other => panic!("a failure naming `TranRc.ghost`, found {other:?}"),
+    }
+}
+
+/// Every record of a run, in the order they were delivered.
+struct SweptRecords(Vec<Record>);
+
+impl RunSink for SweptRecords {
+    /// Keeps a copy of `record`.
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+/// A divider whose monitor emits one record at every time point.
+const SWEPT_MONITOR: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Monitor(a: Electrical) {}\ndigital for Monitor { on settle() { emit(\"at\", v: v(a)); } }\n\nmodule Top() {\n    signal vin: Electrical;\n    signal a: Electrical;\n    let v1 = Vsource(vin, gnd) { dc: 1.0 };\n    let r1 = Resistor(vin, a) { r: 1k };\n    let r2 = Resistor(a, gnd) { r: 1k };\n    let mon = Monitor(a);\n}\n";
+
+#[test]
+fn core05_ac3_dc_sweep_runs_design_record_stream_deliver() {
+    // CORE-05 AC 3: the records of each point of a `dc` sweep, in the order of the points, each with its point. The divider
+    // halves `v1.dc`, so the three points at 0, 0.5 and 1 V put 0, 0.25 and 0.5 V on `a`
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, SWEPT_MONITOR).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(1.0), step: Some(0.5), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let mut kept = SweptRecords(Vec::new());
+    let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 3);
+    let records = kept.0;
+    let found: Vec<(f64, f64)> = records
+        .iter()
+        .map(|record| match record.fields.as_slice() {
+            [(name, RecordField::Real(v))] if name == "v" => (record.point.as_ref().expect("the point").value, *v),
+            other => panic!("one real `v`, found {other:?}"),
+        })
+        .collect();
+    assert_eq!(found.len(), 3, "one record per point: {found:?}");
+    for ((point, v), wanted) in found.into_iter().zip([0.0, 0.25, 0.5]) {
+        assert_eq!(point, 2.0 * wanted);
+        assert!((v - wanted).abs() < 1e-9, "{v} at the point of {wanted}");
+    }
+}
+
+/// A source, a load whose stream records a voltage over its limit, as the devices of `std::spice` do, and a guard that ends the
+/// run once the voltage passes 2 V.
+const SWEPT_LIMIT: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; bv_max: f64 = 0.9; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+digital for Resistor { on settle() { if v(p, n).abs() > bv_max { emit(\"resistor_over_voltage\", voltage: v(p, n), limit: bv_max); } } }\n\
+module Guard(a: Electrical) {}\ndigital for Guard { on settle() { if v(a) > 2.2 { finish(); } } }\n\
+module Top() { signal a: Electrical; let v1 = Vsource(a, gnd); let r1 = Resistor(a, gnd) { r: 1k }; let guard = Guard(a); }\n";
+
+#[test]
+fn a_record_of_a_dc_sweep_is_stamped_with_its_point() {
+    // §19 rules 1 and 5: the sweep asks for 0, 0.5, .. 4 V. The load records at 1, 1.5, 2 and 2.5 V, each record with the point and
+    // no time, and the guard's `finish` at 2.5 V ends the sweep there: six rows
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, SWEPT_LIMIT).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(4.0), step: Some(0.5), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let mut kept = SweptRecords(Vec::new());
+    let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 6, "the sweep ends at the point of the `finish`");
+    let records = kept.0.clone();
+    let over: Vec<&Record> = records.iter().filter(|record| record.stream == "resistor_over_voltage").collect();
+    let stamps: Vec<String> = over.iter().map(|record| record.stamp()).collect();
+    assert_eq!(stamps, ["Top.v1.dc=1.000000e0", "Top.v1.dc=1.500000e0", "Top.v1.dc=2.000000e0", "Top.v1.dc=2.500000e0"]);
+    for (record, value) in over.into_iter().zip([1.0, 1.5, 2.0, 2.5]) {
+        assert_eq!((record.time, record.point.as_ref().map(|point| (&*point.name, point.value))), (None, Some(("Top.v1.dc", value))));
+        let mut line = Vec::new();
+        piperine_api::JsonRecord::write(record, &mut line).expect("a line");
+        let line = String::from_utf8(line).expect("text");
+        assert!(line.starts_with(&format!("{{\"point\":{{\"Top.v1.dc\":{value:?}}},\"microstep\":0,\"instance\":\"Top.r1\"")), "{line}");
     }
 }

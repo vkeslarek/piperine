@@ -1,4 +1,4 @@
-# The parity matrix of the behavioral sources (design §6.2): the library's BehavioralVoltageSource and BehavioralCurrentSource against ngspice-47.
+# The parity matrix of the behavioral sources (design §6.2): the library's BehavioralVoltageSource, BehavioralCurrentSource and their sensing forms against ngspice-47.
 
 [[cell]]
 condition = "a product of two voltages"

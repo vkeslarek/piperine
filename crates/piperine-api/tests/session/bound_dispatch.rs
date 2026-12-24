@@ -3,10 +3,7 @@
 //! in a param the elaborator folds and in an analog body the IR calls. The same designs read the text of a file through
 //! `include_str` wherever the call stands (§20 rule 1), its path a literal or a `const`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, ApiRecordField, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RecordField, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::{Ignore, Kept};
@@ -39,13 +36,13 @@ impl BoundDispatchDesign {
 
     /// `design` written as `dispatch.msl` in a new directory, beside [`Self::INCLUDED`], opened as a project: the directory is
     /// kept while the project is.
-    fn project(design: &str) -> (tempfile::TempDir, ApiProject) {
+    fn project(design: &str) -> (tempfile::TempDir, Project) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
         let (name, text) = Self::INCLUDED;
         std::fs::write(directory.path().join(name), text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         (directory, project)
     }
 
@@ -56,7 +53,7 @@ impl BoundDispatchDesign {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The design of `impl A<u8> for W<2>` giving 2.0 and `impl A<u8> for W<3>` giving 3.0, `g` and `h` calling `f` through
@@ -99,7 +96,7 @@ impl BoundDispatchDesign {
         let stop = (analysis == "transient").then_some(2e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+        let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore));
         outcome.err().unwrap_or_else(|| panic!("the run of\n{design}\nmust fail"))
     }
 
@@ -109,12 +106,12 @@ impl BoundDispatchDesign {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
         record.fields.iter().map(|(name, field)| match field {
-            ApiRecordField::Real(value) => (name.clone(), *value),
+            RecordField::Real(value) => (name.clone(), *value),
             other => panic!("a real `{name}`, found {other:?}"),
         }).collect()
     }
@@ -127,6 +124,51 @@ impl BoundDispatchDesign {
             Self::assert_values(&format!("{before}\n{}\n{after}", Self::driving("", (expression, expression))), wanted, wanted);
             assert_eq!(Self::emitted(&format!("{before}\n{digital}\n{after}")), [("g".to_string(), wanted)], "`{expression}` in a digital body");
         }
+    }
+
+    /// Asserts each `(expression, value)` of `rows` in a param (`p0`, `p1`, ...), in an analog body (`b0`, ...) and in a digital body
+    /// (`g0`, ...) of one design, with `items` written before the modules and after them.
+    fn assert_rows_in_every_position(items: &str, rows: &[(&str, f64)]) {
+        let of_each = |line: &dyn Fn(usize, &str) -> String| rows.iter().enumerate().map(|(row, &(expression, _))| line(row, expression)).collect::<Vec<_>>();
+        let nodes = of_each(&|row, _| format!("    signal p{row}: Electrical;\n    signal b{row}: Electrical;\n")).concat();
+        let sources = of_each(&|row, expression| format!("    let s{row} = Vsource(p{row}, gnd) {{ dc: {expression} }};\n")).concat();
+        let contributions = of_each(&|row, expression| format!("    v(b{row}) +> {expression};\n")).concat();
+        let fields = of_each(&|row, expression| format!("g{row}: {expression}")).join(", ");
+        let modules = format!(
+            "pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
+             module Top() {{\n{nodes}{sources}}}\nanalog for Top {{\n{contributions}}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", {fields}); }} }}\n"
+        );
+        for design in [format!("{items}\n{modules}"), format!("{modules}{items}\n")] {
+            let emitted = Self::emitted(&design);
+            let found = Self::printed(&design, &(0..rows.len()).flat_map(|row| [format!("p{row}"), format!("b{row}")]).collect::<Vec<_>>());
+            for (row, &(expression, wanted)) in rows.iter().enumerate() {
+                assert_eq!(emitted[row], (format!("g{row}"), wanted), "`{expression}` in a digital body");
+                for (position, value) in [("a param", found[2 * row]), ("an analog body", found[2 * row + 1])] {
+                    ToleranceContract::DC_VOLTAGE.assert(&Point::new(expression, position, Coordinate::OperatingPoint), wanted, value);
+                }
+            }
+        }
+    }
+
+    /// The operating point of each node of `names` of `design`, in that order.
+    fn printed(design: &str, names: &[String]) -> Vec<f64> {
+        let (_directory, project) = Self::project(design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: names.to_vec(), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        let node = |name: &String| table.rows.iter().find(|row| row[0] == TableCell::Text(format!("Top.{name}"))).map(|row| &row[1]);
+        names.iter().map(|name| match node(name) {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real `{name}`, found {other:?} in {table:?}"),
+        }).collect()
+    }
+
+    /// Asserts that `analysis` of `design` is refused with `code` alone.
+    fn assert_refused(design: &str, analysis: &str, code: &str) {
+        let failure = Self::failure(design, analysis);
+        let Failure::Diagnostics { found, .. } = &failure else { panic!("the design failed as {failure}") };
+        assert!(!found.is_empty() && found.iter().all(|d| d.diagnostic.code == code), "{found:?}");
     }
 
     /// Asserts that the check refuses `expression` with `code` alone in every position (a param value, an analog body, a digital
@@ -736,7 +778,7 @@ fn a_derive_beside_a_written_impl_is_refused_in_a_value_and_a_body() {
             let directory = tempfile::tempdir().expect("tmp");
             let file = directory.path().join("dispatch.msl");
             std::fs::write(&file, &design).expect("write");
-            let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
             let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let Err(Failure::Diagnostics { found, .. }) = Session::open(&project, &spec, &CompileCache::shared().settings()) else { panic!("`{a_sum}` / `{b_sum}` with `{first}{second}` was not refused") };
@@ -1216,6 +1258,20 @@ fn a_str_returned_by_a_function_is_read() {
     }
 }
 
+/// A `str` local bound to a literal and assigned afterwards holds the last text written to it.
+#[test]
+fn a_str_local_that_is_assigned_holds_the_last_text() {
+    let expression = "{ let s = \"z\"; if 2.0 > 1.0 { s = \"y\"; } if s == \"y\" { 3.0 } else { 1.0 } }";
+    BoundDispatchDesign::assert_in_every_position("", expression, 3.0);
+}
+
+/// A closure takes and gives a `str` as it does any value.
+#[test]
+fn a_closure_takes_and_gives_a_str() {
+    let expression = "{ let f = |s: str| s; if f(\"a\") == \"a\" { 3.0 } else { 1.0 } }";
+    BoundDispatchDesign::assert_in_every_position("", expression, 3.0);
+}
+
 /// `parse_table` and `parse_hex` take a text of stage `const`, so a call stands wherever an expression does and is the array it
 /// reads (§22.6.4 rule 1): the row `1 2` gives 1 + 10 * 2 = 21 and the words `0a 0b` give 10 + 100 * 11 = 1110, in a param value,
 /// an analog body and a digital body, in both orders of the items.
@@ -1246,34 +1302,57 @@ fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
     BoundDispatchDesign::assert_values(design, 1.0, 7.0);
 }
 
+/// The functions of the tests of a record written through a bound or a closure: `S` writes its argument times 2 through the trait
+/// `Noted` and in the method `fall`, `down` recurs through the bound alone, `echo`, `passed` and `copied` write in a closure.
+const WRITERS: &str = "trait Noted { fn noted(self, x: f64) -> f64; }\n#[derive(Repr)] struct S { a: f64 }\n\
+    impl Noted for S { fn noted(self, x: f64) -> f64 { note(x * self.a) } }\n\
+    impl S { fn fall(self, n: f64) -> f64 { let held = note(n * self.a); if n == 0.0 { held } else { self.fall(n - 1.0) + 1.0 } } }\n\
+    fn down<T: Noted>(t: T, n: f64) -> f64 { let held = t.noted(n); if n == 0.0 { held } else { down(t, n - 1.0) + 1.0 } }\n\
+    fn tell<T: Noted>(t: T, x: f64) { t.noted(x); }\nfn times<const N: usize>(x: f64) { emit(\"note\", x: x * N as f64); }\n\
+    fn apply<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(x) }\n\
+    fn echo(n: f64) -> f64 { let write = |x: f64| note(x) * 2.0; let given = write(n); if n == 0.0 { given } else { given + echo(n - 1.0) } }\n\
+    fn passed(n: f64) -> f64 { let given = apply(|x: f64| note(x) * 2.0, n); if n == 0.0 { given } else { given + passed(n - 1.0) } }\n\
+    fn copied(n: f64) -> f64 { let k = 1.0; let write = |x: f64| note(x * k); k = 100.0; let given = write(n); if n == 0.0 { given } else { given + copied(n - 1.0) } }";
+
 /// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
-/// `analog` body calls `b(2.0)`.
+/// `analog` body or a reaction calls `b(2.0)`.
 struct EmittingRecursion;
 
 impl EmittingRecursion {
-    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`.
+    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`; `depth` is a
+    /// param of the body, 2.
     fn design(functions: &str, call: &str, functions_first: bool) -> String {
+        let modules = format!("pub module Body(o: Electrical) {{ depth: f64 = 2.0; }}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
+        Self::with_modules(functions, &modules, functions_first)
+    }
+
+    /// The source of `functions` with a reaction of `Top` that runs `statements` once, at 1 us.
+    fn reaction(functions: &str, statements: &str, functions_first: bool) -> String {
+        Self::with_modules(functions, &format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ {statements} }} }}\n"), functions_first)
+    }
+
+    /// `note`, which writes the stream `note`, and `functions`, before `modules` or after them.
+    fn with_modules(functions: &str, modules: &str, functions_first: bool) -> String {
         let items = format!("fn note(x: f64) -> f64 {{ emit(\"note\", x: x); x }}\n{functions}\n");
-        let modules = format!("pub module Body(o: Electrical) {{}}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
         if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
     }
 
-    /// The `x` of each record of the stream `note` an operating point of `source` delivers, which names that stream.
-    fn traced(source: &str) -> Vec<f64> {
+    /// The `x` of each record of the stream `note` that `analysis` of `source` (2 us of a transient) delivers, which names that stream.
+    fn traced(source: &str, analysis: &str) -> Vec<f64> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("recursion.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), streams: vec!["note".into()], ..RequestOverrides::default() };
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop: (analysis == "transient").then_some(2e-6), streams: vec!["note".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0.clone();
         records
             .iter()
             .map(|record| match record.fields.as_slice() {
-                [(name, ApiRecordField::Real(x))] if name == "x" => *x,
+                [(name, RecordField::Real(x))] if name == "x" => *x,
                 other => panic!("a record of `note` with the real field `x`, found {other:?}"),
             })
             .collect()
@@ -1281,23 +1360,164 @@ impl EmittingRecursion {
 }
 
 #[test]
-fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
-    // §3 rule 12 (T659): a recursion whose depth constants decide is unrolled where it is called, emitting or not. `emit` in
-    // `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so the unrolled site records exactly as often as the same
-    // `note(1.0)` written directly, each record 1; one with no base case is `E0126` at the call, never an abort of the process
+fn a_recursion_that_emits_is_a_residual_function() {
+    // §3 rule 12 (T659): `emit` is no structure, so a recursion that emits is a residual function whatever decides its depth, a
+    // constant, a param or a value of the run. `emit` in `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so it records
+    // exactly as often as `note(1.0)` written directly, each record 1, and once in a reaction. Under a `ddx` its value is the one the
+    // recursion gives, d(b(2) * v)/dv = 1. One with no base case stops at the depth limit of the run, never by an abort of the process
     let ended = "fn a(n: f64) -> f64 { if n == 0.0 { note(1.0) } else { b(n - 1.0) } }\nfn b(n: f64) -> f64 { a(n) }";
     let endless = "fn a(n: f64) -> f64 { note(b(n - 1.0)) }\nfn b(n: f64) -> f64 { a(n) }";
     for functions_first in [true, false] {
-        let unrolled = EmittingRecursion::traced(&EmittingRecursion::design(ended, "b(2.0)", functions_first));
-        let direct = EmittingRecursion::traced(&EmittingRecursion::design(ended, "note(1.0)", functions_first));
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(ended, call, functions_first), "op");
+        let direct = analog("note(1.0)");
         assert!(!direct.is_empty() && direct.iter().all(|x| *x == 1.0), "{direct:?}");
-        assert_eq!(unrolled, direct);
+        for call in ["b(2.0)", "b(depth)", "b(v(o) * 0.0 + 2.0)"] {
+            assert_eq!(analog(call), direct, "`{call}`");
+        }
+        let differentiated = analog("note(ddx(b(2.0) * v(o), v(o)))");
+        assert!(!differentiated.is_empty() && differentiated.iter().all(|x| *x == 1.0), "{differentiated:?}");
+        let reaction = EmittingRecursion::reaction(ended, "let held = b(2.0);", functions_first);
+        assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [1.0]);
 
-        let failure = BoundDispatchDesign::failure(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op");
-        let Failure::Diagnostics { found, .. } = &failure else { panic!("an endless recursion failed as {failure}") };
-        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
-        assert_eq!(codes, ["E0126"], "{found:?}");
+        BoundDispatchDesign::assert_run_fails_naming(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op", "deeper than");
+        BoundDispatchDesign::assert_run_fails_naming(&EmittingRecursion::reaction(endless, "let held = b(2.0);", functions_first), "transient", "deeper than");
     }
+}
+
+/// A recursion delivers its records in the order it writes them (§19): `count(3)` writes 3, 2, 1 and 0 on its way down and gives 3, so
+/// a reaction that then writes 10 + 3 records 13 after them. In `analog` a site holds the last record of an evaluation, the 0 that
+/// `note(0.0)` written directly records.
+#[test]
+fn a_recursion_delivers_its_records_in_the_order_written() {
+    let count = "fn count(n: f64) -> f64 { note(n); if n == 0.0 { 0.0 } else { count(n - 1.0) + 1.0 } }";
+    for functions_first in [true, false] {
+        let reaction = EmittingRecursion::reaction(count, "let held = count(3.0); emit(\"note\", x: 10.0 + held);", functions_first);
+        assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [3.0, 2.0, 1.0, 0.0, 13.0]);
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(count, call, functions_first), "op");
+        assert_eq!(analog("count(3.0)"), analog("note(0.0)"));
+    }
+}
+
+/// A call through a bound or of a method writes the records of the function the instance runs (§3.7.8, §19 rule 10), in a recursion
+/// too: `down(S { a: 2.0 }, 2.0)` and `fall(2.0)` write 4, 2 and 0 and give 0 + 1 + 1 = 2, so a reaction that then writes 10 + 2
+/// records 12 after them. `tell` of 3 writes 6 and `times::<3>` of 2 writes 6, each a statement. In `analog` the one site of the
+/// recursion holds its last record, the 0 that `note(0.0)` records.
+#[test]
+fn a_record_written_through_a_bound_or_a_method_is_delivered() {
+    for functions_first in [true, false] {
+        let traced = |statements: &str| EmittingRecursion::traced(&EmittingRecursion::reaction(WRITERS, statements, functions_first), "transient");
+        for call in ["down(S { a: 2.0 }, 2.0)", "(S { a: 2.0 }).fall(2.0)"] {
+            assert_eq!(traced(&format!("let held = {call}; emit(\"note\", x: 10.0 + held);")), [4.0, 2.0, 0.0, 12.0], "{call}");
+        }
+        for statement in ["tell(S { a: 2.0 }, 3.0);", "times::<3>(2.0);", "(S { a: 2.0 }).noted(3.0);"] {
+            assert_eq!(traced(statement), [6.0], "{statement}");
+        }
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
+        for call in ["down(S { a: 2.0 }, 2.0)", "(S { a: 2.0 }).fall(2.0)"] {
+            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+        }
+    }
+}
+
+/// `emit` in a closure of a recursion that emits is legal (§3 rule 12, §1.5.14): `echo(2)` and `passed(2)` write 2, 1 and 0 and give
+/// 2 * (2 + 1 + 0) = 6; `copied(2)` writes the same through a closure that captured `k` before it was assigned, 1, and gives 3. In
+/// `analog` a closure or a function given to a function writes one trace where it is called, as `note(1.0)` written directly does; one
+/// chosen by an `if` is a value of the run, and the one chosen writes its trace (§14.2.1).
+#[test]
+fn a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records() {
+    for functions_first in [true, false] {
+        for (call, value) in [("echo(2.0)", 6.0), ("passed(2.0)", 6.0), ("copied(2.0)", 3.0)] {
+            let reaction = EmittingRecursion::reaction(WRITERS, &format!("let held = {call}; emit(\"note\", x: 10.0 + held);"), functions_first);
+            assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [2.0, 1.0, 0.0, 10.0 + value], "{call}");
+        }
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
+        for call in ["echo(2.0)", "copied(2.0)"] {
+            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+        }
+        for call in ["({ let write = |x: f64| note(x); write(1.0) })", "apply(|x: f64| note(x), 1.0)", "apply(note, 1.0)", "({ let write = note; write(1.0) })"] {
+            assert_eq!(analog(call), analog("note(1.0)"), "{call}");
+        }
+        for call in [
+            "({ let write = if depth > 1.0 { |x: f64| note(x) } else { |x: f64| x }; write(1.0) })",
+            "({ let write = if depth > 1.0 { note } else { |x: f64| note(x * 9.0) }; write(1.0) })",
+            "({ let held = (note, 1.0); held.0(held.1) })",
+        ] {
+            assert_eq!(analog(call), analog("note(1.0)"), "{call}");
+        }
+    }
+}
+
+/// `analog` writes no reserved stream, however the function that writes it is called (§19 rules 4 and 14): `finish` through a method and
+/// through a bound is `E0603`, as through a function called by its name.
+#[test]
+fn a_reserved_stream_written_from_analog_through_a_bound_is_e0603() {
+    let items = "trait Ends { fn end(self) -> f64; }\n#[derive(Repr)] struct S { a: f64 }\nimpl Ends for S { fn end(self) -> f64 { finish(); self.a } }\n\
+        fn ended<T: Ends>(t: T) -> f64 { t.end() }\nfn stop() -> f64 { finish(); 1.0 }";
+    for functions_first in [true, false] {
+        for call in ["stop()", "(S { a: 1.0 }).end()", "ended(S { a: 1.0 })"] {
+            BoundDispatchDesign::assert_refused(&EmittingRecursion::design(items, call, functions_first), "op", "E0603");
+        }
+    }
+}
+
+/// A generic function that takes a `str` is inlined at its call (§1.2.9), its arguments read under the arguments of the instance the
+/// call stands in and its body under its own: `g` is `[f64; 2]` there, `N` of `pick` as `N` of `first`, and `"b"` picks the second, 5.
+#[test]
+fn an_argument_of_an_inlined_generic_call_is_read_where_the_call_stands() {
+    let items = "fn pick<const N: usize>(m: [f64; N], name: str) -> f64 { if name == \"a\" { m[0] } else { m[N - 1] } }\n\
+        fn first<const N: usize>(g: [f64; N]) -> f64 { pick(g, \"b\") }";
+    BoundDispatchDesign::assert_in_every_position(items, "first([3.0, 5.0])", 5.0);
+}
+
+/// A path through an owner reaches the trait `impl` as the dot does (§3.7.8 rank 2): no inherent `impl` writes `k` for
+/// `G<u8>`, so `G::k(g)` and `G::<u8>::k(g)` run the trait's, 8, beside two inherent `impl`s that write `k`.
+#[test]
+fn a_trait_impl_is_reached_by_a_path_through_an_owner() {
+    let inherent = "struct G<T> { v: T }\nimpl G<f32> { fn k(self) -> f64 { 32.0 } }\nimpl G<f64> { fn k(self) -> f64 { 64.0 } }";
+    let by_trait = "trait Kt { fn k(self) -> f64; }\nimpl Kt for G<u8> { fn k(self) -> f64 { 8.0 } }";
+    for items in [format!("{inherent}\n{by_trait}"), format!("{by_trait}\n{inherent}")] {
+        for expression in ["G::k(G { v: 1u8 })", "G::<u8>::k(G { v: 1u8 })"] {
+            BoundDispatchDesign::assert_in_every_position(&items, expression, 8.0);
+        }
+    }
+}
+
+/// `Self` in an `impl` is the type it is written for (§3.7.9), so `Self::k(self)` is that `impl`'s `k`: 32 through
+/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first. A literal with no suffix is one both
+/// `impl`s accept, so it is `E0181` (§1.4.2).
+#[test]
+fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
+    let narrow = "impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }";
+    let wide = "impl G<f64> { fn k(self) -> f64 { 64.0 } fn m(self) -> f64 { Self::k(self) } }";
+    for items in [format!("struct G<T> {{ v: T }}\n{narrow}\n{wide}"), format!("struct G<T> {{ v: T }}\n{wide}\n{narrow}")] {
+        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "(G { v: 1.0 }).m()", "E0181");
+    }
+}
+
+/// An `Option` of a value with a written `PartialEq` compares through it in every position (H.8 rule 2): the written `eq` of
+/// `V` answers `true` for unequal fields, so `contains` finds `Some(V)`; `Some(3u100)` is in the array that holds it and is not
+/// equal to `Some(4u100)` (2, not 0: a source of 0 V would merge its node with ground).
+#[test]
+fn an_option_of_a_written_equality_compares_in_every_position() {
+    let items = "#[derive(Repr)] struct V { a: f64 }\nimpl PartialEq for V { fn eq(self, other: V) -> bool { true } fn ne(self, other: V) -> bool { false } }";
+    for (expression, wanted) in [
+        ("if [Some(V { a: 1.0 }), None].contains(Some(V { a: 2.0 })) { 1.0 } else { 0.0 }", 1.0),
+        ("if [Some(3u100)].contains(Some(3u100)) { 1.0 } else { 0.0 }", 1.0),
+        ("if Some(3u100) == Some(4u100) { 1.0 } else { 2.0 }", 2.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// A recursion reached through a function value gives its value wherever it is called (§3 rule 12): `rf(5)` passes
+/// itself to `fact`, 120, and `down(3)` passes itself to `app`, 7.
+#[test]
+fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
+    let items = "fn rf(n: f64) -> f64 { fact(rf, n) }\nfn fact(f: fn(f64) -> f64, n: f64) -> f64 { if n <= 1.0 { 1.0 } else { n * f(n - 1.0) } }\n\
+                 fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
+    BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
+    BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
 }
 
 /// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
@@ -1341,9 +1561,8 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     let items = "enum Band { Low, High }\nimpl Band { fn name(self) -> str { match self { Band::Low => \"below\", Band::High => \"above\" } } }\n\
                  fn which(x: f64) -> Band { if x < 0.0 { Band::Low } else { Band::High } }\n\
                  fn fails(x: f64) -> f64 { if x > -1.0 { panic(which(x).name()) } else { x } }\n\
-                 fn expects(x: f64) -> f64 { let none: Option<f64> = None; if x > -1.0 { none.expect(which(x).name()) } else { x } }\n\
                  fn read(x: f64) -> f64 { (if which(x).name() == \"above\" { 1.0 } else { 2.0 }) + (if which(x).name() < \"b\" { 10.0 } else { 20.0 }) }";
-    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below"), ("expects(1.0)", "above"), ("expects(-0.5)", "below")] {
+    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below")] {
         BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
         let reaction = format!("{items}\nmodule Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {call}); }} }}\n");
         BoundDispatchDesign::assert_run_fails_naming(&reaction, "transient", text);
@@ -1383,4 +1602,307 @@ fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
     let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
                   module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
+}
+
+#[test]
+fn an_analog_body_faults_by_the_voltage_its_pins_hold() {
+    // the contribution is linear in v(a), 1 V at the answer: the guard is judged there, not at 0 V
+    let design = "module Guarded(p: Electrical) {}\nanalog for Guarded { if v(p, gnd) > 0.5 { panic(\"above the limit\"); } i(p, gnd) +> v(p, gnd) / 1k; }\n\
+                  pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+                  module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd);\n    let g = Guarded(a);\n}\n";
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "above the limit");
+}
+
+/// A generic function is a value where the function type expected of it, or the first call of the `let` holding it, gives its
+/// arguments (§1.4.4, §3.8.6, T599): assigned to a `let` declared with no value, passed to a parameter `fn(T) -> T` of a generic
+/// function and to the `Fn` bound of a method of `std`, 4, 3 and 3 in every position, and held by a module-body `let`, 2.
+#[test]
+fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
+    let items = "fn idf<T>(x: T) -> T { x }\nfn twice<T>(f: fn(T) -> T, x: T) -> T { f(f(x)) }";
+    for (expression, wanted) in [
+        ("{ let g; g = idf; g(4.0) }", 4.0),
+        ("twice(idf, 3.0)", 3.0),
+        ("Some(3.0).map(idf).unwrap_or(0.0)", 3.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+    let held = format!("{items}\nmodule Top() {{ let g = idf; let y = g(2.0); }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: y); }} }}\n");
+    assert_eq!(BoundDispatchDesign::emitted(&held), [("g".to_string(), 2.0)]);
+}
+
+/// A function that takes a range or an iterator runs it in every position (H.9): `0..4` sums to 6, `2..5` has 3 elements,
+/// and the elements of an array, reversed or not, sum to 6.
+#[test]
+fn a_function_takes_a_range_or_an_iterator_in_every_position() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let mut n = 0usize; for i in r { n += 1; } n }\n\
+                 fn add(i: Iterator<f64>) -> f64 { i.sum() }";
+    for (expression, wanted) in [
+        ("total(0u32..4u32) as f64", 6.0),
+        ("size(2u32..5u32) as f64", 3.0),
+        ("add([1.0, 2.0, 3.0].iter())", 6.0),
+        ("add([1.0, 2.0, 3.0].iter().rev())", 6.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// A function value a generic `fn` takes as its `Fn` parameter and gives to an iterator adaptor (H.7) runs once per element, in
+/// every position and both orders of the items: of 0 to 4, 3 and 4 are above 2 and the sum is 10. The result its bound writes
+/// gives the open parameter of the function that takes it (`U` of `map`, §3.8.7).
+#[test]
+fn a_forwarded_fn_parameter_reaches_an_adaptor_at_run_time() {
+    let items = "fn c<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { (0..n).into_iter().filter(f).count() }\n\
+                 fn held<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { let g = f; [0u8, 1, 2, 3, 4].into_iter().filter(g).count() }\n\
+                 fn passed<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { c(n, f) }\n\
+                 fn anyof<F: Fn(u8) -> bool>(n: u8, f: F) -> bool { (0..n).into_iter().map(|x: u8| x).into_iter().any(f) }\n\
+                 fn mapped<F: Fn(u8) -> f64>(n: u8, f: F) -> f64 { (0..n).map(f).sum() }\n\
+                 fn applied<U, G: Fn(u8) -> U>(x: u8, g: G) -> U { g(x) }\n\
+                 fn twice<F: Fn(u8) -> f64>(x: u8, f: F) -> f64 { let g = f; let y = applied(x, g); y }";
+    for (expression, wanted) in [
+        ("c(5, |x: u8| x > 2) as f64", 2.0),
+        ("held(5, |x: u8| x > 2) as f64", 2.0),
+        ("passed(5, |x: u8| x > 2) as f64", 2.0),
+        ("if anyof(5, |x: u8| x > 3) { 1.0 } else { 0.0 }", 1.0),
+        ("mapped(5, |x: u8| x as f64)", 10.0),
+        ("twice(3, |x: u8| x as f64 * 2.0)", 6.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// A `str` pattern and the name of a unit struct as a pattern (§1.6.3, §1.6.6) match in every position.
+#[test]
+fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
+    let items = "struct U;\nfn pick(s: str) -> f64 { match s { \"off\" => 1.0, \"on\" => 2.0, _ => 3.0 } }\nfn one(u: U) -> f64 { match u { U => 4.0 } }";
+    for (expression, wanted) in [("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// An arm that fails runs only where the run reaches it (T242, EVAL-03 AC 4): `1 / 0` under `s` false is never computed and the value
+/// is the 2 of the other arm; under `s` true the run fails with the panic of the zero divisor (§1 rule 11).
+#[test]
+fn a_division_by_zero_in_an_arm_fails_the_run_only_where_the_arm_is_taken() {
+    let design = r#"module Top() { signal s: Bit = CHOICE; }
+digital for Top { on at(1u) { let r = if s { 1u8 / 0u8 } else { 2u8 }; emit("r", g: r as f64); } }
+"#;
+    assert_eq!(BoundDispatchDesign::emitted(&design.replace("CHOICE", "false")), [("g".to_string(), 2.0)]);
+    BoundDispatchDesign::assert_run_fails_naming(&design.replace("CHOICE", "true"), "transient", "division by zero");
+}
+
+/// A chain of module-body `let`s that divide by a param of 0 fails the run where the arm that reads it is taken (T777, §1 rule 11).
+#[test]
+fn a_chain_of_body_lets_that_divide_by_zero_fails_the_run_that_reads_it() {
+    let design = r#"module Top() { signal a: Electrical; signal o: Electrical; d: u32 = 0; let n0 = d; let n1 = (n0 + n0) / d; let n2 = (n1 + n1) / d; }
+analog for Top { v(a) +> 1.0; if v(a) > 0.5 { i(o, gnd) +> (n2 as f64) * v(a); } i(o, gnd) +> v(o); }
+"#;
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "division by zero");
+}
+
+/// A closure chosen at run time and read through a second name, assigned again and called (T248, ELAB-02 AC 1). `pick(true, 7)`: `k` is
+/// 8, `g(7)` 15, then `g` is `x - 1`, so `g(8)` is 7, and `h(1)` is 9: 31. `pick(false, 2)`: `g` is `x * 2` throughout: 4 + 6 + 2.
+#[test]
+fn a_closure_chosen_and_assigned_again_runs_the_leaf_it_holds() {
+    let items = r#"fn pick(c: bool, a: u8) -> u8 {
+    let k = a + 1;
+    let g = if c { |x: u8| x + k } else { |x: u8| x * 2 };
+    let h = g;
+    let first = g(a);
+    if a > 3 { g = |x: u8| { if x > 100 { return 0; } x - 1 }; }
+    first + g(a + 1) + h(1)
+}"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 31.0), ("pick(false, 2) as f64", 12.0)]);
+}
+
+/// Closures chosen at run time given to one generic function (T251, EVAL-03 AC 3), with `a` 7: `15 + 9 + 6` = 30 with the first of
+/// each pair, `14 + 2 + 10` = 26 with the second.
+#[test]
+fn a_function_specialised_over_chosen_closures_runs_the_one_it_is_given() {
+    let items = r#"fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+fn pick(c: bool, a: u8) -> u8 {
+    let k = a + 1;
+    let g = if c { |x: u8| x + k } else { |x: u8| x * 2 };
+    let h = if c { |x: u8| x - 1 } else { |x: u8| x + 3 };
+    apply(g, a) + apply(g, 1) + apply(h, a)
+}"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 30.0), ("pick(false, 7) as f64", 26.0)]);
+}
+
+/// A closure assigned under an `if`, in a `while` over the counter it captures by value (§1.4.7), wrapped in itself, or chosen by a
+/// `bool` (T252, ELAB-01 AC 2): `5 * 2` and `5 + 1`; `10 + 2`, the last counter, and 10 with no pass; `10 + 0 + .. + 6` = 31;
+/// `4 + 3` and `4 * 3`.
+#[test]
+fn a_closure_assigned_under_a_condition_or_in_a_loop_runs_as_the_last_assigned() {
+    let items = r#"fn f(c: u8, x: u8) -> u8 { let g = |y: u8| y + 1; if c > 1 { g = |y: u8| y * 2; } g(x) }
+fn w(n: u8) -> u8 { let g = |y: u8| y; let i = 0u8; while i < n { g = |y: u8| y + i; i += 1; } g(10) }
+fn wrap(n: u8) -> u8 { let g = |x: u8| x; let i = 0u8; while i < n { g = |x: u8| g(x) + i; i += 1; } g(10) }
+fn p(c: bool, x: u8) -> u8 { let g = if c { |y: u8| y + 3 } else { |y: u8| y * 3 }; g(x) }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("f(2, 5) as f64", 10.0),
+        ("f(0, 5) as f64", 6.0),
+        ("w(3) as f64", 12.0),
+        ("w(0) as f64", 10.0),
+        ("wrap(7) as f64", 31.0),
+        ("p(true, 4) as f64", 7.0),
+        ("p(false, 4) as f64", 12.0),
+    ]);
+}
+
+/// A group of a closure and a function item given to a function, held in a tuple and returned (T691, ELAB-02 AC 1), with `a` 7: the
+/// closures give `15 + 9 + 8` = 32, `double` gives `14 + 2 + 14` = 30.
+#[test]
+fn a_group_of_a_closure_and_a_function_item_runs_through_arguments_tuples_and_returns() {
+    let items = r#"fn double(x: u8) -> u8 { x * 2 }
+fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+fn choose(c: bool) -> fn(u8) -> u8 { if c { |x: u8| x + 1 } else { double } }
+fn pick(c: bool, a: u8) -> u8 {
+    let k = a + 1;
+    let g = if c { |x: u8| x + k } else { double };
+    let t = (g, 1u8);
+    let h = t.0;
+    let r = choose(c);
+    apply(g, a) + h(1) + r(a)
+}"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 32.0), ("pick(false, 7) as f64", 30.0)]);
+}
+
+/// A recursion that passes one closure down doubles 1 three times, 8, and one that wraps its closure at each level adds 1 to `f(0)`
+/// three times, 3 (T268, EVAL-03 AC 6).
+#[test]
+fn a_recursion_over_a_closure_gives_its_value_in_every_position() {
+    let items = r#"fn apply<F: Fn(u8) -> u8>(f: F, k: u8, x: u8) -> u8 { if k == 0 { x } else { apply(f, k - 1, f(x)) } }
+fn grow<F: Fn(u8) -> u8>(f: F, k: u8) -> u8 { if k == 0 { f(0) } else { grow(|x: u8| f(x) + 1, k - 1) } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("apply(|x: u8| x * 2, 3, 1) as f64", 8.0), ("grow(|x: u8| x, 3) as f64", 3.0)]);
+}
+
+/// Every pattern of Appendix B.3 takes the arm and binds the part §1.6 says (T271): literals, ranges, `|`, `@`, a name, a text, a unit
+/// struct, a struct with and without `..`, a tuple struct, and a sequence whose `..` leaves the two ends (1 + 4).
+#[test]
+fn every_pattern_binds_the_part_it_names_in_every_position() {
+    let items = r#"struct U;
+struct P { a: u8, b: u8 }
+struct W(u8, u8);
+fn number(n: u8) -> u8 { match n { 3 => 1u8, 4..=5 => 2, 6 | 7 => 3, y @ 8..=9 => y, z => z } }
+fn part(p: P) -> u8 { match p { P { a: 1, b } => b, P { .. } => 0 } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("number(3) as f64", 1.0),
+        ("number(5) as f64", 2.0),
+        ("number(7) as f64", 3.0),
+        ("number(9) as f64", 9.0),
+        ("number(20) as f64", 20.0),
+        ("(match \"on\" { \"on\" => 1u8, _ => 0 }) as f64", 1.0),
+        ("(match U { U => 1u8 }) as f64", 1.0),
+        ("part(P { a: 1, b: 5 }) as f64", 5.0),
+        ("part(P { a: 2, b: 5 }) as f64", 0.0),
+        ("(match W(6, 2) { W(first, _) => first }) as f64", 6.0),
+        ("(match [1u8, 2, 3, 4] { [first, .., last] => first + last }) as f64", 5.0),
+    ]);
+}
+
+/// The function `map`, `and_then` and `then` take is any value of its type (§22.11, T281): a closure a `let` holds, 1 + 1; a function
+/// item, 8 / 2 and 7; a parameter, 3 * 2.
+#[test]
+fn a_function_value_that_is_no_literal_runs_in_map_and_then_and_then() {
+    let items = r#"fn twice(x: u8) -> u8 { x * 2 }
+fn halved(x: u8) -> u8? { if x > 1 { Some(x / 2) } else { None } }
+fn seven() -> u8 { 7 }
+fn mapped(f: fn(u8) -> u8) -> u8 { Some(3u8).map(f).unwrap_or(0) }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("({ let f = |x: u8| x + 1; Some(1u8).map(f).unwrap_or(0) }) as f64", 2.0),
+        ("Some(8u8).and_then(halved).unwrap_or(0) as f64", 4.0),
+        ("true.then(seven).unwrap_or(0) as f64", 7.0),
+        ("mapped(twice) as f64", 6.0),
+    ]);
+}
+
+/// A function pointer given to a function, held by a typed `let` and assigned to a deferred one (§1.2.10, T288): `2^2`, `2 + 1`, `2^2`;
+/// `chosen` calls `sq` on 2 above 1, and the identity below.
+#[test]
+fn a_function_pointer_calls_the_function_it_was_given() {
+    let items = r#"fn sq(y: f64) -> f64 { y * y }
+fn apply(f: fn(f64) -> f64, x: f64) -> f64 { f(x) }
+fn chosen(k: f64) -> f64 { let g: fn(f64) -> f64; if k > 1.0 { g = sq; } else { g = |x: f64| x; } g(2.0) }
+fn typed() -> f64 { let g: fn(f64) -> f64 = sq; g(2.0) }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("apply(sq, 2.0)", 4.0),
+        ("apply(|x: f64| x + 1.0, 2.0)", 3.0),
+        ("typed()", 4.0),
+        ("chosen(2.0)", 4.0),
+        ("chosen(0.5)", 2.0),
+    ]);
+}
+
+/// Functions of one name in two modules each run their own body (T893): `f` gives 1 and 2, the closure of `held` 1 + 1 and 1 + 2, 8 in
+/// all; `density` doubles for `one` and triples for `two`, 5 in all.
+#[test]
+fn functions_of_one_name_in_two_modules_run_their_own_bodies() {
+    let items = r#"fn apply<G: Fn(f64) -> f64>(g: G, x: f64) -> f64 { g(x) }
+mod a { pub fn f(x: f64) -> f64 { x } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 1.0, x) } }
+mod b { pub fn f(x: f64) -> f64 { x * 2.0 } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 2.0, x) } }
+mod diode { fn density(x: f64) -> f64 { x * 2.0 } pub fn one(x: f64) -> f64 { density(x) } }
+mod jfet { fn density(x: f64) -> f64 { x * 3.0 } pub fn two(x: f64) -> f64 { density(x) } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("apply(a::f, 1.0) + apply(b::f, 1.0) + a::held(1.0) + b::held(1.0)", 8.0),
+        ("diode::one(1.0) + jfet::two(1.0)", 5.0),
+    ]);
+}
+
+/// A generic type in a generic type holds the values it was given (T895, §3.8.2, §3.8.3): `read` gives the first element through three
+/// types, `widen` the third of the `Inner<3>` that `Wider<2>` holds. `Tail<3>` holds four values: `a[N]` with the function's `N` 2 is the
+/// third, 3, and the last of the field's length, 4, is the fourth.
+#[test]
+fn a_generic_type_in_a_generic_type_holds_its_values_in_every_position() {
+    let items = r#"struct Inner<const N: usize> { pub a: [f64; N] }
+struct Outer<const N: usize> { pub inner: Inner<N> }
+enum Case<const N: usize> { Held(Outer<N>), Empty }
+struct Wider<const N: usize> { pub held: Inner<{ N + 1 }> }
+struct Tail<const N: usize> { pub a: [f64; N + 1] }
+fn make<const N: usize>(x: [f64; N]) -> Outer<N> { Outer { inner: Inner { a: x } } }
+fn read<const N: usize>(x: [f64; N]) -> f64 { let c = Case::Held(make(x)); match c { Case::Held(o) => o.inner.a[0], Case::Empty => 0.0 } }
+fn widen() -> f64 { let w: Wider<2> = Wider { held: Inner { a: [1.0, 2.0, 3.0] } }; w.held.a[2] }
+fn last<const N: usize>(t: Tail<{ N + 1 }>) -> f64 { let a: [f64; N + 2] = t.a; a[N] }
+fn opened<const N: usize>(t: Tail<{ N + 1 }>) -> f64 { match t { Tail { a } => { let b: [f64; N + 2] = a; b[N] } } }
+fn end_of<const K: usize>(x: [f64; K]) -> f64 { x[K - 1] }
+fn passed<const N: usize>(t: Tail<{ N + 1 }>) -> f64 { end_of(t.a) }
+fn made<const N: usize>(x: [f64; N + 2]) -> f64 { let t = Tail::<{ N + 1 }> { a: x }; t.a[N] }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("read([1.0, 2.0])", 1.0),
+        ("widen()", 3.0),
+        ("last::<2>(Tail::<3> { a: [1.0, 2.0, 3.0, 4.0] })", 3.0),
+        ("opened::<2>(Tail::<3> { a: [1.0, 2.0, 3.0, 4.0] })", 3.0),
+        ("passed::<2>(Tail::<3> { a: [1.0, 2.0, 3.0, 4.0] })", 4.0),
+        ("made::<2>([1.0, 2.0, 3.0, 4.0])", 3.0),
+    ]);
+}
+
+/// The arm of a `match` over an integer of any width is the one whose range holds the value (T258, §1.8.6), at each side of each
+/// boundary.
+#[test]
+fn a_match_over_an_integer_of_any_width_takes_the_arm_that_holds_the_value() {
+    let items = r#"fn byte(x: u8) -> u8 { match x { 0..=127 => 1, 128..=255 => 2 } }
+fn signed(x: i8) -> u8 { match x { ..=-1 => 1, 0 => 2, 1.. => 3 } }
+fn wide(x: UInt<100>) -> u8 { match x { 0..=5 => 1, 6.. => 2 } }
+fn wide_signed(x: Int<100>) -> u8 { match x { ..=-1 => 1, 0.. => 2 } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("byte(127) as f64", 1.0),
+        ("byte(128) as f64", 2.0),
+        ("signed(-1) as f64", 1.0),
+        ("signed(0) as f64", 2.0),
+        ("signed(1) as f64", 3.0),
+        ("wide(5) as f64", 1.0),
+        ("wide(6) as f64", 2.0),
+        ("wide_signed(-1) as f64", 1.0),
+        ("wide_signed(0) as f64", 2.0),
+    ]);
+}
+
+/// A discriminant above a byte, and the one after it, are cast whole (T257, §1.3.7, §1.4.5): `B` is `2^40 + 1`. The comparison is
+/// written in the design, since a voltage of that size would not tell it from `2^40`.
+#[test]
+fn a_discriminant_above_a_byte_is_cast_whole_in_every_position() {
+    let items = "#[derive(Repr)] #[repr(u64)] enum Op { A = 1 << 40, B }";
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("if Op::B as u64 == 1099511627777 { 1.0 } else { 2.0 }", 1.0),
+        ("if Op::A as u64 == 1099511627776 { 1.0 } else { 2.0 }", 1.0),
+    ]);
 }

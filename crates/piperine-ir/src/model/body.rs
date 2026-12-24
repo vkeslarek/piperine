@@ -1,11 +1,13 @@
 //! The structure of one body: its params, nodes, branches, children and the records that tie them together.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, ElementNames, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +34,9 @@ pub struct BodyData {
     /// The arrays declared with no element, each by its name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) empty_arrays: Vec<EmptyArray>,
+    /// The names of the elements of each array of carriers whose element `k` is not `name[k]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) element_names: Vec<ElementNames>,
     /// The window of an array of carriers each child's port is given, parallel to `child_carriers`: `None` for a port
     /// bound whole or to a scalar carrier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -39,6 +44,12 @@ pub struct BodyData {
     /// The definitions `c = value;` and `c = value after d;`, in source order.
     #[serde(default)]
     pub(crate) drives: Vec<Drive>,
+    /// The table of locals the drives and the events read and bind (a loop, or a closure's parameter, in the value of a
+    /// definition or the argument of an event), which all of them share; empty when none binds a local of its own, and they
+    /// read `locals`.
+    /// See `Body::drive_locals`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) drive_locals: Vec<Local>,
     /// The events the body's reactions wait on, by index.
     #[serde(default)]
     pub(crate) events: Vec<Event>,
@@ -115,6 +126,10 @@ pub struct BodyData {
     /// Set by `IrBuilder::bind_child_carriers`; empty for a child with none.
     #[serde(default)]
     pub(crate) child_carriers: Vec<Vec<Option<u32>>>,
+    /// The foreign device this body stands for (`extern "cosim" module`, §8.5.7): `None` for a body lowered from MSL. An
+    /// external body has ports and listed params and no behavior of its own (`Ir::check`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) external: Option<ExternalBody>,
     /// The memo of `Body::dependencies`: derived, so outside equality and serialization.
     #[serde(skip)]
     pub(crate) dependencies: DependenciesMemo,
@@ -130,6 +145,11 @@ impl Child {
 }
 
 impl BodyData {
+    /// The table of locals the code of a drive and of an event indexes: their own, or the body's when none binds a local.
+    pub(crate) fn locals_of_drives(&self) -> &[Local] {
+        if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
+    }
+
     /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and
     /// each child's own lists, carriers, windows and drives) once the body is built.
     pub(crate) fn release_spare_capacity(&mut self) {
@@ -156,7 +176,7 @@ pub struct BodyParam {
     /// param (a value over the placer's param, §8.1.1) is joined into it.
     pub check: Option<ExpressionId>,
     /// What the check judges when it is more than the param's own `where`: the params whose `where` it holds, by their path in the
-    /// body (`laplace_nd$0.den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
+    /// body (`laplace_nd#[0].den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
     #[serde(default)]
     pub check_label: Option<String>,
     /// Whether the parameter affects the body's elaborated structure.
@@ -194,7 +214,7 @@ pub enum NodeRole {
 }
 
 /// An end of a probe or a branch: a node of the body (by index) or ground.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Terminal {
     /// A node slot of the body, by index.
     Node(u32),
@@ -218,6 +238,17 @@ pub struct Branch {
 }
 
 impl BodyParam {
+    /// The name of the param number `param` a body takes from the instance number `above` of those above it that stand for more than one
+    /// copy (§8.5.6). It holds a `$`, which no name of MSL has.
+    pub fn inherited_name(above: usize, param: usize) -> String {
+        format!("copies{above}$param{param}")
+    }
+
+    /// Whether the body takes the param from an instance above it, to count its copies: no param of the module, so no host sees it.
+    pub fn is_inherited(&self) -> bool {
+        self.name.contains('$')
+    }
+
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name
     /// unless a placed module's `where` is joined into it (`check_label`).
     pub fn check_name(&self) -> String {
@@ -340,4 +371,34 @@ pub enum ChildValue {
     /// An expression over the parent body's params: literals, params, operators, casts, math
     /// functions and calls. It reads no node, carrier, local or environment.
     Expression(ExpressionId),
+}
+
+/// The foreign device an `extern` module names (§8.5.7 to §8.5.11): the interface it speaks, the library its `#[link]`
+/// resolves to, and the model of that library it binds. The library is a path: the IR never opens it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalBody {
+    /// The interface the foreign device speaks.
+    pub abi: ExternalAbi,
+    /// The library file, resolved against the directory of the declaring source (§8.5.9).
+    pub library: PathBuf,
+    /// The model of the library the module binds, `#[link(.., model = "m")]`; `None` when the link names none.
+    pub model: Option<String>,
+    /// Where the `extern` module was declared.
+    pub origin: IrOrigin,
+}
+
+/// The interface of an external body's foreign device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExternalAbi {
+    /// `extern "cosim"`: a device of the Piperine device ABI with discrete ports only (§8.5.11).
+    Cosim,
+}
+
+impl ExternalAbi {
+    /// The ABI string the source writes for this interface.
+    pub fn text(self) -> &'static str {
+        match self {
+            ExternalAbi::Cosim => "cosim",
+        }
+    }
 }

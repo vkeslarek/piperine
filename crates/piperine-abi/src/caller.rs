@@ -17,12 +17,36 @@ use crate::function_kind::FunctionKind;
 use crate::shape::frame_lengths::FrameLengths;
 use crate::shape::index::{FunctionIndex, ReactionIndex};
 use crate::shape::view::ShapeView;
+use crate::validate::Validator;
 
 mod created_shape;
 mod status_rule;
 
 use created_shape::CreatedShape;
 use status_rule::StatusRule;
+
+/// The device types whose default shape passed the validation, by address. A device type is `'static`, so its
+/// address names it for good.
+static VALID_DEFAULT_SHAPES: std::sync::Mutex<std::collections::BTreeSet<usize>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// The check at load of ABI §10: the default shape of a device type passes every rule once, before any instance of
+/// it is created.
+struct DefaultShapes;
+
+impl DefaultShapes {
+    /// Validates the default shape of `device_type`, the first time it is asked.
+    fn check(device_type: &'static RawDeviceType) -> Result<(), CallError> {
+        let address = std::ptr::from_ref(device_type).addr();
+        let mut valid = VALID_DEFAULT_SHAPES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if valid.contains(&address) {
+            return Ok(());
+        }
+        Validator::check(device_type.default_shape())
+            .map_err(|refusal| CallError::frame(format!("device type `{}`: the default shape is refused: {refusal}", device_type.name().as_str())))?;
+        valid.insert(address);
+        Ok(())
+    }
+}
 
 /// A call that did not return `OK` (or `FINISH` from a reaction).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -245,9 +269,9 @@ struct CallBuffers {
     message: RawFailureMessage,
 }
 
-// SAFETY: ABI §12 "Calls on different instances may run on different threads": the instance is only called while
-// `calls` is held, or through the `&mut` of the one handle on it, so no two calls on it overlap whichever share or
-// thread makes them.
+// SAFETY: ABI §12.5: an instance is not bound to the thread that created it, so successive calls on it, `destroy`
+// included, may come from different threads. ABI §12.1: the instance is only called while `calls` is held, or through the
+// `&mut` of the one handle on it, so no two calls on it overlap whichever share or thread makes them.
 unsafe impl Send for Inner {}
 // SAFETY: as for `Send`; `calls` serializes every call through a shared reference.
 unsafe impl Sync for Inner {}
@@ -633,6 +657,7 @@ impl Inner {
 impl DeviceHandle {
     /// Creates an instance with initial values `(discrete pin of a parameter in the default shape, bytes)`.
     pub fn create(device_type: &'static RawDeviceType, values: &[(u32, &[u8])]) -> Result<DeviceHandle, CallError> {
+        DefaultShapes::check(device_type)?;
         let values: Vec<RawParameterValue> =
             values.iter().map(|(discrete_pin, bytes)| RawParameterValue { discrete_pin: *discrete_pin, bytes: raw::Bytes::from_slice(bytes) }).collect();
         let mut message = RawFailureMessage::EMPTY;

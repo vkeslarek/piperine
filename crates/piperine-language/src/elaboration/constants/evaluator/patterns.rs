@@ -12,6 +12,8 @@ impl ConstEval<'_, '_> {
     pub(super) fn matches_composite(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Option<Result<bool, ConstFault>> {
         let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
+            // `()` has one value
+            BodyPatternKind::Tuple(pats) if pats.is_empty() => Some(Ok(true)),
             BodyPatternKind::Tuple(pats) => Some(self.matches_parts(pats, value, at, bindings)),
             BodyPatternKind::Array(pats) => Some(self.matches_array(pats, value, at, bindings)),
             BodyPatternKind::TupleStruct { path, patterns: pats } => {
@@ -45,8 +47,8 @@ impl ConstEval<'_, '_> {
                     Ok(true)
                 }))
             }
-            BodyPatternKind::Identifier { resolution: res, .. } if self.design.language_items().names(*res, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
-            BodyPatternKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
+            BodyPatternKind::Identifier { resolution: res, .. } if self.design.language_items().names(*res, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::optional(false)))),
+            BodyPatternKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::optional(false)))),
             BodyPatternKind::Path(path) => {
                 let owner = self.pattern_owner(*path);
                 let Some(decl) = owner else { return None };

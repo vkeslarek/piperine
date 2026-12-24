@@ -169,7 +169,7 @@ fn csv_and_records_leave_the_header_and_the_wrote_line() {
 
 #[test]
 fn a_passing_check_is_hidden_a_failing_one_shown_and_all_checks_shows_both() {
-    // Book claims held here: welcome~b7e6723a, cli~1f56976d, cli~21724a6d, cli~8c30079b
+    // Book claims held here: welcome~b7e6723a, cli~1f56976d, cli~21724a6d, cli~44d9339c
     // CLI-06 AC 9 (user, 2026-11-16): by default the terminal hides `checks` records with
     // pass=true and shows pass=false, other streams stay; `--all-checks` shows both; the
     // records file keeps every record either way
@@ -326,8 +326,7 @@ impl BoundedParams {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-api/tests/fixtures/bounded_params.msl")
     }
 
-    /// `piperine run` of the design with each of `params` given as one `--param`, in order. Each
-    /// is one host `set`, applied in that order.
+    /// `piperine run` of the design with each of `params` given as one `--param`, in order.
     fn run(params: &[&str]) -> Output {
         let file = Self::file();
         let file = file.to_str().expect("path");
@@ -351,10 +350,9 @@ impl BoundedParams {
 fn a_param_is_checked_at_equality_and_against_the_others() {
     // Part III 8.1 and §8.1.23: a `where` holds at its boundary (`x >= 0.0` takes 0) and reads the
     // other params as they are now (`v_release < v_pick` takes 1.5 under the default pick of 2 and
-    // refuses 2.5); every dependent `where` is re-checked at each host `set`. Each `--param` is one
-    // host `set`, applied in order, so a table that passes through an invalid state is refused
-    // even when its end state is valid
-    for accepted in [&["Top.t.x=0"][..], &["Top.t.x=0.5"], &["Top.t.v_release=1.5"], &["Top.t.v_release=1.2"], &["Top.t.v_release=0.5", "Top.t.v_pick=1.0"]] {
+    // refuses 2.5). The `--param` entries of one command line are one write (§23.1 rule 6): every
+    // value is in place before each dependent `where` is judged, once
+    for accepted in [&["Top.t.x=0"][..], &["Top.t.x=0.5"], &["Top.t.v_release=1.5"], &["Top.t.v_release=1.2"], &["Top.t.v_release=0.5", "Top.t.v_pick=1.0"], &["Top.t.v_pick=1.0", "Top.t.v_release=0.5"]] {
         PiperineProcess::stdout_of(&BoundedParams::run(accepted));
     }
     for refused in [&["Top.t.x=-1"][..], &["Top.t.v_release=2.5"], &["Top.t.v_release=2"]] {
@@ -362,7 +360,6 @@ fn a_param_is_checked_at_equality_and_against_the_others() {
     }
     // the pick alone makes `v_release = 1.2 < v_pick` false: the release's check refuses it
     BoundedParams::assert_refused(&["Top.t.v_pick=1.0"], "v_release");
-    BoundedParams::assert_refused(&["Top.t.v_pick=1.0", "Top.t.v_release=0.5"], "v_release");
     BoundedParams::assert_refused(&["Top.t.v_pick=1.0", "Top.t.v_release=1.5"], "v_release");
 }
 
@@ -383,4 +380,29 @@ fn a_long_transient_at_the_default_resolution_lands_its_crossings() {
     let reference = picoseconds.lines().find(|l| l.contains(" metrics ")).expect("metrics at 1 ps");
     let timing = |line: &str| line.split_whitespace().filter(|c| c.starts_with("t_on=") || c.starts_with("t_off=") || c.starts_with("run_on=")).map(str::to_string).collect::<Vec<_>>();
     assert_eq!(timing(metrics), timing(reference), "the same edges at both resolutions");
+}
+
+#[test]
+fn diag03_ac2_where_deny_warnings_given_treat_warning_error() {
+    // DIAG-03 AC 2: a cast to the same type is `W0101`, printed with its exit status and result unchanged; `--deny-warnings`
+    // makes it an error of `check` and of `run`
+    let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top() {\n    signal a: Electrical;\n    let same = 1u8 as u8;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("cast.msl");
+    std::fs::write(&file, text).expect("write");
+    let file = file.to_str().expect("utf-8 path");
+
+    let checked = PiperineProcess::piperine_in(dir.path(), &["check", file]);
+    assert!(PiperineProcess::stdout_of(&checked).starts_with("ok: cast "));
+    assert!(PiperineProcess::text(&checked.stderr).contains("W0101"), "{}", PiperineProcess::text(&checked.stderr));
+    let denied = PiperineProcess::failed(&PiperineProcess::piperine_in(dir.path(), &["check", file, "--deny-warnings"]), 1);
+    assert!(denied.contains("W0101") && denied.contains("error: typeck failed with 1 diagnostic(s)"), "{denied}");
+
+    let ran = PiperineProcess::piperine_in(dir.path(), &["run", file, "--analysis", "op"]);
+    assert!(PiperineProcess::stdout_of(&ran).starts_with("run cast: op, top Top\n"));
+    assert!(PiperineProcess::text(&ran.stderr).contains("W0101"), "{}", PiperineProcess::text(&ran.stderr));
+    let refused = PiperineProcess::piperine_in(dir.path(), &["run", file, "--analysis", "op", "--deny-warnings"]);
+    assert!(refused.stdout.is_empty(), "{}", PiperineProcess::text(&refused.stdout));
+    let refused = PiperineProcess::failed(&refused, 1);
+    assert!(refused.contains("W0101"), "{refused}");
 }

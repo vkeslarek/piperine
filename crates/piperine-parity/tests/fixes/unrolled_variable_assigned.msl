@@ -1,0 +1,14 @@
+// The name a `for` binds is a local (§1.5.12): an iteration of a loop that unrolls may assign it, and the next one binds its own integer
+// (§1.8.9). Each node has 1 ohm to ground.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// 1 + 2
+module Stepped(o: Electrical) {}
+analog for Stepped { for k in 0..2 { k += 1; i(gnd, o) +> k as f64; } }
+// 0 + 10 + 2
+module Replaced(o: Electrical) {}
+analog for Replaced { for k in 0..3 { if k == 1 { k = 10; } i(gnd, o) +> k as f64; } }
+module Bench() {
+    signal a1: Electrical; let load1 = Resistor { r: 1.0 }(a1, gnd); let stepped = Stepped(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1.0 }(a2, gnd); let replaced = Replaced(a2);
+}

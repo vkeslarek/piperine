@@ -19,7 +19,7 @@ use std::spice::soi::terminals::SoiBody;
 
 use std::spice::constants::{BOLTZMANN, CHARGE};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The permittivity of vacuum of the BSIMSOI files, F/m (`EPS0` of `b4soiset.c`, `b4soitemp.c` and `b4soild.c`).
 const VACUUM_PERMITTIVITY: f64 = 8.85418e-12;
@@ -2505,6 +2505,34 @@ module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// nodes included, and its body `b` is a node its placer holds at the source plus `vbsusr`.
     vbsusr_evaluation: bool = false;
 
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The voltage of the bulk node of the drain junction over the inner source, in an n-channel device, before its limit.
+    signal unlimited_drain_junction_source: Tracked;
+    /// The voltage of the bulk node of the drain junction over the inner drain, in an n-channel device, before its limit.
+    signal unlimited_drain_junction_drain: Tracked;
+    /// The voltage of the bulk node of the source junction over the inner source, in an n-channel device, before its limit.
+    signal unlimited_source_junction_source: Tracked;
+    /// The voltage of the bulk node of the source junction over the inner drain, in an n-channel device, before its limit.
+    signal unlimited_source_junction_drain: Tracked;
+    /// The charge of the inner gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the back gate, kept for its rate.
+    signal stored_back_gate_charge: Charge;
+    /// The charge of the body, kept for its rate.
+    signal stored_body_charge: Charge;
+    /// The charge of the mid gate, kept for its rate.
+    signal stored_midgate_charge: Charge;
+    /// The charge of the source junction, kept for its rate.
+    signal stored_source_junction_charge: Charge;
+    /// The charge of the drain junction, kept for its rate.
+    signal stored_drain_junction_charge: Charge;
+    /// The heat of the device, kept for its rate.
+    signal stored_heat: StoredHeat;
     // b4soiset.c: the operation of the device (soimod) and whether it has a body, with what they are computed from, read by the
     // `analog` block and by the check of `on settle()`: a block sees the `let`s of the module, not those of another.
     let sign = match polarity {
@@ -3843,44 +3871,44 @@ analog for Bsim4SoiDevice {
     // The evaluation at vbsusr limits nothing: ngspice's MODEINITSMSIG load reads the operating point's voltages as they are
     // (b4soild.c 506-524), and the evaluation owns no limit state
     let vg = if stamps {
-        limit(v(gate), |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
+        limit(gate, |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
     } else {
         v(gate)
     };
     let vd = if stamps {
-        limit(v(drain), |new, old| step_limit(new, old, 3.0), sign * seed_vds)
+        limit(drain, |new, old| step_limit(new, old, 3.0), sign * seed_vds)
     } else {
         v(drain)
     };
     let vs = if stamps {
-        limit(v(source), |new, old| step_limit(new, old, 3.0), 0.0)
+        limit(source, |new, old| step_limit(new, old, 3.0), 0.0)
     } else {
         v(source)
     };
     let vp = if body_contact_exists && stamps {
-        limit(v(p), |new, old| step_limit(new, old, 3.0), sign * seed_vps)
+        limit(p, |new, old| step_limit(new, old, 3.0), sign * seed_vps)
     } else if body_contact_exists {
         v(p)
     } else {
         0.0
     };
     let ve = if stamps {
-        limit(v(e), |new, old| step_limit(new, old, 3.0), sign * seed_ves)
+        limit(e, |new, old| step_limit(new, old, 3.0), sign * seed_ves)
     } else {
         v(e)
     };
     let vgge = if stamps {
-        limit(v(g), |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
+        limit(g, |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
     } else {
         v(g)
     };
     let vggm = if stamps {
-        limit(v(midgate), |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
+        limit(midgate, |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
     } else {
         v(midgate)
     };
     let del_temp = if selfheat && stamps {
-        limit(potential(t), |new, old| step_limit(new, old, 5.0), 0.0)
+        limit(t, |new, old| step_limit(new, old, 5.0), 0.0)
     } else if selfheat {
         potential(t)
     } else {
@@ -3895,32 +3923,38 @@ analog for Bsim4SoiDevice {
     let vses = sign * (v(s) - v(source));
     let vdes = sign * (v(d) - v(source));
     let vbs_node = sign * (body_node_voltage - v(source));
+    potential(unlimited_body_source) +> vbs_node;
+    potential(unlimited_body_drain) +> vbs_node - vds;
     let vbs_limited = if !stamps {
         vbs_node
     } else if vds >= 0.0 {
-        limit(vbs_node, |new, old| step_limit(new, old, 0.2), seed_vbs)
+        limit(unlimited_body_source, |new, old| step_limit(new, old, 0.2), seed_vbs)
     } else {
-        limit(vbs_node - vds, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
+        limit(unlimited_body_drain, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
     };
     // b4soild.c 506-517: with vbsusr given, ngspice's small-signal load evaluates the device at vbs = vbsusr, a bias its operating
     // point does not have; here a sweep linearizes the equations at the operating point (deviation B4SOI-7)
     let vbs = vbs_limited;
     let vdbs_node = sign * (v(dbody) - v(source));
     let vsbs_node = sign * (v(sbody) - v(source));
+    potential(unlimited_drain_junction_source) +> vdbs_node;
+    potential(unlimited_drain_junction_drain) +> vdbs_node - vds;
     let vdbs = if rbodymod_selected != 0 && stamps {
         if vds >= 0.0 {
-            limit(vdbs_node, |new, old| step_limit(new, old, 0.2), seed_vbs)
+            limit(unlimited_drain_junction_source, |new, old| step_limit(new, old, 0.2), seed_vbs)
         } else {
-            limit(vdbs_node - vds, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
+            limit(unlimited_drain_junction_drain, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
         }
     } else {
         vdbs_node
     };
+    potential(unlimited_source_junction_source) +> vsbs_node;
+    potential(unlimited_source_junction_drain) +> vsbs_node - vds;
     let vsbs = if rbodymod_selected != 0 && stamps {
         if vds >= 0.0 {
-            limit(vsbs_node, |new, old| step_limit(new, old, 0.2), seed_vbs)
+            limit(unlimited_source_junction_source, |new, old| step_limit(new, old, 0.2), seed_vbs)
         } else {
-            limit(vsbs_node - vds, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
+            limit(unlimited_source_junction_drain, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
         }
     } else {
         vsbs_node
@@ -5325,12 +5359,15 @@ analog for Bsim4SoiDevice {
         source_total_conductance
     };
     if stamps {
-        if drain_series_conductance != 0.0 {
+        // the resistance is there when the conductance of the params is not zero, as ngspice makes its node (b4soiset.c 2173):
+        // the bias-dependent one is that conductance over 1 + conductance * series, zero with it and for no finite series; over an
+        // infinite series (params that overflow, or a t0 of zero at an iterate) the resistance passes no current
+        if drain_conductance != 0.0 {
             i(d, drain) +> multiplier * drain_series_conductance * v(d, drain);
         } else {
             v(d, drain) +> 0.0;
         }
-        if source_series_conductance != 0.0 {
+        if source_conductance != 0.0 {
             i(s, source) +> multiplier * source_series_conductance * v(s, source);
         } else {
             v(s, source) +> 0.0;
@@ -5909,29 +5946,37 @@ analog for Bsim4SoiDevice {
     // each into its node and out of the source, times m and the type. ngspice loads none with `debug` below zero (the C
     // jumps to line850), and the body's only with a body (not soimod 2).
     let charges_loaded = debug >= 0;
+    charge(stored_gate_charge) +> qgate_integrated;
+    charge(stored_drain_charge) +> qdrn_integrated;
+    charge(stored_back_gate_charge) +> qsub_integrated;
+    charge(stored_body_charge) +> qbody_integrated;
+    charge(stored_midgate_charge) +> qgmid_integrated;
+    charge(stored_source_junction_charge) +> qjs_integrated;
+    charge(stored_drain_junction_charge) +> qjd_integrated;
     if stamps && charges_loaded {
-        i(gate, source) +> multiplier * sign * ddt(qgate_integrated);
-        i(drain, source) +> multiplier * sign * ddt(qdrn_integrated);
-        i(e, source) +> multiplier * sign * ddt(qsub_integrated);
+        i(gate, source) +> multiplier * sign * ddt(stored_gate_charge);
+        i(drain, source) +> multiplier * sign * ddt(stored_drain_charge);
+        i(e, source) +> multiplier * sign * ddt(stored_back_gate_charge);
         if soimod_selected != 2 {
-            i(b, source) +> multiplier * sign * ddt(qbody_integrated);
+            i(b, source) +> multiplier * sign * ddt(stored_body_charge);
         }
         if rgatemod_selected == 3 {
-            i(midgate, source) +> multiplier * sign * ddt(qgmid_integrated);
+            i(midgate, source) +> multiplier * sign * ddt(stored_midgate_charge);
         }
         if rbodymod_selected != 0 {
-            i(sbody, source) +> multiplier * sign * ddt(qjs_integrated);
-            i(dbody, source) +> multiplier * sign * ddt(qjd_integrated);
+            i(sbody, source) +> multiplier * sign * ddt(stored_source_junction_charge);
+            i(dbody, source) +> multiplier * sign * ddt(stored_drain_junction_charge);
         }
     }
 
+    potential(stored_heat) +> thermal_capacitance * del_temp;
     // b4soild.c 6242-6253, 9783-9784, 9828-9832, 10347-10348 and 10660-10667: self-heating. The temperature node takes the
     // conductance 1/rth to the ambient and the capacitance cth (its charge cth delTemp), and the power Ids Vds of the
     // channel (of every finger) flows into it; ngspice leaves the bipolar current out of the power.
     if stamps && selfheat {
         flow(t) +> multiplier * (potential(t) / thermal_resistance - ids_segment * mode_vds * nf);
         if charges_loaded {
-            flow(t) +> multiplier * ddt(thermal_capacitance * del_temp);
+            flow(t) +> multiplier * ddt(stored_heat);
         }
     }
 
@@ -6005,10 +6050,10 @@ analog for Bsim4SoiDevice {
     };
     if stamps {
         // b4soinoi.c 244-253: rd and rs, present where the node is
-        if drain_series_conductance != 0.0 {
+        if drain_conductance != 0.0 {
             i(drain, d) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_drain_conductance * multiplier, "rd");
         }
-        if source_series_conductance != 0.0 {
+        if source_conductance != 0.0 {
             i(source, s) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_source_conductance * multiplier, "rs");
         }
         // b4soinoi.c 256-284: rg, the gate electrode resistance of each rgatemod (with rgatemod 2 its share in series with

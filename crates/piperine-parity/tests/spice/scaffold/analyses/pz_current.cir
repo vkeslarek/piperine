@@ -1,0 +1,10 @@
+* the transimpedance from a current into `in` to the voltage of `out`: two finite poles and one finite zero
+* `.pz` of kind `cur` injects its own current, so the source of the twin is left out here
+R3 in 0 2k
+C3 in 0 0.2u
+R1 in out 1k
+C2 in out 0.5u
+R2 out 0 3k
+C1 out 0 1u
+.pz in 0 out 0 cur pz
+.end

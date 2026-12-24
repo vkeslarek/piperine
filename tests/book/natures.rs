@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, RequestOverrides, Record};
+use piperine::{RecordField, RequestOverrides, Record};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -85,6 +85,25 @@ fn signals_of_every_family_run() {
     assert!(sda.contains("Text(\"z\")") && sda.contains("variant: \"HighZ\""), "`sda`: no drive, `Driven::Z`: {sda}");
 }
 
+#[test]
+fn a_nature_of_the_author_s_own_has_probes_of_its_own() {
+    // natures#8 (run): the Shaft, its two probes, the Motor and the Load. natures~058686a3 "Put 12 V across the motor and give
+    // its shaft the load"; natures~bed9fa40 "The torque balance gives i = friction · speed / k, and the winding gives 12 = r · i
+    // + k · speed: the shaft settles at 133.3 rad/s, and the motor draws 2.67 A". With i = friction·speed/k put in the winding,
+    // speed = 12 / (r·friction/k + k) = 12 / (2·0.001/0.05 + 0.05) = 12 / 0.09, and i = 0.001·133.3/0.05 = 2.667. The current
+    // is read in series: `sense` is a 0 V branch that `measured` copies to a node
+    let chapter = Chapter::read();
+    let bench = "module Supply(p: Electrical, copy: Electrical) { signal inner: Electrical; }\nanalog for Supply { v(inner) +> 12.0; v(inner, p) +> 0.0; v(copy) +> i(inner, p); }\n\
+                 module Top() { signal a: Electrical; signal current: Electrical; signal s: Shaft; let supply = Supply(a, current); let m = Motor(a, gnd, s); let l = Load(s); }\n";
+    let ran = chapter.wrapped("motor.msl", "", "natures#8", bench).run(OperatingPoint::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!((ran.signal("Top.s") - 12.0 / 0.09).abs() < 1e-3, "the shaft at 133.3 rad/s: {}", ran.signal("Top.s"));
+    assert!((ran.signal("Top.current") - 0.001 * (12.0 / 0.09) / 0.05).abs() < 1e-5, "the motor draws 2.67 A: {}", ran.signal("Top.current"));
+    // "speed(p) on the electrical side is an error and not a wrong number"
+    let misread = format!("{}\nmodule Misread(p: Electrical) {{}}\nanalog for Misread {{ i(p) +> speed(p); }}\nmodule Top() {{ signal a: Electrical; let bad = Misread(a); }}\n", chapter.text("natures#8"));
+    let refused = Faulty::elaborating("natures#8", &misread, "Top");
+    assert!(refused.first("E0187").message.contains("`speed`"), "{}", refused.first("E0187").message);
+}
+
 /// The records of the alarm line the monitor `Alarm.watch` writes: a time, a level and a strength, as the stream prints them.
 struct AlarmLine;
 
@@ -97,7 +116,7 @@ impl AlarmLine {
     /// The text of the variant the field `name` of `record` holds.
     fn variant(record: &Record, name: &str) -> String {
         match Fields::of(record, name) {
-            ApiRecordField::Variant(text) => text.to_string(),
+            RecordField::Variant(text) => text.to_string(),
             other => panic!("field `{name}`: a variant, found {other:?}"),
         }
     }
@@ -108,7 +127,7 @@ impl AlarmLine {
         let records = ran.stream("line");
         assert_eq!(records.len(), expected.len(), "{:?}", ran.records);
         for (record, (time, level, strength)) in records.iter().zip(expected) {
-            Printed::holds(time, record.time, "the instant of a record");
+            Printed::holds(time, record.time.expect("a time"), "the instant of a record");
             assert_eq!((Self::variant(record, "level").as_str(), Self::variant(record, "strength").as_str()), (*level, *strength), "the record at {time}");
         }
     }
@@ -162,16 +181,16 @@ fn a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_powe
 
 #[test]
 fn the_stream_bundle_and_its_slice_run() {
-    // natures#8 (run): the Stream bundle and the Slice of the Book; natures~52790298 "Directions are written once, from the
+    // natures#9 (run): the Stream bundle and the Slice of the Book; natures~52790298 "Directions are written once, from the
     // producer's side, and flip gives the consumer's view" (holds with it). The harness is a producer that drives `valid` and
     // `data` of a `Stream` and reads `ready`, and a consumer (`flip Stream`) that drives `ready`: the slice sits between them
     // and one transfer crosses it on the clock edge `rx.beat(clk)` names
     let chapter = Chapter::read();
     let harness = "module Producer(in clk: Bit, tx: Stream<Logic<4>>) {\n    signal go: Bit = true;\n    signal word: Bit<Logic<4>> = Logic::<4> { binary: 15, value: 5 };\n    tx.valid = go;\n    tx.data = word;\n}\nmodule Consumer(in clk: Bit, rx: flip Stream<Logic<4>>) {\n    signal ok: Bit = true;\n    rx.ready = ok;\n}\ndigital for Consumer { on rx.beat(clk) { emit(\"beat\", level: rx.data.value); } }\nmodule Top() {\n    signal clk: Bit = false;\n    signal b: Stream<Logic<4>>;\n    signal d: Stream<Logic<4>>;\n    let p = Producer(clk, b);\n    let s = Slice::<Logic<4>>(clk, b, d);\n    let c = Consumer(clk, d);\n}\ndigital for Top { on at(1u) { clk <- true; } on at(2u) { clk <- false; } on at(3u) { clk <- true; } on at(4u) { clk <- false; } on at(5u) { clk <- true; } }\n";
-    let ran = chapter.wrapped("bundle.msl", "", "natures#8", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.wrapped("bundle.msl", "", "natures#9", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     // the first edge (1u) loads the slice; the edges at 3u and 5u are the two transfers the consumer sees, the word `0101` each
-    let beats: Vec<(f64, Vec<(String, ApiRecordField)>)> = ran.stream("beat").iter().map(|record| (record.time, record.fields.clone())).collect();
-    assert_eq!(beats, [(3e-6, vec![("level".to_string(), ApiRecordField::Integer(5))]), (5e-6, vec![("level".to_string(), ApiRecordField::Integer(5))])], "two transfers cross the slice");
+    let beats: Vec<(f64, Vec<(String, RecordField)>)> = ran.stream("beat").iter().map(|record| (record.time.expect("a time"), record.fields.clone())).collect();
+    assert_eq!(beats, [(3e-6, vec![("level".to_string(), RecordField::Integer(5))]), (5e-6, vec![("level".to_string(), RecordField::Integer(5))])], "two transfers cross the slice");
 }
 
 #[test]
@@ -181,7 +200,7 @@ fn an_out_port_gives_the_initial_value() {
     let source = "module Src(out q: Bit<u8> = 5) { }\nmodule Top() { signal s: Bit<u8>; let a = Src(s); }\ndigital for Top { on at(1u) { emit(\"q\", q: s); } }\n";
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = Model::written("initial.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(ran.stream("q")[0].fields, [("q".to_string(), ApiRecordField::Integer(5))], "the carrier starts at the out port's value");
+    assert_eq!(ran.stream("q")[0].fields, [("q".to_string(), RecordField::Integer(5))], "the carrier starts at the out port's value");
 }
 
 #[test]
@@ -303,9 +322,9 @@ fn the_book_drives_nets_with_strength() {
 
 #[test]
 fn the_slice_listing_bounds_time_by_default_as_gallery_example_6_does() {
-    // natures#8 amended (T116, BA3): `signal buf: Bit<T>` starts at `T::default()` (§3.3.4), so the old
+    // natures#9 amended (T116, BA3): `signal buf: Bit<T>` starts at `T::default()` (§3.3.4), so the old
     // `Slice<T: Repr>` was refused; shown here on a plain module, where `u8` has no `Default`.
     let source = "module Slice(in clk: Bit) { signal buf: Bit<u8>; }\nmodule Top() { signal c: Bit = false; let s = Slice(c); }\n";
-    let faulty = Faulty::elaborating("natures#8", source, "Top");
+    let faulty = Faulty::elaborating("natures#9", source, "Top");
     assert!(faulty.first("E0187").message.starts_with("`buf` has no initial value and its type `u8`"), "{}", faulty.first("E0187").message);
 }

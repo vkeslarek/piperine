@@ -7,15 +7,31 @@
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
+use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::OperatorImplementation;
-use crate::refusal::forms::ValueForm;
 use crate::elaboration::constants::ConstFault;
 use crate::pom::{BodyExpressionKind, DeclarationId, BodyExpressionId, LanguageItem};
 use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
+    /// The call `expr` of a method of a module on the instance a `count` is of (`self.width()`), inlined: its `self` is the instance,
+    /// whose params are values of the run. `None` for any other expression; `Some(None)` after a diagnostic.
+    pub(super) fn lower_receiver_method(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: &piperine_ir::IrOrigin) -> Option<Option<LoweredExpr>> {
+        let BodyExpressionKind::MethodCall { receiver, arguments, .. } = &self.state.design.expression_node(expr).kind else { return None };
+        let (receiver, written) = (*receiver, arguments.iter().map(|argument| argument.value).collect::<Vec<_>>());
+        self.analog().instance_receiver(scope, receiver)?;
+        let Some(crate::types::Callee::Method(function)) = self.state.types.callee(expr) else { return None };
+        let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
+            Some(slots) => slots.to_vec(),
+            None => std::iter::once(receiver).chain(written).map(Some).collect(),
+        };
+        let Some(instance) = self.method_instance(scope, expr, function, receiver) else { return Some(None) };
+        let under = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
+        Some(self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function, under }, origin.clone()))
+    }
+
     /// The call `receiver.f(arguments)` of the method `function`: the receiver and the arguments lowered
     /// in the order of its parameters, a `Call` of the method's variant (for a function of a trait, the instance for the type
     /// of the receiver). `None` after a diagnostic.
@@ -25,22 +41,7 @@ impl ValueLowering<'_, '_, '_> {
             let (ty, result, span) = (self.typed(receiver)?, self.typed(expr), self.state.design.expression_node(expr).span);
             return self.encode_levels(scope, receiver, &ty, result, span, origin);
         }
-        // a trait's own function runs for the type of its receiver, which is `Self` there, and the trait's arguments its `impl`
-        // gives; a function of a generic `impl` for the `impl`'s arguments
-        let mut impl_arguments = if self.is_trait_function(function) {
-            self.trait_function_instance(scope, expr, function, receiver)?
-        } else if self.is_generic_impl_item(function) {
-            self.method_impl_arguments(scope, expr, function, receiver)?
-        } else {
-            Vec::new()
-        };
-        // a generic method runs for its own arguments too, after its `impl`'s or its trait's (§3.8.5)
-        if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
-            let span = self.state.design.expression_node(expr).span;
-            for value in &own {
-                impl_arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
-            }
-        }
+        let impl_arguments = self.method_instance(scope, expr, function, receiver)?;
         // the receiver and the arguments in the slots of the method's parameters, by the checker's one binder (§3.2); an
         // operator's operands, bound by position, when the call records none
         let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
@@ -49,19 +50,32 @@ impl ValueLowering<'_, '_, '_> {
         };
         // a method with a handle for `self` (an `impl` on a nature) and one that reaches an analog intrinsic are inlined at the call
         // (`references.rs`, `intrinsic_reach.rs`)
-        if self.analog().inlines_call(scope, expr, function) {
-            return self.inline_instance(scope, (expr, &slots), function, &impl_arguments, origin);
-        }
-        // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
-        // row, owned by T279 (an `Event` bound, passed and returned like any value)
-        if matches!(self.typed(receiver), Some(CheckedType::Event)) {
-            let span = self.state.design.expression_node(receiver).span;
-            self.refuse(scope.values.file, span, ValueForm::EventPassedAsSelf);
-            return None;
+        if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &impl_arguments, &origin) {
+            return inlined;
         }
         let lowered = self.lower_slots(scope, expr, &slots)?;
-        let (id, ret) = self.functions().request_instance(function, impl_arguments)?;
+        let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, impl_arguments))?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
+    }
+
+    /// The generic arguments the method `function` runs for at the call `expr` on `receiver`. A trait's own function runs for the type
+    /// of its receiver, which is `Self` there, and the trait's arguments its `impl` gives; a function of a generic `impl` for the
+    /// `impl`'s arguments; a generic method for its own arguments after those (§3.8.5). `None` after a diagnostic.
+    pub(in crate::elaboration) fn method_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
+        let mut arguments = if self.is_trait_function(function) {
+            self.trait_function_instance(scope, expr, function, receiver)?
+        } else if self.is_generic_impl_item(function) {
+            self.method_impl_arguments(scope, expr, function, receiver)?
+        } else {
+            Vec::new()
+        };
+        if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
+            let span = self.state.design.expression_node(expr).span;
+            for value in &own {
+                arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
+            }
+        }
+        Some(arguments)
     }
 
     /// Whether `function` is the function `item` (`encode` or `decode`) of `Repr` with no body of its own: the trait's (a derive
@@ -163,7 +177,7 @@ impl ValueLowering<'_, '_, '_> {
     /// that derives `Default`. A type with none of these passed the check only by a defect of the checker: `P0004`, never a zero.
     pub(super) fn lower_default_of_type(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         if let Some((function, instance)) = self.written_default_instance(scope, expr, own) {
-            let (id, ret) = self.functions().request_instance(function, instance)?;
+            let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, instance))?;
             return Some(self.emit(Expression::Call { function: id, arguments: Vec::new() }, ret, origin));
         }
         let ty = self.value_type(own)?;

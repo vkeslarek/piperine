@@ -3,7 +3,7 @@
 //! one another. Each test evaluates expressions of a checked source and reads the values or the IR they give.
 
 use piperine_ir::TypeConstant;
-use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree, FamilyLowering, FamilyTable, PositionFamily};
+use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree};
 use piperine_language::evaluation::{EvaluationEnvironment, EvaluationLimits, Evaluator, PositionClass, PositionContent};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::{Stage, Types, POSITIONS};
@@ -215,47 +215,87 @@ fn edge7_recursion_s_type_const_arguments_grow_level() {
     assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`grow`")), "{found:?}");
 }
 
-#[test]
-fn the_family_table_names_every_position_family() {
-    // T246 (EVAL-01): one row per family, in the order phase 6 lands them, and the families partition the 24 rows of T1: every row
-    // stands in exactly one family.
-    let families: Vec<PositionFamily> = FamilyTable::ROWS.iter().map(|row| row.family).collect();
-    assert_eq!(families, PositionFamily::ALL, "one row per family, in landing order");
-    for number in 1..=POSITIONS.len() as u8 {
-        let holders = FamilyTable::ROWS.iter().filter(|row| row.position_rows.contains(&number)).count();
-        assert_eq!(holders, 1, "row {number} of T1 stands in exactly one family");
-    }
-    assert!(FamilyTable::ROWS.iter().flat_map(|row| row.position_rows).all(|number| usize::from(*number) <= POSITIONS.len()), "no row outside T1");
+/// One body of value code (statements, a loop with a `break`, an assignment, a `match` with a guard, a call and a method) written in
+/// every family of positions.
+struct SameForm;
 
-    // a family on the old path names the file the step that flips it rewrites, and that file is there; one on the evaluator
-    // names none. Each step flips one row, and no two share the task that does.
-    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for row in &FamilyTable::ROWS {
-        match row.lowering {
-            FamilyLowering::OldPath => assert!(source.join(row.old_path).is_file(), "{:?}: {} is the path the evaluator replaces", row.family, row.old_path),
-            FamilyLowering::Evaluator => assert!(row.old_path.is_empty(), "{:?} calls the evaluator, it has no old path", row.family),
+impl SameForm {
+    /// The function the form calls.
+    const ITEMS: &str = "fn squared(n: u8) -> u8 { n.pow(2) }";
+
+    /// The positions, each with a design that writes the form there (`@` where only a value known at elaboration stands, `#` where a
+    /// carrier may be read) and the value of the param `p` of `Top` where the design holds it in one.
+    const POSITIONS: [(&str, &str, Option<&str>); 15] = [
+        ("a const", "const NINE: u8 = @;\nmodule Top() { p: u8 = NINE; }", Some("36")),
+        ("a param default", "module Top() { p: u8 = @; }", Some("36")),
+        ("a bound param value", "module Kid(a: Electrical) { g: u8 = 0; }\nmodule Top() { p: u8 = 0; let kid = Kid(gnd) { g: @ }; }", None),
+        ("an array length", "module Top() { p: usize = [0u8; @ as usize].len(); }", Some("36")),
+        ("a trip count", "module Kid(a: Electrical) {}\nmodule Top() { for j in 0..(@ / 12) { let kid = Kid(gnd); } }", None),
+        ("a generation condition", "module Kid(a: Electrical) {}\nmodule Top() { if @ == 36 { let kid = Kid(gnd); } }", None),
+        ("an initial value", "module Top() { signal q: Bit<u8> = @; }", None),
+        ("a where", "module Top() { p: u8 = 1 where @ == 36; }", None),
+        ("a definition", "module Top() { signal c: Bit<u8> = 0; signal q: Bit<u8>; q = #; }", None),
+        ("a guard", "module Top() { signal clk: Bit = false; signal c: Bit<u8> = 0; signal q: Bit<u8> = 0; }\ndigital for Top { on clk.rise() && # == 36 { q <- 1; } }", None),
+        ("a reaction", "module Top() { signal clk: Bit = false; signal c: Bit<u8> = 0; signal q: Bit<u8> = 0; }\ndigital for Top { on clk.rise() { q <- #; } }", None),
+        ("an event argument", "module Top() { signal q: Bit<u8> = 0; }\ndigital for Top { on at(@ as f64 * 1n) { q <- 1; } }", None),
+        ("a selector", "module Top() { signal c: Bit<u8> = 0; signal o: Electrical; }\nanalog for Top { if # == 36 { v(o) +> 1.0; } else { i(o) +> 0.0; } }", None),
+        ("a contribution", "module Top() { signal c: Bit<u8> = 0; signal o: Electrical; }\nanalog for Top { i(o) +> # as f64; }", None),
+        ("a function body", "fn body(c: u8) -> u8 { # }\nmodule Top() { p: u8 = body(0); }", Some("36")),
+    ];
+
+    /// The form that starts from `start`: with 0 it is 0 + 0 + 1 + 2 + 3 = 6, whose square is 36.
+    fn from(start: &str) -> String {
+        format!("{{ let s = {start}; for k in 0..9u8 {{ if k == 4 {{ break; }} s += k; }} match Some(s) {{ Some(n) if n > 5 => squared(n), _ => 0 }} }}")
+    }
+
+    /// The design that writes the form at the position of `source`.
+    fn design(source: &str) -> String {
+        format!("{}\n{}", Self::ITEMS, source.replace('@', &Self::from("0u8")).replace('#', &Self::from("c")))
+    }
+
+    /// The files of the sources of the crate, each by its path under `src/`, whose code (comments left out) holds `text`.
+    fn sources_with(text: &str) -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut open = vec![root.clone()];
+        let mut found = Vec::new();
+        while let Some(at) = open.pop() {
+            if at.is_dir() {
+                open.extend(std::fs::read_dir(&at).expect("a directory of the crate").map(|entry| entry.expect("an entry").path()));
+                continue;
+            }
+            let source = std::fs::read_to_string(&at).expect("a source of the crate");
+            if source.lines().any(|line| !line.trim_start().starts_with("//") && line.contains(text)) {
+                found.push(at.strip_prefix(&root).expect("a path under src").to_string_lossy().to_string());
+            }
+        }
+        found.sort();
+        found
+    }
+}
+
+#[test]
+fn eval01_ac1_evaluate_value_language_expressions_statements_patterns_calls() {
+    // EVAL-01 AC 1: the same form is written in every position and each evaluates it, to the same value where a param holds it
+    for (position, source, value) in SameForm::POSITIONS {
+        let source = SameForm::design(source);
+        let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{position}: {found:?}\n{source}"));
+        if let Some(value) = value {
+            let params: Vec<String> = ir.instance_at("Top").expect("the top").params().iter().map(ToString::to_string).collect();
+            assert_eq!(params, [value], "{position}\n{source}");
         }
     }
-    let mut tasks: Vec<&str> = FamilyTable::ROWS.iter().map(|row| row.flipped_by).collect();
-    tasks.sort_unstable();
-    tasks.dedup();
-    assert_eq!(tasks.len(), FamilyTable::ROWS.len(), "each task flips one row");
-
-    // today the value code of a reaction, `analog` and a function body is lowered through `Evaluator::residual` (T242), and every
-    // const position asks `ConstPosition::evaluate` (T253, re-pinned from 8 families on the old path: T253 flips the const
-    // row); the other seven families wait for their steps
-    let on_old_path: Vec<PositionFamily> = FamilyTable::ROWS.iter().filter(|row| row.lowering == FamilyLowering::OldPath).map(|row| row.family).collect();
-    assert_eq!(on_old_path.len(), 7);
-    assert!(!on_old_path.contains(&PositionFamily::ValueBodies) && !on_old_path.contains(&PositionFamily::ConstContexts));
-    // the value code of a definition (row 12) and of a core module's inputs (row 20) goes through it too, inside families that stay
-    // on the old path for the structure around that code; a row listed there stands in its family (re-pinned by T253: the const
-    // rows 1, 2, 5 and 6 joined the list when their family flipped)
-    let through: Vec<u8> = FamilyTable::ROWS.iter().flat_map(|row| row.through_evaluator).copied().collect();
-    assert_eq!(through, [1, 2, 5, 6, 12, 20, 22, 23, 24]);
-    assert!(FamilyTable::ROWS.iter().all(|row| row.through_evaluator.iter().all(|number| row.position_rows.contains(number))));
-    // the residual lowering reads the same rows: a body family's rows are the ones that do not ask a known value
-    for number in FamilyTable::ROWS[8].position_rows {
-        assert_eq!(PositionClass::of_row(&POSITIONS[usize::from(*number) - 1]), PositionClass::Residual, "row {number}");
+    // one evaluator: the residual mode has one implementor and is entered at one place, and the engine of the known mode is one type
+    assert_eq!(SameForm::sources_with("Evaluator::residual("), ["elaboration/value/expressions.rs"]);
+    assert_eq!(SameForm::sources_with("ResidualLowering<'d, 't> for "), ["elaboration/value/residual_lowering.rs"]);
+    assert_eq!(SameForm::sources_with("pub struct ConstEval<"), ["elaboration/constants/evaluator.rs"]);
+    // what the evaluator replaced is gone: the table of the positions it did not reach, and the lowering of a function given handles
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for gone in ["elaboration/families.rs", "elaboration/functions/handles.rs"] {
+        assert!(!source.join(gone).exists(), "{gone} is no second evaluator");
+    }
+    // the bodies of a reaction, of `analog` and of a function ask no known value (rows 22 to 24 of T1)
+    for row in POSITIONS.iter().filter(|row| (22..=24).contains(&row.number)) {
+        assert_eq!(PositionClass::of_row(row), PositionClass::Residual, "row {}", row.number);
     }
 }
 

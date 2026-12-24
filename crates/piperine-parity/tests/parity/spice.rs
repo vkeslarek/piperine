@@ -15,6 +15,7 @@ mod line;
 mod matrix_walk;
 mod mesfet;
 mod mosfet;
+mod multiplicity;
 mod passive;
 mod scaffold;
 mod soi;

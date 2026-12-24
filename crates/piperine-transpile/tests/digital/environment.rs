@@ -6,14 +6,14 @@
 //! `gmin` and `SOURCE_SCALE` holds 1.0 at every instant), never read back from the model.
 #![cfg(unix)]
 
-use piperine_ir::{BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, IrBuilder, ValueType};
+use piperine_ir::{BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, IrBuilder, ValueMethod, ValueType};
 use piperine_solver::prelude::AnalysisContext;
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed_design;
 
-use digital::Buck;
+use digital::{Buck, DigitalExpressionBuilder};
 use mixed_design::BuiltDesign;
 use piperine_ir_fixtures::mixed_design::TopDesign;
 
@@ -88,3 +88,52 @@ fn a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scal
     // the drives hold the same three reads from the operating point on
     assert_eq!([last("dt"), last("dg"), last("ds")], [KELVIN, GMIN, 1.0]);
 }
+
+/// The `Clamped` body: `on clk.changed() { y <- v.clamp(lo, hi); }`, the three operands literals.
+struct ClampedBody;
+
+impl ClampedBody {
+    /// The body placed as `c` under a top with the oscillator's `clk` and the output `y`.
+    fn design(v: f64, lo: f64, hi: f64) -> BuiltDesign {
+        let mut w = TopDesign::new();
+        let body = w.builder.body(Buck::spec("Clamped", A, 1));
+        w.builder.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, A, 1, 20)).expect("a body this builder handed out");
+        w.builder.carrier(body, Buck::carrier("y", ValueType::F64, CarrierRole::Out, None, A, 1, 30)).expect("a body this builder handed out");
+        let changed = w.builder.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(A, 2, 8) }).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(&mut w.builder, A, 2, 20);
+        let (v, lo, hi) = (x.real(v), x.real(lo), x.real(hi));
+        let held = x.method(ValueMethod::Clamp, v, vec![lo, hi], ValueType::F64);
+        let commit = x.commit(1, held, None);
+        Buck::reaction(&mut w.builder, body, vec![changed], vec![commit], vec![], A, 2);
+        let osc = Buck::oscillator(&mut w.builder);
+        w.place("osc", osc, vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(200e6))], &[("clk", ValueType::Bool)]);
+        w.place("c", body, vec![], &[("clk", ValueType::Bool), ("y", ValueType::F64)]);
+        BuiltDesign::new(w.finish())
+    }
+}
+
+#[test]
+fn core02_ac2_clamp_applied_nan_result_nan() {
+    // H.2: `NaN.clamp(1, 2)` is NaN, not the lower bound `min`/`max` would give
+    let built = ClampedBody::design(f64::NAN, 1.0, 2.0);
+    let (seen, _) = built.run_in(AnalysisContext::default(), 1e-9, 1e-9);
+    let bytes = seen.series("y").last().unwrap_or_else(|| panic!("net y has a value")).1.clone();
+    assert!(PinBytes::real_at(&bytes).is_nan(), "{bytes:?}");
+    // the control: inside the bounds and above them
+    for (v, held) in [(1.5, 1.5), (3.0, 2.0)] {
+        let (seen, _) = ClampedBody::design(v, 1.0, 2.0).run_in(AnalysisContext::default(), 1e-9, 1e-9);
+        assert_eq!(PinBytes::real_at(&seen.series("y").last().expect("y").1), held);
+    }
+}
+
+#[test]
+fn core02_ac3_clamp_called_reaction_crossed_bounds_run_fail() {
+    // CORE-02 AC 3: `0.5.clamp(2, 1)` in a reaction fails the run with `E0105` and the runtime's message; the host
+    // reads the code off the panic's message
+    let built = ClampedBody::design(0.5, 2.0, 1.0);
+    let mut circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+    let failed = circuit.dc(AnalysisContext::default()).and_then(|mut solver| solver.solve());
+    let text = failed.err().expect("crossed bounds fail the run").to_string();
+    assert!(text.contains("panic: E0105: `clamp` with a lower bound 2.0 above the upper bound 1.0"), "{text}");
+}
+

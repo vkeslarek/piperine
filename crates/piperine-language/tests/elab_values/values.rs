@@ -7,7 +7,7 @@
 use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType};
 use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_language_fixtures::elaboration_forms::ElaborationForms;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
 /// Reading the elaborated IR of a test.
 struct Read<'a> {
@@ -577,7 +577,7 @@ fn the_surveyed_methods_fold_over_constants() {
 fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal() {
     // §3.8.6, Appendix H: `F: Fn(T) -> U` admits a closure, a function's name and a closure variable, so the rows of
     // `Option`, `bool` and the iterators do. A literal is inlined; anything else is called as a function value, and no
-    // closure literal is needed. `expect` takes any `str` elaboration knows: a literal or a `const`.
+    // closure literal is needed.
     let shared = "fn inc(v: u8) -> u8 { v + 1 }\nfn nine() -> u8 { 9 }\nfn small(v: u8) -> bool { v < 3 }\n";
     for (item, call) in [
         ("fn viamap(c: u8) -> u8 { let o = if c > 1 { Some(c) } else { None }; let m = o.map(inc); m.unwrap_or(0) }", "viamap(2)"),
@@ -587,7 +587,6 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
         ("fn viafilter(a: [u8; 3]) -> usize { a.iter().filter(small).map(inc).count() }", "viafilter([1, 2, 3])"),
         ("fn viafold(a: [u8; 3]) -> u8 { let step = |acc: u8, x: u8| acc + x; a.iter().fold(0, step) }", "viafold([1, 2, 3])"),
         ("fn viaany(a: [u8; 3]) -> bool { a.iter().any(small) && a.iter().all(small) }", "viaany([1, 2, 3])"),
-        ("const WHY: str = \"it is there\";\nfn named(o: Option<u8>) -> u8 { o.expect(WHY) }", "named(Some(3))"),
     ] {
         let source = ElaborationForms::reaching(&format!("{shared}{item}"), &[call]);
         if let Err(refused) = SourceElaboration::run(&source, "Top") {
@@ -598,23 +597,29 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
 
 #[test]
 fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
-    // CAT-03 AC 8 and §1.2.9 (T755): a `str` is a value. One elaboration knows is written where it stands (`unwrap`'s form
-    // with its text); one the run chooses is read from the design's table by the message of `expect` and of `panic`, and
-    // by the ordering comparisons.
-    let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
+    // CAT-03 AC 8 and §1.2.9 (T755): a `str` is a value. One elaboration knows is written where it stands (the text of the
+    // design's table); one the run chooses is read from that table by the message of `panic`, and by the ordering
+    // comparisons. `Option::expect` left the library (CHK-01 AC 6).
+    let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(c: bool) -> u8 { if c { 1 } else { panic(why()) } }", &["f(true)"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    assert_eq!(ir.expressions().filter_map(|e| match e { Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    let read = Read { ir: &ir };
+    let written: Vec<Option<&str>> = read
+        .reach_through_calls(read.body_of("f"))
+        .into_iter()
+        .filter_map(|e| match ir.expression(e) { Expression::Panic { message, .. } => Some(match ir.expression(*message) { Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")), _ => None }), _ => None })
+        .collect();
+    assert_eq!(written, [Some("it is there")], "{ir}");
     let items = "fn pick(c: bool) -> str { if c { \"b\" } else { \"a\" } }\n\
-                 fn expected(o: Option<u8>, c: bool) -> u8 { o.expect(pick(c)) }\n\
                  fn failed(c: bool) -> u8 { if c { panic(pick(c)) } else { 1 } }\n\
                  fn ordered(c: bool) -> bool { pick(c) < \"b\" }\n\
                  fn same(c: bool) -> bool { let w = pick(c); w == \"a\" }";
-    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["expected(Some(3), true)", "failed(false)", "ordered(true)", "same(true)"]), "Top");
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["failed(false)", "ordered(true)", "same(true)"]), "Top");
     assert_eq!(ir.check(), vec![], "{ir}");
     let read = Read { ir: &ir };
-    for name in ["expected", "failed"] {
+    {
+        let name = "failed";
         let reached = read.reach_through_calls(read.body_of(name));
-        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
+        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message, .. } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
         assert_eq!(messages, [ValueType::Text], "`{name}` panics with a `str` of the run:\n{}", read.function_text(name));
     }
     for (name, operator) in [("ordered", BinaryOp::LessThan), ("same", BinaryOp::Eq)] {
@@ -640,7 +645,7 @@ fn a_panic_takes_the_type_of_its_position() {
             .reach_through_calls(read.body_of(name))
             .into_iter()
             .filter_map(|e| match ir.expression(e) {
-                Expression::Panic { message } => {
+                Expression::Panic { message, .. } => {
                     let written = match ir.expression(*message) {
                         Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")).map(str::to_string),
                         _ => None,
@@ -669,13 +674,13 @@ fn a_panic_on_a_path_that_runs_at_elaboration_is_e0104_with_its_text() {
 #[test]
 fn option_rows_lower_on_the_pair() {
     // CAT-03, as H.4 and C148 amend it (T250; the name is the one msl-fixes cites): an `Option` is the arena enum `std`
-    // declares, and its rows run their MSL bodies, each a `match` over the variant. `unwrap` and `expect` are the IR's
+    // declares, and its rows run their MSL bodies, each a `match` over the variant. `unwrap` is the IR's
     // `Unwrap` of `Some`'s payload with the message of the panic; `unwrap_or_else`, `map`, `and_then`, `or`, `then` and
     // `then_some` build and test the enum's variants. A closure given to a row is an argument of the row's instance, as a
     // closure given to any generic function is (§3.8.6): it is no longer inlined into a pair.
     let some = "let o = if c > 1 { Some(x) } else { None };";
     let items = format!(
-        "fn unw(c: u8, x: u8) -> u8 {{ {some} o.unwrap() + o.expect(\"need the reading\") }}\n\
+        "fn unw(c: u8, x: u8) -> u8 {{ {some} o.unwrap() }}\n\
          fn els(c: u8, x: u8) -> u8 {{ {some} o.unwrap_or_else(|| 9) }}\n\
          fn mp(c: u8, x: u8) -> u8 {{ {some} let m = o.map(|v| v + 1); m.unwrap_or(0) }}\n\
          fn chain(c: u8, x: u8) -> u8 {{ {some} let m = o.and_then(|v| if v > 3 {{ Some(v) }} else {{ None }}); m.unwrap_or(0) }}\n\
@@ -690,10 +695,9 @@ fn option_rows_lower_on_the_pair() {
     }
     let read = Read { ir: &ir };
 
-    // `unwrap` and `expect`: an `Unwrap` of `Some`'s payload each, with the text of its panic
+    // `unwrap`: an `Unwrap` of `Some`'s payload, with the text of its panic
     let unwraps: Vec<String> = read.reach(read.body_of("unw")).into_iter().filter_map(|e| if let Expression::Unwrap { message, .. } = ir.expression(e) { Some(message.clone()) } else { None }).collect();
-    assert_eq!(unwraps.len(), 2);
-    assert!(unwraps.contains(&"called `Option::unwrap()` on a `None` value".to_string()) && unwraps.contains(&"need the reading".to_string()), "{unwraps:?}");
+    assert_eq!(unwraps, ["called `Option::unwrap()` on a `None` value"]);
 
     // every other row builds the enum's variants and tests them, in its body as `std` writes it or, for `then` and
     // `then_some`, as the intrinsic producer builds `Some` or `None`
@@ -873,6 +877,47 @@ fn eval01_ac3_a_wide_index_at_run_time_is_read_saturated_by_the_transpiler() {
     assert_eq!(rust[at..end].matches("runtime::IndexPosition::position(").count(), 1, "its index read saturated:\n{}", &rust[at..end]);
 }
 
+#[test]
+fn a_module_body_tuple_holding_an_emitting_function_elaborates() {
+    // a function value that is held and never called writes no record (§19), so it leaves no trace site
+    let held = "fn note(x: f64) -> f64 { emit(\"note\", x: x); x }\nmodule Top() { let h = (note, 1.0); p: f64 = h.1; }";
+    let ir = SourceElaboration::ir(held, "Top");
+    assert!(!ir.print_structural().contains("trace"), "{}", ir.print_structural());
+    assert_eq!(IrReading::param_values(held), ["1.0"]);
+    let called = "fn note(x: f64) -> f64 { emit(\"note\", x: x); x }\nmodule Top() { let h = (note, 1.0); let z = (h.0)(1.0); }";
+    let refused = SourceElaboration::run(called, "Top").expect_err("a call of a function that emits in a module body");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0601"]);
+}
+
+#[test]
+fn eval05_ac5_item_declared_inside_block_literal_has_suffix() {
+    // 2.0 * 1.0 + 2.0 (the items of the block), 3 + 4 (the suffixes), and 200 + 100 wrapped at the eight bits a block gives: 44
+    let items = "fn f(x: f64) -> f64 { const K: f64 = 2.0; struct P { a: f64 } fn twice(y: f64) -> f64 { 2.0 * y } let p = P { a: twice(x) };\n\
+        let w: UInt<{ 4 + 4 }> = 200; p.a + K + 3usize as f64 + 4isize as f64 + (w + 100) as f64 }";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, "p: f64 = f(1.0);")), ["55.0"]);
+}
+
+#[test]
+fn every_pattern_of_the_grammar_gives_its_value() {
+    // B.3 at n = 3: 1 (literal) + 2 (string) + 4 (range) + 8 (or) + 3 (`@`) + 5 (struct) + 6 (tuple struct) + 5 (array, 1 + 4)
+    // + 16 (unit struct) = 50
+    let items = "struct U; struct P { a: u8, b: u8 } struct W(u8, u8);\n\
+        fn f(n: u8, s: str, p: P, w: W, a: [u8; 4], u: U) -> u8 {\n\
+        (match n { 3 => 1, _ => 0 }) + match s { \"on\" => 2, _ => 0 } + match n { 0..=2 => 0, 3..=5 => 4, _ => 0 }\n\
+        + match n { 1 | 3 => 8, _ => 0 } + match n { x @ 2..=9 => x, _ => 0 } + match p { P { a: 1, b } => b, _ => 0 }\n\
+        + match w { W(x, 2) => x, _ => 0 } + match a { [first, .., last] => first + last } + match u { U => 16 } }";
+    let params = "p: u8 = f(3, \"on\", P { a: 1, b: 5 }, W(6, 2), [1, 2, 3, 4], U);";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["50"]);
+}
+
+#[test]
+fn a_module_body_closure_that_probes_elaborates() {
+    // T606 (ELAB-01): a closure of a module body runs where it is called, so the probe it reads is read there
+    let src = "module Top() { signal p: Electrical; let c = |y: f64| y + v(p); let z = c(1.0); }\nanalog for Top { v(p) +> z - z + 2.0; }";
+    let printed = SourceElaboration::ir(src, "Top").print_structural();
+    assert!(printed.contains("probe(p"), "`z` reads the probe: {printed}");
+}
+
 /// Designs over a chain of 40 module-body `let`s after `a0`, each reading the one before it twice: a walk per path is
 /// 2^40 reads, one per name is 40.
 struct LetChain;
@@ -914,7 +959,7 @@ fn a_chain_of_module_body_lets_is_read_once_per_name() {
     // operating-point variable is one read. The variables read what the `analog` block bound; a drive and a closure held as a value
     // are roots of their own, beside the one of the variables
     let drive = |links| LetChain::top(links, &format!("signal y: Bit<f64>; y = a{links};"), "");
-    let state = |links| LetChain::top(links, "", &format!("i(a, gnd) +> v(a) * ddt(a{links} * v(a)) * 1.0e-12;"));
+    let state = |links| LetChain::top(links, "signal q: Charge;", &format!("charge(q) +> a{links} * v(a); i(a, gnd) +> v(a) * ddt(q) * 1.0e-12;"));
     let closure = |links| LetChain::top(links, "", &format!("let scaled = |x: f64| x * a{links}; i(a, gnd) +> scaled(v(a));"));
     // the same chain over a probe, read by the `analog` block itself
     let probes = |links| format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a{links} * 1.0e-12; }}", LetChain::lets("v(a)", links));
@@ -958,17 +1003,22 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
 #[test]
 fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
     // T761, T776: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as the local it is, so a link costs its
-    // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent
-    let chain = |contribution: fn(usize) -> String| {
+    // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent.
+    // The count is of the arena, with the expressions the tangent pass made and nothing reads. By the code of the pass, for the link
+    // `x = (p + p) * 0.5`, whose `p` has the tangent `dp`:
+    //   6 = `p`, `p`, `p + p`, `0.5`, the product, and the read of `x` its variable is;
+    //   9 = `dp` twice, made to ask whether `p` moves (`flat_form`); `dp`, `dp`, `dp + dp`, the zero tangent of `0.5`, `0.5` read again
+    //       and the product `(dp + dp) * 0.5` (`binary`); and the read of `x` made for the shape of its tangent (`let_in_place`)
+    let chain = |held: &'static str, contribution: fn(usize) -> String| {
         move |count: usize| {
             let links: String = (1..=count).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5; ", previous = link - 1)).collect();
-            format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
+            format!("module Top() {{ signal a: Electrical;{held} }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
         }
     };
-    let derivative = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
-    let state = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddt(x{end}) * 1.0e-12;")));
-    let density = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
-    assert_eq!([derivative, state, density], [15, 6, 6]);
+    let derivative = LetChain::cost_of_a_link(chain("", |end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
+    let state = LetChain::cost_of_a_link(chain(" signal kept: Tracked;", |end| format!("potential(kept) +> x{end}; i(a, gnd) +> ddt(kept) * 1.0e-12;")));
+    let density = LetChain::cost_of_a_link(chain("", |end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
+    assert_eq!([derivative, state, density], [6 + 9, 6, 6]);
 }
 
 #[test]
@@ -1025,9 +1075,11 @@ impl SiteGrowth {
         top.chain(ir.expressions().flat_map(|expression| expression.statements().to_vec())).collect()
     }
 
-    /// `Top` with the node `a` and the `analog` block `block`, after `items`.
+    /// `Top` with the node `a`, the signals `h0`, `h1` and on that `block` gives a potential to, and the `analog` block `block`, after
+    /// `items`.
     fn top(items: &str, block: &str) -> String {
-        format!("{items}\nmodule Top() {{ signal a: Electrical; }}\nanalog for Top {{ {block} }}")
+        let held: String = (0..).take_while(|k| block.contains(&format!("potential(h{k})"))).map(|k| format!(" signal h{k}: Tracked;")).collect();
+        format!("{items}\nmodule Top() {{ signal a: Electrical;{held} }}\nanalog for Top {{ {block} }}")
     }
 
     /// `let x0 = first;` and `links` links `let x1 = x0 * x0 + x0;`.
@@ -1072,9 +1124,9 @@ fn an_assignment_lowers_its_value_once() {
 fn sites_do_not_copy_the_chain() {
     // T776: `K` sites that read the end of a chain of `n` `let`s cost `K` plus `n`, never `K` times `n`
     let sites: [fn(usize) -> String; 3] = [
-        |k| format!("i(a, gnd) +> ddt(x_end * {}.0e-12);", k + 1),
+        |k| format!("potential(h{k}) +> x_end * {}.0e-12; i(a, gnd) +> ddt(h{k});", k + 1),
         |k| format!("i(a, gnd) +> noise(x_end * x_end * {}.0e-20, \"n{k}\");", k + 1),
-        |k| format!("i(a, gnd) +> delay(x_end * {}.0e-3, 1.0e-6);", k + 1),
+        |k| format!("potential(h{k}) +> x_end * {}.0e-3; i(a, gnd) +> delay(h{k}, 1.0e-6);", k + 1),
     ];
     for site in sites {
         let cost = |links: usize, count: usize| {
@@ -1089,7 +1141,7 @@ fn sites_do_not_copy_the_chain() {
 fn a_limit_at_the_head_of_a_chain_is_read_as_a_local() {
     // T776: a charge and a noise density at the end of a chain that starts from a `limit` read the block's own chain
     let cost = |links: usize| {
-        let block = format!("{} i(a, gnd) +> ddt(x{links} * 1.0e-12) + noise(x{links} * x{links}, \"n\");", SiteGrowth::squares("limit(v(a), |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0)", links));
+        let block = format!("{} potential(h0) +> x{links} * 1.0e-12; i(a, gnd) +> ddt(h0) + noise(x{links} * x{links}, \"n\");", SiteGrowth::squares("limit(a, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0)", links));
         SiteGrowth::of(&SiteGrowth::top("", &block)).expressions
     };
     assert_eq!(cost(40) - cost(20), 120, "the five of `x * x + x` and the read its operating-point variable is");
@@ -1099,8 +1151,8 @@ fn a_limit_at_the_head_of_a_chain_is_read_as_a_local() {
 fn a_site_under_an_if_shadows_each_statement_once() {
     // T776: the inputs of 4 sites of one arm read `n` `let`s of the arm: each `let` is written once more, before the `if`
     for links in [5, 10, 20] {
-        let charges: String = (0..4).map(|k| format!("i(a, gnd) +> ddt(x{links} * {}.0e-12); ", k + 1)).collect();
-        let block = format!("if v(a) > 0.5 {{ {} {charges} }}", SiteGrowth::squares("v(a)", links).replace("let x0 = v(a);", "let x0 = v(a) * 2.0;"));
+        let densities: String = (0..4).map(|k| format!("i(a, gnd) +> noise(x{links} * x{links} * {}.0e-20, \"n{k}\"); ", k + 1)).collect();
+        let block = format!("if v(a) > 0.5 {{ {} {densities} }}", SiteGrowth::squares("v(a)", links).replace("let x0 = v(a);", "let x0 = v(a) * 2.0;"));
         assert_eq!(SiteGrowth::of(&SiteGrowth::top("", &block)).run.shadow_statements, links + 1, "an arm of {} `let`s", links + 1);
     }
 }
@@ -1108,8 +1160,8 @@ fn a_site_under_an_if_shadows_each_statement_once() {
 #[test]
 fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
     // T776: the statements a site of an arm reads run once more before the `if`; what they place, record or limit stands once
-    let block = "if v(a) > 0.5 { let x = v(a) * 2.0; emit(\"seen\", x: x); let l = limit(x, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0); let y = l * x + noise(x * x * 1.0e-20, \"first\"); \
-                 i(a, gnd) +> ddt(y * 1.0e-12) + noise(y * y * 1.0e-20, \"second\"); }";
+    let block = "potential(h0) +> v(a) * 2.0; if v(a) > 0.5 { let x = v(a) * 2.0; emit(\"seen\", x: x); let l = limit(h0, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0); let y = l * x + noise(x * x * 1.0e-20, \"first\"); \
+                 i(a, gnd) +> 1.0e-12 * ddt(h0) + noise(y * y * 1.0e-20, \"second\"); }";
     let ir = SourceElaboration::ir(&SiteGrowth::top("", block), "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
     assert_eq!((body.limits().len(), body.noise_sources().len(), body.derivatives().len(), body.traces().len()), (1, 2, 1, 1));
@@ -1120,9 +1172,9 @@ fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
 #[test]
 fn a_loop_exit_read_by_a_ddt_is_linear_in_its_passes() {
     // T776: a `ddt` after an unrolled loop with an exit a pass reads the local the loop leaves; the source grows by the same step a pass
-    let one_site = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} i(a, gnd) +> ddt(w * 1.0e-12);"));
+    let one_site = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
     // and a site more in each pass, under the guard of the exits before it
-    let site_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> ddt(w * 1.0e-15); }} i(a, gnd) +> ddt(w * 1.0e-12);"));
+    let site_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> noise(w * w * 1.0e-20, \"pass\"); }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
     let sources: [&dyn Fn(usize) -> String; 2] = [&one_site, &site_a_pass];
     for source in sources {
         let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));

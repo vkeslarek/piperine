@@ -20,9 +20,8 @@ impl SlotView<'_> {
         self.written[slot].then(|| RealCell::read(&self.bytes[slot]))
     }
 
-    /// The bound of a `DELAY` term: the `F64` at byte 0 of its `max` slot, or unbounded. A slot the
-    /// parameter cone has not written yet (the operating point's first solve comes before the cone's
-    /// first run) is unbounded too: its zero bytes are no bound.
+    /// The bound of a `DELAY` term: the `F64` at byte 0 of its `max` slot, or unbounded. A slot nothing
+    /// has written yet, in a host that solves with no discrete side, is unbounded too: its zero bytes are no bound.
     pub fn bound_of(&self, term: &TermPlan) -> f64 {
         term.max.and_then(|slot| self.written_real(slot)).unwrap_or(f64::INFINITY)
     }

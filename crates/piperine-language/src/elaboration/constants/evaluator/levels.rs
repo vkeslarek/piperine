@@ -66,7 +66,7 @@ impl ConstEval<'_, '_> {
             _ => Err(ConstFault::mistyped(expr, "an `encode` that gives a level that is not a `bool`")),
         }).collect::<Result<Vec<bool>, _>>()?;
         let value = self.take_levels(LevelSite(expr), ty, &levels)?;
-        Ok(self.make(CompositeKind::Option, value.into_iter().collect()))
+        Ok(self.optional(value))
     }
 
     /// The fault of an `encode` or `decode` over `ty`, which has no row of levels: a `str` or a function in the value is the
@@ -270,10 +270,10 @@ impl ConstEval<'_, '_> {
             }
             CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => {
                 if !levels.first().copied().unwrap_or(false) {
-                    return Ok(Some(self.make(CompositeKind::Option, Vec::new())));
+                    return Ok(Some(self.optional(None)));
                 }
                 let held = self.take_levels(site, &payload.clone(), levels.get(1..).unwrap_or(&[]))?;
-                return Ok(held.map(|held| self.make(CompositeKind::Option, vec![held])));
+                return Ok(held.map(|held| self.optional(Some(held))));
             }
             CheckedType::Enum(nominal) => return self.take_variant(site, nominal, levels),
             _ => return Err(Self::without_layout(site, ty)),
@@ -298,10 +298,9 @@ impl ConstEval<'_, '_> {
     /// tag; `None` for a tag that names no variant (§2 rule 9).
     fn take_variant(&mut self, site: LevelSite, nominal: &Nominal, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
         let tag = self.types.enum_tag(nominal.declaration).cloned().ok_or(ConstFault::internal(site.0, "an `encode` of a type with no layout"))?;
-        let read = (0..tag.tag_levels.min(127)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_i128, |word, k| word | (1 << k));
+        let read = (0..tag.tag_levels.min(u128::BITS)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_u128, |word, k| word | (1 << k));
         // a discriminant is the pattern of the tag's levels: a negative one is read modulo `2^N` (§1.3.7)
-        let pattern = |discriminant: i128| if tag.tag_levels >= 127 { discriminant } else { discriminant.rem_euclid(1_i128 << tag.tag_levels) };
-        let Some(position) = tag.discriminants.iter().position(|discriminant| pattern(*discriminant) == read) else { return Ok(None) };
+        let Some(position) = tag.discriminants.iter().position(|discriminant| piperine_ir::TypeVariantData::pattern_of(*discriminant, tag.tag_levels) == read) else { return Ok(None) };
         let variant = self.variants_of(nominal.declaration)[position];
         let fields = self.field_types(nominal, variant);
         if fields.is_empty() {

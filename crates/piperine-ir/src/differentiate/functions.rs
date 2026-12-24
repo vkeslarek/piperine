@@ -140,7 +140,7 @@ impl Differentiation<'_> {
         let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default() };
         let body = inner.function_body(body, Vec::new(), pair_type);
         let body = inner.written(body)?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();

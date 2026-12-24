@@ -12,6 +12,7 @@ impl<'a> IrPrinter<'a> {
         let at = self.at(&body.origin);
         let instance = body.instance.as_ref().map(|instance| format!("  instance of {}", instance.item)).unwrap_or_default();
         self.line(0, &format!("body {}{at}{instance}", IrPrinter::name(&body.name)));
+        self.external(body);
         let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters };
         self.params(scope, body);
         self.signals(body);
@@ -22,9 +23,19 @@ impl<'a> IrPrinter<'a> {
         self.structure(scope, body);
         self.locals(1, &body.locals);
         self.children(scope, body);
-        self.drives(scope, body);
-        self.events(scope, body);
+        self.drives(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
+        self.events(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
         self.behavior(scope, body);
+    }
+
+    /// The `extern` line of an external body: its interface, its library and the model it binds.
+    fn external(&mut self, body: &BodyData) {
+        let Some(external) = &body.external else { return };
+        let model = external.model.as_deref().map(|model| format!(" model {}", IrPrinter::name(model))).unwrap_or_default();
+        let at = self.at(&external.origin);
+        // the path's own quoted form: a path that is not UTF-8 keeps its bytes escaped, so no two paths print alike
+        let library = format!("{:?}", external.library);
+        self.line(1, &format!("extern \"{}\" link {library}{model}{at}", external.abi.text()));
     }
 
     /// The `param` lines: type, default, `where` check and `structural` mark.
@@ -141,10 +152,13 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
         }
-        // A whole `ddt` records only where it was written: the structural form prints no origin.
-        if !self.structural {
-            for (i, whole) in body.whole_derivatives.iter().enumerate() {
-                self.line(1, &format!("whole ddt{i} e{}{}", whole.value.0, self.at(&whole.origin)));
+        // A whole `ddt` with the session's tolerance records only where it was written: the structural form prints no origin.
+        for (i, whole) in body.whole_derivatives.iter().enumerate() {
+            let tolerance = whole.abstol.map_or_else(String::new, |abstol| format!(" abstol {:?}", abstol.get()));
+            if !self.structural {
+                self.line(1, &format!("whole ddt{i} e{}{tolerance}{}", whole.value.0, self.at(&whole.origin)));
+            } else if whole.abstol.is_some() {
+                self.line(1, &format!("whole ddt{i}{tolerance}"));
             }
         }
         for (i, site) in body.traces.iter().enumerate() {
@@ -282,6 +296,10 @@ impl<'a> IrPrinter<'a> {
 
     /// The `drive` lines.
     fn drives(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        if !body.drive_locals.is_empty() {
+            self.line(1, "drive locals");
+            self.locals(2, &body.drive_locals);
+        }
         for drive in &body.drives {
             let mut text = format!("drive {}", IrPrinter::carrier(scope, drive.carrier));
             if let Some(element) = drive.element {

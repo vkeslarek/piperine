@@ -255,12 +255,12 @@ impl AbiOutline {
 #[test]
 fn every_kind_and_catalogue_entry_is_defined() {
     // ABI-17 AC 2: the chapter defines the nine kinds and the entries of the four catalogues, each where the outline
-    // says; the outline holds the nine kinds, the sections of the phases, the three pins, the fourteen linkages and the six analog tables; the twenty-four aspects of the reference.
+    // says; the outline holds the nine kinds, the sections of the phases, the three pins, the fourteen linkages and the six analog tables; the twenty-eight aspects of the reference.
     // abi~ff1e7b28: nine kinds, and anything else is an entry of one of the four catalogues
     let outline = AbiOutline::read();
     let offences = outline.undefined(&AbiChapter::html());
     assert!(offences.is_empty(), "the chapter leaves entries undefined:\n  {}", offences.join("\n  "));
-    assert_eq!(outline.counts(), BTreeMap::from([("aspect", 24), ("kind", 9), ("linkage", 14), ("phase", 6), ("pin", 3), ("table", 6)]), "the entries of the outline by group");
+    assert_eq!(outline.counts(), BTreeMap::from([("aspect", 28), ("kind", 9), ("linkage", 14), ("phase", 6), ("pin", 3), ("table", 6)]), "the entries of the outline by group");
 
     // an entry the chapter lacks is found, and so is a line that is no entry
     let planted = AbiOutline::parse("kind\tShape\t3\theading\nkind\tPin\t5\theading\ncatalogue\tPORT\t2\trow\ncatalogue\tterm\t-\tstrong\nphase\tLoad\t-\tsection\nphase\tBind\t-\tsection\n").expect("a planted outline");

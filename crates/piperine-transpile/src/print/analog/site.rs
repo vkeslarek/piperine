@@ -6,6 +6,8 @@
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
 //! written as the known `BIT` `HIGH` or `LOW`.
 
+use std::collections::BTreeSet;
+
 use piperine_ir::{EventSource, Expression, ExpressionId, IrOrigin, Statement};
 use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
@@ -36,7 +38,7 @@ impl<'a> AnalogPrinter<'a> {
         t.comment(&format!("{}.analog, the condition of `{name}`", self.body.name()), origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
         let mut lines = self.slice_lines(guard.mode, &slice)?;
-        lines.push(self.values.expression(guard.condition)?);
+        lines.push(self.values_in(guard.mode).expression(guard.condition)?);
         t.indented(|t| {
             for line in &lines {
                 t.line(line);
@@ -62,11 +64,16 @@ impl<'a> AnalogPrinter<'a> {
         None
     }
 
-    /// The `let` that binds each read of a site function from `cx_`, as `decode` does: a real, a
+    /// The `let` that binds each read of function `f` its blocks use from `cx_`, as `decode` does: a real, a
     /// `bool`, an integer, or a carrier's pin decoded into its value (ABI §7.2:
-    /// an analog function may read discrete pins).
-    pub(crate) fn bind_reads(&self, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
-        reads.iter().map(|(i, s)| self.decode("cx_", *i, *s)).collect()
+    /// an analog function may read discrete pins). With the prepared values come the reads they are computed again from when one
+    /// holds a fault.
+    pub(crate) fn bind_reads(&self, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
+        let prepared = self.plan.prepared();
+        let used: BTreeSet<usize> = reads.iter().map(|(i, _)| *i).collect();
+        let recomputes = prepared.can_fault() && reads.iter().any(|(_, source)| *source == PlanSource::Prepared);
+        let bound = |i: usize, source: PlanSource| used.contains(&i) || (recomputes && prepared.reads().contains(&source));
+        f.reads.iter().copied().enumerate().filter(|(i, source)| bound(*i, *source)).map(|(i, source)| self.decode("cx_", i, source)).collect()
     }
 
     /// The parameters of a block over the reads it uses, typed as `block_type` types them: `R` for a
@@ -127,7 +134,7 @@ impl<'a> AnalogPrinter<'a> {
             self.function_origin(k)
         ));
         t.line(&format!("fn {name}_stim(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = self.bind_reads(&reads)?;
+        let mut body = self.bind_reads(f, &reads)?;
         let call = format!("Self::{name}_stim_block::<f64>({})", self.block_arguments(&reads));
         let (re, im) = if phase.is_some() {
             body.push(format!("let (mag_, phase_) = {call};"));
@@ -178,7 +185,8 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: its {name}", self.body.name()), &event.origin);
         t.line(&format!("fn {name}{e}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
-        let value = self.values.expression(value)?;
+        // the locals it binds are the drives' (`Body::drive_locals`)
+        let value = self.site_values(self.body.drive_locals()).expression(value)?;
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");
@@ -191,7 +199,7 @@ impl<'a> AnalogPrinter<'a> {
             self.function_origin(k)
         ));
         t.line(&format!("fn {name}{e}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = self.bind_reads(&reads)?;
+        let mut body = self.bind_reads(f, &reads)?;
         body.push(format!("let value_ = Self::{name}{e}_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
@@ -269,7 +277,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&when_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
         bound.dedup_by_key(|(i, _)| *i);
-        let mut body = self.bind_reads(&bound)?;
+        let mut body = self.bind_reads(f, &bound)?;
         let call = format!("Self::cap{site}_block::<f64>({})", self.block_arguments(&reads));
         if guard.is_some() {
             body.push("// §14.10.2: a `bound_step` not executed at this solution caps nothing: +∞ (ABI §7.1, the `STEP_BOUND` aspect)".to_string());
@@ -331,7 +339,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         t.comment(&format!("{}.{name}: its `where`", self.body.name()), &param.origin);
         t.line(&format!("fn {name}_check_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
-        let condition = self.values.expression(condition)?;
+        let condition = self.values_in(f.mode).expression(condition)?;
         t.indented(|t| t.line(&condition));
         t.line("}");
         t.line("");
@@ -345,7 +353,7 @@ impl<'a> AnalogPrinter<'a> {
             self.function_origin(k)
         ));
         t.line(&format!("fn {name}_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = self.bind_reads(&reads)?;
+        let mut body = self.bind_reads(f, &reads)?;
         body.push(format!("let ok_ = Self::{name}_check_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {

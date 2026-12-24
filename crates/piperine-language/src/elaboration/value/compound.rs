@@ -22,7 +22,6 @@ use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as Lower
 use super::patterns::PatternSubject;
 use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, BodyWalk, PomResolution};
 use crate::types::CalleeMethod;
 use std::collections::BTreeSet;
@@ -98,8 +97,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `match scrutinee { arms }`, whose value has the base type `base`.
     pub(super) fn lower_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let (subject, binding) = self.subject_of(scope, scrutinee)?;
-        let chain = self.arms_chain(scope, &subject, arms, &base, &origin)?;
+        // of a `match` an optional node decides, the arms that may be taken alone are lowered
+        let arms = self.analog().reachable_arms(scope, scrutinee, arms)?;
+        // the scrutinee is evaluated once (§1.7), so the tests after a guard that assigns read what it was
+        let guard_assigns = arms.iter().filter_map(|arm| arm.guard).any(|guard| self.assigns(guard));
+        let (subject, binding) = if guard_assigns && !scope.digital.no_locals && !self.holds_optional_node(self.typed(scrutinee).as_ref()) { self.held_subject(scope, scrutinee)? } else { self.subject_of(scope, scrutinee)? };
+        let chain = self.arms_chain(scope, &subject, &arms, &base, &origin)?;
         if binding.is_empty() {
             return Some(chain);
         }
@@ -172,8 +175,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The `if` chain of `arms` over `subject`, from the last arm back: the last arm, or the
-    /// first that matches everything, is the final value.
+    /// first that matches everything, is the final value. A `match` covers every value with the arms that have no guard
+    /// (§1.8.6), so the last of those takes what is left and no arm after it is reached.
     fn arms_chain(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, arms: &[BodyArm], base: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let Some(last_unguarded) = arms.iter().rposition(|arm| arm.guard.is_none()) else {
+            self.internal_error("a `match` whose every arm has a guard reached lowering");
+            return None;
+        };
+        let arms = &arms[..=last_unguarded];
         let mut tests = Vec::new();
         let mut bodies = Vec::new();
         let mut ok = true;
@@ -186,12 +195,6 @@ impl ValueLowering<'_, '_, '_> {
                 ok = false;
                 continue;
             };
-            if last && arm.guard.is_some() {
-                let span = self.state.design.expression_node(arm.body).span;
-                self.refuse(scope.values.file, span, ValueForm::MatchWhoseLastArmHasGuard);
-                ok = false;
-                continue;
-            }
             let test = if last { None } else { tested.test };
             let everything = !last && test.is_none();
             let own = AnalogLowering::enter_arm(scope, test, true);
@@ -246,7 +249,8 @@ impl ValueLowering<'_, '_, '_> {
             ValueType::Unit => Expression::Unit,
             // `+0.0` of every other float format: its bits are all zero
             ValueType::F32 | ValueType::F16 | ValueType::F128 => Expression::FloatBits(0),
-            ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Expression::Integer(0),
+            // the zero of a text is the empty one, index 0 of the design's table
+            ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::Text => Expression::Integer(0),
             // the zero of an aggregate is the aggregate of zeros; that of an enum is its first variant
             ValueType::Tuple(parts) => Expression::Tuple(parts.iter().map(|part| self.zero(part, origin.clone())).collect::<Option<_>>()?),
             ValueType::Array(element, count) => Expression::ArrayRepeat { element: self.zero(element, origin.clone())?, count: *count },
@@ -260,7 +264,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that stops by name
             ValueType::Fn(params, result) => Expression::FunctionRef(self.unassigned_function(params, result, &origin)?),
-            _ => return None,
         };
         Some(self.emit(kind, ty.clone(), origin))
     }
@@ -293,6 +296,10 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.expression_origin(expr);
         let arguments = lift.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
         let (function, ret) = self.functions().request_instance(lift.item, arguments)?;
+        // an argument that never gives a value is lifted by no call (§1.5.16)
+        if self.state.values.divergences.ends_code(written) {
+            return Some(self.fit_to(written, &ret));
+        }
         Some(self.emit(Expression::Call { function, arguments: vec![written] }, ret, origin))
     }
 
@@ -301,7 +308,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_omitted(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, slot: usize) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let Some(omission) = self.state.types.omitted(call, slot).cloned() else {
-            self.elaboration.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.elaboration.broken_invariant(scope.values.file, span, "a parameter left out whose default the checker did not name");
             return None;
         };
         let origin = self.expression_origin(call);
@@ -393,39 +400,17 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.after(statements, option, &origin))
     }
 
-    /// `o.unwrap()` and `o.expect(msg)` (H.4 rule 2): the payload of `Some`, a run fault naming the message on `None`.
-    pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let message = match (method, args) {
-            (CalleeMethod::Expect, [message]) => match self.digital().text_of(scope, *message) {
-                Some(text) => text,
-                // a `str` the run chooses is a value like any other: the fault reads the one the run holds
-                None => return self.lower_expect_of_a_run_time_text(scope, recv, *message, ty, origin),
-            },
-            _ => "called `Option::unwrap()` on a `None` value".to_string(),
-        };
+    /// `o.unwrap()` (H.4 rule 2): the payload of `Some`, a run fault on `None`.
+    pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let message = "called `Option::unwrap()` on a `None` value".to_string();
         let variant = self.option_variant(LanguageItem::OptionSome)?;
+        // the value read through a reference that may be left out
+        if self.is_optional_node(self.typed(recv).as_ref()) {
+            let node = self.analog().unwrapped_node(scope, recv)?;
+            return self.lower_expression(scope, node);
+        }
         let option = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Unwrap { expression: option, variant, field: 0, message }, ty, origin))
-    }
-
-    /// `o.expect(msg)` with a `msg` chosen at run time: the receiver and the message are each evaluated once, as arguments
-    /// of the method are, then the payload of `Some` or the panic of `msg`.
-    fn lower_expect_of_a_run_time_text(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, message: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let variant = self.option_variant(LanguageItem::OptionSome)?;
-        let option = self.lower_expression(scope, recv)?;
-        let text = self.lower_expression(scope, message)?;
-        let mut statements = Vec::new();
-        let held = self.digital().store_local(scope, &mut statements, "expect.self".to_string(), option);
-        let why = self.digital().store_local(scope, &mut statements, "expect.msg".to_string(), text);
-        let option_type = self.type_of(option);
-        let tested = self.emit(Expression::Local(held), option_type.clone(), origin.clone());
-        let is_some = self.emit(Expression::IsVariant { expression: tested, variant }, ValueType::Bool, origin.clone());
-        let read = self.emit(Expression::Local(held), option_type, origin.clone());
-        let payload = self.emit(Expression::Unwrap { expression: read, variant, field: 0, message: String::new() }, ty.clone(), origin.clone());
-        let why = self.emit(Expression::Local(why), ValueType::Text, origin.clone());
-        let fault = self.emit_panic(why, &ty, origin.clone());
-        let chosen = self.emit(Expression::If { condition: is_some, then: payload, otherwise: fault }, ty.clone(), origin.clone());
-        Some(self.emit(Expression::Block { statements, value: Some(chosen) }, ty, origin))
     }
 
     /// Whether `expr` is a call of `Some`, the variant of `std/option.msl`.
@@ -474,11 +459,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `let (a, b) = (x, y);`: one local per component, in order.
     pub(super) fn lower_tuple_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<StatementId>, pats: &[PatternId], init: BodyExpressionId, file: FileId, span: crate::msl::Span) -> bool {
         let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else {
-            self.refuse(file, span, ValueForm::TupleLetWhoseValueIsNotTuple);
+            self.broken_invariant(file, span, "a tuple `let` whose value is not a tuple expression reached lowering");
             return false;
         };
         if items.len() != pats.len() {
-            self.refuse(file, span, ValueForm::TupleLetOfAnotherNumberOfComponents);
+            self.broken_invariant(file, span, "a tuple `let` of another number of components reached lowering");
             return false;
         }
         let mut ok = true;
@@ -497,7 +482,7 @@ impl ValueLowering<'_, '_, '_> {
                 }
                 _ => {
                     let at = self.state.design.pattern_node(*pat).span;
-                    self.refuse(file, at, ValueForm::TupleLetComponentThatIsNotName);
+                    self.broken_invariant(file, at, "a tuple `let` component that is not a name reached lowering");
                     ok = false;
                 }
             }

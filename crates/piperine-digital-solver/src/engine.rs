@@ -3,16 +3,21 @@
 //! discrete side of the owner protocol one to one (ABI §8.5, Annex D).
 
 pub mod advance;
+pub mod aside;
 pub mod instant;
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::fused::FusedPasses;
+use crate::host_watch::{EngineHostStop, HostWaits};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
-use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
+use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
@@ -93,6 +98,8 @@ pub struct EngineOutcome {
     /// passed through, or at its value after the instant. The settle phase has not run then, even
     /// under `EngineMode::settle`: it follows that solve. Empty otherwise, and always in an equilibrium.
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
+    /// The instant suspended for a wait of the host's (`EngineDigital::watch_host`), as it does for `host_events`.
+    pub host_stop: Option<EngineHostStop>,
 }
 
 /// What a checkpoint and a mark both keep beside the store and the queue: the dirty steps, the count of observations,
@@ -108,6 +115,8 @@ struct EnginePosition {
     suspended: Option<(DigitalTick, u32)>,
     /// What the analog-read nets passed through in the instant it was taken in.
     passing: PassingValues,
+    /// The instant suspended by a wait of the host's that fired in its settle phase.
+    settle_ran: Option<DigitalTick>,
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
@@ -126,6 +135,7 @@ impl EnginePosition {
             running: engine.running,
             suspended: engine.suspended,
             passing: engine.passing.clone(),
+            settle_ran: engine.settle_ran,
             settle_commits: engine.settle_commits.clone(),
             passes: engine.plan.passes.clone(),
         }
@@ -140,6 +150,7 @@ impl EnginePosition {
         engine.running = self.running;
         engine.suspended = self.suspended;
         engine.passing = self.passing.clone();
+        engine.settle_ran = self.settle_ran;
         engine.settle_commits = self.settle_commits.clone();
         engine.plan.passes = self.passes.clone();
     }
@@ -180,6 +191,20 @@ impl EngineCheckpoint {
     }
 }
 
+/// What the host asks of a net: a commit, a force or a release.
+pub(crate) struct HostEntry<'b> {
+    /// Which of them.
+    pub(crate) kind: PendingKind,
+    /// The net.
+    pub(crate) net: DigitalNetId,
+    /// The element of an array net; `None` for a net of one carrier.
+    pub(crate) element: Option<u64>,
+    /// The first byte written.
+    pub(crate) offset: u32,
+    /// The bytes; none for a release and for a firing.
+    pub(crate) bytes: &'b [u8],
+}
+
 /// The discrete engine over a bound plan.
 #[derive(Debug)]
 pub struct EngineDigital {
@@ -193,6 +218,9 @@ pub struct EngineDigital {
     pub(crate) dirty: DirtyOrder,
     /// The tick of the last instant entered.
     pub(crate) now: DigitalTick,
+    /// The tick whose microstep 0 `settle_definitions` already opened, and whether a host write to a param applied
+    /// there: `run_instant` at that tick goes on with that microstep.
+    pub(crate) opened_by_settle: Option<(DigitalTick, bool)>,
     /// The commits of the settle phase held for the next time point (§15 S1).
     pub(crate) settle_commits: SettleCommits,
     /// Numbers the commits of a microstep (ABI §9.2).
@@ -202,6 +230,12 @@ pub struct EngineDigital {
     pub(crate) waited: Vec<DigitalNetId>,
     /// An instant suspended for the host's waiters: its tick and the microstep it continues at.
     pub(crate) suspended: Option<(DigitalTick, u32)>,
+    /// What a host that pauses the run waits for: nothing in a run no host pauses.
+    pub(crate) host_waits: HostWaits,
+    /// The flags a look-ahead reads before each instant; `None` reads nothing (`heed_cancel`).
+    pub(crate) cancel: Option<Arc<[Arc<AtomicBool>]>>,
+    /// The instant whose settle phase ran before a wait of the host's suspended it: resumed, it does not run it again.
+    pub(crate) settle_ran: Option<DigitalTick>,
     /// What the analog-read nets have passed through in the instant being run, over all its parts:
     /// a suspension for the host's waiters keeps it, a new instant starts it again, and a `reopen`
     /// starts it again from the values the nets hold (the owner has read the instant so far).
@@ -210,6 +244,8 @@ pub struct EngineDigital {
     pub(crate) last_run: Option<(DigitalTick, u32)>,
     /// `GMIN` and `SOURCE_SCALE` as reactions and discrete functions read them.
     pub(crate) continuation: (f64, f64),
+    /// The engine is lent to an analysis at the instant it is at (`set_aside`): `STATIC` reads false in every instant.
+    pub(crate) at_instant: bool,
     /// The full copies of the state `checkpoint` has taken (a diagnostic).
     pub(crate) checkpoints_taken: std::sync::atomic::AtomicU64,
     /// Where each net's settled value sits among the commits due at the microstep being applied.
@@ -245,20 +281,36 @@ impl EngineDigital {
             observation: ObservationBuffer::new(),
             dirty,
             now: DigitalTick(0),
+            opened_by_settle: None,
             settle_commits: SettleCommits::default(),
             call: 0,
             running: false,
             waited: Vec::new(),
             suspended: None,
+            host_waits: HostWaits::default(),
+            cancel: None,
+            settle_ran: None,
             passing: PassingValues::default(),
             last_run: None,
             continuation: (0.0, 1.0),
+            at_instant: false,
             checkpoints_taken: std::sync::atomic::AtomicU64::new(0),
             settle_slots: SettleSlots::default(),
             changed_nets: Vec::new(),
             due_commits: Vec::new(),
             settled: SettledNets::default(),
             reached: ReachedNets::default(),
+        }
+    }
+
+    /// The last microstep of the last instant entered: 0 for one passed over, and for one a look-ahead ran. In an instant
+    /// suspended for the host it is the one before the microstep it goes on at.
+    pub fn last_microstep(&self) -> u32 {
+        let last = self.last_run.filter(|(tick, _)| *tick == self.now).map(|(_, last)| last);
+        match self.suspended {
+            // reopened for its settle phase, an instant goes on at the last microstep itself
+            Some((tick, next)) if tick == self.now && last != Some(next) => next.saturating_sub(1),
+            _ => last.unwrap_or(0),
         }
     }
 
@@ -299,6 +351,8 @@ impl EngineDigital {
         self.call = 0;
         self.running = true;
         self.suspended = None;
+        self.settle_ran = None;
+        self.opened_by_settle = None;
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
             // §13 rule 6, §5.1.8): the store stamps it, and no element is materialized.
@@ -317,6 +371,7 @@ impl EngineDigital {
             self.call += 1;
             self.store.expect_initial(DigitalNetId(i as u32));
             let pending = Pending {
+                kind: PendingKind::Commit,
                 net: DigitalNetId(i as u32),
                 element: None,
                 offset: 0,
@@ -343,10 +398,14 @@ impl EngineDigital {
         Ok(())
     }
 
-    /// The tick of the next thing to run: the earliest queued commit, or the current tick while
-    /// functions still wait for their first evaluation.
+    /// The tick of the next thing to run: the earliest queued commit or the time the host waits for, or the current tick
+    /// while functions still wait for their first evaluation.
     pub fn next_due(&self) -> Option<DigitalTick> {
         let queued = self.queue.next_due().map(|(t, _)| t);
+        let queued = match self.host_waits.stop_after(self.now) {
+            Some(stop) => Some(queued.map_or(stop, |t| t.min(stop))),
+            None => queued,
+        };
         match (queued, !self.dirty.is_empty()) {
             (Some(t), true) => Some(t.min(self.now)),
             (Some(t), false) => Some(t),
@@ -357,19 +416,24 @@ impl EngineDigital {
 
     /// Whether the instant `at` would do nothing: no commit is due at or before `at`, no instant
     /// is suspended for the host, no function waits to run and no pin is bound to `SETTLE`, whose
-    /// phase would run reactions at a time point. A step that ends at such a tick may skip the
+    /// phase would run reactions at a time point; and the host does not wait for `at`. A step that ends at such a tick may skip the
     /// instant and [`pass_instant`](Self::pass_instant) instead.
     pub fn is_idle_at(&self, at: DigitalTick) -> bool {
         self.suspended.is_none()
             && self.dirty.is_empty()
+            && !self.host_waits.stops_at(at)
             && self.plan.analysis().settle_nets().is_empty()
             && self.queue.next_due().is_none_or(|(due, _)| due > at)
     }
 
     /// Moves the engine's clock to `at` as an instant that ran nothing leaves it: the tick a host
     /// commit or a shadow made next reads as `now`. For a tick [`is_idle_at`](Self::is_idle_at) holds.
+    /// Its microstep 0, which had nothing to do, counts as run: what the host does there afterwards
+    /// ([`reopen`](Self::reopen)) is due at microstep 1.
     pub fn pass_instant(&mut self, at: DigitalTick) {
         self.now = at;
+        self.last_run = Some((at, 0));
+        self.plan.passes.begin_instant();
     }
 
     /// Whether an analysis has started this engine: its store holds the state its instants left.
@@ -404,23 +468,47 @@ impl EngineDigital {
                 reason: "the element or its bytes lie outside the array net",
             });
         }
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: Some(element), offset, bytes }, at)
+    }
+
+    /// Queues `entry` of the host's, due at microstep 0 of `at`, or, while the instant `at` is suspended, at the
+    /// microstep it continues at. Entries due at one instant apply in the order the host made them, whichever
+    /// suspension it made them in.
+    /// Refused inside a microstep a fused unit already ran ahead of, in an instant suspended before its end: the unit
+    /// would not see it.
+    pub(crate) fn push_host(&mut self, entry: HostEntry<'_>, at: DigitalTick) -> Result<(), DigitalError> {
+        let due = self.host_due(at);
+        let ended = self.last_run.is_some_and(|(tick, _)| tick == at);
+        if due.1 > 0 && !ended && self.plan.passes.reaches(due.1) {
+            return Err(DigitalError::HostWrite {
+                net: self.plan.nets[entry.net.0 as usize].name.clone(),
+                reason: "a fused unit already ran past the microstep the instant is suspended at; to act there, run the design unfused (the host's `RequestOptions::fusion` set to members)",
+            });
+        }
         self.call += 1;
         let pending = Pending {
-            net,
-            element: Some(element),
-            offset,
-            bytes: self.queue.spare_bytes().copy(bytes),
+            kind: entry.kind,
+            net: entry.net,
+            element: entry.element,
+            offset: entry.offset,
+            bytes: self.queue.spare_bytes().copy(entry.bytes),
             writer: QueueWriter::Host,
             statement: 0,
-            made: (self.now, 0),
+            made: self.host_due(self.now),
             call: self.call,
-            due: match self.suspended {
-                Some((tick, microstep)) if tick == at => (at, microstep),
-                _ => (at, 0),
-            },
+            due,
         };
         self.queue.push(pending, false);
         Ok(())
+    }
+
+    /// The instant what the host does at tick `at` is due at: microstep 0, or the microstep a suspended instant
+    /// continues at.
+    pub(crate) fn host_due(&self, at: DigitalTick) -> Instant {
+        match self.suspended {
+            Some((tick, microstep)) if tick == at => (at, microstep),
+            _ => (at, 0),
+        }
     }
 
     /// The bytes of `element` of array net `net` now.
@@ -436,17 +524,20 @@ impl EngineDigital {
     /// A member net of a fused unit is written in its unit's state: a register slot at its offset in `registers`; a
     /// slot of `derived`, or one whose `PREVIOUS` the unit keeps, is refused by name.
     pub fn host_commit(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: DigitalTick) -> Result<(), DigitalError> {
-        if (net.0 as usize) < self.plan.nets.len() {
-            let (target, offset_in_target) = self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
-            if target != net {
-                return self.host_commit(target, offset_in_target, bytes, at);
-            }
-        }
-        let Some(spec) = self.plan.nets.get(net.0 as usize) else {
+        let (net, offset) = self.commit_target(net, offset, bytes.len())?;
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: None, offset, bytes }, at)
+    }
+
+    /// Where a host commit of `length` bytes at `offset` of `net` lands (the net itself, or the state of the fused unit
+    /// it is a member of), or what `host_commit` refuses it for. Nothing changes.
+    pub fn commit_target(&self, net: DigitalNetId, offset: u32, length: usize) -> Result<(DigitalNetId, u32), DigitalError> {
+        if net.0 as usize >= self.plan.nets.len() {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
-        };
-        let end = offset as u64 + bytes.len() as u64;
-        if end > spec.size as u64 || (spec.kind == DigitalNetKind::Event && !bytes.is_empty()) {
+        }
+        let (target, offset) = self.plan.fused.host_target(&self.plan.nets, net, offset, length)?;
+        let spec = &self.plan.nets[target.0 as usize];
+        let end = offset as u64 + length as u64;
+        if end > spec.size as u64 || (spec.kind == DigitalNetKind::Event && length > 0) {
             return Err(DigitalError::HostWrite {
                 net: spec.name.clone(),
                 reason: "the bytes lie outside the net (an event net holds none)",
@@ -455,23 +546,7 @@ impl EngineDigital {
         if spec.structural && self.running {
             return Err(DigitalError::HostWrite { net: spec.name.clone(), reason: "a STRUCTURAL pin cannot change during a run" });
         }
-        self.call += 1;
-        let pending = Pending {
-            net,
-            element: None,
-            offset,
-            bytes: self.queue.spare_bytes().copy(bytes),
-            writer: QueueWriter::Host,
-            statement: 0,
-            made: (self.now, 0),
-            call: self.call,
-            due: match self.suspended {
-                Some((tick, microstep)) if tick == at => (at, microstep),
-                _ => (at, 0),
-            },
-        };
-        self.queue.push(pending, false);
-        Ok(())
+        Ok((target, offset))
     }
 
     /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
@@ -507,6 +582,7 @@ impl EngineDigital {
     /// the microstep after the last one it ran (`next_microstep`, for a crossing the owner fires there,
     /// §15.2 rule 4) or at the last one (for the settle phase, whose records are stamped `(at, last)`,
     /// §19 Resolution). A host commit or `fire` made meanwhile is due at the microstep it resumes at.
+    /// With nothing due at the next microstep the instant runs none: its last one stays the last (§15 step 3.4).
     /// An instant `at` that did not just run to its end is left alone.
     pub fn reopen(&mut self, at: DigitalTick, next_microstep: bool) {
         if let Some((tick, last)) = self.last_run
@@ -593,22 +669,37 @@ impl EngineDigital {
     /// the write and names the pin; a `RESHAPE` names the instance. Nothing of the engine changes.
     /// A write of a member net of a fused unit that `host_commit` would refuse is refused here, the same way.
     pub fn shadow(&self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> Result<EngineShadow, DigitalError> {
-        if (net.0 as usize) < self.plan.nets.len() {
-            self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
-        }
+        self.shadow_together(&[(net, offset, bytes)])
+    }
+
+    /// [`EngineDigital::shadow`] of several writes that are one (§23.1 rule 6): every value is put in place on one copy
+    /// of the store, the cone runs once and each `check` is read over the final values. Each write is its net, the offset
+    /// in it and the bytes. A write outside the parameter cone takes no part.
+    pub fn shadow_together(&self, writes: &[(DigitalNetId, u32, &[u8])]) -> Result<EngineShadow, DigitalError> {
         let analysis = self.plan.analysis();
-        if !analysis.is_param_net(net) || analysis.writer(net) != NetWriter::Host {
+        let mut judged = Vec::new();
+        for &(net, offset, bytes) in writes {
+            if (net.0 as usize) < self.plan.nets.len() {
+                self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
+            }
+            if analysis.is_param_net(net) && analysis.writer(net) == NetWriter::Host {
+                judged.push((net, offset, bytes));
+            }
+        }
+        if judged.is_empty() {
             return Ok(EngineShadow::Accept);
         }
         let mut store = self.store.clone();
-        // The functions still waiting for a first evaluation run too, and the cone of the written
+        // The functions still waiting for a first evaluation run too, and the cone of each written
         // net runs whether or not the value changed: a check reads the other params as they are
         // now, so a write of the value a param already holds is still checked against them.
         let mut dirty = self.dirty.clone();
         let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let here = (self.now, 0);
-        FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).write_net(net, offset, bytes, here);
-        dirty.mark_net(&self.plan, net);
+        for (net, offset, bytes) in judged {
+            FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).write_net(net, offset, bytes, here);
+            dirty.mark_net(&self.plan, net);
+        }
         let ambient = self.ambient(self.now);
         if let Some(instance) = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient)? {
             return Ok(EngineShadow::Reshape { instance });
@@ -640,6 +731,25 @@ impl EngineDigital {
         let ambient = self.ambient(self.now);
         FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient)?;
         Ok(self.first_false_check(&store))
+    }
+
+    /// Every net whose value differs from the present one when the param on `net` holds `bytes`, with the bytes the analog
+    /// side then reads: the definitions downstream of the param run on a copy of the store, no reaction does, and nothing
+    /// of the engine changes. The param's own net is among them when its value differs.
+    pub fn definitions_at(&self, net: DigitalNetId, bytes: &[u8]) -> Result<Vec<(DigitalNetId, Vec<u8>)>, DigitalError> {
+        let mut store = self.store.clone();
+        let mut dirty = self.dirty.clone();
+        let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
+        let here = (self.now, 0);
+        let ambient = InstantEnvironment { is_static: true, ..self.ambient(self.now) };
+        let mut definitions = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs);
+        definitions.write_net(net, 0, bytes, here);
+        definitions.run(here, &ambient)?;
+        let values = self.plan.nets.iter().enumerate().map(|(index, spec)| {
+            let id = DigitalNetId(index as u32);
+            (id, self.store.analog_value(id, spec), store.analog_value(id, spec))
+        });
+        Ok(values.filter(|(_, now, moved)| now != moved).map(|(id, _, moved)| (id, moved)).collect())
     }
 
     /// The name of `net` as the user reads it, for error reports.

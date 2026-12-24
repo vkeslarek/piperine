@@ -2,3 +2,4 @@ crates/piperine-language/src/msl/parser/tokens.rs::In	kept: a trait alias for ch
 crates/piperine-numbers/src/limbs.rs::Limbs	kept: it extends the foreign slice `[u64]`, which takes no inherent method; the reason is on the trait
 crates/piperine-solver/src/protocol/step.rs::NetRead	kept: erases the discrete side's type behind `StepView` (reason on the trait)
 crates/piperine-language/src/evaluation/residual.rs::ResidualLowering	kept: the evaluator decides the class and the elaborator owns the IR being built; the trait lets the evaluator write a residual through the elaborator's lowering without reaching into its private state (reason on the trait)
+crates/piperine-mcu/src/analog.rs::AnalogInput	kept: the analog input a firmware writes against: the simulator's ADC channel implements it here and a chip's HAL on hardware, which this workspace never sees

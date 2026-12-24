@@ -152,8 +152,10 @@ fn every_error_code_is_defined_exactly_once() {
 /// rule with one code, `E0416`), is named by the Resolution under §8.3's errors; `E0205`, retired by spec-closure amendment A4 (a
 /// nature has no `access` name), is named by the Resolution of §4; `E0206`, retired by it too (a probe on a nature without the capability is an unsatisfied bound, `E0187`); `E0132` and `E0134`, retired by spec-closure (an `impl` holds any item its trait or its type allows), are named by the Resolution of §3.1; `E0122`, retired by spec-closure (a call later than its position has the code of that position), is
 /// named by §3 rule 0; `E0610`, retired by spec-closure (`include_str` stands wherever an expression is), is named by §20 rule 1;
-/// `E0443`, retired by spec-closure (a `cross` or an `at` is legal in `analog`), is named by §13 rule 10.
-const RETIRED_CODES: [&str; 16] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610", "E0443"];
+/// `E0440`, retired by spec-closure (`!` on an `Event` is an operator with no impl, `E0180`), is named by §13 rule 1; `E0443`, retired by spec-closure (a `cross` or an `at` is legal in `analog`), is named by §13 rule 10;
+/// `E0361`, retired by spec-closure (a template value takes a param block, §8.4.4), is named by the Resolution of §8.4.4;
+/// `E0131`, retired by spec-closure, is named by Appendix G ("Closed in this specification").
+const RETIRED_CODES: [&str; 19] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610", "E0440", "E0443", "E0361", "E0131"];
 
 #[test]
 fn construct_counts_64_constructs() {
@@ -171,7 +173,7 @@ fn construct_counts_64_constructs() {
     assert_eq!(numbers, (1..=65).filter(|n| *n != 14).collect::<Vec<_>>(), "rows 1 to 65, row 14 retired");
     let kinds: usize = SpecTables::table_rows(&SpecTables::section(&sec, "### B.1.1")).iter().filter_map(|r| r[2].parse::<usize>().ok()).sum();
     assert_eq!(kinds, 64, "the kinds of B.1.1 sum to the count");
-    assert!(rows.iter().any(|r| r[1] == "`convolve`" && r[2] == "core module"), "B.1.2 lists `convolve` as a core module");
+    assert!(rows.iter().any(|r| r[1] == "`convolve`" && r[2] == "core function over a carrier"), "B.1.2 lists `convolve` as a core function over a carrier");
     assert!(rows.iter().any(|r| r[1] == "`alias`" && r[2] == "contextual keyword"), "B.1.2 lists `alias` as a contextual keyword");
     for capability in ["`Discrete`", "`Potential`", "`Flow`", "`Continuous`", "`Conservative`"] {
         assert!(rows.iter().any(|r| r[1] == capability && r[2] == "trait"), "B.1.2 lists {capability} as a trait");

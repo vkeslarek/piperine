@@ -5,39 +5,63 @@ AliasInfo	AliasInfo.bindings	test_metadata_lists_the_origin_of_every_param_and_t
 AliasInfo	AliasInfo.instances	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the instances placed through it
 AliasInfo	AliasInfo.path	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the alias path
 AliasInfo	AliasInfo.target	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the target as written
-ApiProject	Project	test_a_package_opens_and_lists_its_runs_in_manifest_order	a package opens as a Project
-ApiProject::at	Project.open	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory opens
-ApiProject::check	Project.check	test_a_passing_check_reports_what_it_covered	a passing check returns Checked
-ApiProject::directory	Project.directory	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory is resolved
-ApiProject::file	Project.open	test_a_lone_file_opens_with_no_run_table	a lone file opens
-ApiProject::name	Project.name	test_a_package_opens_and_lists_its_runs_in_manifest_order	the name is rc
-ApiProject::request	Project.session	test_a_named_run_is_selected	the named run opens
-ApiProject::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_order	the runs are op, step
-ApiVerdict	Verdict	test_a_passing_run_reports_its_checks	a verdict is Verdict
-ApiVerdict	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
-ApiVerdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
-ApiVerdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
-ApiVerdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
-ApiVerdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
-ApiVerdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
-ApiVerdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
-ApiVerdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
-ApiVerdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
-ApiVerdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
-ApiVerdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
+ItemInfo	ItemInfo	test_metadata_lists_the_public_items_and_the_sites	an item is ItemInfo
+ItemInfo	ItemInfo.kind	test_metadata_lists_the_public_items_and_the_sites	node, carrier, let or instance
+ItemInfo	ItemInfo.path	test_metadata_lists_the_public_items_and_the_sites	the full path
+ItemInfo	ItemInfo.value_type	test_metadata_lists_the_public_items_and_the_sites	the nature, type or module
+SiteInfo	SiteInfo	test_metadata_lists_the_public_items_and_the_sites	a site is SiteInfo
+SiteInfo	SiteInfo.fields	test_metadata_lists_the_public_items_and_the_sites	the fields and types
+SiteInfo	SiteInfo.stream	test_metadata_lists_the_public_items_and_the_sites	the pin path of its stream
+Project	Project	test_a_package_opens_and_lists_its_runs_in_manifest_order	a package opens as a Project
+Project::at	Project.open	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory opens
+Project::check	Project.check	test_a_passing_check_reports_what_it_covered	a passing check returns Checked
+Project::directory	Project.directory	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory is resolved
+Project::file	Project.open	test_a_lone_file_opens_with_no_run_table	a lone file opens
+Project::name	Project.name	test_a_package_opens_and_lists_its_runs_in_manifest_order	the name is rc
+Project::request	Project.session	test_a_named_run_is_selected	the named run opens
+Project::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_order	the runs are op, step
+CompiledDesign	CompiledDesign	test_a_compiled_design_opens_two_sessions	the build is a CompiledDesign
+CompiledDesign::build	Project.compile	test_a_compiled_design_opens_two_sessions	the named run is compiled
+CompiledDesign::built	CompiledDesign.built	test_a_compiled_design_opens_two_sessions	the build kind is compiled or cached
+CompiledDesign::session	CompiledDesign.session	test_a_compiled_design_opens_two_sessions	two sessions give equal tables
+CompiledDesign::top	CompiledDesign.top	test_a_compiled_design_opens_two_sessions	the top is Step
+CancelToken	CancelToken	test_a_cancelled_run_raises_cancelled_error	the token is given to the run
+CancelToken::cancel	CancelToken.cancel	test_a_cancelled_run_raises_cancelled_error	the run stops
+CancelToken::is_cancelled	CancelToken.cancelled	test_a_cancelled_run_raises_cancelled_error	the flag is false, then true
+CancelToken::new	CancelToken.__init__	test_a_cancelled_run_raises_cancelled_error	a new token is not cancelled
+Failure	CancelledError	test_a_cancelled_run_raises_cancelled_error	the class, the stage and no code
+Failure	StructureError	test_the_batch_failures_are_typed_failures	a Failure with its cause's code
+Failure	InfeasibleError	test_the_batch_failures_are_typed_failures	a Failure with no code
+Verdict	Verdict	test_a_passing_run_reports_its_checks	a verdict is Verdict
+Verdict	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+Verdict	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
+Verdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+Verdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+Verdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+Verdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+Verdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+Verdict::covers	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
+Verdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+Verdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+Verdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+Verdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+Verdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
 Checked	Checked	test_a_passing_check_reports_what_it_covered	Checked carries package, crates, runs and typed
 Checked	Checked.crates	test_a_passing_check_reports_what_it_covered	the crate count
 Checked	Checked.package	test_a_passing_check_reports_what_it_covered	the package name
 Checked	Checked.runs	test_a_passing_check_reports_what_it_covered	the checked run count
 Checked	Checked.typed	test_a_passing_check_reports_what_it_covered	the typed flag
+Checked	Checked.warnings	test_a_passing_check_reports_what_it_covered	the rendered warnings, none here
 Failure	Failure	test_every_failure_variant_has_its_exception	every subclass is a Failure
 Failure	IoError.for_path	test_a_write_failure_is_io_error_naming_the_path	a failed CSV write is IoError
 Failure::report	Failure.report	test_the_cli_report_is_the_exception_text	report is the CLI text
 Failure::stage	Failure.stage	test_every_failure_variant_has_its_exception	the Rust stage is kept
 Metadata	Metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata is Metadata
 Metadata	Metadata.aliases	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the aliases with their instances
+Metadata	Metadata.items	test_metadata_lists_the_public_items_and_the_sites	the `pub` items
 Metadata	Metadata.params	test_metadata_keeps_parameter_order_where_text_and_structural_flags	params in order
 Metadata	Metadata.ports	test_metadata_lists_ports_and_streams	the top ports
+Metadata	Metadata.sites	test_metadata_lists_the_public_items_and_the_sites	the emit sites
 Metadata	Metadata.streams	test_metadata_lists_ports_and_streams	the record streams
 NodeSource	NodeSource	test_a_dc_source_sets_the_operating_point	a source is NodeSource
 NodeSource	NodeSource.ac	test_an_ac_source_sets_the_stimulus	the AC stimulus
@@ -72,6 +96,8 @@ Record	Record.analysis	test_records_keep_delivery_order_and_source_fields	the an
 Record	Record.fields	test_records_keep_delivery_order_and_source_fields	the ordered fields
 Record	Record.instance	test_records_keep_delivery_order_and_source_fields	the instance path
 Record	Record.iteration	test_records_keep_delivery_order_and_source_fields	the iteration
+Record	Record.microstep	test_records_keep_delivery_order_and_source_fields	the microstep of the reaction that wrote it
+Record	Record.point	test_a_dc_record_carries_its_point	the point of a sweep
 Record	Record.stream	test_records_keep_delivery_order_and_source_fields	the stream name
 Record	Record.time	test_records_keep_delivery_order_and_source_fields	the delivery time
 Record::holds	Record.field	test_record_fields_use_the_value_contract	field looks up the typed value
@@ -81,17 +107,12 @@ Session	Session.__exit__	test_a_session_is_a_context_manager	the context manager
 Session	Session.close	test_records_remain_after_close	close is idempotent
 Session	Session.closed	test_records_remain_after_close	closed is true after close
 Session::built	Session.built	test_built_reports_the_compiled_source	the build provenance
-Session::drive	Session.drive	test_a_drive_and_a_set_at_at_zero_mix_before_the_analysis	a drive at 0 sets the input
-Session::drive_pattern	Session.drive_pattern	test_drive_pattern_drives_a_four_state_port	the pattern is the port value
+Session::drive	Session.drive	test_a_text_drives_a_four_state_port	a str is a four-state pattern
 Session::metadata	Session.metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata before a run
-Session::noise_report	Session.noise_report	test_noise_has_its_table_and_the_rust_report	the noise report
 Session::open	Session.__init__	test_session_path_is_the_project_session_alias	Session(path, ...) opens
-Session::run	Session.records	test_a_record_snapshot_never_consumes_the_records	records are snapshots
+RunSink	Session.records	test_a_record_snapshot_never_consumes_the_records	records are snapshots
 Session::run	Session.run	test_records_keep_delivery_order_and_source_fields	run returns a Table
-Session::set_at	Session.set_at	test_a_timed_set_applies_after_the_step_to_its_time	the timed set applies after its step
-Session::set_text	Session.set_text	test_set_text_writes_a_logic_param	the text is read by the type
 Session::source	Session.source	test_a_dc_source_sets_the_operating_point	the source sets the port
-Session::source_at	Session.source_at	test_a_timed_source_change_is_a_jump	the jump lands at its time
 Session::subscribe	Session.subscribe	test_subscribe_narrows_the_streams	subscription narrows the streams
 Session::top	Session.top	test_a_named_run_is_selected	the top name
 SessionBuilt	Built	test_built_reports_the_compiled_source	built is compiled or cached
@@ -109,8 +130,112 @@ Table	Table.row_count	test_columns_preserve_names_and_order	the row count
 Table	Table.to_pandas	test_pandas_preserves_column_order_dtypes_and_typed_objects	the pandas frame
 Table	Table.to_polars	test_polars_preserves_column_order_dtypes_and_typed_objects	the Polars frame
 Table::expanded	Table.to_csv	test_csv_expands_composites_keeps_types_and_never_reruns	CSV expands composites
-ApiProject::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
-Session::statistics	Session.statistics	test_statistics_are_none_before_the_run_and_after_an_operating_point	None before the run and for an operating point
+Project::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
 TransientStatistics	TransientStatistics	test_a_transient_reports_its_steps_and_their_causes	a frozen dataclass of the two counts
 TransientStatistics::steps	TransientStatistics.steps	test_a_transient_reports_its_steps_and_their_causes	accepted steps are at least the printed intervals
 TransientStatistics::analog	TransientStatistics.analog	test_a_transient_reports_its_steps_and_their_causes	rejections equal their two causes
+Sweep	Project.sweep	test_the_three_loops_return_what_rust_returns	the three families in order
+Sweep::run	Project.sweep	test_the_three_loops_return_what_rust_returns	the swept column in order
+SweepAxis	Axis	test_the_axes_are_linear_listed_and_logarithmic	the axes are built
+SweepAxis	Axis.linear	test_the_axes_are_linear_listed_and_logarithmic	two values of r
+SweepAxis	Axis.values	test_the_axes_are_linear_listed_and_logarithmic	the one value
+SweepAxis	Axis.log	test_the_axes_are_linear_listed_and_logarithmic	both ends exact
+MonteCarlo	Project.monte_carlo	test_the_three_loops_return_what_rust_returns	draw 0 and the yield
+MonteCarlo::run	Project.monte_carlo	test_the_three_loops_return_what_rust_returns	draw 0 and the yield
+Vary	Project.monte_carlo	test_the_three_loops_return_what_rust_returns	the two resistances are drawn
+Optimize	Project.optimize	test_an_optimization_reports_its_best	the report of two params
+Optimize::run	Project.optimize	test_the_three_loops_return_what_rust_returns	the search converges
+Optimize::run_yield	Project.optimize	test_an_optimization_of_a_yield_draws_at_every_candidate	the margin is the yield
+PointResult	PointResult	test_the_axes_are_linear_listed_and_logarithmic	each point has a result
+PointResult	PointResult.table	test_the_axes_are_linear_listed_and_logarithmic	the rows of the points
+PointResult	PointResult.outcome	test_a_point_carries_its_outcome_verdict_and_records	the counts of its transient
+PointResult	PointResult.verdict	test_a_point_carries_its_outcome_verdict_and_records	equal to the run alone
+PointResult	PointResult.records	test_a_point_carries_its_outcome_verdict_and_records	equal to the run alone
+PointResult	PointResult.yield_share	test_an_optimization_of_a_yield_draws_at_every_candidate	the yield of each candidate
+SweptReport	SweptReport	test_a_swept_monte_carlo_run_keeps_a_failed_point_in_its_place	each point's class
+SweptReport	SweptReport.values	test_a_swept_monte_carlo_run_keeps_a_failed_point_in_its_place	the axis of each point
+SweptReport	SweptReport.report	test_a_swept_monte_carlo_run_keeps_a_failed_point_in_its_place	E0802, then a report
+SweptReport::passed	SweptReport.passed	test_a_swept_monte_carlo_run_keeps_a_failed_point_in_its_place	a failed point does not pass
+MonteCarloReport	MonteCarloReport	test_a_draw_carries_its_judgement	the report's class
+MonteCarloReport	MonteCarloReport.draws	test_a_draw_carries_its_judgement	twenty draws
+MonteCarloReport	MonteCarloReport.yield_share	test_a_draw_carries_its_judgement	14 of 20
+MonteCarloReport::table	MonteCarloReport.table	test_a_draw_carries_its_judgement	a row for each draw
+MonteCarloReport::passed	MonteCarloReport.passed	test_a_draw_carries_its_judgement	a draw misses the window
+DrawOutcome	Draw	test_a_draw_carries_its_judgement	the draw's class
+DrawOutcome	Draw.index	test_a_draw_carries_its_judgement	draw 0
+DrawOutcome	Draw.values	test_a_draw_carries_its_judgement	the pinned values
+DrawOutcome	Draw.failure	test_a_draw_that_did_not_run_has_its_failure	E0802
+DrawResult	Draw.targets	test_a_draw_carries_its_judgement	the margin in closed form
+DrawResult	Draw.requires	test_a_draw_carries_its_judgement	the window passes
+DrawResult	Draw.fatal	test_a_draw_carries_its_judgement	it did not
+CheckVerdict	Draw.requires	test_a_draw_carries_its_judgement	the window passes
+OptimizeReport	OptimizeReport	test_an_optimization_reports_its_best	the report's class
+OptimizeReport	OptimizeReport.best	test_an_optimization_reports_its_best	both params
+OptimizeReport	OptimizeReport.margins	test_an_optimization_reports_its_best	both margins
+OptimizeReport	OptimizeReport.at_bounds	test_an_optimization_reports_its_best	no bound reached
+OptimizeReport	OptimizeReport.candidates	test_an_optimization_reports_its_best	the first simplex at least
+OptimizeReport	OptimizeReport.stopped	test_an_optimization_reports_its_best	the bound of one iteration
+OptimizeStop	OptimizeReport.stopped	test_an_optimization_reports_its_best	max_iterations
+RunOutcome	Outcome	test_noise_has_its_table_and_the_rust_report	the outcome of a noise run
+RunOutcome	Outcome.noise	test_noise_has_its_table_and_the_rust_report	None before the run, then the report
+RunOutcome	Outcome.fourier	test_a_transient_reports_its_steps_and_their_causes	empty without the key
+RunOutcome	Outcome.statistics	test_a_transient_reports_its_steps_and_their_causes	the counts of the transient
+Fourier	Fourier	test_fourier_of_a_table_is_the_run_keys_table	the computation over a run's table
+Fourier::of	Fourier.of	test_fourier_of_a_table_is_the_run_keys_table	equal to the run's own table
+FourierTable	FourierTable	test_a_fourier_session_gives_a_table_per_signal_in_its_outcome	one table for the printed node
+FourierTable	FourierTable.signal	test_a_fourier_session_gives_a_table_per_signal_in_its_outcome	the column's name
+FourierTable	FourierTable.harmonics	test_a_fourier_session_gives_a_table_per_signal_in_its_outcome	rows 0 to 9
+FourierTable	FourierTable.hd3	test_a_fourier_session_gives_a_table_per_signal_in_its_outcome	the closed form of the orbit
+FourierTable	FourierTable.hd2	test_the_outcome_holds_noise_fourier_and_statistics	the second harmonic over the fundamental
+FourierTable	FourierTable.thd	test_the_outcome_holds_noise_fourier_and_statistics	at least the third harmonic
+Harmonic	Harmonic	test_a_fourier_session_gives_a_table_per_signal_in_its_outcome	each row is a Harmonic
+Harmonic	Harmonic.index	test_a_fourier_session_gives_a_table_per_signal_in_its_outcome	0 to 9 in order
+Harmonic	Harmonic.frequency	test_the_outcome_holds_noise_fourier_and_statistics	the index times the fundamental
+Harmonic	Harmonic.magnitude	test_the_outcome_holds_noise_fourier_and_statistics	the normalized one times the fundamental's
+Harmonic	Harmonic.phase	test_the_outcome_holds_noise_fourier_and_statistics	a finite angle
+Harmonic	Harmonic.normalized_magnitude	test_the_outcome_holds_noise_fourier_and_statistics	1 for the fundamental
+Harmonic	Harmonic.normalized_phase	test_the_outcome_holds_noise_fourier_and_statistics	0 for the fundamental
+Metadata	Metadata.operating_point_variables	test_metadata_lists_the_operating_point_variables	the four variables in instance and body order
+OperatingPointVariableInfo	OperatingPointVariableInfo	test_metadata_lists_the_operating_point_variables	each entry is one
+OperatingPointVariableInfo	OperatingPointVariableInfo.path	test_metadata_lists_the_operating_point_variables	the path a print names
+OperatingPointVariableInfo	OperatingPointVariableInfo.value_type	test_metadata_lists_the_operating_point_variables	the type as written
+Session::outcome	Session.outcome	test_statistics_are_none_before_the_run_and_after_an_operating_point	its sections are empty before the run
+Session::set	Session.set	test_a_timed_set_applies_after_the_step_to_its_time	the timed set applies after its step
+CancelToken::reset	CancelToken.reset	test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset	the run goes on
+Failure::code	Failure.code	test_continue_and_analyze_here	P0012 before the run
+At	START	test_the_times_an_action_names	the word of the start
+At	NOW	test_the_times_an_action_names	the word of now
+Instant	Instant	test_a_crossing_stops_where_the_rust_host_stops	the instant of a stop
+Instant	Instant.time	test_a_crossing_stops_where_the_rust_host_stops	the crossing time
+Instant	Instant.microstep	test_a_crossing_stops_where_the_rust_host_stops	the microstep there
+Progress	Progress	test_a_sink_sees_the_rows_records_and_progress_of_the_run	a sink gets one a step
+Progress	Progress.at	test_a_sink_sees_the_rows_records_and_progress_of_the_run	the instant of the step
+Progress	Progress.stop	test_a_sink_sees_the_rows_records_and_progress_of_the_run	the stop of the run
+Progress	Progress.steps	test_a_sink_sees_the_rows_records_and_progress_of_the_run	the steps grow
+SessionState	SessionState	test_a_crossing_stops_where_the_rust_host_stops	ready, then suspended
+SessionState	SessionState.kind	test_continue_and_analyze_here	finished
+SessionState	SessionState.at	test_continue_and_analyze_here	the instant of the stop
+Stop	Stop	test_a_crossing_stops_where_the_rust_host_stops	run_until returns one
+Stop	Stop.at	test_a_crossing_stops_where_the_rust_host_stops	the instant
+Stop	Stop.reason	test_a_crossing_stops_where_the_rust_host_stops	the wait fired
+StopReason	Stop.reason	test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset	cancelled, then stop
+StopReason	Stop.index	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	the place of the wait
+StopReason	Stop.record	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	the record waited for
+Wait	Wait	test_the_times_an_action_names	waits compare by value
+Wait	Wait.change	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires on a change
+Wait	Wait.rise	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires on a rise
+Wait	Wait.fall	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires on a fall
+Wait	Wait.equals	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires at the value
+Wait	Wait.record	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires at the record
+Wait	Wait.time	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires at the time
+Wait	Wait.cross	test_a_crossing_stops_where_the_rust_host_stops	fires at the crossing
+Session::state	Session.state	test_a_crossing_stops_where_the_rust_host_stops	the state
+Session::table	Session.table	test_continue_and_analyze_here	the rows so far
+Session::read	Session.read	test_force_release_and_read	the value now
+Session::forceable	Session.forceable	test_a_forced_node_holds_its_voltage_and_lets_go	the node may be forced
+Session::force	Session.force	test_force_release_and_read	the forced value is read
+Session::release	Session.release	test_force_release_and_read	the drives' value is back
+Session::run_until	Session.run_until	test_a_crossing_stops_where_the_rust_host_stops	suspended at the crossing
+Session::continue_to	Session.continue_to	test_continue_and_analyze_here	the stop moves
+Session::analyze_here	Session.analyze_here	test_continue_and_analyze_here	ac at the last instant
+RunSink	Table.records	test_continue_and_analyze_here	the run's records stay the run's

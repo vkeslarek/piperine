@@ -16,7 +16,7 @@ use std::spice::mosfet::MosfetPolarity;
 
 use std::spice::soi::terminals::SoiBody;
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The permittivity of the gate oxide, F/m (`EPSOX` of `b3soipdld.c`, `b3soipdset.c`, `b3soipdtemp.c`).
 const OXIDE_PERMITTIVITY: f64 = 3.453133e-11;
@@ -1735,6 +1735,22 @@ module Bsim3SoiPdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     signal debug_qjs: Electrical;
     /// With `debug` not zero, holds the drain junction charge (ngspice: the node `Qjd`).
     signal debug_qjd: Electrical;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The surface potential at the temperature of the device, kept for its last accepted value.
+    signal surface_potential_history: Tracked;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the body, kept for its rate.
+    signal stored_body_charge: Charge;
+    /// The charge of the back gate, kept for its rate.
+    signal stored_back_gate_charge: Charge;
+    /// The heat of the device, kept for its rate.
+    signal stored_heat: StoredHeat;
 
     // b3soipdld.c 305-348, 3779-3790 and dcop.c 87, 113: with vbsusr given, ngspice evaluates the device a second time at
     // vbs = vbsusr with every other voltage of the operating point, the internal nodes included: the load after an operating
@@ -2343,27 +2359,27 @@ analog for Bsim3SoiPdDevice {
     // evaluation at vbsusr limits nothing: ngspice's MODEINITSMSIG load reads the operating point's voltages as they
     // are (b3soipdld.c 305-316), and the evaluation owns no limit state
     let gate_node = if stamps {
-        limit(v(g), |new, old| deltalim(new, old, 3.0), 0.0)
+        limit(g, |new, old| deltalim(new, old, 3.0), 0.0)
     } else {
         v(g)
     };
     let drain_prime_node = if stamps {
-        limit(v(drain), |new, old| deltalim(new, old, 3.0), 0.0)
+        limit(drain, |new, old| deltalim(new, old, 3.0), 0.0)
     } else {
         v(drain)
     };
     let source_prime_node = if stamps {
-        limit(v(source), |new, old| deltalim(new, old, 3.0), 0.0)
+        limit(source, |new, old| deltalim(new, old, 3.0), 0.0)
     } else {
         v(source)
     };
     let contact_node = if stamps {
-        limit(v(p), |new, old| deltalim(new, old, 3.0), 0.0)
+        limit(p, |new, old| deltalim(new, old, 3.0), 0.0)
     } else {
         v(p)
     };
     let back_gate_node = if stamps {
-        limit(v(e), |new, old| deltalim(new, old, 3.0), 0.0)
+        limit(e, |new, old| deltalim(new, old, 3.0), 0.0)
     } else {
         v(e)
     };
@@ -2372,13 +2388,15 @@ analog for Bsim3SoiPdDevice {
     let ves = type_sign * (back_gate_node - source_prime_node);
     let vps = type_sign * (contact_node - source_prime_node);
     let vbs_raw = type_sign * v(b, source);
+    potential(unlimited_body_source) +> vbs_raw;
     let vbs_step = if stamps {
-        limit(vbs_raw, |new, old| deltalim(new, old, 0.2), 0.0)
+        limit(unlimited_body_source, |new, old| deltalim(new, old, 0.2), 0.0)
     } else {
         vbs_raw
     };
+    potential(unlimited_body_drain) +> vbs_raw - vds;
     let vbd_step = if stamps {
-        limit(vbs_raw - vds, |new, old| deltalim(new, old, 0.2), 0.0)
+        limit(unlimited_body_drain, |new, old| deltalim(new, old, 0.2), 0.0)
     } else {
         vbs_raw - vds
     };
@@ -2395,7 +2413,7 @@ analog for Bsim3SoiPdDevice {
         vbd_step + vds
     };
     let del_temp = if selfheat && stamps {
-        limit(potential(t), |new, old| deltalim(new, old, 5.0), 0.0)
+        limit(t, |new, old| deltalim(new, old, 5.0), 0.0)
     } else if selfheat {
         potential(t)
     } else {
@@ -2424,8 +2442,9 @@ analog for Bsim3SoiPdDevice {
     // b3soipdld.c 434-439 and 630: under self-heating the surface potential is the one of the last accepted point
     // (`here->B3SOIPDphi`, set at the predictor from the previous load's `vtm` and `ni`), else the nominal one
     let phi_heated = 2.0 * vtm * (npeak / ni_heated).ln();
+    potential(surface_potential_history) +> phi_heated;
     let phi = if selfheat {
-        match last_accepted(phi_heated) {
+        match last_accepted(surface_potential_history) {
             Some(previous) => previous,
             None => phi_nominal,
         }
@@ -3076,23 +3095,27 @@ analog for Bsim3SoiPdDevice {
     let body_current = type_sign * cb + 1.0e-6 * gmin() * v(b, source);
     let contact_current = -type_sign * ibp;
     // the evaluation at vbsusr integrates nothing and owns no charge history (its charges are read by the placer)
+    charge(stored_gate_charge) +> qgate_integrated;
     let gate_charge_current = if stamps && charges_loaded {
-        type_sign * ddt(qgate_integrated)
+        type_sign * ddt(stored_gate_charge)
     } else {
         0.0
     };
+    charge(stored_drain_charge) +> qdrn_integrated;
     let drain_charge_current = if stamps && charges_loaded {
-        type_sign * ddt(qdrn_integrated)
+        type_sign * ddt(stored_drain_charge)
     } else {
         0.0
     };
+    charge(stored_body_charge) +> qbody_integrated;
     let body_charge_current = if stamps && charges_loaded {
-        type_sign * ddt(qbody_integrated)
+        type_sign * ddt(stored_body_charge)
     } else {
         0.0
     };
+    charge(stored_back_gate_charge) +> qsub_integrated;
     let back_gate_charge_current = if stamps && charges_loaded {
-        type_sign * ddt(qsub_integrated)
+        type_sign * ddt(stored_back_gate_charge)
     } else {
         0.0
     };
@@ -3120,6 +3143,7 @@ analog for Bsim3SoiPdDevice {
     // initial conditions hold their branches (§16 H7), the voltages of `ic` being those of the nodes
     let held = analysis(Analysis::Transient) && is_static();
     let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0), ic[3].unwrap_or(0.0), ic[4].unwrap_or(0.0)]; // icVDS, icVGS, icVBS, icVES, icVPS
+    potential(stored_heat) +> cth * potential(t);
     if stamps {
         // b3soipdnoi.c 214-264: the flicker noise, a source of the stamping device only; `noimod` 2 and 3 take the BSIM
         // form of the mode's voltages, any other value than 1 to 4 leaves the source at its unit density
@@ -3211,7 +3235,7 @@ analog for Bsim3SoiPdDevice {
         // temperature node, through `rth` and `cth` to the ambient
         if selfheat {
             flow(t) +> multiplier * (potential(t) / rth + (if charges_loaded {
-                ddt(cth * potential(t))
+                ddt(stored_heat)
             } else {
                 0.0
             }) - ids_channel * vds_mode);

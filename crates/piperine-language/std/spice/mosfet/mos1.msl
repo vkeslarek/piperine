@@ -273,6 +273,40 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance (ngspice's internal node `source`).
     signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The drain-source voltage in the normal mode, from the limited gate-source voltage, before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The source-drain voltage in the inverse mode, from the limited gate-drain voltage, before its limit.
+    signal unlimited_source_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The Meyer charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The half of the gate-source Meyer capacitance, kept for its last accepted value.
+    signal gate_source_half_history: Tracked;
+    /// The Meyer charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The half of the gate-drain Meyer capacitance, kept for its last accepted value.
+    signal gate_drain_half_history: Tracked;
+    /// The Meyer charge of the gate-bulk branch, moved from its last accepted value and kept for its rate.
+    signal gate_bulk_charge: Charge;
+    /// The gate-bulk voltage, kept for its last accepted value.
+    signal gate_bulk_history: Tracked;
+    /// The half of the gate-bulk Meyer capacitance, kept for its last accepted value.
+    signal gate_bulk_half_history: Tracked;
+    /// The charge of the bulk-source junction, kept for its rate.
+    signal stored_bulk_source_charge: Charge;
+    /// The charge of the bulk-drain junction, kept for its rate.
+    signal stored_bulk_drain_charge: Charge;
 
     // mos1set.c and mos1temp.c: the defaults of the instance and the model at `tnom`
     let polarity_sign = match polarity {
@@ -418,24 +452,24 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let raw_bulk_source = polarity_sign * v(b, source);
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     let limited_gate_source = limit(
-        raw_gate_source,
+        unlimited_gate_source,
         |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
         seed_gate_source,
     );
     let limited_gate_drain = limit(
-        raw_gate_drain,
+        unlimited_gate_drain,
         |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
         seed_gate_source - seed_drain_source,
     );
     let drain_source = if raw_drain_source >= 0.0 {
         limit(
-            limited_gate_source - raw_gate_drain,
+            unlimited_drain_source,
             |new, old| limit_drain_source_voltage(new, old),
             seed_drain_source,
         )
     } else {
         -limit(
-            limited_gate_drain - raw_gate_source,
+            unlimited_source_drain,
             |new, old| limit_drain_source_voltage(new, old),
             -seed_drain_source,
         )
@@ -446,10 +480,10 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         limited_gate_drain + drain_source
     };
     let bulk_source = if drain_source >= 0.0 {
-        limit(raw_bulk_source, |new, old| pnjlim(new, old, thermal, source_critical), seed_bulk_source)
+        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, source_critical), seed_bulk_source)
     } else {
         limit(
-            raw_bulk_source - raw_drain_source,
+            unlimited_bulk_drain,
             |new, old| pnjlim(new, old, thermal, drain_critical),
             seed_bulk_source - seed_drain_source,
         ) + drain_source
@@ -495,24 +529,37 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         meyer_gate_source_capacitance(gate_drain, gate_source, threshold_voltage, saturation_voltage, phi_temperature, oxide_capacitance)
     };
     let gate_bulk_half = meyer_gate_bulk_capacitance(oriented_gate, threshold_voltage, phi_temperature, oxide_capacitance);
-
-    // mos1load.c 778-822: the Meyer charges move by the voltage step times the capacitance averaged over the present and
-    // the last accepted point, plus the overlap; at the operating point the charge is the voltage times the capacitance
-    let gate_source_charge = match (last_accepted(gate_source_charge), last_accepted(gate_source), last_accepted(gate_source_half)) {
-        (Some(charge), Some(voltage), Some(half)) => charge + (gate_source - voltage) * (gate_source_half + half + gate_source_overlap),
-        _ => gate_source * (2.0 * gate_source_half + gate_source_overlap),
-    };
-    let gate_drain_charge = match (last_accepted(gate_drain_charge), last_accepted(gate_drain), last_accepted(gate_drain_half)) {
-        (Some(charge), Some(voltage), Some(half)) => charge + (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap),
-        _ => gate_drain * (2.0 * gate_drain_half + gate_drain_overlap),
-    };
-    let gate_bulk_charge = match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk), last_accepted(gate_bulk_half)) {
-        (Some(charge), Some(voltage), Some(half)) => charge + (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap),
-        _ => gate_bulk * (2.0 * gate_bulk_half + gate_bulk_overlap),
-    };
 }
 
 analog for Mos1 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> raw_gate_source;
+    potential(unlimited_gate_drain) +> raw_gate_drain;
+    potential(unlimited_drain_source) +> limited_gate_source - raw_gate_drain;
+    potential(unlimited_source_drain) +> limited_gate_drain - raw_gate_source;
+    potential(unlimited_bulk_source) +> raw_bulk_source;
+    potential(unlimited_bulk_drain) +> raw_bulk_source - raw_drain_source;
+    // mos1load.c 778-822: the Meyer charges move by the voltage step times the capacitance averaged over the present and
+    // the last accepted point, plus the overlap; at the operating point the charge is the voltage times the capacitance
+    potential(gate_source_history) +> gate_source;
+    potential(gate_source_half_history) +> gate_source_half;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+        (Some(charge), Some(voltage), Some(half)) => charge + (gate_source - voltage) * (gate_source_half + half + gate_source_overlap),
+        _ => gate_source * (2.0 * gate_source_half + gate_source_overlap),
+    };
+    potential(gate_drain_history) +> gate_drain;
+    potential(gate_drain_half_history) +> gate_drain_half;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+        (Some(charge), Some(voltage), Some(half)) => charge + (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap),
+        _ => gate_drain * (2.0 * gate_drain_half + gate_drain_overlap),
+    };
+    potential(gate_bulk_history) +> gate_bulk;
+    potential(gate_bulk_half_history) +> gate_bulk_half;
+    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+        (Some(charge), Some(voltage), Some(half)) => charge + (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap),
+        _ => gate_bulk * (2.0 * gate_bulk_half + gate_bulk_overlap),
+    };
+
     // the drain and source resistances: each has its node and its thermal noise under mos1set.c's condition, else a short
     if has_drain_node {
         i(d, drain) +> drain_conductance * v(d, drain);
@@ -545,24 +592,26 @@ analog for Mos1 {
     } else {
         0.0
     };
-    let cqbs = ddt(bulk_source_charge);
-    let cqbd = ddt(bulk_drain_charge);
+    charge(stored_bulk_source_charge) +> bulk_source_charge;
+    let cqbs = ddt(stored_bulk_source_charge);
+    charge(stored_bulk_drain_charge) +> bulk_drain_charge;
+    let cqbd = ddt(stored_bulk_drain_charge);
 
     // the currents of the Meyer charges; outside a transient they are the capacitance of the operating point times the
     // rate of its voltage, so that a small-signal sweep reads that capacitance (mos1acld.c; in a `Dc` solve `ddt` is 0 either way)
     let small_signal = !analysis(Analysis::Transient);
     let cqgs = if small_signal {
-        (2.0 * gate_source_half + gate_source_overlap) * ddt(gate_source)
+        (2.0 * gate_source_half + gate_source_overlap) * ddt(gate_source_history)
     } else {
         ddt(gate_source_charge)
     };
     let cqgd = if small_signal {
-        (2.0 * gate_drain_half + gate_drain_overlap) * ddt(gate_drain)
+        (2.0 * gate_drain_half + gate_drain_overlap) * ddt(gate_drain_history)
     } else {
         ddt(gate_drain_charge)
     };
     let cqgb = if small_signal {
-        (2.0 * gate_bulk_half + gate_bulk_overlap) * ddt(gate_bulk)
+        (2.0 * gate_bulk_half + gate_bulk_overlap) * ddt(gate_bulk_history)
     } else {
         ddt(gate_bulk_charge)
     };
@@ -651,9 +700,9 @@ analog for Mos1 {
     let cgs = 2.0 * gate_source_half + gate_source_overlap;
     let cgd = 2.0 * gate_drain_half + gate_drain_overlap;
     let cgb = 2.0 * gate_bulk_half + gate_bulk_overlap;
-    let qgs = gate_source_charge;
-    let qgd = gate_drain_charge;
-    let qgb = gate_bulk_charge;
+    let qgs = charge(gate_source_charge);
+    let qgd = charge(gate_drain_charge);
+    let qgb = charge(gate_bulk_charge);
     let qbd = bulk_drain_charge;
     let qbs = bulk_source_charge;
     let cbd0 = drain_bottom;

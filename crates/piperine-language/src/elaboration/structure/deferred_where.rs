@@ -4,9 +4,9 @@
 //! joined into the check of the placer param that makes it true or false, which the run judges again when it starts, over the
 //! values it starts with (a `--param` or a host `set` changed one).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
 use super::StructureLowering;
 use super::reach::placement_params::DeferredParam;
@@ -27,7 +27,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The values the params of the frame `frame` take when every param of the body is at its default: the body's own params
     /// in frame 0, and in a hoisted frame the params its placement folds plus the deferred ones, read over the caller's values.
     /// A value that does not fold is left unbound.
-    fn default_bindings(&mut self, frame: usize) -> Bindings {
+    pub(in crate::elaboration) fn default_bindings(&mut self, frame: usize) -> Bindings {
         let mut bindings = self.frame_bindings(frame);
         let Some(parent) = self.state.structure.frames[frame].parent else {
             let module = self.state.structure.frames[frame].module;
@@ -80,7 +80,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name a check goes by for the deferred `where` `deferred` of the frame `frame`: the param it judges, by its path in the
-    /// body (`laplace_nd$0.den`).
+    /// body (`laplace_nd#[0].den`).
     pub(super) fn deferred_label(&self, frame: usize, deferred: &DeferredCondition) -> String {
         let param = self.state.design.declaration_data(deferred.param).name.as_ref().map_or("", |name| name.text.as_str());
         format!("{}{param}", self.state.structure.frames[frame].prefix)
@@ -88,14 +88,20 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The indices of the params of the body that the lowered expression `expr` reads.
     pub(super) fn body_params_read(&self, expr: LoweredExpr) -> BTreeSet<u32> {
-        let mut found = BTreeSet::new();
+        self.body_param_types(expr).into_keys().collect()
+    }
+
+    /// The indices of the params of the body that the lowered expression `expr` reads, each with the type it is read at.
+    pub(super) fn body_param_types(&self, expr: LoweredExpr) -> BTreeMap<u32, ValueType> {
+        let mut found = BTreeMap::new();
         let mut pending = vec![expr];
         while let Some(next) = pending.pop() {
             let Some(kind) = self.state.builder.expression_kind(next) else { continue };
             if let Expression::Param(index) = kind {
-                found.insert(*index);
+                found.entry(*index).or_insert_with(|| self.type_of(next));
             }
             pending.extend(kind.operands());
+            pending.extend(kind.statements().iter().filter_map(|id| self.state.builder.statement_kind(*id)).flat_map(|statement| statement.operands()));
         }
         found
     }

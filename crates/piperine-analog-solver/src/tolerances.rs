@@ -15,11 +15,11 @@ use ndarray::ArrayView1;
 /// through `Context`. Extracted from the old flat `Context` fields (MD-04).
 ///
 /// `Clone`, not `Copy` (§6.5.8's per-node override): `node_vntol_overrides` is an
-/// `Rc<HashMap<..>>`, needed for §6.5.8's per-node nature-`abstol`
+/// `Arc<HashMap<..>>`, needed for §6.5.8's per-node nature-`abstol`
 /// inheritance ("The node shall be treated as having a potential abstol
 /// with a value equal to the smallest abstol of all the potential natures
 /// of all the disciplines with which it is associated") — a genuinely
-/// per-net override the single flat `vntol` scalar cannot express. `Rc`
+/// per-net override the single flat `vntol` scalar cannot express. `Arc`
 /// keeps a clone of `Tolerances` (still handed around by value at every
 /// call site that used to rely on `Copy`) cheap — one pointer bump, not a
 /// map copy.
@@ -62,14 +62,14 @@ pub struct Tolerances {
     /// case alone already shows that a tighter nature `abstol` observably
     /// tightens convergence on the connected net, which is what this field
     /// exists to make true.
-    pub node_vntol_overrides: std::rc::Rc<std::collections::HashMap<crate::netlist::NodeIdentifier, f64>>,
+    pub node_vntol_overrides: std::sync::Arc<std::collections::HashMap<crate::netlist::NodeIdentifier, f64>>,
     /// Per-branch flow-`abstol` override (§17.1 rules 1 and 2): a branch unknown present here
     /// uses the smaller of its nature's flow `abstol` and `abstol`, in the update test and in the
     /// residual test of its row. Empty by default; a branch absent here is unaffected.
-    pub branch_abstol_overrides: std::rc::Rc<std::collections::HashMap<crate::netlist::BranchIdentifier, f64>>,
+    pub branch_abstol_overrides: std::sync::Arc<std::collections::HashMap<crate::netlist::BranchIdentifier, f64>>,
     /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1), by index: the update test leaves them out, since the
     /// rate follows from the state, which it tests, and the residual test holds the row that gives the rate. Empty by default.
-    pub rates: std::rc::Rc<std::collections::BTreeSet<usize>>,
+    pub rates: std::sync::Arc<std::collections::BTreeSet<usize>>,
 }
 
 impl Default for Tolerances {
@@ -85,9 +85,9 @@ impl Default for Tolerances {
             temperature: 300.15,
             temperature_given: false,
             gshunt: 0.0,
-            node_vntol_overrides: std::rc::Rc::new(std::collections::HashMap::new()),
-            branch_abstol_overrides: std::rc::Rc::new(std::collections::HashMap::new()),
-            rates: std::rc::Rc::new(std::collections::BTreeSet::new()),
+            node_vntol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
+            branch_abstol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
+            rates: std::sync::Arc::new(std::collections::BTreeSet::new()),
         }
     }
 }

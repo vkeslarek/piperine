@@ -1,11 +1,9 @@
 //! Scope: the parity of the bipolar transistors of `std::spice::bipolar` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session};
+use piperine_api::{Project, RecordField, Record, RequestOverrides, Session};
 use piperine_parity::bench::Bench;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -154,13 +152,13 @@ impl VbicRecords {
     /// The records of the operating point of the top `top` of the twin `case`.
     fn of_operating_point(case: &str, top: &str) -> VbicRecords {
         let path = BipolarMatrix::directory("vbic").join(format!("{case}.msl"));
-        let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let project = Project::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some(top.to_string()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let records = kept.0.clone();
         VbicRecords { top: top.to_string(), records }
     }
 
@@ -170,14 +168,14 @@ impl VbicRecords {
     }
 
     /// The field `field` of `record`.
-    fn field<'a>(record: &'a Record, field: &str) -> &'a ApiRecordField {
+    fn field<'a>(record: &'a Record, field: &str) -> &'a RecordField {
         record.fields.iter().find(|(name, _)| name == field).map(|(_, value)| value).unwrap_or_else(|| panic!("no `{field}` in {record:?}"))
     }
 
     /// The real field `field` of `record`.
     fn real(record: &Record, field: &str) -> f64 {
         match VbicRecords::field(record, field) {
-            ApiRecordField::Real(value) => *value,
+            RecordField::Real(value) => *value,
             other => panic!("`{field}` of {record:?} is no real: {other:?}"),
         }
     }
@@ -185,7 +183,7 @@ impl VbicRecords {
     /// The text field `field` of `record`.
     fn text(record: &Record, field: &str) -> String {
         match VbicRecords::field(record, field) {
-            ApiRecordField::Text(value) => value.clone(),
+            RecordField::Text(value) => value.clone(),
             other => panic!("`{field}` of {record:?} is no text: {other:?}"),
         }
     }
@@ -326,7 +324,7 @@ impl HicumSafeOperatingArea {
     /// The real field `name` of `record`.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("`{}` carries the real field `{name}`: {other:?}", record.stream),
         }
     }
@@ -344,7 +342,7 @@ fn a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside
             for record in written {
                 assert_eq!(HicumSafeOperatingArea::real(record, "limit"), limit, "`{instance}` writes its own bound in `{stream}`");
                 let quantity = format!("{instance} {stream}");
-                ToleranceContract::DC_VOLTAGE.assert(&Point::new("hicum2 soa_records", &quantity, Coordinate::Time(record.time)), *voltage, HicumSafeOperatingArea::real(record, "voltage"));
+                ToleranceContract::DC_VOLTAGE.assert(&Point::new("hicum2 soa_records", &quantity, Coordinate::Time(record.time.expect("a time"))), *voltage, HicumSafeOperatingArea::real(record, "voltage"));
             }
         }
     }

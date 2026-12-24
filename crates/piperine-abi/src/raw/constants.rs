@@ -1,4 +1,4 @@
-//! The named `u32` constants of the specification (ABI §8.2) and the groups of them (`status`, `leaf`, `aspect`, the
+//! The named `u32` constants of the specification (ABI §1.2) and the groups of them (`status`, `leaf`, `aspect`, the
 //! linkage, the tables and the flags), with the named values that stand where an index or an element is expected.
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -36,9 +36,11 @@ pub mod leaf {
     pub const F32: u32 = 10;
     /// A 64-bit floating-point leaf.
     pub const F64: u32 = 11;
-    /// The text leaf of a record field: an unsigned 32-bit index into the texts the producer kept for the field
-    /// (ABI §1.7). The solvers and the owner deliver it unchanged and read none of it.
+    /// UTF-8 text: one byte per element, `count` the capacity, zero-padded; a reader stops at the first zero (ABI §1.6).
     pub const TEXT: u32 = 12;
+    /// A text by its place: an unsigned 32-bit index into the texts the producer kept for the field (ABI §1.7). The solvers and the
+    /// owner deliver it unchanged and read none of it.
+    pub const TEXT_INDEX: u32 = 13;
 }
 
 /// The status a call returns (ABI Annex A, concept 13).

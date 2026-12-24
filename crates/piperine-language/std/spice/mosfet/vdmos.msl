@@ -13,7 +13,7 @@ use std::spice::constants::BOLTZMANN;
 
 use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, limitlog, matched_breakdown_voltage, potential_at_temperature, saturation_factor_linear, thermal_voltage};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The type of a power MOSFET: the sign of its channel and junction voltages (ngspice: `vdmosn` and `vdmosp`, the `nchan`
 /// and `pchan` of a model card).
@@ -568,6 +568,26 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     signal body_diode: Electrical;
     /// The stored charge of the body diode in its soft reverse recovery, `tt` times its potential (ngspice: `qp`).
     signal recovery_charge: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The drain-source voltage that follows the limited gate voltage, before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The charge of the gate-drain branch (ngspice: `qgd`), moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The gate-drain capacitance, kept for its last accepted value.
+    signal gate_drain_capacitance_history: Tracked;
+    /// The charge of the gate-source branch, kept for its rate.
+    signal stored_gate_source_charge: Charge;
+    /// The voltage of the body diode of an n-channel device before its limit.
+    signal unlimited_body_diode: Tracked;
+    /// The charge of the body diode, kept for its rate.
+    signal stored_diode_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal stored_recovery_charge: Charge;
 
     let polarity_sign = sign_of(polarity);
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
@@ -664,14 +684,17 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     let raw_drain_source = polarity_sign * v(drain, source);
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     let limiting_threshold = polarity_sign * threshold;
-    let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
-        let limited_gate_source = limit(raw_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source);
-        let limited_drain_source = limit(limited_gate_source - raw_gate_drain, limvds, seed_drain_source);
-        (limited_gate_source, limited_drain_source)
+    let limited_gate = if raw_drain_source >= 0.0 {
+        limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source)
     } else {
-        let limited_gate_drain = limit(raw_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
-        let limited_drain_source = limit(raw_gate_source - limited_gate_drain, |new, old| -limvds(-new, -old), seed_drain_source);
-        (limited_gate_drain + limited_drain_source, limited_drain_source)
+        limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source)
+    };
+    let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
+        let limited_drain_source = limit(unlimited_drain_source, limvds, seed_drain_source);
+        (limited_gate, limited_drain_source)
+    } else {
+        let limited_drain_source = limit(unlimited_drain_source, |new, old| -limvds(-new, -old), seed_drain_source);
+        (limited_gate + limited_drain_source, limited_drain_source)
     };
     let gate_drain_voltage = gate_source_voltage - drain_source_voltage;
     let forward = drain_source_voltage >= 0.0;
@@ -704,25 +727,17 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     // point times the rate of its voltage, so that a small-signal sweep reads that capacitance (`vdmosacld.c`; in a `Dc`
     // solve `ddt` is 0 either way); the gate-source one is constant, so its averaged step is its value times the voltage
     let gate_drain_capacitance = nonlinear_gate_drain_capacitance(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a);
-    let gate_drain_charge = averaged_charge(
-        last_accepted(gate_drain_charge),
-        last_accepted(gate_drain_voltage),
-        last_accepted(gate_drain_capacitance),
-        gate_drain_voltage,
-        gate_drain_capacitance,
-        gate_drain_capacitance * gate_drain_voltage,
-    );
     let gate_source_charge = multiplier * cgs * gate_source_voltage;
     let gate_drain_current = if !analysis(Analysis::Transient) {
-        gate_drain_capacitance * ddt(gate_drain_voltage)
+        gate_drain_capacitance * ddt(gate_drain_history)
     } else {
         ddt(gate_drain_charge)
     };
-    let gate_source_current = ddt(gate_source_charge);
+    let gate_source_current = ddt(stored_gate_source_charge);
 
     // the body diode, from `body_diode` to the drain
     let diode_voltage = limit(
-        polarity_sign * v(body_diode, d),
+        unlimited_body_diode,
         |new, old| body_diode_limit(new, old, emission_voltage, breakdown_emission_voltage, diode_critical, has_breakdown, breakdown),
         diode_critical,
     );
@@ -750,17 +765,40 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     } else {
         tt * diode_static_current + depletion_charge
     };
-    let diode_current = diode_resistive_current + ddt(diode_charge);
+    let diode_current = diode_resistive_current + ddt(stored_diode_charge);
     let recovery_voltage = polarity_sign * v(recovery_charge);
     // without `vp` the node is held at 0 and has no charge (`vdmosset.c` makes no node then)
     let recovery_current = if reverse_recovery {
-        ddt(tt * recovery_voltage)
+        ddt(stored_recovery_charge)
     } else {
         0.0
     };
 }
 
 analog for Vdmos {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> raw_gate_source;
+    potential(unlimited_gate_drain) +> raw_gate_drain;
+    potential(unlimited_drain_source) +> if raw_drain_source >= 0.0 {
+        limited_gate - raw_gate_drain
+    } else {
+        raw_gate_source - limited_gate
+    };
+    potential(gate_drain_history) +> gate_drain_voltage;
+    potential(gate_drain_capacitance_history) +> gate_drain_capacitance;
+    charge(gate_drain_charge) +> averaged_charge(
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_capacitance_history),
+        gate_drain_voltage,
+        gate_drain_capacitance,
+        gate_drain_capacitance * gate_drain_voltage,
+    );
+    charge(stored_gate_source_charge) +> gate_source_charge;
+    potential(unlimited_body_diode) +> polarity_sign * v(body_diode, d);
+    charge(stored_diode_charge) +> diode_charge;
+    charge(stored_recovery_charge) +> tt * recovery_voltage;
+
     // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
     if rg > 0.0 {
         i(g, gate) +> gate_conductance * v(g, gate);
@@ -842,7 +880,7 @@ analog for Vdmos {
     let cqgs = gate_source_current;
     let cqgd = gate_drain_current;
     let qgs = gate_source_charge;
-    let qgd = gate_drain_charge;
+    let qgd = charge(gate_drain_charge);
     let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
     let cgs = gate_source_capacitance;
     let is = -drain_current - gate_drain_current - gate_source_current;
@@ -1050,6 +1088,28 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     signal body_diode: Electrical;
     /// The stored charge of the body diode in its soft reverse recovery, `tt` times its potential (ngspice: `qp`).
     signal recovery_charge: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The drain-source voltage that follows the limited gate voltage, before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The charge of the gate-drain branch (ngspice: `qgd`), moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The gate-drain capacitance, kept for its last accepted value.
+    signal gate_drain_capacitance_history: Tracked;
+    /// The charge of the gate-source branch, kept for its rate.
+    signal stored_gate_source_charge: Charge;
+    /// The voltage of the body diode of an n-channel device before its limit.
+    signal unlimited_body_diode: Tracked;
+    /// The charge of the body diode, kept for its rate.
+    signal stored_diode_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal stored_recovery_charge: Charge;
+    /// The heat of the junction, kept for its rate.
+    signal stored_heat: StoredHeat;
 
     let polarity_sign = sign_of(polarity);
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
@@ -1064,7 +1124,7 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     let ambient = device_kelvin(instance_temp, 0.0);
     // the junction's rise, damped by `limitlog`; ngspice starts the junction at 0 degrees Celsius (`MODEINITJCT`)
     let rise = if self_heating {
-        limit(potential(tj), |new, old| limitlog(new, old, THERMAL_LIMIT_TOLERANCE), CELSIUS_TO_KELVIN - ambient)
+        limit(tj, |new, old| limitlog(new, old, THERMAL_LIMIT_TOLERANCE), CELSIUS_TO_KELVIN - ambient)
     } else {
         0.0
     };
@@ -1163,14 +1223,17 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     let raw_drain_source = polarity_sign * v(drain, source);
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     let limiting_threshold = polarity_sign * threshold;
-    let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
-        let limited_gate_source = limit(raw_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source);
-        let limited_drain_source = limit(limited_gate_source - raw_gate_drain, limvds, seed_drain_source);
-        (limited_gate_source, limited_drain_source)
+    let limited_gate = if raw_drain_source >= 0.0 {
+        limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source)
     } else {
-        let limited_gate_drain = limit(raw_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
-        let limited_drain_source = limit(raw_gate_source - limited_gate_drain, |new, old| -limvds(-new, -old), seed_drain_source);
-        (limited_gate_drain + limited_drain_source, limited_drain_source)
+        limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source)
+    };
+    let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
+        let limited_drain_source = limit(unlimited_drain_source, limvds, seed_drain_source);
+        (limited_gate, limited_drain_source)
+    } else {
+        let limited_drain_source = limit(unlimited_drain_source, |new, old| -limvds(-new, -old), seed_drain_source);
+        (limited_gate + limited_drain_source, limited_drain_source)
     };
     let gate_drain_voltage = gate_source_voltage - drain_source_voltage;
     let forward = drain_source_voltage >= 0.0;
@@ -1203,25 +1266,17 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     // point times the rate of its voltage, so that a small-signal sweep reads that capacitance (`vdmosacld.c`; in a `Dc`
     // solve `ddt` is 0 either way); the gate-source one is constant, so its averaged step is its value times the voltage
     let gate_drain_capacitance = nonlinear_gate_drain_capacitance(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a);
-    let gate_drain_charge = averaged_charge(
-        last_accepted(gate_drain_charge),
-        last_accepted(gate_drain_voltage),
-        last_accepted(gate_drain_capacitance),
-        gate_drain_voltage,
-        gate_drain_capacitance,
-        gate_drain_capacitance * gate_drain_voltage,
-    );
     let gate_source_charge = multiplier * cgs * gate_source_voltage;
     let gate_drain_current = if !analysis(Analysis::Transient) {
-        gate_drain_capacitance * ddt(gate_drain_voltage)
+        gate_drain_capacitance * ddt(gate_drain_history)
     } else {
         ddt(gate_drain_charge)
     };
-    let gate_source_current = ddt(gate_source_charge);
+    let gate_source_current = ddt(stored_gate_source_charge);
 
     // the body diode, from `body_diode` to the drain
     let diode_voltage = limit(
-        polarity_sign * v(body_diode, d),
+        unlimited_body_diode,
         |new, old| body_diode_limit(new, old, emission_voltage, breakdown_emission_voltage, diode_critical, has_breakdown, breakdown),
         diode_critical,
     );
@@ -1249,11 +1304,11 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     } else {
         tt * diode_static_current + depletion_charge
     };
-    let diode_current = diode_resistive_current + ddt(diode_charge);
+    let diode_current = diode_resistive_current + ddt(stored_diode_charge);
     let recovery_voltage = polarity_sign * v(recovery_charge);
     // without `vp` the node is held at 0 and has no charge (`vdmosset.c` makes no node then)
     let recovery_current = if reverse_recovery {
-        ddt(tt * recovery_voltage)
+        ddt(stored_recovery_charge)
     } else {
         0.0
     };
@@ -1270,6 +1325,29 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
 }
 
 analog for VdmosSelfHeating {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> raw_gate_source;
+    potential(unlimited_gate_drain) +> raw_gate_drain;
+    potential(unlimited_drain_source) +> if raw_drain_source >= 0.0 {
+        limited_gate - raw_gate_drain
+    } else {
+        raw_gate_source - limited_gate
+    };
+    potential(gate_drain_history) +> gate_drain_voltage;
+    potential(gate_drain_capacitance_history) +> gate_drain_capacitance;
+    charge(gate_drain_charge) +> averaged_charge(
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_capacitance_history),
+        gate_drain_voltage,
+        gate_drain_capacitance,
+        gate_drain_capacitance * gate_drain_voltage,
+    );
+    charge(stored_gate_source_charge) +> gate_source_charge;
+    potential(unlimited_body_diode) +> polarity_sign * v(body_diode, d);
+    charge(stored_diode_charge) +> diode_charge;
+    charge(stored_recovery_charge) +> tt * recovery_voltage;
+
     // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
     if rg > 0.0 {
         i(g, gate) +> gate_conductance * v(g, gate);
@@ -1326,10 +1404,11 @@ analog for VdmosSelfHeating {
     i(gate, drain) +> polarity_sign * gate_drain_current;
 
     // the thermal network: junction to case, case to the ambient, the heat of the junction, and the device's power
+    potential(stored_heat) +> multiplier * cthj * rise;
     if self_heating {
         pwr(tj, tcase) +> multiplier / rthjc.unwrap_or(1.0) * potential(tj, tcase);
         pwr(tcase) +> multiplier / rthca * potential(tcase);
-        pwr(tj) +> ddt(multiplier * cthj * rise) - dissipated_power;
+        pwr(tj) +> ddt(stored_heat) - dissipated_power;
     }
 
     i(body_diode, d) +> polarity_sign * (diode_current + recovery_gain * recovery_current);
@@ -1358,7 +1437,7 @@ analog for VdmosSelfHeating {
     let cqgs = gate_source_current;
     let cqgd = gate_drain_current;
     let qgs = gate_source_charge;
-    let qgd = gate_drain_charge;
+    let qgd = charge(gate_drain_charge);
     let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
     let cgs = gate_source_capacitance;
     let is = -drain_current - gate_drain_current - gate_source_current;

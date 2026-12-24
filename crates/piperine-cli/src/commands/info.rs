@@ -1,11 +1,11 @@
 //! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name,
-//! then the tables `params`, `ports`, `streams` and `aliases`; nothing is built or simulated.
+//! then the tables `params`, `ports`, `streams`, `aliases`, `opvars`, `items` and `sites`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -24,7 +24,7 @@ pub struct InfoCommand {
 }
 
 impl InfoCommand {
-    /// Exit 0 with the header and the three tables, 1 for a design that does not elaborate, 2
+    /// Exit 0 with the header and the seven tables, 1 for a design that does not elaborate, 2
     /// for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out) {
@@ -48,7 +48,7 @@ impl InfoCommand {
     fn attempt(&self, out: &Out) -> Result<(), CommandRunStop> {
         let lone = self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"));
         let project = match lone {
-            Some(file) => ApiProject::file(file)?,
+            Some(file) => Project::file(file)?,
             None => Locate::package(self.project.as_deref())?,
         };
         // a lone file has no run table: an operating point names the top as the run would
@@ -60,7 +60,7 @@ impl InfoCommand {
         let (top, metadata) = Session::describe(&project, &spec, &|| Settings::from_environment().map_err(|error| Failure::Backend(error.to_string())))?;
         let mut out = out.borrow_mut();
         writeln!(out, "info {}: top {top}", spec.name)?;
-        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata)), ("aliases", Self::aliases(&metadata))] {
+        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata)), ("aliases", Self::aliases(&metadata)), ("opvars", Self::operating_point_variables(&metadata)), ("items", Self::items(&metadata)), ("sites", Self::sites(&metadata))] {
             writeln!(out)?;
             writeln!(out, "{title}")?;
             TextTable::write(&table, &mut *out)?;
@@ -92,17 +92,40 @@ impl InfoCommand {
         Table { columns, rows }
     }
 
+    /// The fields of a stream or of a site, each `name: type`.
+    fn fields(fields: &[(String, String)]) -> TableCell {
+        Self::text(&fields.iter().map(|(name, ty)| format!("{name}: {ty}")).collect::<Vec<_>>().join(", "))
+    }
+
+    /// Builds the table of the `pub` items: each with its path, what it is and its type.
+    fn items(metadata: &Metadata) -> Table {
+        let columns = ["item", "kind", "type"].map(String::from).to_vec();
+        let rows = metadata.items.iter().map(|item| vec![TableCell::Text(item.path.clone()), TableCell::Text(item.kind.into()), Self::text(item.value_type.as_deref().unwrap_or(""))]).collect();
+        Table { columns, rows }
+    }
+
+    /// Builds the table of the `emit` sites: each with the stream it writes and the fields it gives.
+    fn sites(metadata: &Metadata) -> Table {
+        let columns = ["site", "fields"].map(String::from).to_vec();
+        let rows = metadata.sites.iter().map(|site| vec![TableCell::Text(site.stream.clone()), Self::fields(&site.fields)]).collect();
+        Table { columns, rows }
+    }
+
     /// Builds the table of record stream paths and their fields.
     fn streams(metadata: &Metadata) -> Table {
         let columns = ["stream", "fields"].map(String::from).to_vec();
         let rows = metadata
             .streams
             .iter()
-            .map(|s| {
-                let fields: Vec<String> = s.fields.iter().map(|(name, ty)| format!("{name}: {ty}")).collect();
-                vec![TableCell::Text(s.path.clone()), Self::text(&fields.join(", "))]
-            })
+            .map(|s| vec![TableCell::Text(s.path.clone()), Self::fields(&s.fields)])
             .collect();
+        Table { columns, rows }
+    }
+
+    /// Builds the table of operating-point variables: the path a `print` names each by, and its type.
+    fn operating_point_variables(metadata: &Metadata) -> Table {
+        let columns = ["path", "type"].map(String::from).to_vec();
+        let rows = metadata.operating_point_variables.iter().map(|v| vec![TableCell::Text(v.path.clone()), TableCell::Text(v.value_type.clone())]).collect();
         Table { columns, rows }
     }
 

@@ -14,9 +14,8 @@ use super::compound::EnumLayout;
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::patterns::{PatternTest, PatternSubject};
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::types::{Length, Nominal, CheckedType};
 
 /// What a struct expression or a call builds: a struct of the arena, or one variant of an enum.
 #[derive(Clone, Copy)]
@@ -50,6 +49,11 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// Whether `call` is a call of the constructor of a struct or a variant with positional fields.
+    pub(in crate::elaboration) fn is_constructor_call(&self, call: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(call).kind, BodyExpressionKind::Call { callee, .. } if self.constructed_declaration(callee).is_some())
+    }
+
     /// What building the struct or variant `owner` as a value of `ty` makes, and the types of its
     /// fields.
     fn built_by(&self, owner: DeclarationId, ty: &ValueType) -> Option<(AggregateBuilt, Vec<ValueType>)> {
@@ -71,7 +75,7 @@ impl ValueLowering<'_, '_, '_> {
             _ => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(variant)) if matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
                 _ => {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::StructExpressionThatNamesNeitherStructNor);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a struct expression that names neither a struct nor a variant reached lowering");
                     return None;
                 }
             },
@@ -153,7 +157,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
-    pub(super) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
+    pub(in crate::elaboration) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
         match ty {
             ValueType::Tuple(parts) => parts.clone(),
             ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),
@@ -193,7 +197,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Field { expression: expr, name, .. } => {
                 let index = self.field_index(&self.typed(*expr)?, &name.text);
                 let Some(index) = index else {
-                    self.refuse(scope.values.file, node.span, ValueForm::AssignmentToFieldOfTypeThatHas);
+                    self.broken_invariant(scope.values.file, node.span, "an assignment to a field of a type that has none reached lowering");
                     return None;
                 };
                 let mut place = self.place_of(scope, *expr)?;
@@ -202,7 +206,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Index { expression: expr, index } => {
                 if matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) {
-                    self.refuse(scope.values.file, node.span, ValueForm::AssignmentToRangeIndex);
+                    self.broken_invariant(scope.values.file, node.span, "an assignment to a range index reached lowering");
                     return None;
                 }
                 let mut place = self.place_of(scope, *expr)?;
@@ -248,6 +252,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
     pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
+        if let Some(message) = Length::past_limit(u128::from(count)) {
+            let span = self.state.design.expression_node(length).span;
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0104", message, span, "too many elements"));
+            return None;
+        }
         let value = self.lower_expression(scope, element)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
@@ -258,7 +267,7 @@ impl ValueLowering<'_, '_, '_> {
         match self.state.constants.integer(expr).and_then(|count| u64::try_from(count).ok()) {
             Some(count) => Some(count),
             None => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::LengthOrBoundThatIsNotInteger);
+                self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a length or a bound that is not an integer constant reached lowering");
                 None
             }
         }
@@ -268,15 +277,26 @@ impl ValueLowering<'_, '_, '_> {
     /// elements in range.
     pub(super) fn lower_index(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // an element of an array of carriers written in place is the carrier written there (`written_arrays.rs`)
+        let element = self.digital().written_element(scope, expr);
+        if element != self.named_place(scope, expr) {
+            return self.digital().read_written_element(scope, element, &origin);
+        }
         // one element of an array of carriers is read through the element, never through the array (`elements.rs`)
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => return Some(self.digital().carrier_element_read(scope, element, origin)),
+            // a sub-array `g[r]` of a nested array is the array of its elements' values
+            ElementLookup::Part(run) => return Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => return None,
             ElementLookup::No => {}
         }
+        // one element of a `let` written in generation is the value of its iteration, never read through the array
+        if let Some(element) = self.structure().generated_let_element(scope, expr, &origin) {
+            return element;
+        }
         let whole = self.lower_expression(scope, base)?;
         let ValueType::Array(element, length) = self.type_of(whole) else {
-            self.refuse(scope.values.file, span, ValueForm::IndexOfValueThatIsNotArray);
+            self.broken_invariant(scope.values.file, span, "an index of a value that is not an array reached lowering");
             return None;
         };
         if let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(index).kind.clone() {
@@ -360,7 +380,7 @@ impl ValueLowering<'_, '_, '_> {
         let variant = match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Variant(_)) => d,
             _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::PatternWithFieldsThatNamesNoVariant);
+                self.broken_invariant(scope.values.file, node.span, "a pattern with fields that names no variant reached lowering");
                 return None;
             }
         };
@@ -437,7 +457,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether `pat` is `..` or `name @ ..`.
-    fn is_rest(&self, pat: PatternId) -> bool {
+    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
         match &self.state.design.pattern_node(pat).kind {
             BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),

@@ -48,7 +48,30 @@ pub struct RawDeviceType {
 }
 // end listing
 
+/// The revision of `piperine-abi`: raised at every change of the sources of `raw`, while the contract stays at major 1
+/// and minor 0 (ABI §11.1). A test holds it to a digest of those sources, recorded beside each number.
+pub const REVISION: u32 = 2;
+
+/// The build string of a Rust producer built against this revision: `piperine-abi r<REVISION>` (ABI §11.5).
+pub const REVISION_BUILD: &str = "piperine-abi r2";
+
 impl RawLibrary {
+    /// The prefix of a build string that names a revision of `piperine-abi` (ABI §11.5).
+    pub const REVISION_PREFIX: &'static str = "piperine-abi r";
+
+    /// The value `piperine_abi_1` returns for a Rust producer that names this crate's revision in `build`
+    /// ([`REVISION_BUILD`]), so a loader of another revision refuses it (ABI §11.5).
+    pub fn revised(name: &'static str, device_types: &'static [RawDeviceType]) -> RawLibrary {
+        RawLibrary::of(name, REVISION_BUILD, device_types)
+    }
+
+    /// The revision `build` names when it has the form `piperine-abi r<N>`; `None` for a build string of another
+    /// form, which §11.3 alone checks.
+    pub fn build_revision(build: &str) -> Option<u32> {
+        let digits = build.strip_prefix(Self::REVISION_PREFIX)?;
+        (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then(|| digits.parse().ok()).flatten()
+    }
+
     /// The value `piperine_abi_1` returns, over device types built once (for example behind a `OnceLock`).
     pub fn of(name: &'static str, build: &'static str, device_types: &'static [RawDeviceType]) -> RawLibrary {
         RawLibrary {
@@ -67,7 +90,7 @@ impl RawDeviceType {
     /// # Safety
     ///
     /// `default_shape` points to a valid shape and the four entries keep the contracts of ABI §8 for as long as the
-    /// device type is used (ABI §9.1: the library, its device types and their default shapes live until the process
+    /// device type is used (ABI §2.1: the library, its device types and their default shapes live until the process
     /// ends).
     pub const unsafe fn from_raw_parts(
         name: Str<'static>,
@@ -100,7 +123,7 @@ impl RawDeviceType {
 
     /// The default shape.
     pub fn default_shape(&self) -> &RawShape<'static> {
-        // SAFETY: ABI §9.1 "The library, its device types and their default shapes MUST stay valid and unwritten
+        // SAFETY: ABI §2.1 "The library, its device types and their default shapes MUST stay valid and unwritten
         // until the process ends"; a device type is built only by the authoring surface, which holds a frozen
         // `'static` shape, or by the `unsafe` `from_raw_parts`, whose caller keeps `default_shape` valid.
         unsafe { &*self.default_shape }
@@ -137,7 +160,7 @@ impl RawDeviceType {
     }
 }
 
-// SAFETY: ABI §9.1 and §19: a device type is immutable data and entries callable from any thread on distinct
+// SAFETY: ABI §2.1 and §12.4: a device type is immutable data and entries callable from any thread on distinct
 // instances; its default shape lives, unwritten, until the process ends.
 unsafe impl Send for RawDeviceType {}
 // SAFETY: as for `Send` above.

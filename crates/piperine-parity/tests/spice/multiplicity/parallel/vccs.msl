@@ -1,0 +1,12 @@
+//! Twin of `vccs.cir`: a voltage-controlled current source of 2 mS with a multiplier of three.
+mod devices;
+use devices::*;
+use std::spice::controlled::VoltageControlledCurrentSource;
+
+module VccsThree() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 1.0 }(vin, gnd);
+    let rl = Resistor { r: 1000.0 }(r#out, gnd);
+    let g1 = VoltageControlledCurrentSource { gain: 2m, m: Some(3.0) }(gnd, r#out, vin, gnd);
+}

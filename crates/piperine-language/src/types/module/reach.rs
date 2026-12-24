@@ -4,7 +4,6 @@
 //! definition of a child's carrier is `E0222` (`definition.rs`). A field of anything else keeps
 //! the `field access` refusal.
 
-use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ModuleTyping;
@@ -21,35 +20,43 @@ impl ModuleTyping<'_, '_> {
         // a field of a bundle port or signal is the carrier or node its leaf stands for (§7 rule 12); the bundle is no value to read
         if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) {
             if self.state.design.is_bundle_group(place.declaration) {
-                return self.bundle_as_value(expr);
+                return self.bundle_read(expr);
             }
             // at an element of an array of bundles (`rx[k].valid`) the read is the element of the leaf's array (struct of arrays)
             self.element_indexes(&place);
             return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
         }
+        // a field of a `pub` bundle of a placed child (`c.bus.valid`): the leaf, reached through the child
+        if let Some((bundle, place)) = self.state.design.child_bundle_place(expr).filter(|(_, place)| self.state.design.leaf_owner(place.declaration).is_some()) {
+            let BodyExpressionKind::Field { expression: instance, .. } = self.state.design.expression_node(bundle).kind.clone() else { return None };
+            self.infer_receiver(instance)?;
+            if self.state.design.is_bundle_group(place.declaration) {
+                return self.bundle_as_value(expr);
+            }
+            self.element_indexes(&place);
+            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
+        }
         // a field of a bundle handle (`self.p`): read through the handle (`references.rs`)
         if let Some((_, ty)) = self.bundle_handle_field(expr) {
-            return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_as_value(expr) } else { Some(Self::handle_read_type(&ty)) };
+            return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_read(expr) } else { Some(Self::handle_read_type(&ty)) };
         }
         // the `analog` `let` of a child, at the host's path `inst.analog.name` (§8.2.8): typed as the `let` of its block
         if let Some(read) = self.state.design.analog_let_read(expr) {
             self.infer_receiver(read.instance)?;
-            return self.item_type(read.binding, file, node.span);
+            return self.item_type_of(read.instance, read.binding, file, node.span);
         }
-        if self.is_analog_path_through_template(*receiver) {
-            self.refuse(file, node.span, StructureForm::AnalogLetThroughTemplate);
-            return None;
-        }
+        // an `analog` `let` of one placed through a template is an item only the folded module names, as any other is
+        let receiver = &self.instance_read_through_template(*receiver);
         match res {
             // a node of an instance whose `let` is being typed (`let p = D2(q.sn); let q = D2(p.sn);`, `let p = D2(p.sn);`): a
             // connection is hardware, not a value (§8.2.14), so the cycle it closes holds an unknown, the node (§8.3.5)
             PomResolution::Declaration(item) if self.is_node_item(*item) && self.names_an_open_instance(*receiver) => {
                 self.open_instance(*receiver)?;
-                self.item_type(*item, file, node.span)
+                self.item_type_of(*receiver, *item, file, node.span)
             }
             PomResolution::Declaration(item) if self.is_child_item(*item) => {
                 self.infer_receiver(*receiver)?;
-                self.item_type(*item, file, node.span)
+                self.item_type_of(*receiver, *item, file, node.span)
             }
             // A field of a value (§1.3.4): the type says whether it exists. A missing or private
             // item of a placed child already has its `E0343`.
@@ -72,12 +79,12 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Whether `receiver` is the `analog` component of an instance whose module only the folded template names: its
-    /// `analog` `let`s are not known while the module is typed.
-    fn is_analog_path_through_template(&mut self, receiver: BodyExpressionId) -> bool {
-        match self.state.design.expression_node(receiver).kind.clone() {
-            BodyExpressionKind::Field { expression: instance, name, .. } if name.text == crate::pom::Design::ANALOG_COMPONENT => self.placed_through_callable(instance),
-            _ => false,
+    /// The instance the field read of `receiver` names an item of: that of `inst.analog` when only the folded template names its module
+    /// (its `analog` `let`s are not known while the reader is typed), else `receiver`.
+    pub(super) fn instance_read_through_template(&mut self, receiver: BodyExpressionId) -> BodyExpressionId {
+        match self.state.design.analog_component_of(receiver) {
+            Some(instance) if self.placed_through_callable(instance) => instance,
+            _ => receiver,
         }
     }
 
@@ -189,22 +196,27 @@ impl ModuleTyping<'_, '_> {
 
     /// The target `inst.name` of a definition or a commit when `item` is a resolved carrier of the child that this module may
     /// drive (§5.2.2: any module that sees a `pub` signal drives it, §22.3): the nature has an `impl Resolve`, the item is no
-    /// `in` port and holds no array. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
+    /// `in` port; an array of them is driven element by element. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
     pub(in crate::types) fn reached_drive_target(&mut self, place: BodyExpressionId, item: DeclarationId) -> Option<DriveTarget> {
         let (declared, direction) = match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => (p.value_type, p.direction),
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };
-        let Some(CheckedType::Carrier { nature, .. }) = self.carriers().port_type(declared) else { return None };
-        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of(self.state.design, nature).resolved {
+        let ty = self.carriers().port_type(declared)?;
+        let CheckedType::Carrier { nature, value } = ty.innermost().clone() else { return None };
+        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of_carrier(&self.state.traits, nature, &value).resolved {
             return None;
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };
         self.infer_receiver(receiver)?;
-        let held = self.carriers().read_type(item, declared)?;
+        let written = self.carriers().read_type(item, declared)?;
+        // one written in generation is the array of its elements, seen from outside its loops (§8.2.23)
+        let (owner, own) = (self.state.design.leaf_owner(item).unwrap_or(item), written.array_levels());
+        let held = self.generated_type(owner, written);
+        let levels = ty.array_levels() + held.array_levels() - own;
         self.state.result.expressions[place.index()] = Some(held.clone());
-        Some(DriveTarget { carrier: item, held, element: Element::Whole, reached: true })
+        Some(DriveTarget { carrier: item, held, element: Element::Whole, levels: Some(levels), reached: true })
     }
 
     /// The receiver of `inst.name`: an instance named there is the place a member is read from, not
@@ -261,18 +273,43 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The type a read of the child's `item` has.
+    /// The type a read of the `item` of the instance `receiver` names has: a length over the params and the generic arguments of its
+    /// module is the one that instance has, noted for the bodies of the module that reads it.
+    fn item_type_of(&mut self, receiver: BodyExpressionId, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let declared = self.item_type(item, file, span)?;
+        // two reads of one instance are one length, as two lengths written alike are (§1.2.3)
+        let instance = self.generics().canonical_length(receiver);
+        let read = declared.read_through(instance);
+        if let Some(module) = self.state.generics.module() {
+            let known = self.state.result.placed_terms.entry(module).or_default();
+            for placed in read.placed_terms() {
+                if !known.contains(&placed) {
+                    known.push(placed);
+                }
+            }
+        }
+        Some(read)
+    }
+
+    /// The type the child's module gives its `item`.
     fn item_type(&mut self, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => self.carriers().read_type(item, p.value_type),
-            DeclarationKind::Signal(s) => self.carriers().read_type(item, s.value_type),
+            // one written in generation is the array of its elements, seen from outside its loops (§8.2.23)
+            DeclarationKind::Signal(s) => {
+                let read = self.carriers().read_type(item, s.value_type)?;
+                Some(self.generated_type(self.state.design.leaf_owner(item).unwrap_or(item), read))
+            }
             DeclarationKind::Param(p) => self.expressions().lower_type(p.value_type),
             _ => {
                 let module = self.module_of_let(item)?;
                 self.check_ahead(module);
                 let found = self.state.result.locals.get(&item).cloned();
                 if found.is_none() && !self.state.values.is_poisoned(item) {
-                    self.refuse(file, span, StructureForm::LetOfChildWhoseTypeIsNot);
+                    // the `let` is being typed: the read of it closes a cycle through a child of the same module
+                    let name = self.state.design.declaration_data(item).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+                    self.coded(file, "E0332", span, format!("the `let` `{name}` reads itself through a child of its own module (§8.2.16)"), "a `let` that reads itself");
+                    self.state.values.poison(item);
                 }
                 found
             }

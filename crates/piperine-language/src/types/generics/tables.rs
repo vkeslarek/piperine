@@ -15,6 +15,11 @@ pub(in crate::types) struct GenericsTables {
     /// The generic function whose definition is being checked or whose signature is being typed:
     /// what a definition defers is recorded under it.
     pub(super) generic_item: Option<DeclarationId>,
+    /// The module whose definition is being checked: a length over its params is recorded under it (`Types::body_obligations`).
+    module: Option<DeclarationId>,
+    /// The value a placement or a template gives to a param or a port, while it is checked: a length the module that takes it
+    /// declares is recorded under the value (`Types::given_obligations`).
+    given: Option<BodyExpressionId>,
     /// The arguments of the generic module whose placement is being connected: the ports are typed under it.
     pub(super) placement_substitution: Option<Substitution>,
     /// The arguments a bound writes for its trait, set for the call through it being typed (`bounds.rs`).
@@ -28,6 +33,26 @@ pub(in crate::types) struct GenericsTables {
 }
 
 impl GenericsTables {
+    /// The module whose definition is being checked.
+    pub(in crate::types) fn module(&self) -> Option<DeclarationId> {
+        self.module
+    }
+
+    /// Set the module whose definition is being checked, and give the one it replaces.
+    pub(in crate::types) fn replace_module(&mut self, module: Option<DeclarationId>) -> Option<DeclarationId> {
+        std::mem::replace(&mut self.module, module)
+    }
+
+    /// The value given to a param or a port that is being checked.
+    pub(super) fn given(&self) -> Option<BodyExpressionId> {
+        self.given
+    }
+
+    /// Set the value given to a param or a port that is being checked, and give the one it replaces.
+    pub(in crate::types) fn replace_given(&mut self, given: Option<BodyExpressionId>) -> Option<BodyExpressionId> {
+        std::mem::replace(&mut self.given, given)
+    }
+
     /// The generic item being checked.
     pub(in crate::types) fn generic_item(&self) -> Option<DeclarationId> {
         self.generic_item

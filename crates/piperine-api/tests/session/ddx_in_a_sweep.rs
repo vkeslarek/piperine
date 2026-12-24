@@ -2,10 +2,8 @@
 //! linearizes, so its value responds. At 0.5 V on every terminal, `i = ddx(g v, v) v` with `g = 1 + w²` has the slope
 //! `g + 2 w v` = 1.75 when `w` and `v` move together, and a charge written `ddx(energy, v)` has its capacitance.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -26,7 +24,7 @@ module Top() {{ signal a: Electrical; let s = Src(a, gnd); let d = D(a, a); }}
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("ddx_in_a_sweep.msl");
         std::fs::write(&file, &source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
         let overrides = RequestOverrides {
             analysis: Some("ac".into()),
             top: Some("Top".into()),
@@ -38,7 +36,7 @@ module Top() {{ signal a: Electrical; let s = Src(a, gnd); let d = D(a, a); }}
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{source}: {f}"));
         match &table.rows[0][1] {
             TableCell::Real(value) => *value,
             other => panic!("{other:?} in {:?}", table.columns),

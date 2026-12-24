@@ -14,7 +14,6 @@ use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
 use crate::types::{CheckedType, FieldType, GenericSignature, Length, Nominal, Substitution, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
-use crate::refusal::ValueForm;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -71,12 +70,6 @@ impl TypeArena {
         self.instances.iter().filter(|(nominal, _)| nominal.declaration == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
     }
 
-    /// The declaration of the arena entry `id`: the struct or enum it is, or the generic one it is an instance of.
-    pub(in crate::elaboration) fn declaration_of(&self, id: IrTypeId) -> Option<DeclarationId> {
-        let own = self.ids.iter().find(|(_, entry)| **entry == id).map(|(decl, _)| *decl);
-        own.or_else(|| self.instances.iter().find(|(_, entry)| **entry == id).map(|(nominal, _)| nominal.declaration))
-    }
-
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.
     pub(super) fn id_of(&self, decl: DeclarationId) -> Option<IrTypeId> {
         self.ids.get(&decl).copied()
@@ -124,24 +117,13 @@ impl ValueLowering<'_, '_, '_> {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((decls.len() + position) as u32));
         }
         for decl in decls {
-            self.refuse_tag_wider_than_a_device(decl);
             let data = self.type_data(&Nominal::plain(decl));
             self.add_type_entry(data);
         }
         for nominal in &instances {
+            self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
-        }
-    }
-
-    /// An enum whose `#[repr(uN)]` tag has more than 64 levels is legal to declare and to read in a const (§1.3.7), but no
-    /// device lays out a tag of that width (ABI §3), so a design that holds one is refused by name.
-    fn refuse_tag_wider_than_a_device(&mut self, decl: DeclarationId) {
-        let wide = self.state.types.enum_tag(decl).is_some_and(|tag| tag.tag_levels > 64);
-        if wide {
-            let data = self.state.design.declaration_data(decl);
-            let (file, span) = (data.file, data.span);
-            self.refuse(file, span, ValueForm::EnumWhoseTagHasMoreThan64Levels);
         }
     }
 
@@ -205,8 +187,21 @@ impl ValueLowering<'_, '_, '_> {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((first + position) as u32));
         }
         for nominal in &added {
+            self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
+        }
+    }
+
+    /// `E0104` at each field of the instance `nominal` that holds an array past the limit of Appendix C.2.1 for its arguments
+    /// (`Buffer<8589934592>` of `struct Buffer<const N: usize> { words: [u8; N] }`).
+    fn refuse_fields_past_limit(&mut self, nominal: &Nominal) {
+        for owner in self.field_owners(nominal.declaration) {
+            for field in self.state.types.instance_fields(owner, nominal) {
+                let declared = self.state.design.declaration_data(field.declaration);
+                let (file, span) = (declared.file, declared.span);
+                self.refuse_array_past_limit(file, span, &field.value_type);
+            }
         }
     }
 

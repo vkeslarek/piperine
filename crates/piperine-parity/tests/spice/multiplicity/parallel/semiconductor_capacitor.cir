@@ -1,0 +1,7 @@
+* three capacitors by a model in parallel by `m`
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 cm m=3
+.model cm C cap=1n
+.ac dec 5 1k 10Meg
+.end

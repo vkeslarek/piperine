@@ -4,6 +4,7 @@
 
 
 
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
 /// The natures every source places in the open.
@@ -160,10 +161,9 @@ fn a_non_function_item_in_an_impl_on_a_nature_is_e0132() {
 #[test]
 fn impl_trait_for_a_bundle_is_e0134() {
     // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites): `impl Trait for` a bundle is an `impl`
-    // like any, so the `impl` is no `E0134`; the bundle used as a type is still refused by name (`P0001`)
+    // like any
     let found = GenericSources::standard_found("trait Tr { fn f(self) -> f64; }\nstruct Bn { out a: Bit }\nimpl Tr for Bn { fn f(self) -> f64 { 1.0 } }\n");
-    assert_eq!(GenericSources::codes_of(&found), ["P0001"], "{found:?}");
-    assert!(found[0].diagnostic.message.contains("a bundle is not supported yet"), "{found:?}");
+    assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "{found:?}");
 }
 
 #[test]
@@ -329,6 +329,40 @@ const GENERIC_PAIR: &str = "#[derive(PartialEq)] struct Pair<T> { a: T, b: T }\n
         fn encode(self) -> [bool; 2 * T::WIDTH] { let first = self.a.encode(); let second = self.b.encode(); [false; 2 * T::WIDTH] }\n\
         fn decode(levels: [bool; 2 * T::WIDTH]) -> Option<Pair<T>> { None }\n\
     }\n";
+
+/// The trait `Repr` as Part I §2 prints it, under a name of the model's own, with a type that implements it.
+const LAYOUT: &str = "pub trait Layout {\n\
+        const WIDTH: u32;\n\
+        fn encode(self) -> [bool; Self::WIDTH];\n\
+        fn decode(levels: [bool; Self::WIDTH]) -> Option<Self>;\n\
+    }\n\
+    struct Three { a: bool }\n\
+    impl Layout for Three { const WIDTH: u32 = 3; fn encode(self) -> [bool; 3] { [self.a; 3] } fn decode(levels: [bool; 3]) -> Option<Three> { Some(Three { a: levels[0] }) } }\n\
+    fn levels<T: Layout>(x: T) -> [bool; T::WIDTH] { x.encode() }\n\
+    fn turned<T: Layout>(x: T) -> Option<T> { T::decode(levels(x)) }\n\
+    module Top() { }\n";
+
+#[test]
+fn a_model_writes_the_trait_repr_under_its_own_name() {
+    // §1.2.5, §3.7.1: the constant of any trait is a length, as `WIDTH` of `Repr` is
+    let used = "fn three() -> [bool; 3] { levels(Three { a: true }) }\nanalog for Top { let a = three(); let b = turned(Three { a: true }); }\n";
+    assert_eq!(CheckedSource::standard_outcome(&format!("{LAYOUT}{used}")), Vec::new());
+    // the length is the one the `impl` of the type gives, known where the type is
+    let found = CheckedSource::standard_outcome(&format!("{LAYOUT}analog for Top {{ let a: [bool; 4] = levels(Three {{ a: true }}); }}\n"));
+    assert!(matches!(found.as_slice(), [(code, message)] if code == "E0180" && message.contains("[bool; 4]") && message.contains("[bool; 3]")), "{found:?}");
+}
+
+#[test]
+fn a_length_over_a_constant_of_an_open_type_names_the_type() {
+    // §1.2.3: `2 * T::WIDTH` and `2 * U::WIDTH` are two lengths of one definition
+    let two = "fn mixed<T: Layout, U: Layout>(x: T, y: U) -> [bool; 2 * T::WIDTH] { [true; 2 * U::WIDTH] }\nanalog for Top { let a = mixed(Three { a: true }, Three { a: true }); }\n";
+    let found = CheckedSource::standard_outcome(&format!("{LAYOUT}{two}"));
+    assert!(matches!(found.as_slice(), [(code, message)] if code == "E0180" && message.contains("2 * T::WIDTH")), "{found:?}");
+    // a constant that is no integer counts nothing
+    let gain = "trait Gain { const GAIN: f64; }\nstruct One { a: bool }\nimpl Gain for One { const GAIN: f64 = 2.0; }\nfn gained<T: Gain>(x: T) -> [f64; T::GAIN] { [1.0; 2] }\nmodule Top() { }\nanalog for Top { let a = gained(One { a: true }); }\n";
+    let found = CheckedSource::standard_outcome(gain);
+    assert!(found.iter().any(|(code, message)| code == "E0188" && message.contains("T::GAIN")), "{found:?}");
+}
 
 #[test]
 fn a_hand_written_repr_on_a_generic_type_is_typed_per_argument() {
@@ -545,8 +579,8 @@ fn vis02_ac1_inherent_impl_written_outside_crate_declares_type() {
 
 #[test]
 fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
-    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an alias is no
-    // type (§8.6.11, §8.6.14), so an `impl` written for one is `E0382` and nothing else
+    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an `impl`
+    // written for an alias of its own module is one for that module (§8.6.11, CALL-05 AC 2)
     use piperine_language::pom::CrateGraph;
     let mut graph = CrateGraph::new();
     let app = graph.add_crate("app", "app/lib.msl").unwrap();
@@ -567,7 +601,7 @@ fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
     let src = "use util::Tr;\nmodule M() { }\nalias A = M;\nimpl Tr for A { fn f(self) -> f64 { 1.0 } }\n";
     let design = Design::builder().source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
     let codes: Vec<String> = piperine_language::types::Types::check_model(&design).err().unwrap_or_default().into_iter().map(|diagnostic| diagnostic.diagnostic.code.to_string()).collect();
-    assert_eq!(codes, ["E0382"], "{src}");
+    assert!(codes.is_empty(), "{src}: {codes:?}");
 }
 
 #[test]

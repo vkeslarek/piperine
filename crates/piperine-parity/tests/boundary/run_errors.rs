@@ -3,11 +3,9 @@
 //! compiled design, and the operating point fails with the Part V code and the names the author
 //! wrote (instance paths and pins). No ngspice binary is involved.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{Failure, RequestOverrides, ApiProject, Record, RecordSink, Session};
+use piperine_api::{Failure, RequestOverrides, Project, Record, RunSink, Session};
 use piperine_parity::bench::Bench;
 use piperine_parity::host::HostRun;
 use piperine_solver::prelude::AnalysisContext;
@@ -65,19 +63,23 @@ impl RunErrors {
     /// The failure the host library gives for the operating point of `tests/run_errors/<name>.msl`
     /// the file opened as a project, as `piperine run` does.
     fn failure(name: &str) -> Failure {
+        Self::failure_of(name, RequestOverrides { analysis: Some("op".to_string()), ..RequestOverrides::default() })
+    }
+
+    /// The failure the host library gives for the analysis `overrides` ask of `tests/run_errors/<name>.msl`.
+    fn failure_of(name: &str, overrides: RequestOverrides) -> Failure {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run_errors").join(format!("{name}.msl"));
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{name}: project: {f}"));
-        let overrides = RequestOverrides { analysis: Some("op".to_string()), ..RequestOverrides::default() };
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("{name}: project: {f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{name}: request: {f}"));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{name}: open: {f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")
+        session.run(&mut Ignore).expect_err("the run of this design must fail")
     }
 }
 
 /// A sink that keeps nothing: these runs fail before they record.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -102,4 +104,15 @@ fn an_unwrap_of_none_under_known_control_fails_the_run_with_e0105() {
     assert!(text.contains("Option::unwrap()"), "the operation: {text}");
     assert!(text.contains("Unwrap.x1"), "the instance: {text}");
     assert!(text.contains("t = 0e0 s"), "the time: {text}");
+}
+
+/// The outer choice of an event function is made before the one inside it (§1.8.3): its division by zero fails the run `E0105`
+/// though the inner condition does not hold.
+#[test]
+fn the_fault_of_an_outer_event_choice_is_said_whatever_the_inner_one_is() {
+    let overrides = RequestOverrides { top: Some("EventChoice".to_string()), analysis: Some("transient".to_string()), stop: Some(20e-9), max_step: Some(5e-9), ..RequestOverrides::default() };
+    let failure = RunErrors::failure_of("event_choice", overrides);
+    let text = failure.to_string();
+    assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
+    assert!(text.contains("integer division by zero"), "the operation: {text}");
 }

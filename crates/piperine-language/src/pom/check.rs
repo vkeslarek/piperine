@@ -17,7 +17,7 @@ use super::resolution::{CallClass, PomResolution, StructClass};
 
 /// Every arena id and resolved link one node or declaration holds.
 #[derive(Default)]
-struct Refs {
+pub(super) struct Refs {
     expressions: Vec<BodyExpressionId>,
     statements: Vec<BodyStatementId>,
     patterns: Vec<PatternId>,
@@ -29,6 +29,47 @@ struct Refs {
 }
 
 impl Refs {
+    /// The one expression `expression`.
+    pub(super) fn of_expression(expression: BodyExpressionId) -> Refs {
+        Refs { expressions: vec![expression], ..Refs::default() }
+    }
+
+    /// The one declaration `declaration`.
+    pub(super) fn of_declaration(declaration: DeclarationId) -> Refs {
+        Refs { declarations: vec![declaration], ..Refs::default() }
+    }
+
+    /// Every path written at or under what this holds, each once, in source order: those of types, patterns, generic arguments and
+    /// the items of a block included.
+    pub(super) fn paths_under(mut self, design: &Design) -> Vec<PathId> {
+        let mut found: Vec<PathId> = Vec::new();
+        // a pattern names its bindings and a binding its pattern, so a declaration is entered once
+        let mut entered = BTreeSet::new();
+        while self.holds_a_node() {
+            let mut inside = Refs::default();
+            self.expressions.iter().for_each(|expression| inside.expression(&design.expression_node(*expression).kind));
+            self.statements.iter().for_each(|statement| inside.statement(&design.statement_node(*statement).kind));
+            self.patterns.iter().for_each(|pattern| inside.pattern(&design.pattern_node(*pattern).kind));
+            self.types.iter().for_each(|written| inside.value_type(&design.type_node(*written).kind));
+            self.paths.iter().for_each(|path| inside.path(design.path_node(*path)));
+            for declaration in self.declarations.iter().filter(|declaration| entered.insert(**declaration)) {
+                let data = design.declaration_data(*declaration);
+                inside.declaration(&data.kind);
+                inside.declarations.extend(&data.children);
+            }
+            found.extend(&self.paths);
+            self = inside;
+        }
+        found.sort_by_key(|path| (design.path_node(*path).span.start, *path));
+        found.dedup();
+        found
+    }
+
+    /// Whether a node is left to enter; a link to a declaration written elsewhere is none.
+    fn holds_a_node(&self) -> bool {
+        !(self.expressions.is_empty() && self.statements.is_empty() && self.patterns.is_empty() && self.types.is_empty() && self.paths.is_empty() && self.declarations.is_empty())
+    }
+
     /// Records a resolved declaration link for range checking.
     fn resolution(&mut self, r: &PomResolution) {
         if let PomResolution::Declaration(d) = r {
@@ -312,7 +353,7 @@ impl Refs {
             }
             DeclarationKind::Signal(s) => {
                 self.types.push(s.value_type);
-                self.expressions.extend(s.initial_value);
+                self.expressions.extend(s.initial_value.into_iter().chain(s.where_));
             }
             DeclarationKind::Let(l) => {
                 self.patterns.push(l.pattern);

@@ -6,6 +6,7 @@
 //! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
+use num_complex::Complex64;
 use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
@@ -17,7 +18,7 @@ use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
-use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
+use super::watch::{RunWarning, WatchAccepted, TraceRecord, Watched, Watches};
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, HeldRead, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
@@ -32,8 +33,11 @@ pub struct SolveEnvironment {
     pub time: f64,
     /// The sweep point's frequency, else 0.
     pub frequency: f64,
-    /// An equilibrium solve.
+    /// What a device reads as `STATIC`: true at an equilibrium, and at the solves the host makes of a held point.
     pub is_static: bool,
+    /// The solve is an equilibrium: the solver keeps no history of time from it. It differs from `is_static` only where
+    /// the devices must read `STATIC` and the solver must not treat the solve as an equilibrium, or the reverse.
+    pub equilibrium: bool,
     /// The continuation variables; at rest (the session `gmin`, 1.0) in the
     /// last solve of a sequence.
     pub gmin: f64,
@@ -59,7 +63,7 @@ pub(crate) struct AssemblyHeld {
 }
 
 /// The last call of one function.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct FnState {
     /// The bytes of every read at the last call, concatenated.
     read: Vec<u8>,
@@ -103,7 +107,7 @@ impl FnState {
 }
 
 /// The mutable side of one instance.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct InstanceState {
     pub functions: Vec<FnState>,
     /// Per limit, by limit index.
@@ -126,9 +130,6 @@ impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
     /// reads is finite, and the strengths the sweep `need` names.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        if matches!(need.terms, TermReads::Positions) {
-            return Ok(());
-        }
         self.check_finite_terms(inst, need)?;
         self.check_finite_limits(inst)?;
         if need.response {
@@ -246,7 +247,8 @@ impl InstanceState {
                 }
             }
             if let Some((fi, _)) = x.proposed {
-                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)) {
+                let against_sources = x.sources.iter().map(|(p, _)| p);
+                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)).chain(against_sources) {
                     let v = self.functions[fi].jacobian[*p];
                     if !v.is_finite() {
                         return Self::not_finite(inst, format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);
@@ -313,24 +315,26 @@ pub struct AssemblySnapshot {
 #[derive(Debug)]
 pub struct Assembly {
     pub(crate) plan: AnalogPlan,
-    slots: Vec<Vec<u8>>,
+    pub(super) slots: Vec<Vec<u8>>,
     /// Whether the discrete side has written each slot since the assembly was made.
-    written: Vec<bool>,
-    previous: Vec<Vec<u8>>,
+    pub(super) written: Vec<bool>,
+    pub(super) previous: Vec<Vec<u8>>,
     pub(crate) state: Vec<InstanceState>,
-    scratch: Vec<u8>,
+    pub(super) scratch: Vec<u8>,
     /// `TRACE` records not yet drained; never part of a snapshot (A5).
-    traces: Vec<TraceRecord>,
+    pub(super) traces: Vec<TraceRecord>,
+    /// The warnings of accepted solutions not yet drained; never part of a snapshot.
+    pub(super) warnings: Vec<RunWarning>,
     /// Newton iterations since the last recorded converged solve.
-    iteration: u64,
+    pub(super) iteration: u64,
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
     /// next converged solve's companion currents belong to.
-    stage: Option<DdtStage>,
+    pub(super) stage: Option<DdtStage>,
     /// The run's compaction tolerances: those of a `CONVOLUTION` term that names none of its own.
-    compaction: CompactionTolerances,
+    pub(super) compaction: CompactionTolerances,
     /// Whether the last assembly was a stage of a step that reads a jump: what a `CONVOLUTION` term's
     /// history records at acceptance.
-    jump_read: bool,
+    pub(super) jump_read: bool,
 }
 
 impl Assembly {
@@ -360,7 +364,7 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, jump_read: false }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, jump_read: false }
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -385,6 +389,16 @@ impl Assembly {
             std::mem::swap(&mut self.slots[s], &mut self.previous[s]);
             self.slots[s].copy_from_slice(bytes);
         }
+    }
+
+    /// The nodes the host holds at a voltage now.
+    pub fn forced_nodes(&self) -> impl Iterator<Item = &AnalogReference> {
+        self.plan.forces.iter().filter_map(|force| force.held_node(&self.slots))
+    }
+
+    /// The bytes discrete slot `slot` holds. Panics when there is no such slot.
+    pub fn discrete(&self, slot: u32) -> &[u8] {
+        &self.slots[slot as usize]
     }
 
     /// Evaluates, at iterate `x`, every analog function a Newton solve needs
@@ -468,7 +482,7 @@ impl Assembly {
         let mut acc = WatchAccepted { fired: Vec::new(), cap: f64::INFINITY };
         for (index, (inst, st)) in self.plan.instances.iter().zip(self.state.iter_mut()).enumerate() {
             let slots = SlotView { bytes: &self.slots, written: &self.written };
-            Watches::new(inst).accept(index, st, &slots, &mut acc)?;
+            Watches::new(inst).accept(index, st, &slots, &mut acc, &mut self.warnings)?;
             Limits::new(inst).advance(st, 1);
             for (ti, t) in inst.terms.iter().enumerate() {
                 if t.operator == TermOperator::Delay {
@@ -477,7 +491,7 @@ impl Assembly {
                 }
                 if t.operator == TermOperator::Convolution {
                     let v = Limits::new(inst).linear(t, st).value;
-                    st.convolution[ti].accept(amb.time, v, amb.is_static, self.jump_read, slots.compaction_of(t, self.compaction));
+                    st.convolution[ti].accept(amb.time, v, amb.equilibrium, self.jump_read, slots.compaction_of(t, self.compaction));
                 }
                 if t.operator == TermOperator::LastAccepted {
                     let v = Limits::new(inst).linear(t, st).value;
@@ -486,6 +500,11 @@ impl Assembly {
             }
         }
         Ok(acc)
+    }
+
+    /// Whether an analog function writes what a run is told whatever it solves for: a trace, a crossing or a step bound.
+    pub fn reports(&self) -> bool {
+        self.has_crossings() || self.plan.instances.iter().any(|inst| !inst.step_bounds.is_empty() || !inst.traces.is_empty())
     }
 
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).
@@ -507,7 +526,7 @@ impl Assembly {
                 let Some((fi, write)) = w.value else { continue };
                 let now = st.functions[fi].f64(write);
                 let Some(before) = st.watched.crossings[wi] else { continue };
-                if before <= 0.0 && now > 0.0 {
+                if before <= 0.0 && now > 0.0 && now.is_finite() {
                     out.push(Rising {
                         instance: index,
                         watch: wi,
@@ -548,6 +567,34 @@ impl Assembly {
         state.valid.then(|| state.f64(w))
     }
 
+    /// The flow of term `term` of instance `instance` at the last accepted solution, an equilibrium when
+    /// `equilibrium`: what the term adds to its equation there. A `FLOW` term gives its value, linearized through its
+    /// limits as the solve reads it; a `DDT` term the companion current of its last stage, and 0 at an equilibrium
+    /// ([`term_value`](Self::term_value) gives its argument, the charge). `None` for an unknown name, a term not yet
+    /// evaluated, and a term of any other operator: those form a state on a pin of their own, never the flow of a
+    /// branch.
+    pub fn accepted_flow(&self, instance: &str, term: &str, equilibrium: bool) -> Option<f64> {
+        let (index, at) = self.term_index(instance, term).ok()?;
+        let (plan, state) = (&self.plan.instances[index], &self.state[index]);
+        let term = &plan.terms[at];
+        let (writer, _) = term.value?;
+        if !state.functions[writer].valid {
+            return None;
+        }
+        match term.operator {
+            TermOperator::Direct => Some(Limits::new(plan).linear(term, state).value),
+            TermOperator::TimeDerivative if equilibrium => Some(0.0),
+            TermOperator::TimeDerivative => Some(state.ddt[at].current_back(1)),
+            TermOperator::Delay | TermOperator::LastAccepted | TermOperator::Convolution => None,
+        }
+    }
+
+    /// Whether term `term` of instance `instance` is a `DDT` term, whose flow is a companion current; `false` for an
+    /// unknown name.
+    pub fn is_companion_current(&self, instance: &str, term: &str) -> bool {
+        self.term_index(instance, term).is_ok_and(|(index, at)| self.plan.instances[index].terms[at].operator == TermOperator::TimeDerivative)
+    }
+
     /// The `(t, x)` samples a `CONVOLUTION` term of instance `path` keeps after compaction, oldest
     /// first; `None` for an unknown instance or a term that is no convolution.
     pub fn convolution_history(&self, path: &str, name: &str) -> Option<&[(f64, f64)]> {
@@ -561,6 +608,11 @@ impl Assembly {
         std::mem::take(&mut self.traces)
     }
 
+    /// Every warning raised since the last drain, in order.
+    pub fn drain_warnings(&mut self) -> Vec<RunWarning> {
+        std::mem::take(&mut self.warnings)
+    }
+
     /// The values at `x` of the continuous pins the digital side's reactions
     /// read, in instance, reaction and read order (0 for ground).
     pub fn samples(&self, x: &[f64]) -> Vec<f64> {
@@ -571,18 +623,11 @@ impl Assembly {
 impl Assembly {
     /// The stamps of an equilibrium solve at iterate `x`: every `FLOW` and
     /// `DELAY` term in its Norton form; a `DDT` or `LAST_ACCEPTED` term adds
-    /// nothing (its positions carry 0).
+    /// nothing (its positions carry 0). The row of a node the host may hold
+    /// is stamped in every solve, whether it holds the node or not.
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
         self.assemble(x, amb, None, Need::EQUILIBRIUM, &mut out)?;
-        Ok(out)
-    }
-
-    /// The stamps of an equilibrium solve (`stage` `None`) or of a transient stage, for their positions alone: no value is
-    /// checked, since nothing is solved with it. `x` is no iterate and `amb.time` no step.
-    pub fn pattern(&mut self, x: &[f64], amb: SolveEnvironment, stage: Option<DdtStage>) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
-        let mut out = Vec::new();
-        self.assemble(x, amb, stage, Need::PATTERN, &mut out)?;
         Ok(out)
     }
 
@@ -666,6 +711,9 @@ impl Assembly {
                 }
             }
         }
+        for force in &self.plan.forces {
+            force.stamp(&self.slots, amb.source_scale, out);
+        }
         Ok(())
     }
 
@@ -683,7 +731,8 @@ impl Assembly {
 
     /// The small-signal system at operating point `op` and sweep frequency
     /// `amb.freq`: the matrix `Σ resp(ω)·∂v` and the stimulus right side
-    /// `−Σ w·g·(RE + j·IM)`. Every limit holds `x̂ = x`.
+    /// `−Σ w·g·(RE + j·IM)`. Every limit holds `x̂ = x`. A node the host
+    /// holds has no small signal.
     pub fn assemble_ac(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<(ComplexStamps, ComplexStamps), AnalogError> {
         self.evaluate_for(op, amb, Need::AC)?;
         let omega = 2.0 * std::f64::consts::PI * amb.frequency;
@@ -693,6 +742,9 @@ impl Assembly {
             for t in &inst.terms {
                 small_signal.stamp_term(t, &mut matrix, &mut rhs);
             }
+        }
+        for force in &self.plan.forces {
+            force.stamp_small_signal(&self.slots, &mut matrix);
         }
         Ok((matrix, rhs))
     }
@@ -734,14 +786,37 @@ impl Assembly {
         instance: &str,
         term: &str,
     ) -> Result<TermLinearization, AnalogError> {
-        let index = self.instance_index(instance)?;
-        let Some(term_index) = self.plan.instances[index].terms.iter().position(|t| t.name == term) else {
-            return Err(AnalogError::device(format!("instance `{instance}` has no term `{term}`")));
-        };
+        let (index, term_index) = self.term_index(instance, term)?;
         self.evaluate_for(operating_point, ambient, Need { small_signal: true, response: true, ..Need::NEWTON })?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_linearization(&instance_plan.terms[term_index]))
+    }
+
+    /// The small-signal value of term `term` of instance `instance` at `operating_point` and sweep frequency
+    /// `ambient.frequency`, where the unknowns have the phasors `solution`: its operator's response applied, and what
+    /// its `STIM` inputs drive included. An unknown instance or term is an error naming it.
+    pub fn term_phasor(
+        &mut self,
+        operating_point: &[f64],
+        ambient: SolveEnvironment,
+        instance: &str,
+        term: &str,
+        solution: &[Complex64],
+    ) -> Result<Complex64, AnalogError> {
+        let (index, term_index) = self.term_index(instance, term)?;
+        self.evaluate_for(operating_point, ambient, Need::AC)?;
+        let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
+        let instance_plan = &self.plan.instances[index];
+        Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_phasor(&instance_plan.terms[term_index], solution))
+    }
+
+    /// The positions of the instance at `instance` in the plan and of its term `term`; an unknown one is an error
+    /// naming it.
+    pub fn term_index(&self, instance: &str, term: &str) -> Result<(usize, usize), AnalogError> {
+        let index = self.instance_index(instance)?;
+        let found = self.plan.instances[index].terms.iter().position(|t| t.name == term);
+        found.map(|at| (index, at)).ok_or_else(|| AnalogError::device(format!("instance `{instance}` has no term `{term}`")))
     }
 
     /// The position of the instance at `path` in the plan.
@@ -799,13 +874,13 @@ impl Assembly {
 
     /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
     /// "Host procedures"): the residual-shaped right-side stamps
-    /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` term whose
-    /// value has a partial `g` against a discrete pin of `wrt`, its own or
+    /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` or `DELAY` term
+    /// (at an equilibrium a delayed value is the present one) whose value has a partial `g` against a discrete pin of `wrt`, its own or
     /// through the limits it reads. `wrt` lists
     /// each such pin with `d`, the derivative of its bytes with respect to the
     /// param (1 for the param's own pin, the chained product through discrete
     /// functions for a derived pin). Partials against a param are seeded only
-    /// here (never in a Newton solve); a `DDT` or `DELAY` term adds nothing at
+    /// here (never in a Newton solve); a `DDT` or `LAST_ACCEPTED` term adds nothing at
     /// an equilibrium; a `CONVOLUTION` term adds `g·∂x/∂p + ∂g/∂p·x` of its
     /// steady gain `g` and its value `x`. A term with no declared path yields no stamp.
     pub fn param_stamps(
@@ -824,9 +899,9 @@ impl Assembly {
         let mut out = Vec::new();
         for (ti, t) in inst.terms.iter().enumerate() {
             let g = match t.operator {
-                TermOperator::Direct => d[ti],
+                TermOperator::Direct | TermOperator::Delay => d[ti],
                 TermOperator::Convolution => pins.convolution_derivative(inst, ti, d[ti], &ctx, &mut scratch)?,
-                _ => continue,
+                TermOperator::TimeDerivative | TermOperator::LastAccepted => continue,
             };
             if g == 0.0 {
                 continue;
@@ -1068,8 +1143,6 @@ pub(crate) struct Need {
 /// The terms an evaluation reads the values of: only they are checked to be finite (ABI §9.5).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum TermReads {
-    /// None: only the positions its terms stamp are read.
-    Positions,
     /// Every term.
     All,
     /// All but the `DDT` terms: an iteration of an equilibrium stamps 0 for them.
@@ -1083,7 +1156,6 @@ impl TermReads {
     /// Whether a term of `operator` is read.
     fn holds(self, operator: TermOperator) -> bool {
         match self {
-            TermReads::Positions => false,
             TermReads::All => true,
             TermReads::Equilibrium => operator != TermOperator::TimeDerivative,
             TermReads::TimeDerivatives => operator == TermOperator::TimeDerivative,
@@ -1103,7 +1175,6 @@ impl Need {
     }
 
     pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
-    pub const PATTERN: Need = Need { terms: TermReads::Positions, ..Need::NEWTON };
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
     pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };

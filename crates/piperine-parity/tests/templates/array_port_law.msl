@@ -24,7 +24,7 @@ analog for Ramp { v(p, gnd) +> now() * 1.0e3; }
 module product(c: [Electrical; 2]) -> f64 { 1.0e-3 * v(c[0]) * v(c[1]) }
 
 /// The current of 1 uF charged by the potential of its one control.
-module charging(c: [Electrical; 1]) -> f64 { 1.0e-6 * ddt(v(c[0])) }
+module charging(c: [Electrical; 1]) -> f64 { 1.0e-6 * ddt(c[0]) }
 
 /// Twice the law `product` over the same two controls: a law that passes its array port whole to another.
 module doubled(c: [Electrical; 2]) -> f64 { 2.0 * product(c) }

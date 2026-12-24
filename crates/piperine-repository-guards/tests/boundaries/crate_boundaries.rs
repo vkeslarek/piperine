@@ -212,3 +212,168 @@ fn the_function_kind_is_decided_in_the_abi_crate() {
     let planted = "let analog = writes.iter().all(|typed| !matches!(typed.write.aspect(), Aspect::DiscretePinValue));\nlet name = typed.write.aspect().name();\nlet called = writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord);";
     assert_eq!(SolverCrates::pin_write_tests(planted).len(), 2, "a planted test of a pin write and a planted trace test are found");
 }
+
+/// The generic MCU crate, whose dependencies a firmware for a real chip takes on.
+const MCU: &str = "piperine-mcu";
+/// The dev-only crate of the MCU's fixture libraries and test firmwares.
+const MCU_FIXTURES: &str = "piperine-mcu-fixtures";
+
+/// Reads which crates a manifest's product tables (`[dependencies]`, `[build-dependencies]`, and their
+/// `[target.….dependencies]` forms; never `[dev-dependencies]`) name, and its features.
+struct ProductDependencies;
+
+impl ProductDependencies {
+    /// Whether the table `header` (the text between the brackets) is a product dependency table, and the key it
+    /// names when it is the dotted form (`dependencies.piperine-x`).
+    fn table(header: &str) -> Option<Option<String>> {
+        let header = header.trim();
+        for kind in ["build-dependencies", "dependencies"] {
+            if header == kind || header.ends_with(&format!(".{kind}")) {
+                return Some(None);
+            }
+            if let Some((before, key)) = header.rsplit_once(&format!("{kind}.")) {
+                let whole = before.is_empty() || before.ends_with('.');
+                if whole && !before.ends_with("dev-") {
+                    return Some(Some(key.trim_matches('"').to_string()));
+                }
+            }
+        }
+        None
+    }
+
+    /// Each dependency the product tables of `manifest` name, with whether it is `optional = true`, in order.
+    fn of(manifest: &str) -> Vec<(String, bool)> {
+        let mut found: Vec<(String, bool)> = Vec::new();
+        let mut inside = false;
+        for line in manifest.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            if let Some(header) = line.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+                let table = ProductDependencies::table(header);
+                inside = matches!(table, Some(None));
+                if let Some(Some(key)) = table {
+                    found.push((key, false));
+                }
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else { continue };
+            // A dotted key (`piperine-x.workspace = true`, `piperine-x.optional = true`) names the dependency before
+            // its first dot.
+            let (key, field) = key.trim().split_once('.').unwrap_or((key.trim(), ""));
+            let key = key.trim().trim_matches('"').to_string();
+            if inside {
+                let optional = value.replace(' ', "").contains("optional=true") || (field.trim() == "optional" && value.trim() == "true");
+                match found.iter_mut().find(|(named, _)| *named == key).filter(|_| !field.is_empty()) {
+                    Some(entry) => entry.1 |= optional,
+                    None => found.push((key, optional)),
+                }
+            } else if key == "optional" && value.trim() == "true" {
+                // `optional = true` inside a dotted table marks the dependency that table named.
+                if let Some(last) = found.last_mut() {
+                    last.1 = true;
+                }
+            }
+        }
+        found
+    }
+
+    /// The names of the dependencies `manifest`'s product tables name.
+    fn names(manifest: &str) -> Vec<String> {
+        let mut names: Vec<String> = ProductDependencies::of(manifest).into_iter().map(|(name, _)| name).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// The names of the dependencies that are not optional: what a build without any feature links.
+    fn always(manifest: &str) -> Vec<String> {
+        let mut names: Vec<String> = ProductDependencies::of(manifest).into_iter().filter(|(_, optional)| !optional).map(|(name, _)| name).collect();
+        names.sort();
+        names
+    }
+
+    /// Each feature of `manifest` and the entries it lists, from its `[features]` table.
+    fn features(manifest: &str) -> Vec<(String, Vec<String>)> {
+        SourceTree::manifest_section(manifest, "features")
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .map(|(name, list)| {
+                let entries = list.trim().trim_start_matches('[').trim_end_matches(']').split(',').map(|entry| entry.trim().trim_matches('"').to_string()).filter(|entry| !entry.is_empty()).collect();
+                (name.trim().to_string(), entries)
+            })
+            .collect()
+    }
+
+    /// The features of `manifest` that turn on an optional dependency (`dep:x`, or the name of an optional
+    /// dependency), each with the dependency it turns on.
+    fn optional_switches(manifest: &str) -> Vec<(String, String)> {
+        let optional: Vec<String> = ProductDependencies::of(manifest).into_iter().filter(|(_, optional)| *optional).map(|(name, _)| name).collect();
+        let mut switches = Vec::new();
+        for (feature, entries) in ProductDependencies::features(manifest) {
+            for entry in entries {
+                let dependency = entry.strip_prefix("dep:").unwrap_or(&entry).split(['/', '?']).next().unwrap_or("").to_string();
+                if optional.contains(&dependency) {
+                    switches.push((feature.clone(), dependency));
+                }
+            }
+        }
+        switches
+    }
+
+    /// The manifest of a crate of `SourceTree::crate_names`: the root one for `piperine`.
+    fn manifest_of(name: &str) -> String {
+        if name == "piperine" {
+            return std::fs::read_to_string(SourceTree::workspace_root().join("Cargo.toml")).expect("read the root manifest");
+        }
+        SourceTree::crate_manifest(name)
+    }
+
+    /// The crates other than `except` whose product tables name `dependency`.
+    fn dependents_of(dependency: &str, except: &[&str]) -> Vec<String> {
+        SourceTree::crate_names()
+            .into_iter()
+            .filter(|name| !except.contains(&name.as_str()))
+            .filter(|name| ProductDependencies::names(&ProductDependencies::manifest_of(name)).iter().any(|named| named == dependency))
+            .collect()
+    }
+}
+
+#[test]
+fn piperine_mcu_depends_on_the_abi_and_embedded_hal_only() {
+    let manifest = SourceTree::crate_manifest(MCU);
+    assert_eq!(ProductDependencies::names(&manifest), vec!["embedded-hal".to_string(), ABI.to_string()], "{MCU} names other dependencies");
+    assert_eq!(ProductDependencies::optional_switches(&manifest), vec![("simulator".to_string(), ABI.to_string())], "{ABI} is optional and only `simulator` turns it on");
+    let defaults = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "default").map(|(_, entries)| entries);
+    assert_eq!(defaults, Some(vec!["simulator".to_string()]), "`simulator` is the default");
+    // The reader catches a dependency added in any product table form, and leaves dev-dependencies out.
+    let planted = "[dependencies]\nembedded-hal = \"1\"\n[dev-dependencies]\npiperine-solver = { path = \"../piperine-solver\" }\n[target.'cfg(unix)'.dependencies.piperine-ir]\npath = \"../piperine-ir\"\n[build-dependencies]\ncc = \"1\"\n";
+    assert_eq!(ProductDependencies::names(planted), vec!["cc".to_string(), "embedded-hal".to_string(), "piperine-ir".to_string()]);
+    // A dotted key names the dependency before its first dot.
+    let dotted = "[dependencies]\npiperine-mcu.workspace = true\npiperine-abi.path = \"../piperine-abi\"\npiperine-abi.optional = true\n";
+    assert_eq!(ProductDependencies::names(dotted), vec![ABI.to_string(), MCU.to_string()]);
+    assert_eq!(ProductDependencies::always(dotted), vec![MCU.to_string()], "the dotted `optional` marks its dependency");
+}
+
+#[test]
+fn piperine_mcu_without_simulator_depends_on_embedded_hal_alone() {
+    let manifest = SourceTree::crate_manifest(MCU);
+    assert_eq!(ProductDependencies::always(&manifest), vec!["embedded-hal".to_string()], "without features {MCU} links embedded-hal alone");
+    let std_feature = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "std").map(|(_, entries)| entries);
+    assert_eq!(std_feature, Some(Vec::new()), "`std` turns on no dependency");
+    let library = std::fs::read_to_string(SourceTree::crate_directory(MCU).join("src/lib.rs")).expect("read the library root");
+    assert!(library.contains("#![cfg_attr(not(feature = \"std\"), no_std)]"), "{MCU} is no_std without `std`");
+    // An optional dependency in a dotted table is read as optional.
+    let planted = "[dependencies]\nembedded-hal = \"1\"\n[dependencies.piperine-abi]\npath = \"../piperine-abi\"\noptional = true\n[features]\nsimulator = [\"dep:piperine-abi\"]\n";
+    assert_eq!(ProductDependencies::always(planted), vec!["embedded-hal".to_string()]);
+    assert_eq!(ProductDependencies::optional_switches(planted), vec![("simulator".to_string(), ABI.to_string())]);
+}
+
+#[test]
+fn no_core_crate_depends_on_piperine_mcu() {
+    let dependents = ProductDependencies::dependents_of(MCU, &[MCU_FIXTURES]);
+    assert!(dependents.is_empty(), "only {MCU_FIXTURES} may depend on {MCU}: {dependents:?}");
+}
+
+#[test]
+fn piperine_mcu_fixtures_is_a_dev_dependency_only() {
+    let dependents = ProductDependencies::dependents_of(MCU_FIXTURES, &[]);
+    assert!(dependents.is_empty(), "{MCU_FIXTURES} is a dev-dependency only: {dependents:?}");
+}

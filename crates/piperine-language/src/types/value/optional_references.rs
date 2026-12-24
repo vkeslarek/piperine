@@ -23,10 +23,42 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.expressions[expr.index()] = Some(expected.clone());
             return true;
         }
-        if matches!(payload, CheckedType::Carrier { .. }) && self.reference_stands(expr, &payload) {
+        if let CheckedType::Carrier { value, .. } = &payload
+            && self.reference_stands(expr, &payload)
+        {
+            self.lift_read_reference(expr, value);
             return true;
         }
         false
+    }
+
+    /// Refuses each of `nodes`, the nodes a probe or a function over a carrier is given, that is written as a value of `Option`, `None` or `Some(..)`: `true` when there is one.
+    /// These calls judge their nodes by nature, not each by the type of its parameter, so the refusal is asked for by itself.
+    pub(in crate::types) fn refuse_optional_nodes(&mut self, nodes: impl IntoIterator<Item = BodyExpressionId>) -> bool {
+        let design = self.state.design;
+        let mut refused = false;
+        for node in nodes {
+            if !design.names_none(node) && !design.applies_some(node) {
+                continue;
+            }
+            let (file, span) = (self.file_of_expression(node), design.expression_node(node).span);
+            let message = "the node of a branch is a reference: it is named, or the second one left out, and `None` and `Some(..)` are not written for it (§3.2.8)".to_string();
+            self.coded(file, "E0180", span, message, "an optional reference has no expression");
+            refused = true;
+        }
+        refused
+    }
+
+    /// The type a parameter of type `ty` has inside its function (§3.2.8): the optional of a discrete reference is read as the
+    /// optional of the value its carrier holds, since the caller passes what it reads (`lift_read_reference`); every other
+    /// type is itself.
+    pub(super) fn read_in_the_body(&self, ty: CheckedType) -> CheckedType {
+        let design = self.state.design;
+        let read = match ty.optional_payload(design) {
+            Some(CheckedType::Carrier { value, .. }) => CheckedType::optional(design, (**value).clone()),
+            _ => None,
+        };
+        read.unwrap_or(ty)
     }
 
     /// Whether `expr` is written as a variant of `enumeration`, alone or applied to its payload.

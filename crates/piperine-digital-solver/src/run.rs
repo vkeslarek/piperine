@@ -21,7 +21,7 @@ use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::call_plan::{CallPlan, CallScratch, DeviceCalls, ReadPlace, WritePlace};
 use crate::commit_bytes::{CommitBytes, SpareBytes};
-use crate::queue::{Instant, Pending, Queue, QueueWriter};
+use crate::queue::{Instant, Pending, PendingKind, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
@@ -366,6 +366,30 @@ impl<'r> CellReader<'r> {
         }
     }
 
+    /// Fills `out`, the buffer a function writes through `c`, with what the writers of the cell's net last gave it: under
+    /// a force of the host, the bytes under it, so that a function that writes a part of the net never hands forced
+    /// bytes back as its own.
+    fn fill_write(&self, c: &CellReading, out: &mut [u8]) {
+        if !self.store.is_forcing() {
+            return self.fill(c, 0, out);
+        }
+        let CellSource::Pin { pin, aspect: PinAspect::Value } = c.source else { return self.fill(c, 0, out) };
+        let under = match self.pins[pin] {
+            DigitalBinding::Net(net) => self.store.under_force(net, self.store.array(net).map(|_| 0)),
+            DigitalBinding::ArrayElement { net, element } => self.store.under_force(net, Some(element)),
+            DigitalBinding::ArrayWindow { net, first, .. } => self.store.under_force(net, Some(first)),
+            DigitalBinding::Sample(_) | DigitalBinding::Absent => None,
+        };
+        match under {
+            Some(under) => {
+                let length = under.len().min(out.len());
+                out.fill(0);
+                out[..length].copy_from_slice(&under[..length]);
+            }
+            None => self.fill(c, 0, out),
+        }
+    }
+
     /// Fills `out` with what `c` names at `element`: its first bytes, the rest zero.
     fn fill(&self, c: &CellReading, element: u64, out: &mut [u8]) {
         let (store, ambient) = (self.store, self.ambient);
@@ -441,9 +465,16 @@ impl<'g> RelaxGroup<'g> {
         RelaxGroup { functions, nets, written }
     }
 
-    /// The bytes of every written net, in `written` order.
+    /// The bytes of every written net, in `written` order, as the functions of the cycle read them: a net the host forces
+    /// does not move, so a pass that moves nothing here has read what the cycle settles on.
     pub(crate) fn snapshot(&self, store: &Store) -> Vec<Vec<u8>> {
         self.written.iter().map(|n| store.value(*n).to_vec()).collect()
+    }
+
+    /// The bytes the functions of the cycle last gave every written net, in `written` order: `snapshot`, but for a net
+    /// the host forces, whose bytes lie under the force.
+    fn given(&self, store: &Store) -> Vec<Vec<u8>> {
+        self.written.iter().map(|n| store.written(*n, None).to_vec()).collect()
     }
 
     /// `E0511`: the cycle still moved after its bounded passes; the loop's drives in name order (spec §8.2.3 step 4).
@@ -509,6 +540,30 @@ impl<'a> FunctionRun<'a> {
             self.dirty.mark_net(self.plan, net);
         }
         changed
+    }
+
+    /// Writes `bytes` over the whole of `net`, or of its `element`: `write_net` or `write_element`.
+    fn write_place(&mut self, net: DigitalNetId, element: Option<u64>, bytes: &[u8], at: Instant) -> bool {
+        match element {
+            Some(element) => self.write_element(net, element, 0, bytes, at),
+            None => self.write_net(net, 0, bytes, at),
+        }
+    }
+
+    /// Forces `net`, or its `element`, to `bytes`: a change it makes is observed and dirties the readers as any write's,
+    /// and what the writers gave stays under the force.
+    pub fn force(&mut self, net: DigitalNetId, element: Option<u64>, bytes: &[u8], at: Instant) {
+        let under = self.store.lift_force(net, element).unwrap_or_else(|| self.store.value_at(net, element).to_vec());
+        self.write_place(net, element, bytes, at);
+        self.store.lay_force(net, element, under);
+    }
+
+    /// Releases `net`, or its `element`, from its force: it takes what its writers last gave it, a change like any other.
+    /// Whether it was forced.
+    pub fn release(&mut self, net: DigitalNetId, element: Option<u64>, at: Instant) -> bool {
+        let Some(under) = self.store.lift_force(net, element) else { return false };
+        self.write_place(net, element, &under, at);
+        true
     }
 
     /// Fires event net `net`: observes it and dirties the functions that read its `CHANGED`.
@@ -645,7 +700,7 @@ impl<'a> FunctionRun<'a> {
         reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
         let written = writes.region_mut(call_plan.write_bytes);
         for cell in call_plan.writes {
-            reader.fill(&cell.reading, 0, &mut written[cell.range()]);
+            reader.fill_write(&cell.reading, &mut written[cell.range()]);
         }
         if wanted.len() < call_plan.partials {
             wanted.resize(call_plan.partials, 0);
@@ -776,6 +831,7 @@ impl<'a> FunctionRun<'a> {
             }
             let after = group.snapshot(self.store);
             if before == after {
+                let after = if self.store.is_forcing() { group.given(self.store) } else { after };
                 return Ok(SettledCycle { after, fires });
             }
         }
@@ -1152,7 +1208,7 @@ impl CommitCheck<'_> {
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
     fn plan_commit(&mut self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
-        let due = self.due(c)?;
+        let due = self.due(c, s)?;
         let (net, element) = self.target(c, s)?;
         let record = net.filter(|n| self.nets[n.0 as usize].record).map(|_| s.pin);
         let made = self.made_at(c.commit_site)?;
@@ -1222,11 +1278,20 @@ impl CommitCheck<'_> {
         Ok(s)
     }
 
-    /// When `c` is due, a NaN delay naming the instance and statement.
-    fn due(&self, c: &RequestedCommit<'_>) -> Result<Due, DigitalError> {
+    /// When `c` is due, a NaN delay or one outside the tick range naming the instance and statement.
+    fn due(&self, c: &RequestedCommit<'_>, statement: &StatementReading) -> Result<Due, DigitalError> {
         match self.resolution.due(self.at.0, c.after) {
             Ok(d) => Ok(d),
             Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.commit_site }),
+            Err(DigitalError::TickRange { code, seconds, .. }) => Err(DigitalError::TickRange {
+                code,
+                seconds,
+                instance: self.path.to_string(),
+                statement: c.commit_site,
+                tick: self.at.0.0,
+                // an `at` arms its pin with a commit that carries no bytes and replaces the one before it
+                arms: statement.replaces_pending && statement.length == 0,
+            }),
             Err(e) => Err(e),
         }
     }
@@ -1525,6 +1590,7 @@ impl ReactionRun<'_> {
         }
         *self.call += 1;
         let mut pending = Pending {
+            kind: PendingKind::Commit,
             net,
             element: p.element,
             offset: p.offset,

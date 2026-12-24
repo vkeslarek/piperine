@@ -210,8 +210,8 @@ fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
     for design in [ElaborationTiming::empty(""), ElaborationTiming::rc("")] {
         let read = SmallLibrary::read(&design);
         for path in StandardLibrary::paths() {
-            // `complex` is `#[on_demand]`: neither design names it or an item of it (§3.6.2)
-            let spared = path.starts_with("std/spice/") || path == "std/complex.msl";
+            // `complex` is `#[on_demand]` and the prelude re-exports neither `spice` nor `mcu`: no design here names one (§3.6.2)
+            let spared = path.starts_with("std/spice/") || matches!(path, "std/complex.msl" | "std/mcu.msl");
             assert_eq!(read.iter().any(|file| file == path), !spared, "`{path}` is read exactly when the design reaches it");
         }
     }
@@ -227,5 +227,5 @@ fn a_design_that_names_a_spice_capacitor_reads_the_passive_files_and_no_file_of_
     assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new());
     let mut spice: Vec<String> = SmallLibrary::read(&design).into_iter().filter(|path| path.starts_with("std/spice/")).collect();
     spice.sort();
-    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/inductor.msl", "std/spice/passive/mod.msl", "std/spice/temperature.msl"], "the shared namespaces and the passive files only");
+    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/multiplicity.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/inductor.msl", "std/spice/passive/mod.msl", "std/spice/temperature.msl"], "the shared namespaces and the passive files only");
 }

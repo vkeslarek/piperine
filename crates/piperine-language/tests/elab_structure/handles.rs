@@ -174,6 +174,32 @@ fn a_node_chosen_through_lets_and_arm_statements_folds_to_the_node() {
 }
 
 #[test]
+fn a_node_a_function_chooses_folds_to_the_node_it_gives() {
+    // T881 (C123, §1.4.7): the body of the function is folded for the arguments of each call, an early `return`, a `let` and a call of
+    // the same function among them; with `sel` false each form names `node`. Chosen by the run it is the probe of whichever node the
+    // function gives, and `E0133` where it makes structure
+    let items = "fn pick(s: bool, a: Electrical, b: Electrical) -> Electrical { if s { return a; } let t = s; let c = b; if t { a } else { c } }\n\
+                 fn byindex(n: u8, a: Electrical, b: Electrical) -> Electrical { let m = n + 1; match m { 1 => a, k if k > 4 => a, _ => b } }\n\
+                 module Top() { signal x: Electrical; signal p: Electrical; signal q: Electrical; sel: bool = false; }\nanalog for Top { i(x, gnd) +> v(x); i(p, gnd) +> v(p); ";
+    for (read, node) in [
+        ("v(pick(sel, x, p))", "p"),
+        ("v(pick(!sel, x, p))", "x"),
+        ("v(pick(sel, x, pick(!sel, x, p)))", "x"),
+        ("v(byindex(0, x, p))", "x"),
+        ("v(byindex(1, x, p))", "p"),
+        ("{ let y = pick(sel, x, p); v(y) }", "p"),
+    ] {
+        let printed = SourceElaboration::ir(&format!("{items}i(q, gnd) +> {read}; }}"), "Top").print_structural();
+        let contributed = printed.split_once("b2.flow +>").unwrap_or_else(|| panic!("no contribution to `q`: {printed}")).1.lines().next().unwrap_or_default();
+        assert!(contributed.contains(&format!("probe({node}, gnd)")), "{read}: {printed}");
+    }
+    let dispatched = SourceElaboration::ir(&format!("{items}i(q, gnd) +> v(pick(v(q) > 0.5, x, p)); }}"), "Top").print_structural();
+    assert_eq!(dispatched.matches("probe(q, gnd)").count(), 1, "the condition is read once: {dispatched}");
+    let diagnostics = SourceElaboration::run(&format!("{items}v(pick(v(q) > 0.5, x, p)) +> 1.0; }}"), "Top").expect_err("the choice is the run's");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_let_assigned_only_values_of_elaboration_folds_to_the_node_it_holds_there() {
     // §1.4.7 (coordinator ruling, finding 26): the statements before the choice run at elaboration, so with `sel` false and `k` 1
     // each `s` below holds the value written last where `if s` reads it, and the choice names `x` for true and `p` for false
@@ -355,4 +381,51 @@ fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
     let ir = SourceElaboration::ir(src, "Top");
     let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
     assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
+}
+
+#[test]
+fn a_let_of_a_run_chosen_node_in_a_function_names_it_with_or_without_its_type() {
+    // §1.4.7: a `let` bound to a node names that node, so in the function that gives it `let z = y;` is `let z: Electrical = y;`, and
+    // a node the run chose for `y` is probed through `z` by arm
+    let ir = |binding: &str| {
+        let src = format!(
+            "fn passed(y: Electrical) -> Electrical {{ {binding} z }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; signal o: Electrical; }}\n\
+             analog for Top {{ v(a) +> 3.0; v(b) +> 5.0; v(o) +> v(passed(if v(a) > 4.0 {{ a }} else {{ b }})); }}"
+        );
+        SourceElaboration::ir(&src, "Top").print_structural()
+    };
+    let inferred = ir("let z = y;");
+    assert!(inferred.contains("probe(b, gnd)"), "{inferred}");
+    assert_eq!(inferred, ir("let z: Electrical = y;"));
+}
+
+#[test]
+fn a_reference_given_by_a_recursion_names_no_carrier() {
+    // T279 (§1.4.7, §3.1.5): a `loop` names the carriers its `break`s give, so a commit through it is one of each; a recursion and a
+    // value a library function computes write none, `E0133` where the commit stands
+    let items = "fn turn(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n == 0 { x } else { turn(n - 1, y, x) } }\n";
+    let refused = |statements: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ {statements} }} }}\n");
+        SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
+    };
+    let codes = |bound: &str| refused(&format!("let r: Bit<u8> = {bound}; r <- 1;"));
+    assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
+    assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
+    // §3.1.6: an array written in place names its carriers in the text, an element at a constant and one the run picks alike; an
+    // element a recursion gives names none
+    let through = |array: &str, place: &str| refused(&format!("let r: [Bit<u8>; 2] = {array}; {place} <- 1;"));
+    assert_eq!(through("[a, b]", "r[1]"), Vec::<String>::new());
+    assert_eq!(through("[a, b]", "r[n as usize]"), Vec::<String>::new());
+    assert_eq!(through("[turn(n, a, b), b]", "r[0]"), ["E0133"]);
+    assert_eq!(through("[turn(n, a, b), b]", "r[n as usize]"), ["E0133"]);
+}
+
+#[test]
+fn an_element_of_an_array_of_nodes_written_in_place_is_the_node_written_there() {
+    // §3.1.6: `n` stands for `[a, b]`, so `n[0]` is `a` and `n[1]` is `b`; a node takes no index the run computes (`E0188`)
+    let ir = |statements: &str| SourceElaboration::ir(&format!("module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ {statements} }}"), "Top").print_structural();
+    assert_eq!(ir("let n: [Electrical; 2] = [a, b]; i(a, gnd) +> v(n[0], n[1]);"), ir("i(a, gnd) +> v(a, b);"));
+    let refused = SourceElaboration::run("module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { let n: [Electrical; 2] = [a, b]; let k: usize = if v(a) > 1.0 { 1 } else { 0 }; i(a, gnd) +> v(n[k], b); }", "Top").err().unwrap_or_default();
+    assert_eq!(SourceElaboration::codes(&refused), ["E0188"]);
 }

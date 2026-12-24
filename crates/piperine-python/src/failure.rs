@@ -58,7 +58,7 @@ pub(crate) struct MappedFailure {
     pub(crate) stage: String,
     /// The Rust message, without the report's framing.
     pub(crate) message: String,
-    /// The supplied code, when there is exactly one; multiple codes stay on the diagnostics.
+    /// The code the Rust failure gives: of several diagnostics the first one's.
     pub(crate) code: Option<String>,
     /// The structured diagnostics in the order the Rust host gave them.
     pub(crate) diagnostics: Vec<MappedDiagnostic>,
@@ -74,10 +74,6 @@ impl MappedFailure {
         let report = failure.report();
         let (exception, message, code, diagnostics): (&str, String, Option<String>, Vec<MappedDiagnostic>) = match failure {
             Failure::Package(errors) => {
-                let code = match errors.as_slice() {
-                    [one] => Some(one.code().to_string()),
-                    _ => None,
-                };
                 let diagnostics = errors
                     .iter()
                     .map(|error| {
@@ -90,13 +86,9 @@ impl MappedFailure {
                         )
                     })
                     .collect();
-                ("PackageError", failure.to_string(), code, diagnostics)
+                ("PackageError", failure.to_string(), MappedFailure::code_of(failure), diagnostics)
             }
             Failure::Diagnostics { design, found, .. } => {
-                let code = match found.as_slice() {
-                    [one] => Some(one.diagnostic.code.to_string()),
-                    _ => None,
-                };
                 let files = design.files();
                 let diagnostics = found
                     .iter()
@@ -105,7 +97,7 @@ impl MappedFailure {
                         MappedDiagnostic::new(&found.diagnostic.code, &found.diagnostic.message, file, text, found.diagnostic.span().start)
                     })
                     .collect();
-                ("DiagnosticsError", failure.to_string(), code, diagnostics)
+                ("DiagnosticsError", failure.to_string(), MappedFailure::code_of(failure), diagnostics)
             }
             Failure::Request { diagnostic, file, text } => {
                 let mapped = MappedDiagnostic::new(
@@ -117,13 +109,25 @@ impl MappedFailure {
                 );
                 ("RequestError", failure.to_string(), Some(diagnostic.code.to_string()), vec![mapped])
             }
-            Failure::NoRun { .. } => ("NoRunError", failure.to_string(), None, Vec::new()),
+            Failure::NoRun { .. } => ("NoRunError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             Failure::Host { code, message } => ("HostError", message.clone(), Some((*code).to_string()), Vec::new()),
-            Failure::Backend(message) => ("BackendError", message.clone(), None, Vec::new()),
-            Failure::Solver { .. } => ("SolverError", failure.to_string(), None, Vec::new()),
-            Failure::Io { .. } => ("IoError", failure.to_string(), None, Vec::new()),
+            Failure::Backend(message) => ("BackendError", message.clone(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Solver { .. } => ("SolverError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Io { .. } => ("IoError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Cancelled => ("CancelledError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            // the cause is what a caller acts on: its code and its diagnostics, under the message that names the values
+            Failure::Structure { cause, .. } => {
+                let mapped = MappedFailure::of(cause);
+                ("StructureError", failure.to_string(), mapped.code, mapped.diagnostics)
+            }
+            Failure::Infeasible { .. } => ("InfeasibleError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
         };
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
+    }
+
+    /// The code the Rust failure gives, as text.
+    fn code_of(failure: &Failure) -> Option<String> {
+        failure.code().map(|code| code.as_str().to_string())
     }
 
     /// A host state refusal, such as a closed session or a verdict before a completed run: the
@@ -199,6 +203,14 @@ mod binding {
             }
         }
 
+        /// The Python exception of a failure mapped on another thread.
+        pub(crate) fn mapped(py: Python<'_>, mapped: &MappedFailure) -> PyErr {
+            match FailureMap::create(py, mapped) {
+                Ok(exception) => PyErr::from_value(exception.into_bound(py)),
+                Err(error) => error,
+            }
+        }
+
         /// The Python `RequestError` for a keyword the Python host refused.
         pub(crate) fn keyword(py: Python<'_>, failure: &Failure) -> PyErr {
             match FailureMap::create(py, &MappedFailure::of_keyword(failure)) {
@@ -224,7 +236,7 @@ pub(crate) use binding::FailureMap;
 mod tests {
     use std::path::PathBuf;
 
-    use piperine_api::{ApiProject, Failure, RequestOverrides};
+    use piperine_api::{Project, Failure, RequestOverrides};
 
     use super::MappedFailure;
 
@@ -259,6 +271,8 @@ mod tests {
                 "io",
                 "/tmp/x: missing",
             ),
+            (Failure::Cancelled, "CancelledError", "cancelled", "the run was cancelled"),
+            (Failure::Infeasible { constraint: "gain".into(), margin: -0.5, values: vec![("Top.r".into(), 2.0)] }, "InfeasibleError", "optimize", "no candidate meets every constraint: `gain` is -0.5 at the best one (Top.r = 2)"),
         ];
         for (failure, exception, stage, message) in failures {
             let mapped = MappedFailure::of(&failure);
@@ -269,13 +283,18 @@ mod tests {
         }
         let host = MappedFailure::of(&Failure::Host { code: "P0011", message: "no top".into() });
         assert_eq!(host.code.as_deref(), Some("P0011"));
+        let structure = Failure::Structure { values: "sections = 3".into(), cause: std::sync::Arc::new(Failure::Host { code: "P0011", message: "no top".into() }) };
+        let mapped = MappedFailure::of(&structure);
+        assert_eq!((mapped.class_name.as_str(), mapped.stage.as_str(), mapped.code.as_deref()), ("StructureError", "host", Some("P0011")));
+        assert_eq!(mapped.message, "the design for sections = 3 did not build: P0011: no top");
+        assert_eq!(mapped.report, structure.report());
         assert_eq!(host.diagnostics, Vec::new());
     }
 
     #[test]
     fn a_package_failure_maps_its_manifest_diagnostic() {
         let dir = TestProject::written(&[]);
-        let failure = ApiProject::at(dir.path()).expect_err("the directory holds no package");
+        let failure = Project::at(dir.path()).expect_err("the directory holds no package");
         let mapped = MappedFailure::of(&failure);
         assert_eq!(mapped.class_name, "PackageError", "{failure}");
         assert_eq!(mapped.stage, "package");
@@ -291,7 +310,7 @@ mod tests {
         // Python failure test uses the same file for `str(error)`, so the two hosts are pinned
         // to one text (T4 wrote it, and T4's CLI test holds the CLI to `Failure::report`).
         let expected = include_str!("../tests/fixtures/type_error.report");
-        let project = ApiProject::at(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-cli/tests/projects/type_error")).expect("the fixture opens");
+        let project = Project::at(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-cli/tests/projects/type_error")).expect("the fixture opens");
         let failures = project.check().expect_err("the fixture has one type error");
         let failure = failures.first().expect("one failure");
         let mapped = MappedFailure::of(failure);
@@ -309,7 +328,7 @@ mod tests {
     fn a_request_failure_keeps_its_manifest_and_span() {
         let manifest = TestProject::manifest("typed", "\n[run.main]\nanalysis = 3\n");
         let dir = TestProject::written(&[("Piperine.toml", manifest.as_str()), ("src/lib.msl", "module Top() {}\n")]);
-        let project = ApiProject::at(dir.path()).expect("the manifest opens");
+        let project = Project::at(dir.path()).expect("the manifest opens");
         let failure = project.request(Some("main"), &RequestOverrides::default()).expect_err("the analysis is no name");
         let mapped = MappedFailure::of(&failure);
         assert_eq!(mapped.class_name, "RequestError", "{failure}");

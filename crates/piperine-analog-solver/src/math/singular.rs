@@ -13,6 +13,74 @@ pub const MAX_DENSE: usize = 2000;
 /// largest one.
 const NULL_COMPONENT: f64 = 1e-6;
 
+/// The structural rank of a square sparse pattern: a maximum matching of its rows with the columns they hold an
+/// entry in. A pattern with no perfect matching is singular whatever its values are, and the symbolic LU does not
+/// take it.
+pub(crate) struct StructuralRank {
+    /// The columns each row holds an entry in.
+    columns: Vec<Vec<usize>>,
+    /// The row matched with each column.
+    row_of_column: Vec<Option<usize>>,
+    /// The column matched with each row.
+    column_of_row: Vec<Option<usize>>,
+}
+
+impl StructuralRank {
+    /// Whether the pattern of the `entries` `(row, column)` of a matrix of order `size` has full structural rank.
+    pub(crate) fn is_full(size: usize, entries: impl Iterator<Item = (usize, usize)>) -> bool {
+        let mut rank = StructuralRank { columns: vec![Vec::new(); size], row_of_column: vec![None; size], column_of_row: vec![None; size] };
+        for (row, column) in entries {
+            if row == column {
+                rank.assign(row, column);
+            }
+            rank.columns[row].push(column);
+        }
+        let mut visited = vec![usize::MAX; size];
+        (0..size).all(|row| rank.column_of_row[row].is_some() || rank.augment(row, &mut visited))
+    }
+
+    /// Matches `row` with `column`.
+    fn assign(&mut self, row: usize, column: usize) {
+        self.row_of_column[column] = Some(row);
+        self.column_of_row[row] = Some(column);
+    }
+
+    /// Finds an augmenting path from the unmatched row `start` and flips it; `false` when there is none. The search
+    /// keeps its own stack, so a long path does not use the thread's.
+    fn augment(&mut self, start: usize, visited: &mut [usize]) -> bool {
+        let mut path = vec![(start, 0)];
+        while let Some((row, next)) = path.last_mut() {
+            let Some(&column) = self.columns[*row].get(*next) else {
+                path.pop();
+                continue;
+            };
+            *next += 1;
+            if visited[column] == start {
+                continue;
+            }
+            visited[column] = start;
+            match self.row_of_column[column] {
+                Some(owner) => path.push((owner, 0)),
+                None => {
+                    self.flip(path, column);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Gives the last row of `path` the free `column`, and each row before it the column its successor gave up.
+    fn flip(&mut self, mut path: Vec<(usize, usize)>, mut column: usize) {
+        while let Some((row, _)) = path.pop() {
+            let given_up = self.column_of_row[row];
+            self.assign(row, column);
+            let Some(next) = given_up else { break };
+            column = next;
+        }
+    }
+}
+
 /// The diagnosis of one singular Jacobian.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SingularityReport {

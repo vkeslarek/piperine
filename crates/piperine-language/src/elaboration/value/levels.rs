@@ -9,7 +9,6 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, PresencePart, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId, BodyExpressionKind, LanguageItem, PomResolution};
 use crate::types::{Length, Nominal, CheckedType};
 
@@ -50,7 +49,7 @@ impl ValueLowering<'_, '_, '_> {
                 // §2 rule 3: a derived layout (`f64`, struct, enum, tuple, array) is its levels, read as `[bool; WIDTH]`;
                 // every level pattern is such an array, so the cast always gives a value, which is taken
                 let Some(levels) = result.filter(|result| matches!(result, CheckedType::Array(_, Length::Fixed(_)))) else {
-                    self.refuse(scope.values.file, span, AnalogForm::EncodeOnValueWhoseLevelCountIs);
+                    self.broken_invariant(scope.values.file, span, "`encode` on a value whose level count is not known where it is lowered reached lowering");
                     return None;
                 };
                 self.level_cast(value, &levels, PresencePart::Value, (span, scope.values.file), origin)
@@ -62,7 +61,7 @@ impl ValueLowering<'_, '_, '_> {
     /// (`false` for a tag that names no variant of an enum `to`, §22.1.3), or that value. `None` after a diagnostic.
     fn level_cast(&mut self, operand: LoweredExpr, to: &CheckedType, part: PresencePart, (span, file): (crate::msl::Span, FileId), origin: IrOrigin) -> Option<LoweredExpr> {
         let Some(target) = self.value_type(to) else {
-            self.refuse(file, span, AnalogForm::LevelCastToTypeThatHasNo);
+            self.broken_invariant(file, span, "a level cast to a type that has no value type in the IR reached lowering");
             return None;
         };
         let tags = match to {

@@ -1,0 +1,15 @@
+//! Twin of `pz_current.cir`: the same network driven by a current source.
+mod devices;
+use devices::*;
+
+module PzCurrent() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: 0.0 }(gnd, vin);
+    let r3 = Resistor { r: 2k }(vin, gnd);
+    let c3 = Capacitor { c: 0.2u }(vin, gnd);
+    let r1 = Resistor { r: 1k }(vin, r#out);
+    let c2 = Capacitor { c: 0.5u }(vin, r#out);
+    let r2 = Resistor { r: 3k }(r#out, gnd);
+    let c1 = Capacitor { c: 1u }(r#out, gnd);
+}

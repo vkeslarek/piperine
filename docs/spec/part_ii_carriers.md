@@ -74,12 +74,12 @@ impl<Q, N: Flow<Q>> Conservative for N {}
   quantity's unknowns and residuals, [§17.1](part_v_execution.md#171-convergence), and the default `etol` of crossings,
   [§17.3](part_v_execution.md#173-locating-crossings)) are associated constants of the `impl`, with the defaults of
   [Appendix C.2](appendix_c_implementation.md). A `UNITS` that is not a string literal and an `ABSTOL` that is not
-  positive are `E0204`; a constant of the wrong type is the type error of any associated constant. Two crates that each declare their own `Voltage` declare two quantities: a quantity
+  positive are `E0204`, as is either constant written twice in one `impl`; a constant of the wrong type is the type error of any associated constant. Two crates that each declare their own `Voltage` declare two quantities: a quantity
   is shared by importing it.
 - **§4 rule 8.** `Resolve` is the capability of taking several drives
   ([§3.7.13](part_i_values.md#37-traits)):
 
-  ```rust
+  ```rust,complete
   pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V> {
       fn resolve<const N: usize>(drives: [X; N]) -> V;
   }
@@ -155,11 +155,11 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 | `E0201` | a nature that implements both `Discrete<V>` and `Potential<Q>`, neither, `Discrete` for two `V`, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` | elaboration |
 | [§2](part_i_values.md#2-repr) | a `V` of `Discrete<V>` that does not implement `Repr` (`E0112`) | elaboration |
 | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
-| `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, or an `ABSTOL` that is not positive | elaboration |
+| `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, an `ABSTOL` that is not positive, or either written twice | elaboration |
 
 **Examples**
 
-```rust
+```rust,complete
 pub nature Sda;                                                          // a model's own net (§22.3, Appendix F.4)
 impl Discrete<Driven> for Sda {}
 impl Resolve<Driven> for Sda {
@@ -171,7 +171,7 @@ impl Resolve<Driven> for Sda {
 `Discrete<T>`, each continuous nature implements `Potential<Q>` and, where it has one, `Flow<Q>`, and each probe is a
 function bounded by its quantity. `Bit` alone is `Bit<bool>`.
 
-```rust
+```rust,complete
 /// The potential of an electrical node, in volts.
 pub struct Voltage;
 
@@ -260,14 +260,18 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 
 **Static semantics**
 
-- **§5.1.4** `signal x: N;` declares one carrier of nature `N`. `signal x: [N; K];` declares
+- **§5.1.4** `signal x: N;` declares one carrier of nature `N`. A type that is no nature, `f64`, a struct of values or a type
+  parameter bound by `Repr` alone, is `E0187`, as is an array of one (a discrete signal that holds a `T` is a `Bit<T>`); a
+  struct of carriers is a bundle (§7). `signal x: [N; K];` declares
   `K` carriers; `K` is a const expression.
 - **§5.1.5** The initial value `= expr` has the nature's `value` type, or for an array an
   array of it. It is an expression of stage at most `param`: it reads params and constants, no
   carrier and no probe (`E0210`), and a read of an environment function (§14.4: `temperature()`, `now()`, `simparam(..)`) is
   `E0323`. A carrier with no initial value starts at `Default::default()` of its value type
-  ([§3.3.4](part_i_values.md#33-uncertainty-and-absence)); a type without `Default` requires
-  the initial value (`E0187`).
+  ([§3.3.4](part_i_values.md#33-uncertainty-and-absence)), as the ownership table of
+  [§8.2.10](part_iii_structure.md#82-the-body) states per declaration. A type without `Default`
+  requires the initial value (`E0187`), except for what §3.3.4 excepts. An initial value written
+  with a `where` is checked as §5.1.11 says.
 - **§5.1.6** Where a discrete carrier may be read is the placement matrix
   ([Appendix B.2](appendix_b_grammar.md)). Inside `analog` a read is an ordinary expression
   ([§3.3.6](part_i_values.md#33-uncertainty-and-absence)).
@@ -276,6 +280,15 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   bundle they are written on an element or a field: `lines[k].changed()`; applied to the array or the bundle itself they are `E0211`.
   Two receivers are not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of a
   discrete carrier.
+- **§5.1.11** A signal may carry a `where`: `signal code: Bit<u8> = 0 where code <= 168;`. It stands on a signal that is
+  one discrete carrier of one driver holding a `bool`, an integer or an `f64`, outside generation (`E0318` on a bundle, an
+  array, a node, a resolved nature or a generated signal), its commits writing the whole value. The module that declares
+  it drives it: connecting it to an `out` port of an instance is `E0318`. It is a `bool` expression
+  of stage `param`: it reads the committed value and what the `where` of a param reads (`E0318` when it reads anything
+  else, §8.1.1). It is checked at **each commit** to the carrier, in the run, and a commit that makes it false is `E0231`;
+  a false initial value is `E0231` at elaboration, judged over the params each instance has. A delayed definition (`code = x after d`) is checked when its value is
+  computed, so a value the delay then cancels is judged too (**PARA REVISAO**). After a host `set` of a param the `where` reads, the first commit of the
+  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5) (**PARA REVISAO**).
 
 > **Resolution.** Rule 5: an initial value is committed at `(0, 0)` before any solve, so it
 > can depend on nothing that exists over time. Rule 7 keeps the carrier methods per carrier;
@@ -307,9 +320,10 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0210` | an initial value of a signal or node of the wrong type, or one that reads a carrier or a probe | elaboration |
+| `E0210` | an initial value of a signal or node of the wrong type or length, or one that reads a carrier or a probe | elaboration |
 | `E0211` | a carrier method applied to an array of carriers or to a bundle | elaboration |
-| [§3.7](part_i_values.md#37-traits) | a signal, an `out` port or a drive with no initial value whose value type does not implement `Default` and whose driver gives none (`E0187`, naming the carrier and `Default`; §3.3.4) | elaboration |
+| `E0231` | the `where` of a signal is false: at a commit, naming the carrier, the value and the reaction, or for its initial value (§5.1.11) | elaboration, run |
+| [§3.7](part_i_values.md#37-traits) | a signal whose type, or element type in an array, does not implement `Nature` (`E0187`, §5.1.4); a signal, an `out` port or a drive with no initial value whose value type does not implement `Default` and whose driver gives none (`E0187`, naming the carrier and `Default`; §3.3.4) | elaboration |
 
 **Examples**
 
@@ -330,7 +344,9 @@ A **drive** is what one module writes to one discrete carrier. Each module that 
 carrier holds one drive of it: either one `=` definition
 ([§8.2](part_iii_structure.md#82-the-body)) or the commits of its reactions
 ([§12.1](part_iv_behavior.md#121-reactions)), never both. The carrier's value is what its
-nature makes of the drives.
+nature makes of the drives. The table of [§8.2.10](part_iii_structure.md#82-the-body) states who
+drives each declared thing and what `= expr` on it means; the rules below state its rows one by
+one.
 
 A **one-driver carrier** is a carrier of a discrete nature that does not implement `Resolve`.
 A **resolved carrier** is a carrier of a discrete nature that does
@@ -338,31 +354,36 @@ A **resolved carrier** is a carrier of a discrete nature that does
 
 **Static semantics**
 
-- **§5.2.1 One driver.** One module holds the drive: the one that declares the carrier, or
-  the one that has it as an `out` port. A second drive is `E0220`, and its diagnostic names
+- **§5.2.1 One driver.** One module holds the drive: the one that declares the carrier, or,
+  when the carrier is handed to an `out` port, the instance that has that port. A second drive is `E0220`, and its diagnostic names
   the nature and `Resolve`.
 - **§5.2.2 Resolved.** Any module that sees the carrier may hold a drive, and the carrier
   takes any number of them, zero included. Its ports take no direction.
-- **§5.2.3** `= value` on a signal or port is the first commit of the declaring module's
-  drive ([§16](part_v_execution.md#16-the-operating-point) step 2). On a resolved signal it is
-  a drive of type `X`. A carrier's initial value is given once, by its driver. For a top-level
-  `in` port the driver is the host ([§23.1](part_viii_host.md#231-testbenches)). A resolved
-  carrier with no drive of the declaring module needs no initial value of its own: its value
-  is `resolve` of its drives.
-- **§5.2.4** A module **MUST NOT** hold both a definition and commits for one carrier. An
-  element of an array of carriers is one carrier for this rule.
+- **§5.2.3** `= expr` on a signal or an `out` port is the first commit of the declaring module's
+  drive ([§16](part_v_execution.md#16-the-operating-point) step 2); on a resolved carrier it is
+  the first commit of the declarer's drive, of type `X`. A carrier's initial value is given once,
+  by its driver. For a top-level `in` port the value is the order of
+  [§23.1](part_viii_host.md#231-testbenches) rule 9; for an `in` port that an instance connects,
+  §8.1.7 says what its `= value` becomes. A resolved carrier whose declarer holds no drive needs
+  no initial value: its value is `resolve` of its drives.
+- **§5.2.4** A module **MUST NOT** hold both a definition and commits for one carrier (`E0221`).
+  An element of an array of carriers is one carrier for this rule only when written as the array;
+  a definition, a commit, an initial value and a connection of an array of carriers are those of
+  **each element**.
 - **§5.2.5** A module never writes a carrier it has as an `in` port.
 - **§5.2.6** When a module passes a one-driver carrier it declares to an `out` port of an
-  instance, the instance holds the drive. The declaring module then holds none, and its
-  `signal` **MUST NOT** have an initial value. An array of carriers is judged per element, as
-  §8.2.21 does for definitions: the instance holds the drive of the elements handed to it only,
-  so an initial value is the value of the elements no `out` port holds, and is `E0223` only once
-  every element is handed. *(**Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu".)*
+  instance, the instance holds the drive: the declaring module then holds none, and its `signal`
+  **MUST NOT** have an initial value (`E0223`, the code of an initial value given by a module that
+  does not hold the drive, or given twice). An array of carriers is judged per element, as §8.2.21
+  does for definitions: the instance holds the drive of the elements handed to it only, so an
+  initial value is the value of the elements no `out` port holds, and is `E0223` only once every
+  element is handed. *(**Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu".)*
 - **§5.2.7** `s.others()` is the function of `Shared<V>` and applies to a **resolved carrier** (the nature has an
   `impl Resolve<X, V>`): `impl<X, V, N: Resolve<X, V>> Shared<V> for N`. It gives a `V`. On a one-driver carrier there is no impl and the
   call is `E0224`.
 - **§5.2.8** A one-driver carrier with no drive is allowed. It holds its initial value in every
-  analysis; its value type implements `Default` or it is `E0187`.
+  analysis: the one written, else the `Default` of its value type, and a type without it is
+  `E0187`.
 
 > **Resolution.** Rule 6 states who gives the initial value when the declaring module is not
 > the driver: the `out` port does (`signal up: Bit;` with `out up: Bit = false`). Rule 8
@@ -378,9 +399,12 @@ A **resolved carrier** is a carrier of a discrete nature that does
   a bidirectional element looks through itself
   ([§22.3](part_vii_stdlib.md#223-strengths-and-ready-made-net-modules)). In a module that holds no drive of `s`, it
   equals the value of `s`.
-- **§5.2.12** A drive with no initial value starts at `Default::default()` of the driven type;
-  a type without it is `E0187` (§5.1 errors). It is a drive from `(0, 0)` on, and `resolve`
-  receives it. A module that never writes a carrier has no drive of it.
+- **§5.2.12** A drive with no `= expr` starts at `Default::default()` of the driven type; a type
+  without it is `E0187` (§5.1 errors). A resolved carrier has one drive per module that can name
+  it, and **each drive starts at the `Default` of its driven type**, which is the type that drive's
+  `impl` of `Resolve` accepts (§5.2.15); a module that holds no drive gives none and needs none
+  (§5.2.3). It is a drive from `(0, 0)` on, and `resolve` receives it. A module that never writes
+  a carrier has no drive of it.
 - **§5.2.13** A commit to some levels of a drive leaves its other levels as they were
   ([§12.1](part_iv_behavior.md#121-reactions)).
 - **§5.2.14** In which microstep a drive takes a new value, and how commits to one level are
@@ -414,12 +438,18 @@ Every discrete carrier, and every param, keeps one previous value.
 | `s.changed()` | `Event`: `s` changed in this microstep |
 | `s.prev()` | the value before the most recent change (on a resolved carrier, the previous settled value); before any change after `(0, 0)`, the initial value of a carrier and the param's own value on a param |
 
+A value has no past; a carrier has. A discrete carrier and a param keep one previous value, read by the methods above. A
+continuous carrier keeps its past in time, and the solver keeps its last iterate: they are read by **functions over the
+carrier**, never by a method, and never of an expression ([§14](part_iv_behavior.md#14-core-primitives)).
+
 **Static semantics**
 
 - **§5.3.1** `changed()` and `prev()` are the functions of `Changes<V>` and apply to a discrete carrier and to a param (the
   engine's impl for a param name, P1.5). On a param, a change is a host `set` ([§9](part_iii_structure.md#9-quantities)).
 - **§5.3.2** A node has no `prev()` and no `changed()`: the nature of a node has no `Discrete<V>`, so there is no impl, and
-  the call is `E0230`. A value one step ago would depend on the step size.
+  the call is `E0230`. A value one step ago would depend on the step size. Its past is read through `ddt`, `delay`,
+  `last_accepted` and `convolve`, which read the history of the node's potential, and through `cross` and `limit`, which read two
+  successive solutions and the last Newton iterate (§14).
 - **§5.3.3** Any longer memory is a signal written by a reaction. The time of the last change
   is the stdlib `since(s)` ([§22.1](part_vii_stdlib.md#221-values-and-bit)).
 
@@ -447,6 +477,11 @@ Every discrete carrier, and every param, keeps one previous value.
   by a `set` made before the run, is not a change
   ([§13](part_iv_behavior.md#13-events) rule 16). Before the first `set` during a run,
   `p.prev()` equals `p`.
+- **§5.3.12** The memory belongs to the carrier. The value of an expression, an `f64` bound by a `let`, a param or a
+  closure's result has none: a function over a carrier (§14 rule 3a) given one is an unsatisfied bound (`E0187`), and the help
+  names the signal that replaces the expression: `signal q: Tracked; potential(q) +> expr;`. Two reads of the same function over
+  the same carrier read one history. The discrete side already reads so (`changed`, `prev`, `rise`, `fall` are methods of the
+  carrier).
 
 > **Resolution.** Rules 4, 5 and 7 define "changed" level by level, as the stdlib's `rise` and
 > `fall` assume: a commit of the value a carrier holds is not a change, and a carrier that
@@ -485,8 +520,9 @@ the flow of a branch.
   binding of a value takes the name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure
   parameter, a loop variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they
   are read after `.` or `::`, never as a value name. This is **exception** 13.
-- **§6 rule 2.** A **signal-flow node** is a node no nature of which declares `flow`. It has
-  exactly one potential driver, checked at elaboration.
+- **§6 rule 2.** A **signal-flow node** is a node no nature of which implements `Flow<Q>` (§4). It has
+  exactly one potential driver, checked at elaboration. A signal-flow node whose driver does not read the node is
+  **explicit** (rule 19).
 - **§6 rule 3.** A module has one branch between two given nodes: every probe and contribution
   on `(a, b)` is that branch, and `(b, a)` is the same branch reversed. A second, independent
   branch between the same nodes goes through an internal node.
@@ -526,7 +562,8 @@ the flow of a branch.
 > **Resolution.** Rule 2 counts a node as signal-flow only when every nature meeting there
 > lacks `flow`. Its one potential driver is one module that contributes potential to
 > `(n, gnd)`; a flow contribution to such a node is `E0413`
-> ([§11](part_iv_behavior.md#11-analog) rule 11).
+> ([§11](part_iv_behavior.md#11-analog) rule 11). Rule 19 does not change what a signal-flow node is, only what the solver
+> holds for one whose driver is an expression of other nodes.
 
 > **Resolution.** Rule 9: two ports of a module may be connected to one net by the parent
 > (`Resistor(x, x)`). The branch still exists; a potential contribution on it then fails as a
@@ -550,10 +587,24 @@ the flow of a branch.
   ([§12.1.5](part_iv_behavior.md#121-reactions)). In an event expression it is read by
   the solver ([§13](part_iv_behavior.md#13-events)).
 - **§6 rule 16.** A probe is a plain `f64` ([§3.3.1](part_i_values.md#33-uncertainty-and-absence)).
-- **§6 rule 17.** No probe is scaled by a multiplicity: the run's multiplicity is read by the model
-  ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)).
+- **§6 rule 17.** A probe reads what the simulator holds, and the simulator scales it where the instance has a
+  multiplicity ([§8.5.6](part_iii_structure.md#85-run-settings-and-extern-modules)): the flow probe of a branch the
+  instance owns (a potential contribution) reads the flow of one copy, the unknown over `M`, and what the host reads at a
+  port is the total. No other probe is scaled: the run's multiplicity is otherwise read by the model.
 - **§6 rule 18.** A node's value is continuous in time except at a jump, where it has a left
   and a right value ([§15.2](part_v_execution.md#152-the-jump)).
+- **§6 rule 19.** A signal-flow node whose one potential contribution does not depend on the node's own potential within
+  the solve ([§8.3.5](part_iii_structure.md#83-instances-inside-expressions)) is **explicit**: its potential is that
+  expression, and a read of the node is a read of the expression. The solver holds no unknown and no matrix row for an explicit
+  node that only its own module reads; it keeps the history of the expression for the functions that read its past in time
+  (`ddt`, `delay`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
+  the node's last two solutions and keeps one state per crossing (§14.9); `limit` keeps one last value per limiting site
+  (§14.7.2a). `last_accepted(q)` has no direct dependence on `q` (§14.15.3), so a node defined from its own
+  last value is explicit. A node whose contribution reads the node's own potential within the solve keeps its unknown. The test
+  is the one `E0353` uses. An element of an array of nodes is a node, judged apart from the other elements: one may be explicit and
+  the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
+  (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
+  solution ([§21](part_vi_io.md#21-metadata)).
 
 **Errors**
 
@@ -648,18 +699,19 @@ A **view** is the way one module sees a bundle: which of its one-driver fields i
   row 8, whose content stage must be at most `param`, so a bundle is no param value (`E0321`): a bundle is passed by a port
   (P2.10). A bundle is a function parameter and a function result as any reference is; an operand of an operator reads its
   value (P2.8), and a bundle has none, so it is `E0264` there. A bundle is not the type argument of a nature.
-- **§7 rule 10.** A bundle signal or port has no initial value. A field's initial value comes
-  from its driver ([§5.2.3](#52-drives)), or from the field's own declaration: an `in` or `out`
-  carrier field may carry `= value` after its type, `out valid: Bit = false`,
-  `in ready: Bit = false`. It is the initial value of the carrier the field becomes on the side
-  that drives it: the producer's port leaf for an `out` field, the `flip` consumer's port leaf
-  for an `in` field, and a bundle signal's leaf for either (the signal carries the field whoever
-  drives it). The leaf on the reading side is an input and takes none. The value is the field
-  declaration's, not the port's, so it is no initial value on a bundle port. A field of a value
-  `struct`, a nested bundle field (its own fields carry theirs) and a field with no direction
-  take none (`E0261`). A side that commits a `Bit` field it drives needs one, as it needs one on
-  any `out` port of a type with no `Default` (`E0187`, whose help names the field with the
-  direction its `struct` writes). *(**Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu".)*
+- **§7 rule 10.** A bundle signal or port has no initial value: **`= expr` on a bundle port is
+  `E0264`**. A field's initial value comes from its driver ([§5.2.3](#52-drives)), or from the
+  field's own declaration: an `in` or `out` carrier field may carry `= value` after its type,
+  `out valid: Bit = false`, `in ready: Bit = false`. It is the initial value of the carrier the
+  field becomes on the side that drives it: the producer's port leaf for an `out` field, the
+  `flip` consumer's port leaf for an `in` field, and a bundle signal's leaf for either (the signal
+  carries the field whoever drives it). The leaf on the reading side is an input and takes none.
+  The value is the field declaration's, not the port's. A field of a value `struct`, a nested
+  bundle field (its own fields carry theirs) and a field with no direction take none (`E0261`). A
+  side that commits a field it drives needs one, as it needs one on any `out` port of a type with
+  no `Default` (`E0187`, whose help names the field with the direction its `struct` writes). On
+  the connection of a bundle, the initial value of a field follows the rule of its carrier (the
+  table of §8.2.10). *(**Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu".)*
 - **§7 rule 11.** A bundle may be generic, and may be an array element:
   `[flip Stream<T>; N]`.
 - **§7 rule 12.** Fields are reached with `.`: `tx.valid`, `c.bl`. Each field is a carrier
@@ -688,7 +740,7 @@ A **view** is the way one module sees a bundle: which of its one-driver fields i
 | `E0261` | a one-driver field without a direction, or a direction on any other field; an initial value on a field that is no `in` or `out` carrier of a bundle | elaboration |
 | `E0262` | `flip` on something that is not a bundle; `out` on a bundle port; `in` or `out` on a nested bundle field | elaboration |
 | `E0263` | a bundle literal with a missing, repeated or unknown field, or a field that is not a carrier of the field's nature | elaboration |
-| `E0264` | a bundle used as a value, or given an initial value | elaboration |
+| `E0264` | a bundle given an initial value, or used where a value of a `Repr` type stands (an operand, a param, a carried or committed value) | elaboration |
 
 **Examples**
 

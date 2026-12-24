@@ -104,10 +104,10 @@ fn ambient_inputs_carry_the_solve_coordinates() {
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![p], &net).expect("bind"));
     let x = [0.2];
 
-    let stepping = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-6, source_scale: 0.25 };
+    let stepping = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-6, source_scale: 0.25 };
     let at_rest = SolveEnvironment { gmin: 1e-12, source_scale: 1.0, ..stepping };
-    let tran = SolveEnvironment { time: 2.5e-6, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 };
-    let sweep = SolveEnvironment { time: 0.0, frequency: 1.0e3, is_static: false, gmin: 1e-12, source_scale: 1.0 };
+    let tran = SolveEnvironment { time: 2.5e-6, frequency: 0.0, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 };
+    let sweep = SolveEnvironment { time: 0.0, frequency: 1.0e3, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 };
     for ambient in [stepping, at_rest, tran, sweep] {
         assembly.evaluate(&x, ambient).expect("evaluate");
     }
@@ -142,6 +142,6 @@ pub struct EvalCircuits;
 impl EvalCircuits {
     /// The dc helper `dc`.
     fn dc() -> SolveEnvironment {
-        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-12, source_scale: 1.0 }
     }
 }

@@ -17,7 +17,7 @@ use crate::model::{Expression, IrOrigin, Local, Statement, ValueType};
 
 use super::shape::TangentShape;
 use super::widening::PairLocal;
-use super::Variable;
+use super::{SignalValues, Variable};
 
 /// The order of tangent asked of a value.
 #[derive(Debug, Clone)]
@@ -102,6 +102,8 @@ pub(crate) struct Demands<'b> {
     held: &'b BTreeSet<u32>,
     /// The locals that hold a value and its tangents, whose parts are asked one by one.
     pairs: &'b BTreeMap<u32, PairLocal>,
+    /// The explicit signals the code reads the unknown of.
+    signals: &'b SignalValues,
     /// The order asked of each part of a pair.
     parts: BTreeMap<(u32, u32), u32>,
     /// The variable whose `ddx` are counted; every `ddx` when `None`.
@@ -130,9 +132,9 @@ pub(crate) struct Demands<'b> {
 
 impl<'b> Demands<'b> {
     /// What the `ddx` against `counted` (every `ddx` for `None`) read in `statements` and in `last`, the value read after them.
-    pub(crate) fn of(builder: &'b IrBuilder, locals: &'b [Local], (held, pairs): (&'b BTreeSet<u32>, &'b BTreeMap<u32, PairLocal>), statements: &[StatementId], last: Option<ExpressionId>, counted: Option<Variable>) -> TangentNeed {
+    pub(crate) fn of(builder: &'b IrBuilder, (locals, signals): (&'b [Local], &'b SignalValues), (held, pairs): (&'b BTreeSet<u32>, &'b BTreeMap<u32, PairLocal>), statements: &[StatementId], last: Option<ExpressionId>, counted: Option<Variable>) -> TangentNeed {
         let limit = Self::derivatives_in(builder, statements, last);
-        let mut walk = Demands { builder, locals, held, pairs, parts: BTreeMap::new(), counted, limit, once: BTreeMap::new(), flow: BTreeMap::new(), ever: BTreeSet::new(), loops: Vec::new(), returns: Vec::new(), closures: Vec::new(), grew: false, need: TangentNeed::default() };
+        let mut walk = Demands { builder, locals, held, pairs, signals, parts: BTreeMap::new(), counted, limit, once: BTreeMap::new(), flow: BTreeMap::new(), ever: BTreeSet::new(), loops: Vec::new(), returns: Vec::new(), closures: Vec::new(), grew: false, need: TangentNeed::default() };
         if limit > 0 {
             if let Some(last) = last {
                 walk.expression(last, 0);
@@ -329,7 +331,18 @@ impl<'b> Demands<'b> {
                 self.demand(*local, order);
                 false
             }
+            // the potential of an explicit signal moves as the value contributed to it
+            Expression::Probe { plus, minus } if !self.counted.is_some_and(|variable| self.signals.reverses(variable, *plus, *minus).is_some()) => {
+                for local in self.signals.locals_of([*plus, *minus]) {
+                    self.demand(local, order);
+                }
+                false
+            }
             Expression::Ddx { value, variable } => self.derivative(*value, *variable, order, &data.origin),
+            Expression::Derivative(_) | Expression::Delay(_) if order > 0 && let Some(read) = self.signals.moves_with(&data.kind) => {
+                self.expression(read, order);
+                false
+            }
             Expression::Block { statements, value } => {
                 let value = value.is_some_and(|value| self.asked(value, asked));
                 self.statements(statements) | value

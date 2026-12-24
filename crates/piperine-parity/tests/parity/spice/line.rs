@@ -1059,7 +1059,8 @@ impl SineGolden {
         for (time, node, voltage) in golden {
             let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
             let quantity = format!("v({node})");
-            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new(case, &quantity, Coordinate::Time(time)), voltage, waveforms[index].at(time).expect("inside the run"));
+            let point = Point::new(case, &quantity, Coordinate::Time(time));
+            ToleranceContract::TRAN_VOLTAGE.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
         }
     }
 }

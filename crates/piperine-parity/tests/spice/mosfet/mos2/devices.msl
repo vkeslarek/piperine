@@ -25,5 +25,10 @@ analog for NoisyResistor {
 /// An ideal capacitor.
 pub module Capacitor(p: Electrical, n: Electrical) {
     c: f64 where c >= 0.0;
+    /// The stored charge.
+    signal q: Charge;
 }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+analog for Capacitor {
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(q);
+}

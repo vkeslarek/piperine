@@ -1,0 +1,26 @@
+//! `T::WIDTH` of an `Option` of a `Repr` enum read through a bound (§2 rules 2 to 6): the tag bit of the `Option` and the three
+//! bits of `E`, 4, in a param value (`a`), an analog body (`b`) and a reaction (`hit`).
+
+#[derive(Repr, PartialEq)]
+#[repr(u3)]
+enum E { A = 3, B = 7 }
+
+fn w<T: Repr>(x: T) -> f64 { T::WIDTH as f64 }
+
+module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }
+analog for Source { v(p, n) +> dc; }
+
+module Body(p: Electrical, n: Electrical) {}
+analog for Body { v(p, n) +> w(Some(E::A)); }
+
+module OptionWidthBench() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal hit: Bit<u8> = 0;
+    let source = Source(a, gnd) { dc: w(Some(E::A)) };
+    let body = Body(b, gnd);
+}
+
+digital for OptionWidthBench {
+    on at(2500p) { hit <- w(Some(E::A)) as u8; }
+}

@@ -37,13 +37,7 @@ impl Sink for Collect {
 #[test]
 fn observations_reach_the_sink_after_acceptance_in_instant_order() {
     let log = ScriptedLog::new();
-    let mut d = ScriptedDiscrete::new(&log);
-    let mut a = ScriptedAnalog::new(&log);
-    // The operating point's quiet and settle instants, then two transient landings.
-    d.instant_observations.extend([vec![SinkObservations::observation("top.op", 0.0)], vec![], vec![SinkObservations::observation("top.b", 1.0)], vec![SinkObservations::observation("top.c", 2.0)]]);
-    // The first advance runs an instant at 0.5 s before the landing at 1 s.
-    d.advance_observations.push_back(vec![SinkObservations::observation("top.a", 0.5)]);
-    a.proposals.extend([1.0, 2.0]);
+    let (d, a) = SinkObservations::two_landings(&log);
     let (sink, seen) = SinkObservations::collecting(&log);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);
     p.operating_point().unwrap();
@@ -94,7 +88,7 @@ fn a_trace_of_a_rejected_attempt_is_delivered_with_its_iteration() {
     let trace = SideObservation {
         path: "top.d1.trace".into(),
         analysis: SideAnalysisKind::OperatingPoint,
-        time: 1.0,
+        time: 1.0, microstep: 0,
         kind: ObservationKind::Trace { iteration: 3, bytes: vec![0] },
     };
     a.traces.push_back(vec![trace.clone()]);
@@ -260,6 +254,40 @@ fn traces_reach_the_sink_in_time_order() {
     assert_eq!(got, want, "one stream in time order; at one time the solve's traces precede its instant");
 }
 
+/// A sink that keeps what it sees in a list the host owns.
+struct Lent<'v> {
+    seen: &'v mut Vec<SideObservation>,
+}
+
+impl Sink for Lent<'_> {
+    fn observe(&mut self, o: &SideObservation) {
+        self.seen.push(o.clone());
+    }
+}
+
+#[test]
+fn smo18_a_sink_that_borrows_a_local_receives_each_record() {
+    let log = ScriptedLog::new();
+    let (d, a) = SinkObservations::two_landings(&log);
+    let (sink, owned) = SinkObservations::collecting(&log);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);
+    p.operating_point().unwrap();
+    p.transient(2.0).unwrap();
+    let owned: Vec<SideObservation> = owned.borrow().iter().map(|(_, o)| o.clone()).collect();
+
+    let log = ScriptedLog::new();
+    let (d, a) = SinkObservations::two_landings(&log);
+    let mut lent = Vec::new();
+    {
+        let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(Box::new(Lent { seen: &mut lent }));
+        p.operating_point().unwrap();
+        p.transient(2.0).unwrap();
+    }
+    let paths: Vec<&str> = lent.iter().map(|o| o.path.as_str()).collect();
+    assert_eq!(paths, ["top.op", "top.a", "top.b", "top.c"]);
+    assert_eq!(lent, owned);
+}
+
 /// The observations a sink collects, in order.
 struct SinkObservations;
 
@@ -269,9 +297,21 @@ impl SinkObservations {
         SideObservation {
             path: path.into(),
             analysis: SideAnalysisKind::OperatingPoint,
-            time,
+            time, microstep: 0,
             kind: ObservationKind::Commit { reaction: 0, statement: 0, made: 0, due: 0, bytes: vec![1] },
         }
+    }
+
+    /// The sides of a run with an operating point and two transient landings, each instant observing one net.
+    fn two_landings(log: &Log) -> (ScriptedDiscrete, ScriptedAnalog) {
+        let mut d = ScriptedDiscrete::new(log);
+        let mut a = ScriptedAnalog::new(log);
+        // The operating point's quiet and settle instants, then two transient landings.
+        d.instant_observations.extend([vec![SinkObservations::observation("top.op", 0.0)], vec![], vec![SinkObservations::observation("top.b", 1.0)], vec![SinkObservations::observation("top.c", 2.0)]]);
+        // The first advance runs an instant at 0.5 s before the landing at 1 s.
+        d.advance_observations.push_back(vec![SinkObservations::observation("top.a", 0.5)]);
+        a.proposals.extend([1.0, 2.0]);
+        (d, a)
     }
 
     /// The collecting helper `collecting`.
@@ -287,6 +327,6 @@ impl SinkObservations {
 
     /// The trace helper `trace`.
     fn trace(path: &str, time: f64, iteration: u32) -> SideObservation {
-        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, kind: ObservationKind::Trace { iteration, bytes: vec![] } }
+        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, microstep: 0, kind: ObservationKind::Trace { iteration, bytes: vec![] } }
     }
 }

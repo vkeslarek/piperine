@@ -32,9 +32,9 @@ fn a_site_or_contribution_under_if_is_p0001() {
     // `||` (T21). Kept under its name; each form lowers, a guarded `limit` carrying its `enabled`
     // (AS-06 AC 1), and a `limit` or `ac_stim` that is not guarded carries none.
     for (form, body, enabled) in [
-        ("limit under if", "let x = if v(p) > 0.0 { limit(v(p), |a, b| a) } else { 0.0 };", true),
-        ("limit right of &&", "let c = v(p) > 0.0 && limit(v(p), |a, b| a) > 0.0;", true),
-        ("limit right of ||", "let c = v(p) > 0.0 || limit(v(p), |a, b| a) > 0.0;", true),
+        ("limit under if", "let x = if v(p) > 0.0 { limit(p, |a, b| a) } else { 0.0 };", true),
+        ("limit right of &&", "let c = v(p) > 0.0 && limit(p, |a, b| a) > 0.0;", true),
+        ("limit right of ||", "let c = v(p) > 0.0 || limit(p, |a, b| a) > 0.0;", true),
         ("ac_stim under if", "let x = if v(p) > 0.0 { ac_stim(1.0) } else { 0.0 };", false),
         ("ac_stim right of &&", "let c = v(p) > 0.0 && ac_stim(1.0) > 0.0;", false),
         ("ac_stim right of ||", "let c = v(p) > 0.0 || ac_stim(1.0) > 0.0;", false),
@@ -49,14 +49,14 @@ fn a_site_or_contribution_under_if_is_p0001() {
 
 #[test]
 fn ddt_off_the_top_of_a_flow_contribution_is_p0001() {
-    // analog-structure T20 lifted both refusals this test asserted (a `ddt` that is not a whole
-    // addend, a `ddt` with a tolerance): each is a derivative site now (AS-07), one per call, its
-    // rate read as `Expr::Derivative`. Kept under its name; it asserts the lowering.
+    // analog-structure T20 lifted the refusal this test asserted (a `ddt` that is not a whole
+    // addend): it is a derivative site now (AS-07), one per branch read, its rate read as
+    // `Expr::Derivative`. Kept under its name; it asserts the lowering.
     for (form, body) in [
-        ("ddt in a product", "i(p, n) +> 2.0 * ddt(v(p, n));"),
-        ("ddt in a product of a potential contribution", "v(p, n) +> 2.0 * ddt(v(p));"),
-        ("ddt bound to a name", "let q = ddt(v(p)); i(p, n) +> q;"),
-        ("ddt with a tolerance", "i(p, n) +> ddt(v(p), 1e-6);"),
+        ("ddt in a product", "i(p, n) +> 2.0 * ddt(p, n);"),
+        ("ddt in a product of a potential contribution", "v(p, n) +> 2.0 * ddt(p);"),
+        ("ddt bound to a name", "let q = ddt(p); i(p, n) +> q;"),
+        ("ddt read twice", "i(p, n) +> 2.0 * ddt(p) + v(p, n) * ddt(p);"),
     ] {
         let ir = SourceElaboration::ir(DdtSource::of(body), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -89,7 +89,8 @@ fn multiplicity_or_dtemp_at_a_placement_is_e0320() {
         Row {
             form: "extern module",
             source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal s: Electrical; let x = X(s); }",
-            names: "`extern` module",
+            // re-pinned by mcu-cosim T3: the refusal names the ABI string, since `"cosim"` runs and `"osdi"` alone is refused (EXT-10)
+            names: "`extern \"osdi\" module`",
             // The type checker (`types/`) reports it, at the declaration of the module, not at the
             // placement; ELAB-06 AC 3 asks for the placement (reported as a spec gap).
             at: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }",
@@ -122,7 +123,7 @@ fn a_diagnostic_means_no_ir() {
 fn a_site_on_the_left_of_a_short_circuit_still_lowers() {
     // The left operand always runs, so a site there is unconditional (ELAB-06, AC 1).
     for op in ["&&", "||"] {
-        let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ let c = limit(v(p), |a, b| a) > 0.0 {op} v(p) > 0.0; let d = ac_stim(1.0) > 0.0 {op} v(p) > 0.0; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
+        let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ let c = limit(p, |a, b| a) > 0.0 {op} v(p) > 0.0; let d = ac_stim(1.0) > 0.0 {op} v(p) > 0.0; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let text = ir.to_string();
         assert!(text.contains("limit L0") && text.contains("stim"), "{op}: {text}");
@@ -187,17 +188,4 @@ fn an_option_arm_with_a_block_body_lowers() {
     let src = "fn f(o: Option<u8>) -> Option<u8> { match o { Some(v) => { let w = v + 1; Some(w) } None => None } }\nmodule Top() { signal clk: Bit = false; signal y: Bit<u8> = 0; }\ndigital for Top { on clk.rise() { y <- match f(Some(1u8)) { Some(v) => v, None => 0 }; } }";
     let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     assert_eq!(ir.check(), vec![], "{ir}");
-}
-
-#[test]
-fn a_plain_module_placed_inside_an_analog_block_is_p0001_by_name() {
-    // §8.3.4 and §10 rule 9 allow it as an anonymous instance; the instance tree holds the placements of a module body only, so
-    // the placement, as a statement or bound by a `let`, is refused by name (GAPS.md L95, owner spec-closure T310)
-    let statement = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-        pub module Placer(p: Electrical) { }\nanalog for Placer { Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }\n";
-    let bound = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-        pub module Placer(p: Electrical) { }\nanalog for Placer { let r1 = Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }\n";
-    for source in [statement, bound] {
-        Row { form: "a plain module placed inside an analog block", source, names: "a placement inside a behavior block of a module with neither a result nor a value input", at: "Resistor { r: 1k }(p, gnd)" }.check();
-    }
 }

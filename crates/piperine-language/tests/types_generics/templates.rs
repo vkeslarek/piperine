@@ -1,7 +1,7 @@
 //! Scope: templates as values (`docs/spec` §8.4): a template
 //! `Name { params }` is a value of its module's type wherever a value goes (`E0319` for a missing
 //! required param, `E0362` outside a const context, `E0112` as a carried type), a placement
-//! through a template or a function result types as its module (`E0361` for a param block), and
+//! through a template or a function result types as its module (a param block binds the template again, P5.5), and
 //! `C: Fn(P)` holds for a module whose ports match.
 
 use piperine_language::pom::{Design, DesignDiagnostic, BodyExpressionId};
@@ -81,9 +81,9 @@ fn a_template_leaving_a_required_param_is_e0319() {
 
 #[test]
 fn a_template_that_is_not_const_is_e0362() {
-    // §8.4.6 (GN-21 AC 3): a template-valued expression is a const expression
+    // §8.4.6 (GN-21 AC 3), §8.1.19: a value of a template's block is a position of row 8, and a probe is later than `param`
     let source = TemplateSource::new("module Top(x: E) { let t = Cell { cs: v(x) }; }");
-    assert_eq!(source.codes(), ["E0362"], "{}", source.message());
+    assert_eq!(source.codes(), ["E0321"], "{}", source.message());
 }
 
 #[test]
@@ -126,10 +126,10 @@ fn a_placement_through_a_template_or_a_function_types_as_its_module() {
 
 #[test]
 fn a_param_block_on_a_template_placement_is_e0361() {
-    // §8.4.4 (GN-22 AC 2): the params belong to the template, so `C1(x) { cs: 2.0 }` and `pick(true)(x) { cs: 2.0 }` are `E0361`
+    // §8.4.4 (CALL-05 AC 1, P5.5): the code `E0361` of the name is retired, a template applied again binds again: `C1(x) { cs: 2.0 }` is `C1 { cs: 2.0 }(x)`, and so is `pick(true)(x) { cs: 2.0 }`
     let head = "const C1: Cell = Cell { cs: 30.0 };\nfn pick(big: bool) -> Cell { Cell { cs: 2.0 } }\n";
     let source = TemplateSource::new(&format!("{head}module Top(x: E) {{ let a = C1(x) {{ cs: 2.0 }}; let c = pick(true)(x) {{ cs: 2.0 }}; }}"));
-    assert_eq!(source.codes(), ["E0361", "E0361"], "{}", source.message());
+    assert!(source.codes().is_empty(), "{}", source.message());
 }
 
 /// Two modules with the ports of `Fn(E, E)`, one that differs, and a bank bound by `C: Fn(E, E)`.
@@ -306,7 +306,7 @@ fn an_unread_let_of_a_template_item_is_e0181() {
 #[test]
 fn a_template_param_value_may_read_the_placing_modules_params() {
     // §8.4.6 (finding 36): a template value handed to a param of module type is a const expression over params, so it may read
-    // the placing module's params; one that reads a port is `E0362`
+    // the placing module's params; one that reads a port is `E0321`, a value of the template's block (§8.1.19)
     let head = "module Plain(a: E) { cell: Cell; let c0 = cell(a); }\nfn sized(l: f64) -> Cell { Cell { cs: l } }\n\
                 fn pick(big: bool) -> Cell { if big { Cell { cs: 2.0 } } else { Cell { cs: 1.0 } } }\n";
     for (form, codes) in [
@@ -314,7 +314,7 @@ fn a_template_param_value_may_read_the_placing_modules_params() {
         ("let b = Plain(x) { cell: sized(l) };", &[]),
         ("let b = Plain(x) { cell: pick(sel) };", &[]),
         ("let b = Plain(x) { cell: if sel { Cell { cs: l } } else { Cell } };", &[]),
-        ("let b = Plain(x) { cell: Cell { cs: v(x) } };", &["E0362"]),
+        ("let b = Plain(x) { cell: Cell { cs: v(x) } };", &["E0321"]),
     ] {
         let source = TemplateSource::new(&format!("{head}module Top(x: E) {{ l: f64 = 2.0; sel: bool = true; {form} }}"));
         assert_eq!(source.codes(), codes, "{form}: {}", source.message());

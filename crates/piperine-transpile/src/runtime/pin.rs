@@ -5,7 +5,48 @@
 //! §4.2: a value is its bytes). The level form (`to_levels`, `from_levels`) is what `same` compares
 //! and `cast` moves between types of one level count (§22.1).
 
+use super::control::Panic;
 use super::integer::{Integer, UnsignedInteger};
+
+/// Where one leaf of a record stands, and the column of a log that holds it for every record.
+pub struct RecordColumn {
+    /// The leaf's first byte in the trace of one record.
+    pub from: usize,
+    /// The bytes of the leaf.
+    pub size: usize,
+    /// The first byte of the column in the log.
+    pub start: usize,
+}
+
+/// The records one evaluation of an `analog` block wrote, in order: what a block whose loops write records fills.
+#[derive(Default)]
+pub struct RecordLog {
+    /// The site of each record and its bytes.
+    records: Vec<(usize, Vec<u8>)>,
+}
+
+impl RecordLog {
+    /// Adds the record `bytes` of `site`, written at `origin`; one past `capacity` is the panic naming the site.
+    pub fn push(&mut self, site: usize, bytes: &[u8], capacity: usize, origin: &str) {
+        if self.records.len() == capacity {
+            Panic::raise(format!("{origin}: the `analog` block writes more than {capacity} records in one evaluation"));
+        }
+        self.records.push((site, bytes.to_vec()));
+    }
+
+    /// Writes the records into `out`, a zeroed log: the site of record `k`, counted from 1, as the `u32` `k`, and each leaf of the
+    /// record in its column; `columns` lists those of each site.
+    pub fn write(&self, out: &mut [u8], columns: &[&[RecordColumn]]) {
+        out.fill(0);
+        for (row, (site, bytes)) in self.records.iter().enumerate() {
+            out[4 * row..4 * row + 4].copy_from_slice(&(*site as u32 + 1).to_le_bytes());
+            for column in columns[*site] {
+                let at = column.start + row * column.size;
+                out[at..at + column.size].copy_from_slice(&bytes[column.from..column.from + column.size]);
+            }
+        }
+    }
+}
 
 /// A type a pin carries: its value bytes little-endian at offset 0; the layouts of the plan (`piperine_plan::CarrierLayout`, spec).
 pub trait Carried: Copy + PartialEq {
@@ -83,6 +124,12 @@ impl LevelWords {
         LevelWords { words: Vec::new(), len: 0 }
     }
 
+    /// The low `len` bits of `bits` as `len` levels (`len` at most 128): a tag over 64 levels.
+    pub fn of_wide(bits: u128, len: u32) -> LevelWords {
+        let kept = if len >= 128 { bits } else { bits & ((1u128 << len) - 1) };
+        LevelWords { words: (0..len.div_ceil(64)).map(|word| (kept >> (64 * word)) as u64).collect(), len }
+    }
+
     /// The low `len` bits of `bits` as `len` levels (`len` at most 64).
     pub fn of(bits: u64, len: u32) -> LevelWords {
         let kept = if len >= 64 { bits } else { bits & ((1u64 << len) - 1) };
@@ -107,6 +154,11 @@ impl LevelWords {
     /// Level `k`; a level at or past `len` is false.
     pub fn get(&self, k: u32) -> bool {
         k < self.len && self.words[(k / 64) as usize] >> (k % 64) & 1 != 0
+    }
+
+    /// The lowest 128 levels as one word: the whole value when it has at most 128.
+    pub fn low_wide(&self) -> u128 {
+        self.words.iter().take(2).enumerate().fold(0, |value, (word, bits)| value | (u128::from(*bits) << (64 * word)))
     }
 
     /// The lowest 64 levels as one word: the whole value when it has at most 64.
@@ -316,6 +368,18 @@ impl PinTag {
         let mut word = [0u8; 8];
         word[..width].copy_from_slice(&bytes[..width]);
         u64::from_le_bytes(word)
+    }
+
+    /// Writes the tag of more than 64 levels `tag` into `out[..16]`, little-endian.
+    pub fn put_wide(tag: u128, out: &mut [u8]) {
+        out[..16].copy_from_slice(&tag.to_le_bytes());
+    }
+
+    /// The tag of more than 64 levels in `bytes[..16]`.
+    pub fn get_wide(bytes: &[u8]) -> u128 {
+        let mut word = [0u8; 16];
+        word.copy_from_slice(&bytes[..16]);
+        u128::from_le_bytes(word)
     }
 
     /// The widest of `widths`: the payload of a derived enum is as wide as its widest variant's.
@@ -755,7 +819,8 @@ impl<T: Carried> Carried for Option<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Carried, LevelWords};
+    use super::{Carried, LevelWords, RecordColumn, RecordLog};
+    use crate::runtime::panic_text::PanicText;
     use crate::runtime::integer::{Integer, UnsignedInteger};
     use piperine_abi::layout::{HIGH, LOW};
     use piperine_ir::{TypeConstant, IrReal, ValueType};
@@ -838,5 +903,19 @@ mod tests {
         let mut padded = [9u8, 9];
         None::<UnsignedInteger<3>>.encode(&mut padded);
         assert_eq!(padded, [0, 0], "None encodes its payload as zeros");
+    }
+
+    #[test]
+    fn a_log_holds_the_records_in_the_order_written_and_refuses_one_past_its_rows() {
+        // two rows: the sites as `u32`s at 0, one byte per record at 8 (site 0) and at 10 (site 1), each read at byte 1 of the record
+        let columns: [&[RecordColumn]; 2] = [&[RecordColumn { from: 1, size: 1, start: 8 }], &[RecordColumn { from: 1, size: 1, start: 10 }]];
+        let mut log = RecordLog::default();
+        log.push(1, &[1, 7], 2, "a.msl:1:1");
+        log.push(0, &[1, 9], 2, "a.msl:1:1");
+        let mut out = [0xffu8; 12];
+        log.write(&mut out, &columns);
+        assert_eq!(out, [2, 0, 0, 0, 1, 0, 0, 0, 0, 9, 7, 0]);
+        let refused = PanicText::panic_of(std::panic::AssertUnwindSafe(move || log.push(0, &[1, 1], 2, "a.msl:3:5")));
+        assert_eq!(refused.as_deref(), Some("a.msl:3:5: the `analog` block writes more than 2 records in one evaluation"));
     }
 }

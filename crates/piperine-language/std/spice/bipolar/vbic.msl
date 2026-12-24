@@ -17,7 +17,7 @@ use std::spice::constants::{BOLTZMANN, CHARGE};
 
 use std::spice::junction::{critical_voltage, limitlog, thermal_voltage};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// Boltzmann's constant the VBIC code writes as a literal, J/K: `1.380662e-23` in `vbic_4T_et_cf_t` (`vbictemp.c` 177)
 /// and `vbic_4T_et_cf_fj` (`vbicload.c`), not ngspice's `CONSTboltz`.
@@ -1169,6 +1169,38 @@ pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The second node of the excess-phase network, whose potential is the delayed transport current [A]; `gnd` when
     /// `td` is not above zero.
     signal xf2: Electrical;
+    /// The intrinsic base-emitter voltage of an npn device before its limit.
+    signal unlimited_base_emitter: Tracked;
+    /// The side base-emitter voltage of an npn device before its limit.
+    signal unlimited_side_base_emitter: Tracked;
+    /// The intrinsic base-collector voltage of an npn device before its limit.
+    signal unlimited_base_collector: Tracked;
+    /// The intrinsic base to extrinsic collector voltage of an npn device before its limit.
+    signal unlimited_external_base_collector: Tracked;
+    /// The parasitic base-emitter voltage of an npn device before its limit.
+    signal unlimited_parasitic_base_emitter: Tracked;
+    /// The parasitic base-collector voltage of an npn device before its limit.
+    signal unlimited_parasitic_base_collector: Tracked;
+    /// The charge of the first node of the excess phase, kept for its rate.
+    signal first_transport_charge: Charge;
+    /// The charge of the second node of the excess phase, kept for its rate.
+    signal second_transport_charge: Charge;
+    /// The overlap charge from base to collector, kept for its rate.
+    signal base_collector_overlap_charge: Charge;
+    /// The charge from the intrinsic base to the extrinsic collector, kept for its rate.
+    signal epitaxial_base_collector_charge: Charge;
+    /// The overlap charge from base to emitter, kept for its rate.
+    signal base_emitter_overlap_charge: Charge;
+    /// The intrinsic base-emitter charge, kept for its rate.
+    signal intrinsic_base_emitter_charge: Charge;
+    /// The side base-emitter charge, kept for its rate.
+    signal side_base_emitter_charge: Charge;
+    /// The intrinsic base-collector charge, kept for its rate.
+    signal intrinsic_base_collector_charge: Charge;
+    /// The parasitic base-emitter charge, kept for its rate.
+    signal parasitic_base_emitter_charge: Charge;
+    /// The parasitic base-collector charge, kept for its rate.
+    signal parasitic_base_collector_charge: Charge;
 }
 
 analog for Vbic {
@@ -1325,21 +1357,23 @@ analog for Vbic {
     };
     // ngspice ties the thermal node of a four-terminal instance to ground (`inp2q.c` 80-82): the rise is zero
     let vrth = 0.0;
-    let vbei = limit(
-        polarity_sign * v(base_intrinsic, emitter),
-        |new, old| pnjlim(new, old, vt, critical),
-        seed_forward,
-    );
-    let vbex = limit(polarity_sign * v(base, emitter), |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    potential(unlimited_base_emitter) +> polarity_sign * v(base_intrinsic, emitter);
+    let vbei = limit(unlimited_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    potential(unlimited_side_base_emitter) +> polarity_sign * v(base, emitter);
+    let vbex = limit(unlimited_side_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    potential(unlimited_base_collector) +> polarity_sign * v(base_intrinsic, collector_intrinsic);
     let vbci = limit(
-        polarity_sign * v(base_intrinsic, collector_intrinsic),
+        unlimited_base_collector,
         |new, old| pnjlim(new, old, vt, critical),
         seed_reverse,
     );
-    let vbcx = limit(polarity_sign * v(base_intrinsic, collector), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbep = limit(polarity_sign * v(base, base_parasitic), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_external_base_collector) +> polarity_sign * v(base_intrinsic, collector);
+    let vbcx = limit(unlimited_external_base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_parasitic_base_emitter) +> polarity_sign * v(base, base_parasitic);
+    let vbep = limit(unlimited_parasitic_base_emitter, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_parasitic_base_collector) +> polarity_sign * v(substrate, base_parasitic);
     let vbcp = limit(
-        polarity_sign * v(substrate, base_parasitic),
+        unlimited_parasitic_base_collector,
         |new, old| pnjlim(new, old, vt, critical),
         seed_reverse,
     );
@@ -1385,9 +1419,11 @@ analog for Vbic {
     } else {
         branch.itzf
     };
+    charge(first_transport_charge) +> td * vxf1;
+    charge(second_transport_charge) +> td * vxf2 / 3.0;
     if td > 0.0 {
-        i(xf1) +> vxf2 - branch.itzf + ddt(td * vxf1);
-        i(xf2) +> vxf2 - vxf1 + ddt(td * vxf2 / 3.0);
+        i(xf1) +> vxf2 - branch.itzf + ddt(first_transport_charge);
+        i(xf2) +> vxf2 - vxf1 + ddt(second_transport_charge);
     } else {
         v(xf1) +> 0.0;
         v(xf2) +> 0.0;
@@ -1449,23 +1485,28 @@ analog for Vbic {
     let parasitic_flicker = multiplier * kfn * (afn * (ibep / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
 
     // the charges of the overlaps and of the extrinsic B-C junction
-    i(b, c) +> polarity_sign * ddt(branch.qbco);
-    i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
+    charge(base_collector_overlap_charge) +> branch.qbco;
+    i(b, c) +> polarity_sign * ddt(base_collector_overlap_charge);
+    charge(epitaxial_base_collector_charge) +> branch.qbcx;
+    i(base_intrinsic, collector) +> polarity_sign * ddt(epitaxial_base_collector_charge);
 
     // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7). The held node
     // differences carry no sign: `vbicgetic.c` stores node differences and `vbicload.c` 240-242 set the frame to
     // type · ic, so the node difference is the value itself; the seeds of 251-253 are the frame's, type · tVcrit
     let held = analysis(Analysis::Transient) && is_static();
     // the holds are between the terminals, the nodes `vbicgetic.c` reads; the flows between the inner nodes stay beside them
+    charge(base_emitter_overlap_charge) +> branch.qbeo;
     if icvbe.is_some() && held {
         v(b, e) +> icvbe.unwrap();
     } else {
-        i(b, e) +> polarity_sign * ddt(branch.qbeo);
+        i(b, e) +> polarity_sign * ddt(base_emitter_overlap_charge);
     }
-    i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
+    charge(intrinsic_base_emitter_charge) +> branch.qbe;
+    i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(intrinsic_base_emitter_charge));
     i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
     i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
-    i(base, emitter) +> polarity_sign * (ibex + ddt(branch.qbex));
+    charge(side_base_emitter_charge) +> branch.qbex;
+    i(base, emitter) +> polarity_sign * (ibex + ddt(side_base_emitter_charge));
     if icvce.is_some() && held {
         v(c, e) +> icvce.unwrap();
     } else {
@@ -1473,8 +1514,10 @@ analog for Vbic {
     }
     i(collector_intrinsic, emitter) +> polarity_sign * iciei;
     i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
-    i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(branch.qbc));
-    i(base, base_parasitic) +> polarity_sign * (ibep + ddt(branch.qbep));
+    charge(intrinsic_base_collector_charge) +> branch.qbc;
+    i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(intrinsic_base_collector_charge));
+    charge(parasitic_base_emitter_charge) +> branch.qbep;
+    i(base, base_parasitic) +> polarity_sign * (ibep + ddt(parasitic_base_emitter_charge));
     i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
     i(base, base_parasitic) +> flicker_noise(parasitic_flicker, bfn, "1overfbep");
 
@@ -1507,7 +1550,8 @@ analog for Vbic {
         v(e, emitter) +> 0.0;
     }
     i(base_parasitic, collector) +> polarity_sign * branch.irbp;
-    i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(branch.qbcp));
+    charge(parasitic_base_collector_charge) +> branch.qbcp;
+    i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(parasitic_base_collector_charge));
     i(base, substrate) +> polarity_sign * branch.iccp;
     // every source adds to the output density, `iccp` and `rs` too: `vbicnoise.c` 168-178 leave these two out of
     // ngspice's density sum though it computes and names them, a defect of ngspice (deviations.md VBIC-1)
@@ -1845,6 +1889,40 @@ pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Elect
     /// The second node of the excess-phase network, whose potential is the delayed transport current [A]; `gnd` when
     /// `td` is not above zero.
     signal xf2: Electrical;
+    /// The intrinsic base-emitter voltage of an npn device before its limit.
+    signal unlimited_base_emitter: Tracked;
+    /// The side base-emitter voltage of an npn device before its limit.
+    signal unlimited_side_base_emitter: Tracked;
+    /// The intrinsic base-collector voltage of an npn device before its limit.
+    signal unlimited_base_collector: Tracked;
+    /// The intrinsic base to extrinsic collector voltage of an npn device before its limit.
+    signal unlimited_external_base_collector: Tracked;
+    /// The parasitic base-emitter voltage of an npn device before its limit.
+    signal unlimited_parasitic_base_emitter: Tracked;
+    /// The parasitic base-collector voltage of an npn device before its limit.
+    signal unlimited_parasitic_base_collector: Tracked;
+    /// The charge of the first node of the excess phase, kept for its rate.
+    signal first_transport_charge: Charge;
+    /// The charge of the second node of the excess phase, kept for its rate.
+    signal second_transport_charge: Charge;
+    /// The overlap charge from base to collector, kept for its rate.
+    signal base_collector_overlap_charge: Charge;
+    /// The charge from the intrinsic base to the extrinsic collector, kept for its rate.
+    signal epitaxial_base_collector_charge: Charge;
+    /// The overlap charge from base to emitter, kept for its rate.
+    signal base_emitter_overlap_charge: Charge;
+    /// The intrinsic base-emitter charge, kept for its rate.
+    signal intrinsic_base_emitter_charge: Charge;
+    /// The side base-emitter charge, kept for its rate.
+    signal side_base_emitter_charge: Charge;
+    /// The intrinsic base-collector charge, kept for its rate.
+    signal intrinsic_base_collector_charge: Charge;
+    /// The parasitic base-emitter charge, kept for its rate.
+    signal parasitic_base_emitter_charge: Charge;
+    /// The parasitic base-collector charge, kept for its rate.
+    signal parasitic_base_collector_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
 }
 
 analog for VbicSelfHeating {
@@ -2003,25 +2081,27 @@ analog for VbicSelfHeating {
     // potential of `tj`, damped by `DEVlimitlog` (`potential`, as the param `temp` takes the name of the probe `temp`)
     let self_heating = (selft.is_none() || selft == Some(1)) && rth > 0.0;
     let vrth = if self_heating {
-        limit(potential(tj), |new, old| limitlog(new, old, RISE_TOLERANCE), 0.0)
+        limit(tj, |new, old| limitlog(new, old, RISE_TOLERANCE), 0.0)
     } else {
         0.0
     };
-    let vbei = limit(
-        polarity_sign * v(base_intrinsic, emitter),
-        |new, old| pnjlim(new, old, vt, critical),
-        seed_forward,
-    );
-    let vbex = limit(polarity_sign * v(base, emitter), |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    potential(unlimited_base_emitter) +> polarity_sign * v(base_intrinsic, emitter);
+    let vbei = limit(unlimited_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    potential(unlimited_side_base_emitter) +> polarity_sign * v(base, emitter);
+    let vbex = limit(unlimited_side_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    potential(unlimited_base_collector) +> polarity_sign * v(base_intrinsic, collector_intrinsic);
     let vbci = limit(
-        polarity_sign * v(base_intrinsic, collector_intrinsic),
+        unlimited_base_collector,
         |new, old| pnjlim(new, old, vt, critical),
         seed_reverse,
     );
-    let vbcx = limit(polarity_sign * v(base_intrinsic, collector), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbep = limit(polarity_sign * v(base, base_parasitic), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_external_base_collector) +> polarity_sign * v(base_intrinsic, collector);
+    let vbcx = limit(unlimited_external_base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_parasitic_base_emitter) +> polarity_sign * v(base, base_parasitic);
+    let vbep = limit(unlimited_parasitic_base_emitter, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_parasitic_base_collector) +> polarity_sign * v(substrate, base_parasitic);
     let vbcp = limit(
-        polarity_sign * v(substrate, base_parasitic),
+        unlimited_parasitic_base_collector,
         |new, old| pnjlim(new, old, vt, critical),
         seed_reverse,
     );
@@ -2067,9 +2147,11 @@ analog for VbicSelfHeating {
     } else {
         branch.itzf
     };
+    charge(first_transport_charge) +> td * vxf1;
+    charge(second_transport_charge) +> td * vxf2 / 3.0;
     if td > 0.0 {
-        i(xf1) +> vxf2 - branch.itzf + ddt(td * vxf1);
-        i(xf2) +> vxf2 - vxf1 + ddt(td * vxf2 / 3.0);
+        i(xf1) +> vxf2 - branch.itzf + ddt(first_transport_charge);
+        i(xf2) +> vxf2 - vxf1 + ddt(second_transport_charge);
     } else {
         v(xf1) +> 0.0;
         v(xf2) +> 0.0;
@@ -2131,23 +2213,28 @@ analog for VbicSelfHeating {
     let parasitic_flicker = multiplier * kfn * (afn * (ibep / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
 
     // the charges of the overlaps and of the extrinsic B-C junction
-    i(b, c) +> polarity_sign * ddt(branch.qbco);
-    i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
+    charge(base_collector_overlap_charge) +> branch.qbco;
+    i(b, c) +> polarity_sign * ddt(base_collector_overlap_charge);
+    charge(epitaxial_base_collector_charge) +> branch.qbcx;
+    i(base_intrinsic, collector) +> polarity_sign * ddt(epitaxial_base_collector_charge);
 
     // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7). The held node
     // differences carry no sign: `vbicgetic.c` stores node differences and `vbicload.c` 240-242 set the frame to
     // type · ic, so the node difference is the value itself; the seeds of 251-253 are the frame's, type · tVcrit
     let held = analysis(Analysis::Transient) && is_static();
     // the holds are between the terminals, the nodes `vbicgetic.c` reads; the flows between the inner nodes stay beside them
+    charge(base_emitter_overlap_charge) +> branch.qbeo;
     if icvbe.is_some() && held {
         v(b, e) +> icvbe.unwrap();
     } else {
-        i(b, e) +> polarity_sign * ddt(branch.qbeo);
+        i(b, e) +> polarity_sign * ddt(base_emitter_overlap_charge);
     }
-    i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
+    charge(intrinsic_base_emitter_charge) +> branch.qbe;
+    i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(intrinsic_base_emitter_charge));
     i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
     i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
-    i(base, emitter) +> polarity_sign * (ibex + ddt(branch.qbex));
+    charge(side_base_emitter_charge) +> branch.qbex;
+    i(base, emitter) +> polarity_sign * (ibex + ddt(side_base_emitter_charge));
     if icvce.is_some() && held {
         v(c, e) +> icvce.unwrap();
     } else {
@@ -2155,8 +2242,10 @@ analog for VbicSelfHeating {
     }
     i(collector_intrinsic, emitter) +> polarity_sign * iciei;
     i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
-    i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(branch.qbc));
-    i(base, base_parasitic) +> polarity_sign * (ibep + ddt(branch.qbep));
+    charge(intrinsic_base_collector_charge) +> branch.qbc;
+    i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(intrinsic_base_collector_charge));
+    charge(parasitic_base_emitter_charge) +> branch.qbep;
+    i(base, base_parasitic) +> polarity_sign * (ibep + ddt(parasitic_base_emitter_charge));
     i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
     i(base, base_parasitic) +> flicker_noise(parasitic_flicker, bfn, "1overfbep");
 
@@ -2189,7 +2278,8 @@ analog for VbicSelfHeating {
         v(e, emitter) +> 0.0;
     }
     i(base_parasitic, collector) +> polarity_sign * branch.irbp;
-    i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(branch.qbcp));
+    charge(parasitic_base_collector_charge) +> branch.qbcp;
+    i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(parasitic_base_collector_charge));
     i(base, substrate) +> polarity_sign * branch.iccp;
     // every source adds to the output density, `iccp` and `rs` too: `vbicnoise.c` 168-178 leave these two out of
     // ngspice's density sum though it computes and names them, a defect of ngspice (deviations.md VBIC-1)
@@ -2203,8 +2293,9 @@ analog for VbicSelfHeating {
 
     // the thermal node: the power flows out through `rth` and `cth` and the dissipated power flows in (`Ith` is its
     // negative)
+    potential(stored_heat) +> branch.qcth;
     if self_heating {
-        pwr(tj) +> branch.irth + ddt(branch.qcth) + branch.ith;
+        pwr(tj) +> branch.irth + ddt(stored_heat) + branch.ith;
     } else {
         pwr(tj) +> 0.0;
     }

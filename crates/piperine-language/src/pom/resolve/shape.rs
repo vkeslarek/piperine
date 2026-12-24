@@ -1,15 +1,17 @@
 //! Stage 8: structural checks over declarations alone, with no types and no
-//! const evaluation: the shape of an `extern` module (`E0370`), the body rule
+//! const evaluation: the shape of an `extern` module (`E0370`) and its ABI string (`E0371`), the body rule
 //! of functions and `extern "intrinsic"` outside `std` (`E0125`), the fields of a nature (`E0201`) and the declaration
 //! rules of a bundle (`E0260`, `E0261`, `E0262`, `E0264`, §7). Runs after classification: a value input is
 //! a port the classifier made one.
 
 use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
+use super::super::declaration::{DeclarationKind, Direction, FieldData, FnData, FnParamData, DeclaredFieldsForm};
 use super::super::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use super::privilege::StdPrivilege;
+use super::super::language_items::{LanguageItem, PrimitiveType};
+use crate::msl::ast::Literal;
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -41,6 +43,11 @@ impl<'design> DeclarationShapeCheck<'design> {
                 DeclarationKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
                 DeclarationKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
                 DeclarationKind::Struct(s) if s.abi.is_some() => self.extern_struct(id, &mut out),
+                DeclarationKind::Fn(f) if self.abi_fault(f, &data.children).is_some() => {
+                    if let (Some(message), Some(name)) = (self.abi_fault(f, &data.children), &data.name) {
+                        out.push((data.file, Diagnostic::new("E0125", message.to_string(), name.span, "here")));
+                    }
+                }
                 DeclarationKind::Fn(f) => {
                     let in_trait = data.parent.is_some_and(|p| matches!(design.declaration_data(p).kind, DeclarationKind::Trait(_)));
                     let message = match (f.abi.is_some(), f.body.is_some()) {
@@ -62,6 +69,34 @@ impl<'design> DeclarationShapeCheck<'design> {
             }
         }
         out
+    }
+
+    /// Why the ABI of the function `function`, with the parameters among `children`, is not one (§3 rule 10, `E0125`):
+    /// a function takes `"C"` or `"intrinsic"`, and an `extern "C" fn` takes and returns `bool`, integer and float
+    /// scalars only. `None` for a function with no ABI or an allowed one.
+    fn abi_fault(&self, function: &FnData, children: &[DeclarationId]) -> Option<&'static str> {
+        let abi = function.abi.as_ref()?;
+        if abi.is_intrinsic_abi() {
+            return None;
+        }
+        if !abi.is_c_abi() {
+            return Some("a function takes the ABI `\"C\"` or `\"intrinsic\"`");
+        }
+        let parameters = children.iter().filter_map(|child| match &self.design.declaration_data(*child).kind {
+            DeclarationKind::FnParam(FnParamData::Named { value_type }) => Some(Some(*value_type)),
+            DeclarationKind::FnParam(_) => Some(None),
+            _ => None,
+        });
+        let scalar = parameters.chain(function.return_type.map(Some)).all(|written| written.is_some_and(|ty| self.is_scalar(ty)));
+        (!scalar).then_some("an `extern \"C\" fn` takes and returns `bool`, integer and float scalars only")
+    }
+
+    /// Whether the written type `ty` is `bool`, an integer or a float.
+    fn is_scalar(&self, ty: BodyTypeId) -> bool {
+        let design = self.design;
+        let BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return false };
+        let Some(segment) = design.path_node(*path).segments.last() else { return false };
+        matches!(design.language_items().primitive(segment.resolution), Some(PrimitiveType::Bool | PrimitiveType::Number { .. }))
     }
 
     /// §8.5.8: an `extern "intrinsic"` module is a core module, declared in `std` only (`E0125`); its ports and result are its
@@ -98,11 +133,16 @@ impl<'design> DeclarationShapeCheck<'design> {
         out.push((data.file, Diagnostic::new("E0125", message.to_string(), name.span, "here")));
     }
 
-    /// §8.5.7: an extern module lists params only, has no result and no value input.
+    /// §8.5.7: an extern module lists params only, has no result and no value input; §8.5.8: its ABI string is one of
+    /// the closed set (`E0371`).
     fn extern_module(&self, module: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let design = self.design;
         let data = design.declaration_data(module);
         let DeclarationKind::Module(m) = &data.kind else { return };
+        if let Some(abi) = m.abi.as_ref().filter(|abi| !abi.str_value().is_some_and(|text| Literal::MODULE_ABIS.contains(&text.as_str()))) {
+            let message = "an extern module names the ABI `\"osdi\"` or `\"cosim\"` (§8.5.8): the set is closed".to_string();
+            out.push((data.file, Diagnostic::new("E0371", message, abi.span.0, "unknown ABI string")));
+        }
         let mut report = |span, message: String, label: &str| out.push((data.file, Diagnostic::new("E0370", message, span, label.to_string())));
         if let Some(ret) = m.return_type {
             report(design.type_node(ret).span, "an `extern` module has no result".to_string(), "result type");
@@ -170,6 +210,26 @@ impl<'design> BundleShape<'design> {
             self.check_nature_argument(data.file, ty, out);
         }
         self.check_value_position(decl, out);
+        self.check_carried_value(decl, out);
+    }
+
+    /// §7 rule 9: a bundle has no value, so it is no value type of a discrete nature (`impl Discrete<Stream> for N`).
+    fn check_carried_value(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(decl);
+        let DeclarationKind::Impl(implementation) = &data.kind else { return };
+        let Some(last) = implementation.trait_.and_then(|path| self.design.path_node(path).segments.last()) else { return };
+        let discrete = self.design.language_items().declaration(LanguageItem::DiscreteCapability);
+        if !matches!(last.resolution, PomResolution::Declaration(d) if Some(d) == discrete) {
+            return;
+        }
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = &last.arguments else { return };
+        for argument in arguments {
+            let GenericArgumentNode::Type(carried) = argument else { continue };
+            if self.shape_of(*carried) == TypeShape::Bundle {
+                let message = "a bundle is not a value, so it is no value type of a nature (§7 rule 9)";
+                out.push((data.file, Diagnostic::new("E0264", message, self.design.type_node(*carried).span, "a bundle used as a value")));
+            }
+        }
     }
 
     /// What `ty` is made of.
@@ -305,8 +365,8 @@ impl<'design> BundleShape<'design> {
         out.push((file, Diagnostic::new("E0262", message, self.design.type_node(ty).span, "not a bundle")));
     }
 
-    /// §7 rule 9 and rule 10: a bundle is not a value, so it is no param type (`E0321`), no function result
-    /// and has no initial value as a signal or a port (`E0264`).
+    /// §7 rule 9 and rule 10: a bundle is not a value, so it is no param type (`E0321`) and has no initial value as a signal or a
+    /// port (`E0264`). A function takes and returns one as a reference.
     fn check_value_position(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let data = self.design.declaration_data(decl);
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
@@ -314,10 +374,6 @@ impl<'design> BundleShape<'design> {
             // a param of bundle type is a bound param value of T1 row 8, whose content stage must be at most `param` (§7 rule 9)
             DeclarationKind::Param(p) if self.shape_of(p.value_type) == TypeShape::Bundle => {
                 ("E0321", data.name.as_ref().map_or(data.span, |n| n.span), format!("the param `{name}` is a bundle, which is no param value: a bundle is passed by a port (§7 rule 9)"))
-            }
-            DeclarationKind::Fn(f) if f.return_type.is_some_and(|ret| self.shape_of(ret) == TypeShape::Bundle) => {
-                let ret = f.return_type.map_or(data.span, |ret| self.design.type_node(ret).span);
-                ("E0264", ret, format!("the function `{name}` returns a bundle, which is not a value (§7 rule 9)"))
             }
             DeclarationKind::Signal(s) if s.initial_value.is_some() && self.shape_of(s.value_type) == TypeShape::Bundle => {
                 let init = s.initial_value.map_or(data.span, |init| self.design.expression_node(init).span);

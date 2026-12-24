@@ -1,0 +1,45 @@
+//! The shift table of the old spec (G5): amounts past the width, in a param default (`p_*`, committed as `k_*`) and in a
+//! reaction from carriers (`c_*`).
+
+module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Bench() {
+    p_left: u8 = 1u8 << 9;
+    p_right: u8 = 200u8 >> 8;
+    p_negative: i8 = -100i8 >> 9;
+    p_positive: i8 = 100i8 >> 9;
+    p_far: u8 = 1u8 << 300u16;
+    signal clk: Bit;
+    signal one: Bit<u8> = 1u8;
+    signal two_hundred: Bit<u8> = 200u8;
+    signal minus: Bit<i8> = -100i8;
+    signal plus: Bit<i8> = 100i8;
+    signal amount: Bit<u16> = 300u16;
+    signal k_left: Bit<u8> = 7;
+    signal c_left: Bit<u8> = 7;
+    signal k_right: Bit<u8> = 7;
+    signal c_right: Bit<u8> = 7;
+    signal k_negative: Bit<i8> = 7;
+    signal c_negative: Bit<i8> = 7;
+    signal k_positive: Bit<i8> = 7;
+    signal c_positive: Bit<i8> = 7;
+    signal k_far: Bit<u8> = 7;
+    signal c_far: Bit<u8> = 7;
+    let osc = Osc(clk) { f: 200M };
+}
+
+digital for Bench {
+    on clk.rise() {
+        k_left <- p_left;
+        c_left <- one << 9u32;
+        k_right <- p_right;
+        c_right <- two_hundred >> 8u32;
+        k_negative <- p_negative;
+        c_negative <- minus >> 9u32;
+        k_positive <- p_positive;
+        c_positive <- plus >> 9u32;
+        k_far <- p_far;
+        c_far <- one << amount;
+    }
+}

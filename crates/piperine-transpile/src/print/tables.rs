@@ -23,7 +23,7 @@ type LayoutKey = (u32, u32, Vec<(String, u32, u32, u32)>);
 
 /// The rows of one section, as a printer hands them to the table file.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TableRows {
+pub struct SectionRows {
     /// Where the rows go.
     pub section: TableSection,
     /// The words of a row.
@@ -78,7 +78,7 @@ impl TableWriter {
     }
 
     /// Writes each of `rows` as its section.
-    pub fn sections(&mut self, rows: &[TableRows]) {
+    pub fn sections(&mut self, rows: &[SectionRows]) {
         for written in rows {
             self.rows(written.section, written.width, written.cells.clone());
         }

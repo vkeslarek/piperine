@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{ApiRecordField, Record, Streams};
+use piperine_api::{RecordField, Record, Streams};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{NodeIdentifier, Solver};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
@@ -102,7 +102,7 @@ impl Run {
     /// The real field `name` of a record.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("no real field `{name}`: {other:?}"),
         }
     }
@@ -110,7 +110,7 @@ impl Run {
     /// The bool field `name` of a record.
     fn flag(record: &Record, name: &str) -> bool {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Bool(value))) => *value,
+            Some((_, RecordField::Bool(value))) => *value,
             other => panic!("no bool field `{name}`: {other:?}"),
         }
     }
@@ -497,4 +497,31 @@ fn an_event_function_chooses_between_events_by_a_value_read_at_the_instant() {
     assert_eq!(run.instants(SideAnalysisKind::Transient, "pick"), [20 * NS, 30 * NS], "an `if` over a flag");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "chosen"), [20 * NS, 30 * NS], "a `match` over a flag");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "counted"), [20 * NS, 30 * NS], "an `if` over a `let` reassigned by a `for`");
+}
+
+#[test]
+fn an_operator_assigned_to_a_part_beside_an_event_applies_to_what_the_part_held() {
+    // §1.5.12: `p.level += 1.0` over 1.0 is 2.0, above 1.5, so the event is the rise, at 10 ns and 30 ns; `*= 3.0` over that is 6.0
+    let run = Scenario::of("event_functions.msl", "PartsBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "raised"), [10 * NS, 30 * NS], "one operator");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "scaled"), [10 * NS, 30 * NS], "two, one over the other");
+}
+
+#[test]
+fn an_inner_choice_of_an_event_function_is_read_only_under_the_outer_one() {
+    // §13 rule 8 with §1.8.3: `n` is 0 and `o` is `None` at the edges of 10 ns and 20 ns, where `10 / n` and the payload would fail, and 3
+    // and `Some(true)` at 30 ns, where 10 / 3 = 3. `divided` is every change while `n` is 0, then a rise (3 > 2); `opened` a
+    // fall, then a rise; `matched` a fall, then every change (3 is not 2); `later`, whose outer choice reads the instant, as `divided`
+    let run = Scenario::of("event_functions.msl", "NestedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "divided"), [10 * NS, 20 * NS, 30 * NS], "an `if` in an `if`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "opened"), [20 * NS, 30 * NS], "a guard past a `let .. else`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "matched"), [20 * NS, 30 * NS], "a `match` in a `match`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "later"), [10 * NS, 20 * NS, 30 * NS], "under a choice made in the body");
+}
+
+#[test]
+fn an_event_function_runs_a_loop_over_a_range_wider_than_64_bits() {
+    // §1.8.9 with §13 rule 7: the second pass returns `c.rise()`, 10 ns and 30 ns; a loop that ran no pass would give the fall, 20 ns
+    let run = Scenario::of("event_functions.msl", "SteppedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "stepped"), [10 * NS, 30 * NS]);
 }

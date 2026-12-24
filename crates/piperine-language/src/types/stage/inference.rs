@@ -16,11 +16,15 @@
 //! - a discrete carrier: the latest stage `#[stage(S)]` declares on a trait its nature implements, its supertraits included;
 //! - anything else (an intrinsic item that writes no stage, a parameter, a closure parameter, a type): `const`.
 //!
+//! A body is also read for its content (P2.6): there a probe or a carrier read whose handle is a parameter has the stage of that
+//! parameter, `const` (`parameter_reads.rs`).
+//!
 //! A read of a value still being decided is `const` there, and what read it so is decided again when the values that
 //! reach each other are all decided, until none rises (`fixed_point.rs`). A decision keeps its cause unless it rises, so
 //! the chain of causes leads to the declaration that carries the stage and never turns on itself.
 
 mod dispatch;
+mod parameter_reads;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,7 +34,8 @@ use crate::types::{Callee, CheckedType, Substitution, Types};
 
 use super::environments::{EnvironmentId, InstanceEnvironments};
 use super::fixed_point::{Propagation, StageNode, ValueDefinition};
-use super::held::{FunctionFlow, Held, HeldValues, PartPath, PartPaths, PartStep};
+use super::held::{FunctionFlow, HeldFunction, HeldValues, PartPath, PartPaths, PartStep};
+use super::instance_item_read::InstanceItemRead;
 use super::{BindingValues, Stage, StageContract};
 
 /// Why an expression has its stage: the one part, declaration or value that set it. The first part of the latest stage is
@@ -51,10 +56,11 @@ pub(in crate::types) enum StageCause {
     /// Of a function value read through this declaration (a binding, a function's result): the one its value holds at this
     /// path.
     Holds(DeclarationId, PartPath, EnvironmentId),
-    /// Of a function value a compound holds: the one this part holds at this path.
-    Held(BodyExpressionId, PartPath),
-    /// The call calls, or is given, the function value this part holds at this path, and reads what a call of it reads.
-    Calls(BodyExpressionId, PartPath),
+    /// Of a function value a compound holds: the one this part holds at this path, read in this environment.
+    Held(BodyExpressionId, PartPath, EnvironmentId),
+    /// The call calls, or is given, the function value this part holds at this path, read in this environment, and reads what a call
+    /// of it reads.
+    Calls(BodyExpressionId, PartPath, EnvironmentId),
 }
 
 /// Why an expression has the effect *emits* (P4.2): the one effect, tracked through calls beside the stage, and why a call
@@ -72,10 +78,11 @@ pub(in crate::types) enum EmitCause {
     Body(BodyExpressionId),
     /// Of a function value read through this declaration: the one its value holds at this path emits when called.
     Holds(DeclarationId, PartPath, EnvironmentId),
-    /// Of a function value a compound holds: the one this part holds at this path emits when called.
-    Held(BodyExpressionId, PartPath),
-    /// The call calls, or is given, the function value this part holds at this path, which emits when called.
-    Calls(BodyExpressionId, PartPath),
+    /// Of a function value a compound holds: the one this part holds at this path, read in this environment, emits when called.
+    Held(BodyExpressionId, PartPath, EnvironmentId),
+    /// The call calls, or is given, the function value this part holds at this path, read in this environment, which emits when
+    /// called.
+    Calls(BodyExpressionId, PartPath, EnvironmentId),
 }
 
 /// The stage of an expression and why it has it, whether it emits, and the function values it holds part by part (what a
@@ -194,6 +201,8 @@ pub(in crate::types) struct StageTable {
     environments: InstanceEnvironments,
     /// Every path into a value the inference met.
     paths: PartPaths,
+    /// The environment that reads each expression that holds a function value for its content.
+    contents: BTreeMap<BodyExpressionId, EnvironmentId>,
 }
 
 impl StageTable {
@@ -238,12 +247,12 @@ impl StageTable {
     }
 
     /// The function value `expr` holds at `path`, if any.
-    fn held(&self, environment: EnvironmentId, expr: BodyExpressionId, path: PartPath) -> Option<Held> {
+    fn held(&self, environment: EnvironmentId, expr: BodyExpressionId, path: PartPath) -> Option<HeldFunction> {
         self.expressions.get(&(environment, expr)).and_then(|staged| staged.held.at(path))
     }
 
     /// The function value the value of `declaration` holds at `path`, if any.
-    fn value_held(&self, environment: EnvironmentId, declaration: DeclarationId, path: PartPath) -> Option<Held> {
+    fn value_held(&self, environment: EnvironmentId, declaration: DeclarationId, path: PartPath) -> Option<HeldFunction> {
         self.values.get(&(environment, declaration)).and_then(|value| value.held.at(path))
     }
 
@@ -261,7 +270,7 @@ impl StageTable {
             place = match cause {
                 None => break,
                 Some(EmitCause::Part(part) | EmitCause::Body(part)) => ChainPlace::Value(environment, part),
-                Some(EmitCause::Calls(part, path) | EmitCause::Held(part, path)) => ChainPlace::Held(environment, part, path),
+                Some(EmitCause::Calls(part, path, read_in) | EmitCause::Held(part, path, read_in)) => ChainPlace::Held(read_in, part, path),
                 Some(EmitCause::Called(declaration)) => {
                     links.push(StageLink::Leaf { expression: at, declaration });
                     break;
@@ -274,7 +283,7 @@ impl StageTable {
                 Some(EmitCause::Holds(declaration, path, inner)) => {
                     links.push(StageLink::Through(declaration));
                     match self.value_held(inner, declaration, path).and_then(|held| held.emits) {
-                        Some(EmitCause::Held(root, root_path)) => ChainPlace::Held(inner, root, root_path),
+                        Some(EmitCause::Held(root, root_path, read_in)) => ChainPlace::Held(read_in, root, root_path),
                         _ => break,
                     }
                 }
@@ -283,18 +292,26 @@ impl StageTable {
         links
     }
 
-    /// The latest stage a call of a function value `expr` holds reads, at any path (`const` for a value that holds none);
-    /// `None` for an expression the inference did not reach. The content stage (`content.rs`) reads it.
+    /// What `expr` holds as its content reads it, with the environment that reads it so; one that holds no function value reads the
+    /// same either way.
+    fn content_of(&self, expr: BodyExpressionId) -> Option<(EnvironmentId, &Staged)> {
+        let environment = self.contents.get(&expr).copied().unwrap_or(EnvironmentId::GENERIC);
+        self.expressions.get(&(environment, expr)).map(|staged| (environment, staged))
+    }
+
+    /// The latest stage a call of a function value `expr` holds reads, at any path, a read through a parameter being `const`
+    /// (P2.6); `const` for a value that holds none, `None` for an expression the inference did not reach. The content stage
+    /// (`content.rs`) reads it.
     pub(in crate::types) fn held_stage(&self, expr: BodyExpressionId) -> Option<Stage> {
-        self.expressions.get(&(EnvironmentId::GENERIC, expr)).map(|staged| staged.held.iter().fold(Stage::Const, |latest, (_, held)| latest.latest(held.stage)))
+        self.content_of(expr).map(|(_, staged)| staged).map(|staged| staged.held.iter().fold(Stage::Const, |latest, (_, held)| latest.latest(held.stage)))
     }
 
     /// The chain from `expr` to what a call of the latest function value it holds reads, outermost first: each declaration
     /// read through, then the leaf. Empty when it holds none that reads later than `const`.
     pub(in crate::types) fn held_chain(&self, expr: BodyExpressionId) -> Vec<StageLink> {
-        let Some(staged) = self.expressions.get(&(EnvironmentId::GENERIC, expr)) else { return Vec::new() };
+        let Some((environment, staged)) = self.content_of(expr) else { return Vec::new() };
         let latest = staged.held.iter().filter(|(_, held)| held.stage > Stage::Const).max_by_key(|(_, held)| held.stage);
-        latest.map_or_else(Vec::new, |(path, _)| self.chain_from(ChainPlace::Held(EnvironmentId::GENERIC, expr, path)))
+        latest.map_or_else(Vec::new, |(path, _)| self.chain_from(ChainPlace::Held(environment, expr, path)))
     }
 
     /// The chain from `expr` to what sets its stage, outermost first: each declaration read through, then the leaf. Empty
@@ -316,7 +333,7 @@ impl StageTable {
             place = match cause {
                 None | Some(StageCause::Nothing) => break,
                 Some(StageCause::Part(part) | StageCause::Body(part)) => ChainPlace::Value(environment, part),
-                Some(StageCause::Calls(part, path) | StageCause::Held(part, path)) => ChainPlace::Held(environment, part, path),
+                Some(StageCause::Calls(part, path, read_in) | StageCause::Held(part, path, read_in)) => ChainPlace::Held(read_in, part, path),
                 Some(StageCause::Declared(declaration)) => {
                     links.push(StageLink::Leaf { expression: at, declaration });
                     break;
@@ -329,7 +346,7 @@ impl StageTable {
                 Some(StageCause::Holds(declaration, path, inner)) => {
                     links.push(StageLink::Through(declaration));
                     match self.value_held(inner, declaration, path).map(|held| held.cause) {
-                        Some(StageCause::Held(root, root_path)) => ChainPlace::Held(inner, root, root_path),
+                        Some(StageCause::Held(root, root_path, read_in)) => ChainPlace::Held(read_in, root, root_path),
                         _ => break,
                     }
                 }
@@ -389,13 +406,21 @@ impl<'a, 'd> StageInference<'a, 'd> {
                 types.bind(parameter, value.clone());
             }
         }
-        self.table.environments.named(types)
+        let captured = self.table.environments.captured(self.current).cloned();
+        self.table.environments.named(types, captured)
     }
 
-    /// The stage of each of `expressions`, and of everything deciding them needed.
+    /// The stage of each of `expressions`, and of everything deciding them needed; one that holds a function value is also read for
+    /// its content (P2.6).
     pub(in crate::types) fn of_every(mut self, expressions: impl IntoIterator<Item = BodyExpressionId>) -> StageTable {
         for expr in expressions {
-            self.staged(expr);
+            if self.staged(expr).held.iter().any(|(_, held)| held.stage > Stage::Const) {
+                let captured = self.captured_parameters(expr);
+                self.current = self.table.environments.named(Substitution::new(), Some(captured));
+                self.staged(expr);
+                self.table.contents.insert(expr, self.current);
+                self.current = EnvironmentId::GENERIC;
+            }
         }
         self.table
     }
@@ -458,13 +483,26 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The latest stage of what `expr` names or calls and of its parts, and the function values it holds.
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
         self.table.decisions += 1;
+        if let Some(param) = self.param_of_an_instance(expr) {
+            return param;
+        }
         let design = self.design;
         let mut staged = self.own(expr);
         let limited = self.limited_inputs(expr);
         let kind = &design.expression_node(expr).kind;
+        // a function value given a handle that is no parameter reads what that handle carries (`parameter_reads.rs`)
+        let as_run = self.gives_a_captured_handle(expr);
         for part in BodyWalk::new(design).expression_children(kind) {
-            let part_staged = self.staged(part);
-            let gives = self.part_gives(kind, part, &part_staged, limited.contains(&part));
+            if self.names_what_the_call_reads(kind, part) {
+                continue;
+            }
+            let mut part_staged = self.staged(part);
+            let mut read_in = self.current;
+            if as_run {
+                part_staged.held = self.staged_as_run(part).held;
+                read_in = self.table.environments.as_run(read_in);
+            }
+            let gives = self.part_gives(kind, (part, read_in), &part_staged, limited.contains(&part));
             staged = staged.latest(gives);
         }
         if let BodyExpressionKind::Loop { body } = kind {
@@ -473,13 +511,26 @@ impl<'a, 'd> StageInference<'a, 'd> {
         staged
     }
 
+    /// What the read `expr` of a param of an instance (`g.n`, §8.2.8) carries: the param and the indexes that name the instance, and
+    /// nothing else its placement gives. `None` for any other expression.
+    fn param_of_an_instance(&mut self, expr: BodyExpressionId) -> Option<Staged> {
+        let read = InstanceItemRead::of(self.design, expr)?;
+        let param = read.item.filter(|item| matches!(self.design.declaration_data(*item).kind, DeclarationKind::Param(_)))?;
+        let mut staged = self.carried(param);
+        for index in read.indexes {
+            let part = self.staged(index).as_part(index);
+            staged = staged.latest(part);
+        }
+        Some(staged)
+    }
+
     /// The function values the `break`s of the `loop` whose body is `body` give it: a `loop` yields the join of the values of
     /// its `break`s, as a block yields its tail.
     fn break_values(&mut self, body: &crate::pom::BlockNode) -> HeldValues {
         let mut held = HeldValues::default();
-        for value in FunctionFlow::breaks_of_loop(self.design, body) {
+        for value in BodyWalk::new(self.design).breaks_of_loop(body) {
             let root_held = self.staged(value).held;
-            held.join(&self.kept(value, &root_held, None));
+            held.join(&self.kept((value, self.current), &root_held, None));
         }
         held
     }
@@ -487,8 +538,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// What `part` (of stage `part_staged`) gives the expression of kind `kind` it is a part of: its stage and effect as a
     /// part (a limited input of a call, its effect alone), or for the body of a closure the function value the closure is;
     /// the function values the part holds where the expression yields them, under the step it takes into the part; and for
-    /// a call, what a call of each function value it calls or is given reads, and its effect.
-    fn part_gives(&mut self, kind: &BodyExpressionKind, part: BodyExpressionId, part_staged: &Staged, limited: bool) -> Staged {
+    /// a call, what a call of each function value it calls or is given reads, and its effect. `read_in` is the environment the
+    /// function values the part holds are read in, where the chain of what each reads goes on.
+    fn part_gives(&mut self, kind: &BodyExpressionKind, (part, read_in): (BodyExpressionId, EnvironmentId), part_staged: &Staged, limited: bool) -> Staged {
         if matches!(kind, BodyExpressionKind::Closure { .. }) {
             return self.closure_value(part, part_staged);
         }
@@ -497,13 +549,13 @@ impl<'a, 'd> StageInference<'a, 'd> {
             gives = Staged { emits: gives.emits, ..Staged::constant() };
         }
         match FunctionFlow::of(self.design, kind, part) {
-            FunctionFlow::Kept(step) => gives.held = self.kept(part, &part_staged.held, step),
-            FunctionFlow::Taken(step) => gives.held = self.taken(part, &part_staged.held, &[step]),
+            FunctionFlow::Kept(step) => gives.held = self.kept((part, read_in), &part_staged.held, step),
+            FunctionFlow::Taken(step) => gives.held = self.taken((part, read_in), &part_staged.held, &[step]),
             FunctionFlow::Called => {
-                gives = gives.latest(self.calling(part, &part_staged.held, Some(PartPaths::WHOLE)));
-                gives.held = self.taken(part, &part_staged.held, &[PartStep::Result]);
+                gives = gives.latest(self.calling((part, read_in), &part_staged.held, Some(PartPaths::WHOLE)));
+                gives.held = self.taken((part, read_in), &part_staged.held, &[PartStep::Result]);
             }
-            FunctionFlow::Given => gives = gives.latest(self.calling(part, &part_staged.held, None)),
+            FunctionFlow::Given => gives = gives.latest(self.calling((part, read_in), &part_staged.held, None)),
             FunctionFlow::Dropped => {}
         }
         gives
@@ -512,11 +564,11 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The function value a closure is, whose body `body` has the stage `body_staged`: its call reads and emits what the
     /// body does, and yields what the body and each of its own `return`s hold, under the step [`PartStep::Result`].
     fn closure_value(&mut self, body: BodyExpressionId, body_staged: &Staged) -> Staged {
-        let call = Held { stage: body_staged.stage, cause: StageCause::Body(body), emits: body_staged.emits.map(|_| EmitCause::Body(body)) };
+        let call = HeldFunction { stage: body_staged.stage, cause: StageCause::Body(body), emits: body_staged.emits.map(|_| EmitCause::Body(body)) };
         let mut held = HeldValues::single(PartPaths::WHOLE, call);
         for root in FunctionFlow::yields_of_closure(self.design, body) {
             let root_held = self.staged(root).held;
-            held.join(&self.kept(root, &root_held, Some(PartStep::Result)));
+            held.join(&self.kept((root, self.current), &root_held, Some(PartStep::Result)));
         }
         Staged { held, ..Staged::constant() }
     }
@@ -524,23 +576,23 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The function value whose call is `call` (a named function's): its call reads and emits what `call` does, and yields
     /// what `call` holds, under the step [`PartStep::Result`]. A function named as a value reads nothing until it is called.
     fn function_value(&mut self, call: Staged) -> Staged {
-        let mut held = HeldValues::single(PartPaths::WHOLE, Held { stage: call.stage, cause: call.cause, emits: call.emits });
+        let mut held = HeldValues::single(PartPaths::WHOLE, HeldFunction { stage: call.stage, cause: call.cause, emits: call.emits });
         for (path, value) in call.held.iter() {
             held.join_at(self.table.paths.within(PartStep::Result, path), value);
         }
         Staged { held, ..Staged::constant() }
     }
 
-    /// The function values `part` holds, kept by the compound that yields it, each under `step` when the compound holds the
-    /// part at a step (a tuple component, a field, an element).
-    fn kept(&mut self, part: BodyExpressionId, held: &HeldValues, step: Option<PartStep>) -> HeldValues {
+    /// The function values `part` holds, read in `read_in`, kept by the compound that yields it, each under `step` when the
+    /// compound holds the part at a step (a tuple component, a field, an element).
+    fn kept(&mut self, (part, read_in): (BodyExpressionId, EnvironmentId), held: &HeldValues, step: Option<PartStep>) -> HeldValues {
         let mut kept = HeldValues::default();
         for (path, value) in held.iter() {
             let at = match &step {
                 Some(step) => self.table.paths.within(step.clone(), path),
                 None => path,
             };
-            kept.join_at(at, Held { stage: value.stage, cause: StageCause::Held(part, path), emits: value.emits.map(|_| EmitCause::Held(part, path)) });
+            kept.join_at(at, HeldFunction { stage: value.stage, cause: StageCause::Held(part, path, read_in), emits: value.emits.map(|_| EmitCause::Held(part, path, read_in)) });
         }
         kept
     }
@@ -556,29 +608,29 @@ impl<'a, 'd> StageInference<'a, 'd> {
             let held = self.staged(right).held;
             for (path, value) in held.iter() {
                 let at = taken.iter().chain(&steps).rev().fold(path, |path, step| self.table.paths.within(step.clone(), path));
-                kept.join_at(at, Held { stage: value.stage, cause: StageCause::Held(right, path), emits: value.emits.map(|_| EmitCause::Held(right, path)) });
+                kept.join_at(at, HeldFunction { stage: value.stage, cause: StageCause::Held(right, path, self.current), emits: value.emits.map(|_| EmitCause::Held(right, path, self.current)) });
             }
         }
         kept
     }
 
-    /// The function values `part` holds under `steps`, as a read of that part yields them.
-    fn taken(&mut self, part: BodyExpressionId, held: &HeldValues, steps: &[PartStep]) -> HeldValues {
+    /// The function values `part` holds under `steps`, read in `read_in`, as a read of that part yields them.
+    fn taken(&mut self, (part, read_in): (BodyExpressionId, EnvironmentId), held: &HeldValues, steps: &[PartStep]) -> HeldValues {
         let mut taken = HeldValues::default();
         for (path, value) in held.iter() {
             if let Some(rest) = self.table.paths.under(path, steps) {
-                taken.join_at(rest, Held { stage: value.stage, cause: StageCause::Held(part, path), emits: value.emits.map(|_| EmitCause::Held(part, path)) });
+                taken.join_at(rest, HeldFunction { stage: value.stage, cause: StageCause::Held(part, path, read_in), emits: value.emits.map(|_| EmitCause::Held(part, path, read_in)) });
             }
         }
         taken
     }
 
-    /// What a call reads and emits through the function values `part` holds: the one at `called` when the call calls the
-    /// part, every one when it is given the part.
-    fn calling(&self, part: BodyExpressionId, held: &HeldValues, called: Option<PartPath>) -> Staged {
+    /// What a call reads and emits through the function values `part` holds, read in `read_in`: the one at `called` when the call
+    /// calls the part, every one when it is given the part.
+    fn calling(&self, (part, read_in): (BodyExpressionId, EnvironmentId), held: &HeldValues, called: Option<PartPath>) -> Staged {
         let mut reads = Staged::constant();
         for (path, value) in held.iter().filter(|(path, _)| called.is_none_or(|called| called == *path)) {
-            let call = Staged { emits: value.emits.map(|_| EmitCause::Calls(part, path)), ..Staged::reading(value.stage, StageCause::Calls(part, path)) };
+            let call = Staged { emits: value.emits.map(|_| EmitCause::Calls(part, path, read_in)), ..Staged::reading(value.stage, StageCause::Calls(part, path, read_in)) };
             reads = reads.latest(call);
         }
         reads
@@ -611,13 +663,13 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn call_contract(&mut self, expr: BodyExpressionId) -> Staged {
         if let Some(targets) = self.bound_targets(expr) {
             return targets.into_iter().fold(Staged::constant(), |found, (function, environment)| {
-                let call = self.contract_in(function, environment);
+                let call = self.call_of(expr, function, environment);
                 found.latest(call)
             });
         }
         let Some(declaration) = self.called(expr) else { return Staged::constant() };
         let environment = self.callee_environment(expr);
-        self.contract_in(declaration, environment)
+        self.call_of(expr, declaration, environment)
     }
 
     /// The contract of `declaration` with its body read in `environment`.
@@ -659,6 +711,10 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// What naming `declaration` at `expr` carries. A generic function named as a value is the instance the name takes,
     /// whose calls through a bound reach the `impl`s that instance chooses.
     fn read_named(&mut self, expr: BodyExpressionId, declaration: DeclarationId) -> Staged {
+        // a signal's own name in its `where` is the value being committed, known as a param is (§5.1.11)
+        if self.types.committed_reads.contains(&expr) {
+            return Staged::reading(Stage::Param, StageCause::Declared(declaration));
+        }
         if matches!(self.design.declaration_data(declaration).kind, DeclarationKind::Fn(_)) && self.types.instantiation(expr).is_some() {
             let environment = self.callee_environment(expr);
             let call = self.contract_in(declaration, environment);
@@ -697,7 +753,8 @@ impl<'a, 'd> StageInference<'a, 'd> {
             // a function named as a value is a function value, as a closure is: it holds what its call would read and the
             // effect its call has
             DeclarationKind::Fn(_) => {
-                let call = self.contract_in(declaration, EnvironmentId::GENERIC);
+                let environment = self.environment_of(Substitution::new());
+                let call = self.contract_in(declaration, environment);
                 self.function_value(call)
             }
             _ => Staged::constant(),
@@ -803,7 +860,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn read_of(&self, declaration: DeclarationId, value: &ValueStage) -> Staged {
         let mut held = HeldValues::default();
         for (path, root) in value.held.iter() {
-            held.join_at(path, Held { stage: root.stage, cause: StageCause::Holds(declaration, path, self.current), emits: root.emits.map(|_| EmitCause::Holds(declaration, path, self.current)) });
+            held.join_at(path, HeldFunction { stage: root.stage, cause: StageCause::Holds(declaration, path, self.current), emits: root.emits.map(|_| EmitCause::Holds(declaration, path, self.current)) });
         }
         let emits = value.emitting_root.map(|_| EmitCause::Through(declaration, self.current));
         let (stage, cause) = match value.stage {
@@ -829,7 +886,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
         }
         for &root in &definition.yields {
             let staged = self.staged(root);
-            let kept = self.kept(root, &staged.held, None);
+            let kept = self.kept((root, self.current), &staged.held, None);
             value.held.join(&kept);
         }
         let assigned_parts = self.held_by_assigned_parts(declaration);

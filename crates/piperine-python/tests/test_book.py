@@ -118,39 +118,107 @@ def test_a_keyword_the_library_refuses_is_a_request_error(tmp_path: Path) -> Non
         assert raised.value.code == "P0010"
 
 
-def test_a_second_run_is_a_backend_error_and_a_refused_keyword_is_a_request_error_of_the_host_stage(tmp_path: Path) -> None:
-    """Chapter 23: a second `run()` is a `BackendError`; a refused keyword is a `RequestError` with the stage `host`."""
+def test_a_second_run_is_a_host_error_and_a_refused_keyword_is_a_request_error_of_the_host_stage(tmp_path: Path) -> None:
+    """Chapter 23: a second `run()` is a `HostError` with P0012; a refused keyword is a `RequestError` with the stage `host`."""
     import piperine
 
     directory = Layout.build(BLOCKS, LISTINGS["actions"], tmp_path)
     session = piperine.Session(directory / "divider.msl", analysis="op")
     session.run()
-    with pytest.raises(piperine.BackendError) as second:
+    with pytest.raises(piperine.HostError) as second:
         session.run()
-    assert second.value.stage == "backend"
+    assert (second.value.stage, second.value.code) == ("host", "P0012")
     refused = pytest.raises(piperine.RequestError, piperine.Session, directory / "divider.msl", analysis="op", no_such_key=1)
     assert refused.value.stage == "host"
-    assert "<code>BackendError</code> (<code>Failure::Backend</code> in Rust)" in BOOK
+    assert "a second <code>run</code> is refused with P0012, a <code>HostError</code>" in BOOK
     assert "or <code>host</code> when the key has no place in a manifest" in BOOK
 
 
-def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
-    """PYH-15.1: a sketch that needs waits, reads at an instant or `until` is marked deferred, not claimed runnable."""
+def test_the_host_sequence(tmp_path: Path) -> None:
+    """Chapter 23, "A transient in pieces": the stops of the listing, their reasons, and what a sink may do."""
+    import piperine
+    from piperine import Wait
+
+    directory = Layout.build(BLOCKS, LISTINGS["sequence"], tmp_path)
+
+    class Watcher:
+        """A sink that keeps the rows and the last progress."""
+
+        def __init__(self) -> None:
+            self.rows: list[object] = []
+            self.last: piperine.Progress | None = None
+
+        def row(self, values: object) -> None:
+            self.rows.append(values)
+
+        def progress(self, progress: piperine.Progress) -> None:
+            self.last = progress
+
+    watcher = Watcher()
+    with piperine.Session(directory / "divider.msl", analysis="transient", stop=50e-6, print=["b"]) as session:
+        with pytest.raises(piperine.HostError) as unnamed:
+            session.force("b", 0.5)
+        assert unnamed.value.code == "P0013"
+        session.forceable("b")
+        assert session.state.kind == "ready"
+        up = Wait.cross("v(b)", 3.0, "rising")
+        first = session.run_until(up, sink=watcher)
+        assert (first.reason, first.index, session.state.kind, session.state.at) == ("wait", 0, "suspended", first.at)
+        before = session.read("b")
+        session.force("b", 0.5)
+        assert session.read("b") == before
+        held = session.run_until(stop=20e-6, sink=watcher)
+        assert (held.reason, held.at.time) == ("stop", pytest.approx(20e-6, rel=1e-12))
+        session.release("b")
+        second = session.run_until([up], sink=watcher)
+        assert second.at.time - held.at.time < first.at.time
+        end = session.run_until(sink=watcher)
+        assert (session.state.kind, session.state.at) == ("finished", end.at)
+        assert watcher.last is not None and (watcher.last.at, watcher.last.stop) == (end.at, pytest.approx(50e-6, rel=1e-12))
+        assert len(watcher.rows) == len(session.table())
+        actions = [record for record in session.records if record.stream == "sim"]
+        assert [record.field("kind") for record in actions] == ["force", "release"]
+        with pytest.raises(piperine.HostError) as late:
+            session.run()
+        assert late.value.code == "P0012"
+
+
+def test_the_buck_readme_shows_the_rust_host_and_no_python_listing() -> None:
+    """PYH-15.1: the README's host listing is the Rust one of S1, over waits; it holds no Python example to run."""
     readme = (REPOSITORY / "examples" / "buck" / "README.md").read_text()
-    before, fence, _ = readme.partition("```python")
-    assert fence, "the README keeps its sketch"
-    preamble = before[-600:]
-    assert "deferred to `host-iii`" in preamble and "not runnable" in preamble
-    assert "No such host exists yet for Python" not in readme
+    section = readme.partition("## Driving it from a host")[2].partition("\n## ")[0]
+    _, fence, rest = section.partition("```rust\n")
+    assert fence, "the section keeps its listing"
+    listing = rest.partition("```")[0]
+    assert listing.count("session.run_until(") == 2 and "session.run(" in listing
+    assert "tests/buck_scenarios.rs" in section, "the section names the program that runs it"
+    assert "```python" not in readme and "deferred to `host-iii`" not in readme
+
+
+def test_the_outcome_of_the_chapter_is_a_mapping_of_fourier_tables(tmp_path: Path) -> None:
+    """The ``outcome`` listing's request: nothing before the run, then one table by signal, which ``Fourier.of`` gives again."""
+    import piperine
+
+    directory = Layout.build(BLOCKS, LISTINGS["outcome"], tmp_path)
+    keywords = {"analysis": "pss", "period": 4e-6, "tstab": 8e-6, "max_step": 1e-9, "print": ["vout"], "fourier": 250e3}
+    with piperine.Session(directory / "pulse.msl", **keywords) as session:
+        assert (session.outcome.noise, dict(session.outcome.fourier), session.outcome.statistics) == (None, {}, None)
+        table = session.run()
+        tables = session.outcome.fourier
+    assert list(tables) == ["Steady.vout"]
+    found = tables["Steady.vout"]
+    assert [harmonic.index for harmonic in found.harmonics] == list(range(10))
+    assert f"{found.thd:.1f}" == "14.0"
+    assert f"{piperine.Fourier.of(table, 'Steady.vout', 250e3).thd:.1f}" == "14.0"
 
 
 def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Chapter 23 claims host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~a05cecec,
+    """Chapter 23 claims host~57e4b360, host~2e9b18dd, host~cf031d09, host~a88812e8, host~a05cecec,
     host~cf9dc36f, host~fd0455cc and host~44f20c77, each held at the code the sentence describes."""
     import piperine
 
     project = piperine.Project.open(REPOSITORY / "examples" / "rc")
-    # host~c3ca6aa0, host~2e9b18dd, host~cf031d09: run gives the table; a transient has time and the printed signals, an operating point signal and value
+    # host~57e4b360, host~2e9b18dd, host~cf031d09: run gives the table; a transient has time and the printed signals, an operating point signal and value
     session = project.session("step")
     metadata_before = session.metadata()
     table = session.run()

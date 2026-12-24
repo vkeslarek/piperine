@@ -2,7 +2,7 @@
 //! one instant apply in, and transport removal.
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::queue::{Pending, Queue, QueueWriter};
+use piperine_digital_solver::queue::{Pending, PendingKind, Queue, QueueWriter};
 use piperine_digital_solver::tick::DigitalTick;
 
 const N: DigitalNetId = DigitalNetId(0);
@@ -10,7 +10,7 @@ const M: DigitalNetId = DigitalNetId(1);
 
 #[test]
 fn commits_apply_in_made_statement_call_order() {
-    // C2: (instant made, statement index, call order), pushed shuffled; all due at 10.
+    // C2: (instant made, reaction, statement index, call order), pushed shuffled; all due at 10.
     let mut q = Queue::new();
     // Statements differ or the writers do, or C3 would remove the earlier push.
     let mk = |v, reaction, statement, made, call| Pending {
@@ -24,7 +24,7 @@ fn commits_apply_in_made_statement_call_order() {
     q.push(mk(3, 0, 2, 2, 0), false); // made 2, statement 2
     q.push(mk(4, 0, 1, 2, 0), false); // made 2, statement 1
     let due = q.take_due((DigitalTick(10), 0));
-    assert_eq!(QueueEntries::values(&due), [1, 2, 4, 3, 5], "made, then statement, then call; the last (5) is the value");
+    assert_eq!(QueueEntries::values(&due), [2, 4, 3, 1, 5], "made, then reaction, then statement, then call; the last (5) is the value");
     assert!(q.is_empty());
 }
 
@@ -42,7 +42,7 @@ fn transport_removes_later_commits_of_the_same_statement_only() {
     while let Some(at) = q.next_due() {
         got.extend(QueueEntries::values(&q.take_due(at)));
     }
-    assert_eq!(got, [1, 9, 5, 4], "at 20: statement 0 of reaction 1 before statement 1");
+    assert_eq!(got, [1, 9, 4, 5], "at 20: reaction 0 before reaction 1, whatever the statement index");
 }
 
 #[test]
@@ -237,6 +237,7 @@ impl QueueEntries {
     /// `statement` of reaction 0 of instance 0, made at (`made`, 0), due at (`due`, 0).
     fn commit(statement: u32, offset: u32, v: u8, made: i64, due: i64) -> Pending {
         Pending {
+            kind: PendingKind::Commit,
             net: N,
             element: None,
             offset,

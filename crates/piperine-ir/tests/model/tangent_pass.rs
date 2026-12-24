@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::machine::{Machine, Point, Value};
 use crate::tangents::{Bench, Bodies, Captured, Types, Writer};
-use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, Ir, IrBuilder, Local, MathFn, NotDifferentiable, Projection, Statement, StatementId, TangentCode, Terminal, ValueMethod, ValueType, Variable};
+use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, Ir, IrBuilder, Local, MathFn, NotDifferentiable, Projection, SignalValues, Statement, StatementId, TangentCode, Terminal, ValueMethod, ValueType, Variable};
 use piperine_ir_fixtures::operators::Operators;
 
 /// The code of an `analog` block a test writes: its locals, its statements and the value read after them.
@@ -82,10 +82,15 @@ impl TangentPass {
 
     /// The pass over the block `write` gives with its locals.
     pub(crate) fn run(write: impl FnOnce(&mut IrBuilder) -> (Vec<Local>, Vec<StatementId>)) -> Result<TangentPass, NotDifferentiable> {
+        Self::run_over(SignalValues::default(), write)
+    }
+
+    /// [`TangentPass::run`], the explicit signals `signals` holding the unknowns of the nodes named.
+    fn run_over(signals: SignalValues, write: impl FnOnce(&mut IrBuilder) -> (Vec<Local>, Vec<StatementId>)) -> Result<TangentPass, NotDifferentiable> {
         let mut builder = IrBuilder::new();
         let (locals, statements) = write(&mut builder);
         let given = locals.clone();
-        let code = Differentiation::of_block(&mut builder, locals, &statements)?;
+        let code = Differentiation::of_block(&mut builder, locals, &statements, signals)?;
         assert_eq!(code.locals[..given.len()], given[..], "the locals given come first, as they were");
         let root = Writer::new(&mut builder).real(0.0);
         let ir = Bench::finished_in(builder, root, code.locals.clone(), code.statements.clone());
@@ -863,7 +868,7 @@ fn a_limit_is_transparent_and_its_node_stays_one() {
     let slope = s.add(Expression::Ddx { value: current, variable: TangentPass::OWN }, ValueType::F64);
     let bind_g = s.bind(1, slope);
     let locals = ["v", "g", "x"].map(|name| Program::local(name, ValueType::F64, false)).to_vec();
-    let code = Differentiation::of_block(&mut builder, locals, &[bind_v, bind_g]).expect("differentiable");
+    let code = Differentiation::of_block(&mut builder, locals, &[bind_v, bind_g], SignalValues::default()).expect("differentiable");
     let Some(Statement::Let { initial_value, .. }) = builder.statement_kind(code.statements[0]) else { panic!("the first statement is the `let` given") };
     assert_eq!(*initial_value, limited, "the node keeps its place and its id");
     assert!(matches!(builder.expression_kind(limited), Some(Expression::Limit { .. })));
@@ -880,7 +885,7 @@ fn a_value_on_its_own_holds_its_tangent_statements() {
     let u = Rules::inner(&mut s);
     let exponential = s.add(Expression::Math { function: MathFn::Exp, arguments: vec![u] }, ValueType::F64);
     let slope = s.add(Expression::Ddx { value: exponential, variable: TangentPass::OWN }, ValueType::F64);
-    let code = Differentiation::of_value(&mut builder, vec![], slope).expect("differentiable");
+    let code = Differentiation::of_value(&mut builder, vec![], slope, SignalValues::default()).expect("differentiable");
     assert_eq!((code.value, code.statements.len()), (Some(slope), 0), "the value keeps its id and holds its statements");
     let count = code.locals.len();
     let ir = Bench::finished_in(builder, slope, code.locals, vec![]);
@@ -932,6 +937,84 @@ impl Chain {
             statements.push(s.assign(0, vec![], None, next));
         }
         Program { locals, statements, value: s.local(0, ValueType::F64) }
+    }
+}
+
+/// A block that binds the value of the signal of the node `b` to a local and differentiates a product of its reads.
+struct HeldSignal;
+
+impl HeldSignal {
+    /// The signal of `b` is held by the first local.
+    fn values() -> SignalValues {
+        SignalValues { held: [(1, 0)].into(), ..SignalValues::default() }
+    }
+
+    /// `let q = v(a) * v(a); let g = ddx(.. ddx(v(b) * v(b), v1) .., vn);`, the first statement last when `late`.
+    fn pass(signals: SignalValues, variables: &[Variable], late: bool) -> Result<TangentPass, NotDifferentiable> {
+        TangentPass::run_over(signals, |b| {
+            let mut s = Writer::new(b);
+            let (left, right) = (s.variable(), s.variable());
+            let square = s.binary(BinaryOp::Mul, left, right);
+            let held = s.bind(0, square);
+            let [left, right] = [(); 2].map(|()| s.add(Expression::Probe { plus: Terminal::Node(1), minus: Terminal::Ground }, ValueType::F64));
+            let mut value = s.binary(BinaryOp::Mul, left, right);
+            for variable in variables {
+                value = s.add(Expression::Ddx { value, variable: *variable }, ValueType::F64);
+            }
+            let derived = s.bind(1, value);
+            let statements = if late { vec![derived, held] } else { vec![held, derived] };
+            (["q", "g"].map(|name| Program::local(name, ValueType::F64, false)).to_vec(), statements)
+        })
+    }
+}
+
+#[test]
+fn a_probe_of_a_signal_moves_as_the_local_that_holds_its_value() {
+    // `q = a²` is the value of the node `b`, whose unknown the solver gives (0.3): `d(b²)/da = 2b·2a`, `d²(b²)/da² = 2(2a)² + 2b·2`
+    let (a, unknown) = (0.7, 0.3);
+    let rows: [(&[Variable], f64); 4] = [
+        (&[TangentPass::OWN], 4.0 * unknown * a),
+        (&[TangentPass::OWN; 2], 8.0 * a * a + 4.0 * unknown),
+        // against the signal itself its unknown is the variable, and its value reads it no more
+        (&[TangentPass::OTHER], 2.0 * unknown),
+        (&[TangentPass::OTHER; 2], 2.0),
+    ];
+    for (variables, closed) in rows {
+        let pass = HeldSignal::pass(HeldSignal::values(), variables, false).expect("differentiable");
+        pass.locals_at(a)[1].assert_close(&Value::Real(closed), 1e-12, &format!("{variables:?}"));
+    }
+    // a node that holds no signal is constant
+    let pass = HeldSignal::pass(SignalValues::default(), &[TangentPass::OWN], false).expect("differentiable");
+    pass.locals_at(a)[1].assert_close(&Value::Real(0.0), 0.0, "another probe");
+}
+
+#[test]
+fn a_signal_read_ahead_of_its_value_is_refused() {
+    let refused = HeldSignal::pass(HeldSignal::values(), &[TangentPass::OWN], true).err().expect("refused");
+    assert_eq!(refused.form, Differentiation::SIGNAL_NOT_BOUND);
+    // the variable needs no value
+    let own = HeldSignal::pass(HeldSignal::values(), &[TangentPass::OTHER], true).expect("differentiable");
+    own.locals_at(0.7)[1].assert_close(&Value::Real(0.6), 1e-12, "the variable itself");
+}
+
+#[test]
+fn a_signal_named_as_the_result_of_an_instance_moves_against_itself_alone() {
+    // `d(r + b)/dv`, `r` the node `b` under the number 9, a result: against `a` only `b` moves, as `a²`; against `b` both are the variable
+    for (variable, closed) in [(TangentPass::OWN, 2.0 * 0.7), (TangentPass::OTHER, 2.0)] {
+        let signals = SignalValues { results: [(9, 1)].into(), ..HeldSignal::values() };
+        let pass = TangentPass::run_over(signals, |builder| {
+            let mut s = Writer::new(builder);
+            let (left, right) = (s.variable(), s.variable());
+            let square = s.binary(BinaryOp::Mul, left, right);
+            let held = s.bind(0, square);
+            let [result, own] = [9, 1].map(|node| s.add(Expression::Probe { plus: Terminal::Node(node), minus: Terminal::Ground }, ValueType::F64));
+            let value = s.binary(BinaryOp::Add, result, own);
+            let derivative = s.add(Expression::Ddx { value, variable }, ValueType::F64);
+            let derived = s.bind(1, derivative);
+            (["q", "g"].map(|name| Program::local(name, ValueType::F64, false)).to_vec(), vec![held, derived])
+        })
+        .expect("differentiable");
+        pass.locals_at(0.7)[1].assert_close(&Value::Real(closed), 1e-12, &format!("{variable:?}"));
     }
 }
 

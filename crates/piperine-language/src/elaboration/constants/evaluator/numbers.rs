@@ -26,7 +26,6 @@ use piperine_numbers::quad::Float128;
 use super::floats::Ieee754;
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{ConstEval, ConstFault};
-use crate::refusal::forms::ValueForm;
 use super::operator_plan::OperatorImplementation;
 use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinaryOperator, BodyExpressionId, LiteralKind, SyntaxUnaryOperator};
@@ -43,15 +42,14 @@ impl ConstEval<'_, '_> {
 
     /// The wide constant of the value `value`: a handle into the arena (a repeated value reuses its handle).
     pub(in crate::elaboration) fn wide_constant(&mut self, value: &DynamicInteger) -> TypeConstant {
-        let data = WideData { limbs: value.canonical_limbs() };
-        let at = match self.wides.iter().position(|held| *held == data) {
-            Some(at) => at,
-            None => {
-                self.wides.push(data);
-                self.wides.len() - 1
-            }
-        };
-        TypeConstant::Wide(WideId(at as u32))
+        let limbs = value.canonical_limbs();
+        if let Some(known) = self.wide_handles.get(&limbs) {
+            return TypeConstant::Wide(WideId(*known));
+        }
+        let handle = self.wides.len() as u32;
+        self.wide_handles.insert(limbs.clone(), handle);
+        self.wides.push(WideData { limbs });
+        TypeConstant::Wide(WideId(handle))
     }
 
     /// The integer `constant` of the expression `at` as an index or a position (§1.5.25): an integer of any width, a wide one
@@ -71,11 +69,10 @@ impl ConstEval<'_, '_> {
         Some(integer.to_i128().unwrap_or(if negative { i128::MIN } else { i128::MAX }))
     }
 
-    /// The wide integer `constant` of the expression `at` when it fits 128 bits: `Ok` of a non-negative value, `Err` of a negative
+    /// The wide integer `constant` of the type `ty` when it fits 128 bits: `Ok` of a non-negative value, `Err` of a negative
     /// one; `None` for a constant that is no integer or is out of both ranges.
-    pub(crate) fn wide_value(&self, at: BodyExpressionId, constant: TypeConstant) -> Option<Result<u128, i128>> {
-        let ty = self.typed(at)?;
-        let integer = self.integer_of(&ty, constant)?;
+    pub(crate) fn wide_value(&self, ty: &CheckedType, constant: TypeConstant) -> Option<Result<u128, i128>> {
+        let integer = self.integer_of(ty, constant)?;
         let (width, signed) = ty.integer_shape()?;
         let negative = integer.compare(&DynamicInteger::from_i128(width, signed, 0)) == Ordering::Less;
         let limbs = integer.canonical_limbs();
@@ -489,14 +486,18 @@ impl ConstEval<'_, '_> {
         if matches!(self.typed(lhs), Some(CheckedType::Str)) {
             return self.text_comparison(expr, op, (lhs, rhs), bindings);
         }
-        // `&&` and `||` the checker resolved to the `impl` function of `LogicalAnd` or `LogicalOr`, or that a bound gives and the instance
-        // picks the `impl` of, run it with the right operand as a closure
-        if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
-            match self.operator_implementation(expr, lhs) {
-                Some(OperatorImplementation::Written) if let Some(function) = self.operator_function(expr, lhs) => return self.logical_impl(expr, function, lhs, rhs, bindings),
-                Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
-                _ => {}
+        // an operator a written `impl` gives, or a bound gives and the instance picks the `impl` of, is that function run over its
+        // operands, which the call evaluates, each once, as a method call does (§1.5.18); `&&` and `||` give it the right operand as a
+        // closure. One no impl and no derive gives is refused by name, never read as the structural operator
+        match self.operator_implementation(expr, lhs) {
+            Some(OperatorImplementation::Written) => {
+                return match self.operator_function(expr, lhs) {
+                    Some(function) if matches!(op, BinaryOperator::And | BinaryOperator::Or) => self.logical_impl(expr, function, lhs, rhs, bindings),
+                    _ => self.method(expr, lhs, &[rhs], bindings),
+                };
             }
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
+            Some(OperatorImplementation::Structural) | None => {}
         }
         let left = match self.fold(lhs, bindings) {
             Ok(left) => left,
@@ -517,18 +518,11 @@ impl ConstEval<'_, '_> {
         }
         // the right operand of `&&` and `||` is the closure `|| rhs` (H.10): its `return` and `?` leave it alone
         let right = if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
-            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
+            let closure = FnValue::Closure { site: rhs, params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
             self.apply_value(expr, closure, Vec::new(), bindings)?
         } else {
             self.fold(rhs, bindings)?
         };
-        // an operator a written `impl` gives is that function run over its operands, as a method call is; one no impl and no derive
-        // gives is refused by name, never read as the structural operator
-        match self.operator_implementation(expr, lhs) {
-            Some(OperatorImplementation::Written) => return self.method(expr, lhs, &[rhs], bindings),
-            Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
-            Some(OperatorImplementation::Structural) | None => {}
-        }
         if self.composite_of(left).is_some() || self.composite_of(right).is_some() {
             return self.composite_binary(expr, op, lhs, left, right);
         }
@@ -540,7 +534,7 @@ impl ConstEval<'_, '_> {
     fn either_side(&mut self, expr: BodyExpressionId, op: BinaryOperator, cause: ConstFault, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         self.decided_by(&cause);
         let decided = TypeConstant::Bool(op == BinaryOperator::Or);
-        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
+        let closure = FnValue::Closure { site: rhs, params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
         match self.apply_value(expr, closure, Vec::new(), bindings) {
             Ok(right) if right == decided => Ok(decided),
             Ok(_) => Ok(self.unknown_from(cause)),
@@ -556,7 +550,7 @@ impl ConstEval<'_, '_> {
     /// reads what the operator's locals hold where it is written, so the right operand runs only where the `impl` calls it (H.10).
     fn logical_impl(&mut self, expr: BodyExpressionId, function: DeclarationId, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = ControlArgument { value: self.fold(lhs, bindings)? };
-        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
+        let closure = FnValue::Closure { site: rhs, params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
         let closure = self.function_constant(closure);
         self.apply_function(expr, function, vec![receiver, ControlArgument { value: closure }])
     }
@@ -673,6 +667,23 @@ impl ConstEval<'_, '_> {
         Ok(width.wrap(value))
     }
 
+    /// The type of `expr` in the instance being evaluated, a width no fold of its tokens reads (`UInt<{two() * N}>`)
+    /// evaluated by the rule of a const argument.
+    pub(in crate::elaboration) fn settled_type(&mut self, expr: BodyExpressionId) -> Result<Option<CheckedType>, ConstFault> {
+        let typed = self.typed(expr);
+        let Some(CheckedType::GenericInteger { signed, width: ConstTerm::Expression(width) }) = &typed else { return Ok(typed) };
+        let (signed, width) = (*signed, *width);
+        let bits = match self.const_argument(width)? {
+            ConstTerm::Value(count) => u32::try_from(count).ok().filter(|bits| *bits > 0),
+            _ => None,
+        };
+        Ok(match bits {
+            Some(bits) if signed => Some(CheckedType::Integer(bits)),
+            Some(bits) => Some(CheckedType::UnsignedInteger(bits)),
+            None => typed,
+        })
+    }
+
     /// `operand as T`: among the integer types by truncation and sign extension (§1 rule 1),
     /// from `f64` saturating with NaN as 0 (G4), from `bool` as 0 or 1; to `f64` exactly as the
     /// compiled code converts.
@@ -704,19 +715,16 @@ impl ConstEval<'_, '_> {
         {
             return number;
         }
-        let converted = match (self.typed(expr), value) {
+        let converted = match (self.settled_type(expr)?, value) {
             (Some(CheckedType::F64), TypeConstant::Integer(v)) => TypeConstant::Real(IrReal::new(v as f64)),
             (Some(CheckedType::F64), TypeConstant::Real(r)) => TypeConstant::Real(r),
-            // a width written as a const expression over a generic parameter (GAPS L115): refused until a run writes it
-            (Some(CheckedType::GenericInteger { width: ConstTerm::Expression(_), .. }), _) => return Err(ConstFault::refused(expr, ValueForm::CastToWidthWrittenAsExpression)),
             (Some(to), value) => match (Width::of(&to), value) {
                 (Some(width), TypeConstant::Integer(v)) => width.wrap(v),
                 (Some(width), TypeConstant::Real(r)) => width.saturate(r.get()),
                 (Some(width), TypeConstant::Bool(b)) => width.wrap(i128::from(b)),
                 (None, _) | (Some(_), TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => return Err(ConstFault::without_row(expr, "this cast")),
             },
-            // `x as UInt<{N + 1}>`: the check gives the cast no value type, and the run refuses it too (GAPS L115)
-            (None, _) => return Err(ConstFault::refused(expr, ValueForm::CastToWidthWrittenAsExpression)),
+            (None, _) => return Err(ConstFault::internal(expr, "a cast the check gave no type")),
         };
         Ok(converted)
     }

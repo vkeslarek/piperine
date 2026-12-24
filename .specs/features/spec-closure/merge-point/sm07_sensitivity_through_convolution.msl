@@ -8,7 +8,7 @@ module RcLine(a: Electrical, b: Electrical) {
     r: f64 = 1k;
     rl: f64 = 1k;
     tau: f64 = 1u;
-    let y = convolve(v(a),
+    let y = convolve(a,
         |lag| rl / (r + rl) * (lag - tau * (1.0 - (-lag / tau).exp())),
         rl / (r + rl),
         |f| { let wt = 2.0 * PI * f * tau; let g = rl / (r + rl); (g / (1.0 + wt * wt), -g * wt / (1.0 + wt * wt)) });

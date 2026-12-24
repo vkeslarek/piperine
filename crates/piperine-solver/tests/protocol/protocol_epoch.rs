@@ -22,7 +22,7 @@ struct Epoch;
 
 impl Epoch {
     /// A protocol resumed at tick `start` over scripted sides, and the log they write.
-    fn resumed_at(start: i64, analog: impl FnOnce(&mut ScriptedAnalog)) -> (Protocol<ScriptedDiscrete, ScriptedAnalog>, Log) {
+    fn resumed_at(start: i64, analog: impl FnOnce(&mut ScriptedAnalog)) -> (Protocol<'static, ScriptedDiscrete, ScriptedAnalog>, Log) {
         let log = ScriptedLog::new();
         let mut scripted = ScriptedAnalog::new(&log);
         analog(&mut scripted);
@@ -49,15 +49,16 @@ fn past_2_52_ticks_the_analog_side_is_told_small_times_since_the_epoch() {
 
     assert_eq!(ended, Ended::StopTime);
     let proposed = ScriptedLog::calls(&log, |call| matches!(call, Call::Propose(..)));
-    assert_eq!(proposed[0], Call::Propose(0.0, 1000.0), "the stop is 1000 ticks after the accepted tick");
-    assert_eq!(proposed[1], Call::Propose(0.0, 990.0), "after a step of 10 ticks the origin moved there");
+    // the stop is its own tick (§15 T2), and the resume floored the start one tick up (below)
+    assert_eq!(proposed[0], Call::Propose(0.0, 999.0), "the stop is 999 ticks after the accepted tick");
+    assert_eq!(proposed[1], Call::Propose(0.0, 989.0), "after a step of 10 ticks the origin moved there");
     let attempts = ScriptedLog::calls(&log, |call| matches!(call, Call::Attempt { .. }));
     assert_eq!(attempts[..3], vec![Call::Attempt { to: 10.0, landing: false }; 3], "every step is 10 ticks from its own origin");
     let moves = Epoch::rebases(&log);
     // the resume floors the start to a tick, which at 2^52 can round one tick up
     assert!((moves[0].moved - start as f64).abs() <= 1.0, "the first move brings the origin from tick 0 to the start: {}", moves[0].moved);
     assert_eq!(moves[1..4].iter().map(|origin| origin.moved).collect::<Vec<_>>(), [10.0; 3]);
-    assert_eq!(moves[1].stop, 990.0);
+    assert_eq!(moves[1].stop, 989.0);
 }
 
 #[test]

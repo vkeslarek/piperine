@@ -3,11 +3,9 @@
 //! trace records are read as the host receives them.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RecordField, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -15,7 +13,7 @@ use piperine_parity::compile_cache::CompileCache;
 #[derive(Default)]
 struct Kept(Vec<Record>);
 
-impl RecordSink for Kept {
+impl RunSink for Kept {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
@@ -43,14 +41,14 @@ impl Traced {
 
     /// As [`run`](Self::run), with the number of step attempts the transient rejected (0 for another analysis).
     fn run_counting_rejections(top: &str, overrides: RequestOverrides) -> (Table, Vec<Record>, usize) {
-        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
-        let rejected = session.statistics().map_or(0, |statistics| statistics.analog().steps_rejected);
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
+        let rejected = session.outcome().statistics.as_ref().map_or(0, |statistics| statistics.analog().steps_rejected);
         (table, records, rejected)
     }
 
@@ -62,7 +60,7 @@ impl Traced {
     /// The real field `field` of `record`.
     fn real(record: &Record, field: &str) -> f64 {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Real(v))) => *v,
+            Some((_, RecordField::Real(v))) => *v,
             other => panic!("no real `{field}` in {record:?}: {other:?}"),
         }
     }
@@ -85,7 +83,7 @@ fn a_trace_writes_one_record_per_evaluation_with_path_analysis_instant_and_itera
     let (table, records) = Traced::run("DiodeBench", Traced::op());
     assert!(records.len() >= 3, "several evaluations: {records:?}");
     assert!(records.iter().all(|r| r.instance == "DiodeBench.d" && r.stream == "newton"), "{records:?}");
-    assert!(records.iter().all(|r| r.analysis == Some(piperine_solver::protocol::SideAnalysisKind::OperatingPoint) && r.time == 0.0), "{records:?}");
+    assert!(records.iter().all(|r| r.analysis == Some(piperine_solver::protocol::SideAnalysisKind::OperatingPoint) && r.time.expect("a time") == 0.0), "{records:?}");
     let iterations: Vec<u32> = records.iter().filter_map(|r| r.iteration).collect();
     assert_eq!(iterations, (0..records.len() as u32).collect::<Vec<_>>(), "one record per evaluation, numbered from 0");
     let last = Traced::real(records.last().expect("a record"), "v");
@@ -159,7 +157,7 @@ fn traces_of_a_rejected_step_stay() {
         TableCell::Real(t) => Some(t.to_bits()),
         _ => None,
     }).collect();
-    let instants: std::collections::BTreeSet<u64> = records.iter().map(|r| r.time.to_bits()).collect();
+    let instants: std::collections::BTreeSet<u64> = records.iter().map(|r| r.time.expect("a time").to_bits()).collect();
     let rejected_instants = instants.difference(&accepted).count();
     assert_eq!(rejected_instants, rejected, "each rejected attempt delivered its records at an instant no accepted row has");
     assert!(records.iter().all(|r| r.iteration.is_some() && r.analysis.is_some()));

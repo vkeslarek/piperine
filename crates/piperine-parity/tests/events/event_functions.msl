@@ -1,0 +1,107 @@
+//! Functions that return an `Event` chosen by values the body computes (§13 rules 7 and 8), each beside the event it stands for.
+
+/// An event with a number beside it.
+struct Pair { e: Event, level: f64 }
+
+/// The level is 1, then 2, so the event is the rise.
+pub fn raised(c: Bit) -> Event {
+    let p = Pair { e: c.rise(), level: 1.0 };
+    p.level += 1.0;
+    if p.level > 1.5 { c.rise() } else { c.fall() }
+}
+
+/// The level is 1 + 1 = 2, then 2 * 3 = 6, and the event held beside it is the one it was built with.
+pub fn scaled(c: Bit) -> Event {
+    let p = Pair { e: c.rise(), level: 1.0 };
+    p.level += 1.0;
+    p.level *= 3.0;
+    if p.level == 6.0 { p.e } else { c.fall() }
+}
+
+/// `clk` rises at 10 ns and 30 ns and falls at 20 ns.
+module Clock(out clk: Bit = false) {}
+digital for Clock {
+    on at(10n) { clk <- true; }
+    on at(20n) { clk <- false; }
+    on at(30n) { clk <- true; }
+}
+
+/// One reaction per function over a part that is assigned.
+module Parts(in clk: Bit) {}
+digital for Parts {
+    on raised(clk) { emit("raised", t: now()); }
+    on scaled(clk) { emit("scaled", t: now()); }
+}
+
+/// The clock and the reactions over the parts.
+module PartsBench() {
+    signal clk: Bit;
+    let clock = Clock(clk);
+    let parts = Parts(clk);
+}
+
+/// The inner choice divides by `n`, so it is read only where `n` is not 0.
+pub fn divided(c: Bit, n: i32) -> Event {
+    if n != 0 { if 10 / n > 2 { c.rise() } else { c.fall() } } else { c.changed() }
+}
+
+/// The guard reads the payload of the option, which is there only past the `else`.
+pub fn opened(c: Bit, o: Option<bool>) -> Event {
+    let Some(x) = o else { return c.fall(); };
+    c.rise() && x
+}
+
+/// The inner `match` divides by `n`, which the outer one tests.
+pub fn matched(c: Bit, n: i32) -> Event {
+    match n { 0 => c.fall(), _ => match 10 / n { 2 => c.rise(), _ => c.changed() } }
+}
+
+/// The outer choice reads the instant, so it is made in the body, and the inner one after it.
+pub fn later(c: Bit, n: i32) -> Event {
+    if now() > 15n && n != 0 { if 10 / n > 2 { c.rise() } else { c.fall() } } else { c.changed() }
+}
+
+/// A count that is 0 until 25 ns and 3 from there, and an option that is `None` until then.
+module Count(out n: Bit<i32> = 0, out o: Bit<Option<bool>> = None) {}
+digital for Count {
+    on at(25n) { n <- 3; o <- Some(true); }
+}
+
+/// One reaction per function whose inner choice stands only under the outer one.
+module Nested(in clk: Bit, in n: Bit<i32>, in o: Bit<Option<bool>>) {}
+digital for Nested {
+    on divided(clk, n) { emit("divided", t: now()); }
+    on opened(clk, o) { emit("opened", t: now()); }
+    on matched(clk, n) { emit("matched", t: now()); }
+    on later(clk, n) { emit("later", t: now()); }
+}
+
+/// The clock, the count and the reactions over them.
+module NestedBench() {
+    signal clk: Bit;
+    signal n: Bit<i32>;
+    signal o: Bit<Option<bool>>;
+    let clock = Clock(clk);
+    let count = Count(n, o);
+    let nested = Nested(clk, n, o);
+}
+
+/// The loop counts integers of 128 bits and returns the rise at the second.
+pub fn stepped(c: Bit) -> Event {
+    let base = 1u128 << 100;
+    for step in (1u128 << 100)..((1u128 << 100) + 3u128) { if step == base + 1u128 { return c.rise(); } }
+    c.fall()
+}
+
+/// The reaction of the wide loop.
+module Stepped(in clk: Bit) {}
+digital for Stepped {
+    on stepped(clk) { emit("stepped", t: now()); }
+}
+
+/// The clock and the reaction over the wide loop.
+module SteppedBench() {
+    signal clk: Bit;
+    let clock = Clock(clk);
+    let stepped_clock = Stepped(clk);
+}

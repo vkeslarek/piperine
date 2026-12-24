@@ -124,7 +124,7 @@ impl EnvironmentProbe {
 
     /// A divider (so the circuit has analog unknowns) and the probe, its `go` kicked at 100 ns; the
     /// session at `KELVIN` with `gmin = GMIN`.
-    fn solver() -> Solver {
+    fn solver() -> Solver<'static> {
         let mut b = CircuitBuilder::new("environment");
         let gnd = b.ground();
         let top = b.node("top");

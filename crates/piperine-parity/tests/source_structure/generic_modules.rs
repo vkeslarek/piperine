@@ -11,7 +11,7 @@ use piperine_parity::source::run;
 use std::path::{Path, PathBuf};
 
 use bytes::CarrierBytes;
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 use piperine_parity::project::ParityProject;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
@@ -146,7 +146,7 @@ impl HoistedRecords {
     /// The integer field `name` of `record`.
     fn integer(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Integer(value))) => i128::from(*value),
+            Some((_, RecordField::Integer(value))) => i128::from(*value),
             other => panic!("{name} is an integer: {other:?}"),
         }
     }

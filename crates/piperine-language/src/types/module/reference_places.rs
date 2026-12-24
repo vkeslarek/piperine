@@ -2,19 +2,28 @@
 //! name may stand for, and the parameters that are references by their bounds or are bundles.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use super::ModuleTyping;
-use crate::pom::{BlockNode, BodyStatementKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
-use crate::types::{CheckedType, GenericBound};
+use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
+use crate::types::{Callee, CheckedType, GenericBound};
 
 /// The deepest chain of references followed to the carriers it names (`let s = r;`, a function returning its argument).
-const DEEPEST_REFERENCE: usize = 32;
+pub(super) const DEEPEST_REFERENCE: usize = 32;
+
+/// What the parameters of a function stand for in one call of it: each the expression the call gave it, read where the call is
+/// written.
+#[derive(Default)]
+pub(super) struct CallArguments {
+    /// The argument of each parameter and the arguments of the call it is written in.
+    given: BTreeMap<DeclarationId, (BodyExpressionId, Rc<CallArguments>)>,
+}
 
 impl ModuleTyping<'_, '_> {
     /// Records the `let` binding `binding`, written with the type `ty`, as a reference when `ty` is the type of one: it stands
     /// for what it was bound to, reads its value and is the target of the commits written through it.
     pub(in crate::types) fn note_reference_binding(&mut self, binding: DeclarationId, ty: &CheckedType) {
-        if Self::is_handle_type(ty) {
+        if ty.is_carrier_element() || self.is_bundle_type(ty) {
             self.state.result.handles.insert(binding);
         }
     }
@@ -29,17 +38,16 @@ impl ModuleTyping<'_, '_> {
         matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_))
     }
 
-    /// The places, each naming one carrier, the reference bound to `binding` may stand for: the arms of the choice it was bound
-    /// to. `None` when a part of it names no carrier that is known where it is written.
+    /// The places, each naming one carrier, one array of them or an array of them written in place, the reference bound to `binding`
+    /// may stand for: the arms of the choice it was bound to. `None` when a part of it names no carrier that is known where it is written.
     pub(in crate::types) fn referenced_places(&mut self, binding: DeclarationId) -> Option<Vec<BodyExpressionId>> {
-        let initializer = self.state.values.let_value(binding)?;
-        let mut places = Vec::new();
-        self.collect_places(initializer, &mut BTreeMap::new(), 0, &mut places).then_some(places)
+        let initializer = self.reference_initializer(binding)?;
+        self.named_places(initializer)
     }
 
-    /// Adds to `places` the carriers `expr` may name, `arguments` giving each parameter of the functions followed the expression
-    /// the call wrote for it. `false` when a part of `expr` names no carrier.
-    fn collect_places(&mut self, expr: BodyExpressionId, arguments: &mut BTreeMap<DeclarationId, BodyExpressionId>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
+    /// Adds to `places` the carriers `expr`, written in the function called with `arguments`, may name. `false` when a part of
+    /// `expr` names no carrier.
+    pub(super) fn collect_places(&mut self, expr: BodyExpressionId, arguments: &Rc<CallArguments>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
         if depth > DEEPEST_REFERENCE {
             return false;
         }
@@ -47,11 +55,11 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.collect_places(inner, arguments, depth + 1, places),
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return false };
-                if let Some(argument) = arguments.get(&decl).copied() {
-                    return self.collect_places(argument, arguments, depth + 1, places);
+                if let Some((argument, caller)) = arguments.given.get(&decl) {
+                    return self.collect_places(*argument, caller, depth + 1, places);
                 }
-                if self.state.result.handles.contains(&decl) && self.is_binding(decl) {
-                    return match self.state.values.let_value(decl) {
+                if self.is_binding(decl) {
+                    return match self.reference_initializer(decl) {
                         Some(initializer) => self.collect_places(initializer, arguments, depth + 1, places),
                         None => false,
                     };
@@ -62,14 +70,63 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.collect_block(&then, arguments, depth, places) && self.collect_places(else_, arguments, depth + 1, places),
             BodyExpressionKind::Match { arms, .. } => arms.iter().all(|arm| self.collect_places(arm.body, arguments, depth + 1, places)),
             BodyExpressionKind::Block(block) => self.collect_block(&block, arguments, depth, places),
-            BodyExpressionKind::Call { callee, arguments: written, .. } => self.collect_returned(callee, &written.iter().map(|argument| argument.value).collect::<Vec<_>>(), arguments, depth, places),
-            _ => false,
+            BodyExpressionKind::Call { callee, .. } => match self.state.design.expression_node(callee).kind {
+                BodyExpressionKind::Path(path) => {
+                    let named = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution);
+                    self.collect_returned(expr, named, arguments, depth, places)
+                }
+                _ => false,
+            },
+            BodyExpressionKind::MethodCall { .. } => match self.state.result.callee(expr) {
+                Some(Callee::Method(function)) => self.collect_returned(expr, Some(PomResolution::Declaration(function)), arguments, depth, places),
+                _ => false,
+            },
+            BodyExpressionKind::Loop { body } => {
+                let given = BodyWalk::new(self.state.design).breaks_of_loop(&body);
+                !given.is_empty() && given.into_iter().all(|value| self.collect_places(value, arguments, depth + 1, places))
+            }
+            // an array of carriers written in place: a commit names one of its elements, or writes each
+            BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } if self.is_array_of_references(expr) => {
+                places.push(expr);
+                true
+            }
+            // the value a `return` leaves with is one of the places of the function it leaves (`collect_returned`)
+            BodyExpressionKind::Return(_) => true,
+            _ => self.state.result.value_type(expr) == Some(&CheckedType::Never),
         }
     }
 
-    /// Adds `expr` to `places` when it names one carrier.
+    /// Whether the array `expr`, written in place, is one of discrete carriers and not of the values they read (§3.1.6).
+    fn is_array_of_references(&self, expr: BodyExpressionId) -> bool {
+        self.state.result.value_type(expr).is_some_and(|ty| ty.is_carrier_element() && matches!(ty.innermost(), CheckedType::Carrier { .. }))
+    }
+
+    /// The carriers `expr`, written where a reference is wanted, may name. `None` when a part of it names no carrier that is known where it
+    /// is written.
+    pub(in crate::types) fn named_places(&mut self, expr: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
+        let mut places = Vec::new();
+        self.collect_places(expr, &Rc::default(), 0, &mut places).then_some(places)
+    }
+
+    /// The value the `let` `binding` was written with: the one recorded where it was checked, or the one its statement writes, in a
+    /// function not checked yet.
+    pub(super) fn reference_initializer(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        let design = self.state.design;
+        let body = design.declaration_data(binding).parent.and_then(|parent| match &design.declaration_data(parent).kind {
+            DeclarationKind::Let(data) if matches!(design.pattern_node(data.pattern).kind, BodyPatternKind::Identifier { .. }) => Some(data.value),
+            _ => None,
+        });
+        self.state.values.let_value(binding).or(body).or_else(|| {
+            (0..design.statement_count() as u32).find_map(|index| match &design.statement_node(BodyStatementId(index)).kind {
+                BodyStatementKind::Let { pattern, initial_value: Some(initial), .. } if matches!(&design.pattern_node(*pattern).kind, BodyPatternKind::Identifier { binding: named, sub: None, .. } if *named == binding) => Some(*initial),
+                _ => None,
+            })
+        })
+    }
+
+    /// Adds `expr` to `places` when it names one carrier, one array of carriers or one bundle.
     fn collect_carrier(&mut self, expr: BodyExpressionId, places: &mut Vec<BodyExpressionId>) -> bool {
-        let named = matches!(self.carrier_named(expr), Some(CheckedType::Carrier { .. }));
+        let named = self.carrier_named(expr).is_some_and(|found| found.is_carrier_element() && matches!(found.innermost(), CheckedType::Carrier { .. })) || self.gives_a_bundle(expr);
         if named {
             places.push(expr);
         }
@@ -77,27 +134,56 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The places the value of the block `block` may name: those of its final expression.
-    fn collect_block(&mut self, block: &BlockNode, arguments: &mut BTreeMap<DeclarationId, BodyExpressionId>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
+    fn collect_block(&mut self, block: &BlockNode, arguments: &Rc<CallArguments>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
         match block.statements.last().map(|statement| self.state.design.statement_node(*statement).kind.clone()) {
             Some(BodyStatementKind::Expression { expression, semi: false }) => self.collect_places(expression, arguments, depth + 1, places),
+            // a block left by its last statement gives no value
+            Some(BodyStatementKind::Expression { expression, semi: true }) => matches!(self.state.design.expression_node(expression).kind, BodyExpressionKind::Return(_)),
             _ => false,
         }
     }
 
-    /// The places a call of the function `callee` names with the arguments `written` may give: those of the final expression of
-    /// its body, each parameter standing for its argument.
-    fn collect_returned(&mut self, callee: BodyExpressionId, written: &[BodyExpressionId], arguments: &mut BTreeMap<DeclarationId, BodyExpressionId>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
-        let BodyExpressionKind::Path(path) = self.state.design.expression_node(callee).kind else { return false };
-        let Some(PomResolution::Declaration(function)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return false };
+    /// The places the call `call` of the function `named`, written in a function called with `arguments`, may give: those of the
+    /// final expression of its body and of each `return` in it.
+    fn collect_returned(&mut self, call: BodyExpressionId, named: Option<PomResolution>, arguments: &Rc<CallArguments>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
+        let Some(PomResolution::Declaration(function)) = named else { return false };
         let data = self.state.design.declaration_data(function).clone();
-        let DeclarationKind::Fn(written_fn) = &data.kind else { return false };
-        let Some(body) = written_fn.body.clone() else { return false };
-        let parameters: Vec<DeclarationId> = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
-        if parameters.len() != written.len() {
-            return false;
+        let DeclarationKind::Fn(written) = &data.kind else { return false };
+        let Some(body) = written.body.clone() else { return false };
+        let parameters = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+        let slots = self.call_slots(call);
+        let given = parameters.zip(slots).filter_map(|(parameter, slot)| slot.map(|argument| (parameter, (argument, Rc::clone(arguments))))).collect();
+        let inside = Rc::new(CallArguments { given });
+        self.returned_values(&body).into_iter().all(|value| self.collect_places(value, &inside, depth + 1, places)) && self.collect_block(&body, &inside, depth, places)
+    }
+
+    /// The argument of each parameter of the function `call` calls, in order: the binding recorded where the call was checked, or
+    /// the arguments as written.
+    fn call_slots(&self, call: BodyExpressionId) -> Vec<Option<BodyExpressionId>> {
+        if let Some(bound) = self.state.result.binding(call) {
+            return bound.to_vec();
         }
-        arguments.extend(parameters.into_iter().zip(written.iter().copied()));
-        self.collect_block(&body, arguments, depth, places)
+        match &self.state.design.expression_node(call).kind {
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| Some(argument.value)).collect(),
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } => std::iter::once(*receiver).chain(arguments.iter().map(|argument| argument.value)).map(Some).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The value of each `return` of `body` that leaves the function: one inside a closure leaves the closure.
+    pub(super) fn returned_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let walk = BodyWalk::new(self.state.design);
+        let (mut open, mut found) = (walk.block_expressions(body), Vec::new());
+        while let Some(at) = open.pop() {
+            let kind = &self.state.design.expression_node(at).kind;
+            match kind {
+                BodyExpressionKind::Closure { .. } => continue,
+                BodyExpressionKind::Return(Some(value)) => found.push(*value),
+                _ => {}
+            }
+            open.extend(walk.expression_children(kind));
+        }
+        found
     }
 
     /// Whether a parameter of type `ty` takes a reference and not the value it reads (§3.1.6): a parameter of a nature, or a type
@@ -171,11 +257,12 @@ impl ModuleTyping<'_, '_> {
 
     /// Whether `ty` is the type of a bundle handle: the `struct` of a bundle.
     pub(in crate::types) fn is_bundle_type(&self, ty: &CheckedType) -> bool {
-        matches!(ty, CheckedType::Struct(nominal) if matches!(&self.state.design.declaration_data(nominal.declaration).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)))
+        matches!(ty, CheckedType::Struct(nominal) if self.state.design.is_bundle_struct(nominal.declaration))
     }
 
     /// The bundle a name stands for, as a receiver or the base of a field: a bundle port or signal of the module, a handle `self`,
-    /// a nested bundle field of either, an element of an array of bundles. `None` for any other expression.
+    /// a name bound to one, a nested bundle field of either, an element of an array of bundles, or what a call or a choice gives.
+    /// `None` for any other expression.
     pub(in crate::types) fn bundle_named_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.bundle_named_type(inner),
@@ -184,6 +271,7 @@ impl ModuleTyping<'_, '_> {
                 if self.state.design.is_bundle_owner(decl) || self.state.design.is_bundle_group(decl) {
                     return self.declared_bundle_type(decl);
                 }
+                self.type_module_let_read(decl);
                 self.handle_type(decl).filter(|ty| self.is_bundle_type(ty))
             }
             // a nested group, or an element of an array of bundles (`lanes[k]`): the bundle type of the element
@@ -196,6 +284,7 @@ impl ModuleTyping<'_, '_> {
                 Some((_, ty)) if self.is_bundle_type(&ty) => Some(ty),
                 _ => None,
             },
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Block(_) => self.given_bundle_type(expr),
             _ => None,
         }
     }
@@ -227,7 +316,7 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn bundle_handle_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.bundle_handle_root(inner),
-            BodyExpressionKind::Field { expression: receiver, .. } => self.bundle_handle_root(receiver),
+            BodyExpressionKind::Field { expression: receiver, .. } | BodyExpressionKind::Index { expression: receiver, .. } => self.bundle_handle_root(receiver),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(decl)) if self.handle_type(decl).is_some_and(|ty| self.is_bundle_type(&ty)) => Some(decl),
                 _ => None,
@@ -241,6 +330,7 @@ impl ModuleTyping<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.field_chain_text(*inner),
             BodyExpressionKind::Field { expression: receiver, name, .. } => format!("{}.{}", self.field_chain_text(*receiver), name.text),
+            BodyExpressionKind::Index { expression: base, .. } => format!("{}[..]", self.field_chain_text(*base)),
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|segment| segment.name.text.clone()).unwrap_or_default(),
             _ => String::new(),
         }

@@ -238,6 +238,14 @@ pub module Jfet(d: Electrical, g: Electrical, s: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance `rs`.
     signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The charge of the gate-source junction, kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The charge of the gate-drain junction, kept for its rate.
+    signal gate_drain_charge: Charge;
 }
 
 analog for Jfet {
@@ -303,13 +311,15 @@ analog for Jfet {
         v(s, source) +> 0.0;
     }
 
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
     let vgs = limit(
-        polarity_sign * v(g, source),
+        unlimited_gate_source,
         |new, old| fetlim(pnjlim(new, old, vt, critical), old, threshold),
         seed,
     );
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
     let vgd = limit(
-        polarity_sign * v(g, drain),
+        unlimited_gate_drain,
         |new, old| fetlim(pnjlim(new, old, vt, critical), old, threshold),
         seed,
     );
@@ -322,8 +332,10 @@ analog for Jfet {
     // the charge storage of the two gate junctions
     let qgs = multiplier * depletion_charge(vgs, capacitance_gate_source * area, gate_potential, GATE_GRADING, coefficient);
     let qgd = multiplier * depletion_charge(vgd, capacitance_gate_drain * area, gate_potential, GATE_GRADING, coefficient);
-    let cqgs = ddt(qgs);
-    let cqgd = ddt(qgd);
+    charge(gate_source_charge) +> qgs;
+    let cqgs = ddt(gate_source_charge);
+    charge(gate_drain_charge) +> qgd;
+    let cqgd = ddt(gate_drain_charge);
 
     // the quantities jfetask.c reports, scaled by the multiplicity as it scales them
     let gm = multiplier * polarity_sign * (ddx(cdrain, v(g, source)) + ddx(cdrain, v(g, drain)));

@@ -3,7 +3,7 @@
 
 use piperine_ir::{TypeConstant};
 use piperine_numbers::dynamic::DynamicInteger;
-use super::{CompositeKind, Bindings, ConstEval, ConstFault, FaultExit};
+use super::{Bindings, ConstEval, ConstFault, FaultExit};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::CalleeMethod;
 
@@ -11,11 +11,11 @@ impl ConstEval<'_, '_> {
     /// `Some(x)` or `None` named as a value; `None` for any other call or name.
     pub(super) fn option_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         match &self.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
+            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.optional(None))),
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
                 // the payload: a probe does not need it (`presence.rs`)
                 let inner = self.payload_of(|this| this.carried(args[0].value, bindings));
-                Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
+                Some(inner.map(|inner| self.optional(Some(inner))))
             }
             _ => None,
         }
@@ -28,41 +28,28 @@ impl ConstEval<'_, '_> {
         match parts.first().copied() {
             Some(payload) => Ok(payload),
             None => {
-                self.leaving = Some(self.make(CompositeKind::Option, Vec::new()));
+                self.leaving = Some(self.optional(None));
                 Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
             }
         }
     }
 
-    /// `unwrap` and `expect` of an `Option` (H.4 rule 2), the intrinsic methods of `Option`: the payload of `Some`, a panic on
-    /// `None`; `None` for any other method.
+    /// `unwrap` of an `Option` (H.4 rule 2), the intrinsic method of `Option`: the payload of `Some`, a panic on `None`;
+    /// `None` for any other method.
     pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        if !matches!(method, CalleeMethod::Unwrap | CalleeMethod::Expect) {
+        if !matches!(method, CalleeMethod::Unwrap) {
             return None;
         }
         Some(self.run_option_row(expr, recv, bindings))
     }
 
-    /// What the panic of the `unwrap` or `expect` call `expr` on a `None` says: the message of an `expect` (H.4 rule 2), its
-    /// last argument, when it is a text the evaluation knows.
-    fn panic_of_none(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> String {
-        let message = match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::MethodCall { arguments, .. } | BodyExpressionKind::Call { arguments, .. } => arguments.last().map(|argument| argument.value),
-            _ => None,
-        };
-        match message.and_then(|message| self.text_of_expression(message, bindings).ok()) {
-            Some((_, text)) => format!("`expect` of a `None`: {text} (H.4 rule 2)"),
-            None => "`unwrap` of a `None` (H.4 rule 2)".to_string(),
-        }
-    }
-
-    /// `unwrap` or `expect` of the `Option` `recv`.
+    /// `unwrap` of the `Option` `recv`.
     fn run_option_row(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
         let (_, parts) = self.parts_of(expr, receiver, "an `Option` row over a value")?;
         match parts.first().copied() {
             Some(value) => Ok(value),
-            None => Err(ConstFault::Panic { expression: expr, what: self.panic_of_none(expr, bindings) }),
+            None => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
         }
     }
 
@@ -94,10 +81,10 @@ impl ConstEval<'_, '_> {
         };
         let result: DynamicInteger = exact.convert(width, signed);
         if result.convert(exact_width, true) != exact {
-            return Ok(self.make(CompositeKind::Option, Vec::new()));
+            return Ok(self.optional(None));
         }
         let value = self.integer_constant(&result);
-        Ok(self.make(CompositeKind::Option, vec![value]))
+        Ok(self.optional(Some(value)))
     }
 
     /// `c.then(f)` and `c.then_some(v)` of a `bool` (H.3): `Some` of what `f` gives, or of `v`, when `c` is true, `None`
@@ -116,6 +103,6 @@ impl ConstEval<'_, '_> {
             }
             _ => None,
         };
-        Ok(self.make(CompositeKind::Option, held.into_iter().collect()))
+        Ok(self.optional(held))
     }
 }

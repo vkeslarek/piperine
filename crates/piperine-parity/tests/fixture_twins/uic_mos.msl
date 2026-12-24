@@ -1,0 +1,15 @@
+//! Twin of `tests/e2e/twins/uic_mos.cir`: a 100 nF drain capacitor precharged to 2 V discharged through a level-1 channel
+//! whose gate is the 5 V source. The initial voltage is the capacitor's `ic`: the transistor's `icvds` and `icvgs` of the
+//! fixture name the same two voltages, and holding them beside the capacitor and the source would close loops of potential
+//! sources.
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+use std::spice::passive::Capacitor;
+use std::spice::source::VoltageSource;
+
+module UicMos() {
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let vin = VoltageSource(input, gnd) { dc: Some(5.0) };
+    let c1 = Capacitor(r#out, gnd) { c: 1e-7, ic: Some(2.0) };
+    let m1 = Mos1(r#out, input, gnd, gnd) { polarity: MosfetPolarity::Nmos, w: Some(1e-5), l: Some(2e-6), vto: Some(1.0), kp: Some(2e-5), lambda: 0.02, gamma: Some(0.5), phi: Some(0.65) };
+}

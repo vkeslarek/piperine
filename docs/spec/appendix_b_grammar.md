@@ -26,7 +26,7 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | environment | `now` `freq` `temperature` `simparam` `analysis` | 5 |
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
 | names | ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 4 |
-| forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
+| forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; operands and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
 | **total** |  | **64** |
 
 ### B.1.2 The constructs, one by one
@@ -61,12 +61,12 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 27 | `others` | carrier method | `resolve` of every drive but this module's own | §5.2 |
 | 28 | `inflow` | port method | flow entering the module at a port | §6 |
 | 29 | `at` | event, core module | fires when time reaches its argument | §13 rule 4 |
-| 30 | `cross` | event, core module | fires on a rising crossing of zero | §13 rule 5, §17.3 |
+| 30 | `cross` | event, core function over a carrier | fires on a rising crossing of zero of its potential | §13 rule 5, §17.3 |
 | 31 | `settle` | event, core `fn` | fires once per time point, after the instant went quiet | §13, §15 |
-| 32 | `ddt` | core module | time derivative | §14.5, §15.2 |
-| 33 | `delay` | core module | its argument as it was `td` ago | §14.6 |
+| 32 | `ddt` | core function over a carrier | time derivative of its potential | §14.5, §15.2 |
+| 33 | `delay` | core function over a carrier | its potential as it was `td` ago | §14.6 |
 | 34 | `ddx` | core `fn` | partial derivative with respect to a probe | §14.2 |
-| 35 | `limit` | core module | Newton step limiting | §14.7, §18 |
+| 35 | `limit` | core function over a carrier | its potential with the Newton step limited | §14.7, §18 |
 | 36 | `noise` | core module | a noise source | §11.1.8, §14.8 |
 | 37 | `ac_stim` | core `fn` | small-signal stimulus | §14.3 |
 | 38 | `bound_step` | core `fn` | caps the next time step | §14.10, §17.2.5 |
@@ -86,12 +86,12 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 52 | bundle | form | a `struct` whose fields are carriers | §7 |
 | 53 | template | form | a module's name as a type; `Name { … }` as a value | §8.4 |
 | 54 | `Fn(P)` bound on modules | form | holds for every module whose port list is `P` | §8.4 |
-| 55 | value inputs and a result | form | a module placed inside an expression | §8.3 |
+| 55 | operands and a result | form | a module placed inside an expression | §8.3 |
 | 56 | `impl` on a nature or bundle | form | functions with a handle as `self` | §3.1 |
 | 57 | `pub` on body items | form | visible to the parent as `inst.name` | §8.2 |
 | 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
 | 59 | `alias` | contextual keyword | names a module with some of its params bound | §8.6 |
-| 60 | `convolve` | core module | its argument convolved with a kernel over its accepted history | §14.14 |
+| 60 | `convolve` | core function over a carrier | its potential convolved with a kernel over its accepted history | §14.14 |
 | 61 | `Discrete` | trait | the capability of a discrete nature: its carriers hold a `V` | §4 |
 | 62 | `Potential` | trait | the capability of a continuous nature: its carriers have a potential `Q` | §4 |
 | 63 | `Flow` | trait | the capability of a conservative nature: its carriers have a flow `Q` | §4 |
@@ -128,28 +128,28 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 2 | integer or float width † | `const` | no | no | `E0103` |
 | 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
 | 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
-| 5 | stream name of `emit` | `const` | n/a | no | `E0602` |
+| 5 | stream name of `emit` | `const` | n/a | no | `E0602`; `E0607` for a name that is not identifiers joined by `.` |
 | 6 | argument of `include_str` | `const` | no | no | `E0611` (reworded: "not a `str` known at elaboration") |
 | 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
 | 8 | bound param value (a placement's block, an alias's block, a template) | `param` | no | no (`E0352`) | `E0321`; `E0323` likewise |
 | 9 | `where` of a param (this param and earlier ones); `where` of a module (const generics and params) | `param` | no | no | `E0318`; module: `E0304`, and `E0802` when a host `set` makes it false |
 | 10 | initial value `= expr` of a signal, a port, a bundle field, a node | `param` | no | no | `E0210`; `E0323` for an `analysis`-stage read |
-| 11 | `where` of a signal (the committed value, and what a param `where` reads) | `param` | no | no | `E0318` |
+| 11 | `where` of a signal (the committed value, and what a param `where` reads) | `param` | no | no | `E0318`; `E0231` when it is false |
 | 12 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
 | 13 | argument of an `in` port | `discrete` | no | yes | `E0316` |
 | 14 | argument of `at` | `discrete` | no | yes | `E0442` |
 | 15 | `td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2) | `analysis` | no | yes | `E0452` |
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
-| 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
+| 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic function; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
-| 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `linearized` | no | yes | none |
+| 20 | body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 1, 15 and 19 name (`td` when `max` is given) | `linearized` | no | yes | none |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
 | 24 | body of a `fn`, a method, a closure | what the call site admits | if the call site does | no (`E0350`) | at the call, the code of the caller's position |
 
-Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
+Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the operands are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
 `emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
@@ -162,11 +162,14 @@ Which expression forms stand in which position is a consequence of the stage of 
    `continuous`, `discrete` and `solve` that §3 gives them, so a definition (row 12, `discrete`) reads no probe and a
    reaction (row 22, `continuous`) reads them. `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` are
    `analysis`, so they stand wherever `analysis` or later is admitted and in no `const` position (rows 1 to 7).
-2. `ddx`, `ac_stim` and `bound_step` stand in the `analog` block, written there (row 23); a body `let`, a value input of a module placed in a module body, a
+2. `ddx`, `ac_stim` and `bound_step` stand in the `analog` block, written there (row 23); a body `let`, an operand of a module placed in a module body, a
    reaction and the body of a `fn` admit at most `continuous` (row 20, 22, 24), and the `fn` row excludes a `ddx` .
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
-   `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `cross` or `at` in an
-   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rule 10).
+   `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `at` in an
+   `analog` block is a placement like any other there; in a reaction body it is `E0350`; in the body of a `fn` whose result is `Event` it is placed
+   where the `fn` is called (*PARA REVISÃO, pending user review*); and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). `ddt`,
+   `delay`, `convolve`, `last_accepted`, `limit` and `cross` are functions over a carrier: they place nothing and stand where a probe stands, in a
+   reaction body and a `fn` too (§14 rule 3a).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.
@@ -192,7 +195,7 @@ The notation is that of the index (§0). In addition:
 3. `( X ',' )*` denotes a comma-separated list of `X`. The comma after the last element is optional.
 4. `gen<X>` is a production parameterized by the production `X`.
 
-> **Resolution.** Convention 3 fixes the reading of every list in this grammar. Read literally, the design's productions would require a comma after the last element, which its own examples omit.
+> **Resolution.** Convention 3 fixes the reading of every list in this grammar. **A list with no element has no comma: `(,)` and `f(,)` are not derived and are `E0900`. The same holds for the field list of a struct expression and the names of a behavior block.** Read literally, the design's productions would require a comma after the last element, which its own examples omit.
 
 ### B.3.2 Productions
 
@@ -231,14 +234,14 @@ module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat1 '=' expr ';' 
                  | attrs place '=' expr ( 'after' expr )? ';'                    // a definition
                  | gen<module_item>
 param          ::= IDENT ':' type ( '=' expr )? ( 'where' expr )? ';'
-signal_decl    ::= 'signal' IDENT ':' sigtype ( '=' expr )? ';'
+signal_decl    ::= 'signal' IDENT ':' sigtype ( '=' expr )? ( 'where' expr )? ';'
 alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? ( '{' ( IDENT ( ':' expr )? ',' )* '}' )? ';'   // §8.6
 
 // ---- behavior -------------------------------------------------------------------------------
 
-behavior_block ::= 'analog'  names? 'for' path generic_args? '{' ( stmt | contribution )* '}'
-                 | 'digital' names? 'for' path generic_args? '{' digital_item* '}'
-names          ::= '<' IDENT ( ',' IDENT )* '>'
+behavior_block ::= attrs 'analog'  names? 'for' path generic_args? '{' ( stmt | contribution )* '}'     // `attrs`, so a doc comment is legal here
+                 | attrs 'digital' names? 'for' path generic_args? '{' digital_item* '}'
+names          ::= '<' IDENT ( ',' IDENT )* '>'                                  // no trailing comma
 digital_item   ::= reaction | gen<digital_item>
 gen<X>         ::= attrs 'for' pat 'in' expr '{' X* '}'
                  | attrs 'if' expr '{' X* '}' ( 'else' ( '{' X* '}' | gen<X> ) )?
@@ -250,17 +253,24 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 
 // ---- attributes -------------------------------------------------------------------------------
 
+// the closed table of A.1, one production per row
+attr_derive     ::= '#' '[' 'derive' '(' ( path ',' )* ')' ']'                   // the derivable set of A.1; `RecordValue` is never written
+attr_repr       ::= '#' '[' 'repr' '(' UINT_TYPE ')' ']'                         // UINT_TYPE: `uN`; on an enum
 attr_derivative ::= '#' '[' 'derivative' '(' ( path ',' )* ')' ']'               // on an extern "C" fn
-attr_derive     ::= '#' '[' 'derive' '(' ( path ',' )* ')' ']'                   // Repr is derivable
 attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']'  // on an extern module
+attr_doc        ::= '#' '[' 'doc' '=' STRING ']'                                  // the form of a doc comment (A.4)
+attr_stage      ::= '#' '[' 'stage' '(' STAGE ')' ']'                            // on an extern "intrinsic" item or its parameter, in `std` alone
+STAGE           ::= 'const' | 'param' | 'analysis' | 'discrete' | 'solve' | 'continuous' | 'linearized'
 ```
+
+`names` repeats the module's generics: B.3.3 item 14 is the check that `names` is the module's list. A doc comment or an attribute before `analog for` or `digital for` is legal and is kept in the metadata of the block (A.4 rule 1); the trailing comma in `analog<T, U,>`, `flip flip B` and a trailing expression in an `analog` block are `E0900`.
 
 ### B.3.3 Reading the grammar
 
 1. `where` and `;` end a param's default without lookahead.
 2. `flip` belongs to the type, so `rx: flip Stream<T>` and `[flip Stream<T>; N]` both parse.
-3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(e) { … }` is a reaction.
-4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
+3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(a) { … }` is a reaction.
+4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too, and all four forms give the one message "expected a place", whether the statement stands in a module body or in a block. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
 6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)
 
@@ -276,7 +286,7 @@ Classification that the grammar leaves to name resolution:
 | | a bundle literal | the path names a bundle (§7) |
 | | a struct expression | otherwise |
 | `IDENT ':' T` in a port list | a carrier or bundle port | `T` names a nature, a bundle, or an array of them |
-| | a value input | `T` is a value type |
+| | an operand | `T` is a value type, in a module with a result |
 | `IDENT ':' T` in a `struct` | a carrier field, making the struct a bundle | `T` names a nature or a bundle |
 
 Constraints on the productions that are checked after parsing; item 7 is checked at parse and items 8 to 13 at elaboration, during name resolution:
@@ -321,6 +331,11 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | 12 | `type`, `cast_expr` | new: the type form `T?` and its reading after `as` (B.3.7) | §1.2.8 |
 | 13 | `impl_block` | `type`, not `path generic_args?`, after `impl` and `for` | `impl<T, const N: usize> [T; N]` |
 | 14 | `args`, `callee`, `template`, `struct_expr`, `module_item`, `file` | six corrections to what the parser does: the forwarded `..name` in `args`; no `generic_args?` after a `path` that carries its own; `pat1` in the `let` of a module body; the inner docs of the file | the parser's behavior (A.9 rule 5, §3.2.15) |
+| 15 | `behavior_block` | `attrs` in front | A.4 rule 1 |
+| 16 | `attr_repr`, `attr_doc`, `attr_stage` | new: one production per attribute row | A.1 |
+| 17 | `postfix` | the tuple index is the token `TUPLE_INDEX` of A.8 rule 17 | A.8 rule 17 |
+
+> **Resolution.** Rows 11 to 17 add no construct to B.1: the first is a form of a declaration `std` already makes, the second is type syntax for `Option<T>`, and the rest make the grammar say what the parser reads.
 
 > **Resolution.** Amendments 1–9, 13 and 14 complete the grammar so that every example of this specification parses. None adds a construct to B.1. Amendment 10 is a change to the language, not to the design's listing: it adds row 59 of B.1.2.
 
@@ -368,7 +383,7 @@ Two forms that look absent are part of the language:
 - function-pointer types `fn(T, ..) -> U` (§1.2.10);
 - a negative literal as a const generic argument (`Int< -1 >`, `Int<{ -1 }>`; `Int<-1>` is reported at the `<-` token).
 
-A front end cannot reject struct-update syntax in a template (§8.4) or a blocking write, `wait` or `sleep` (§12.2) at parse: the grammar has no production for them, so they are ordinary syntax errors.
+A front end cannot reject struct-update syntax in a template (§8.4) or a blocking write, `wait` or `sleep` (§12.2) at parse: the grammar has no production for them, so they are ordinary syntax errors. A struct expression with `..` (`S { a, .., }`) is `E0900` at parse like any form the grammar does not derive.
 
 > **Resolution.** `static` items are in the table because a model keeps state only in signals (§0). The design names `const` as the only constant form and does not mention `static`.
 
@@ -460,7 +475,7 @@ cast_expr      ::= unary_expr ( 'as' type_base '?'* )*                        //
 unary_expr     ::= ( '-' | '!' ) unary_expr | postfix_expr
 postfix_expr   ::= primary postfix*
 postfix        ::= '.' IDENT                                                   // a field
-                 | '.' INT_LITERAL                                             // a tuple index
+                 | '.' TUPLE_INDEX                                             // a tuple index (A.8 rule 17)
                  | '.' IDENT generic_args? args                                // method_call (B.3.2); generic_args after '::'
                  | args ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?               // call; with the braces, an instance (B.3.2)
                  | '[' expr ']'
@@ -497,9 +512,10 @@ Reading the value grammar:
 4. A struct expression, and the param block of an instance, are not allowed at the top level of the expression in the head of `if`, `while`, `match`, `for` and `on`, where the `{` opens the body (B.3.3 item 3).
 5. A `block_expr` at the start of a statement is the whole statement: `{ a } - b;` is a block and then the statement `-b;`. Parenthesize a block that is an operand.
 6. The operand of `return` and `break`, and the body of a closure without `-> type`, extend as far to the right as an `expr` can.
-7. `>=`, `>>` and `>>=` are formed as A.10 rule 2 says. `t.0.1` is two tuple indexes.
+7. `>=`, `>>` and `>>=` are formed as A.10 rule 2 says. A tuple index is the token of A.8 rule 17, so `t.0.1` is two tuple indexes and `t.01` is `E0900`.
 8. At the start of an operand `||` opens a closure without parameters. A `&`, `&&` or `*` at the start of an operand is not an operator: it is a reference form (B.3.6).
-9. `(e)` is a parenthesized expression, `(e,)` a tuple of one field. `(T)` is the type `T`, `(T,)` a tuple type. `(p)` is the pattern `p`.
+9. `(e)` is a parenthesized expression, `(e,)` a tuple of one field, and `(,)` is `E0900`. `(T)` is the type `T`, `(T,)` a tuple type. `(p)` is the pattern `p`.
+10. `range_expr` derives no `a..=` without an upper bound: `1..=` is `E0900`.
 10. In a `stmt`, the `;` after an expression may be left out only before the `}` that closes the block: the expression is then the value of the block (§1.7.1).
 11. `signal` and `on` are items of a module body and of a `digital` block (B.3.2), never statements; written in another block they are reported by §10 rule 8.
 12. A `value_item` in a `stmt` carries its own `attrs`.

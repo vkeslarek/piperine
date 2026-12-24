@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
+    AnalogCopySlot, CancelFlags, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
     ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
@@ -22,6 +22,8 @@ pub enum Call {
     Start,
     /// The discrete side went on to the next point of a sweep, at a tick.
     ContinuePoint(Tick),
+    /// The discrete side settled its definitions before a first solve, at a tick.
+    SettleDefinitions(Tick),
     /// The discrete side advanced to a tick.
     Advance(Tick),
     /// An instant of a look-ahead finished at a tick and was handed to the delivery.
@@ -62,6 +64,16 @@ pub enum Call {
     },
     /// A host waiter was registered.
     Wait(u32),
+    /// What the host waits for on the discrete side was given.
+    WatchHost(DigitalWaits),
+    /// The instant at a tick is to suspend after its microstep 0.
+    StopFirstMicrostep(Tick),
+    /// A place was forced to bytes at a tick.
+    Force(HostPlace, Vec<u8>, Tick),
+    /// A place was released at a tick.
+    ReleaseForce(HostPlace, Tick),
+    /// The crossings the host waits for were given.
+    WatchCrossings(Vec<(u32, HostCrossing)>),
     /// The observation buffer was drained.
     Drain,
     /// The analog side proposed a step.
@@ -124,6 +136,8 @@ pub struct ScriptedDiscrete {
     pub advances: VecDeque<AdvanceOutcome>,
     /// The outcomes of `run_instant`, in order.
     pub instants: VecDeque<InstantOutcome>,
+    /// The values each `settle_definitions` changed, in order.
+    pub definitions: VecDeque<Vec<DeliveredChange>>,
     /// The shadows the side hands out.
     pub shadows: RefCell<VecDeque<ShadowOutcome>>,
     /// Observations made by each `advance`, in order.
@@ -137,6 +151,8 @@ pub struct ScriptedDiscrete {
     pub next: Option<Tick>,
     /// The net names behind boundary slots; an unnamed slot reads `slot <n>`.
     pub names: Vec<(u32, String)>,
+    /// Each `reopen`, in order: its tick, and whether the instant goes on at the next microstep or at its last.
+    pub reopens: Vec<(Tick, bool)>,
     buffer: Vec<SideObservation>,
     marks: StdCell<u32>,
 }
@@ -148,12 +164,14 @@ impl ScriptedDiscrete {
             log: Rc::clone(log),
             advances: VecDeque::new(),
             instants: VecDeque::new(),
+            definitions: VecDeque::new(),
             shadows: RefCell::new(VecDeque::new()),
             advance_observations: VecDeque::new(),
             advance_instants: VecDeque::new(),
             instant_observations: VecDeque::new(),
             next: None,
             names: Vec::new(),
+            reopens: Vec::new(),
             buffer: Vec::new(),
             marks: StdCell::new(0),
         }
@@ -193,6 +211,10 @@ impl DigitalSide for ScriptedDiscrete {
         self.record(Call::ContinuePoint(at));
         Ok(())
     }
+    fn settle_definitions(&mut self, at: Tick, _limit: SideHorizon) -> Result<Vec<DeliveredChange>> {
+        self.record(Call::SettleDefinitions(at));
+        Ok(self.definitions.pop_front().unwrap_or_default())
+    }
     fn next_due(&self) -> Option<Tick> {
         self.next
     }
@@ -214,6 +236,9 @@ impl DigitalSide for ScriptedDiscrete {
         self.record(Call::RunInstant { at, samples: samples.to_vec(), limit, mode });
         self.buffer.extend(self.instant_observations.pop_front().unwrap_or_default());
         Ok(self.instants.pop_front().unwrap_or_default())
+    }
+    fn reopen(&mut self, at: Tick, next_microstep: bool) {
+        self.reopens.push((at, next_microstep));
     }
     fn land_settle_commits(&mut self, tick: Tick) {
         self.record(Call::LandSettleCommits(tick));
@@ -244,6 +269,26 @@ impl DigitalSide for ScriptedDiscrete {
     }
     fn wait(&mut self, net: EventNetId) {
         self.record(Call::Wait(net.0));
+    }
+    fn watch_host(&mut self, waits: &DigitalWaits) {
+        self.record(Call::WatchHost(waits.clone()));
+    }
+    /// The script says where `advance` lands, so the flag is not read.
+    fn heed_cancel(&mut self, _flags: Option<CancelFlags>) {}
+    fn stop_first_microstep(&mut self, tick: Tick) {
+        self.record(Call::StopFirstMicrostep(tick));
+    }
+    /// The script refuses nothing.
+    fn check_host(&self, _work: &HostWork, _at: Tick) -> Result<()> {
+        Ok(())
+    }
+    fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()> {
+        self.record(Call::Force(place, bytes.to_vec(), at));
+        Ok(())
+    }
+    fn release_force(&mut self, place: HostPlace, at: Tick) -> Result<()> {
+        self.record(Call::ReleaseForce(place, at));
+        Ok(())
     }
     fn drain(&mut self, out: &mut SideObservations) {
         self.record(Call::Drain);
@@ -346,6 +391,9 @@ impl AnalogSide for ScriptedAnalog {
     }
     fn restore(&mut self, mark: &u32) {
         self.record(Call::AnalogRestore(*mark));
+    }
+    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) {
+        self.record(Call::WatchCrossings(watches.to_vec()));
     }
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         self.record(Call::DrainTraces);

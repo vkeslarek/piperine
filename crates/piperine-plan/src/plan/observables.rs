@@ -3,16 +3,17 @@
 //! (`PinLayout`). One function of their own, `operating_point`, writes them all, in a body with an `analog` block or
 //! without one: the solver evaluates it at an accepted solution only (ABI Annex D), so a Newton iteration pays nothing
 //! for them and `terms` reads and writes what it did before. The solver keeps the bytes of the accepted solution for
-//! the host. An observable whose value reads an array carrier is not carried: an analog function reads no array pin
-//! (ABI §7.3, condition 3), and the host refuses its path by name (`GAPS.md` H20). A `let` no host reads is not carried:
+//! the host. An analog function reads no array pin (ABI §7.3, condition 3): an element of an array of carriers the value
+//! reads is its mirror, which `Ir::with_observed` makes with the mark. A `let` no host reads is not carried:
 //! a design pays for a variable only when a host reads it, so its functions, its fusion and its code are those of the
 //! design with no named `let`.
 
 use piperine_abi::shape::specification::OperatingPointVariableSpecification;
-use piperine_ir::{Body, DependencyTarget as Query, ValueType};
+use piperine_ir::{Body, DependencyTarget as Query};
 
-use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
+use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanTarget, PlanTerm, ReadSet};
 use crate::pin::PinLayout;
+use crate::prepared::PreparedValues;
 
 impl BodyPlan {
     /// Whether observable `k` of `body` is an operating-point variable of its shape: a host asked for it and it can be one.
@@ -20,23 +21,10 @@ impl BodyPlan {
         body.observables().get(k).is_some_and(|observable| observable.observed) && Self::can_carry_observable(body, k)
     }
 
-    /// Whether observable `k` of `body` can be an operating-point variable: its value has a pin layout and reads no array
-    /// carrier.
+    /// Whether observable `k` of `body` can be an operating-point variable: its value has a pin layout.
     pub fn can_carry_observable(body: Body<'_>, k: usize) -> bool {
         let Some(observable) = body.observables().get(k) else { return false };
-        PinLayout::in_ir(body.ir(), body.ir().expression_type(observable.expression)).is_some() && !Self::observable_reads_an_array(body, k)
-    }
-
-    /// Whether the value of observable `k` of `body` reads a carrier that holds an array (an array of carriers, `count`, or one
-    /// carrier of an array type), which no analog function reads.
-    pub fn observable_reads_an_array(body: Body<'_>, k: usize) -> bool {
-        let set = ReadSet::target(body, Query::Observable(k as u32));
-        set.0.iter().any(|source| match source {
-            PlanSource::Carrier(c) | PlanSource::CarrierPrevious(c) | PlanSource::CarrierChanged(c) | PlanSource::Others(c) | PlanSource::Whole(c) | PlanSource::Element(c, _, _) => {
-                body.carriers().get(*c as usize).is_some_and(|carrier| carrier.count.is_some() || matches!(carrier.value_type, ValueType::Array(..)))
-            }
-            _ => false,
-        })
+        PinLayout::in_ir(body.ir(), body.ir().expression_type(observable.expression)).is_some()
     }
 
     /// The observables of `body` its shape carries, by index.
@@ -58,7 +46,7 @@ impl BodyPlan {
 
     /// The function `operating_point`, when the body carries an observable: it reads what each value reads and writes
     /// every operating-point variable, with no partial (nothing differentiates an operating-point variable).
-    pub(crate) fn operating_point_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    pub(crate) fn operating_point_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
         let carried = Self::carried_observables(body);
         if carried.is_empty() {
             return;
@@ -68,7 +56,7 @@ impl BodyPlan {
             all.union(&ReadSet::target(body, Query::Observable(*k)));
         }
         let writes = carried.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
-        let plan = Self::function(PlanMode::OperatingPoint, &all, writes);
+        let plan = Self::function(PlanMode::OperatingPoint, &prepared.read_by(PlanMode::OperatingPoint, all), writes);
         Self::declare(s, pins, terms, body, "operating_point", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
     }

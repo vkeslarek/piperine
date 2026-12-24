@@ -1,5 +1,7 @@
 //! The options of a transient: its time span, its step bounds, what it records and keeps.
 
+use crate::protocol::CancelFlags;
+
 /// What a transient keeps of the steps it takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Keep {
@@ -20,6 +22,18 @@ pub enum Reentry {
     /// The last step only: the other steps carry none, and a run that records many steps holds
     /// one state instead of one per step.
     LastStep,
+}
+
+/// Which tick's instant runs at an exact stop (§15). A run that continues one to the next exact stop counts its ticks
+/// from the tick that one ended at, so that two periods of a periodic steady state end after the same instants (§16.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExactStop {
+    /// The tick nearest the stop.
+    Nearest,
+    /// The tick nearest the stop, or the one after the stop when the run would take fewer ticks than these.
+    AtLeast(i64),
+    /// The tick nearest the stop, or an earlier one when the run would take more ticks than these.
+    AtMost(i64),
 }
 
 /// What a transient runs: its time span, its step bounds, what it records and which steps it keeps.
@@ -80,6 +94,11 @@ pub struct TransientAnalysisOptions {
     /// observer does not see them (the orbit of a periodic steady state) turns it on.
     pub record_operating_point_variables: bool,
 
+    /// Flow terms whose flow each kept [`TransientStep`](crate::prelude::TransientStep) carries
+    /// (`TransientStep::term_value`), for a host that reads the kept steps and not a step observer. Empty by default,
+    /// and then nothing more is evaluated. A term the circuit does not have fails the setup naming it.
+    pub record_terms: Vec<crate::circuit::result::FlowTerm>,
+
     /// Per-device observable requests for selective recording.
     /// Empty by default (no selective recording — the prior all-or-nothing
     /// behavior stays controlled by `record_device_state`). When non-empty,
@@ -103,12 +122,39 @@ pub struct TransientAnalysisOptions {
     /// Which steps carry a re-entry state (a transient of devices). `Reentry::LastStep` is for a
     /// run that continues from its last step only: a re-entry from any other step fails.
     pub reentry: Reentry,
+
+    /// Whether the run ends at `stop_time` itself and not at the tick nearest it (§15): a shot of a periodic steady
+    /// state, whose period is exact (§16.3). The instant of the stop's tick runs at the stop. `None` rounds the stop.
+    pub exact_stop: Option<ExactStop>,
+
+    /// The host's flags that stop the run: read after each accepted step, and once one is set the run ends there with
+    /// `AnalogError::Cancelled`. `None` reads nothing.
+    pub cancel: Option<CancelFlags>,
 }
 
 impl TransientAnalysisOptions {
+    /// The smallest step of a transient that gives no `dt_min`: one tick of the default resolution.
+    pub const SMALLEST_STEP: f64 = 1e-15;
+
+    /// The time of the tick of `tick` seconds nearest `seconds` (§15 T2); `seconds` with its own bits when it lies
+    /// within a few ulps of that tick.
+    pub fn grid_time(seconds: f64, tick: f64) -> f64 {
+        let ticks = seconds / tick;
+        let nearest = ticks.round();
+        let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
+        if on_grid { seconds } else { nearest * tick }
+    }
+
+    /// Whether the largest step was written, and is not the default, the stop over 100.
+    pub(super) fn writes_max_time_step(&self) -> bool {
+        self.max_time_step.to_bits() != (self.stop_time / 100.0).to_bits()
+    }
+
     /// The `dt` bounds the stepper strategy clamps into.
     pub fn step_limits(&self) -> piperine_analog_solver::convergence::StepLimits {
-        piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step: self.max_time_step }
+        // a default largest step (the stop over 100) under the smallest step is the smallest step
+        let max_time_step = self.max_time_step.max(self.min_time_step);
+        piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step }
     }
 
     /// Create transient options. The integrator is always adaptive (PI
@@ -117,18 +163,27 @@ impl TransientAnalysisOptions {
         Self {
             stop_time,
             time_step,
-            min_time_step: 1e-15,
+            min_time_step: Self::SMALLEST_STEP,
             max_steps: 2_000_000,
             max_time_step: (stop_time / 100.0),
             record_from: 0.0,
             start_time: 0.0,
             record_device_state: false,
             record_operating_point_variables: false,
+            record_terms: Vec::new(),
             probe_selection: crate::circuit::introspect::ProbeSelection::new(),
             ttol: 1e-12,
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
+            exact_stop: None,
+            cancel: None,
         }
+    }
+
+    /// Stop the run after the first accepted step at which a flag of `flags` is set.
+    pub fn with_cancel(mut self, flags: impl Into<CancelFlags>) -> Self {
+        self.cancel = Some(flags.into());
+        self
     }
 
     /// Set which steps carry a re-entry state.

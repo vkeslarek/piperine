@@ -7,10 +7,10 @@
 use std::cell::{Cell, RefCell};
 
 use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream, ValueType};
-use piperine_plan::{RecordLayout, StatementPlan, PlanTarget};
+use piperine_plan::{RecordLayout, StatementPlan, PlanTarget, TraceLog};
 
 use crate::TranspileError;
-use crate::print::ExpressionPrinter;
+use crate::print::{ExpressionPrinter, RealLift, TypeItems};
 
 /// Prints the record writes of one owner: the record streams and trace sites of its body, the
 /// carriers a reaction commits to, and what the code printed so far commits.
@@ -20,8 +20,12 @@ pub struct RecordPrinter {
     carriers: Vec<ValueType>,
     /// The record streams of the owner's body, by index; empty for a function.
     streams: Vec<Stream>,
+    /// The name the code writes each of those streams by (`Body::stream_instance`), by index.
+    written: Vec<String>,
     /// The stream each trace site of the owner's body writes, by site; empty for a function.
     traces: Vec<u32>,
+    /// Whether a loop of the body writes records: a trace then adds its record to the log of the evaluation (`TraceLog`).
+    logs: bool,
     /// Whether a commit has a place to go: the code of a reaction.
     commits: bool,
     /// The carrier and `min_after` of each commit printed so far, in printing order: the order
@@ -38,7 +42,7 @@ impl RecordPrinter {
 
     /// The printer of the record writes of an owner with no body: a function or a type item, which has none.
     pub(crate) fn of_function() -> RecordPrinter {
-        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), traces: Vec::new(), commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
+        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), written: Vec::new(), traces: Vec::new(), logs: false, commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
     }
 
     /// The printer of the record writes of the code of `body`: its streams, trace sites and carriers, no commit.
@@ -46,7 +50,9 @@ impl RecordPrinter {
         RecordPrinter {
             carriers: body.carriers().iter().map(|c| c.value_type.clone()).collect(),
             streams: body.streams().to_vec(),
+            written: body.streams().iter().map(|stream| body.stream_instance(&stream.name).1.to_string()).collect(),
             traces: body.traces().iter().map(|t| t.stream).collect(),
+            logs: body.repeats_traces(),
             commits: false,
             committed: RefCell::new(Vec::new()),
             finishes: Cell::new(false),
@@ -124,7 +130,8 @@ impl RecordPrinter {
                 let count = facts.count.unwrap_or(0);
                 Ok(format!("commits_.commit_element({index}, {}, {count}, {:?}, {value}, {after});", expressions.index_value(element)?, facts.path))
             }
-            None if expressions.facts[carrier as usize].resolved => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
+            // a field is committed alone: the drive is present since its initial value
+            None if expressions.facts[carrier as usize].resolved && target.is_none_or(|t| t.path.is_empty()) => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
             None => Ok(format!("commits_.commit({index}, {value}, {after});")),
         }
     }
@@ -132,8 +139,9 @@ impl RecordPrinter {
     /// A trace (`emit` in `analog`, §19 rule 4): the record of its stream, its `BOOL` presence byte
     /// set and each value field written where the layout puts it, stored in the `traces_` buffer of
     /// the site; `terms` copies the buffer to the site's `TRACE` watch. A statement that does not
-    /// execute leaves the buffer empty, which is the empty record (ABI §6.6). The text fields stay
-    /// in the IR.
+    /// execute leaves the buffer empty, which is the empty record (ABI §6.6). In a body whose loops
+    /// write records it is added to the log instead, after the records written before it. The text
+    /// fields stay in the IR.
     pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, site: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
         let origin = fields
             .iter()
@@ -159,9 +167,10 @@ impl RecordPrinter {
                         return Err(unsupported(&format!("a trace of field {field} of stream `{}`, out of range", declared.name)));
                     };
                     let mut text = expressions.expression(*value)?;
-                    // a real is an `R` in a generic block: its value is what the record holds
-                    if field_type.value_type == ValueType::F64 && !expressions.plain {
-                        text = format!("({text}).value()");
+                    // a real is an `R` in a generic block, one inside a tuple, an array or a struct as well: its value is what the
+                    // record holds
+                    if !expressions.plain {
+                        text = RealLift::new(expressions.ir, &TypeItems::new(expressions.ir)).value(&field_type.value_type, &text);
                     }
                     writes.push(format!("runtime::Carried::write_pin({text}, &mut record_[{}..]); // {}", start + offset, field_type.name));
                 }
@@ -173,7 +182,12 @@ impl RecordPrinter {
         lines.push(format!("let mut record_ = [0u8; {}];", layout.trace_size()));
         lines.push("record_[0] = 1;".to_string());
         lines.extend(writes);
-        lines.push(format!("{}[{site}] = Some(record_.to_vec());", Self::TRACES));
+        lines.push(if self.logs {
+            let at = format!("{}:{}:{}", origin.file, origin.line, origin.column);
+            format!("{}.push({site}, &record_, {}, {at:?});", Self::TRACES, TraceLog::CAPACITY)
+        } else {
+            format!("{}[{site}] = Some(record_.to_vec());", Self::TRACES)
+        });
         Ok(lines.join("\n"))
     }
 
@@ -199,7 +213,7 @@ impl RecordPrinter {
         let Some(layout) = RecordLayout::in_ir(expressions.ir, declared) else {
             return Err(unsupported(&format!("emit to stream `{}`, whose fields no pin holds", declared.name)));
         };
-        let stream_name = declared.name.as_str();
+        let stream_name = self.written.get(stream as usize).map_or(declared.name.as_str(), String::as_str);
         let mut evaluated = Vec::new();
         let mut writes = Vec::new();
         let mut texts = Vec::new();

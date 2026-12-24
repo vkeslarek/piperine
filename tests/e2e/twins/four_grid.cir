@@ -1,0 +1,13 @@
+* four_grid — a 1 kHz sine through 1 kOhm into a diode to ground. The samples are ngspice's own
+* solved points (no `.options interp`), exported beside the `.four` table of the same run, so
+* `Fourier::of` is compared on the same data and does not depend on the steps of this simulator.
+V1 in 0 dc 0 sin(0 1 1k)
+R1 in out 1000
+D1 out 0 DMOD
+.model DMOD D(IS=1e-14 N=1)
+.control
+tran 5u 3m
+wrdata four_grid_tran v(out)
+fourier 1k v(out)
+.endc
+.end

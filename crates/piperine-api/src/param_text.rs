@@ -1,4 +1,4 @@
-//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set_text` carry the text; the type of the param decides
+//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set` carry the text; the type of the param decides
 //! what it means: an integer literal of the type and range (decimal, `0x`, `0b`, `_` between
 //! digits), the bare name of a variant of a unit enum, `None` or a value of `T` for an `Option<T>`, the
 //! four-state pattern of §22.1.4 (`10xz`) for a `Logic<N>`.
@@ -30,6 +30,17 @@ impl ParamTextScalar {
             ParamTextScalar::Real(value) => Some(value),
             ParamTextScalar::Integer(value) if value.unsigned_abs() <= 1 << 53 => Some(value as f64),
             ParamTextScalar::Integer(_) => None,
+        }
+    }
+
+    /// The `width` bytes a pin or a net of the one-valued type `ty` holds for it, little-endian; `None` when `ty` is no type of
+    /// one value.
+    pub(crate) fn packed(&self, ty: &ValueType, width: usize) -> Option<Vec<u8>> {
+        match (*self, ty) {
+            (ParamTextScalar::Real(value), ValueType::F64) => Some(value.to_le_bytes().to_vec()),
+            (ParamTextScalar::Real(value), ValueType::Bool) => Some(vec![u8::from(value != 0.0)]),
+            (ParamTextScalar::Integer(value), _) => value.to_le_bytes().get(..width).map(<[u8]>::to_vec),
+            _ => None,
         }
     }
 }
@@ -77,11 +88,17 @@ impl ParamText {
             .instance_at(&path.instance)
             .and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{}` names no param of the design", path.label()) })?;
-        let reading = ParamTextReading { ir, label: path.label(), text: text.trim() };
-        match &ty {
+        ParamText::read_as(ir, path.label(), &ty, text)
+    }
+
+    /// `text` as a value of the type `ty`; `label` names in a refusal what the value is given to.
+    pub(crate) fn read_as(ir: &Ir, label: String, ty: &ValueType, text: &str) -> Result<ParamText, Failure> {
+        let reading = ParamTextReading { ir, label, text: text.trim() };
+        match ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
-            ValueType::Text => Err(crate::params::Params::fixed_text(&path.label())),
+            ValueType::Text => Err(crate::params::Params::fixed_text(&reading.label)),
             option if OptionType::variants(ir, option).is_some() => reading.option(option, "").map(|leaves| ParamText::Option { leaves }),
+            other if ir.hand_written_levels(other).is_some() => Err(reading.refused(CellShape::HAND_WRITTEN.to_string())),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
             other if ir.is_composite_value(other) => Err(reading.refused("a composite param, an enum with fields included, is set by its leaves, `<param>.<leaf>`".to_string())),
             other => reading.scalar(other).map(ParamText::Whole),
@@ -139,6 +156,8 @@ impl ParamTextReading<'_> {
                 _ => Err(self.refused("a `bool` is `true` or `false`".to_string())),
             },
             integer if integer.is_integer() => self.integer(integer).map(ParamTextScalar::Integer),
+            // the payload of an `Option`
+            other if self.ir.hand_written_levels(other).is_some() => Err(self.refused(CellShape::HAND_WRITTEN.to_string())),
             ValueType::Enum(_) => self.variant(ty).map(ParamTextScalar::Integer),
             other => Err(self.refused(format!("a value of type {other} cannot be given as text"))),
         }
@@ -185,7 +204,7 @@ impl ParamTextReading<'_> {
             leaves.extend(reading.option(&variants.payload, &format!("{leaf}."))?);
             return Ok(leaves);
         }
-        if self.ir.is_composite_value(&variants.payload) {
+        if self.ir.hand_written_levels(&variants.payload).is_none() && self.ir.is_composite_value(&variants.payload) {
             return Err(self.refused(format!("the payload is a composite: set `{prefix}tag` and the leaves of `{leaf}`")));
         }
         let payload = match reading.scalar(&variants.payload)? {

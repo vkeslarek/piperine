@@ -1,14 +1,16 @@
 //! The reads of a † row of T1 that are no site recorded where an expression is typed (Appendix B.2.1, Part III §8.1.2): the
 //! condition, the discriminant and the guards of an `if` or a `match` that chooses structure (row 4: a node the choice
 //! yields, or an instance it places), the trip count of a loop whose body places or contributes (row 18), and what decides
-//! whether the `max` of a `delay` is given (row 15 †: a choice of structure, decided at elaboration). A param read there is
+//! whether the `max` of a `delay` is given (row 15 †: a choice of structure, decided at elaboration), with the table of a
+//! `table_model`, whose interpolant is computed once at elaboration (§22.2.15, Appendix C). A param read there is
 //! structural, so the checker answers `is_structural_param` for them as for every other † row. The kind of a branch a param
 //! alone selects among contributions (§11 rule 3) is held by elaboration, which reads the contributions' kinds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::{CoreSite, ProbeChoices};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, LanguageItem};
+use crate::types::carrier::event_sources::EventSources;
 use crate::types::{Callee, CheckedType};
 
 use super::judge::GivenInput;
@@ -39,7 +41,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         StructuralSites { design, types, callees, given }
     }
 
-    /// Every expression that stands at row 4 or row 18 by its form.
+    /// Every expression that stands at row 4 or row 18 by its form, and every table of samples.
     pub(in crate::types) fn roots(&self) -> Vec<BodyExpressionId> {
         let mut roots = Vec::new();
         // a choice a probe reads is a dispatch on its selector and makes no structure (`probe_choices.rs`)
@@ -56,6 +58,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                     roots.extend(arms.iter().filter_map(|arm| arm.guard));
                 }
                 BodyExpressionKind::For { iter, body, .. } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*iter),
+                BodyExpressionKind::Call { arguments, .. } if self.reads_a_table(expression) => roots.extend(arguments.get(1).map(|table| table.value)),
                 BodyExpressionKind::While { condition, body } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*condition),
                 _ => {}
             }
@@ -63,20 +66,26 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         roots
     }
 
+    /// Whether the call `expression` is one of `table_model`, whose second argument is its table.
+    fn reads_a_table(&self, expression: BodyExpressionId) -> bool {
+        matches!(self.callees.get(&expression), Some(Callee::Function(function)) if self.design.language_items().item(*function) == Some(LanguageItem::TableModel))
+    }
+
     /// Whether the `if` or `match` `expression`, whose branches are the statements `blocks` and the expressions `branches`,
-    /// yields a node or places an instance in a branch: the condition then chooses structure (row 4).
+    /// yields a node or places a module with no result in a branch: the condition then chooses structure (row 4). A module with a
+    /// result is placed whatever the condition, which chooses only the value read (§8.3.4).
     fn chooses_structure<'s>(&self, expression: BodyExpressionId, blocks: Vec<&'s [crate::pom::BodyStatementId]>, branches: impl Iterator<Item = BodyExpressionId>) -> bool {
         let yields_node = matches!(self.types[expression.index()], Some(CheckedType::Node(_) | CheckedType::AnyNode));
-        yields_node || blocks.iter().any(|statements| self.places(statements, std::iter::empty())) || branches.into_iter().any(|branch| self.places(&[], std::iter::once(branch)))
+        yields_node || blocks.iter().any(|statements| self.places(statements, std::iter::empty(), Self::is_plain)) || branches.into_iter().any(|branch| self.places(&[], std::iter::once(branch), Self::is_plain))
     }
 
     /// Whether a loop body, the statements `statements`, places an instance or a core site, or contributes (row 18).
     fn builds_structure(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>) -> bool {
         let contributes = BodyWalk::new(self.design).nested_statements(statements).iter().any(|statement| matches!(self.design.statement_node(*statement).kind, BodyStatementKind::Contribution { .. }));
-        contributes || self.places(statements, roots) || self.places_core_sites(statements)
+        contributes || self.places(statements, roots, |_, _| true) || self.places_core_sites(statements)
     }
 
-    /// Whether `statements` place a core site (§8.3.6): each is a placement, one copy per iteration of the loop around it.
+    /// Whether `statements` place a core site (§8.3.6) or an event source (§13 rule 10) that has one copy per iteration of the loop around it.
     fn places_core_sites(&self, statements: &[crate::pom::BodyStatementId]) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut below = Vec::new();
@@ -85,11 +94,18 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                 walk.descendants_depth_first(expression, &mut below);
             }
         }
-        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()))
+        let sources = EventSources::new(self.design, self.callees);
+        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()) || sources.may_give(expression))
     }
 
-    /// Whether `statements` and `roots` place an instance: a call whose callee the check recorded as a module.
-    fn places(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>) -> bool {
+    /// Whether the module `module` has no result: its instance is no value.
+    fn is_plain(&self, module: DeclarationId) -> bool {
+        matches!(&self.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_none())
+    }
+
+    /// Whether `statements` and `roots` place an instance of a module that is `counted`: a call whose callee the check recorded as a
+    /// module.
+    fn places(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>, counted: impl Fn(&Self, DeclarationId) -> bool) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut pending: Vec<BodyExpressionId> = roots.collect();
         pending.extend(walk.nested_statements(statements).into_iter().chain(statements.iter().copied()).flat_map(|statement| walk.statement_own_expressions(statement)));
@@ -98,7 +114,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
             if !visited.insert(at) {
                 continue;
             }
-            if matches!(self.callees.get(&at), Some(Callee::Module(_))) {
+            if matches!(self.callees.get(&at), Some(Callee::Module(module)) if counted(self, *module)) {
                 return true;
             }
             pending.extend(walk.expression_children(&self.design.expression_node(at).kind));

@@ -235,17 +235,17 @@ pub enum LanguageItem {
     Panic,
     /// `std::core::structure`, the namespace of the core modules placed where instances go (§14.5 to §14.8, §8.3.4).
     CoreStructure,
-    /// `std::core::structure::ddt`, the time derivative (§14.5).
+    /// `std::core::solve::ddt`, the time derivative (§14.5).
     Ddt,
-    /// `std::core::structure::delay`, the delayed value (§14.6).
+    /// `std::core::solve::delay`, the delayed value (§14.6).
     Delay,
-    /// `std::core::structure::limit`, Newton step limiting (§14.7).
+    /// `std::core::solve::limit`, the potential of a branch with its Newton step limited (§14.7).
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
     Noise,
-    /// `std::core::structure::convolve`, a convolution with a kernel over the accepted history (§14.14).
+    /// `std::core::solve::convolve`, a convolution with a kernel over the accepted history (§14.14).
     Convolve,
-    /// `std::core::structure::last_accepted`, the value at the last accepted time point (§14.15).
+    /// `std::core::solve::last_accepted`, the value at the last accepted time point (§14.15).
     LastAccepted,
     /// `std::sequences::Range`, the type of a range expression (§1.5.11, H.6).
     Range,
@@ -433,8 +433,6 @@ pub enum LanguageItem {
     OptionIsNone,
     /// `std::option::Option::unwrap`, the payload of a `Some`; panics on `None` (§1 rule 11) (H.4).
     OptionUnwrap,
-    /// `std::option::Option::expect`, the payload of a `Some`; panics on `None` with `msg` (H.4).
-    OptionExpect,
     /// `std::option::Option::unwrap_or`, the payload of a `Some`, `d` on `None`; `d` is always evaluated (H.4).
     OptionUnwrapOr,
     /// `std::option::Option::unwrap_or_else`, the payload of a `Some`, `f()` on `None`; `f` is called only then (H.4).
@@ -527,6 +525,8 @@ pub enum LanguageItem {
     SharedOthers,
     /// `std::core::Conserved::inflow`, the flow into a port (§14.1).
     ConservedInflow,
+    /// `std::core::InstanceMultiplicity::count`, the number of copies an instance stands for (§8.5.6).
+    InstanceMultiplicityCount,
     /// `std::sequences::Iterator`, the type of an iterator (H.7).
     Iterator,
 }
@@ -639,17 +639,17 @@ impl LanguageItem {
         (LanguageItem::Ddx, "core::analog::ddx", ItemShape::Function),
         (LanguageItem::AcStim, "core::analog::ac_stim", ItemShape::Function),
         (LanguageItem::BoundStep, "core::analog::bound_step", ItemShape::Function),
-        (LanguageItem::Cross, "core::cross", ItemShape::Module),
+        (LanguageItem::Cross, "core::cross", ItemShape::Function),
         (LanguageItem::At, "core::at", ItemShape::Module),
         (LanguageItem::Settle, "core::settle", ItemShape::Function),
         (LanguageItem::Panic, "core::panic", ItemShape::Function),
         (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
-        (LanguageItem::Ddt, "core::structure::ddt", ItemShape::Module),
-        (LanguageItem::Delay, "core::structure::delay", ItemShape::Module),
-        (LanguageItem::Limit, "core::structure::limit", ItemShape::Module),
+        (LanguageItem::Ddt, "core::solve::ddt", ItemShape::Function),
+        (LanguageItem::Delay, "core::solve::delay", ItemShape::Function),
+        (LanguageItem::Limit, "core::solve::limit", ItemShape::Function),
         (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
-        (LanguageItem::Convolve, "core::structure::convolve", ItemShape::Module),
-        (LanguageItem::LastAccepted, "core::structure::last_accepted", ItemShape::Module),
+        (LanguageItem::Convolve, "core::solve::convolve", ItemShape::Function),
+        (LanguageItem::LastAccepted, "core::solve::last_accepted", ItemShape::Function),
         (LanguageItem::Range, "sequences::Range", ItemShape::Struct),
         (LanguageItem::Option, "option::Option", ItemShape::Enum),
         (LanguageItem::OptionNone, "option::Option::None", ItemShape::Variant),
@@ -743,7 +743,6 @@ impl LanguageItem {
         (LanguageItem::OptionIsSome, "option::Option::is_some", ItemShape::Method),
         (LanguageItem::OptionIsNone, "option::Option::is_none", ItemShape::Method),
         (LanguageItem::OptionUnwrap, "option::Option::unwrap", ItemShape::Method),
-        (LanguageItem::OptionExpect, "option::Option::expect", ItemShape::Method),
         (LanguageItem::OptionUnwrapOr, "option::Option::unwrap_or", ItemShape::Method),
         (LanguageItem::OptionUnwrapOrElse, "option::Option::unwrap_or_else", ItemShape::Method),
         (LanguageItem::OptionMap, "option::Option::map", ItemShape::Method),
@@ -790,6 +789,7 @@ impl LanguageItem {
         (LanguageItem::ChangesPrevious, "core::Changes::prev", ItemShape::Function),
         (LanguageItem::SharedOthers, "core::Shared::others", ItemShape::Function),
         (LanguageItem::ConservedInflow, "core::Conserved::inflow", ItemShape::Function),
+        (LanguageItem::InstanceMultiplicityCount, "core::InstanceMultiplicity::count", ItemShape::Function),
         (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
     ];
 
@@ -862,13 +862,25 @@ impl LanguageItem {
                 | LanguageItem::BoundStep
                 | LanguageItem::Settle
                 | LanguageItem::Panic
-        )
+        ) || self.reads_a_carrier()
+    }
+
+    /// Whether the item is one of the core functions over a carrier (§14 rule 3a): the ones that read its history, `cross` and
+    /// `limit`. The first argument and `b` name the branch, as a probe's nodes do.
+    pub fn reads_a_carrier(self) -> bool {
+        self.reads_a_carrier_history() || matches!(self, LanguageItem::Cross | LanguageItem::Limit)
+    }
+
+    /// Whether the item is one of the core functions over a carrier that read its history (§14 rule 3a): the solver keeps a site
+    /// for a call of one, so an `analog` block that calls it has structure of its own.
+    pub fn reads_a_carrier_history(self) -> bool {
+        matches!(self, LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Convolve | LanguageItem::LastAccepted)
     }
 
     /// Whether the item is one of the core modules `std/core.msl` declares (§14): `extern "intrinsic"` modules whose body
     /// the simulator provides.
     pub fn is_core_module(self) -> bool {
-        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise | LanguageItem::Convolve | LanguageItem::LastAccepted)
+        matches!(self, LanguageItem::At | LanguageItem::Noise)
     }
 
     /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).

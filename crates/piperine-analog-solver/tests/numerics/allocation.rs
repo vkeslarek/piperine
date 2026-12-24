@@ -124,7 +124,7 @@ struct Probe;
 impl Probe {
     /// The ambient of every evaluation.
     fn ambient() -> SolveEnvironment {
-        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The allocations the calling thread makes while `work` runs.

@@ -268,6 +268,27 @@ fn a_module_local_loop_of_resolved_drives_is_accepted() {
 }
 
 #[test]
+fn a_signal_of_a_value_type_is_e0187_naming_the_discrete_form() {
+    // §5.1.4: a signal is a carrier of a nature, whether or not the module reads it; a value type, alone, as the element of
+    // an array, as a struct of values or as a type parameter bound by `Repr`, is none
+    for (text, element) in [
+        ("module Top() { signal x: f64 = 1.0; }", "f64"),
+        ("module Top() { signal x: bool; }", "bool"),
+        ("module Top() { signal x: [u8; 2]; }", "u8"),
+        ("module Top() { for k in 0..2 { signal x: f64; } }", "f64"),
+        ("struct Point { a: f64, b: f64 }\nmodule Top() { signal x: Point; }", "Point"),
+        ("module Holder<T: Repr>(in clk: Bit) { signal x: T; }\nmodule Top() { signal clk: Bit = false; let h = Holder::<u8>(clk); }", "T"),
+    ] {
+        let diagnostics = Source::new(text).diagnostics();
+        assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0187"], "{text}");
+        let message = &diagnostics[0].diagnostic.message;
+        assert!(message.contains("`Nature`") && message.contains(&format!("`Bit<{element}>`")), "{message}");
+    }
+    // a struct of nets is a bundle, and an array of discrete carriers an array of carriers
+    Source::new("struct Pins { a: Electrical, b: Electrical }\nmodule Top() { signal p: Pins; signal held: [Bit<f64>; 2] = [0.0; 2]; }").checked();
+}
+
+#[test]
 fn a_second_drive_of_a_one_driver_carrier_names_the_nature_and_resolve() {
     // §5.2.1: a second drive of a nature with no `impl Resolve` is `E0220`, and says what would make it legal.
     let text = "module Source(out q: Bit = false) { }\nmodule Top() { signal s: Bit; let a = Source(s); let b = Source(s); }";
@@ -283,7 +304,7 @@ const TWO_IMPLS: &str = "nature Counted; impl Discrete<u8> for Counted {}\nimpl 
 #[test]
 fn a_drive_picks_the_impl_of_its_type() {
     // §5.2.15: the type of a definition or a commit picks the `impl Resolve<X, StandardValue>` whose `X` it is.
-    let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: bool; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
+    let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: Bit = false; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
     let source = Source::new(&text);
     let types = source.checked();
     let picks = (0..source.design.expression_count()).filter(|index| types.drive_impl(piperine_language::pom::BodyExpressionId(*index as u32)).is_some()).count();

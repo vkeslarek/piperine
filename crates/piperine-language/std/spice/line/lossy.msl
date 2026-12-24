@@ -533,6 +533,20 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     signal end_one: Electrical;
     /// End 2 behind its sensing branch.
     signal end_two: Electrical;
+    /// The current into the end 1, kept for its convolutions.
+    signal kept_current_one: Tracked;
+    /// The current into the end 2, kept for its convolutions.
+    signal kept_current_two: Tracked;
+    /// The wave that leaves the end 1 of an LC or RLC line, kept for its delay and its last accepted value.
+    signal wave_one: Tracked;
+    /// The wave that leaves the end 2 of an LC or RLC line, kept for its delay and its last accepted value.
+    signal wave_two: Tracked;
+    /// The time, kept for the one of the last accepted point.
+    signal moment: Tracked;
+    /// The slope of the wave of the end 1 since the last accepted point, kept for its last accepted value.
+    signal slope_one: Tracked;
+    /// The slope of the wave of the end 2 since the last accepted point, kept for its last accepted value.
+    signal slope_two: Tracked;
 }
 
 analog for LossyTransmissionLine {
@@ -554,6 +568,29 @@ analog for LossyTransmissionLine {
         LineStepControl::StepLimit => true,
         LineStepControl::NoStepLimit => false,
     };
+    // the waves of the LC and RLC lines and their slopes, the wave of an RLC line attenuated over one delay; zero in the other
+    // lines. Each is contributed here, outside the arms, so that it is an explicit signal with no unknown (§6 rule 19)
+    let travelling = match case {
+        LineCase::Lc | LineCase::Rlc => true,
+        LineCase::Rg | LineCase::Rc => false,
+    };
+    let wave_attenuation = match case {
+        LineCase::Rlc => (-(0.5 * r / l) * ((l * c).sqrt() * len)).exp(),
+        _ => 1.0,
+    };
+    potential(kept_current_one) +> current_one;
+    potential(kept_current_two) +> current_two;
+    potential(wave_one) +> if travelling { (c / l).sqrt() * voltage_one + current_one } else { 0.0 };
+    potential(wave_two) +> if travelling { (c / l).sqrt() * voltage_two + current_two } else { 0.0 };
+    potential(moment) +> now();
+    potential(slope_one) +> match (last_accepted(wave_one), last_accepted(moment)) {
+        (Some(earlier), Some(time)) => if travelling { (wave_attenuation * potential(wave_one) - wave_attenuation * earlier) / (now() - time) } else { 0.0 },
+        _ => 0.0,
+    };
+    potential(slope_two) +> match (last_accepted(wave_two), last_accepted(moment)) {
+        (Some(earlier), Some(time)) => if travelling { (wave_attenuation * potential(wave_two) - wave_attenuation * earlier) / (now() - time) } else { 0.0 },
+        _ => 0.0,
+    };
     match case {
         LineCase::Rg => {
             let exponent = len * (r * g).sqrt();
@@ -567,31 +604,20 @@ analog for LossyTransmissionLine {
         LineCase::Lc => {
             let admittance = (c / l).sqrt();
             let delay_time = (l * c).sqrt() * len;
-            let wave_two = admittance * voltage_two + current_two;
-            let wave_one = admittance * voltage_one + current_one;
-            let delayed_two = delay(wave_two, delay_time, None, interpolation.order());
+            let delayed_two = delay(wave_two, delay_time, None, order: interpolation.order());
             let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
                 delayed_two
             };
-            let delayed_one = delay(wave_one, delay_time, None, interpolation.order());
+            let delayed_one = delay(wave_one, delay_time, None, order: interpolation.order());
             let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
                 delayed_one
             };
-            let earlier_time = last_accepted(now());
-            let slope_two = match (last_accepted(wave_two), earlier_time) {
-                (Some(earlier), Some(time)) => (wave_two - earlier) / (now() - time),
-                _ => 0.0,
-            };
-            let slope_one = match (last_accepted(wave_one), earlier_time) {
-                (Some(earlier), Some(time)) => (wave_one - earlier) / (now() - time),
-                _ => 0.0,
-            };
-            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
-                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
+            let changing = slope_changes(potential(slope_two), last_accepted(slope_two).unwrap_or(potential(slope_two)), rel, abs)
+                || slope_changes(potential(slope_one), last_accepted(slope_one).unwrap_or(potential(slope_one)), rel, abs);
             if is_static() {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
@@ -608,37 +634,26 @@ analog for LossyTransmissionLine {
             let delay_time = (l * c).sqrt() * len;
             let alpha = 0.5 * r / l;
             let attenuation = (-alpha * delay_time).exp();
-            let wave_two = admittance * voltage_two + current_two;
-            let wave_one = admittance * voltage_one + current_one;
-            let delayed_two = delay(wave_two, delay_time, None, interpolation.order());
+            let delayed_two = delay(wave_two, delay_time, None, order: interpolation.order());
             let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
                 delayed_two
             };
-            let delayed_one = delay(wave_one, delay_time, None, interpolation.order());
+            let delayed_one = delay(wave_one, delay_time, None, order: interpolation.order());
             let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
                 delayed_one
             };
-            let own_one = convolve(voltage_one, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), kept_history, kept_history);
-            let own_two = convolve(voltage_two, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), kept_history, kept_history);
-            let carried_two = convolve(current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), kept_history, kept_history);
-            let carried_one = convolve(current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), kept_history, kept_history);
-            let across_two = convolve(voltage_two, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), kept_history, kept_history);
-            let across_one = convolve(voltage_one, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), kept_history, kept_history);
-            let earlier_time = last_accepted(now());
-            let slope_two = match (last_accepted(attenuation * wave_two), earlier_time) {
-                (Some(earlier), Some(time)) => (attenuation * wave_two - earlier) / (now() - time),
-                _ => 0.0,
-            };
-            let slope_one = match (last_accepted(attenuation * wave_one), earlier_time) {
-                (Some(earlier), Some(time)) => (attenuation * wave_one - earlier) / (now() - time),
-                _ => 0.0,
-            };
-            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
-                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
+            let own_one = convolve(p1, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), kept_history, kept_history, b: n1);
+            let own_two = convolve(p2, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), kept_history, kept_history, b: n2);
+            let carried_two = convolve(kept_current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), kept_history, kept_history);
+            let carried_one = convolve(kept_current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), kept_history, kept_history);
+            let across_two = convolve(p2, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), kept_history, kept_history, b: n2);
+            let across_one = convolve(p1, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), kept_history, kept_history, b: n1);
+            let changing = slope_changes(potential(slope_two), last_accepted(slope_two).unwrap_or(potential(slope_two)), rel, abs)
+                || slope_changes(potential(slope_one), last_accepted(slope_one).unwrap_or(potential(slope_one)), rel, abs);
             let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compact_relative.unwrap_or(RELATIVE_TOLERANCE), compact_absolute.unwrap_or(ABSOLUTE_TOLERANCE));
             if is_static() {
                 i(end_one, n1) +> -current_two;
@@ -657,12 +672,12 @@ analog for LossyTransmissionLine {
         LineCase::Rc => {
             let cbyr = c / r;
             let rclsqr = r * c * len * len;
-            let own_one = convolve(voltage_one, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), kept_history, kept_history);
-            let own_two = convolve(voltage_two, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), kept_history, kept_history);
-            let carried_two = convolve(current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
-            let carried_one = convolve(current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
-            let across_two = convolve(voltage_two, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history);
-            let across_one = convolve(voltage_one, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history);
+            let own_one = convolve(p1, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), kept_history, kept_history, b: n1);
+            let own_two = convolve(p2, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), kept_history, kept_history, b: n2);
+            let carried_two = convolve(kept_current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
+            let carried_one = convolve(kept_current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
+            let across_two = convolve(p2, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history, b: n2);
+            let across_one = convolve(p1, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history, b: n1);
             if is_static() {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);

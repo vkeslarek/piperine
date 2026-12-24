@@ -45,6 +45,7 @@ reltol	relative tolerance
 vntol	voltage tolerance
 trtol	truncation tolerance
 ttol	time tolerance
+dt	time step, as in the run key `dt_min`
 etol	energy tolerance
 uic	use initial conditions
 psd	power spectral density
@@ -247,6 +248,9 @@ q	the stored output of a flip-flop, as the Book's listings of "Writing a device"
 g	the number of a group of a fused unit's call, counted from 1 (design.md §8.4: group g of a call made at microstep n lands at n + g)
 cd	a numbered decision of the spec-closure review (CD-112), the way the names of its checks cite it
 sm	a need of spice-models that spec-closure meets (SM-02), the way the names of its checks cite it, as `cd` cites a decision
+chk	a check criterion of spec-closure (CHK-01), the way the names of its tests cite it
+fix	a fixed-point criterion of spec-closure (FIX-01), the way the names of its tests cite it
+sfix	SFix, the signed fixed-point type of `std::values`
 sens	the sensitivity analysis, ngspice's `.sens`, as the acceptance criteria of SM-07 name it
 e	the expression `ddx(e, p)` differentiates, as SM-02 AC 1 writes it
 placer	the module whose body places an instance and reads its result (Part III §8.3)
@@ -311,3 +315,77 @@ recordvalue	the library trait of a field of a record, as NAME-08 AC 4 writes it 
 specialised	the class of a call whose signature has an elaboration-value type, as Part I section 3 rule 12 and the evaluator write it (P3.3)
 specialisations	the functions made once per tuple of type arguments, const arguments and leaf sets, and their limit, as Appendix C.2 and `EvaluationLimits` write it (P3.8)
 compat	a requirement of compatibility that spec-closure meets (COMPAT-02), the way the names of its checks cite it, as `elab` cites one of elaboration
+inst	a requirement of instances that spec-closure meets (INST-01), the way the names of its checks cite it, as `elab` cites one of elaboration
+gen	a requirement of generation that spec-closure meets (GEN-01), the way the names of its checks cite it, as `elab` cites one of elaboration
+instancemultiplicity	the trait `InstanceMultiplicity` of `std::core`, its name written as one word in the name of a check
+mk	the function `mk` that gives the template of the placement `mk()(x)`, as GEN-03 AC 2 writes it
+y	the `let` of the choice `let y = if N > 2 { .. }`, as EVAL-06 AC 2 writes it
+conns	the connections of the placement `m(conns) { block }`, as CALL-03 AC 1 writes it
+sn	the negative end `sn` of a sensed branch, read `i(sp, sn)`, as SM-19 AC 2 writes it
+temper	the temperature variable of a behavioural source of ngspice, as SM-19 AC 4 writes it
+cosim	the co-simulation interface of an extern module (`extern "cosim"`, §8.5.8): a foreign device in the microstep loop
+osdi	the Open Source Device Interface of compact models, the ABI an `extern "osdi"` module names (§8.5.8)
+mcu	a microcontroller unit: the generic MCU of `std::mcu`, whose firmware runs as an `extern "cosim"` module, and the crate `piperine-mcu`
+anew	once more, from the start: a library rebuilt on disk is mapped anew (`rebuilt_file_loads_anew`)
+descriptor	the `Library` a device library returns from `piperine_abi_1` and the default shapes it holds (ABI §2): what an external module's interface is checked against
+gpio	a general-purpose input/output pad of a microcontroller
+hal	a hardware abstraction layer (`embedded-hal`)
+ms	milliseconds, as `embedded_hal::delay::DelayNs::delay_ms` names them
+millis	the milliseconds since the start, as Arduino's `millis()` names them
+micros	the microseconds since the start, as Arduino's `micros()` names them
+writeln	the line-writing macro of `core::fmt`, `writeln!`
+dev	a development-only dependency, Cargo's `[dev-dependencies]` table (mcu-cosim)
+vdd	the positive supply node of a model, a port of `std::mcu::GenericMcu` and of the converters of §22.4 (mcu-cosim)
+vss	the reference node of `std::mcu::GenericMcu`: its ADC, DACs and pull-downs (mcu-cosim)
+ron	the on resistance of a driving pad, a param of `std::mcu::GenericMcu` (mcu-cosim)
+rpull	the resistance of a pull-up or pull-down, a param of `std::mcu::GenericMcu` (mcu-cosim)
+rdac	the output resistance of a DAC, a param of `std::mcu::GenericMcu` (mcu-cosim)
+disto	the distortion analysis of ngspice, its `.disto`, as a request that names it is refused (host-analyses)
+hd	a harmonic distortion: `hd2` and `hd3` are those of the second and the third harmonic, in percent (host-analyses)
+hi	the upper bound of a uniform distribution, the run key `hi` (sweeps-montecarlo-optimization)
+horner	Horner's scheme, which evaluates a polynomial by nested products
+lo	the lower bound of a uniform distribution, the run key `lo` (sweeps-montecarlo-optimization)
+lpf	a low-pass filter, in the name of the fixture `sp_lpf`
+mc	the Monte Carlo block of a run, the run key `mc` (sweeps-montecarlo-optimization)
+opvars	the table of operating-point variables `piperine info` prints, under that heading (host-analyses)
+smo	a requirement of sweeps-montecarlo-optimization (SMO-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
+strm	a requirement of the record streams (STRM-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
+thd	the total harmonic distortion, in percent (host-analyses)
+z	an impedance: `z0` is the characteristic impedance of a port (host-analyses)
+acnqs	the small-signal non-quasi-static model of BSIM, its card param `acnqsmod`
+bsim	the Berkeley short-channel IGFET models of ngspice: BSIM3, BSIM4 and their silicon-on-insulator relatives
+elm	the Elmore constant param of BSIM3, its card param `elm`
+gm	a transconductance, the derivative of a drain or collector current by its control voltage
+gummel	the Gummel-Poon bipolar transistor, by the name of its author
+hfet	a heterostructure field-effect transistor, the `hfet1` and `hfet2` models of ngspice
+hicum	the HICUM bipolar transistor models
+hisim	the HiSIM field-effect transistor models
+hist	a requirement of the history functions (HIST-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
+hodges	the Shichman-Hodges field-effect transistor, by the name of its author
+hv	the high-voltage transistor of HiSIM, HiSIM_HV
+jfet	a junction field-effect transistor, the J device of ngspice
+l	an inductance per length of a line, as the card of ngspice names it
+ltra	the lossy transmission line of ngspice, its O device
+ltramisc	the file of ngspice that holds the kernels of the lossy line, `ltramisc.c`
+mesa	the MESA field-effect transistor model of ngspice
+mesfet	a metal-semiconductor field-effect transistor, the Z device of ngspice
+npn	a bipolar transistor with an n-type emitter and collector
+pade	a Pade approximation, a rational function that agrees with a series
+parker	the Parker-Skellern field-effect transistor, by the name of its author
+pmos	a p-channel field-effect transistor
+pnp	a bipolar transistor with a p-type emitter and collector
+rth	a thermal resistance, the card param `rth`
+shichman	the Shichman-Hodges field-effect transistor, by the name of its author
+skellern	the Parker-Skellern field-effect transistor, by the name of its author
+soi	silicon on insulator, the technology of the BSIM3SOI and BSIM4SOI transistors
+statz	the Statz field-effect transistor, by the name of its author
+tconst	the relaxation time constant of the non-quasi-static model of BSIM3, `tconst` in ngspice
+vbic	the VBIC bipolar transistor model
+vec	the type `Vec` of the standard library of Rust, in `to_vec`
+ack	an acknowledge, as `AckWithin` of §22.5.2 names it
+ackwithin	`AckWithin` of §22.5.2 in the name of the criterion that runs it (`spec-closure` C360, PROOF-01 AC 1)
+bjt	the bipolar junction transistor, as the SPICE fixtures name it
+cir	the extension of a SPICE netlist file
+limvds	the drain-source limiter of ngspice, as SPICE and §22.4 name it
+u	the letter of an unsigned type written with its width, as PROOF-03 AC 1 writes `u10`
+uvlo	the under-voltage lockout, as the buck's SPEC §8.1 names it

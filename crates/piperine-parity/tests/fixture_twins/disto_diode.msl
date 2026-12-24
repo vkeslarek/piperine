@@ -1,0 +1,14 @@
+//! Twin of `tests/e2e/twins/disto_diode.cir`: a diode biased at 0.3 V behind 1 kOhm with a small-signal stimulus of 50 mV.
+//! The fixture's `.ac` fundamental is compared; its `.disto` tables are a small-signal distortion analysis, which the host
+//! does not have (`GAPS.md` H2).
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module DistoDiode() {
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let vin = VoltageSource(input, gnd) { dc: Some(0.3), acmag: Some(0.05) };
+    let r1 = Resistor(input, r#out) { r: 1000.0 };
+    let d1 = Diode(r#out, gnd) { is: 1e-14 };
+}

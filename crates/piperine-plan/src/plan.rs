@@ -25,21 +25,24 @@ use std::collections::BTreeSet;
 
 use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
+use crate::prepared::PreparedValues;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DelayInterpolation, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
-use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
 mod convolutions;
+mod interface;
 mod last_accepted;
 mod observables;
 
 pub(crate) use authored::PlanShape;
 
 use builder::BodyPlanBuilder;
+pub use interface::{InterfaceDirection, InterfacePort};
 
 const SESSION_VALUE: Str = Str::from_static("v");
 const SESSION_KNOWN: Str = Str::from_static("known");
@@ -116,8 +119,9 @@ pub enum PlanMode {
     Cap(u32),
     /// The `abstol` of derivative site `k`: its tolerance pin.
     DerivativeAbstol(u32),
-    /// The density of noise source `k`: its `PSD`, read only by a noise sweep.
-    Noise(u32),
+    /// The densities of the noise sources: the strength of each, read only by a noise sweep. One function, so what the sources share
+    /// of the block is computed once.
+    Noise,
     /// The `max` of delay site `k`: its bound pin (`td` itself when the site gives none).
     DelayMaximum(u32),
     /// The second integral of the kernel of convolution site `k`, at the lag the solver asks for.
@@ -132,6 +136,8 @@ pub enum PlanMode {
     Ttol(u32),
     /// The `etol` of `cross` event `k`: its tolerance pin.
     Etol(u32),
+    /// The values that params alone give, computed once per change of them (`PreparedValues`): the pin `prepared:values`.
+    Prepared,
     /// The `changed` event of drive `k`'s undelayed pin.
     DelayedEvent(u32),
     /// The `changed` event of `carrier`, which the time of `at` event `event` reads: it fires
@@ -154,7 +160,17 @@ impl PlanMode {
     /// Whether a function of this mode is evaluated at a solution alone, never in a Newton iteration: a `limit` read there
     /// is its input (§14.7.4, §18), so the function reads no `limit` site and evaluates the input in its place.
     pub fn is_at_solution(self) -> bool {
-        matches!(self, PlanMode::Noise(_) | PlanMode::OperatingPoint)
+        matches!(self, PlanMode::Noise | PlanMode::OperatingPoint)
+    }
+
+    /// Whether a function of this mode reads the prepared values of its body: the analog functions an analysis evaluates at a
+    /// solution or in an iteration. The functions of the parameter cone (a check, a tolerance, a bound) run as seldom as the
+    /// values change and compute what they need.
+    pub fn reads_prepared(self) -> bool {
+        matches!(
+            self,
+            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Cap(_) | PlanMode::Noise | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
+        )
     }
 }
 
@@ -250,6 +266,9 @@ pub enum PlanSource {
     /// One constant element of an array carrier: `(carrier, element, aspect)`, the aspect one of
     /// `aspect::DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS` or `DISCRETE_PIN_CHANGED`: a read naming the element.
     Element(u32, u64, u32),
+    /// The private pin of the prepared values (`PreparedValues`). It comes after every read a dependency gives, so after what a
+    /// function that finds a fault held computes the values from; what a `limit` site adds of its own (`LAST`, `AGE`) follows it.
+    Prepared,
 }
 
 impl PlanSource {
@@ -342,6 +361,8 @@ pub enum PlanTarget {
     Record(u32),
     /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `operating_point`).
     OperatingPointVariable(u32),
+    /// The private pin of the prepared values.
+    Prepared,
 }
 
 /// What one function of the shape computes, entry by entry parallel to the shape.
@@ -452,6 +473,8 @@ struct PlanReceived {
     ddt: bool,
     origin: Option<IrOrigin>,
     ddt_origin: Option<IrOrigin>,
+    /// The tolerance of the sum of its `ddt` addends: the smallest they give; `None` once one takes the session's.
+    ddt_abstol: Option<IrReal>,
 }
 
 /// The pin indices of a body's shape.
@@ -506,7 +529,10 @@ pub struct PlanPins {
     /// The private `abstol` pin `d<k>.abstol` of each derivative site that gives one, after the
     /// tolerance pins; `None` for a site with the default tolerance.
     pub derivative_abstols: Vec<Option<u32>>,
-    /// The private `F64` pin `delay<k>.max` of each delay site, after the derivative abstol pins.
+    /// The private pin `b<k>.charge.abstol` of each branch whose `ddt` addends give a tolerance, after the derivative abstol
+    /// pins; `None` for a branch with the default tolerance. Its initial value is the tolerance: nothing writes it.
+    pub charge_abstols: Vec<Option<u32>>,
+    /// The private `F64` pin `delay<k>.max` of each delay site, after the branch tolerance pins.
     pub delay_maxima: Vec<u32>,
     /// The output pin `convolution<k>.value` of each convolution site, after the delay output pins.
     pub convolutions: Vec<u32>,
@@ -525,11 +551,14 @@ pub struct PlanPins {
     /// The drive pin and the others pin of each carrier of a resolved nature, parallel to the carriers, after the element
     /// drive pins; `None` for any other carrier.
     pub resolved: Vec<Option<ResolvedPins>>,
-    /// The `TRACE` watch of each trace site, after the `CAP` watches.
+    /// The `TRACE` watch of each trace site, or the one log of them all (`TraceLog`), after the `CAP` watches.
     pub traces: Vec<u32>,
     /// The `GLOBAL NAMED` pin of each session parameter the body reads, named the parameter,
-    /// after every other pin.
+    /// after every pin but the prepared one.
     pub session_parameters: Vec<u32>,
+    /// The private pin `prepared:values` of the values params alone give, after every other pin; `None` for a body that
+    /// prepares none.
+    pub prepared: Option<u32>,
 }
 
 /// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
@@ -598,7 +627,7 @@ impl PlanPins {
         self.derivatives.get(k as usize).copied().unwrap_or(GROUND)
     }
 
-    /// The `TRACE` watch of trace site `k`; `GROUND` for a site the body does not have.
+    /// `TRACE` watch `k`: that of trace site `k`, or the log at 0; `GROUND` for a watch the body does not have.
     pub fn trace(&self, k: u32) -> u32 {
         self.traces.get(k as usize).copied().unwrap_or(GROUND)
     }
@@ -648,6 +677,11 @@ impl PlanPins {
         self.derivative_abstols.get(k as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
     }
 
+    /// The tolerance pin of the `ddt` addends of branch `b`; `SESSION_DEFAULT` when they give none.
+    pub fn charge_abstol(&self, b: u32) -> u32 {
+        self.charge_abstols.get(b as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
+    }
+
     /// The `ttol` pin of `cross` event `k`; `GROUND` when it has none.
     pub fn ttol(&self, k: u32) -> u32 {
         self.tolerances.get(k as usize).and_then(|t| t.0).unwrap_or(GROUND)
@@ -684,6 +718,10 @@ pub struct BodyPlan {
     functions: Vec<FunctionPlan>,
     /// What each reaction of the shape does, in the shape's order.
     reactions: Vec<ReactionPlan>,
+    /// The values params alone give, which the analog functions read from one pin.
+    prepared: PreparedValues,
+    /// The position and direction of each port of an external body's interface, in port order; empty for every other body.
+    ports: Vec<InterfacePort>,
 }
 
 impl BodyPlan {
@@ -751,18 +789,19 @@ impl BodyPlan {
         }
     }
 
-    /// One density function per noise source.
-    fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        for (k, source) in body.noise_sources().iter().enumerate() {
-            let k = k as u32;
-            // the density is read at a frequency of the sweep: the function always reads `FREQ`, so
-            // a fault names it
-            let mut set = ReadSet::target(body, Query::NoiseDensity(k));
-            set.0.insert(PlanSource::Frequency);
-            let plan = Self::function(PlanMode::Noise(k), &set, vec![(PlanTarget::NoiseDensity(k), None)]);
-            Self::declare(s, pins, terms, body, &format!("noise:{k}"), &Self::origin_text(&source.origin), &plan);
-            functions.push(plan);
+    /// The one function that writes the density of every noise source, when the body has any.
+    fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+        let Some(first) = body.noise_sources().first() else { return };
+        // a density is read at a frequency of the sweep: the function always reads `FREQ`, so a fault names it
+        let mut set = ReadSet(BTreeSet::from([PlanSource::Frequency]));
+        let sources = 0..body.noise_sources().len() as u32;
+        for source in sources.clone() {
+            set.union(&ReadSet::target(body, Query::NoiseDensity(source)));
         }
+        let writes = sources.map(|source| (PlanTarget::NoiseDensity(source), None)).collect();
+        let plan = Self::function(PlanMode::Noise, &prepared.read_by(PlanMode::Noise, set), writes);
+        Self::declare(s, pins, terms, body, "noise", &Self::origin_text(&first.origin), &plan);
+        functions.push(plan);
     }
 
     /// One bound function per delay site, for the history the solver keeps.
@@ -779,7 +818,7 @@ impl BodyPlan {
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
     /// runs the statements that can fault.
-    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
         if terms.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
@@ -807,21 +846,26 @@ impl BodyPlan {
             all.union(set);
         }
         // and the statements that can fault, which run whatever reads them
-        all.union(&ReadSet::target(body, Query::Fault));
+        let faults = ReadSet::target(body, Query::Fault);
+        all.union(&faults);
+        // a term affine in the pins is computed with every pin read as 0, where a statement that faults by what a pin holds would
+        // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
+        let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
-        writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
-        let mut plan = Self::function(PlanMode::Terms, &all, writes);
+        writes.extend((0..pins.traces.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
+        let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
         plan.affine = terms
             .iter()
             .map(|t| match t {
+                _ if faults_by_pins => false,
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
                 PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) | PlanTerm::LastAcceptedOutput(_) => true,
                 PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) | PlanTerm::LastAcceptedHistory(_) => false,
             })
-            .chain(std::iter::repeat_n(false, times.len() + traced.len()))
+            .chain(std::iter::repeat_n(false, times.len() + pins.traces.len()))
             .collect();
         Self::declare(s, pins, terms, body, "terms", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
@@ -948,6 +992,7 @@ impl BodyPlan {
             PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
             PlanTarget::OperatingPointVariable(k) => s.variable_write(k),
+            PlanTarget::Prepared => s.pin_write(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
             PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, aspect::TERM_DELAY),
             PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), aspect::DISCRETE_PIN_VALUE),
@@ -1004,6 +1049,7 @@ impl BodyPlan {
             PlanSource::SessionParameter(k) => s.pin_read(pins.session_parameter(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Whole(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Element(c, _, part) => s.pin_read(pins.carrier(c), part),
+            PlanSource::Prepared => s.pin_read(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
         }
     }
 
@@ -1021,7 +1067,15 @@ impl BodyPlan {
                 match a.operator {
                     Operator::Direct => r.direct = true,
                     Operator::Ddt => {
-                        r.ddt |= !switch || contribution.conditions.is_empty();
+                        if !switch || contribution.conditions.is_empty() {
+                            let whole = body.whole_derivatives().iter().find(|w| w.value == a.value).and_then(|w| w.abstol);
+                            r.ddt_abstol = match (r.ddt, r.ddt_abstol, whole) {
+                                (false, _, whole) => whole,
+                                (true, Some(held), Some(whole)) => Some(if whole.get() < held.get() { whole } else { held }),
+                                (true, ..) => None,
+                            };
+                            r.ddt = true;
+                        }
                         if r.ddt && r.ddt_origin.is_none() {
                             r.ddt_origin = body.whole_derivatives().iter().find(|w| w.value == a.value).map(|w| w.origin.clone());
                         }
@@ -1078,9 +1132,10 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
+    /// The analysis kinds some target of the body reads, and `Transient` for a body with an `at`, in `ValueAnalysisKind`
+    /// order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
-        let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
+        let mut kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()
             .flat_map(|q| body.dependencies(*q).environment)
             .filter_map(|e| match e {
@@ -1088,6 +1143,10 @@ impl BodyPlan {
                 _ => None,
             })
             .collect();
+        // an `at` is armed in a transient alone (§16.1 rule 3), so its arming reaction reads whether one is running
+        if body.events().iter().any(|e| matches!(e.source, EventSource::At(_))) {
+            kinds.insert(ValueAnalysisKind::Transient);
+        }
         kinds.into_iter().collect()
     }
 
@@ -1165,6 +1224,11 @@ impl BodyPlan {
     /// What each reaction of the shape does, in the shape's order.
     pub fn reactions(&self) -> &[ReactionPlan] {
         &self.reactions
+    }
+
+    /// The values params alone give, computed once per change of them.
+    pub fn prepared(&self) -> &PreparedValues {
+        &self.prepared
     }
 
     /// Every read of a function of the digital half, in function order.

@@ -4,6 +4,8 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use crate::spawn_gate::SpawnGate;
+
 /// A process as a staging directory names it: its id, and the time it started where the system tells it, so an id used
 /// again is not taken for the process that had it.
 pub(super) struct ProcessMark {
@@ -138,7 +140,8 @@ impl StagingDirectory {
     pub(super) fn remove_unless_held(path: &Path) {
         let lock = path.join(Self::LOCK);
         let Ok(file) = Self::open(&lock) else { return };
-        if file.try_lock().is_ok() && Self::is_named(&file, &lock) {
+        // a starting child of this process would keep a copy of a released lock: the check waits for it to run its program
+        if SpawnGate::settled(|| file.try_lock().is_ok()) && Self::is_named(&file, &lock) {
             let _ = std::fs::remove_dir_all(path);
         }
     }

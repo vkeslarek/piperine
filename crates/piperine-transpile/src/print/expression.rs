@@ -24,6 +24,7 @@
 pub mod aggregate;
 pub mod carrier_array;
 pub mod control;
+pub mod prepared;
 pub mod resolve;
 pub mod widths;
 
@@ -35,6 +36,9 @@ use piperine_ir::{ValueAnalysisKind,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
 
+use piperine_plan::PreparedValues;
+
+use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
@@ -100,6 +104,9 @@ pub struct ExpressionPrinter<'a> {
     function: Option<FunctionId>,
     /// How many loops' bodies are being printed: a `break` or `continue` is Rust's, outside a loop it is refused.
     loops: Cell<u32>,
+    /// The count of `loops` where the condition of a `while` is being printed: an exit there leaves the loop around the `while`, which
+    /// Rust lets it name only by its label.
+    condition: Cell<Option<u32>>,
     /// How many closures' bodies are being printed: a `return` there is Rust's, which leaves the closure (its own exit).
     closures: Cell<u32>,
     /// The printed name of each param of the owner's body, by index; empty for a function.
@@ -120,6 +127,9 @@ pub struct ExpressionPrinter<'a> {
     statements: StatementPrinter,
     /// The printer of the owner's record writes: its traces, `emit`s and commits.
     records: RecordPrinter,
+    /// The values the code reads from the pin `prepared:values` and the statements it leaves out (`expression/prepared.rs`);
+    /// `None` for code that computes what it needs.
+    prepared: Option<&'a PreparedValues>,
 }
 
 /// The variables an `analog` block's read forms print as: a probe as the difference of its
@@ -187,6 +197,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: Some(f.return_type().clone()),
             function: Some(function),
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
             params: Vec::new(),
             facts: Vec::new(),
@@ -196,6 +207,7 @@ impl<'a> ExpressionPrinter<'a> {
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(f.locals()),
             records: RecordPrinter::of_function(),
+            prepared: None,
         }
     }
 
@@ -209,6 +221,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: None,
             function: None,
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
             params: Vec::new(),
             facts: Vec::new(),
@@ -218,6 +231,7 @@ impl<'a> ExpressionPrinter<'a> {
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(&[]),
             records: RecordPrinter::of_function(),
+            prepared: None,
         }
     }
 
@@ -234,6 +248,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: None,
             function: None,
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
             params,
             facts: CarrierFacts::of_body(body),
@@ -243,11 +258,17 @@ impl<'a> ExpressionPrinter<'a> {
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(body.locals()),
             records: RecordPrinter::of_body(body),
+            prepared: None,
         }
     }
 
-    /// The printer of the code of a drive or an event of `body`: its locals are the body's, a
-    /// real is a plain `f64`.
+    /// The printer of the code of a drive or an event of `body`: its locals are the drives' (`Body::drive_locals`), a real is a
+    /// plain `f64`.
+    pub fn of_drive(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
+        Self::of_digital(ir, body).with_locals(body, body.drive_locals())
+    }
+
+    /// The printer of the plain code of `body`: its locals are the body's, a real is a plain `f64`.
     pub fn of_digital(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
         ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }
@@ -303,13 +324,23 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter { statements, ..self }
     }
 
+    /// This printer without the contributions and the traces of the code: a function other than `terms` writes none.
+    pub(crate) fn without_terms(self) -> ExpressionPrinter<'a> {
+        let statements = self.statements.without_terms();
+        ExpressionPrinter { statements, ..self }
+    }
+
     /// The printer of the owner's record writes: what the code printed so far commits and whether it finishes.
     pub fn records(&self) -> &RecordPrinter {
         &self.records
     }
 
-    /// Statement `s` of the owner, printed by its `StatementPrinter`.
+    /// Statement `s` of the owner, printed by its `StatementPrinter`; one the code leaves out as the raise of its fault, or as
+    /// nothing.
     pub fn statement(&self, s: StatementId) -> Result<String, TranspileError> {
+        if let Some(left) = self.omitted_statement(s) {
+            return Ok(left);
+        }
         self.statements.statement(self, s)
     }
 
@@ -741,7 +772,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5); plain code reads the
     /// value alone.
-    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
+    fn table_piece(&self, e: ExpressionId, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         // `x` initializes a `let`: no operator binds it, so it takes no parentheses
         let at = self.piece(x)?.at(Precedence::Low);
@@ -754,14 +785,19 @@ impl<'a> ExpressionPrinter<'a> {
             TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
             TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
         };
+        let origin = self.ir.expression_origin(e);
+        let call = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         Ok(ExpressionPiece::new(
-            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
+            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\", {call:?})); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
             Precedence::Atom,
         ))
     }
 
     /// `e` as a printed piece: one arm per form of `Expr`.
     pub(super) fn piece(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        if let Some(read) = self.prepared_piece(e)? {
+            return Ok(read);
+        }
         let atom = |text: String| Ok(ExpressionPiece::new(text, Precedence::Atom));
         match self.ir.expression(e) {
             Expression::Real(r) if self.plain => {
@@ -809,7 +845,10 @@ impl<'a> ExpressionPrinter<'a> {
             }
             Expression::Binary { operator: op, left: lhs, right: rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(e, *op, *lhs, *rhs),
+            Expression::If { .. } if self.leaves_out_as_terms(e) => Ok(ExpressionPiece::new("()".to_string(), Precedence::Atom)),
             Expression::If { condition: cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
+            // a block whose every statement is left out is its value: braces around it alone would be a warning
+            Expression::Block { statements: stmts, value: Some(value) } if self.leaves_out_all(stmts) => self.piece(*value),
             Expression::Block { statements: stmts, value } => {
                 let lines = self.block_lines(stmts, *value)?;
                 let text = if lines.is_empty() { "{}".to_string() } else { format!("{{\n{}\n}}", Self::indent(&lines)) };
@@ -831,9 +870,9 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.receiver_text(*arg)?))
             }
-            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
-            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
-            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
+            Expression::Table { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Value),
+            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Slope),
+            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, TablePart::Derivative(*order)),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
             Expression::Dispatch { value, arms } => self.dispatch(e, *value, arms),
@@ -901,7 +940,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
-            Expression::Panic { message } => self.panic_with(e, *message),
+            Expression::Panic { message, shown } => self.panic_with(e, *message, *shown),
             Expression::Ddx { .. } => Err(self.unsupported(e, "a `ddx` the tangent pass did not resolve")),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
@@ -1006,8 +1045,15 @@ impl<'a> ExpressionPrinter<'a> {
                 format!("{}::from_bool({argument})", self.integer_path(target, e)?)
             }
             // an enum without fields converts to its discriminant, which Rust gives as the enum cast to an integer
-            (ValueType::Enum(_), ValueType::UnsignedInteger(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),
-            (ValueType::Enum(_), ValueType::Integer(_)) => format!("{}::new({operand} as i64)", self.integer_path(target, e)?),
+            // a tag over 64 levels is read as its `u128` pattern, of which the target keeps its low bits
+            (ValueType::Enum(id), ValueType::UnsignedInteger(_)) => {
+                let read = if self.holds_wide_tag(*id) { format!("({operand} as u128) as u64") } else { format!("({operand} as i64) as u64") };
+                format!("{}::new({read})", self.integer_path(target, e)?)
+            }
+            (ValueType::Enum(id), ValueType::Integer(_)) => {
+                let read = if self.holds_wide_tag(*id) { format!("({operand} as u128) as i64") } else { format!("{operand} as i64") };
+                format!("{}::new({read})", self.integer_path(target, e)?)
+            }
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::F64) => {
                 self.integer_path(source, e)?;
                 if self.plain { format!("{operand}.to_f64()") } else { format!("R::constant({operand}.to_f64())") }
@@ -1016,6 +1062,11 @@ impl<'a> ExpressionPrinter<'a> {
             _ => return Err(self.unsupported(e, &format!("a cast from {from} to {to}"))),
         };
         Ok(ExpressionPiece::new(converted, Precedence::Atom))
+    }
+
+    /// Whether the tag of the enum `id` has more than 64 levels, so that its Rust discriminant is a `u128`.
+    fn holds_wide_tag(&self, id: piperine_ir::IrTypeId) -> bool {
+        matches!(&self.ir.type_data(id).kind, piperine_ir::ModelTypeKind::Enum { tag_levels, .. } if *tag_levels > 64)
     }
 
     /// The width of integer type `ty`, checked to be in 1..=64.
@@ -1044,10 +1095,25 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
+    /// Whether `receiver` is a plain Rust float (`f32`, or `f64` outside analog code).
+    fn is_native_float(&self, receiver: ExpressionId) -> bool {
+        match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 => self.plain,
+            _ => false,
+        }
+    }
+
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
+            return Ok(ExpressionPiece::new(call, Precedence::Atom));
+        }
+        if let (ValueMethod::Clamp, [lo, hi]) = (method, args)
+            && self.is_native_float(receiver)
+        {
+            let call = format!("runtime::real::PlainClamp::clamped({}, {}, {})", self.first_argument_text(receiver)?, self.expression(*lo)?, self.expression(*hi)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();
@@ -1083,6 +1149,16 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(piece.at(Precedence::Atom))
     }
 
+    /// The receiver of a method printed as the first argument of a call by path: bare, a finite real literal in
+    /// plain code still with its width.
+    fn first_argument_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
+        let text = self.expression(receiver)?;
+        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+            return Ok(format!("{text}f64"));
+        }
+        Ok(text)
+    }
+
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`
     /// context, which has no bit or shift operator (§12 of the analog subset).
     pub(super) fn operator(&self, e: ExpressionId, op: BinaryOp, real: bool) -> Result<(&'static str, Precedence), TranspileError> {
@@ -1114,7 +1190,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
     /// else read from the design's text table by the value `message` computes. Its type is written when it has one: an
     /// operand or a method receiver gives Rust nothing to take the type of what never returns from.
-    fn panic_with(&self, e: ExpressionId, message: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+    fn panic_with(&self, e: ExpressionId, message: ExpressionId, shown: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         let written = match self.ir.expression(message) {
             Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
             _ => None,
@@ -1123,12 +1199,16 @@ impl<'a> ExpressionPrinter<'a> {
             Some(written) => format!("{written:?}.to_string()"),
             None => format!("{}.to_string()", self.held_text(message)?),
         };
+        let text = match shown {
+            Some(shown) => FaultText { printer: self }.followed_by(text, shown)?,
+            None => text,
+        };
         let ty = self.ir.expression_type(e);
         if *ty == ValueType::Unit {
             return Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom));
         }
         let ty = self.rust_type(ty, &self.path)?;
-        Ok(ExpressionPiece::new(format!("({{ let never: {ty} = runtime::Panic::raise({text}); never }})"), Precedence::Atom))
+        Ok(ExpressionPiece::new(format!("runtime::Panic::raise_as::<{ty}>({text})"), Precedence::Atom))
     }
 
     /// The text the `str` value `expr` holds, read from the design's table.
@@ -1206,6 +1286,8 @@ impl<'a> ExpressionPrinter<'a> {
         let condition = self.if_condition(cond)?;
         let mut text = format!("if {condition} {}", Self::braced(&self.arm(then)?));
         match self.ir.expression(otherwise) {
+            _ if self.reads_prepared(otherwise) => text.push_str(&format!(" else {}", Self::braced(&self.expression(otherwise)?))),
+            _ if self.leaves_out_as_terms(otherwise) => {}
             Expression::Unit if *ty == ValueType::Unit => {}
             // an arm that does nothing (a `match` arm with no contribution) prints no `else`
             Expression::Block { statements: stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}
@@ -1227,6 +1309,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// as it is.
     pub(super) fn arm(&self, e: ExpressionId) -> Result<String, TranspileError> {
         match self.ir.expression(e) {
+            _ if self.reads_prepared(e) => self.expression(e),
             Expression::Block { statements: stmts, value } => self.block_lines(stmts, *value),
             _ => self.expression(e),
         }
@@ -1235,7 +1318,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// A block's statements, one per line, then its value.
     pub(super) fn block_lines(&self, stmts: &[StatementId], value: Option<ExpressionId>) -> Result<String, TranspileError> {
         let mut lines = Vec::with_capacity(stmts.len() + 1);
-        for s in stmts {
+        for s in stmts.iter().filter(|s| !self.leaves_out(**s)) {
             lines.push(self.statement(*s)?);
         }
         if let Some(v) = value {

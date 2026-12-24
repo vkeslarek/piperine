@@ -103,12 +103,12 @@ fn a_placement_is_hoisted_under_its_name() {
     assert!(ps.carriers().iter().filter(|c| c.name.starts_with("gate.")).all(|c| c.role == CarrierRole::Signal && c.value_type == ValueType::F64));
     let init = |n: &str| ps.carriers()[ResultReading::index_of(&ps, n) as usize].initial_value;
     assert_eq!((init("gate.t0"), init("gate.dt"), init("gate.y0")), (Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0)))), "`t0`, `dt` and `y0` start at 0.0 as `transition` writes");
-    // A placement with no `let` of its own is `<module>$<k>`, `k` counting its placements in
-    // source order; one inside a hoisted module nests under it: `A2D`'s two `above` heads and the
+    // A placement with no `let` of its own is `<module>#[<k>]`, `k` its position as written among the
+    // anonymous ones of that name; one inside a hoisted module nests under it: `A2D`'s two `above` heads and the
     // `init` each places.
     let ir = SourceElaboration::ir(A2D, "Top");
     let a2d = ResultReading::body(&ir, "A2D");
-    assert_eq!(ResultReading::carrier_names(&a2d), ["d", "above$0.init$0.up", "above$1.init$0.up"]);
+    assert_eq!(ResultReading::carrier_names(&a2d), ["d", "above#[0].init#[0].up", "above#[1].init#[0].up"]);
     // A module that places itself through results is `E0341`, at the placement.
     let src = "module r(x: f64) -> f64 { let z = q(x); x }\nmodule q(x: f64) -> f64 { let w = r(x); x }\nmodule M(a: Electrical) { let y = r(1.0); }\nanalog for M { i(a) +> y; }\nmodule Top() { signal n: Electrical; let m = M(n); }";
     let err = SourceElaboration::run(src, "Top").expect_err("r places q places r");
@@ -459,4 +459,16 @@ fn a_callable_bound_param_of_a_hoisted_module_places_its_template() {
     let refused = SourceElaboration::run(&mismatch, "Top").expect_err("a forwarded bound of two inputs");
     assert_eq!(SourceElaboration::codes(&refused), ["E0187"]);
     assert!(refused[0].diagnostic.message.contains("`D` does not satisfy the bound `Fn` of `C`"), "{}", refused[0].diagnostic.message);
+}
+
+#[test]
+fn eval05_ac6_result_limit_read_reaction_give_x_unlimited() {
+    // §14.7.5: a reaction reads the value limited, never a limited one, so it holds no limiting site
+    let source = "module Top(in clk: Bit, a: Electrical) { signal seen: Bit = false; let held = limit(a, |n, o| o); }\n\
+        analog for Top { i(a) +> held * 1.0e-3; }\n\
+        digital for Top { on clk.rise() { seen <- held > 0.5; } }\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    let printed = ir.print_structural();
+    let reaction = printed.split("reaction").nth(1).unwrap_or_else(|| panic!("no reaction:\n{printed}"));
+    assert!(!reaction.contains("limit"), "{printed}");
 }

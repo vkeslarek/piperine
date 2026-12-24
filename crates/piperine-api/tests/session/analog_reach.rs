@@ -1,12 +1,11 @@
 //! A parent reads a child's `analog` `let` at the host's path, `inst.analog.name` (§8.2.8, §21 rule 5): the value is the child's
 //! at the iterate of the solve, with its derivatives, so a current drawn through it converges and linearizes as if the child had
-//! drawn it. `Load` computes `twice` from `v(a)` through a `let` assigned under an `if`; every number here has a closed form. A
-//! write of a child's param the read took at elaboration is refused, and a run param reaches the read.
+//! drawn it. A value the child alone has, its branch flows and its sources among them, comes from a potential it gives. `Load`
+//! computes `twice` from `v(a)` through a `let` assigned under an `if`; every number here has a closed form. A write of a child's
+//! param the read took at elaboration is refused, and a run param reaches the read.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, RequestOverrides, RunSpec, Session, Table, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, RunSpec, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -52,7 +51,7 @@ impl Bench {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, &self.text).expect("write");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let mut spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides })?;
         options(&mut spec);
         Session::open(&project, &spec, &CompileCache::shared().settings())
@@ -66,7 +65,7 @@ impl Bench {
     /// The table of a run of `overrides`, its spec changed by `options`.
     fn run(&self, overrides: RequestOverrides, options: impl FnOnce(&mut RunSpec)) -> Result<Table, Failure> {
         let mut session = self.open_with(overrides, options)?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The table of `analysis` printing `print`.
@@ -100,8 +99,8 @@ impl Bench {
     /// `v(s)` of the operating point after the write of `value` to `path`, or why the write is refused.
     fn after_a_write(&self, path: &str, value: f64) -> Result<f64, String> {
         let mut session = self.open(RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], ..RequestOverrides::default() }).map_err(|f| Bench::message(&f))?;
-        session.set_at(path, value, 0.0).map_err(|f| Bench::message(&f))?;
-        let table = session.run(Rc::new(RefCell::new(Ignore))).map_err(|f| Bench::message(&f))?;
+        session.set(path, HostValue::Real(value), At::Start).map_err(|f| Bench::message(&f))?;
+        let table = session.run(&mut Ignore).map_err(|f| Bench::message(&f))?;
         Ok(Bench::real(&table.rows[0][1]))
     }
 
@@ -157,12 +156,12 @@ fn sm29_ac1_parent_reads_a_child_analog_let_at_the_iterate() {
 
     // a `let` that holds a `ddt` of the child's state: the parent's current is that of a 1 uF capacitor, read through the local
     // that holds the `let` (`held`) and through a `ddt` of the parent over the charge (`charged`); `plain` is the capacitor
-    let items = "pub module Charge(a: Electrical) {}\nanalog for Charge {\n    let q = 1.0e-6 * v(a);\n    let d = ddt(q);\n}\n\
+    let items = "pub module Store(a: Electrical) { signal held: Charge; }\nanalog for Store {\n    let q = 1.0e-6 * v(a);\n    charge(held) +> q;\n    let d = ddt(held);\n}\n\
         pub module Ramp(p: Electrical, n: Electrical) {}\nanalog for Ramp { v(p, n) +> 1.0e3 * now(); }\n";
-    let body = "    signal u: Electrical;\n    signal held: Electrical;\n    signal charged: Electrical;\n    signal plain: Electrical;\n\
+    let body = "    signal u: Electrical;\n    signal held: Electrical;\n    signal charged: Electrical;\n    signal plain: Electrical;\n    signal reached: Charge;\n    signal own: Charge;\n\
         \x20   let ramp = Ramp(u, gnd);\n    let ra = R(u, held);\n    let rb = R(u, charged);\n    let rc = R(u, plain);\n\
-        \x20   let one = Charge(held);\n    let two = Charge(charged);\n";
-    let block = "    i(held, gnd) +> one.analog.d;\n    i(charged, gnd) +> ddt(two.analog.q);\n    i(plain, gnd) +> ddt(1.0e-6 * v(plain));\n";
+        \x20   let one = Store(held);\n    let two = Store(charged);\n";
+    let block = "    i(held, gnd) +> one.analog.d;\n    charge(reached) +> two.analog.q;\n    i(charged, gnd) +> ddt(reached);\n    charge(own) +> 1.0e-6 * v(plain);\n    i(plain, gnd) +> ddt(own);\n";
     let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(1.0e-3), ..RequestOverrides::default() };
     let table = Bench::new(items, body, block).table(transient, &["held", "charged", "plain"]);
     let plain = Bench::column(&table, "Top.plain");
@@ -218,13 +217,13 @@ fn sm29_ac3_a_hoisted_or_fused_child_reads_the_same() {
     let mut fused = bench.open(transient()).unwrap_or_else(|f| panic!("{f}"));
     let mut members = bench.open_with(transient(), |spec| spec.options.fusion = Some(FusionChoice::Members)).unwrap_or_else(|f| panic!("{f}"));
     // the two runs differ in fusion: one holds a domain of the counter and its step, the child read staying out of it
-    let report = fused.fusion_report();
+    let report = &fused.outcome().fusion;
     assert!(report.decision.is_fused(), "{}", report.text());
     assert!(report.plan.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.mix"]), "{}", report.text());
     assert!(report.plan.left.contains(&("Top.src".to_string(), FusionExclusion::AnalogPart)), "{}", report.text());
-    assert!(!members.fusion_report().decision.is_fused(), "{}", members.fusion_report().text());
-    let found = Bench::column(&fused.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}")), "Top.s");
-    assert_eq!(found, Bench::column(&members.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}")), "Top.s"));
+    assert!(!members.outcome().fusion.decision.is_fused(), "{}", members.outcome().fusion.text());
+    let found = Bench::column(&fused.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.s");
+    assert_eq!(found, Bench::column(&members.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.s"));
     for value in found {
         Bench::assert_close("mixed child", 5.0, value);
     }
@@ -244,13 +243,151 @@ fn sm29_ac4_host_and_parent_name_one_path() {
     let refusal = Bench::loaded("    i(s, gnd) +> load.analog.nothing;\n").refusal();
     assert!(refusal.contains("no `analog` `let` `nothing`"), "{refusal}");
 
-    // what a reader cannot compute is refused by name: the flow of a branch, a source
-    let items = "pub module Sense(a: Electrical) {}\nanalog for Sense {\n    let flowing = 2.0 * i(a, gnd);\n    let driven = 1.0e-3 * ac_stim(1.0);\n}\n";
-    let body = "    let load = Sense(s);\n";
-    let refusal = Bench::new(items, body, "    i(s, gnd) +> load.analog.flowing;\n").refusal();
-    assert!(refusal.contains("`flowing`, whose value reads a branch flow"), "{refusal}");
-    let refusal = Bench::new(items, body, "    i(s, gnd) +> load.analog.driven;\n").refusal();
-    assert!(refusal.contains("`driven`, whose value places a module, a noise source or an `ac_stim`"), "{refusal}");
+    // a value the child alone computes comes through potentials, and one that is no `f64` has none
+    let refusal = Resistive::bench("i(a, gnd) > 1.0e-3", "    i(s, gnd) +> if load.analog.g { 1.0e-3 } else { 0.0 };\n").refusal();
+    assert!(refusal.contains("E0460") && refusal.contains("`g`"), "{refusal}");
+}
+
+/// `Resistive` draws `1m·v(a)`; its `let` `g` reads what the module alone has.
+struct Resistive;
+
+impl Resistive {
+    /// The bench of the module with `value` as `g` and `block` as the `analog` block of its reader.
+    fn bench(value: &str, block: &str) -> Bench {
+        let items = format!("module Half(x: f64) -> f64 {{ 0.5 * x }}\npub module Resistive(a: Electrical) {{}}\nanalog for Resistive {{\n    i(a, gnd) +> 1.0e-3 * v(a);\n    let g = {value};\n}}\n");
+        Bench::new(&items, "    let load = Resistive(s);\n", block)
+    }
+
+    /// The magnitude of `v(s)` over an `ac` run of `bench`, one for each frequency.
+    fn magnitudes(bench: &Bench) -> Vec<f64> {
+        let ac = RequestOverrides { analysis: Some("ac".into()), from: Some(1.0), to: Some(10.0), points: Some(2), ..RequestOverrides::default() };
+        Bench::column(&bench.table(ac, &["s"]), "mag(Top.s)")
+    }
+}
+
+#[test]
+fn sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow() {
+    // the reader draws twice the child's current beside it: `(10 - s)/1k = 1m·s + 2m·s`, so `s = 2.5`, and `v(n)` reaches it by 1/4
+    for value in ["2.0 * i(a, gnd)", "2.0 * a.inflow()"] {
+        let bench = Resistive::bench(value, "    i(s, gnd) +> load.analog.g;\n");
+        let read = bench.operating_point(&["s", "Top.load.analog.g"]);
+        Bench::assert_close(value, 2.5, read[0]);
+        Bench::assert_close(value, 5.0e-3, read[1]);
+        for magnitude in Resistive::magnitudes(&bench) {
+            Bench::assert_close(value, 0.25, magnitude);
+        }
+    }
+    // each `f64` of a value with several
+    let bench = Resistive::bench("(i(a, gnd), [v(a), 2.0 * i(a, gnd)])", "    let (one, both) = load.analog.g;\n    i(s, gnd) +> both[1];\n    let seen = both[0] + 1.0e3 * one;\n");
+    let read = bench.operating_point(&["s", "Top.seen"]);
+    Bench::assert_close("parts", 2.5, read[0]);
+    Bench::assert_close("parts", 5.0, read[1]);
+    // what no one but the child computes has no derivative in the reader
+    let refusal = Resistive::bench("i(a, gnd)", "    let slope = ddx(load.analog.g, v(s));\n    i(s, gnd) +> 0.0 * slope;\n").refusal();
+    assert!(refusal.contains("E0459") && refusal.contains("a value of an instance"), "{refusal}");
+}
+
+#[test]
+fn sm29_ac10_a_value_that_places_a_module_or_a_source_is_read() {
+    // the module gives `0.5·s`: `(10 - s)/1k = 1m·s + 0.5m·s`, so `s = 4`
+    let placed = Resistive::bench("1.0e-3 * Half(v(a))", "    i(s, gnd) +> load.analog.g;\n");
+    Bench::assert_close("a module", 4.0, placed.operating_point(&["s"])[0]);
+    // the source is 0 in the operating point: `s = 5`; in `ac` the reader draws 0.5 mA: `1 - s = s + 0.5`
+    let driven = Resistive::bench("0.5e-3 * ac_stim(1.0)", "    i(s, gnd) +> load.analog.g;\n");
+    Bench::assert_close("a stimulus", 5.0, driven.operating_point(&["s"])[0]);
+    for magnitude in Resistive::magnitudes(&driven) {
+        Bench::assert_close("a stimulus", 0.25, magnitude);
+    }
+    // the reader differentiates the value itself, the source 0 in it: `d(s² + ac_stim)/ds = 2s`
+    let slope = Resistive::bench("v(a) * v(a) + ac_stim(1.0)", "    let slope = ddx(load.analog.g, v(s));\n    i(s, gnd) +> 0.0 * slope;\n");
+    Bench::assert_close("a derivative", 10.0, slope.operating_point(&["Top.slope"])[0]);
+}
+
+#[test]
+fn sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs() {
+    // `twice` is computed through a `let` an `if` assigns; `s = 2` as ever, so it is 8 mA and its derivative `4m·s`. Read by a body
+    // `let`, by a derivative there and by the input of a placement
+    let items = format!("{LOAD}module Hold(x: f64) -> f64 {{ 0.0 }}\nanalog for Hold {{ let seen = 2.0 * x; }}\n");
+    let body = "    let load = Load(s);\n    let drawn = 1.0e3 * load.analog.twice;\n    let slope = ddx(load.analog.twice, v(s));\n    let hold = Hold(1.0e3 * load.analog.twice);\n";
+    let bench = Bench::new(&items, body, "    i(s, gnd) +> load.analog.twice;\n");
+    let read = bench.operating_point(&["s", "Top.drawn", "Top.slope", "Top.hold.analog.seen"]);
+    for (value, expected) in read.iter().zip([2.0, 8.0, 8.0e-3, 16.0]) {
+        Bench::assert_close("alone", expected, *value);
+    }
+}
+
+#[test]
+fn sm29_ac12_a_child_placed_through_a_callable_param_is_read() {
+    // the module that places it and the one above read `g = 4m·s`: `s = 2`
+    let bank = |block: &str| format!("{GAIN}module Bank<C: Fn(Electrical)>(a: Electrical) {{ cell: C; pub let load = cell(a); }}\nanalog<C> for Bank<C> {{ {block} }}\n");
+    let body = "    let bank = Bank::<_>(s) { cell: Gain { k: 4.0e-3 } };\n";
+    let bench = Bench::new(&bank("i(a, gnd) +> load.analog.g;"), body, "");
+    Bench::assert_close("its placer", 2.0, bench.operating_point(&["s"])[0]);
+    let bench = Bench::new(&bank(""), body, "    i(s, gnd) +> bank.load.analog.g;\n");
+    Bench::assert_close("the one above", 2.0, bench.operating_point(&["s"])[0]);
+    let refusal = Bench::new(&bank(""), body, "    i(s, gnd) +> bank.load.analog.nothing;\n").refusal();
+    assert!(refusal.contains("E0161") && refusal.contains("no `analog` `let` `nothing` in module `Gain`"), "{refusal}");
+}
+
+#[test]
+fn sm29_ac13_a_run_param_reaches_a_read_below_the_top() {
+    // `mid` reads `g` of its own child: 5 V as written, 2 V under the run param
+    let nested = Bench::new(&format!("{GAIN}{MID}"), "    let mid = Mid(s);\n", "");
+    Bench::assert_close("as written", 5.0, nested.operating_point(&["s"])[0]);
+    Bench::assert_close("run param", 2.0, nested.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+    // one of two instances of the reader: the other keeps what is written, `(10 - s)/1k = 1m·s + 4m·s`
+    let pair = Bench::new(&format!("{GAIN}{MID}"), "    let mid = Mid(s);\n    let other = Mid(s);\n", "");
+    Bench::assert_close("one of two", 10.0 / 6.0, pair.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+    // one leaf of a composite param of a child of the top
+    let items = "struct Law { k: f64, scale: f64 }\nmodule Pair(a: Electrical) { law: Law = Law { k: 1.0e-3, scale: 1.0 }; }\nanalog for Pair { let g = law.k * law.scale * v(a); }\n";
+    let leaf = Bench::new(items, "    let load = Pair(s);\n", "    i(s, gnd) +> load.analog.g;\n");
+    Bench::assert_close("a leaf", 2.0, leaf.with_a_run_param("load.law.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+}
+
+/// `Mid` draws `drawn` of its child `load`, a `Cell` whose param `k` is 1 mS (or `scale`, where it is passed on) and whose `twice` is `2k`.
+struct Nested;
+
+impl Nested {
+    /// The bench with the instances `body` of `Mid` on `s`.
+    fn bench(drawn: &str, body: &str) -> Bench {
+        let items = format!(
+            "pub struct Law {{ k: f64, parts: [f64; 2] }}\npub module Cell(a: Electrical) {{ pub k: f64 = 1.0e-3; pub law: Law = Law {{ k: 1.0e-3, parts: [0.0, 1.0e-3] }}; pub let twice = 2.0 * k; }}\n\
+             pub module Mid(a: Electrical) {{ scale: f64 = 1.0e-3; pub let load = Cell(a); pub let passed = Cell(a) {{ k: scale }}; }}\n\
+             analog for Mid {{ i(a, gnd) +> {drawn}; }}\n"
+        );
+        Bench::new(&items, body, "")
+    }
+}
+
+#[test]
+fn sm29_ac13_a_run_param_reaches_a_public_param_read_below_the_top() {
+    // `s = 10 / (1 + 1000·g)` with `g` what `Mid` reads: a param, a named expression made from it, a field and an element of a
+    // composite one, and one its own placement passes on
+    for (drawn, path) in [
+        ("load.k * v(a)", "mid.load.k"),
+        ("0.5 * load.twice * v(a)", "mid.load.k"),
+        ("load.law.k * v(a)", "mid.load.law.k"),
+        ("load.law.parts[1] * v(a)", "mid.load.law.parts[1]"),
+        ("passed.k * v(a)", "mid.scale"),
+    ] {
+        let bench = Nested::bench(drawn, "    let mid = Mid(s);\n");
+        Bench::assert_close(drawn, 5.0, bench.operating_point(&["s"])[0]);
+        Bench::assert_close(path, 2.0, bench.with_a_run_param(path, 4.0e-3).unwrap_or_else(|f| panic!("{path}: {f}")));
+    }
+    // the other instance of the reader keeps what is written: `(10 - s)/1k = 1m·s + 4m·s`
+    let pair = Nested::bench("load.k * v(a)", "    let mid = Mid(s);\n    let other = Mid(s);\n");
+    Bench::assert_close("one of two", 10.0 / 6.0, pair.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+}
+
+#[test]
+fn sm29_ac7_a_write_of_a_param_passed_on_to_the_child_read_is_refused() {
+    // `Top` reads `mid.passed.k`, which `Mid` gives as `scale`: a write of `mid.scale` after the session opened would reach the child alone
+    let top = |block: &str| Bench { text: Nested::bench("0.0", "    let mid = Mid(s);\n").text.replace("analog for Top {\n", &format!("analog for Top {{\n    {block}\n")) };
+    let bench = top("i(s, gnd) +> mid.passed.k * v(s);");
+    Bench::assert_close("as written", 5.0, bench.operating_point(&["s"])[0]);
+    let refusal = bench.after_a_write("mid.scale", 4.0e-3).expect_err("refused");
+    assert!(refusal.contains("`Top.mid.scale` is read by `Top`"), "{refusal}");
+    Bench::assert_close("run param", 2.0, bench.with_a_run_param("mid.scale", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
 }
 
 #[test]
@@ -320,10 +457,6 @@ fn sm29_ac8_a_run_param_reaches_the_read() {
     }
     let passed = Bench::new(GAIN, "    let load = Gain(s) { k: scale };\n", "    i(s, gnd) +> load.analog.g;\n").with_param("scale: f64 = 1.0e-3;");
     Bench::assert_close("passed on", 2.0, passed.with_a_run_param("Top.scale", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
-    // a reader below the top shares its body with its instances: refused, never read stale
-    let nested = Bench::new(&format!("{GAIN}{MID}"), "    let mid = Mid(s);\n", "");
-    let refusal = nested.with_a_run_param("mid.load.k", 4.0e-3).expect_err("refused");
-    assert!(refusal.contains("read by `Top.mid`") && refusal.contains("in the source"), "{refusal}");
 }
 
 /// `Load` draws nothing; its `let` is `value`, after the functions `functions`.
@@ -371,6 +504,185 @@ fn sm29_a_read_stands_in_the_arguments_of_the_reader_s_function_call() {
 
 #[test]
 fn sm29_a_function_the_read_let_calls_is_walked_for_a_source() {
-    let refusal = Called::bench("fn excited(x: f64) -> f64 { x + ac_stim(1.0) }\n", "excited(1.0e-3 * v(a))").refusal();
-    assert!(refusal.contains("places a module, a noise source or an `ac_stim`"), "{refusal}");
+    // the child computes it: 5 V at the operating point, and `1 - s = s + 0.5` in `ac`
+    let bench = Called::bench("fn excited(x: f64) -> f64 { x + ac_stim(0.5e-3) }\n", "excited(1.0e-3 * v(a))");
+    Bench::assert_close("operating point", 5.0, bench.operating_point(&["s"])[0]);
+    for magnitude in Resistive::magnitudes(&bench) {
+        Bench::assert_close("ac", 0.25, magnitude);
+    }
+}
+
+/// `Cell` is 1 kOhm and two signals: `v(w) = 1m·v(x)` over `v(x) = v(a)²`, so `gm = 2m·v(a)` and `second = 2m`.
+struct Cell;
+
+impl Cell {
+    /// The module, its reads of the signals before or after their contributions.
+    fn source(reads_first: bool) -> String {
+        let reads = "    let seen = v(w);\n    let gm = ddx(v(w), v(a));\n    let second = ddx(ddx(v(w), v(a)), v(a));\n";
+        let signals = "    v(w) +> 1.0e-3 * v(x);\n    v(x) +> v(a) * v(a);\n";
+        let (first, last) = if reads_first { (reads, signals) } else { (signals, reads) };
+        format!("pub module Cell(a: Electrical) {{\n    pub signal x: VSignal;\n    pub signal w: VSignal;\n}}\nanalog for Cell {{\n{first}{last}    i(a, gnd) +> 1.0e-3 * v(a);\n}}\n")
+    }
+
+    /// The bench of the module with `block` as the `analog` block of its parent.
+    fn bench(reads_first: bool, block: &str) -> Bench {
+        Bench::new(&Self::source(reads_first), "    let load = Cell(s);\n", block)
+    }
+}
+
+#[test]
+fn a_parent_that_reads_a_derivative_through_signals_changes_nothing() {
+    for reads_first in [false, true] {
+        let names = ["s", "Top.load.analog.gm", "Top.load.analog.second"];
+        let alone = Cell::bench(reads_first, "").operating_point(&names);
+        for (expected, value) in [5.0, 1.0e-2, 2.0e-3].into_iter().zip(&alone) {
+            Bench::assert_close("no reader", expected, *value);
+        }
+        // the reader keeps an unknown of each signal: the child's values stay, and the reader's are the same
+        let read = Cell::bench(reads_first, "    let seen = load.analog.gm;\n    let twice = load.analog.second;\n    i(s, gnd) +> 0.0 * v(load.x);\n");
+        let values = read.operating_point(&[&names[..], &["Top.seen", "Top.twice"]].concat());
+        for (expected, value) in [5.0, 1.0e-2, 2.0e-3, 1.0e-2, 2.0e-3].into_iter().zip(&values) {
+            Bench::assert_close("a reader", expected, *value);
+        }
+        // drawn, the derivative loads `s`: `(10 - s)/1k = 1m·s + 2m·s`, so `s = 2.5`
+        let drawn = Cell::bench(reads_first, "    i(s, gnd) +> load.analog.gm;\n").operating_point(&["s", "Top.load.analog.gm"]);
+        Bench::assert_close("drawn", 2.5, drawn[0]);
+        Bench::assert_close("drawn gm", 5.0e-3, drawn[1]);
+    }
+}
+
+#[test]
+fn a_derivative_of_a_read_follows_the_signals_of_the_child() {
+    // the reader differentiates `seen`, the value of `w`, itself: `2m·s` at `s = 5`
+    let bench = Cell::bench(false, "    let slope = ddx(load.analog.seen, v(s));\n    i(s, gnd) +> 0.0 * slope;\n");
+    let values = bench.operating_point(&["s", "Top.slope"]);
+    Bench::assert_close("s", 5.0, values[0]);
+    Bench::assert_close("slope", 1.0e-2, values[1]);
+    // `v(load.w)`, which the reader probes itself, is a result: constant against `v(s)`, the variable against itself. `1e3·2m·s·1m·s²` is
+    // 0.25 and `d(w·w)/dw = 2w` is 0.05
+    for (value, expected) in [("ddx(1.0e3 * load.analog.seen * v(load.w), v(s))", 0.25), ("ddx(load.analog.seen * v(load.w), v(load.w))", 0.05)] {
+        let bench = Cell::bench(false, &format!("    let slope = {value};\n    i(s, gnd) +> 0.0 * slope;\n"));
+        Bench::assert_close(value, expected, bench.operating_point(&["Top.slope"])[0]);
+    }
+    // a stimulus in the value contributed is 0 in the solve and in its derivative: `2s`
+    let slope = Shared::bench("v(a) * v(a) + ac_stim(1.0)").operating_point(&["Top.slope"])[0];
+    Bench::assert_close("a stimulus", 10.0, slope);
+    // a flow of the child is the child's: no value of it in the reader
+    let refusal = Shared::bench("1.0e3 * i(a, gnd)").refusal();
+    assert!(refusal.contains("E0459") && refusal.contains("a value of an instance"), "{refusal}");
+}
+
+/// `Shared` is 1 kOhm and a signal `w` whose value its `let` `seen` reads.
+struct Shared;
+
+impl Shared {
+    /// The bench of the module, `value` contributed to `w`, whose reader differentiates `seen` against `v(s)`.
+    fn bench(value: &str) -> Bench {
+        let items = format!("pub module Shared(a: Electrical) {{ pub signal w: VSignal; }}\nanalog for Shared {{\n    v(w) +> {value};\n    i(a, gnd) +> 1.0e-3 * v(a);\n    let seen = v(w);\n}}\n");
+        Bench::new(&items, "    let load = Shared(s);\n", "    let slope = ddx(load.analog.seen, v(s));\n    i(s, gnd) +> 0.0 * slope;\n")
+    }
+}
+
+/// `Top` with a signal it contributes under a run condition, which no expression of the block stands for.
+struct Conditional;
+
+impl Conditional {
+    /// The operating-point value of `name` over the signals `signals`, `block` run where `k > 0.5`, the rest of the body `body`; `s` is loaded
+    /// by 1 kOhm, so it is 5 where `block` draws nothing.
+    fn value(signals: &str, body: &str, block: &str, name: &str) -> f64 {
+        let block = format!("    if k > 0.5 {{ {block} }}\n    i(s, gnd) +> 1.0e-3 * v(s);\n");
+        Bench::new("", &format!("    {signals}\n{body}"), &block).with_param("k: f64 = 1.0;").operating_point(&[name])[0]
+    }
+}
+
+#[test]
+fn a_derivative_follows_a_signal_whose_value_has_no_name_where_it_stands() {
+    let one = "signal x: VSignal;";
+    // in a body `let`, outside the block: `d(s⁴)/ds = 4s³`
+    let outside = Conditional::value(one, "    let slope = ddx(v(x) * v(x), v(s));\n", "v(x) +> v(s) * v(s);", "Top.slope");
+    Bench::assert_close("outside the block", 500.0, outside);
+    // through an element whose value reads another: `d(2s²)/ds = 4s`
+    let element = Conditional::value("signal x: [VSignal; 2];", "    let slope = ddx(v(x[1]), v(s));\n", "v(x[0]) +> v(s) * v(s); v(x[1]) +> 2.0 * v(x[0]);", "Top.slope");
+    Bench::assert_close("an element", 20.0, element);
+    // in the `if` that holds the contribution, ahead of it: `(10 - s)/1k = 1m·s + 0.1m·2s`, so `s = 10/2.2`
+    let beside = Conditional::value(one, "", "i(s, gnd) +> 1.0e-4 * ddx(v(x), v(s)); v(x) +> v(s) * v(s);", "s");
+    Bench::assert_close("beside the contribution", 10.0 / 2.2, beside);
+}
+
+/// A bench whose child nodes are read by more than one name: `m` holds 3 V and `v(s)`, `s` is 5 V.
+struct ReadTwice;
+
+impl ReadTwice {
+    /// `Cell` gives `v(a)²` through the signal `x` and at once, `Pair` and `Duo` the product of their two nodes, `Outer` and `Rows` place
+    /// them a level down.
+    const ITEMS: &str = "const PICK: f64 = 1.0;\nstruct Two { p: Electrical, n: Electrical }\n\
+module Cell(a: Electrical) { pub signal x: VSignal; }\nanalog for Cell { v(x) +> v(a) * v(a); let seen = v(x); let plain = v(a) * v(a); }\n\
+module Pair(a: [Electrical; 2]) { }\nanalog for Pair { let plain = v(a[0]) * v(a[1]); }\n\
+module Duo(d: Two) { }\nanalog for Duo { let plain = v(d.p) * v(d.n); }\n\
+module Outer(p: Electrical) { pub let c0 = Cell(p); }\n\
+module Rows(p: [Electrical; 2]) { for j in 0..2 { pub let cells = Cell(p[j]); } pub let both = Pair(p); }\n";
+    /// The array of nodes `m` and what holds it.
+    const ARRAY: (&str, &str) = ("    signal m: [Electrical; 2];\n", "    i(m[0], gnd) +> 1.0e-3 * (v(m[0]) - 3.0);\n    i(m[1], gnd) +> 1.0e-3 * (v(m[1]) - v(s));\n");
+
+    /// `ddx(value, against)` where `Top` places `body`; `over_the_array` for one connected to `m`.
+    fn slope(body: &str, over_the_array: bool, (value, against): (&str, &str)) -> f64 {
+        let (signals, held) = if over_the_array { ReadTwice::ARRAY } else { ("", "") };
+        let block = format!("    i(s, gnd) +> 1.0e-3 * v(s);\n{held}    let slope = ddx({value}, {against});\n    i(s, gnd) +> 0.0 * slope;\n");
+        Bench::new(ReadTwice::ITEMS, &format!("{signals}    {body}\n"), &block).operating_point(&["Top.slope"])[0]
+    }
+}
+
+#[test]
+fn sm29_a_port_of_a_child_is_the_node_its_placement_connects_for_a_derivative() {
+    // §8.2.8, §14.2.3: `s` and `c.a` are one net, so a derivative against either follows a read through the other: `d(s²)/ds = 2s = 10`,
+    // and `d(m0·m1)/dm1 = m0 = 3` (every value by hand)
+    for (body, over_the_array, read, expected) in [
+        ("let c = Cell(s);", false, ("c.analog.plain", "v(s)"), 10.0),
+        ("let c = Cell(s);", false, ("c.analog.plain", "v(c.a)"), 10.0),
+        ("let c = Cell(s);", false, ("c.analog.seen", "v(s)"), 10.0),
+        ("let c = Cell(s);", false, ("v(c.a) * v(c.a)", "v(s)"), 10.0),
+        // a node chosen at elaboration
+        ("let c = Cell(if PICK > 0.5 { s } else { n });", false, ("c.analog.plain", "v(s)"), 10.0),
+        ("let c = Cell(if PICK > 0.5 { s } else { n });", false, ("c.analog.plain", "v(n)"), 0.0),
+        // a node out of an array, an array port and one written in place: `d(s·n)/ds = n = 10`
+        ("let c = Cell(m[1]);", true, ("c.analog.plain", "v(m[1])"), 10.0),
+        ("let c = Pair(m);", true, ("c.analog.plain", "v(m[1])"), 3.0),
+        ("let c = Pair(m);", true, ("v(c.a[1]) * v(m[1])", "v(m[1])"), 10.0),
+        ("let c = Pair([s, n]);", false, ("c.analog.plain", "v(s)"), 10.0),
+        // a field of a bundle written in place
+        ("let c = Duo(Two { p: s, n: n });", false, ("c.analog.plain", "v(s)"), 10.0),
+        // two levels of children, by name and in generation
+        ("let o = Outer(s);", false, ("o.c0.analog.plain", "v(s)"), 10.0),
+        ("let o = Outer(s);", false, ("o.c0.analog.seen", "v(o.p)"), 10.0),
+        ("let o = Outer(s);", false, ("v(o.c0.a) * v(o.p)", "v(s)"), 10.0),
+        ("let r = Rows(m);", true, ("r.cells[1].analog.plain", "v(m[1])"), 10.0),
+        ("let r = Rows(m);", true, ("r.cells[1].analog.plain", "v(m[0])"), 0.0),
+        ("let r = Rows(m);", true, ("r.both.analog.plain", "v(m[1])"), 3.0),
+    ] {
+        Bench::assert_close(&format!("{body} {read:?}"), expected, ReadTwice::slope(body, over_the_array, read));
+    }
+}
+
+#[test]
+fn sm29_a_contribution_through_a_let_of_a_node_is_the_nodes_for_a_derivative() {
+    // §1.4.7, §14.2.3: a `let` bound to a node names it, so `v(n) +> v(a)²` gives `x` its value: `2s = 10` read in the module, by its
+    // parent and two levels up. A signal of two contributions is an unknown of its own, constant: 0 (every value by hand)
+    for (signals, block, expected) in [
+        ("pub signal x: VSignal;", "let n = x; v(n) +> v(a) * v(a); let seen = v(x);", 10.0),
+        ("pub signal x: VSignal;", "let n = x; let m = n; v(m, gnd) +> v(a) * v(a); let seen = v(n);", 10.0),
+        ("pub signal x: VSignal;", "let g = gnd; v(x, g) +> v(a) * v(a); let seen = v(x);", 10.0),
+        ("pub signal x: VSignal;", "v(x) +> v(a) * v(a); let n = x; v(n) +> 3.0 * v(a); let seen = v(x);", 0.0),
+        // a node chosen at elaboration, where it is contributed and by a `let`
+        ("pub signal x: VSignal; pub signal y: VSignal;", "v(if k > 1.0 { x } else { y }) +> v(a) * v(a); v(if k > 1.0 { y } else { x }) +> 1.0; let seen = v(x);", 10.0),
+        ("pub signal x: VSignal; pub signal y: VSignal;", "let n = if k > 1.0 { x } else { y }; v(n) +> v(a) * v(a); v(if k > 1.0 { y } else { x }) +> 1.0; let seen = v(x);", 10.0),
+        // a node out of an array
+        ("pub signal z: [VSignal; 2];", "let n = z[1]; v(n) +> v(a) * v(a); v(z[0]) +> 1.0; let seen = v(z[1]);", 10.0),
+    ] {
+        let items = format!("module Named(a: Electrical) {{ k: f64 = 2.0; {signals} }}\nanalog for Named {{ {block} let own = ddx(seen, v(a)); }}\nmodule Outer(p: Electrical) {{ pub let c0 = Named(p); }}\n");
+        let read = "    i(s, gnd) +> 1.0e-3 * v(s);\n    let one = ddx(c.analog.seen, v(s));\n    let two = ddx(o.c0.analog.seen, v(s));\n    i(s, gnd) +> 0.0 * (one + two);\n";
+        let values = Bench::new(&items, "    let c = Named(s);\n    let o = Outer(s);\n", read).operating_point(&["Top.c.analog.own", "Top.one", "Top.two"]);
+        for (reader, value) in ["the module", "the parent", "two levels up"].into_iter().zip(values) {
+            Bench::assert_close(&format!("{block} read by {reader}"), expected, value);
+        }
+    }
 }

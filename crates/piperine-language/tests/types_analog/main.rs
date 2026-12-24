@@ -3,9 +3,11 @@
 
 mod analog;
 mod analog_operators;
+mod closure_params;
 mod convolve;
 mod derivatives;
 mod events;
+mod history;
 mod natures;
 mod positions;
 mod stages;

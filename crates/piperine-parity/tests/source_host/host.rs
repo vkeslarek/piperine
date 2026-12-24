@@ -4,11 +4,9 @@
 //! `tran_rc.cir` under `TRAN_VOLTAGE`. No contract is written or changed here. The host source
 //! reads the clock, so the runs need the compiled design's clock.
 
-use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
-use piperine_api::{NodeSource, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{NodeSource, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
@@ -17,7 +15,7 @@ use piperine_parity::waveform::Waveform;
 /// A sink that keeps nothing: these runs read the table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -28,7 +26,7 @@ impl HostDrivenRc {
     /// A session of `RcTop` with `overrides` on top of the top and the print.
     fn session(overrides: RequestOverrides) -> Session {
         let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "source_host", "rc_top.msl"].iter().collect();
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
         let overrides = RequestOverrides { top: Some("RcTop".to_string()), print: vec!["out".to_string()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
         Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"))
@@ -36,7 +34,7 @@ impl HostDrivenRc {
 
     /// The table of one run of `session`; a failure panics with its message.
     fn table(session: &mut Session) -> Table {
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("run: {f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("run: {f}"))
     }
 }
 

@@ -10,17 +10,22 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 use super::ValueLowering;
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::{StructureForm};
-use crate::pom::{BodyExpressionId, LanguageItem};
-use super::compound::EnumLayout;
+use crate::pom::BodyExpressionId;
 use crate::evaluation::Evaluator;
 
 impl ValueLowering<'_, '_, '_> {
     /// The constant a composite-typed const expression `expr` folds to over `bindings`, added to
-    /// the IR's composite constants.
+    /// the IR's composite constants. A length its type holds reads the params of `bindings`, as its value does.
+    /// Where one of them has no value, the fault is the one of the value: a default over params is folded again where they have theirs.
     pub(in crate::elaboration) fn composite_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(ty) = self.typed(expr).and_then(|t| self.values().value_type(&t)) else {
-            return Err(ConstFault::refused(expr, StructureForm::CompositeValueOfTypeThatHasNo));
+        let params = self.state.constants.frame_params().overlaid(bindings);
+        let outer = self.state.constants.set_frame_params(params);
+        let held = self.typed(expr).and_then(|t| self.values().value_type(&t));
+        self.state.constants.set_frame_params(outer);
+        let Some(ty) = held else {
+            // a length over a param nothing binds yet leaves the type open: the value reads the same param and names it
+            self.state.constants.tree(expr, bindings)?;
+            return Err(ConstFault::mistyped(expr, "a composite value whose type has no form a run holds"));
         };
         self.composite_constant_as(expr, bindings, &ty)
     }
@@ -51,7 +56,7 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
-    /// `tree` as the expression of type `ty` that builds it. `None` for a range or a type with no
+    /// `tree` as the expression of type `ty` that builds it. `None` for a type with no
     /// constant form.
     pub(in crate::elaboration) fn tree_expression(&mut self, tree: &ConstTree, ty: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         match (tree, ty) {
@@ -62,8 +67,14 @@ impl ValueLowering<'_, '_, '_> {
             (ConstTree::Scalar(TypeConstant::FloatBits(bits)), _) => Some(self.emit(Expression::FloatBits(*bits), ty.clone(), origin.clone())),
             (ConstTree::Scalar(TypeConstant::Wide(id)), _) => Some(self.emit(Expression::Wide(*id), ty.clone(), origin.clone())),
             (ConstTree::Scalar(TypeConstant::Aggregate(_)), _) => None,
+            (ConstTree::Composite { kind: CompositeKind::Range { .. }, .. }, _) => self.tree_expression(&Self::range_tree(tree)?, ty, origin),
+            (ConstTree::Composite { kind: CompositeKind::Text(held), .. }, _) => {
+                let index = self.text_index(*held);
+                Some(self.emit(Expression::Integer(index), ValueType::Text, origin.clone()))
+            }
+            // an iterator folds to its elements
+            (ConstTree::Composite { kind: CompositeKind::Array, parts }, ValueType::Tuple(_)) => self.constant_iterator(parts, ty, origin),
             (ConstTree::Composite { kind, parts }, _) => {
-                let kind = &self.folded_kind(kind, parts)?;
                 let wanted = match (kind, ty) {
                     (CompositeKind::Tuple, ValueType::Tuple(types)) => types.clone(),
                     // `()` folds to the tuple of nothing
@@ -90,6 +101,25 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The folded range `tree` as the tuple its value is (`sequence_values.rs`): a bound it does not have is written as the one it
+    /// has, under a flag that says it is not there. `None` for a range with no bound, which has no value to write, and for any
+    /// other tree.
+    fn range_tree(tree: &ConstTree) -> Option<ConstTree> {
+        let ConstTree::Composite { kind: CompositeKind::Range { low, high, inclusive }, parts } = tree else { return None };
+        let bounds = [parts.first()?.clone(), parts.last()?.clone()];
+        let flags = [*low, *high, *inclusive].map(|flag| ConstTree::Scalar(TypeConstant::Bool(flag)));
+        Some(ConstTree::Composite { kind: CompositeKind::Tuple, parts: bounds.into_iter().chain(flags).collect() })
+    }
+
+    /// The index in the design's table of the text `held`, an entry of the evaluator's: what a value that holds a `str` holds in
+    /// its place (§22.9.1 rule 3).
+    fn text_index(&mut self, held: u32) -> i128 {
+        let text = self.state.constants.held_text_at(held);
+        let index = i128::from(self.state.builder.text(&text));
+        self.state.constants.remember_text(index, &text);
+        index
+    }
+
     /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3).
     pub(in crate::elaboration) fn implicit_some_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let payload = self.state.constants.tree(expr, bindings)?;
@@ -97,17 +127,7 @@ impl ValueLowering<'_, '_, '_> {
         let Some(option) = option.and_then(|option| self.values().value_type(&option)) else {
             return Err(ConstFault::mistyped(expr, "an implicit `Some` of a value with no value type"));
         };
-        self.import_tree(expr, &ConstTree::Composite { kind: CompositeKind::Option, parts: vec![payload] }, &option)
-    }
-
-    /// The kind of a folded composite as the IR builds it: the evaluator's `Option` (`Some` of its one part, `None` of none) is
-    /// the variant of the enum `Option` it names; any other kind is itself. `None` when the prelude has no such variant.
-    fn folded_kind(&self, kind: &CompositeKind, parts: &[ConstTree]) -> Option<CompositeKind> {
-        if *kind != CompositeKind::Option {
-            return Some(kind.clone());
-        }
-        let item = if parts.is_empty() { LanguageItem::OptionNone } else { LanguageItem::OptionSome };
-        EnumLayout::item_tag(self.state.design, item).map(CompositeKind::Variant)
+        self.import_tree(expr, &ConstTree::optional(Some(payload)), &option)
     }
 
     /// `tree` as a constant of type `ty`.
@@ -116,9 +136,10 @@ impl ValueLowering<'_, '_, '_> {
             // a unit variant of an enum with no field: its tag is the position of the variant
             (ConstTree::Scalar(TypeConstant::Integer(position)), ValueType::Enum(_)) => Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty.clone(), variant: Some(*position as u32), parts: Vec::new() }))),
             (ConstTree::Scalar(value), _) => Ok(*value),
+            (ConstTree::Composite { kind: CompositeKind::Range { .. }, .. }, _) if let Some(range) = Self::range_tree(tree) => self.import_tree(expr, &range, ty),
+            (ConstTree::Composite { kind: CompositeKind::Text(held), .. }, _) => Ok(TypeConstant::Integer(self.text_index(*held))),
             (ConstTree::Composite { kind, parts }, _) => {
-                let Some(kind) = self.folded_kind(kind, parts) else { return Err(ConstFault::mistyped(expr, "a composite value that does not have the type its position needs")) };
-                let (variant, wanted) = match (&kind, ty) {
+                let (variant, wanted) = match (kind, ty) {
                     (CompositeKind::Tuple, ValueType::Tuple(types)) => (None, types.clone()),
                     (CompositeKind::Tuple, ValueType::Unit) => (None, Vec::new()),
                     (CompositeKind::Array, ValueType::Array(element, count)) => (None, vec![(**element).clone(); *count as usize]),

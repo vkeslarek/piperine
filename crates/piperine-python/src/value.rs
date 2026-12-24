@@ -4,7 +4,7 @@
 //! a one-entry mapping, an `Option` preserves `None`/`Some`, and the absent cell is the distinct
 //! `ABSENT` singleton. No value goes through `f64` except a binary64 one.
 
-use piperine_api::{ApiRecordField, CompositeCell, FloatFormat, TableCell, TypeFieldsForm, WideCell};
+use piperine_api::{RecordField, CompositeCell, FloatFormat, TableCell, TypeFieldsForm, WideCell};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 use pyo3::IntoPyObjectExt;
@@ -28,15 +28,15 @@ impl PythonValue {
     }
 
     /// One record field.
-    pub(crate) fn of_field(py: Python<'_>, field: &ApiRecordField) -> PyResult<Py<PyAny>> {
+    pub(crate) fn of_field(py: Python<'_>, field: &RecordField) -> PyResult<Py<PyAny>> {
         match field {
-            ApiRecordField::Real(value) => value.into_py_any(py),
-            ApiRecordField::Bool(value) => value.into_py_any(py),
-            ApiRecordField::Integer(value) => value.into_py_any(py),
-            ApiRecordField::Float(value) => PythonValue::float(py, value.format, value.bits),
-            ApiRecordField::Wide(value) => PythonValue::wide(py, value),
-            ApiRecordField::Text(value) | ApiRecordField::Variant(value) => value.into_py_any(py),
-            ApiRecordField::Composite(value) => PythonValue::composite(py, value),
+            RecordField::Real(value) => value.into_py_any(py),
+            RecordField::Bool(value) => value.into_py_any(py),
+            RecordField::Integer(value) => value.into_py_any(py),
+            RecordField::Float(value) => PythonValue::float(py, value.format, value.bits),
+            RecordField::Wide(value) => PythonValue::wide(py, value),
+            RecordField::Text(value) | RecordField::Variant(value) => value.into_py_any(py),
+            RecordField::Composite(value) => PythonValue::composite(py, value),
         }
     }
 

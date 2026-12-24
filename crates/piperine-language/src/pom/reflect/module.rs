@@ -79,6 +79,12 @@ impl<'d> ReflectedModule<'d> {
         self.declaration.children().into_iter().filter_map(|c| c.as_port()).collect()
     }
 
+    /// Whether the module can be a run's top with nothing said of it: it has no port and no result, so nothing outside it
+    /// connects to it or reads it (§23.1 rule 1).
+    pub fn stands_alone(self) -> bool {
+        self.ports().is_empty() && self.result_type().is_none()
+    }
+
     /// The first port named `name` in the member table, if present.
     pub fn port(self, name: &str) -> Option<ReflectedPort<'d>> {
         self.first_declared(name, Declaration::as_port)
@@ -188,7 +194,7 @@ impl<'d> ReflectedModule<'d> {
     }
 
     /// Is this an `extern "intrinsic" module`: a core module whose body the simulator provides, declared only in the crate
-    /// `std` (`ddt`, `cross`, §14)?
+    /// `std` (`noise`, `at`, §14)?
     pub fn is_intrinsic(self) -> bool {
         self.data().abi.as_ref().is_some_and(crate::pom::body::Literal::is_intrinsic_abi)
     }
@@ -325,6 +331,11 @@ impl<'d> Signal<'d> {
     /// The signal's initial-value expression, if written.
     pub fn initial_value(self) -> Option<ReflectedExpression<'d>> {
         self.data().initial_value.map(|e| self.declaration.design().expression(e))
+    }
+
+    /// The `where` the signal's committed values meet, if written.
+    pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
+        self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
     /// The nature of the signal's type, through arrays and `flip`.

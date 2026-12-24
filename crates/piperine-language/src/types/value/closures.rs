@@ -7,7 +7,6 @@
 
 use std::collections::BTreeSet;
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ExpressionTyping;
@@ -82,7 +81,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call, and for each generic
     /// function held by one that no call instantiated.
     pub(in crate::types) fn report_uncalled_closures(&mut self) {
-        for init in std::mem::take(&mut self.state.values.pending_functions).into_values() {
+        for init in std::mem::take(&mut self.state.values.pending_functions).into_values().flatten() {
             // the function is named, so its body is checked and an error of its own is not hidden by this one
             if let Some(function) = self.generic_function_named(init) {
                 self.reach(function);
@@ -121,23 +120,23 @@ impl ExpressionTyping<'_, '_> {
 
     /// The generic function bound to the local `binding`, instantiated at the arguments of its first call.
     fn settle_pending_function(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
-        let Some(init) = self.state.values.pending_functions.remove(&binding) else { return };
-        let Some(function) = self.generic_function_named(init) else { return };
-        self.require_visible_at(init, function);
-        self.reach(function);
+        let Some(inits) = self.state.values.pending_functions.remove(&binding) else { return };
         let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value).map(|found| self.opened(&found))).collect();
         let Some(declared) = declared else {
             self.state.values.poisoned.insert(binding);
             return;
         };
-        let declared: Vec<Option<CheckedType>> = declared.into_iter().map(Some).collect();
-        match self.generics().generic_function_value(init, function, &declared, None) {
-            Some(found) => {
-                self.state.result.expressions[init.index()] = Some(found.clone());
-                self.state.result.locals.insert(binding, found);
-            }
-            None => {
-                self.state.values.poisoned.insert(binding);
+        // one instance per name the local was given, each at the arguments of this call
+        for init in inits {
+            let Some(function) = self.generic_function_named(init) else { continue };
+            match self.generic_function_for(init, function, &declared, None) {
+                Some(found) => {
+                    self.state.result.expressions[init.index()] = Some(found.clone());
+                    self.state.result.locals.insert(binding, found);
+                }
+                None => {
+                    self.state.values.poisoned.insert(binding);
+                }
             }
         }
     }
@@ -190,16 +189,21 @@ impl ExpressionTyping<'_, '_> {
                 Some(CheckedType::Module(module)) if self.modules().binds_an_instance(decl) => {
                     self.modules().instance_as_value(file, span, decl, module.declaration);
                 }
-                // a template's type is placed through (§8.4.4): a `let` of one the classifier did not name has its own
-                // diagnostic where its value is written
-                Some(CheckedType::Module(_)) => {}
+                // a template's type is placed through (§8.4.4): the module of a `let` that holds one is read from its text, and what
+                // hides it has its own diagnostic
+                Some(CheckedType::Module(_)) if self.state.diagnostics.count() > 0 => {}
+                Some(CheckedType::Module(_)) => {
+                    let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                    let message = format!("`{name}` is a template whose module its text does not name, so nothing is placed: a template is written in place, or read from a name, a field or a function of module type (§8.4.4)");
+                    self.coded(file, "E0180", span, message, "a template of no known module");
+                }
                 // the callee's position requires a function (or a template, which places): any other type is a mismatch (§1.5)
                 Some(found) => {
                     let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                     let message = format!("`{name}` is called, but its type `{}` is no function and no template (§1.5)", found.name(self.state.design));
                     self.coded(file, "E0180", span, message, "a call of a value that is not a function");
                 }
-                None if !self.state.values.poisoned.contains(&decl) => self.refuse(file, span, ValueForm::CallOfValueWhoseTypeIsUnknown),
+                None if !self.state.values.poisoned.contains(&decl) => self.broken_invariant(file, span, "the checker gave no type to a value that is called"),
                 None => {}
             }
             for arg in args {

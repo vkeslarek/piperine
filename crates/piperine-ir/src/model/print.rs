@@ -9,7 +9,7 @@
 //!
 //! Together they write every field `Ir`'s equality compares, so two unequal IRs print different
 //! texts. A real prints as Rust's shortest round-trip form, a NaN by its bits; a
-//! name prints verbatim when it is made of letters, digits, `_`, `.` and `$`, quoted and escaped
+//! name prints verbatim when it is made of letters, digits, `_`, `.` and `$`, or goes through an anonymous instance (`idt#[0].y`), quoted and escaped
 //! otherwise, so no name can pass for another line.
 //!
 //! The printer never panics on a broken IR and always terminates: an id out of range prints as
@@ -31,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 
 use crate::ids::{AggregateId, WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
-use crate::model::{BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
+use crate::model::{BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, InstancePathComponent, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
 use crate::real::IrReal;
 
 impl Display for Ir {
@@ -198,9 +198,11 @@ impl<'a> IrPrinter<'a> {
         if v.is_nan() { format!("NaN(0x{:016x})", r.bits()) } else { format!("{v:?}") }
     }
 
-    /// A name verbatim when it is made of letters, digits, `_`, `.` and `$`; quoted otherwise.
+    /// A name verbatim when it is made of letters, digits, `_`, `.` and `$`, with `#`, `[` and `]` in the path of an anonymous
+    /// instance; quoted otherwise.
     fn name(s: &str) -> String {
-        let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'));
+        let anonymous = InstancePathComponent::is_anonymous_in(s);
+        let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$') || anonymous && matches!(c, '#' | '[' | ']'));
         if plain { s.to_string() } else { format!("{s:?}") }
     }
 

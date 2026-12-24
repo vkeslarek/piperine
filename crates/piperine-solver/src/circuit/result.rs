@@ -11,6 +11,22 @@ use crate::analyses::noise::NoiseKind;
 
 pub use piperine_analog_solver::error::Result;
 
+/// A flow term a host asks an analysis for: the instance path and the term's name.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FlowTerm {
+    /// The path of the instance.
+    pub instance: String,
+    /// The name of the term in the instance's shape.
+    pub term: String,
+}
+
+impl FlowTerm {
+    /// The name a result gives the flow: `i(<instance>)`.
+    pub fn label(&self) -> String {
+        format!("i({})", self.instance)
+    }
+}
+
 /// Per-analysis convergence + performance diagnostics. Accumulated during
 /// the solve; returned on the result type. Always-on (counter increments
 /// are negligible); `Default::default()` zeroes everything for analyses
@@ -64,6 +80,8 @@ pub struct DcAnalysisResult {
     values: HashMap<Arc<AnalogVariable>, f64>,
     /// Convergence and performance diagnostics for the operating point.
     pub stats: SolverStats,
+    /// Whether a reaction's `finish` ended the analysis at this point.
+    finished: bool,
 }
 
 impl DcAnalysisResult {
@@ -74,6 +92,7 @@ impl DcAnalysisResult {
         Self {
             values,
             stats: SolverStats::default(),
+            finished: false,
         }
     }
 
@@ -81,6 +100,18 @@ impl DcAnalysisResult {
     pub fn set_stats(&mut self, stats: SolverStats) {
         self.stats = stats;
     }
+
+    /// This point as the one a reaction's `finish` ended the analysis at, when `finished`.
+    pub(crate) fn ended_by_finish(mut self, finished: bool) -> Self {
+        self.finished = finished;
+        self
+    }
+
+    /// Whether a reaction's `finish` ended the analysis at this point: no sweep is performed from it (§19 rule 5).
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
     /// The solved value of an analog variable, if present.
     pub fn get(&self, variable: impl Into<Arc<AnalogVariable>>) -> Option<f64> {
         self.values.get(&variable.into()).cloned()
@@ -151,6 +182,16 @@ impl TransientAnalysisResult {
         self.values.push(step)
     }
 
+    /// Gives the first step the flows its last step has of `terms`: over a closed orbit the two are one point, and
+    /// the integration behind the last has formed the companion currents its start could not.
+    pub(crate) fn close_terms(&mut self, terms: &[FlowTerm]) {
+        let Some(last) = self.values.last() else { return };
+        let flows: Vec<(FlowTerm, f64)> = terms.iter().filter_map(|term| Some((term.clone(), last.term_value(term)?))).collect();
+        if let Some(first) = self.values.first_mut() {
+            first.term_values.extend(flows);
+        }
+    }
+
     /// The number of recorded steps.
     pub fn len(&self) -> usize {
         self.values.len()
@@ -203,6 +244,8 @@ pub struct TransientStep {
     /// Opt-in: the bytes of each operating-point variable at this step, by instance path and name
     /// (`TransientAnalysisOptions::record_operating_point_variables`).
     operating_point_variables: HashMap<(String, String), Vec<u8>>,
+    /// Opt-in: the flow of each term the run records (`TransientAnalysisOptions::record_terms`).
+    term_values: HashMap<FlowTerm, f64>,
     /// Every digital net's bytes at this step (after its instant ran), with
     /// the nets' names: lets a transient trace read sequential logic over
     /// time, which an operating point cannot express.
@@ -387,6 +430,7 @@ impl TransientStep {
             values,
             device_state: HashMap::new(),
             operating_point_variables: HashMap::new(),
+            term_values: HashMap::new(),
             digital: None,
             reentry: None,
         }
@@ -448,6 +492,17 @@ impl TransientStep {
     /// record them or the instance keeps no such variable.
     pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
         self.operating_point_variables.get(&(instance.to_string(), name.to_string())).map(Vec::as_slice)
+    }
+
+    /// Attach the flows of the terms the run records.
+    pub fn with_term_values(mut self, term_values: HashMap<FlowTerm, f64>) -> Self {
+        self.term_values = term_values;
+        self
+    }
+
+    /// The flow of a term at this step; `None` when the run did not record it.
+    pub fn term_value(&self, term: &FlowTerm) -> Option<f64> {
+        self.term_values.get(term).copied()
     }
 
     /// Attach the per-step device runtime banks (label → (state, vars)).
@@ -548,12 +603,25 @@ pub struct AcAnalysisStep {
     /// Frequency of this small-signal solution in hertz.
     pub frequency: f64,
     values: HashMap<Arc<AnalogVariable>, Complex<f64>>,
+    /// The phasors of the flow terms the sweep was asked for (`AcSolver::with_terms`).
+    term_phasors: HashMap<FlowTerm, Complex<f64>>,
 }
 
 impl AcAnalysisStep {
     /// Records complex analog values at the given frequency.
     pub fn new(frequency: f64, values: HashMap<Arc<AnalogVariable>, Complex<f64>>) -> Self {
-        Self { frequency, values }
+        Self { frequency, values, term_phasors: HashMap::new() }
+    }
+
+    /// This step with the phasors of the flow terms the sweep was asked for.
+    pub fn with_term_phasors(mut self, term_phasors: HashMap<FlowTerm, Complex<f64>>) -> Self {
+        self.term_phasors = term_phasors;
+        self
+    }
+
+    /// The phasor of a flow term; `None` for a term the sweep was not asked for.
+    pub fn term_phasor(&self, term: &FlowTerm) -> Option<Complex<f64>> {
+        self.term_phasors.get(term).copied()
     }
 
     /// The small-signal value of an analog variable, if present.

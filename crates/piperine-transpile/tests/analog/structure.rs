@@ -110,7 +110,7 @@ struct RateBody;
 
 impl RateBody {
     /// `i(a, gnd) +> 2.0 * rate(D0)` under a condition when asked, on a flow branch, with the site
-    /// `ddt(v(a, gnd))`.
+    /// `ddt(a, gnd)`.
     fn rate_in_a_flow(under_a_condition: bool, abstol: bool) -> Ir {
         Switching::ir(BranchKind::Flow, |b| {
             let tolerance = abstol.then(|| {
@@ -132,7 +132,7 @@ impl RateBody {
 
 #[test]
 fn a_derivative_state_is_written_outside_every_condition() {
-    // `if en.high() { i(a, gnd) +> 2.0 * rate(D0); }` with the site `ddt(v(a, gnd))` (§14 rule 9: the
+    // `if en.high() { i(a, gnd) +> 2.0 * rate(D0); }` with the site `ddt(a, gnd)` (§14 rule 9: the
     // state is evaluated at every accepted solution whatever control flow surrounds the `ddt`).
     // `terms` reads `a`, the rate pin `u` and `en` and writes `b0.flow`, `d0.rate` (`u`) and
     // `d0.state` (`-a`). With `a = 0.5`, `u = 0.125`: `en` high gives flow `2u = 0.25`, `en` low gives
@@ -165,7 +165,7 @@ fn a_derivative_abstol_function_writes_its_pin() {
 
 #[test]
 fn a_disabled_limit_writes_its_last_value() {
-    // `if v(a, gnd) > 0.5 { i(a, gnd) +> limit(v(a, gnd), |new, old| old + (new - old) * 0.5); }`
+    // `if v(a, gnd) > 0.5 { i(a, gnd) +> limit(a, |new, old| old + (new - old) * 0.5, b: gnd); }`
     // with the site's `enabled` the same condition (§14.7.4). `limit:lim` reads `a`, `LAST`, `AGE`
     // and `STATIC` and writes `PROPOSED` and `LIMITED`. With `LAST = 0.75`, `AGE = 1`, not static:
     //   `a = 1.0`, enabled: `PROPOSED = 1.0`, `LIMITED = 0.75 + (1.0 - 0.75) * 0.5 = 0.875`, and the

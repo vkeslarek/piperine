@@ -359,15 +359,12 @@ fn single_source_design_has_a_root_crate_named_by_its_file() {
 
 #[test]
 fn a_reserved_root_file_stem_is_reported_and_never_names_std() {
+    // §3.6.4 (H18): no diagnostic; the name keeps the sentence "never names std" (the proofs cite the test)
     for (file, name) in [("std.msl", "std_"), ("fn.msl", "fn_"), ("module.msl", "module_"), ("_.msl", "__")] {
         let design = Design::builder().source(file, "").build();
         let names: Vec<_> = design.crates().iter().map(|c| c.name().to_string()).collect();
         assert_eq!(names, [name, "std"], "{file}");
-        assert_eq!(CrateResolutions::codes(&design), ["E0171"], "{file}");
-        let stem = file.trim_end_matches(".msl");
-        let found = &design.diagnostics()[0];
-        assert!(found.diagnostic.message.contains(&format!("`{stem}`")), "{}", found.diagnostic.message);
-        assert_eq!(found.file, design.root_crate().root().file().id());
+        assert!(CrateResolutions::codes(&design).is_empty(), "{file}");
         // `crate_named("std")` is the standard library.
         assert!(design.crate_named("std").unwrap().is_std(), "{file}");
         assert!(CrateGraph::is_crate_name(name));

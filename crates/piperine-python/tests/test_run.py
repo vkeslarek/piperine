@@ -92,6 +92,20 @@ def records_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[piperine.Sess
     return session, table
 
 
+def test_a_dc_record_carries_its_point(tmp_path: Path) -> None:
+    source = (
+        "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\n"
+        "pub module Load(p: Electrical, n: Electrical) { r: f64 = 1.0; }\nanalog for Load { i(p, n) +> v(p, n) / r; }\n"
+        "digital for Load { on settle() { emit(\"seen\", v: v(p, n)); } }\n"
+        "pub module Top() { signal a: Electrical; let v1 = Vsource(a, gnd); let load = Load(a, gnd); }\n"
+    )
+    run = '[run.main]\nanalysis = "dc"\nsweep = "v1.dc"\nfrom = 0.0\nto = 1.0\nstep = 0.5\ntop = "Top"\nprint = ["a"]\n'
+    session = piperine.Project.open(write_project(tmp_path, "swept", run, {"src/lib.msl": source})).session("main")
+    session.run()
+    assert [record.time for record in session.records] == [None, None, None]
+    assert [record.point for record in session.records] == [("Top.v1.dc", 0.0), ("Top.v1.dc", 0.5), ("Top.v1.dc", 1.0)]
+
+
 def test_records_keep_delivery_order_and_source_fields(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, table = records_run
     assert table.columns == ("time",)
@@ -102,6 +116,7 @@ def test_records_keep_delivery_order_and_source_fields(records_run: tuple[piperi
     assert first.iteration is None and second.iteration is None
     assert abs(first.time - 1e-6) <= 1e-15
     assert abs(second.time - 2e-6) <= 1e-15
+    assert [record.microstep for record in session.records] == [0, 0]
     assert [name for name, _ in first.fields] == [
         "t", "f16v", "f32v", "f128v", "big", "wide", "nan", "text", "pair", "mode", "tx", "opt"
     ]
@@ -132,6 +147,21 @@ def test_record_fields_use_the_value_contract(records_run: tuple[piperine.Sessio
         first.field("missing")
 
 
+OFF_GRID_RUN = """
+[run.main]
+analysis = "transient"
+stop = 3.3333333333e-8
+top = "Top"
+print = ["Top.a"]
+"""
+
+
+def test_a_stop_off_the_tick_grid_is_reached_at_its_tick(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "off_grid", OFF_GRID_RUN, {"src/lib.msl": PLAIN_SOURCE})
+    table = piperine.Project.open(package).session("main").run()
+    assert abs(table["time"][-1] - 3.3333333333e-8) <= 0.5e-15
+
+
 def test_a_record_snapshot_never_consumes_the_records(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, _ = records_run
     first = session.records
@@ -144,10 +174,10 @@ def test_a_record_snapshot_never_consumes_the_records(records_run: tuple[piperin
 
 def test_a_second_run_is_the_rust_refusal(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, _ = records_run
-    with pytest.raises(piperine.BackendError) as raised:
+    with pytest.raises(piperine.HostError) as raised:
         session.run()
     assert "already run" in raised.value.message
-    assert raised.value.code is None
+    assert raised.value.code == "P0012"
     assert [record.stream for record in session.records] == ["first", "second"]
 
 

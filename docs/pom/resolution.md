@@ -21,7 +21,7 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 5. Names | every path with its lexical scope stack; then the chains of the aliases | `PathSegment::resolution`, `E0161`, `E0380`, `E0381`, `E0382` |
 | 6. Classification | calls, struct expressions, ports, bundles, probe calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
 | 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
-| 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, the capability impls of a nature, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264`, `E0321` |
+| 8. Shape | the structural checks that read declarations only: `extern` modules and their ABI strings, function bodies, the capability impls of a nature, bundle fields | `E0370`, `E0371`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264`, `E0321` |
 | 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
 
 Diagnostics are sorted by file, then span start, then code after the last stage, so their order
@@ -164,8 +164,8 @@ through the prelude like any library item. Standard-library modules such as `idt
 the standard library (Part VII of the specification), and a design that does not load them leaves them `Unresolved`. The
 library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) are declared in `std::traits`, the core functions of §14
 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`,
-`now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an
-`extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
+`now`, `freq`, `gmin`, `source_scale`, and the ones over a carrier `ddt`, `delay`, `convolve`, `last_accepted`, `limit` and
+`cross`), the core modules (`noise` and `at`, each an `extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
 The variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is
 `is_static()`. `Option` and its variants `Some` and `None` are declared in `std::option`, and the prelude re-exports the
 enum and its variants, so `Some(x)` and `None` resolve to the variants' declarations. A method on a value needs its
@@ -355,6 +355,7 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0330` | 2 | `§8.2` | a name defined more than once in a module (the second is reported, with a label on the first) | the repeated name |
 | `E0343` | 7 | `§8.2` | a member of an instance that is missing or not `pub`, named from outside its module (§8.4.8) | the member name |
 | `E0370` | 8 | `§8.5` | an `extern` module with a body item that is not a param, with a result type, or with a value input | the item, the result type or the port |
+| `E0371` | 8 | `§8.5` | an `extern` module whose ABI string is not `"osdi"` or `"cosim"` (`"intrinsic"` in `std` aside) | the ABI string |
 | `E0380` | 5 | `§8.6` | the target of an `alias` resolves to something that is no module and no alias: a function, a type, a nature, a built-in name (a target that resolves to nothing is `E0161`) | the target path |
 | `E0381` | 5 | `§8.6` | an `alias` whose chain of targets comes back to an alias it passed, itself included; the message names the chain, and `Design::alias_module` is `None` for each alias of it. Reported after the names, once per alias of the cycle | the alias's target path |
 | `E0382` | 5 | `§8.6` | an `alias` named in a type position (a port, a param, a field or a result type); the module's name goes there, and the value `Alias` is a template | the type's path |

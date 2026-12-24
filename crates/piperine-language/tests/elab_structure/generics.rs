@@ -98,6 +98,62 @@ fn instantiation_errors_name_the_item_and_its_arguments() {
     assert!(constant.iter().any(|(code, message)| code == "E0104" && message.contains("`shrunk::<0>`")), "{constant:?}");
 }
 
+#[test]
+fn an_instance_whose_array_is_past_the_limit_is_e0104() {
+    // Appendix C.2.1: the limit of 2^32 elements holds for a length the arguments or the params of the instance give, of a repeat
+    // literal, a field of a generic struct and a carrier array
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nfn made<const N: usize>() -> f64 { let a = [0.0; N]; a[0] }\nfn first(b: Buffer<4294967297>) -> f64 { 1.0 }";
+    let past = |found: &[(String, String)]| found.iter().any(|(code, message)| code == "E0104" && message.contains("an array of 4294967297 elements"));
+    let field = GenericCall::found(items, "v(o) +> 1.0;");
+    assert!(past(&field), "{field:?}");
+    let literal = GenericCall::found(&items.replace("Buffer<4294967297>", "Buffer<2>"), "v(o) +> made::<4294967297>();");
+    assert!(past(&literal), "{literal:?}");
+    // a length a param of the module gives, of a carrier array
+    let carriers = SourceElaboration::run("module Top() { n: u64 = 4294967297; signal s: [Bit; n] = [false; n]; }", "Top").expect_err("an array past the limit");
+    assert!(carriers.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains("an array of 4294967297 elements")), "{:?}", SourceElaboration::codes(&carriers));
+}
+
+#[test]
+fn a_generic_instance_past_the_limit_is_one_e0104_wherever_it_is_written() {
+    // Appendix C.2.1: the limit holds for every array type, so for the field of an instance the top reaches (the parameter of a function it
+    // calls) as for one it does not: a parameter, a result, a `let`, an optional or an argument of another instance. Each distinct
+    // instance is judged once, at the field, whose span is reported once
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nstruct Pair<const N: usize> { left: Buffer<N> }\nenum Held<const N: usize> { Empty, Full([f64; N]) }\nstruct Bus<const N: usize> { out d: [Bit; N] }\n";
+    let past = [("E0104".to_string(), "an array of 4294967297 elements".to_string())];
+    let found = |written: &str, statement: &str| -> Vec<(String, String)> {
+        GenericCall::found(&format!("{items}{written}"), statement).into_iter().map(|(code, message)| (code, message.chars().take(past[0].1.len()).collect())).collect()
+    };
+    assert_eq!(found("fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }", "v(o) +> first(None);"), past);
+    for written in [
+        "fn first(b: Buffer<4294967297>, c: Buffer<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>) -> f64 { b.words[0] }",
+        "fn first(b: f64) -> f64 { let c: Buffer<4294967297>? = None; b }",
+        "fn first(b: Pair<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }",
+        "fn first(b: Held<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Bus<4294967297>) -> bool { true }",
+    ] {
+        assert_eq!(found(written, "v(o) +> 1.0;"), past, "{written}");
+    }
+    // the limit itself is within, and a generic item writes no number of elements
+    assert_eq!(found("fn first(b: Buffer<4294967296>) -> f64 { 1.0 }\nfn any<const N: usize>(b: Buffer<N>) -> f64 { 1.0 }", "v(o) +> 1.0;"), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn an_array_of_more_nodes_than_32_bits_number_is_e0104() {
+    // Appendix C.2.1: an array holds 2^32 elements, and a body numbers its nodes in 32 bits, so 2^32 nodes have one too many; the
+    // count is the product of the lengths, and an array of carriers of the same length is one carrier
+    for (declared, reported) in [("[Electrical; n]", "an array of 4294967296 nodes after 0 others"), ("[[Electrical; 65536]; 65536]", "an array of 4294967296 nodes after 0 others")] {
+        let found = SourceElaboration::run(&format!("module Top() {{ n: u64 = 4294967296; signal s: {declared}; }}"), "Top").expect_err("more nodes than the body numbers");
+        assert_eq!(SourceElaboration::codes(&found), ["E0104"], "{declared}");
+        assert!(found[0].diagnostic.message.contains(reported), "{}", found[0].diagnostic.message);
+    }
+    SourceElaboration::ir("module Top() { signal s: [[Bit; 65536]; 65536] = [[false; 65536]; 65536]; }", "Top");
+    // a carrier array whose own count is past 64 bits
+    let found = SourceElaboration::run("module Top() { signal s: [[Bit; 4294967296]; 4294967296] = [[false; 4294967296]; 4294967296]; }", "Top").expect_err("more elements than 64 bits count");
+    assert_eq!(SourceElaboration::codes(&found), ["E0104"]);
+}
+
 /// The IR functions of a design: their names and the instances they record.
 struct IrFunctions;
 
@@ -132,6 +188,17 @@ fn one_ir_function_per_distinct_instantiation_named_by_its_arguments() {
             }
         }
     }
+}
+
+#[test]
+fn a_const_argument_over_const_parameters_wraps_at_its_type() {
+    // EVAL-01 (§1 rule 6, §3.8.5): an argument over const parameters is the value the evaluator gives it, each operator at its type: 255
+    // and 1 of `u8` are 0, not 256
+    let items = "fn counted<const K: usize>(x: f64) -> f64 { x }\nfn over<const N: usize>(x: f64) -> f64 { counted::<{ ((N as u8) + 1u8) as usize }>(x) }";
+    let ir = IrFunctions::of(items, "let x = over::<255>(1.0); v(o) +> x;");
+    let mut names = IrFunctions::names(&ir);
+    names.sort();
+    assert_eq!(names, ["counted::<0>", "over::<255>"]);
 }
 
 #[test]

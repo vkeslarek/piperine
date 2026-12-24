@@ -1,7 +1,7 @@
 //! The limits of the safe operating area an instance exceeds at an operating point: what ngspice prints as warnings, and what
 //! the reactions of the library's module write as records.
 
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 
 /// One limit an instance exceeds: the magnitude the model checks and the limit it is over.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,7 +44,7 @@ impl ExceededLimit {
     /// The first real field of `record` whose name `wanted` accepts.
     fn real(record: &Record, wanted: impl Fn(&str) -> bool) -> Option<f64> {
         record.fields.iter().find_map(|(name, value)| match value {
-            ApiRecordField::Real(value) if wanted(name) => Some(*value),
+            RecordField::Real(value) if wanted(name) => Some(*value),
             _ => None,
         })
     }
@@ -81,10 +81,12 @@ mod tests {
     #[test]
     fn a_record_gives_its_first_real_field_and_its_limit() {
         let record = |instance: &str, fields: &[(&str, f64)]| Record {
-            time: 0.0,
+            time: Some(0.0),
+            point: None,
+            microstep: 0,
             instance: instance.to_string(),
             stream: "check".to_string(),
-            fields: fields.iter().map(|(name, value)| (name.to_string(), ApiRecordField::Real(*value))).collect(),
+            fields: fields.iter().map(|(name, value)| (name.to_string(), RecordField::Real(*value))).collect(),
             iteration: None,
             analysis: None,
         };

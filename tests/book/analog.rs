@@ -134,14 +134,14 @@ fn the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_h
     for clip in &clips {
         assert!((Fields::real(clip, "vin") - 0.72).abs() < 0.005, "the input at 0.6 V of output is about 0.72 V: {:?}", clip.fields);
     }
-    assert!((clips[1].time - clips[0].time - 1e-3).abs() < 1e-6, "once per period of 1 kHz");
+    assert!((clips[1].time.expect("a time") - clips[0].time.expect("a time") - 1e-3).abs() < 1e-6, "once per period of 1 kHz");
     let diode_current: f64 = (0.72 - 0.6) / 1e3;
     assert!((diode_current - 0.12e-3).abs() < 1e-9, "0.12 V over 1 k is 0.12 mA");
 }
 
 #[test]
 fn a_louder_second_diode_clips_the_negative_half_higher() {
-    // analog~e79bf782: "Give d2 a different diode: Diode(gnd, vout) { n: 2.0 }. Which half of the output
+    // analog~c7df80fe: "Give d2 a different diode: Diode(gnd, vout) { n: 2.0 }. Which half of the output
     // wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2
     // doubles the voltage for the same current, to about 1.3 V.)" On the Book's clipper with that second diode
     let chapter = Chapter::read();
@@ -226,15 +226,69 @@ fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple(
     assert_eq!(secondary(&uncoupled), 0.0, "k = 0 couples nothing");
 }
 
+/// The run of the two sources of analog#15, a law and a waveform.
+struct ShapedStage;
+
+impl ShapedStage {
+    /// `--analysis transient --stop 2e-6 --print x --print y` of the top `Stage`.
+    fn transient() -> RequestOverrides {
+        RequestOverrides { top: Some("Stage".to_string()), print: vec!["x".to_string(), "y".to_string()], ..Commands::transient(2e-6) }
+    }
+}
+
+#[test]
+fn a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template() {
+    // analog#15 (run): analog~bccb0f78 "pulse { … } is a template"; analog~89fe4a05 "The call waveform() places it inside the
+    // source, so the pulse keeps the state it needs there and the solver lands on its corners": the rise starts at 1 us and
+    // ends at 1.01 us, each a time point; analog~11b129c4 "With 1 V at its input it gives 2·tanh(3), 1.99 V". The run stops at
+    // 2 us, inside the 2 us the pulse stays at 1 V
+    let chapter = Chapter::read();
+    let ran = chapter.wrapped("stage.msl", "", "analog#15", "").run(ShapedStage::transient()).unwrap_or_else(|failure| panic!("{failure}"));
+    let last = ran.table.rows.len() - 1;
+    assert!(ran.real(0, "Stage.x").abs() < 1e-9 && ran.real(0, "Stage.y").abs() < 1e-9, "before the pulse");
+    assert!((ran.real(last, "Stage.x") - 1.0).abs() < 1e-6, "the pulse at its top: {}", ran.real(last, "Stage.x"));
+    assert!((ran.real(last, "Stage.y") - 2.0 * 3.0_f64.tanh()).abs() < 1e-5, "2·tanh(3): {}", ran.real(last, "Stage.y"));
+    for corner in [1e-6, 1.01e-6] {
+        assert!((0..=last).any(|row| (ran.real(row, "time") - corner).abs() < 1e-14), "a time point at the corner {corner:e}");
+    }
+    // "It is differentiated like the rest of the block, so the stage has the right gain in an AC sweep": at 0 V the slope of
+    // 2·tanh(3u) is 6, and the source's phasor is 1
+    let small = format!("{}module Top() {{ signal a: Electrical; signal b: Electrical; let s = Vdc(a) {{ dc: 0.0 }}; let amp = ShapedVoltage(b, gnd, a) {{ shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() }}; }}\n", Bench::PARTS);
+    let sweep = RequestOverrides { print: vec!["b".to_string()], ..Commands::small_signal() };
+    let swept = chapter.wrapped("stage.msl", "", "analog#15", &small).run(sweep).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!((swept.real(0, "mag(Top.b)") - 6.0).abs() < 1e-6, "the slope at 0 V: {}", swept.real(0, "mag(Top.b)"));
+}
+
+#[test]
+fn a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused() {
+    // analog#16 (run): the Junction. 1 mA pushed into it at 27 °C gives v = nvt·ln(1m/is + 1) with nvt = k·300.15/q =
+    // 25.865 mV: 0.6551 V. Its charge is a capacitor of `cj`: behind 1 kohm, with 1 nF and no bias, the low-pass 1/(1 + jωRC)
+    let chapter = Chapter::read();
+    let pushed = "module Push(p: Electrical) {}\nanalog for Push { i(p) +> -1m; }\nmodule Top() { signal a: Electrical; let s = Push(a); let d = Junction(a, gnd); }\n";
+    let ran = chapter.wrapped("junction.msl", "", "analog#16", pushed).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let thermal = 1.380649e-23 * 300.15 / 1.602176634e-19;
+    let forward = thermal * (1e-3_f64 / 1e-14).ln_1p();
+    assert!((ran.signal("Top.a") - forward).abs() < 1e-4, "the diode's law at 1 mA, {forward}: {}", ran.signal("Top.a"));
+    let filtered = format!("{}module Top() {{ signal a: Electrical; signal b: Electrical; let s = Vdc(a) {{ dc: 0.0 }}; let r = R(a, b); let d = Junction(b, gnd) {{ cj: 1n }}; }}\n", Bench::PARTS);
+    let sweep = RequestOverrides { print: vec!["b".to_string()], from: Some(1e5), to: Some(1e6), ..Commands::small_signal() };
+    let swept = chapter.wrapped("junction.msl", "", "analog#16", &filtered).run(sweep).unwrap_or_else(|failure| panic!("{failure}"));
+    let expected = 1.0 / (1.0 + (2.0 * std::f64::consts::PI * 1e5 * 1e3 * 1e-9_f64).powi(2)).sqrt();
+    assert!((swept.real(0, "mag(Top.b)") - expected).abs() < 1e-6, "the charge's low-pass at 100 kHz, {expected}: {}", swept.real(0, "mag(Top.b)"));
+    // analog~79b9858a: "So ddt(cj * v(a, k)) is error E0187, and the message tells you the cure"
+    let source = "module D(a: Electrical, k: Electrical) { cj: f64 = 1p; }\nanalog for D { i(a, k) +> ddt(cj * v(a, k)); }\nmodule Top() { signal a: Electrical; let d = D(a, gnd); }\n";
+    let refused = Faulty::running("analog~79b9858a", source, Commands::operating_point());
+    assert!(refused.first("E0187").message.starts_with("`ddt` reads the past of a carrier"), "{}", refused.first("E0187").message);
+}
+
 #[test]
 fn the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep() {
-    // analog#15 (runs since analog-operators T34): `let n = noise(4.0 * BOLTZMANN_CONSTANT * temperature() / r, "thermal");`
+    // analog#17 (runs since analog-operators T34): `let n = noise(4.0 * BOLTZMANN_CONSTANT * temperature() / r, "thermal");`
     // and its two uses in a behavior block: the source is 0 in every solve but a noise sweep, so the two
     // contributions between `a`, `mid` and `b` carry no current at the operating point. `mid` has the one
     // resistor to ground the wrapper gives it, so the point is solvable: every node is at 0 V.
     let chapter = Chapter::read();
     let before = "module R(a: Electrical, b: Electrical) { r: f64 = 1k; signal mid: Electrical; }\nanalog for R {\ni(mid, gnd) +> v(mid, gnd) / r;\n";
-    let model = chapter.wrapped("noise.msl", before, "analog#15", "}\nmodule Top() { signal a: Electrical; signal b: Electrical; let x = R(a, b); let la = Load(a); let lb = Load(b); }\nmodule Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> v(p, gnd) / 1k; }\n");
+    let model = chapter.wrapped("noise.msl", before, "analog#17", "}\nmodule Top() { signal a: Electrical; signal b: Electrical; let x = R(a, b); let la = Load(a); let lb = Load(b); }\nmodule Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> v(p, gnd) / 1k; }\n");
     let point = model.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     for row in &point.table.rows {
         for cell in row.iter().skip(1) {
@@ -270,7 +324,7 @@ fn the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond() {
     // analog~7b3efc50: "Sampling, phi1 high. x follows vin and y is grounded, so cs charges to v(vin), with a
     // time constant of ron . cs = 0.1 ns per switch": the integrator's switch `ron` is 100 and `cs` 1 pF
     let chapter = Chapter::read();
-    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n";
+    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
     let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     let param = |path: &str| match ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value {
@@ -345,7 +399,7 @@ fn e0603_checks_are_decided_by_reactions() {
 fn e0503_a_node_only_capacitors_touch_is_singular_at_dc() {
     // analog~5c44f21d: "E0503 a run error naming a node": a node that only a capacitor touches, in a DC
     // solve, is singular and the error names the node
-    let source = "module C(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for C { i(p, n) +> ddt(c * v(p, n)); }\nmodule Top() { signal a: Electrical; let x = C(a, gnd); }\n";
+    let source = "module C(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\nanalog for C { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Top() { signal a: Electrical; let x = C(a, gnd); }\n";
     let given = Refusal::of(Model::written("floating.msl", source).run(Commands::operating_point()), "analog~5c44f21d");
     assert_eq!(given.len(), 1, "{given:?}");
     assert_eq!(given[0].0, "E0503");
@@ -354,8 +408,9 @@ fn e0503_a_node_only_capacitors_touch_is_singular_at_dc() {
 
 #[test]
 fn e0507_a_non_finite_contribution_is_a_run_error_naming_it() {
-    // analog~5c44ee1d: "E0507 a run error naming a contribution": a division by a voltage that is zero
-    let source = "module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { v(a) +> 1.0; i(b, gnd) +> 1.0 / (v(a) - 1.0); }\n";
+    // analog~5c44ee1d: "E0507 a run error naming a contribution": a division by a voltage that is zero. `b` has a
+    // DC path of its own, so the circuit is not singular (§15.2) and the division is its only fault
+    let source = "module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { v(a) +> 1.0; i(b, gnd) +> v(b) + 1.0 / (v(a) - 1.0); }\n";
     let given = Refusal::of(Model::written("nan.msl", source).run(Commands::operating_point()), "analog~5c44ee1d");
     assert_eq!(given.len(), 1, "{given:?}");
     assert_eq!(given[0].0, "E0507");

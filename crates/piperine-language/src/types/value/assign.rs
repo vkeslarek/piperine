@@ -77,6 +77,11 @@ impl Places {
 }
 
 impl ExpressionTyping<'_, '_> {
+    /// Whether the local `local` was bound to a node or an array of nodes: it names that hardware and holds no value (§1.4.7).
+    fn names_a_node(&self, local: DeclarationId) -> bool {
+        self.state.result.locals.get(&local).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode))
+    }
+
     /// `place = value` or `place op= value`: the type `()` (§1.5.12). The value is typed before
     /// the place is marked assigned, so `x = x + 1` reads an unassigned `x` as the error it is.
     pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
@@ -85,7 +90,7 @@ impl ExpressionTyping<'_, '_> {
         // a reference stands for the carrier it was bound to: it is committed through, never assigned (§3.1.5)
         if let Some(root) = &target
             && self.modules().is_binding(root.local)
-            && self.state.result.handles.contains(&root.local)
+            && (self.state.result.handles.contains(&root.local) || self.names_a_node(root.local))
         {
             let span = self.state.design.expression_node(lhs).span;
             self.coded(file, "E0133", span, "a bound reference is not assigned: a commit writes the carrier it stands for".to_string(), "an assignment to a reference");
@@ -101,9 +106,19 @@ impl ExpressionTyping<'_, '_> {
         match (op, place) {
             // `total = k`: the value meets the place, so an integer literal's open type the local holds is fixed by it (§1.4.4)
             (None, Some(place)) => self.check(rhs, &place),
+            // `let g; g = idf;` of a generic function waits for its first call, as `let g = idf;` does (§1.4.4)
+            (None, None) if let Some(root) = &target && self.generic_function_named(rhs).is_some() => {
+                self.state.values.pending_functions.entry(root.local).or_default().push(rhs);
+            }
             (None, None) => {
                 // `let x;` takes the type of its first assignment, where the values assigned to it meet (§1.2.11).
-                if let (Some(found), Some(root)) = (self.infer(rhs), &target) {
+                if let (Some(found), Some(root)) = (self.infer_held(rhs), &target) {
+                    if matches!(found.innermost(), CheckedType::Node(_) | CheckedType::AnyNode) {
+                        let span = self.state.design.expression_node(lhs).span;
+                        self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
+                        self.state.values.poisoned.insert(root.local);
+                        return Some(CheckedType::Unit);
+                    }
                     let opened = self.opened(&found);
                     self.state.result.locals.insert(root.local, opened);
                 }
@@ -134,7 +149,7 @@ impl ExpressionTyping<'_, '_> {
     fn place_type(&mut self, lhs: BodyExpressionId, target: Option<&Root>) -> Option<CheckedType> {
         match target {
             Some(Root { local, projected: false }) => self.state.result.locals.get(local).cloned(),
-            Some(_) => self.infer(lhs),
+            Some(_) => self.infer_held(lhs),
             None => None,
         }
     }
@@ -143,6 +158,10 @@ impl ExpressionTyping<'_, '_> {
     /// `E0183` naming the target, and `None`.
     fn assignable(&mut self, file: FileId, lhs: BodyExpressionId) -> Option<Root> {
         let span = self.state.design.expression_node(lhs).span;
+        if self.writes_a_range(lhs) {
+            self.not_a_place(file, span, "a range index is not a place (§1.5.9): assign the elements it covers".to_string());
+            return None;
+        }
         let Some((decl, projected)) = self.place_root(lhs) else {
             self.not_a_place(file, span, "the left side of an assignment is not a place".to_string());
             return None;
@@ -167,6 +186,16 @@ impl ExpressionTyping<'_, '_> {
         };
         self.not_a_place(file, span, format!("cannot assign to `{name}`: it is {why}, and only a local that a `let` or a pattern binds is a place (§1.5.12)"));
         None
+    }
+
+    /// Whether the place `expr` goes through an index that is a range, `b[1..3]`, which names no place (§1.5.9).
+    fn writes_a_range(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.writes_a_range(*inner),
+            BodyExpressionKind::Field { expression: expr, .. } => self.writes_a_range(*expr),
+            BodyExpressionKind::Index { expression: expr, index } => matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) || self.writes_a_range(*expr),
+            _ => false,
+        }
     }
 
     /// The local a place expression is rooted in: through parentheses, fields and indexes to a name.

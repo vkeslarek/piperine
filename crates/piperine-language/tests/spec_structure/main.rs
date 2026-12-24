@@ -5,5 +5,8 @@ mod book;
 mod codes;
 mod complete_examples;
 mod compatibility;
+mod exceptions;
+mod history;
+mod new_codes;
 mod structure;
 mod text_decisions;

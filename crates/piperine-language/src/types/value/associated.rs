@@ -21,9 +21,10 @@ impl ExpressionTyping<'_, '_> {
         (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(owner).generics_span.is_some() && !own_generics).then_some(owner)
     }
 
-    /// The type a written type is, without a diagnostic of its own: `None` when it has none.
+    /// The type a written type is, a bundle the type of a reference to it (§7 rule 9), without a diagnostic of its own: `None` when
+    /// it has none.
     pub(in crate::types) fn lower_type_quietly(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
-        self.state.result.written.get(&ty).cloned().or_else(|| self.lower_type(ty))
+        self.state.result.written.get(&ty).cloned().or_else(|| self.lower_reference_type(ty))
     }
 
     /// A call of `function`, written in the generic `impl` `owner`: the arguments of the `impl` are read from the type
@@ -47,8 +48,8 @@ impl ExpressionTyping<'_, '_> {
         let call = BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: None, params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) };
         self.generics().call_bounds_hold(&call, &arguments)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: owner, arguments });
-        let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
-        let ret = substitution.apply(&ret);
+        let params: Vec<CheckedType> = params.iter().map(|param| self.generics().substitute(&substitution, param)).collect();
+        let ret = self.generics().substitute(&substitution, &ret);
         self.finish_call(expr, callee, function, params, ret, args)
     }
 

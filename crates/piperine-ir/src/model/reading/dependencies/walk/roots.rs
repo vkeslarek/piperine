@@ -145,6 +145,13 @@ impl<'a> DependencyWalk<'a> {
         }
     }
 
+    /// What `root` reads, its locals a table of `locals` of its own (a convolution site's, the drives' of a body).
+    fn closure_sources(&mut self, owner: &str, root: ExpressionId, locals: usize) -> Sources {
+        self.scopes = vec![WalkScope::new(owner.to_string(), true, locals)];
+        self.run(Task::Expression(root));
+        self.pop().sources
+    }
+
     /// What `root` reads where the `analog` block ended (`analog_block` leaves its scope open): a read of a local of the
     /// block is what the block last bound it to.
     fn block_end_sources(&mut self, root: ExpressionId) -> Sources {
@@ -201,9 +208,10 @@ impl<'a> DependencyWalk<'a> {
     /// What each drive's value and `after` delay read.
     fn drive_sources(&mut self, data: &BodyData, owner: &str) -> DriveSources {
         let mut drives = DriveSources { values: Vec::with_capacity(data.drives.len()), afters: Vec::with_capacity(data.drives.len()) };
+        let locals = data.locals_of_drives().len();
         for drive in &data.drives {
-            drives.values.push(self.root_sources(data, owner, Some(drive.value)));
-            drives.afters.push(self.root_sources(data, owner, drive.after));
+            drives.values.push(self.closure_sources(owner, drive.value, locals));
+            drives.afters.push(drive.after.map_or_else(Sources::default, |after| self.closure_sources(owner, after, locals)));
         }
         drives
     }
@@ -211,29 +219,31 @@ impl<'a> DependencyWalk<'a> {
     /// What each event's `cross`, tolerances, `at` and guard read.
     fn event_sources(&mut self, data: &BodyData, owner: &str) -> EventSources {
         let count = data.events.len();
+        let locals = data.locals_of_drives().len();
+        let mut read = |root: Option<ExpressionId>| root.map_or_else(Sources::default, |root| self.closure_sources(owner, root, locals));
         let mut events = EventSources { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
         for event in &data.events {
             let cross = match event.source {
                 EventSource::Cross { expression: e, .. } => Some(e),
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.crosses.push(self.root_sources(data, owner, cross));
+            events.crosses.push(read(cross));
             let ttol = match event.source {
                 EventSource::Cross { ttol, .. } => ttol,
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.time_tolerances.push(self.root_sources(data, owner, ttol));
+            events.time_tolerances.push(read(ttol));
             let etol = match event.source {
                 EventSource::Cross { etol, .. } => etol,
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.error_tolerances.push(self.root_sources(data, owner, etol));
+            events.error_tolerances.push(read(etol));
             let at = match event.source {
                 EventSource::At(e) => Some(e),
                 EventSource::Changed(_) | EventSource::Cross { .. } | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.times.push(self.root_sources(data, owner, at));
-            events.guards.push(self.root_sources(data, owner, event.guard));
+            events.times.push(read(at));
+            events.guards.push(read(event.guard));
         }
         events
     }

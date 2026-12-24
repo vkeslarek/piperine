@@ -2,6 +2,7 @@
 
 mod body;
 mod bundle;
+mod bundle_references;
 mod generation;
 mod handles;
 mod module;
@@ -11,6 +12,7 @@ mod reach;
 mod reference_places;
 pub(super) mod record;
 mod result;
+mod streams;
 mod template_items;
 mod templates;
 pub(super) mod tables;

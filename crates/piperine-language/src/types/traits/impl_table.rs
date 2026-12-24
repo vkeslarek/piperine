@@ -6,7 +6,9 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, PrimitiveType, BodyTypeId, BodyTypeKind};
+use std::collections::BTreeMap;
+
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, PrimitiveType, BodyTypeId, BodyTypeKind};
 
 use super::carried_value::CarriedShape;
 use super::derives::DerivedTrait;
@@ -332,6 +334,32 @@ impl<'d> ImplTable<'d> {
         Some((nature, written))
     }
 
+    /// Whether the `impl` `implementation`, written for a nature, is written for the carriers of it that hold `value`: every
+    /// carrier of a nature with no parameter, those of the argument it writes for one that takes a type.
+    pub(in crate::types) fn carries(&self, implementation: DeclarationId, value: &CheckedType) -> bool {
+        let Some(entry) = self.impls.iter().find(|entry| entry.declaration == implementation && !entry.derived) else { return false };
+        entry.carried.as_ref().is_none_or(|carried| carried.holds(value))
+    }
+
+    /// The design the table is of.
+    pub(in crate::types) fn design(&self) -> &'d Design {
+        self.design
+    }
+
+    /// The array lengths the headers write as an expression, which [`ImplTable::with_lengths`] gives their numbers.
+    pub(in crate::types) fn written_lengths(&self) -> Vec<BodyExpressionId> {
+        let mut lengths = Vec::new();
+        self.impls.iter().filter_map(|entry| entry.carried.as_ref()).for_each(|carried| carried.written_lengths(&mut lengths));
+        lengths
+    }
+
+    /// This table with each array length a header writes as an expression read as the number `numbers` gives it.
+    pub(in crate::types) fn with_lengths(&self, numbers: &BTreeMap<BodyExpressionId, u128>) -> ImplTable<'d> {
+        let mut table = self.clone();
+        table.impls.iter_mut().filter_map(|entry| entry.carried.as_mut()).for_each(|carried| carried.give_lengths(numbers));
+        table
+    }
+
     /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type argument as
     /// written, `bool` when the nature takes one and none is written (§3.1.8). `None` for a type that is not a nature that
     /// takes one.
@@ -352,7 +380,12 @@ impl<'d> ImplTable<'d> {
             BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,
         };
-        match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+        // an alias heading an `impl` is its module (§8.6.11)
+        let written = design.path_node(*path).segments.last().map(|segment| match segment.resolution {
+            PomResolution::Declaration(alias) if matches!(design.declaration_data(alias).kind, DeclarationKind::Alias(_)) => design.type_resolution(self_ty),
+            resolution => resolution,
+        });
+        match written {
             Some(resolution) if let Some(primitive) = design.language_items().primitive(resolution) => match primitive {
                 PrimitiveType::Number { family: NumberFamily::Unsigned, width: None } => ImplTarget::Integer { signed: false },
                 PrimitiveType::Number { family: NumberFamily::Signed, width: None } => ImplTarget::Integer { signed: true },

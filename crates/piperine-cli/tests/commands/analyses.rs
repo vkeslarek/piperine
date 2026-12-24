@@ -32,7 +32,7 @@ impl SmallBench {
 }
 
 /// The parts both benches share: a resistor, a capacitor and a voltage source.
-const PARTS: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
+const PARTS: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
 
 const MANIFEST: &str = r#"[package]
 name = "small"
@@ -143,4 +143,109 @@ fn a_noise_run_prints_one_row_per_frequency_then_the_total() {
     let csv = std::fs::read_to_string(dir.path().join("noise.csv")).expect("the csv");
     assert_eq!(csv.lines().next(), Some("freq,onoise"));
     assert_eq!(csv.lines().count(), 5);
+}
+
+/// The runs of `sp` and of the `fourier` key.
+struct HostAnalysisBench;
+
+impl HostAnalysisBench {
+    /// A directory holding the twin `sp_lpf` and the parts it declares.
+    fn low_pass() -> tempfile::TempDir {
+        let twins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins");
+        let dir = tempfile::tempdir().expect("tmp");
+        for file in ["sp_lpf.msl", "devices.msl"] {
+            std::fs::copy(twins.join(file), dir.path().join(file)).expect("a twin's source");
+        }
+        dir
+    }
+
+    /// A directory holding a 1 V, 1 kHz sine over two 1 kOhm resistors in series.
+    fn sine_divider() -> tempfile::TempDir {
+        let source = "pub module Sine(p: Electrical) { f: f64 = 1e3; }\nanalog for Sine { v(p) +> (6.283185307179586 * f * now()).sin(); }\n";
+        let top = "module Top() {\n    signal vin: Electrical;\n    signal r#out: Electrical;\n    let v1 = Sine(vin);\n    let r1 = Resistor(vin, r#out) { r: 1k };\n    let r2 = Resistor(r#out, gnd) { r: 1k };\n}\n";
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("divider.msl"), format!("{PARTS}{source}{top}")).expect("bench");
+        dir
+    }
+
+    /// The flags of the transient of the sine divider with its Fourier tables.
+    fn fourier_run() -> Vec<&'static str> {
+        vec!["run", "divider.msl", "--analysis", "transient", "--stop", "3e-3", "--max-step", "1e-6", "--print-step", "1e-4", "--print", "vin", "--print", "out", "--fourier", "1e3"]
+    }
+
+    /// Asserts that `lines` from `at` hold the block of `signal`, and returns the index of the line after it.
+    fn block(lines: &[&str], at: usize, signal: &str) -> usize {
+        assert_eq!(lines[at], "", "{lines:?}");
+        assert_eq!(lines[at + 1], format!("fourier {signal}"), "{lines:?}");
+        assert_eq!(PiperineProcess::cells(lines[at + 2]), ["harmonic", "freq", "mag", "phase", "norm_mag", "norm_phase"], "{lines:?}");
+        for index in 0..10 {
+            assert_eq!(PiperineProcess::cells(lines[at + 3 + index])[0], index.to_string(), "{lines:?}");
+        }
+        for (offset, measure) in ["thd", "hd2", "hd3"].into_iter().enumerate() {
+            assert_eq!(PiperineProcess::cells(lines[at + 13 + offset])[0], measure, "{lines:?}");
+        }
+        at + 16
+    }
+}
+
+#[test]
+fn sp_prints_its_header_and_table_and_writes_the_csv() {
+    // HAN-03 AC 16: the header names `sp`, then the table of the two ports over one point a decade
+    let dir = HostAnalysisBench::low_pass();
+    let args = ["run", "sp_lpf.msl", "--analysis", "sp", "--ports", "input,out", "--from", "1e3", "--to", "1e9", "--per-decade", "1"];
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &args));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[0], "run sp_lpf: sp, top SpLpf", "{out}");
+    let blank = lines.iter().position(|l| l.is_empty()).unwrap_or_else(|| panic!("no empty line in\n{out}"));
+    let header = ["freq", "mag(S11)", "phase(S11)", "mag(S12)", "phase(S12)", "mag(S21)", "phase(S21)", "mag(S22)", "phase(S22)"];
+    assert_eq!(PiperineProcess::cells(lines[blank + 1]), header, "{out}");
+    assert_eq!(lines.len() - blank - 2, 7, "{out}");
+    let mut with_csv = args.to_vec();
+    with_csv.extend(["--csv", "s.csv"]);
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &with_csv));
+    assert!(out.lines().any(|l| l == "wrote s.csv (7 rows)"), "{out}");
+    let csv = std::fs::read_to_string(dir.path().join("s.csv")).expect("the csv");
+    assert_eq!(csv.lines().count(), 8, "{csv}");
+    assert_eq!(csv.lines().next(), Some(header.join(",").as_str()));
+}
+
+#[test]
+fn a_fourier_run_prints_a_block_per_signal_after_the_table() {
+    // HAN-05 AC 8: one block per printed signal, in print order, after the run's table
+    let dir = HostAnalysisBench::sine_divider();
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &HostAnalysisBench::fourier_run()));
+    let lines: Vec<&str> = out.lines().collect();
+    let first = lines.iter().position(|l| l.starts_with("fourier ")).unwrap_or_else(|| panic!("no block in\n{out}")) - 1;
+    let blank = lines.iter().position(|l| l.is_empty()).unwrap_or_else(|| panic!("no empty line in\n{out}"));
+    assert_eq!(PiperineProcess::cells(lines[blank + 1]), ["time", "Top.vin", "Top.out"], "{out}");
+    assert!(blank < first, "the table is before the blocks:\n{out}");
+    let second = HostAnalysisBench::block(&lines, first, "Top.vin");
+    assert_eq!(HostAnalysisBench::block(&lines, second, "Top.out"), lines.len(), "{out}");
+}
+
+#[test]
+fn a_fourier_run_with_csv_prints_its_blocks_after_the_wrote_line() {
+    // HAN-05 AC 8: with `--csv` the blocks follow the `wrote` line, and the file holds the run's rows alone
+    let dir = HostAnalysisBench::sine_divider();
+    let mut args = HostAnalysisBench::fourier_run();
+    args.extend(["--csv", "run.csv"]);
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &args));
+    let lines: Vec<&str> = out.lines().collect();
+    let wrote = lines.iter().position(|l| l.starts_with("wrote run.csv (")).unwrap_or_else(|| panic!("no wrote line in\n{out}"));
+    let second = HostAnalysisBench::block(&lines, wrote + 1, "Top.vin");
+    assert_eq!(HostAnalysisBench::block(&lines, second, "Top.out"), lines.len(), "{out}");
+    let csv = std::fs::read_to_string(dir.path().join("run.csv")).expect("the csv");
+    assert_eq!(csv.lines().next(), Some("time,Top.vin,Top.out"));
+    assert!(!csv.contains("fourier"), "{csv}");
+}
+
+#[test]
+fn disto_is_refused_on_the_command_line() {
+    // HAN-08 AC 5: `disto` is no analysis, and the refusal names the key that gives distortion
+    let dir = HostAnalysisBench::sine_divider();
+    let out = PiperineProcess::piperine_in(dir.path(), &["run", "divider.msl", "--analysis", "disto"]);
+    let err = PiperineProcess::failed(&out, 1);
+    for named in ["P0010", "disto", "fourier"] {
+        assert!(err.contains(named), "{named}: {err}");
+    }
 }

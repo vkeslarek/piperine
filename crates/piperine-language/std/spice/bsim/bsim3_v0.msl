@@ -1264,6 +1264,26 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     signal source: Electrical;
     /// The charge node of the non-quasi-static model (ngspice: `charge`).
     signal charge: Electrical;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The charge of the charge-deficit node, kept for its rate.
+    signal stored_deficit_charge: Charge;
+    /// The quasi-static charge of the channel, kept for its rate.
+    signal stored_channel_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
 }
 
 analog for Bsim3V0 {
@@ -1604,8 +1624,9 @@ analog for Bsim3V0 {
         initial_bulk
     };
     let threshold_guess = polarity_sign * vth0_effective;
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
     let vds = limit(
-        polarity_sign * v(drain, source),
+        unlimited_drain_source,
         |new, old| if old >= 0.0 {
             limvds(new, old)
         } else {
@@ -1613,9 +1634,11 @@ analog for Bsim3V0 {
         },
         seed_drain,
     );
-    let vgs_limited = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, threshold_guess), seed_gate);
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    let vgs_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, threshold_guess), seed_gate);
+    potential(unlimited_gate_drain) +> polarity_sign * (v(g, source) - v(drain, source));
     let vgd_limited = limit(
-        polarity_sign * (v(g, source) - v(drain, source)),
+        unlimited_gate_drain,
         |new, old| fetlim(new, old, threshold_guess),
         seed_gate - seed_drain,
     );
@@ -1624,9 +1647,11 @@ analog for Bsim3V0 {
     } else {
         vgd_limited + vds
     };
-    let vbs_limited = limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, VT0, critical), seed_bulk);
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    let vbs_limited = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical), seed_bulk);
+    potential(unlimited_bulk_drain) +> polarity_sign * (v(b, source) - v(drain, source));
     let vbd_limited = limit(
-        polarity_sign * (v(b, source) - v(drain, source)),
+        unlimited_bulk_drain,
         |new, old| pnjlim(new, old, VT0, critical),
         seed_bulk - seed_drain,
     );
@@ -1989,10 +2014,12 @@ analog for Bsim3V0 {
     let qd = qdrn - qbd;
     let qb = qbulk + qbd + qbs;
 
+    potential(stored_deficit_charge) +> v(charge);
+    potential(stored_channel_charge) +> qcheq;
     // the charge node of the non-quasi-static model
     if nqs {
         let qdef = v(charge);
-        i(charge) +> multiplier * (ddt(qdef) + gtau * qdef - polarity_sign * ddt(qcheq));
+        i(charge) +> multiplier * (ddt(stored_deficit_charge) + gtau * qdef - polarity_sign * ddt(stored_channel_charge));
     } else {
         v(charge) +> 0.0;
     }
@@ -2076,9 +2103,12 @@ analog for Bsim3V0 {
     } else {
         isub_converged
     };
-    let drain_flow = polarity_sign * (mode * cdrain - cbd - gmin() * vbd + substrate_drain + ddt(qd));
-    let gate_flow = polarity_sign * ddt(qgate);
-    let bulk_flow = polarity_sign * (cbs + gmin() * vbs + cbd + gmin() * vbd - isub_converged + ddt(qb));
+    potential(stored_drain_charge) +> qd;
+    let drain_flow = polarity_sign * (mode * cdrain - cbd - gmin() * vbd + substrate_drain + ddt(stored_drain_charge));
+    potential(stored_gate_charge) +> qgate;
+    let gate_flow = polarity_sign * ddt(stored_gate_charge);
+    potential(stored_bulk_charge) +> qb;
+    let bulk_flow = polarity_sign * (cbs + gmin() * vbs + cbd + gmin() * vbd - isub_converged + ddt(stored_bulk_charge));
     // each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at the node difference it
     // names, with no polarity sign: `b3v0getic.c` 24-33 stores node differences and `b3v0ld.c` 142-144 sets the device frame
     // to `type * icV…`

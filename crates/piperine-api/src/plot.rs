@@ -11,6 +11,8 @@ use crate::failure::Failure;
 use crate::request::{RequestAnalysis, RequestGrid};
 use crate::table::{TableCell, Table};
 
+mod family;
+
 const WIDTH: f64 = 800.0;
 const HEIGHT_ONE: f64 = 480.0;
 const HEIGHT_TWO: f64 = 640.0;
@@ -204,6 +206,26 @@ impl Axis {
     }
 }
 
+/// One table of a plot, and what sets its curves apart from the curves of the others.
+struct PlotMember {
+    /// Written after each signal's name; empty for the one table of a run alone.
+    suffix: String,
+    /// The rows, composite columns expanded and every number an `f64`: the first column is the member's own abscissa.
+    table: Table,
+}
+
+impl PlotMember {
+    /// The member `suffix` of `table` as a plot reads it: a composite column is one series or lane per numeric leaf.
+    fn of(suffix: String, table: &Table) -> Result<PlotMember, Failure> {
+        Ok(PlotMember { suffix, table: table.expanded(false)?.plotted() })
+    }
+
+    /// The label of the curve of `signal`: `<signal>`, or `<signal> (<suffix>)` in a family.
+    fn label(&self, signal: &str) -> String {
+        if self.suffix.is_empty() { signal.to_string() } else { format!("{signal} ({})", self.suffix) }
+    }
+}
+
 /// How a column of a table is drawn.
 enum Kind {
     Real,
@@ -215,13 +237,16 @@ impl Plot {
     /// with the first column as the x axis; an `ac` table is the magnitude in dB over the phase
     /// in degrees. `P0010` for an operating point, which has nothing to plot.
     pub fn of(table: &Table, analysis: &RequestAnalysis) -> Result<Plot, Failure> {
-        // a composite column is one series or lane per numeric leaf
-        let table = &table.expanded(false)?.plotted();
+        Plot::drawn(&[PlotMember::of(String::new(), table)?], analysis)
+    }
+
+    /// The curves of `members` on one set of axes, each member over its own abscissae.
+    fn drawn(members: &[PlotMember], analysis: &RequestAnalysis) -> Result<Plot, Failure> {
         match analysis {
             RequestAnalysis::Op => Err(Failure::Host { code: "P0010", message: "an operating point has nothing to plot".into() }),
-            RequestAnalysis::Ac { grid, .. } => Plot::frequency(table, matches!(grid, RequestGrid::PerDecade(_))),
-            RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => Plot::against_first_column(table),
-            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Noise { .. } => {
+            RequestAnalysis::Ac { grid, .. } => Plot::frequency(members, matches!(grid, RequestGrid::PerDecade(_))),
+            RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => Plot::against_first_column(members),
+            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Noise { .. } | RequestAnalysis::Sp { .. } => {
                 Err(Failure::Host { code: "P0010", message: format!("a `{}` run has nothing to plot: its result is a table of values, not a curve", analysis.name()) })
             }
         }
@@ -253,29 +278,34 @@ impl Plot {
         })
     }
 
-    /// Plots real series and discrete lanes against the first column.
-    fn against_first_column(table: &Table) -> Result<Plot, Failure> {
-        let xs = Plot::abscissae(table)?;
-        let reals: Vec<usize> = (1..table.columns.len()).filter(|c| matches!(Plot::kind(table, *c), Kind::Real)).collect();
-        let discretes: Vec<usize> = (1..table.columns.len()).filter(|c| matches!(Plot::kind(table, *c), Kind::Discrete)).collect();
-        let (x_min, x_max) = Plot::range(xs.iter().copied()).ok_or_else(|| Failure::Backend("the table has no row to plot".into()))?;
-        let y_range = Plot::range(reals.iter().flat_map(|c| table.rows.iter().filter_map(move |r| if let TableCell::Real(v) = r[*c] { Some(v) } else { None })).filter(|v| v.is_finite()))
-            .unwrap_or((0.0, 1.0));
+    /// Plots real series and discrete lanes against the first column of their member.
+    fn against_first_column(members: &[PlotMember]) -> Result<Plot, Failure> {
+        let xs = members.iter().map(|member| Plot::abscissae(&member.table)).collect::<Result<Vec<_>, Failure>>()?;
+        let columns = |wanted: fn(&Kind) -> bool| -> Vec<(usize, usize)> {
+            members.iter().enumerate().flat_map(|(m, member)| (1..member.table.columns.len()).filter(move |c| wanted(&Plot::kind(&member.table, *c))).map(move |c| (m, c))).collect()
+        };
+        let reals = columns(|kind| matches!(kind, Kind::Real));
+        let discretes = columns(|kind| matches!(kind, Kind::Discrete));
+        let nothing = || Failure::Backend("the table has no row to plot".into());
+        let (x_min, x_max) = Plot::range(xs.iter().flatten().copied()).ok_or_else(nothing)?;
+        let title = members.first().and_then(|member| member.table.columns.first()).ok_or_else(nothing)?;
+        let values = reals.iter().flat_map(|&(m, c)| members[m].table.rows.iter().filter_map(move |r| if let TableCell::Real(v) = r[c] { Some(v) } else { None }));
+        let y_range = Plot::range(values.filter(|v| v.is_finite())).unwrap_or((0.0, 1.0));
         let lanes_height = LANE * discretes.len() as f64;
         let area = Rectangle { left: LEFT, top: TOP, width: WIDTH - LEFT - RIGHT, height: HEIGHT_ONE - TOP - BOTTOM - lanes_height };
         if area.height < MIN_AREA {
             return Err(Failure::Host { code: "P0010", message: format!("a plot draws at most {} discrete signals, found {}", ((HEIGHT_ONE - TOP - BOTTOM - MIN_AREA) / LANE) as usize, discretes.len()) });
         }
-        let x = Axis::spanning(&table.columns[0], x_min, x_max, false);
+        let x = Axis::spanning(title, x_min, x_max, false);
         let y = Axis::widened("value", y_range.0, y_range.1);
-        let series = reals.iter().map(|c| Plot::series(&table.columns[*c], &xs, table, *c, &x, &y, area, |v| Some(v))).collect();
+        let series = reals.iter().map(|&(m, c)| Plot::series(&members[m].label(&members[m].table.columns[c]), &xs[m], &members[m].table, c, &x, &y, area, |v| Some(v))).collect();
         let lanes = discretes
             .iter()
             .enumerate()
-            .map(|(i, c)| Lane {
-                label: table.columns[*c].clone(),
+            .map(|(i, &(m, c))| Lane {
+                label: members[m].label(&members[m].table.columns[c]),
                 area: Rectangle { left: area.left, top: area.top + area.height + LANE * i as f64, width: area.width, height: LANE },
-                steps: xs.iter().zip(&table.rows).map(|(x, r)| (*x, r[*c].clone())).collect(),
+                steps: xs[m].iter().zip(&members[m].table.rows).map(|(x, r)| (*x, r[c].clone())).collect(),
             })
             .collect();
         Ok(Plot { width: WIDTH, height: HEIGHT_ONE, panels: vec![Panel { area, horizontal_axis: x, vertical_axis: y, series }], lanes })
@@ -306,21 +336,30 @@ impl Plot {
     }
 
     /// The magnitude in dB over the phase in degrees: the columns after `freq` come in pairs.
-    fn frequency(table: &Table, log: bool) -> Result<Plot, Failure> {
-        let xs = Plot::abscissae(table)?;
-        let (x_min, x_max) = Plot::range(xs.iter().copied()).ok_or_else(|| Failure::Backend("the table has no row to plot".into()))?;
-        let signals: Vec<(String, usize)> = (1..table.columns.len())
-            .step_by(2)
-            .map(|c| (table.columns[c].strip_prefix("mag(").and_then(|n| n.strip_suffix(')')).unwrap_or(&table.columns[c]).to_string(), c))
+    fn frequency(members: &[PlotMember], log: bool) -> Result<Plot, Failure> {
+        let xs = members.iter().map(|member| Plot::abscissae(&member.table)).collect::<Result<Vec<_>, Failure>>()?;
+        let nothing = || Failure::Backend("the table has no row to plot".into());
+        let (x_min, x_max) = Plot::range(xs.iter().flatten().copied()).ok_or_else(nothing)?;
+        let title = members.first().and_then(|member| member.table.columns.first()).ok_or_else(nothing)?;
+        // each signal: its member, its label and its magnitude column
+        let signals: Vec<(usize, String, usize)> = members
+            .iter()
+            .enumerate()
+            .flat_map(|(m, member)| {
+                (1..member.table.columns.len()).step_by(2).map(move |c| {
+                    let name = &member.table.columns[c];
+                    (m, member.label(name.strip_prefix("mag(").and_then(|n| n.strip_suffix(')')).unwrap_or(name)), c)
+                })
+            })
             .collect();
         let decibels = |m: f64| (m > 0.0).then(|| 20.0 * m.log10());
         let range = |column: &dyn Fn(usize) -> usize, map: &dyn Fn(f64) -> Option<f64>| {
-            Plot::range(signals.iter().flat_map(|(_, c)| table.rows.iter().filter_map(move |r| if let TableCell::Real(v) = r[column(*c)] { map(v) } else { None })).filter(|v| v.is_finite())).unwrap_or((0.0, 1.0))
+            Plot::range(signals.iter().flat_map(|(m, _, c)| members[*m].table.rows.iter().filter_map(move |r| if let TableCell::Real(v) = r[column(*c)] { map(v) } else { None })).filter(|v| v.is_finite())).unwrap_or((0.0, 1.0))
         };
         let (db_range, phase_range) = (range(&|c| c, &decibels), range(&|c| c + 1, &|p| Some(p)));
         let height = (HEIGHT_TWO - TOP - BOTTOM - GAP) / 2.0;
         let areas = [Rectangle { left: LEFT, top: TOP, width: WIDTH - LEFT - RIGHT, height }, Rectangle { left: LEFT, top: TOP + height + GAP, width: WIDTH - LEFT - RIGHT, height }];
-        let x = Axis::spanning(&table.columns[0], x_min, x_max, log);
+        let x = Axis::spanning(title, x_min, x_max, log);
         let panels = [("magnitude (dB)", db_range, 0usize), ("phase (degrees)", phase_range, 1)]
             .into_iter()
             .map(|(title, (lo, hi), offset)| {
@@ -328,9 +367,9 @@ impl Plot {
                 let area = areas[offset];
                 let series = signals
                     .iter()
-                    .map(|(label, c)| {
+                    .map(|(m, label, c)| {
                         let map = |v: f64| if offset == 0 { decibels(v) } else { Some(v) };
-                        Plot::series(label, &xs, table, c + offset, &x, &y, area, map)
+                        Plot::series(label, &xs[*m], &members[*m].table, c + offset, &x, &y, area, map)
                     })
                     .collect();
                 Panel { area, horizontal_axis: x.clone(), vertical_axis: y, series }
@@ -372,7 +411,7 @@ mod tests {
         // x = 70, y = 20, w = 800 - 70 - 20 = 710, h = 480 - 20 - 50 = 410 (right edge 780,
         // bottom edge 430). Time 0..4 s maps onto x 70..780, v 0..8 onto y 430..20.
         let r = |t: f64, v: f64| vec![TableCell::Real(t), TableCell::Real(v)];
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, 0.0), r(1.0, 2.0), r(2.0, 4.0), r(3.0, 6.0), r(4.0, 8.0)] };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, 0.0), r(1.0, 2.0), r(2.0, 4.0), r(3.0, 6.0), r(4.0, 8.0)].into() };
         let plot = Plot::of(&table, &PlotInput::transient()).expect("a plot");
         assert_eq!((plot.width, plot.height), (800.0, 480.0));
         let panel = &plot.panels[0];
@@ -447,7 +486,7 @@ mod tests {
         // at y = 20 (bottom 285), the second at y = 20 + 265 + 40 = 325 (bottom 590)
         let row = |f: f64, m: f64, p: f64| vec![TableCell::Real(f), TableCell::Real(m), TableCell::Real(p)];
         let corner = std::f64::consts::FRAC_1_SQRT_2;
-        let table = Table { columns: vec!["freq".into(), "mag(AcRc.out)".into(), "phase(AcRc.out)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, corner, -45.0), row(1e7, 0.01, -90.0)] };
+        let table = Table { columns: vec!["freq".into(), "mag(AcRc.out)".into(), "phase(AcRc.out)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, corner, -45.0), row(1e7, 0.01, -90.0)].into() };
         let ac = RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) };
         let plot = Plot::of(&table, &ac).expect("a plot");
         assert_eq!((plot.width, plot.height), (800.0, 640.0));
@@ -475,7 +514,7 @@ mod tests {
         assert_eq!(plot.panels[1].vertical_axis.title, "phase (degrees)");
         assert!(PlotCloseness::near(plot.panels[1].series[0].runs[0][1].1, 457.5));
         // a zero magnitude has no decibels: the path breaks there
-        let broken = Table { columns: table.columns.clone(), rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.0, -45.0), row(1e7, 1.0, -90.0)] };
+        let broken = Table { columns: table.columns.clone(), rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.0, -45.0), row(1e7, 1.0, -90.0)].into() };
         let plot = Plot::of(&broken, &ac).expect("a plot");
         assert_eq!(plot.panels[0].series[0].runs.len(), 2);
         // a linear grid has a linear axis
@@ -486,7 +525,7 @@ mod tests {
     #[test]
     fn an_operating_point_has_nothing_to_plot() {
         // CLI-22 AC 8: P0010 saying so
-        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]] };
+        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]].into() };
         match Plot::of(&table, &RequestAnalysis::Op) {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("nothing to plot"), "{message}"),
             other => panic!("expected P0010, found {other:?}"),
@@ -497,7 +536,7 @@ mod tests {
     fn a_non_finite_value_breaks_the_run() {
         // CLI-22 AC 9: v is 0, NaN, 2, 3: two runs, the first of one point, the second of two
         let r = |t: f64, v: TableCell| vec![TableCell::Real(t), v];
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, TableCell::Real(0.0)), r(1.0, TableCell::Real(f64::NAN)), r(2.0, TableCell::Real(2.0)), r(3.0, TableCell::Real(3.0))] };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, TableCell::Real(0.0)), r(1.0, TableCell::Real(f64::NAN)), r(2.0, TableCell::Real(2.0)), r(3.0, TableCell::Real(3.0))].into() };
         let plot = Plot::of(&table, &PlotInput::transient()).expect("a plot");
         let lengths: Vec<usize> = plot.panels[0].series[0].runs.iter().map(Vec::len).collect();
         assert_eq!(lengths, [1, 2]);

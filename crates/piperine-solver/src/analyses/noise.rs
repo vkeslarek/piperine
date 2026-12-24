@@ -142,6 +142,33 @@ mod noise_tests {
 
 // ── driver ───────────────────────────────────────────────────────────────
 
+/// The solved point a noise run is taken around.
+struct NoisePoint {
+    /// The solution there.
+    solution: DcAnalysisResult,
+    /// The configuration of the run.
+    context: AnalysisContext,
+    /// The `TIME` the devices read: 0 around an operating point, the instant around a transient's last one (§16.2
+    /// rule 3).
+    time: f64,
+}
+
+impl NoisePoint {
+    /// The point as the assembly's solution vector, and the ambient at `frequency`.
+    fn at(&self, circuit: &CircuitInstance, frequency: f64) -> (Vec<f64>, SolveEnvironment) {
+        let solution = crate::analyses::ac::AcSystem::operating_vector(circuit, &self.solution);
+        let ambient = SolveEnvironment {
+            time: self.time,
+            frequency,
+            is_static: false,
+            equilibrium: false,
+            gmin: self.context.tolerances.gmin,
+            source_scale: 1.0,
+        };
+        (solution, ambient)
+    }
+}
+
 /// Noise analysis solver for computing circuit noise floor.
 ///
 /// This solver uses the adjoint method to efficiently compute the noise contribution
@@ -155,8 +182,7 @@ mod noise_tests {
 /// more efficient than solving for each noise source individually.
 pub struct NoiseSolver<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: AnalysisContext,
-    pub dc_point: DcAnalysisResult,
+    point: NoisePoint,
     pub symbolic_matrix: FaerSymbolicMatrix,
     pub options: NoiseAnalysisOptions,
     output: OutputTarget,
@@ -192,7 +218,7 @@ impl<'a> NoiseSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,
         context: AnalysisContext,
-        host: crate::analyses::adapters::HostHooks,
+        host: crate::analyses::adapters::HostHooks<'a>,
     ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
@@ -200,20 +226,31 @@ impl<'a> NoiseSolver<'a> {
         let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::shape::specification::LinkageKind::AnalysisNoise)?;
         dc_solver.host = host;
         let dc_point = dc_solver.solve()?;
+        Self::at_point(circuit, options, context, dc_point, 0.0)
+    }
 
-        let output = Self::resolve_output(circuit, &dc_point, &options, &context)?;
+    /// The noise around `solution`, a point already solved at `time`, with no operating point of its own: that of the
+    /// run's own solve, or the last instant of a transient (§16.4 rule 2). `circuit` is set up already.
+    pub(crate) fn at_point(
+        circuit: &'a mut CircuitInstance,
+        options: NoiseAnalysisOptions,
+        context: AnalysisContext,
+        solution: DcAnalysisResult,
+        time: f64,
+    ) -> crate::circuit::result::Result<Self> {
+        let point = NoisePoint { solution, context, time };
+        let output = Self::resolve_output(circuit, &point, &options)?;
         if let Some(path) = &options.input_source_name {
-            Self::require_stimulus(circuit, &dc_point, path, &options, &context)?;
+            Self::require_stimulus(circuit, &point, path, &options)?;
         }
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
 
-        let symbolic_stamps = Self::assemble_linearized(circuit, &dc_point, 1.0, &context)?;
+        let symbolic_stamps = Self::assemble_linearized(circuit, &point, 1.0)?;
         let symbolic_matrix = FaerSymbolicMatrix::new(size, symbolic_stamps)?;
 
         Ok(Self {
             circuit,
-            context,
-            dc_point,
+            point,
             symbolic_matrix,
             options,
             output,
@@ -238,14 +275,17 @@ impl<'a> NoiseSolver<'a> {
     /// - Output noise PSD at each frequency (V²/Hz)
     /// - Integrated RMS noise voltage (V)
     pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
-        let frequencies = self.options.sweep_options.generate_frequencies();
+        // a `finish` at the operating point ends the analysis there: no sweep is performed (§19 rule 5)
+        let frequencies = if self.point.solution.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
+        let referred = self.options.input_source_name.is_some();
         let mut out_noise_sq = Vec::with_capacity(frequencies.len());
         let mut psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)> = HashMap::new();
         // |H_in|² at each frequency, with an input: the power gain from it to the output.
         let mut input_gain_squared = Vec::with_capacity(frequencies.len());
 
         for (i, &f) in frequencies.iter().enumerate() {
-            let stamps = Self::assemble_linearized(self.circuit, &self.dc_point, f, &self.context)?;
+            self.point.context.refuse_cancelled(self.point.time)?;
+            let stamps = Self::assemble_linearized(self.circuit, &self.point, f)?;
             let functional = self.output_functional(f)?;
             let adjoint_sol = self.solve_adjoint_system(stamps, &functional)?;
 
@@ -257,7 +297,7 @@ impl<'a> NoiseSolver<'a> {
                 Self::record(&mut psd_map, (element, source), kind, val, i, frequencies.len());
             }
             out_noise_sq.push(step_density);
-            if self.options.input_source_name.is_some() {
+            if referred {
                 input_gain_squared.push(self.input_gain_squared(f, &adjoint_sol)?);
             }
             for (_, entry) in psd_map.iter_mut() {
@@ -275,9 +315,9 @@ impl<'a> NoiseSolver<'a> {
             frequencies,
             integrated_noise,
             output_total: output_power.sqrt(),
-            input_noise_squared: (!input_gain_squared.is_empty())
+            input_noise_squared: referred
                 .then(|| out_noise_sq.iter().zip(&input_gain_squared).map(|(n, gain)| n / gain).collect()),
-            input_total: (!input_gain_squared.is_empty()).then(|| input_power.sqrt()),
+            input_total: referred.then(|| input_power.sqrt()),
             out_noise_squared: out_noise_sq,
             contributions,
         })
@@ -348,14 +388,7 @@ impl<'a> NoiseSolver<'a> {
         adjoint: &Array1<Complex<f64>>,
         functional: &OutputFunctional,
     ) -> crate::circuit::result::Result<Vec<(String, String, NoiseKind, f64)>> {
-        let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
-        let amb = SolveEnvironment {
-            time: 0.0,
-            frequency: f_hz,
-            is_static: false,
-            gmin: self.context.tolerances.gmin,
-            source_scale: 1.0,
-        };
+        let (op, amb) = self.point.at(self.circuit, f_hz);
         let bound = &mut self.circuit.abi;
         let mut out = Vec::new();
         for column in bound.analog.noise_sources(&op, amb)? {
@@ -381,23 +414,15 @@ impl<'a> NoiseSolver<'a> {
         Ok(out)
     }
 
-    /// The operating point as the assembly's solution vector, and the ambient at `frequency`.
-    fn small_signal_point(circuit: &CircuitInstance, dc_point: &DcAnalysisResult, frequency: f64, context: &AnalysisContext) -> (Vec<f64>, SolveEnvironment) {
-        let operating_point = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let ambient = SolveEnvironment { time: 0.0, frequency, is_static: false, gmin: context.tolerances.gmin, source_scale: 1.0 };
-        (operating_point, ambient)
-    }
-
     /// Refuses an input instance that has no `STIM` input, naming it (a noise run's input must
     /// stimulate something: its transfer to the output is what `inoise` divides by).
     fn require_stimulus(
         circuit: &mut CircuitInstance,
-        dc_point: &DcAnalysisResult,
+        point: &NoisePoint,
         path: &str,
         options: &NoiseAnalysisOptions,
-        context: &AnalysisContext,
     ) -> crate::circuit::result::Result<()> {
-        let (operating_point, ambient) = Self::small_signal_point(circuit, dc_point, options.sweep_options.start_frequency, context);
+        let (operating_point, ambient) = point.at(circuit, options.sweep_options.start_frequency);
         let bound = &mut circuit.abi;
         if bound.analog.stimulus_columns(&operating_point, ambient, path)?.is_empty() {
             return Err(piperine_analog_solver::error::AnalogError::simple(
@@ -415,7 +440,7 @@ impl<'a> NoiseSolver<'a> {
     /// input and the frequency.
     fn input_gain_squared(&mut self, frequency: f64, adjoint: &Array1<Complex<f64>>) -> crate::circuit::result::Result<f64> {
         let path = self.options.input_source_name.clone().expect("an input instance");
-        let (operating_point, ambient) = Self::small_signal_point(self.circuit, &self.dc_point, frequency, &self.context);
+        let (operating_point, ambient) = self.point.at(self.circuit, frequency);
         let bound = &mut self.circuit.abi;
         let mut transfer = Complex::new(0.0, 0.0);
         for column in bound.analog.stimulus_columns(&operating_point, ambient, &path)? {
@@ -478,26 +503,17 @@ impl<'a> NoiseSolver<'a> {
     ///
     /// # Arguments
     /// * `circuit` - Circuit instance
-    /// * `dc_point` - DC operating point for linearization
+    /// * `point` - The solved point to linearize around
     /// * `f_hz` - Frequency in Hz
-    /// * `context` - Solver context
     ///
     /// # Returns
     /// Vector of complex-valued stamps for the linearized system
     fn assemble_linearized(
         circuit: &mut CircuitInstance,
-        dc_point: &DcAnalysisResult,
+        point: &NoisePoint,
         f_hz: f64,
-        context: &AnalysisContext,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
-        let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let amb = SolveEnvironment {
-            time: 0.0,
-            frequency: f_hz,
-            is_static: false,
-            gmin: context.tolerances.gmin,
-            source_scale: 1.0,
-        };
+        let (op, amb) = point.at(circuit, f_hz);
         let bound = &mut circuit.abi;
         Ok(bound.analog.assemble_ac(&op, amb)?.0)
     }
@@ -507,9 +523,8 @@ impl<'a> NoiseSolver<'a> {
     /// by name), else the `output_node`/`reference_node` pair.
     fn resolve_output(
         circuit: &mut CircuitInstance,
-        dc_point: &DcAnalysisResult,
+        point: &NoisePoint,
         options: &NoiseAnalysisOptions,
-        context: &AnalysisContext,
     ) -> crate::circuit::result::Result<OutputTarget> {
         let refuse = |detail: String| {
             piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, detail)
@@ -525,7 +540,7 @@ impl<'a> NoiseSolver<'a> {
                 .map(|reference| OutputTarget::Branch(reference.clone()))
                 .ok_or_else(|| refuse(format!("output branch `{branch:?}` not found"))),
             Some(FlowOutput::Term { instance, term }) => {
-                let (operating_point, ambient) = Self::small_signal_point(circuit, dc_point, options.sweep_options.start_frequency, context);
+                let (operating_point, ambient) = point.at(circuit, options.sweep_options.start_frequency);
                 let bound = &mut circuit.abi;
                 bound.analog.term_linearization(&operating_point, ambient, instance, term)?;
                 Ok(OutputTarget::Term { instance: instance.clone(), term: term.clone() })
@@ -545,7 +560,7 @@ impl<'a> NoiseSolver<'a> {
             }
             OutputTarget::Term { instance, term } => {
                 let (instance, term) = (instance.clone(), term.clone());
-                let (operating_point, ambient) = Self::small_signal_point(self.circuit, &self.dc_point, frequency, &self.context);
+                let (operating_point, ambient) = self.point.at(self.circuit, frequency);
                 let bound = &mut self.circuit.abi;
                 let linearization = bound.analog.term_linearization(&operating_point, ambient, &instance, &term)?;
                 Ok(OutputFunctional { unknowns: linearization.unknowns, direct: Some((instance, linearization.noise)) })

@@ -360,6 +360,12 @@ impl Design {
         &self.expressions[id.index()]
     }
 
+    /// The source text of an expression of this design; empty for one no source writes.
+    pub(crate) fn written_text(&self, id: BodyExpressionId) -> &str {
+        let node = self.expression_node(id);
+        self.file_data(self.declaration_data(node.owner).file).text.get(node.span.range()).unwrap_or_default()
+    }
+
     /// Returns the statement with an id from this design.
     pub fn statement_node(&self, id: BodyStatementId) -> &StatementNode {
         &self.statements[id.index()]
@@ -687,9 +693,8 @@ impl DesignBuilder {
         } else if let Some(path) = &self.root_file {
             let bytes = DiskSources.read(path);
             let file_name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-            let (name, reserved) = CrateGraph::crate_name_of(path);
-            let id = design.add_crate(&name, &file_name, path.clone(), bytes, &DiskSources, Vec::new());
-            design.report_reserved_stem(id, reserved);
+            let name = CrateGraph::crate_name_of(path);
+            design.add_crate(&name, &file_name, path.clone(), bytes, &DiskSources, Vec::new());
         } else {
             let mut memory = MemorySources::new();
             for (path, text) in &self.sources {
@@ -697,9 +702,8 @@ impl DesignBuilder {
             }
             let empty = (String::new(), String::new());
             let (name, text) = self.sources.first().unwrap_or(&empty);
-            let (crate_name, reserved) = CrateGraph::crate_name_of(Path::new(name));
-            let id = design.add_crate(&crate_name, name, PathBuf::from(name), Some(text.clone().into_bytes()), &memory, Vec::new());
-            design.report_reserved_stem(id, reserved);
+            let crate_name = CrateGraph::crate_name_of(Path::new(name));
+            design.add_crate(&crate_name, name, PathBuf::from(name), Some(text.clone().into_bytes()), &memory, Vec::new());
         }
         design.add_std(&self.std_sources);
         super::resolve::NameResolution::new(&mut design).run();
@@ -709,15 +713,6 @@ impl DesignBuilder {
 }
 
 impl Design {
-    /// `E0171` at the root file of `id` when its stem was reserved (see `CrateGraph::crate_name_of`).
-    fn report_reserved_stem(&mut self, id: CrateId, reserved: Option<String>) {
-        let Some(stem) = reserved else { return };
-        let file = self.crates[id.index()].root_file;
-        let name = self.crates[id.index()].name.clone();
-        let message = format!("the root file stem `{stem}` is no crate name: it is a keyword, `std` or `_`; the crate is named `{name}`");
-        self.push_diagnostic(file, Diagnostic::new("E0171", message, Span::new(0, 0), "rename the file"));
-    }
-
     /// Lower the standard library after every project file: `given` when not empty, else the
     /// embedded tree. Its own provider keeps its `mod` lookups apart from the project's. A file of
     /// it is read only when a file already read names its namespace (§3.6.2): the root, and the

@@ -6,8 +6,12 @@ module Ramp(p: Electrical) {}
 analog for Ramp { v(p, gnd) +> now() * 1.0e6; }
 
 /// Watches `v(p)` against 0.3 V when `d` is true and against 0.7 V when it is false.
-module Watch(in d: Bit, p: Electrical) {}
-digital for Watch { on cross(if d { v(p) - 0.3 } else { v(p) - 0.7 }) { emit("hit", t: now()); } }
+module Watch(in d: Bit, p: Electrical) { signal over: Tracked; }
+
+analog for Watch {
+    potential(over) +> if d { v(p) - 0.3 } else { v(p) - 0.7 };
+}
+digital for Watch { on cross(over) { emit("hit", t: now()); } }
 
 module KnownBench() {
     signal d: Bit = true; signal a: Electrical;

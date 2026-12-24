@@ -5,13 +5,14 @@
 //! child's own body.
 
 use super::StructureLowering;
+use super::bundle_references::BundleStart;
 use piperine_ir::{CarrierWindow, ExpressionId as LoweredExpr, IrOrigin, Terminal};
 
 use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::DigitalForm;
-use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
+use crate::msl::Span;
+use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, StructClass};
 
 /// What a placement binds at the ports of the child so far: the terminals of its node ports, the carriers of its carrier ports
 /// and the window of an array of them each is given, each in port order.
@@ -36,12 +37,21 @@ enum LeafSource {
 
 impl StructureLowering<'_, '_, '_> {
     /// What the chain `expr` names of a bundle in `scope` (`tx.valid`, `rx[k]`, `self.valid` of a handle an inlined function was
-    /// given, `references.rs`, which is the place the call named, §7 rule 13): a leaf, a group or a bundle, with the element indexes
-    /// of the array of bundles it is in, left for the array machinery to fold over the iteration `scope` is in.
+    /// given, which is the place the call named, §7 rule 13; `bundle_references.rs`): a leaf, a group or a bundle, with the element
+    /// indexes of the array of bundles it is in, left for the array machinery to fold over the iteration `scope` is in.
     fn bundle_place_in(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let root = self.state.design.bundle_chain_root(expr)?;
-        let rooted = self.handled_bundle(scope, root);
-        self.state.design.bundle_place_through(expr, &|_| rooted.clone())
+        if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. }) {
+            return None;
+        }
+        self.place_named(scope, expr)
+    }
+
+    /// The one place `expr` stands for in `scope`, when it stands for one.
+    fn place_named(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
+        match self.bundle_start(scope, expr) {
+            BundleStart::Place(place) => Some(place),
+            BundleStart::Chosen(_) | BundleStart::NoBundle => None,
+        }
     }
 
     /// The leaf the field access `expr` stands for in `scope` (`tx.valid`, `self.valid`, `rx[k].valid` at its element): the place
@@ -50,40 +60,30 @@ impl StructureLowering<'_, '_, '_> {
         self.bundle_place_in(scope, expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some())
     }
 
+    /// Whether `expr` is a field of an element of an array of bundles, of this module (`ps[k].b`) or of a placed child
+    /// (`c.ps[k].b`): one element of the array of its leaf.
+    pub(in crate::elaboration) fn is_bundle_element_field(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        self.bundle_leaf(scope, expr).is_some_and(|place| !place.elements.is_empty()) || self.state.design.child_bundle_place(expr).is_some_and(|(_, place)| !place.elements.is_empty())
+    }
+
     /// The read of a field of an element of an array of bundles (`ps[k].b`): the element `k` of the leaf `ps.b`. `None` after a
     /// diagnostic.
     pub(in crate::elaboration) fn lower_bundle_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
+            ElementLookup::Part(run) => Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => None,
             ElementLookup::No => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, DigitalForm::FieldOfElementOfArrayOfBundles);
+                self.unexplained("a field of an element of an array of bundles names no carrier");
                 None
             }
         }
     }
 
-    /// The bundle port, signal or group the name `root` stands for in `scope`: itself, or what the handle `root` is bound to.
-    fn handled_bundle(&mut self, scope: &ElaboratorScope, root: DeclarationId) -> Option<BundlePlace> {
-        match scope.digital.handles.get(&root) {
-            Some(bound) => self.named_bundle(scope, *bound),
-            None => Some(BundlePlace { declaration: root, elements: Vec::new() }),
-        }
-    }
-
     /// The bundle port, signal, group or element of an array of bundles the expression `expr` names in `scope` (`s`, `o.inner`,
-    /// `rx[k]`, a handle bound to either).
+    /// `rx[k]`, a name bound to one, a choice or a call that folds to one).
     pub(super) fn named_bundle(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let expr = self.peel_parentheses(expr);
-        let named = match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(PomResolution::Declaration(decl)) => self.handled_bundle(scope, decl),
-                _ => None,
-            },
-            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.bundle_place_in(scope, expr),
-            _ => None,
-        };
-        named.filter(|place| self.state.design.is_bundle_owner(place.declaration) || self.state.design.is_bundle_group(place.declaration))
+        self.place_named(scope, expr).filter(|place| self.state.design.is_bundle_owner(place.declaration) || self.state.design.is_bundle_group(place.declaration))
     }
 
     /// The fields of the bundle port `port` given by `arg`, joined to what `arg` gives them. `false` after a diagnostic.
@@ -105,22 +105,48 @@ impl StructureLowering<'_, '_, '_> {
     /// The nodes the leaf `from` of a bundle of the frame gives at the element its place names: its node, every node of an
     /// array-of-nodes field, or those of the element of an array of bundles (`lanes[k]` of `lanes.p: [Electrical; N]`), one
     /// terminal each, in order. `None` after a diagnostic.
-    fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace) -> Option<Vec<Terminal>> {
-        let terminal = self.frame_node(scope.values.frame, from.declaration)?;
-        let Some(shape) = self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.node_shapes.get(&from.declaration)).cloned() else { return Some(vec![terminal]) };
-        let Terminal::Node(first) = terminal else { return None };
-        let (offset, length) = self.digital().element_run(scope, &shape, &from.elements)?;
+    pub(super) fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<Vec<Terminal>> {
+        let frame = scope.values.frame;
+        if self.state.structure.frames.get(frame)?.is_reached() && self.state.types.node_array(from.declaration).is_some() && !self.reach_node_array(frame, from.declaration) {
+            return None;
+        }
+        let Some(shape) = self.state.structure.frames.get(frame)?.node_shapes.get(&from.declaration).cloned() else { return self.frame_node(frame, from.declaration).map(|terminal| vec![terminal]) };
+        let (offset, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
+        if let Some(elements) = self.state.structure.frames[frame].node_elements.get(&from.declaration) {
+            return elements.get(offset as usize..(offset + length) as usize).map(<[Terminal]>::to_vec);
+        }
+        let Terminal::Node(first) = self.frame_node(frame, from.declaration)? else { return None };
         Some((0..length as u32).map(|k| Terminal::Node(first + offset as u32 + k)).collect())
+    }
+
+    /// The terminals `source` gives the node leaf `port` of a bundle port, written at `span`: the nodes of an array of nodes in order,
+    /// from the leaf of the placer or the nodes a literal names, else the one node of the field. `None` after a diagnostic.
+    fn leaf_terminals(&mut self, scope: &ElaboratorScope, port: DeclarationId, source: &LeafSource, span: Span) -> Option<Vec<Terminal>> {
+        match source {
+            LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span),
+            LeafSource::Expression(expr) if self.state.types.node_array(port).is_some() => self.array_port_terminals(scope, *expr),
+            LeafSource::Expression(expr) => self.analog().lower_terminal(scope, *expr).map(|terminal| vec![terminal]),
+        }
+    }
+
+    /// The terminals the argument `argument` at the bundle port `port` gives the node leaf `leaf` of it. `None` after a diagnostic.
+    pub(super) fn bundle_leaf_terminals(&mut self, scope: &ElaboratorScope, (port, leaf): (DeclarationId, DeclarationId), argument: BodyExpressionId) -> Option<Vec<Terminal>> {
+        let mut sources = Vec::new();
+        self.leaf_sources(scope, argument, port, "", &mut sources);
+        let path = self.state.design.bundle_leaves(port).iter().find(|held| held.declaration == leaf)?.path.clone();
+        let (_, source) = sources.into_iter().find(|(given, _)| *given == path)?;
+        let span = self.state.design.expression_node(argument).span;
+        self.leaf_terminals(scope, leaf, &source, span)
     }
 
     /// The window of the array carrier of the leaf `from` its element indexes name: the whole leaf with none, one element when
     /// they name every level, the run below them otherwise. `None` after a diagnostic.
-    fn leaf_window(&mut self, scope: &ElaboratorScope, from: &BundlePlace) -> Option<Option<CarrierWindow>> {
+    fn leaf_window(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<Option<CarrierWindow>> {
         if from.elements.is_empty() {
-            return Some(None);
+            return self.digital().whole_array(scope.values.frame, from.declaration, scope.values.file, span).map(|()| None);
         }
         let (shape, _) = self.digital().carrier_array_shape(from.declaration, scope.values.frame)?;
-        let (first, length) = self.digital().element_run(scope, &shape, &from.elements)?;
+        let (first, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
         Some(Some(CarrierWindow { first, length: (from.elements.len() < shape.dims.len()).then_some(length) }))
     }
 
@@ -135,7 +161,15 @@ impl StructureLowering<'_, '_, '_> {
             }
             return;
         }
-        let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, .. } = &self.state.design.expression_node(arg).kind else { return };
+        let written = self.peel_parentheses(arg);
+        let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, .. } = &self.state.design.expression_node(written).kind else {
+            // a connection is structure: the run chooses none, and what names no bundle connects nothing
+            match self.run_chosen_bundle(scope, written) {
+                Some(_) => self.refuse_run_chosen_bundle(scope, written),
+                None => self.unexplained("the argument of a bundle port names no bundle"),
+            }
+            return;
+        };
         for field in fields {
             let path = if prefix.is_empty() { field.name.text.clone() } else { format!("{prefix}{}", field.name.text) };
             let nested = self.state.design.bundle_leaves(port).iter().any(|leaf| leaf.nested && leaf.path == path);
@@ -150,13 +184,8 @@ impl StructureLowering<'_, '_, '_> {
     /// One field of a bundle port: the carrier or terminal `source` gives the leaf `port`.
     fn bind_leaf(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let span = self.state.design.expression_node(arg).span;
-        // an array of nodes as a field: its nodes in order, from the carrier of the parent or the nodes a literal names
         if self.state.types.node_array(port).is_some() {
-            let nodes = match &source {
-                LeafSource::Expression(expr) => self.digital().node_array_terminals(scope, *expr),
-                LeafSource::Leaf(from) => self.leaf_node_run(scope, from),
-            };
-            let Some(nodes) = nodes else { return false };
+            let Some(nodes) = self.leaf_terminals(scope, port, &source, span) else { return false };
             bound.terminals.extend(nodes);
             return true;
         }
@@ -165,28 +194,33 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         if self.state.types.carrier(port).is_none() {
-            let terminal = match &source {
-                LeafSource::Expression(expr) => self.analog().lower_terminal(scope, *expr),
-                // a node field, or the node of the element of an array of bundles the argument names
-                LeafSource::Leaf(from) => self.leaf_node_run(scope, from).and_then(|nodes| nodes.first().copied()),
-            };
-            let Some(terminal) = terminal else {
-                self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoNode);
+            let Some(terminal) = self.leaf_terminals(scope, port, &source, span).and_then(|nodes| nodes.first().copied()) else {
+                self.unexplained("a node field of a bundle was given no node");
                 return false;
             };
             bound.terminals.push(terminal);
+            return true;
+        }
+        let run = match &source {
+            LeafSource::Expression(expr) => self.digital().separate_argument(scope, *expr),
+            LeafSource::Leaf(from) => self.digital().separate_run(scope, from.declaration, &from.elements, span),
+        };
+        if let Some(run) = run {
+            let Some(run) = run else { return false };
+            bound.windows.extend(run.carriers().map(|_| None));
+            bound.carriers.extend(run.carriers().map(Some));
             return true;
         }
         let found = match &source {
             LeafSource::Expression(expr) => self.lower_carrier_argument(scope, instance, port, *expr),
             // the carrier of the leaf, or the window of it the element of an array of bundles names (struct of arrays)
             LeafSource::Leaf(from) => match self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.carriers.get(&from.declaration)).copied() {
-                Some(index) => self.leaf_window(scope, from).map(|window| (index, window)),
+                Some(index) => self.leaf_window(scope, from, span).map(|window| (index, window)),
                 None => None,
             },
         };
         let Some((carrier, window)) = found else {
-            self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoCarrier);
+            self.unexplained("a carrier field of a bundle was given no carrier");
             return false;
         };
         if matches!(&self.state.design.declaration_data(port).kind, DeclarationKind::Port(data) if data.direction == Some(Direction::Out)) {

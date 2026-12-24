@@ -70,6 +70,8 @@ impl std::fmt::Display for SolverDomain {
 /// The run-failure codes of Part V (§17.1): each names one way a run fails loud.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunCode {
+    /// The stop time of a transient is not a representable count of ticks (§15, tick Resolution).
+    E0502,
     /// The Jacobian is singular, or the linear solve returned a non-finite value.
     E0503,
     /// A transient step fails at the smallest step where it reads a jump.
@@ -89,6 +91,7 @@ impl RunCode {
     /// Returns the specification code used in diagnostics.
     pub const fn as_str(self) -> &'static str {
         match self {
+            RunCode::E0502 => "E0502",
             RunCode::E0503 => "E0503",
             RunCode::E0504 => "E0504",
             RunCode::E0505 => "E0505",
@@ -169,6 +172,13 @@ pub enum AnalogError {
         drives: Vec<String>,
     },
 
+    /// The host's cancel flag was set and the analysis ended between two solves. Nothing failed.
+    #[error("cancelled at t = {time:e} s")]
+    Cancelled {
+        /// The time of the last accepted step of a transient, seconds; 0 for any other analysis.
+        time: f64,
+    },
+
     /// A domain failure retaining an underlying error.
     #[error("{domain}: {detail}\nCaused by: {cause}")]
     WithCause {
@@ -179,6 +189,18 @@ pub enum AnalogError {
         /// Underlying error that caused the failure.
         #[source]
         cause: Box<dyn std::error::Error + Send + Sync>,
+    },
+
+    /// A scattering solve that failed, with the point of the sweep it failed at.
+    #[error("sp at {frequency:e} Hz, port {port}: {cause}")]
+    Scattering {
+        /// Frequency of the failed solve in hertz.
+        frequency: f64,
+        /// One-based number of the port driven in the failed solve.
+        port: usize,
+        /// The failure of the solve.
+        #[source]
+        cause: Box<AnalogError>,
     },
 }
 
@@ -204,10 +226,11 @@ impl AnalogError {
         })
     }
 
-    /// The run code, when this is a run failure.
+    /// The run code, when this is a run failure or a scattering solve that failed with one.
     pub fn code(&self) -> Option<RunCode> {
         match self {
             AnalogError::Run(run) => Some(run.code),
+            AnalogError::Scattering { cause, .. } => cause.code(),
             _ => None,
         }
     }
@@ -320,6 +343,14 @@ mod tests {
         assert_eq!(err.to_string(), "Digital: E0511: the loop at tick 7 did not settle; its drives: a$drive0, a$drive1");
         assert_eq!(err.unsettled(), Some((7, &["a$drive0".to_string(), "a$drive1".to_string()][..])));
         assert_eq!(AnalogError::simple(SolverDomain::Digital, "x").unsettled(), None);
+    }
+
+    #[test]
+    fn a_scattering_failure_names_its_point_and_keeps_the_code_of_its_cause() {
+        let cause = AnalogError::run(RunCode::E0503, SolverDomain::Newton, "the solve is singular");
+        let err = AnalogError::Scattering { frequency: 1.0e6, port: 2, cause: Box::new(cause) };
+        assert_eq!(err.to_string(), "sp at 1e6 Hz, port 2: Newton: E0503: the solve is singular");
+        assert_eq!(err.code(), Some(RunCode::E0503));
     }
 
     #[test]

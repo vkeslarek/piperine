@@ -13,6 +13,11 @@ impl Sources {
     fn design(body: &str) -> String {
         format!("module M(a: Electrical, o: Electrical) {{ k: f64 = 2.0; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
     }
+
+    /// The same design with a signal `held` of `Tracked`, which `body` contributes to once: what an operator with a memory reads.
+    fn holding(body: &str) -> String {
+        Self::design(body).replace("{ k: f64 = 2.0; }", "{ signal held: Tracked; k: f64 = 2.0; }")
+    }
 }
 
 #[test]
@@ -50,10 +55,10 @@ fn a_flow_sum_adds_contributions_in_a_loop_a_match_or_holding_a_site() {
     let matched = SourceElaboration::ir(&Sources::design("match k > 1.0 { true => { i(a, gnd) +> 5.0; }, false => { i(a, gnd) +> 7.0; } } v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd), i(a, gnd));"), "Top");
     let text = matched.to_string();
     assert!(text.contains("flow$0 += 5.0") && text.contains("flow$0 += 7.0"), "{text}");
-    // a contribution that holds a `ddt` makes its site once: the local adds the rate the contribution adds
-    let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(v(a, gnd)); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
+    // a contribution that holds a `ddt` makes its site once: the sum and the contribution read the rate of the branch (§14 rule 3a)
+    let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(a, gnd); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
     let text = ddt.to_string();
-    assert!(text.contains("let term = rate(D0)") && text.contains("flow$0 += term") && !text.contains("D1"), "{text}");
+    assert!(text.contains("flow$0 += rate(D0)") && text.contains("b0.flow +> direct rate(D0)") && !text.contains("D1"), "{text}");
     assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
 }
 
@@ -104,13 +109,22 @@ fn a_read_and_an_add_on_one_path_give_the_sum_and_only_a_true_cycle_is_e0353() {
 }
 
 #[test]
-fn a_contribution_that_must_pass_a_trace_is_refused_by_name() {
-    // the trace that reads the flow needs the add before it, and the add stands in a statement that traces after it: a trace is never moved across another one
+fn a_trace_reads_the_whole_flow_and_no_trace_moves_across_another() {
+    // §11 rule 1: the add stands in a statement that traces after the trace that reads the flow, so that statement leaves its trace:
+    // the add under the condition, the first trace, then the second under the condition again. The term is added once
     let src = Sources::design("emit(\"t\", v: i(a, gnd)); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; }");
-    let err = SourceElaboration::run(&src, "Top").expect_err("an effect between the adds");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    assert_eq!((text.matches("flow$0 += 1.0").count(), text.matches("if (probe(a, gnd) > 0.5)").count()), (1, 2), "{text}");
+    let (add, second_condition) = (text.find("flow$0 += 1.0").expect(&text), text.rfind("if (probe(a, gnd) > 0.5)").expect(&text));
+    assert!(add < second_condition, "{text}");
     // a trace that no add depends on stays where it stands, and an add among traces moves only past what reads it
-    assert!(SourceElaboration::run(&Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);"), "Top").is_ok());
+    let src = Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);");
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    assert_eq!(text.matches("if (probe(a, gnd) > 0.5)").count(), 1, "nothing is taken apart: {text}");
+    // a contribution that depends on the flow is a cycle still, whatever traces stand beside it
+    let cycle = Sources::design("emit(\"t\", v: i(a, gnd)); if k > 1.0 { emit(\"t\", v: 2.0); i(a, gnd) +> i(o, gnd); } i(o, gnd) +> i(a, gnd);");
+    let found = SourceElaboration::run(&cycle, "Top").expect_err("a cycle of two flows");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
 }
 
 #[test]
@@ -124,25 +138,92 @@ fn eval08_ac7_i_b_reads_flow_potential_branch_declared() {
 
 #[test]
 fn a_flow_read_inside_the_input_of_a_core_module_is_the_sum_and_a_true_cycle_stays_e0353() {
-    // the input of `ddt` and of `delay` reads the sum the block holds of the flow, as the block does: no cycle, no `E0353`
-    let read = SourceElaboration::run(&Sources::design("v(o, gnd) +> ddt(i(a, gnd)) + delay(i(a, gnd), 1n); i(a, gnd) +> 1.0;"), "Top");
+    // the signal `ddt` and `delay` read holds the sum the block holds of the flow, as the block reads it: no cycle, no `E0353`
+    let read = SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); v(o, gnd) +> ddt(held) + delay(held, 1n); i(a, gnd) +> 1.0;"), "Top");
     assert!(read.is_ok(), "{:?}", read.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
-    // the contribution to the branch reads, in the input of `ddt`, the flow it adds to: a cycle with no unknown in it
-    let cycle = SourceElaboration::run(&Sources::design("i(a, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a cycle through a core module");
+    // a contribution that reads the past of the flow it adds to has the signal for its unknown: no cycle
+    assert!(SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); i(a, gnd) +> ddt(held);"), "Top").is_ok());
+    // and one that reads the flow itself beside it is a cycle with no unknown in it
+    let cycle = SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); i(a, gnd) +> ddt(held) + 2.0 * i(a, gnd);"), "Top").expect_err("a flow read by its own contribution");
     assert_eq!(SourceElaboration::codes(&cycle), ["E0353"]);
 }
 
 #[test]
 fn a_flow_read_in_a_guard_of_a_contribution_to_the_same_branch_is_e0353() {
-    let cycle = SourceElaboration::run(&Sources::design("if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a guard that reads the sum it guards");
+    let cycle = SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddt(held);"), "Top").expect_err("a guard that reads the sum it guards");
     assert!(!SourceElaboration::codes(&cycle).is_empty() && SourceElaboration::codes(&cycle).iter().all(|code| code == "E0353"), "{cycle:?}");
 }
 
 #[test]
 fn a_contribution_to_a_flow_a_primitive_reads_may_bind_a_local() {
-    // the input of the `delay` is computed in the block, after the sum: what a contribution binds is in reach
-    let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; v(o, gnd) +> delay(i(a, gnd), 1n);"), "Top");
+    // the density of the `noise` is computed in the block, after the sum: what a contribution binds is in reach
+    let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; i(o, gnd) +> noise(i(a, gnd));"), "Top");
     let text = ir.to_string();
-    let (add, input) = (text.find("flow$0 += term").expect(&text), text.find("let delay0_input = flow$0").expect(&text));
-    assert!(add < input, "{text}");
+    let (add, density) = (text.find("flow$0 += term").expect(&text), text.find("let noise0_density = flow$0").expect(&text));
+    assert!(add < density, "{text}");
+}
+
+#[test]
+fn a_local_assigned_again_holds_two_values_and_closes_no_cycle() {
+    // `i(o)` reads the first `x`, and the flow it reads takes the second: the first stands in a local of its own
+    let ir = SourceElaboration::ir(&Sources::design("let x = k; i(o, gnd) +> i(a, gnd) * x; x = 3.0; i(a, gnd) +> x;"), "Top");
+    let text = ir.to_string();
+    let (add, read) = (text.find("flow$0 += ").expect(&text), text.find("(flow$0 * ").expect(&text));
+    assert!(add < read, "the contribution to the flow, then its read: {text}");
+    // a value that depends on the flow, overwritten before the contribution to it
+    let overwritten = "let x = 2.0 * i(a, gnd); i(o, gnd) +> x; x = 3.0; i(a, gnd) +> x;";
+    // a conditional write starts from what the local held, and a local of the block around an arm keeps its last value
+    let conditional = "let x = 1.0; i(o, gnd) +> i(a, gnd) * x; if v(a, gnd) > 0.5 { x = 3.0; } i(a, gnd) +> x;";
+    let around = "let x = 1.0; if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd) * x; x = 3.0; i(a, gnd) +> x; } v(o, a) +> x;";
+    for body in [overwritten, conditional, around] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top");
+        assert!(found.is_ok(), "`{body}`: {:?}", found.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+    }
+    // the second value depends on the flow it is contributed to: a cycle, whatever the local held before
+    for body in ["let x = 1.0; x = i(a, gnd) * x; i(a, gnd) +> x;", "let x = i(a, gnd); i(o, gnd) +> x; x += 1.0; i(a, gnd) +> x;"] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err(body);
+        assert_eq!(SourceElaboration::codes(&found), ["E0353"], "`{body}`");
+    }
+}
+
+#[test]
+fn a_statement_taken_apart_evaluates_its_condition_once_and_a_true_cycle_in_it_is_e0353() {
+    let src = Sources::design("let x = k; if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd) * x; x = 3.0; } i(a, gnd) +> x;");
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    assert_eq!(text.matches("(probe(a, gnd) > 0.5)").count(), 1, "the condition is held in a local: {text}");
+    assert_eq!(text.matches(".flow +> direct").count(), 2, "each contribution is made once: {text}");
+    // what the arm or the turn writes depends on the flow the later contribution adds it to
+    let cycles = [
+        "let x = 1.0; if k > 1.0 { i(o, gnd) +> i(a, gnd) * x; x = i(a, gnd); } i(a, gnd) +> x;",
+        "let x = 1.0; if i(a, gnd) > 1.0 { x = 3.0; } i(a, gnd) +> x;",
+        "let x = 1.0; let n = 0; while n < 3 { x = i(a, gnd) * x; n = n + 1; } i(a, gnd) +> x;",
+        "for n in 0..3 { i(a, gnd) +> 0.5 * i(a, gnd); }",
+    ];
+    for body in cycles {
+        let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err(body);
+        assert_eq!(SourceElaboration::codes(&found), ["E0353"], "`{body}`");
+    }
+}
+
+#[test]
+fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
+    // §11 rule 1: an arm an inner `if` closes, an arm that reads a local and then gives it the flow, a condition and a field that assign
+    for body in [
+        "let n = 0.0; if k > 1.0 { n = 2.0; if i(a, gnd) > 1.0 { i(o, gnd) +> 1.0; } } i(a, gnd) +> n;",
+        "let n = 2.0; let c = 0.0; if k > 1.0 { c = 2.0 * n; n = i(a, gnd); } i(a, gnd) +> c; i(o, gnd) +> n;",
+        "let n = 1.0; if { n += 1.0; i(a, gnd) > n } { i(o, gnd) +> 1.0; } i(a, gnd) +> n;",
+        "let n = 1.0; emit(\"t\", v: { n += 1.0; n + i(a, gnd) }); i(a, gnd) +> n;",
+    ] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top");
+        assert!(found.is_ok(), "{body}: {:?}", found.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+    }
+    // a value that waits for the flow and reaches a contribution to it is a cycle, whatever its place
+    for body in [
+        "let n = 2.0; let c = 0.0; if k > 1.0 { n = i(a, gnd); c = 2.0 * n; } i(a, gnd) +> c;",
+        "let n = 0.0; if k > 1.0 { n = 2.0; if i(a, gnd) > 1.0 { n = 3.0; } } i(a, gnd) +> n;",
+        "let n = 1.0; if { n += i(a, gnd); n > 1.0 } { i(o, gnd) +> 1.0; } i(a, gnd) +> n;",
+    ] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err("a cycle");
+        assert_eq!(SourceElaboration::codes(&found), ["E0353"], "{body}");
+    }
 }

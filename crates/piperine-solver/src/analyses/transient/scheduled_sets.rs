@@ -114,7 +114,7 @@ pub(super) struct HostCommits(Vec<HostCommit>);
 impl HostCommits {
     /// Commits each write to `protocol` at its time; a refused write (or one that would need another
     /// shape) fails the run, naming it.
-    pub(super) fn commit(&self, protocol: &mut TransientProtocol<'_, '_>) -> Result<()> {
+    pub(super) fn commit(&self, protocol: &mut TransientProtocol<'_, '_, '_>) -> Result<()> {
         for HostCommit { time: t, what, net, bytes } in &self.0 {
             match protocol.set(*net, 0, bytes, Some(*t))? {
                 SetOutcome::Committed => {}

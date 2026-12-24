@@ -9,20 +9,26 @@ use std::spice::source::VoltageSource;
 module TwoStates(p: Electrical, n: Electrical) {
     m: f64 = 1.0;
     signal link: FluxLink;
+    signal own: Flux;
+    signal coupled: Flux;
 }
 analog for TwoStates {
     potential(link, gnd) +> 1.0m * i(p, n);
-    v(p, n) +> ddt(1.0u * i(p, n)) / m + ddt(1.0m * flow(link, gnd));
+    flux(own) +> 1.0u * i(p, n);
+    flux(coupled) +> 1.0m * flow(link, gnd);
+    v(p, n) +> ddt(own) / m + ddt(coupled);
 }
 
 /// The flux as one state.
 module OneState(p: Electrical, n: Electrical) {
     m: f64 = 1.0;
     signal link: FluxLink;
+    signal whole: Flux;
 }
 analog for OneState {
     potential(link, gnd) +> 1.0m * i(p, n);
-    v(p, n) +> ddt(1.0u * i(p, n) / m + 1.0m * flow(link, gnd));
+    flux(whole) +> 1.0u * i(p, n) / m + 1.0m * flow(link, gnd);
+    v(p, n) +> ddt(whole);
 }
 
 module TwoStatesBench() {

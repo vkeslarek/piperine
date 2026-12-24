@@ -37,7 +37,8 @@ const ROWS: &[Row] = &[
     // `bound_step`, `freq()` and `analysis(Dc | Transient | Ac | Noise)` left this table when
     // FIX-09 to FIX-11 typed them (`types_analog::frequency_analysis_kinds_and_bound_step_type`).
     // a template left this table when generics T84 typed it as a value (`types_templates::a_template_is_a_value_of_its_modules_type`).
-    Row { construct: "an extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top(a: Electrical) { let x = X(a); }", names: "`extern` module" },
+    // re-pinned by mcu-cosim T3: the refusal names the ABI string, since `"cosim"` runs and `"osdi"` alone is refused (EXT-10)
+    Row { construct: "an extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top(a: Electrical) { let x = X(a); }", names: "`extern \"osdi\" module`" },
 ];
 
 impl Row {
@@ -70,9 +71,9 @@ fn what_stays_outside_is_p0001_by_name() {
 fn the_buck_type_checks_with_no_diagnostic() {
     // DIG-07 AC 3: `Buck` of the flagship package, every module, function and constant it reaches,
     // the stdlib items among them, checks with no diagnostic.
-    // The inductor reads the flow of a branch it drives with a potential (`v(p, n) +> ddt(l * i(p, n))`),
+    // The inductor reads the flow of a branch it drives with a potential (`flux(phi) +> l * i(p, n)`),
     // which is a value; the flow of a branch the module does not drive so is a value to the checker, and the elaborator refuses it (GAPS L73).
-    let rl = format!("{NODE}module Top(p: E, n: E) {{ l: f64 = 1u; }}\nanalog for Top {{ v(p, n) +> ddt(l * i(p, n)) + 2.0 * i(p, n); }}");
+    let rl = format!("{NODE}module Top(p: E, n: E) {{ signal phi: Flux; l: f64 = 1u; }}\nanalog for Top {{ flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi) + 2.0 * i(p, n); }}");
     let design = Design::builder().source("top.msl", &rl).build();
     assert!(Types::check(&design, "Top").is_ok(), "the flow of a potential branch is a value");
     let other = format!("{NODE}module Top(p: E, n: E) {{ }}\nanalog for Top {{ v(p, n) +> 2.0 * i(p, gnd); }}");

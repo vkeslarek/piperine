@@ -553,6 +553,18 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     signal source_double_prime: Electrical;
     /// The drain end of the gate-drain charge, behind `rf` (ngspice: the node `gd`).
     signal drain_double_prime: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The voltage of the gate-source charge, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The voltage of the gate-drain charge, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
 
     // mesasetup.c: a model that is not `nmf` is set to `nmf` ("Only nmf model type supported")
     let polarity_sign = match polarity {
@@ -640,12 +652,12 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
         -1.0
     };
     let gate_source_voltage = limit(
-        polarity_sign * v(gate_prime, source_prime),
+        unlimited_gate_source,
         |new, old| fetlim(pnjlim(new, old, source_emission_voltage, source_critical), old, threshold),
         seed,
     );
     let gate_drain_voltage = limit(
-        polarity_sign * v(gate_prime, drain_prime),
+        unlimited_gate_drain,
         |new, old| fetlim(pnjlim(new, old, drain_emission_voltage, drain_critical), old, threshold),
         seed,
     );
@@ -778,26 +790,31 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
         channel.gate_drain_capacitance
     };
 
+    // mesaload.c: the correction current from source to drain
+    let gate_correction_current = ag * (gate_source_current - gate_drain_current);
+}
+
+analog for Mesa {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> polarity_sign * v(gate_prime, source_prime);
+    potential(unlimited_gate_drain) +> polarity_sign * v(gate_prime, drain_prime);
     // mesaload.c: the gate charges move by the present capacitance times the step of the voltage from the last accepted
     // point (`qgs = state1 qgs + capgs (vgspp - state1 vgspp)`); the operating point's charge is `capgs vgspp` (MODEINITTRAN)
-    let gate_source_charge = match (last_accepted(gate_source_charge), last_accepted(gate_source_charge_voltage)) {
+    potential(gate_source_history) +> gate_source_charge_voltage;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_source_capacitance * (gate_source_charge_voltage - previous_voltage)
         },
         _ => gate_source_capacitance * gate_source_charge_voltage,
     };
-    let gate_drain_charge = match (last_accepted(gate_drain_charge), last_accepted(gate_drain_charge_voltage)) {
+    potential(gate_drain_history) +> gate_drain_charge_voltage;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_drain_capacitance * (gate_drain_charge_voltage - previous_voltage)
         },
         _ => gate_drain_capacitance * gate_drain_charge_voltage,
     };
 
-    // mesaload.c: the correction current from source to drain
-    let gate_correction_current = ag * (gate_source_current - gate_drain_current);
-}
-
-analog for Mesa {
     // the series resistances: each node exists when its resistance is not zero (mesasetup.c)
     if rd != 0.0 {
         i(d, drain_prime) +> multiplier * drain_conductance * v(d, drain_prime);
@@ -848,12 +865,12 @@ analog for Mesa {
     // small-signal sweep reads (mesaacl.c: `xgs = capgs omega`), and in a `Dc` solve `ddt` is 0 either way
     let small_signal = !analysis(Analysis::Transient);
     let gate_source_charge_current = if small_signal {
-        gate_source_capacitance * ddt(gate_source_charge_voltage)
+        gate_source_capacitance * ddt(gate_source_history)
     } else {
         ddt(gate_source_charge)
     };
     let gate_drain_charge_current = if small_signal {
-        gate_drain_capacitance * ddt(gate_drain_charge_voltage)
+        gate_drain_capacitance * ddt(gate_drain_history)
     } else {
         ddt(gate_drain_charge)
     };
@@ -876,9 +893,9 @@ analog for Mesa {
     });
     let ggs = multiplier * ddx(gate_source_current, v(gate_prime, source_prime));
     let ggd = multiplier * ddx(gate_drain_current, v(gate_prime, drain_prime));
-    let qgs = multiplier * gate_source_charge;
+    let qgs = multiplier * charge(gate_source_charge);
     let cqgs = multiplier * gate_source_charge_current;
-    let qgd = multiplier * gate_drain_charge;
+    let qgd = multiplier * charge(gate_drain_charge);
     let cqgd = multiplier * gate_drain_charge_current;
     let cs = -(cd + cg);
     let p = cd * v(d) + cg * v(g) + cs * v(s);

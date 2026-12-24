@@ -1,0 +1,27 @@
+//! A ladder of `sections` RC sections from 1 V into a load of the same resistance: `out` rests at `1 / (sections + 1)` V, so a
+//! run says which structure it has.
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1e-9 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+module Ladder() {
+    sections: usize = 2 where sections >= 1;
+    r: f64 = 1e3 where r > 0.0;
+    signal r#out: Electrical;
+    signal tap: [Electrical; sections];
+    let v1 = Vsource(tap[0], gnd);
+    for k in 1..sections {
+        let series = Resistor(tap[k - 1], tap[k]) { r: r };
+        let shunt = Capacitor(tap[k], gnd);
+    }
+    let last = Resistor(tap[sections - 1], r#out) { r: r };
+    let held = Capacitor(r#out, gnd);
+    let load = Resistor(r#out, gnd) { r: r };
+}

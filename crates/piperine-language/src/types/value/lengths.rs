@@ -1,19 +1,19 @@
-//! The integers the checker folds from a const expression before any value exists: the length of
-//! an array (§1.2.5) and the discriminant of an enum variant (§1.3.7). The elaborator's
-//! `ConstEval` reads the finished type table, so it cannot decide these; this folder takes what a
-//! literal, a parenthesis, an `as` cast, integer arithmetic and the name of a `const` give.
+//! The integers the checker reads of a const expression: the length of an array (§1.2.5), the discriminant of an enum variant
+//! (§1.3.7), a const argument, a width, the bound of a range index. The expression is typed, what it reaches is checked, and the
+//! one evaluator gives its value; only a plain literal is read as it is written.
 
 use crate::msl::lexer::NumberLiteral;
-use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, LiteralKind};
 
 use super::widths::FloatText;
 use crate::elaboration::ConstFault;
 use crate::evaluation::{ConstPosition, DemandChain, EvaluationEnvironment, Evaluator};
 use super::ExpressionTyping;
-use crate::types::{Length, CheckedType};
+use crate::types::generics::constant_reads::ConstantReads;
+use crate::types::{ConstTerm, Length, CheckedType, Substitution};
 
-/// The deepest chain of `const` names the folder follows.
-const NESTING: u8 = 16;
+/// The width a computation over open literals alone is read at: it holds every value of 128 bits, signed or not.
+const EXACT_LITERAL_WIDTH: u32 = 129;
 
 impl ExpressionTyping<'_, '_> {
     /// `base[range]` over an array (§1.5.9): `e[a..b]`, `e[a..=b]`, `e[..b]`, `e[a..]` and `e[..]`
@@ -48,7 +48,7 @@ impl ExpressionTyping<'_, '_> {
     fn range_bound(&mut self, file: crate::pom::FileId, bound: Option<BodyExpressionId>, absent: u128) -> Option<u128> {
         let Some(bound) = bound else { return Some(absent) };
         self.state.positions.note(bound, 1, "the bound of a range index");
-        if let Some(value) = self.fold_integer(bound, NESTING) {
+        if let Some(value) = WrittenNumber::of(self.state.design, bound) {
             return Some(value);
         }
         match self.evaluated_integer(file, bound, ConstPosition::RangeIndexBound) {
@@ -66,14 +66,20 @@ impl ExpressionTyping<'_, '_> {
     /// Types a const expression the check keeps for the elaborator, which evaluates it per set of generic arguments
     /// (`{two() * N + 1}`): the evaluator reads every node at the type the check gave it. An expression already typed is
     /// left as it is, so that its faults are said once.
-    pub(in crate::types) fn type_deferred(&mut self, expr: BodyExpressionId) {
-        if self.state.result.value_type(expr).is_none() {
-            self.infer(expr);
+    pub(in crate::types) fn type_deferred(&mut self, file: crate::pom::FileId, expr: BodyExpressionId) {
+        if self.state.result.value_type(expr).is_some() {
+            return;
         }
+        let (_, reached) = self.checker.reaching(|checker| ExpressionTyping::new(checker).infer(expr));
+        // the functions it calls are checked too: an instantiation the check folds evaluates them
+        if let Some(chain) = reached.into_iter().find_map(|decl| self.checker.demand(decl).err()) {
+            self.depends_on_itself(file, expr, &chain);
+        }
+        self.state.result.settled_literals = self.state.literals.settled();
     }
 
-    /// The non-negative integer the const expression `expr` standing at the const `position` evaluates to when the folder
-    /// cannot read it off the expression (a call, a block, an `if`), in demand order (P3.2): `expr` is typed, every function
+    /// The non-negative integer the const expression `expr` standing at the const `position` evaluates to in
+    /// demand order (P3.2): `expr` is typed, every function
     /// and constant it reaches is checked, then the one evaluator gives its value, building no IR. The caller keeps the value
     /// in the type it builds.
     pub(in crate::types) fn evaluated_integer(&mut self, file: crate::pom::FileId, expr: BodyExpressionId, position: ConstPosition) -> EvaluatedInteger {
@@ -86,7 +92,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The one demand of `evaluated_integer`: typed, the callees checked, then evaluated. The literals the check has typed
-    /// so far are read as it settled them, and one nothing fixed as its default (§1.4.2), as the end of the check reads them.
+    /// so far are read as it settled them, and one nothing fixed as its default (§1.4.2), as the end of the check reads them. A
+    /// value computed from open literals alone is computed exactly, as wide as any value a position holds: what does not fit the
+    /// position is refused there.
     fn evaluate_on_demand(&mut self, file: crate::pom::FileId, expr: BodyExpressionId, position: ConstPosition) -> EvaluatedInteger {
         let mark = self.checker.state.diagnostics.count();
         let (typed, reached) = self.checker.reaching(|checker| ExpressionTyping::new(checker).infer(expr));
@@ -98,14 +106,17 @@ impl ExpressionTyping<'_, '_> {
             self.depends_on_itself(file, expr, &chain);
             return EvaluatedInteger::Reported;
         }
+        let literals = self.literals_read_at(expr, typed.as_ref(), position);
         let design = self.state.design;
         let mut engine = Evaluator::engine(design, &self.checker.state.result);
-        let environment = EvaluationEnvironment::new().substituted(self.state.literals.settled());
+        // an open literal is read at the type it was met with, here and in the evaluation
+        let settled = typed.as_ref().map(|ty| literals.apply(ty));
+        let environment = EvaluationEnvironment::new().substituted(literals);
         match position.evaluate(&mut Evaluator::over(&mut engine), expr, &environment) {
             Ok(known) => match known.scalar() {
                 Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::Negative(value), EvaluatedInteger::Value),
                 // an integer of a type wider than 64 bits is a wide constant: read at its type, of up to 128 bits it is one of these
-                Some(wide @ piperine_ir::TypeConstant::Wide(_)) => match engine.wide_value(expr, wide) {
+                Some(wide @ piperine_ir::TypeConstant::Wide(_)) => match settled.and_then(|ty| engine.wide_value(&ty, wide)) {
                     Some(Ok(value)) => EvaluatedInteger::Value(value),
                     Some(Err(value)) => EvaluatedInteger::Negative(value),
                     None => EvaluatedInteger::Beyond,
@@ -128,14 +139,22 @@ impl ExpressionTyping<'_, '_> {
                 self.coded(file, code, span, message, label);
                 EvaluatedInteger::Reported
             }
-            Err(ConstFault::Refused { expression, refusal }) => {
-                let node = self.state.design.expression_node(expression);
-                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                self.state.diagnostics.report(file, refusal.diagnostic(span));
-                EvaluatedInteger::Reported
-            }
             Err(_) => EvaluatedInteger::NotOne,
         }
+    }
+
+    /// What the literals are read as while `expr`, of the type `typed`, is evaluated at `position`: open literals that give the value
+    /// are exact. A length, an argument, a width and a discriminant are their expression's only reader, so they fix its type; the
+    /// bound of a range is typed by the code around it, which is left to fix it.
+    fn literals_read_at(&mut self, expr: BodyExpressionId, typed: Option<&CheckedType>, position: ConstPosition) -> Substitution {
+        let open = typed.filter(|ty| matches!(ty, CheckedType::OpenInteger(_) | CheckedType::GenericInteger { signed: true, width: ConstTerm::Inferred(_) }));
+        let Some(open) = open else { return self.state.literals.settled() };
+        let exact = CheckedType::Integer(EXACT_LITERAL_WIDTH);
+        if position == ConstPosition::RangeIndexBound {
+            return self.state.literals.settled_with(open, &exact);
+        }
+        self.meet_literals(expr, open, &exact);
+        self.state.literals.settled()
     }
 
     /// `E0188` at `expr`: its value depends on itself through `chain` (§1.2.3, §3.9.5).
@@ -146,14 +165,26 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The length an array type or an array repeat gives, when `expr` folds to one.
-    pub(in crate::types) fn fold_length(&self, expr: BodyExpressionId) -> Option<u64> {
-        u64::try_from(self.fold_integer(expr, NESTING)?).ok()
+    pub(in crate::types) fn fold_length(&mut self, expr: BodyExpressionId) -> Option<u64> {
+        u64::try_from(self.fold_integer(expr, ConstPosition::ArrayLength)?).ok()
     }
 
-    /// The value of the const expression `expr` when it is a non-negative integer the folder
-    /// computes; `None` for anything else, an overflow or a division by zero included.
-    pub(in crate::types) fn fold_integer(&self, expr: BodyExpressionId, nesting: u8) -> Option<u128> {
-        IntegerFolder::of(self.state.design).fold(expr, nesting)
+    /// The value of the const expression `expr`, standing at `position`, when it is a non-negative integer that reads no generic
+    /// parameter, no param of a module and no name of a body; `None` for anything else. A plain literal is its number; any other
+    /// is typed and evaluated, so it wraps at the type it is written with (§1 rule 6).
+    pub(in crate::types) fn fold_integer(&mut self, expr: BodyExpressionId, position: ConstPosition) -> Option<u128> {
+        if let Some(number) = WrittenNumber::of(self.state.design, expr) {
+            return Some(number);
+        }
+        let reads = ConstantReads::of(self.state.design, expr);
+        if reads.reads_a_generic_parameter() || reads.is_known_in_a_body() || reads.names_a_value_of_a_body() {
+            return None;
+        }
+        let file = self.file_of_expression(expr);
+        match self.evaluated_integer(file, expr, position) {
+            EvaluatedInteger::Value(value) => Some(value),
+            _ => None,
+        }
     }
 }
 
@@ -172,64 +203,21 @@ pub(in crate::types) enum EvaluatedInteger {
     Reported,
 }
 
-/// Folds a const expression to a non-negative integer from the POM alone (no type table).
-pub(in crate::types) struct IntegerFolder<'d> {
-    /// The design the expression is read from.
-    pub(super) design: &'d crate::pom::Design,
-    /// The value of each const parameter the expression may name (an instantiation's arguments), and the level count
-    /// of each type parameter whose `T::WIDTH` it may name.
-    values: std::collections::BTreeMap<DeclarationId, u128>,
-}
+/// The number a plain integer literal is.
+pub(crate) struct WrittenNumber;
 
-impl<'d> IntegerFolder<'d> {
-    /// A folder that knows no const parameter.
-    pub(in crate::types) fn of(design: &'d crate::pom::Design) -> Self {
-        IntegerFolder { design, values: std::collections::BTreeMap::new() }
-    }
-
-    /// A folder that reads each const parameter in `values` as its value.
-    pub(in crate::types) fn with_values(design: &'d crate::pom::Design, values: std::collections::BTreeMap<DeclarationId, u128>) -> Self {
-        IntegerFolder { design, values }
-    }
-}
-
-impl IntegerFolder<'_> {
-    /// The value of the const expression `expr` when it is a non-negative integer, following at
-    /// most `nesting` names of `const`s; `None` for anything else, an overflow or a division by
-    /// zero included.
-    pub(in crate::types) fn fold(&self, expr: BodyExpressionId, nesting: u8) -> Option<u128> {
-        let nesting = nesting.checked_sub(1)?;
-        match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Literal(lit) => match &lit.kind {
-                LiteralKind::Integer(text) if !FloatText::is(text) => NumberLiteral::new(text).integer_value(),
+impl WrittenNumber {
+    /// The number `expr` is when it is an integer literal with no suffix, in parentheses or a block of its own or not: a length, an
+    /// argument or a discriminant written so has no type to be read at. `None` for any other expression.
+    pub(crate) fn of(design: &crate::pom::Design, expr: BodyExpressionId) -> Option<u128> {
+        match &design.expression_node(expr).kind {
+            BodyExpressionKind::Literal(literal) => match &literal.kind {
+                LiteralKind::Integer(text) if !FloatText::is(text) && NumberLiteral::new(text).integer_suffix_text().is_empty() => NumberLiteral::new(text).integer_value(),
                 _ => None,
             },
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } => self.fold(*inner, nesting),
-            // `{ N + 1 }`: a block of one expression is that expression (§3.8.5)
-            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let crate::pom::BodyStatementKind::Expression { expression: inner, semi: false } = &self.design.statement_node(*only).kind => self.fold(*inner, nesting),
-            BodyExpressionKind::Binary { op, left: lhs, right: rhs } => {
-                let (lhs, rhs) = (self.fold(*lhs, nesting)?, self.fold(*rhs, nesting)?);
-                match op {
-                    BinaryOperator::Add => lhs.checked_add(rhs),
-                    BinaryOperator::Sub => lhs.checked_sub(rhs),
-                    BinaryOperator::Mul => lhs.checked_mul(rhs),
-                    BinaryOperator::Div => lhs.checked_div(rhs),
-                    BinaryOperator::Rem => lhs.checked_rem(rhs),
-                    BinaryOperator::Shl => u32::try_from(rhs).ok().and_then(|by| lhs.checked_shl(by)).filter(|shifted| shifted >> rhs == lhs),
-                    BinaryOperator::Shr => u32::try_from(rhs).ok().map(|by| lhs.checked_shr(by).unwrap_or(0)),
-                    _ => None,
-                }
-            }
-            // `T::WIDTH` of a type parameter whose level count the folder was given (a hand-written `Repr` on a generic type)
-            BodyExpressionKind::Path(path) if let [owner, member] = self.design.path_node(*path).segments.as_slice() && self.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && let PomResolution::Declaration(parameter) = owner.resolution => self.values.get(&parameter).copied(),
-            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
-                    DeclarationKind::Const(data) => self.fold(data.value?, nesting),
-                    DeclarationKind::GenericParam(_) | DeclarationKind::Param(_) => self.values.get(&decl).copied(),
-                    _ => None,
-                },
-                _ => None,
-            },
+            BodyExpressionKind::Parenthesized(inner) => Self::of(design, *inner),
+            // `{ 3 }`: a block of one expression is that expression (§3.8.5)
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression: inner, semi: false } = &design.statement_node(*only).kind => Self::of(design, *inner),
             _ => None,
         }
     }

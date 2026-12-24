@@ -4,10 +4,10 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::ApiProject;
+use piperine_api::Project;
 
 use crate::cli::Out;
-use crate::commands::Locate;
+use crate::commands::{Locate, Warnings};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 
@@ -17,6 +17,8 @@ pub struct CheckCommand {
     pub project: Option<PathBuf>,
     /// Single source file to check instead of the package.
     pub target: Option<PathBuf>,
+    /// Treat every warning as an error.
+    pub deny_warnings: bool,
 }
 
 impl CheckCommand {
@@ -24,15 +26,19 @@ impl CheckCommand {
     /// that share a source report the same diagnostic once.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match &self.target {
-            Some(file) => ApiProject::file(file),
+            Some(file) => Project::file(file),
             None => Locate::package(self.project.as_deref()),
         };
         let checked = match project {
-            Ok(project) => project.check(),
+            Ok(mut project) => {
+                project.set_deny_warnings(self.deny_warnings);
+                project.check()
+            }
             Err(failure) => Err(vec![failure]),
         };
         match checked {
             Ok(checked) => {
+                Warnings::write(&checked.warnings, err);
                 let line = format!("ok: {} ({} crates, {} runs)", checked.package, checked.crates, checked.runs);
                 let mut out = out.borrow_mut();
                 let wrote = writeln!(out, "{line}").and_then(|()| out.flush());

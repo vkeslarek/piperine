@@ -486,11 +486,12 @@ rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18
 
 ---
 
-## Exceptions that remain (12)
+## Exceptions that remain (11)
 
 Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Four stand only
 because a decision was kept (1, 3, 12, 13); the user kept them on 2026-12-11 (open question 2), with 10, which
-amendment A4 deleted the same day (twelve remain; the numbers are kept, so the list has no row 10 in force). Numbering
+amendment A4 deleted the same day, and SM-23 deleted 12 on 2026-12-22 (eleven remain; the numbers are kept, so the
+list has no row 10 and no row 12 in force). Numbering
 changed on 2026-12-11: the draft's exceptions 1 and 2 left the list (below) and the others moved up by two.
 
 | # | Exception | Why no principle absorbs it |
@@ -506,7 +507,7 @@ changed on 2026-12-11: the draft's exceptions 1 and 2 left the list (below) and 
 | 9 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state |
 | 10 | **Deleted by amendment A4 (2026-12-11).** It read: a generic over `N: Nature` is checked at each instantiation for probes and carrier methods (CD-2). `potential` and `flow` now carry the bounds `Continuous` and `Conservative`, so such a generic is checked in its definition like every other. The numbers of the other exceptions are kept | The user's sentence of 2026-12-11, later than CD-2: "Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?" |
 | 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today |
-| 12 | `ddx`, `ac_stim`, `bound_step` are written in the `analog` block | Decided (CD-64); the stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" |
+| 12 | **Deleted by SM-23 (user-approved 2026-12-22).** It read: `ddx`, `ac_stim`, `bound_step` are written in the `analog` block. The numbers of the other exceptions are kept | Decided (CD-64); the stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" |
 | 13 | `gnd` is a contextual keyword that no item and no binding can take | Decided (SC-9); the one name reserved in one name space only |
 
 ### What left the list on 2026-12-11, and why
@@ -602,7 +603,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | --- | --- | --- | --- |
 | Constant (99) | all | P3.5 | implemented; type errors `E0180`, failures `E0104`, past the bound `E0106`; table deleted |
 | Pattern (24) | all | P3.6 | implemented; a pattern over a type it cannot match `E0180`, a second `..` `E0184` |
-| EventFunction (11) | all (L75) | P2.2, P2.6, P3.4 | implemented; an `on` head with more than one leaf set at run time `E0133` |
+| EventFunction (11) | all (L75) | P2.2, P2.6, P3.4 | implemented (T278); an `on` head whose carrier the run chooses `E0133`, a loop that gives the event with no constant trip count `E0416` |
 | Value (212) | syntax kinds "not typed here" (about 75 rows) | P3.6, T1 | unreachable, deleted |
 | | `Option` as a pair | P3 (`Option` an IR enum) | implemented |
 | | control flow and `let` forms | P3.6 | implemented; `break`/`continue`/`return` outside its target `E0185` |

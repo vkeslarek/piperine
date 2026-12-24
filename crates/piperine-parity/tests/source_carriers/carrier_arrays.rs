@@ -6,7 +6,7 @@
 
 use piperine_parity::source::run;
 
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
 use piperine_parity::mixed_design::BuiltDesign;
@@ -39,7 +39,7 @@ impl Records {
     /// The integer field `field` of `record`.
     fn integer(record: &Record, field: &str) -> i128 {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Integer(value))) => i128::from(*value),
+            Some((_, RecordField::Integer(value))) => i128::from(*value),
             other => panic!("{field} is an integer: {other:?}"),
         }
     }
@@ -47,14 +47,14 @@ impl Records {
     /// The boolean field `field` of `record`.
     fn boolean(record: &Record, field: &str) -> bool {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Bool(value))) => *value,
+            Some((_, RecordField::Bool(value))) => *value,
             other => panic!("{field} is a bool: {other:?}"),
         }
     }
 
     /// The instant of `record` in nanoseconds, rounded to a hundredth.
     fn nanoseconds(record: &Record) -> f64 {
-        (record.time * 1e11).round() / 100.0
+        (record.time.expect("a time") * 1e11).round() / 100.0
     }
 }
 

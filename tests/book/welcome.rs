@@ -1,13 +1,13 @@
 //! Scope: chapter 1 of the Book, "Welcome": the resistor, the
 //! RC project `piperine new rc` makes, the monitor, the delayed bench and the inverter run through
-//! `piperine::` (`ApiProject`, `Session`), and each value the chapter states about them (the 63 % and
+//! `piperine::` (`Project`, `Session`), and each value the chapter states about them (the 63 % and
 //! 86 % of the charge, the crossing at 693.1 ns against 693.147 ns, the operating point's 1 V) is
 //! asserted at the precision the Book prints it. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
 use crate::support;
 
-use piperine::{TableCell, ApiRecordField, RequestOverrides};
+use piperine::{TableCell, RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::printed::Printed;
 use support::model::{Model, Ran};
@@ -65,12 +65,12 @@ fn the_rc_step_charges_as_the_book_says() {
     let trips = ran.stream("trip");
     assert_eq!(trips.len(), 1, "one trip record: {:?}", ran.records);
     assert_eq!(trips[0].instance, "Step.mon");
-    Printed::holds("6.931071e-7", trips[0].time, "the trip instant");
-    Printed::holds("693.1e-9", trips[0].time, "693.1 ns");
-    assert!(matches!(&trips[0].fields[..], [(name, ApiRecordField::Real(v))] if name == "v" && (v - 0.5).abs() < 1e-6), "v = 0.5 at the crossing: {:?}", trips[0].fields);
+    Printed::holds("6.931071e-7", trips[0].time.expect("a time"), "the trip instant");
+    Printed::holds("693.1e-9", trips[0].time.expect("a time"), "693.1 ns");
+    assert!(matches!(&trips[0].fields[..], [(name, RecordField::Real(v))] if name == "v" && (v - 0.5).abs() < 1e-6), "v = 0.5 at the crossing: {:?}", trips[0].fields);
     let theory = 1e-6 * std::f64::consts::LN_2;
     Printed::holds("693.147e-9", theory, "the theory");
-    let early = theory - trips[0].time;
+    let early = theory - trips[0].time.expect("a time");
     assert!((early - 0.04e-9).abs() < 0.005e-9, "the solver is 0.04 ns early: {early:e}");
 }
 
@@ -82,7 +82,7 @@ fn si_suffixes_are_f64_and_a_plain_number_is_an_integer() {
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = Model::written("numbers.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let numbers = ran.stream("numbers");
-    assert_eq!(numbers[0].fields, [("kilo".to_string(), ApiRecordField::Real(1000.0)), ("nano".to_string(), ApiRecordField::Real(1e-9)), ("plain".to_string(), ApiRecordField::Integer(1))]);
+    assert_eq!(numbers[0].fields, [("kilo".to_string(), RecordField::Real(1000.0)), ("nano".to_string(), RecordField::Real(1e-9)), ("plain".to_string(), RecordField::Integer(1))]);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn adding_or_removing_an_emit_gives_the_same_waveforms() {
 #[test]
 fn the_delayed_bench_steps_at_one_microsecond() {
     // welcome#17 (benches/delayed.msl added to the rc project); welcome~3afc3430 "on at(t0) {
-    // fired <- true; } means when time reaches t0, set fired"; welcome~f9be51d0 "the record is
+    // fired <- true; } means when time reaches t0, set fired"; welcome~63d61a72 "the record is
     // written when vout rises through 63.2 % of the step"; welcome~174ddaf4 "The first line under the header is the record the bench wrote: one time constant after
     // the step: vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs"
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(5e-6), print_step: Some(1e-6), ..RequestOverrides::default() };
@@ -126,11 +126,11 @@ fn the_delayed_bench_steps_at_one_microsecond() {
     Printed::holds("6.321445e-1", ran.real(2, "Delayed.vout"), "vout one time constant after the step");
     let tau = ran.stream("tau");
     assert_eq!(tau.len(), 1, "{:?}", ran.records);
-    Printed::holds("1.999933e-6", tau[0].time, "the tau record's instant");
-    let ApiRecordField::Real(vout) = tau[0].fields[1].1 else { panic!("vout is a real number: {:?}", tau[0].fields) };
+    Printed::holds("1.999933e-6", tau[0].time.expect("a time"), "the tau record's instant");
+    let RecordField::Real(vout) = tau[0].fields[1].1 else { panic!("vout is a real number: {:?}", tau[0].fields) };
     Printed::holds("6.321206e-1", vout, "vout at the record");
     assert!((vout - (1.0 - (-1.0f64).exp())).abs() < 5e-7, "1 - 1/e to the digit");
-    let before = 2e-6 - tau[0].time;
+    let before = 2e-6 - tau[0].time.expect("a time");
     assert!((before - 0.07e-9).abs() < 0.01e-9, "0.07 ns before 2 us: {before:e}");
 }
 
@@ -144,13 +144,13 @@ fn the_inverter_drives_its_output_a_propagation_delay_after_its_input() {
     let model = chapter.lone("inv.msl", &["welcome#21"]).with_source("inv.msl", top);
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-9), ..RequestOverrides::default() };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let edges: Vec<(f64, &ApiRecordField)> = ran.stream("edge").iter().map(|record| (record.time, &record.fields[1].1)).collect();
+    let edges: Vec<(f64, &RecordField)> = ran.stream("edge").iter().map(|record| (record.time.expect("a time"), &record.fields[1].1)).collect();
     assert_eq!(edges.len(), 3, "{:?}", ran.records);
-    assert_eq!((edges[0].0, edges[0].1), (0.0, &ApiRecordField::Bool(false)), "the initial value is the first change");
+    assert_eq!((edges[0].0, edges[0].1), (0.0, &RecordField::Bool(false)), "the initial value is the first change");
     Printed::holds("1.000000e-11", edges[1].0, "y first drives after tpd");
-    assert_eq!(edges[1].1, &ApiRecordField::Bool(true));
+    assert_eq!(edges[1].1, &RecordField::Bool(true));
     Printed::holds("1.010000e-9", edges[2].0, "y falls tpd after a rises");
-    assert_eq!(edges[2].1, &ApiRecordField::Bool(false));
+    assert_eq!(edges[2].1, &RecordField::Bool(false));
 }
 
 /// A mistake the chapter's table names: a bench of the Book written wrong.
@@ -211,8 +211,9 @@ fn e0404_a_commit_belongs_in_a_reaction() {
 
 #[test]
 fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
-    // welcome~777e5270: "Parts of the language beyond that are still refused by name with P0001: a param of type str, for one."
-    // The one item is `P0001` (`GAPS.md` L93; an array of module templates runs since generics phase E, L88 and L89, and bundles since
+    // welcome~63067995: "Parts of the language beyond that are still refused by name with P0001: an extern module, for one."
+    // The one item is `P0001` (it belongs to `foreign-models`; a param of type `str` was the item until `spec-closure` T287, and one of a
+    // function type until T853 ran it; an array of module templates runs since generics phase E, L88 and L89, and bundles since
     // resolved-nets-bundles, so the sentence no longer lists them); a module template (generics phase D, merge of origin/main 66af92aa5) runs, and so do `idt`, the generic modules and generation (a `for`
     // or an `if` around items, in a body and in a `digital` block), which the sentence no longer lists, run (generics T71,
     // T77, T80), as do the math methods such as
@@ -223,8 +224,8 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
         let given = Refusal::of(model.run(overrides), row);
         assert!(given.iter().any(|(code, text)| code == "P0001" && text == message), "{source:?} gives {given:?}");
     };
-    let row = "welcome~01f50d77";
-    p0001(row, "module Top() { f: fn(f64) -> f64; }\n", "param of type `fn(f64) -> f64` is not supported yet");
+    let row = "welcome~63067995";
+    p0001(row, "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal a: Electrical; let x = X(a); }\n", "`extern` module is not supported yet");
     // an array of module templates runs since generics phase E: `fs[1](x)` places the element at its params
     let templates = Model::written("templates.msl", "module A(a: Electrical) { r: f64 = 1.0; }\nanalog for A { i(a, gnd) +> v(a, gnd) / r; }\nmodule Top() { signal x: Electrical; let fs = [A {}, A { r: 2.0 }]; let r1 = fs[1](x); }\n");
     templates.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: an array of module templates is refused: {:?}", Refusal::of(Err(failure), row)));
@@ -259,7 +260,7 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
     let noise = Model::written("noise.msl", "module Top() { signal p: Electrical; }\nanalog for Top { i(p, gnd) +> v(p, gnd) / 1k + white_noise(1e-12, \"n\"); }\n");
     let ran = noise.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: `white_noise` is refused: {failure}"));
     Printed::holds("0.000000e0", ran.signal("Top.p"), "white_noise runs and is 0 at the operating point");
-    let delayed = Model::written("delay.msl", "module Top() { signal p: Electrical; signal q: Electrical; }\nanalog for Top { v(p, gnd) +> 2.0; v(q, gnd) +> delay(v(p, gnd), 1n); }\n");
+    let delayed = Model::written("delay.msl", "module Top() { signal p: Electrical; signal q: Electrical; }\nanalog for Top { v(p, gnd) +> 2.0; v(q, gnd) +> delay(p, 1n, b: gnd); }\n");
     let ran = delayed.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: `delay` is refused: {failure}"));
     Printed::holds("2.000000e0", ran.signal("Top.q"), "delay runs and is its input at the operating point");
     // the `settle` event is compiled since unknown-semantics-events T5 (L52)

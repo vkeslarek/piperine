@@ -1,14 +1,11 @@
 //! Scope: a host and the composite values of a design (Q2 (c), D13): a
 //! composite param is set by the path of one leaf, `Top.num[2]`, `Top.g.a`, `Top.t.1`, and its
-//! `where` is checked on the whole value after the write (`E0317`). The design is MSL written by
+//! `where` is checked on the whole value after the write (`E0802`). The design is MSL written by
 //! the test, a reaction emits what it reads of each param, and an expected value is the value the
 //! test wrote, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{CellShape, TableCell, Failure, ApiRecordField, RequestOverrides, ParamValue, ApiProject, Record, Session};
+use piperine_api::{CellShape, TableCell, Failure, RecordField, RequestOverrides, Project, Record, Session, Advanced, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -28,28 +25,28 @@ impl Host {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-        session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+        session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+        session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
         Host { session }
     }
 
     /// The failure `set` of `path` gives, as its code.
     fn refused(&mut self, path: &str, value: f64) -> (&'static str, String) {
-        match self.session.set_at(path, value, 0.0) {
+        match self.session.set(path, HostValue::Real(value), At::Start) {
             Err(Failure::Host { code, message }) => (code, message),
             other => panic!("`{path}` = {value} is refused: {other:?}"),
         }
     }
 
     /// The `seen` record of the run.
-    fn seen(&mut self) -> Vec<(String, ApiRecordField)> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        self.session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+    fn seen(&mut self) -> Vec<(String, RecordField)> {
+        let mut kept = Kept::default();
+        self.session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         let seen: Vec<&Record> = records.iter().filter(|r| r.stream == "seen").collect();
         assert_eq!(seen.len(), 1, "one rising edge: {records:?}");
         seen[0].fields.clone()
@@ -61,7 +58,7 @@ struct Seen;
 
 impl Seen {
     /// The field `name` of `fields`; the test fails naming it when there is none.
-    fn of<'a>(fields: &'a [(String, ApiRecordField)], name: &str) -> &'a ApiRecordField {
+    fn of<'a>(fields: &'a [(String, RecordField)], name: &str) -> &'a RecordField {
         &fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {fields:?}")).1
     }
 }
@@ -71,14 +68,14 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     // Q2 (c), D13: `Top.g.a`, `Top.num[2]` and `Top.t.1` each write one leaf and leave the rest as
     // the source gave it
     let mut host = Host::open();
-    host.session.set_at("Top.g.a", 7.0, 0.0).expect("g.a, a whole number of a u8");
-    host.session.set_at("Top.num[2]", 0.5, 0.0).expect("num[2], a leaf of an array");
-    host.session.set_at("Top.t.1", 1.0, 0.0).expect("t.1, a bool leaf: 1 is true");
-    host.session.set_at("Top.g.armed", 1.0, 0.0).expect("g.armed");
-    // §8.1 rule 8: the `where` is checked on the whole value after the write (E0317), and a refused write
-    // changes nothing
+    host.session.set("Top.g.a", HostValue::Real(7.0), At::Start).expect("g.a, a whole number of a u8");
+    host.session.set("Top.num[2]", HostValue::Real(0.5), At::Start).expect("num[2], a leaf of an array");
+    host.session.set("Top.t.1", HostValue::Real(1.0), At::Start).expect("t.1, a bool leaf: 1 is true");
+    host.session.set("Top.g.armed", HostValue::Real(1.0), At::Start).expect("g.armed");
+    // §8.1 rule 8: the `where` is checked on the whole value after the write, a false one is E0802 at a `set`
+    // (§23.1 rule 6), and a refused write changes nothing
     let (code, message) = host.refused("Top.g.a", 12.0);
-    assert_eq!(code, "E0317", "{message}");
+    assert_eq!(code, "E0802", "{message}");
     assert!(message.contains("Top.g"), "the refusal names the param: {message}");
     // a path naming no leaf is refused naming it and the leaves there are
     let (code, message) = host.refused("Top.g.zz", 1.0);
@@ -90,19 +87,19 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     assert_eq!(host.refused("Top.t.1", 2.0).0, "E0802", "a bool leaf holds 0 or 1");
     // the run reads what was written: g.a = 7, num[2] = 0.5, t.1 = true, g.on = true, the rest the defaults
     let seen = host.seen();
-    assert_eq!(Seen::of(&seen, "a"), &ApiRecordField::Integer(7));
-    assert_eq!(Seen::of(&seen, "n"), &ApiRecordField::Real(0.5));
-    assert_eq!(Seen::of(&seen, "t1"), &ApiRecordField::Bool(true));
-    assert_eq!(Seen::of(&seen, "armed"), &ApiRecordField::Bool(true));
-    assert_eq!(Seen::of(&seen, "b"), &ApiRecordField::Real(0.5), "g.b is the default");
-    assert_eq!(Seen::of(&seen, "t0"), &ApiRecordField::Integer(4), "t.0 is the default");
+    assert_eq!(Seen::of(&seen, "a"), &RecordField::Integer(7));
+    assert_eq!(Seen::of(&seen, "n"), &RecordField::Real(0.5));
+    assert_eq!(Seen::of(&seen, "t1"), &RecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "armed"), &RecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "b"), &RecordField::Real(0.5), "g.b is the default");
+    assert_eq!(Seen::of(&seen, "t0"), &RecordField::Integer(4), "t.0 is the default");
 }
 
 #[test]
 fn a_timed_write_of_a_leaf_is_refused_by_name() {
     // a leaf is written before the run: the schedule holds no bytes of the rest of the param
     let mut host = Host::open();
-    match host.session.set_at("Top.g.a", 5.0, 5e-8) {
+    match host.session.set("Top.g.a", HostValue::Real(5.0), At::Time(5e-8)) {
         Err(Failure::Host { code, message }) => assert!(code == "E0806" && message.contains("composite"), "{code}: {message}"),
         other => panic!("a timed leaf write is refused: {other:?}"),
     }
@@ -125,7 +122,7 @@ impl Carried {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, CARRIED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("transient".into()),
@@ -136,14 +133,14 @@ impl Carried {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-        session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+        session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+        session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
         Carried { session }
     }
 
     /// The last row of the run's table: each printed signal's final value.
     fn last(&mut self) -> (Vec<String>, Vec<TableCell>) {
-        let table = self.session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}"));
+        let table = self.session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
         (table.columns.clone(), table.rows.last().expect("a row").clone())
     }
 }
@@ -178,7 +175,7 @@ fn enum_names_live_in_the_ir_not_in_the_net_bytes() {
     // and the known byte only, so a decoder with the names reads the variant and one without them
     // could not
     let run = Carried::open(&["mode"]);
-    let ir = run.session.ir();
+    let ir = Advanced::ir(&run.session);
     let mode = ir.top().body().carriers().iter().find(|c| c.name == "mode").expect("the carrier mode").value_type.clone();
     let shape = CellShape::of(ir, &mode).expect("a shape");
     assert_eq!(shape.decode(&[1]).expect("decodes"), TableCell::Text("Regulate".into()), "tag 1: the second variant");
@@ -232,12 +229,12 @@ fn a_tag_that_names_no_variant_is_refused_for_an_option_and_for_an_enum() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, TAGGED).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-    session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+    session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+    session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
     let mut host = Host { session };
     for path in ["Top.m.tag", "Top.o.tag"] {
         let (code, message) = host.refused(path, 2.0);
@@ -247,8 +244,65 @@ fn a_tag_that_names_no_variant_is_refused_for_an_option_and_for_an_enum() {
         assert_eq!(host.refused(old, 1.0).0, "E0801", "{old} names no leaf");
     }
     for (path, value) in [("Top.m.tag", 1.0), ("Top.m.Run.0", 5.0), ("Top.o.tag", 1.0), ("Top.o.Some.0", 9.0)] {
-        host.session.set_at(path, value, 0.0).unwrap_or_else(|f| panic!("{path}: {f}"));
+        host.session.set(path, HostValue::Real(value), At::Start).unwrap_or_else(|f| panic!("{path}: {f}"));
     }
     let seen = host.seen();
-    assert_eq!((Seen::of(&seen, "n"), Seen::of(&seen, "x")), (&ApiRecordField::Integer(5), &ApiRecordField::Integer(9)));
+    assert_eq!((Seen::of(&seen, "n"), Seen::of(&seen, "x")), (&RecordField::Integer(5), &RecordField::Integer(9)));
+}
+
+/// A session of `text`, top `Top`, over an operating point that prints `print`.
+struct Printed;
+
+impl Printed {
+    fn open(text: &str, print: &[&str]) -> Session {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("bench.msl");
+        std::fs::write(&file, text).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            top: Some("Top".into()),
+            analysis: Some("op".into()),
+            print: print.iter().map(|entry| entry.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The `signal` and `value` rows of the operating point, a composite value as its leaves.
+    fn rows(mut session: Session) -> Vec<(String, TableCell)> {
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.into_iter().map(|row| (match &row[0] {
+            TableCell::Text(name) => name.clone(),
+            other => panic!("a signal name: {other:?}"),
+        }, row[1].clone())).collect()
+    }
+}
+
+#[test]
+fn core03_ac1_host_prints_param_not_scalar_print_leaf() {
+    // CORE-03 AC 1: `Top.g` prints as its leaves, `Top.g.a` as the one leaf; the values are the source's own
+    // defaults, `g.a = 3`, `g.b = 0.5`, and a leaf the host sets before the run prints the set value
+    let mut session = Printed::open(DESIGN, &["Top.g", "Top.g.a", "Top.num[2]"]);
+    session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+    session.set("Top.g.b", HostValue::Real(0.25), At::Start).expect("a leaf set before the run");
+    let rows = Printed::rows(session);
+    let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Top.g", "Top.g.a", "Top.num[2]"]);
+    let TableCell::Composite(whole) = &rows[0].1 else { panic!("`Top.g` is composite: {rows:?}") };
+    assert_eq!(whole.leaves().into_iter().map(|(leaf, _)| leaf).collect::<Vec<_>>(), ["a", "b", "armed"]);
+    assert_eq!(whole.leaf("a"), Some(TableCell::Integer(3)));
+    assert_eq!(whole.leaf("b"), Some(TableCell::Real(0.25)));
+    assert_eq!(rows[1].1, TableCell::Integer(3));
+    assert_eq!(rows[2].1, TableCell::Real(3.0));
+}
+
+#[test]
+fn core03_ac2_host_sets_param_no_device_pin_nothing() {
+    // CORE-03 AC 2: `spare` is read by nothing and nothing derives from it: the `set` is accepted, and prints
+    let text = "module Top() {\n    spare: f64 = 1.0;\n    signal a: Electrical;\n}\nanalog for Top { v(a, gnd) +> 1.0; }\n";
+    let mut session = Printed::open(text, &["Top.spare"]);
+    session.set("Top.spare", HostValue::Real(2.0), At::Start).expect("a param no pin holds and nothing derives from");
+    assert_eq!(Printed::rows(session), [("Top.spare".to_string(), TableCell::Real(2.0))]);
 }

@@ -96,6 +96,14 @@ module Top() {
 }
 """
 
+ITEM_SOURCE = """
+module Cell(a: Electrical) { pub signal sn: Electrical; signal hid: Electrical; pub let gain = 2.0; let secret = 3.0; }
+analog for Cell { v(sn, gnd) +> 1.0; v(hid, gnd) +> 4.0; i(a, gnd) +> v(a, gnd) * 1m; }
+module Count(in clk: Bit) { pub signal n: Bit<u8> = 3; signal m: Bit<u8> = 4; }
+digital for Count { on clk.rise() { n <- n + 1; emit("tick", n: n, note: "up"); } }
+module Top() { signal a: Electrical; signal clk: Bit = false; pub let c = Cell(a); let d = Count(clk); }
+"""
+
 
 @pytest.fixture(scope="module")
 def meta_package(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -214,5 +222,20 @@ def test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_ins
     assert (aliases["Base"].target, aliases["Base"].bindings) == ("Resistor", (("tc", "1m"),))
     assert aliases["Base"].instances[:2] == ("Top.r1", "Top.r2") and len(aliases["Base"].instances) == 4
     assert aliases["Unused"].instances == ()
-    session.set_at("r1.r", 2000.0, 0.0)
+    session.set("r1.r", 2000.0, 0.0)
     assert {param.path: param.origin for param in session.metadata().params}["Top.r1.r"] == "host"
+
+
+def test_metadata_lists_the_public_items_and_the_sites(tmp_path: Path) -> None:
+    """GEN-02: the `pub` items of every instance and every `emit` site are listed (section 21)."""
+    package = write_project(tmp_path, "items", WIDE_RUN, {"src/lib.msl": ITEM_SOURCE})
+    metadata = piperine.Project.open(package).session("main").metadata()
+    assert all(isinstance(item, piperine.ItemInfo) for item in metadata.items)
+    assert [(item.path, item.kind, item.value_type) for item in metadata.items] == [
+        ("Top.c", "instance", "Cell"),
+        ("Top.c.sn", "node", "Electrical"),
+        ("Top.c.gain", "let", "f64"),
+        ("Top.d.n", "carrier", "u8"),
+    ]
+    assert all(isinstance(site, piperine.SiteInfo) for site in metadata.sites)
+    assert [(site.stream, site.fields) for site in metadata.sites] == [("Top.d.tick", (("n", "u8"), ("note", "str")))]

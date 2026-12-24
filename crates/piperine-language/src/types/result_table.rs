@@ -8,6 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee};
+use super::carrier::event_sources::EventSources;
 use crate::pom::CalleeMethod;
 use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
@@ -58,6 +59,8 @@ pub struct Types<'d> {
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
     pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
+    /// The reads of a signal's own name inside its `where` (§5.1.11): each is the value being committed.
+    pub(super) committed_reads: BTreeSet<BodyExpressionId>,
     /// The array carriers whose element drives only the elaborator can judge, per instance (`DeferredCoverage`).
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
@@ -74,6 +77,15 @@ pub struct Types<'d> {
     pub(super) enum_tags: BTreeMap<DeclarationId, super::EnumTag>,
     pub(super) written: BTreeMap<BodyTypeId, CheckedType>,
     pub(super) obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
+    /// What each module owes in every body it is lowered to: the lengths over its params.
+    pub(super) body_obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
+    /// The lengths each value given to a param or a port of a module owes where the module is placed, by the value.
+    pub(super) given_obligations: BTreeMap<BodyExpressionId, Vec<super::Obligation>>,
+    /// What each module reads through an instance it places: the lengths of the types of `c.t`, by the module that reads them.
+    pub(super) placed_terms: BTreeMap<DeclarationId, Vec<super::PlacedTerm>>,
+    /// The lengths wanted of each value given to a param or a port of a module, by the value: an argument inferred from one has its value
+    /// where the module is placed.
+    pub(super) given_terms: BTreeMap<BodyExpressionId, Vec<super::PlacedTerm>>,
     /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
@@ -111,8 +123,16 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// What the positions that need a constant read of placed instances (§8.2.8, `stage/structural.rs`).
+    pub(super) instance_reads: super::stage::InstanceReads,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
+    /// What the literal variables a type of the table still holds are read as while the check runs (§1.4.4); empty once it is done.
+    pub(super) settled_literals: Substitution,
+    /// The const expressions evaluated since the check ended (`folded_lengths.rs`).
+    pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
+    /// The warnings of the check (§0.2).
+    pub(super) warnings: Vec<DesignDiagnostic>,
 }
 
 /// The arguments a trait bound written on a type parameter gives its trait, read: what the elaborator asks of an `impl` the
@@ -252,6 +272,11 @@ impl Types<'_> {
 }
 
 impl<'d> Types<'d> {
+    /// The traits and `impl`s of the design, read once for the check, the evaluator and the elaborator alike.
+    pub(crate) fn impl_table(&self) -> std::rc::Rc<super::ImplTable<'d>> {
+        std::rc::Rc::clone(&self.traits)
+    }
+
     /// The empty table of a check of `design`, which the check fills as it goes.
     pub(super) fn empty(design: &'d Design, traits: std::rc::Rc<super::ImplTable<'d>>) -> Self {
         Types {
@@ -267,6 +292,7 @@ impl<'d> Types<'d> {
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
+            committed_reads: BTreeSet::new(),
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
@@ -277,6 +303,10 @@ impl<'d> Types<'d> {
             enum_tags: BTreeMap::new(),
             written: BTreeMap::new(),
             obligations: BTreeMap::new(),
+            body_obligations: BTreeMap::new(),
+            given_obligations: BTreeMap::new(),
+            placed_terms: BTreeMap::new(),
+            given_terms: BTreeMap::new(),
             handles: BTreeSet::new(),
             drive_impls: BTreeMap::new(),
             carrier_drive_impls: BTreeMap::new(),
@@ -295,7 +325,11 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            instance_reads: super::stage::InstanceReads::default(),
             assigned: BTreeSet::new(),
+            settled_literals: Substitution::new(),
+            folded_lengths: super::folded_lengths::FoldedLengths::default(),
+            warnings: Vec::new(),
         }
     }
 
@@ -314,14 +348,24 @@ impl<'d> Types<'d> {
         check::Checker::new(design).run(module.declaration().id())
     }
 
-    /// Check every module, function, `const` and `impl` function of every crate but `std`, reached
+    /// Check every module, function, `const` and `impl` function of every crate, `std` included, reached
     /// from a top or not, and give back only the diagnostics (S3): the table of a top is
     /// [`Types::check`]'s. A design that already holds diagnostics gives them back.
     pub fn check_model(design: &Design) -> Result<(), Vec<DesignDiagnostic>> {
+        Self::review_model(design).map(drop)
+    }
+
+    /// [`Types::check_model`] with the warnings it found: the warnings when the design has no error.
+    pub fn review_model(design: &Design) -> Result<Vec<DesignDiagnostic>, Vec<DesignDiagnostic>> {
         if !design.diagnostics().is_empty() {
             return Err(design.diagnostics().to_vec());
         }
         CrateCheck::new(design).run()
+    }
+
+    /// The warnings of the check of the top, in source order (§0.2).
+    pub fn warnings(&self) -> &[DesignDiagnostic] {
+        &self.warnings
     }
 
     /// The design the table was built over.
@@ -393,9 +437,20 @@ impl<'d> Types<'d> {
     }
 
     /// The value of the const expression `expr` of a generic item for an instantiation: `values` gives each
-    /// const parameter its argument. `None` when it does not fold (an underflow, an overflow, a division by zero).
-    pub fn fold_with(&self, expr: BodyExpressionId, values: BTreeMap<DeclarationId, u128>) -> Option<u128> {
-        super::value::lengths::IntegerFolder::with_values(self.design, values).fold(expr, 16)
+    /// const parameter its argument, and each type parameter whose constants it reads its type. `None` when it
+    /// has none (a division by zero, a value below zero) or the check did not type it.
+    pub fn fold_with(&self, expr: BodyExpressionId, values: super::FoldValues) -> Option<u128> {
+        if let Some(number) = super::value::lengths::WrittenNumber::of(self.design, expr) {
+            return Some(number);
+        }
+        self.value_type(expr)?;
+        let given = |read| values.number(read).and_then(|number| i128::try_from(number).ok());
+        self.folded_once(expr, given, || crate::elaboration::ConstEval::over_numbers(self.design, self, &values).counted(expr))
+    }
+
+    /// What the literal variables a type of the table still holds are read as.
+    pub(crate) fn settled_literals(&self) -> &Substitution {
+        &self.settled_literals
     }
 
     /// The level count a `T::WIDTH` path of the reachable set reads (§2, §22.1): 1 for `bool`, `N`
@@ -425,19 +480,12 @@ impl<'d> Types<'d> {
     /// declared field types with the instance's arguments put in the place of the parameters, and what they decide folded.
     pub fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<super::FieldType> {
         let substitution = super::Substitution::of(&super::GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.instantiate(self.design, &field.value_type), ..field.clone() }).collect()
+        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.instantiate(self, &field.value_type), ..field.clone() }).collect()
     }
 
     /// The typed fields of the struct or enum variant `owner`, in declaration order.
     pub fn fields(&self, owner: DeclarationId) -> Option<&[super::FieldType]> {
         self.layouts.get(&owner).map(Vec::as_slice)
-    }
-
-    /// The value of the const expression `expr` of an array length or a range bound: a non-negative
-    /// integer built of literals, `const` names and integer arithmetic (§1.2.5). The elaborator's
-    /// own constant evaluator needs a typed literal, which a length does not have.
-    pub fn integer_constant(&self, expr: BodyExpressionId) -> Option<u128> {
-        super::value::lengths::IntegerFolder::of(self.design).fold(expr, 16)
     }
 
     /// The tag of the enum `decl`.
@@ -477,6 +525,16 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether a position that needs a constant reads `param` through an instance (`g.n`, §8.2.8).
+    pub fn is_read_through_an_instance(&self, param: DeclarationId) -> bool {
+        self.instance_reads.params.contains(&param)
+    }
+
+    /// The reads of an item of an instance that `module` writes and a position that needs a constant reaches.
+    pub fn instance_reads(&self, module: DeclarationId) -> &[BodyExpressionId] {
+        self.instance_reads.reads.get(&module).map_or(&[], Vec::as_slice)
     }
 
     /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.
@@ -537,8 +595,17 @@ impl<'d> Types<'d> {
     /// definitions through it is an error, where one through resolved carriers only settles by relaxation (§8.2.3).
     pub fn is_one_driver(&self, decl: DeclarationId) -> bool {
         match self.carriers.get(&decl).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, .. }) => super::analog::nature_rules::NatureRules::of(self.design, *nature).one_driver,
+            Some(CheckedType::Carrier { nature, value }) => super::analog::nature_rules::NatureRules::of_carrier(&self.traits, *nature, value).one_driver,
             _ => false,
+        }
+    }
+
+    /// The nature of the carrier type `ty` (or of each carrier of an array of them) when a carrier of it combines the drives of
+    /// several modules: its nature has an `impl Resolve` for what it holds (§4 rule 8), or is a parameter whose bound says so.
+    pub fn resolved_nature(&self, ty: &CheckedType) -> Option<DeclarationId> {
+        match ty.innermost() {
+            CheckedType::Carrier { nature, value } if super::analog::nature_rules::NatureRules::of_carrier(&self.traits, *nature, value).resolved => Some(*nature),
+            _ => None,
         }
     }
 
@@ -574,6 +641,11 @@ impl<'d> Types<'d> {
     /// What a call or a placement refers to.
     pub fn callee(&self, expr: BodyExpressionId) -> Option<Callee> {
         self.callees.get(&expr).copied()
+    }
+
+    /// The calls of the checked design that place a `cross` or an `at` (Part IV §13 rule 10).
+    pub(crate) fn event_sources(&self) -> EventSources<'_, 'd> {
+        EventSources::new(self.design, &self.callees)
     }
 
     /// The language item of the core module or core function of `std/core.msl` (§14) the call or placement `expr` calls; `None`
@@ -630,6 +702,9 @@ impl<'d> Types<'d> {
     /// Takes the `impl` headers and bound values `other` recorded that this table lacks: what a checker that
     /// read every `impl` of the design adds to the table of the top.
     pub(super) fn adopt_impl_headers(&mut self, other: Types<'_>) {
+        for expression in other.header_constants() {
+            self.adopt_constant(&other, expression);
+        }
         for (declaration, header) in other.impl_headers {
             self.impl_headers.entry(declaration).or_insert(header);
         }
@@ -637,6 +712,34 @@ impl<'d> Types<'d> {
             if !self.bound_values.contains(&written) {
                 self.bound_values.push(written);
             }
+        }
+    }
+
+    /// The const expressions the headers and the bounds recorded here hold, which an instantiation evaluates.
+    fn header_constants(&self) -> Vec<BodyExpressionId> {
+        let types = self.impl_headers.values().map(|header| GenericValue::Type(header.self_type.clone()));
+        let arguments = self.impl_headers.values().flat_map(|header| &header.trait_arguments).chain(self.bound_values.iter().flat_map(|written| &written.values));
+        let found = std::cell::RefCell::new(Vec::new());
+        for value in types.chain(arguments.cloned()) {
+            value.replacing_terms(&|term| {
+                found.borrow_mut().extend(term.expressions());
+                None
+            });
+        }
+        found.into_inner()
+    }
+
+    /// Takes what `other` knows of the const expression `expression` and its operands, where this table has no type for them.
+    fn adopt_constant(&mut self, other: &Types<'_>, expression: BodyExpressionId) {
+        if self.expressions[expression.index()].is_none() {
+            self.expressions[expression.index()] = other.expressions[expression.index()].clone();
+            self.callees.extend(other.callees.get(&expression).map(|callee| (expression, callee.clone())));
+            self.methods.extend(other.methods.get(&expression).map(|method| (expression, *method)));
+            self.bindings.extend(other.bindings.get(&expression).map(|binding| (expression, binding.clone())));
+            self.instantiations.extend(other.instantiations.get(&expression).map(|instantiation| (expression, instantiation.clone())));
+        }
+        for operand in crate::pom::BodyWalk::new(self.design).expression_children(&self.design.expression_node(expression).kind) {
+            self.adopt_constant(other, operand);
         }
     }
 
@@ -678,8 +781,8 @@ impl<'d> Types<'d> {
         self.carrier_drive_impls.get(&carrier).map_or(&[], Vec::as_slice)
     }
 
-    /// The `impl Resolve`s of the resolved nature `nature`, in declaration order; empty for a nature no
-    /// carrier of which the check reached.
+    /// The `impl Resolve`s of the resolved nature `nature` as they are written, in declaration order; empty for a nature no
+    /// carrier of which the check reached. [`ResolveImpl::at`](super::ResolveImpl::at) gives one for the arguments of a carrier.
     pub fn resolve_impls(&self, nature: DeclarationId) -> &[super::analog::nature::ResolveImpl] {
         self.resolve_tables.get(&nature).map_or(&[], Vec::as_slice)
     }
@@ -693,6 +796,26 @@ impl<'d> Types<'d> {
     /// `where`, the lengths it could only accept and its const expressions (Q1 (c)).
     pub fn obligations(&self, item: DeclarationId) -> &[super::Obligation] {
         self.obligations.get(&item).map_or(&[], Vec::as_slice)
+    }
+
+    /// What `module` defers to each body it is lowered to: the lengths that read its params (§8.1.2).
+    pub fn body_obligations(&self, module: DeclarationId) -> &[super::Obligation] {
+        self.body_obligations.get(&module).map_or(&[], Vec::as_slice)
+    }
+
+    /// The lengths `module` reads through the instances it places, each known in the bodies it is lowered to.
+    pub fn placed_terms(&self, module: DeclarationId) -> &[super::PlacedTerm] {
+        self.placed_terms.get(&module).map_or(&[], Vec::as_slice)
+    }
+
+    /// The lengths wanted of `value`, given to a param or a port of a module.
+    pub fn given_terms(&self, value: BodyExpressionId) -> &[super::PlacedTerm] {
+        self.given_terms.get(&value).map_or(&[], Vec::as_slice)
+    }
+
+    /// What `value`, given to a param or a port of a module, defers to the placement: the lengths wanted over that module's params.
+    pub fn given_obligations(&self, value: BodyExpressionId) -> &[super::Obligation] {
+        self.given_obligations.get(&value).map_or(&[], Vec::as_slice)
     }
 
     /// The instantiation a type node of the reachable set writes when it is a use of a generic
@@ -753,14 +876,15 @@ impl<'d> Types<'d> {
 
 impl Types<'_> {
     /// The number of levels of `ty`'s derived `Repr` (§2 rules 2 to 6): the scalars, a tuple, an array and an `Option` from
-    /// their parts, a struct its fields end to end, an enum its tag then its widest payload. `None` for a type with no
-    /// `Repr` among the types the check reached, and for one whose layout is written by hand (the elaborator reads that
-    /// width from the `impl`).
+    /// their parts, a struct its fields end to end, an enum its tag then its widest payload; for a layout written by hand, the
+    /// `WIDTH` of its `impl`, at any depth. `None` for a type with no `Repr` among the types the check reached.
     pub fn repr_levels(&self, ty: &CheckedType) -> Option<u32> {
         let sum = |parts: &[CheckedType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(self.repr_levels(part)?));
         match ty {
             CheckedType::Tuple(items) => sum(items),
             CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
+            CheckedType::Struct(_) | CheckedType::Enum(_) if let Some(entry) = self.traits.hand_written_repr(ty) => crate::elaboration::ConstEval::new(self.design, self).written_levels(entry.declaration, ty),
+            CheckedType::Struct(nominal) if self.fields(nominal.declaration).is_none() => None,
             CheckedType::Struct(nominal) => sum(&self.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>()),
             CheckedType::Enum(nominal) => {
                 let tag = self.enum_tag(nominal.declaration)?.tag_levels;

@@ -11,6 +11,8 @@ module Resistor(p: Electrical, n: Electrical) {
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 module Rounds() {
+    signal over: Tracked;
+    signal under: Tracked;
     signal level: Bit<f64> = 0.0;
     signal phase: Electrical;
     signal count: Electrical;
@@ -21,12 +23,14 @@ module Rounds() {
 analog for Rounds {
     v(phase) +> ph;
     v(count) +> level;
+    potential(under) +> -0.25 - ph;
+    potential(over) +> ph - 0.5;
 }
 digital for Rounds {
-    on cross(ph - 0.5) {
+    on cross(over) {
         level <- level + 1.0;
     }
-    on cross(-0.25 - ph) {
+    on cross(under) {
         level <- level + 1.0;
     }
 }

@@ -1,6 +1,6 @@
 //! Scope: the elaborator's generic module instances (part III §8): one body per distinct list of
-//! generic arguments, a false module `where` reported for the instance, a chain of growing arguments bounded, and the POM
-//! left as written.
+//! generic arguments, a false module `where` reported for the instance, a chain of growing arguments bounded, the lengths
+//! over the params of a module compared in each body, and the POM left as written.
 
 use piperine_ir::{CarrierRole, Ir};
 use piperine_language::elaboration::Elaborator;
@@ -207,4 +207,141 @@ fn what_a_generic_module_writes_folds_under_the_arguments_of_its_instance() {
     // the same `where` at three elements is false, and is the refusal of a `where`
     let found = ModuleElaboration::refused(&top("let p = Pair(trio) { r: [1.0, 1.0, 1.0] };"), "Top");
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0317"], "{found:?}");
+}
+
+/// A module `D` with a length over its param `n`, placed by `Top` with the block `given`.
+struct SizedModule;
+
+impl SizedModule {
+    /// The source of `D`, whose items are `items`, placed with `given` (` { n: 2 }`, or nothing).
+    fn source(items: &str, given: &str) -> String {
+        format!("{items}\nmodule Top() {{ signal a: Electrical; let d = D(a){given}; }}\n")
+    }
+}
+
+#[test]
+fn a_length_over_a_param_is_compared_in_each_body() {
+    // §1.2.3 with §8.1.2: `[f64; n]` has its length in the body `n` is known for, so the two that met in the module are compared
+    // there: one body of `D` agrees and another does not
+    let expected = "an array of 3 elements is expected, found one of 2";
+    let differ = |found: &[(String, String)]| found.iter().any(|(code, message)| code == "E0180" && message.contains("mismatched types in `D`") && message.contains(expected));
+    let forms = [
+        "module D(p: Electrical) { n: usize = 3; }\nanalog for D { let x: [f64; n] = [1.0, 2.0]; i(p) +> x[0]; }",
+        "module D(p: Electrical) { n: usize = 3; t: [f64; n] = [1.0, 2.0]; }\nanalog for D { i(p) +> t[0]; }",
+        "module D(p: Electrical) { n: usize = 1; }\nanalog for D { let x: [f64; n + 2] = [1.0, 2.0]; i(p) +> x[0]; }",
+    ];
+    for form in forms {
+        let found = ModuleElaboration::refused(&SizedModule::source(form, ""), "Top");
+        assert!(differ(&found), "{form}: {found:?}");
+    }
+    assert!(ModuleElaboration::run(&SizedModule::source(forms[0], " { n: 2 }"), "Top").is_ok(), "two elements where `n` is 2");
+    // the length found is the one over the param, handed to a function and as the argument of a generic type
+    let passed = "fn first(x: [f64; 3]) -> f64 { x[0] }\nmodule D(p: Electrical) { n: usize = 2; }\nanalog for D { i(p) +> first([1.0; n]); }";
+    let found = ModuleElaboration::refused(&SizedModule::source(passed, ""), "Top");
+    assert!(differ(&found), "{found:?}");
+    let argument = "struct Tail<const N: usize> { w: [f64; N] }\nmodule D(p: Electrical) { n: usize = 3; }\nanalog for D { let t: Tail<{ n }> = Tail { w: [1.0, 2.0] }; i(p) +> t.w[0]; }";
+    let found = ModuleElaboration::refused(&SizedModule::source(argument, ""), "Top");
+    assert!(differ(&found), "{found:?}");
+    // inside the type argument of an `Option`
+    let held = "module D(p: Electrical) { n: usize = 3; }\nanalog for D { let x: Option<[f64; n]> = Some([1.0, 2.0]); i(p) +> v(p); }";
+    let found = ModuleElaboration::refused(&SizedModule::source(held, ""), "Top");
+    assert!(differ(&found), "{found:?}");
+}
+
+#[test]
+fn a_value_given_to_a_module_is_compared_with_the_length_its_params_give() {
+    // §8.1.2 and §8.1.13: the length wanted reads the params of the module placed, the one found those of the module that places it
+    let param = "module D(p: Electrical) { n: usize = 2; t: [f64; n]; }\nanalog for D { i(p) +> t[0]; }";
+    assert!(ModuleElaboration::run(&SizedModule::source(param, " { t: [1.0, 2.0] }"), "Top").is_ok());
+    let found = ModuleElaboration::refused(&SizedModule::source(param, " { n: 3, t: [1.0, 2.0] }"), "Top");
+    assert!(found.iter().any(|(code, message)| code == "E0180" && message == "mismatched types in `D`: an array of 3 elements is expected, found one of 2"), "{found:?}");
+    // a value input of a module with a result, whose body is part of the one that places it
+    let input = |length: u32| format!("module H(x: [f64; n]) -> f64 {{ n: usize = {length}; x[0] }}\nmodule D(p: Electrical) {{ }}\nanalog for D {{ i(p) +> H([v(p), v(p)]); }}");
+    assert!(ModuleElaboration::run(&SizedModule::source(&input(2), ""), "Top").is_ok());
+    let found = ModuleElaboration::refused(&SizedModule::source(&input(3), ""), "Top");
+    assert!(found.iter().any(|(code, message)| code == "E0180" && message == "mismatched types in `H`: an array of 3 elements is expected, found one of 2"), "{found:?}");
+}
+
+/// The programs that hand an array to a module `C` whose param `t` has the length `n`.
+struct GivenArray;
+
+impl GivenArray {
+    /// `C`, then `items`.
+    fn source(items: &str) -> String {
+        format!("module C(p: Electrical) {{ pub n: usize = 2; pub t: [f64; n]; }}\nanalog for C {{ i(p) +> t[0]; }}\n{items}")
+    }
+
+    /// Asserts that `items` elaborate when `length` stands for `accepted`, and are `E0180` of `module` and nothing else, with 3 elements wanted
+    /// and 2 found, when it stands for `refused`.
+    fn holds(items: &str, length: &str, (accepted, refused): (&str, &str), module: &str) {
+        let accepted = GivenArray::source(&items.replace(length, accepted));
+        assert!(ModuleElaboration::run(&accepted, "Top").is_ok(), "{accepted}: {:?}", ModuleElaboration::run(&accepted, "Top").err());
+        let refused = GivenArray::source(&items.replace(length, refused));
+        let found = ModuleElaboration::refused(&refused, "Top");
+        let wanted = ("E0180".to_string(), format!("mismatched types in `{module}`: an array of 3 elements is expected, found one of 2"));
+        assert!(!found.is_empty() && found.iter().all(|each| *each == wanted), "{refused}: {found:?}");
+    }
+}
+
+#[test]
+fn a_length_in_a_template_is_read_where_the_template_is_written() {
+    // §8.4.1 with §8.1.2: `B` places the template `A` writes, and reads neither the `m` of `A` nor its value; the length is that of `A`,
+    // in a param of module type, a default, and what a function gives
+    for items in [
+        "module B(p: Electrical) { cell: C; m: usize = 3; let x = cell(p); }\nmodule Top() { m: usize = LEN; signal a: Electrical; let b = B(a) { cell: C { n: 3, t: [1.0; m] } }; }",
+        "module Top() { m: usize = LEN; cell: C = C { n: 3, t: [1.0; m] }; signal a: Electrical; let x = cell(a); }",
+        "fn pick() -> C { C { n: 3, t: [1.0; LEN] } }\nmodule Top() { cell: C = pick(); signal a: Electrical; let x = cell(a); }",
+    ] {
+        GivenArray::holds(items, "LEN", ("3", "2"), "C");
+    }
+}
+
+#[test]
+fn a_length_read_through_an_instance_is_the_one_of_that_instance() {
+    // §8.2.8 with §1.2.3: `c.t` is an array of the `n` of `c`, whatever the module that reads it, held by a `let`, handed to a
+    // function, chosen beside the one of another instance, and read through the child of a child
+    let placed = "module Top() { signal a: Electrical; let c = C(a) { n: LEN, t: [1.0; LEN] }; let d = C(a) { n: 3, t: [1.0; 3] }; }\n";
+    for read in ["let x: [f64; 3] = c.t; i(a) +> x[0];", "i(a) +> first(c.t);", "let x = if v(a) > 0.0 { d.t } else { c.t }; i(a) +> x[0];"] {
+        GivenArray::holds(&format!("fn first(x: [f64; 3]) -> f64 {{ x[0] }}\n{placed}analog for Top {{ {read} }}"), "LEN", ("3", "2"), "Top");
+    }
+    let nested = "module P(p: Electrical) { m: usize = 1; pub let c = C(p) { n: m + 1, t: [1.0; m + 1] }; }\nmodule Top() { signal a: Electrical; let q = P(a) { m: LEN }; }\nanalog for Top { let x: [f64; 3] = q.c.t; i(a) +> x[0]; }";
+    GivenArray::holds(nested, "LEN", ("2", "1"), "Top");
+}
+
+#[test]
+fn a_module_that_places_itself_keeps_its_params_apart_from_those_it_gives() {
+    // §8.1.2: in the block of `M(p) { n: n - 1, t: .. }` the length wanted is the `n` given and every other length is the `n` of the
+    // body that places; an arm a body does not elaborate compares nothing (the body where `n` is 1)
+    let module = |given: &str| format!("fn head<const K: usize>(x: [f64; K]) -> [f64; 1] {{ [x[0]] }}\nmodule M(p: Electrical) {{ n: usize = 1; t: [f64; n]; if n > 1 {{ let c = M(p) {{ {given} }}; }} }}\nanalog for M {{ i(p) +> t[0]; }}\nmodule Top() {{ signal a: Electrical; let m = M(a) {{ n: 3, t: [1.0; 3] }}; }}");
+    for accepted in ["n: n - 1, t: [1.0; n - 1]", "n: 1, t: head::<{ n }>([1.0; n])"] {
+        let source = module(accepted);
+        assert!(ModuleElaboration::run(&source, "Top").is_ok(), "{source}: {:?}", ModuleElaboration::run(&source, "Top").err());
+    }
+    // the first placement is of `n: 2`, whose param is given the three elements of the body it is placed in
+    let found = ModuleElaboration::refused(&module("n: n - 1, t: [1.0; n]"), "Top");
+    assert!(found.contains(&("E0180".to_string(), "mismatched types in `M`: an array of 2 elements is expected, found one of 3".to_string())), "{found:?}");
+    let found = ModuleElaboration::refused(&module("n: 1, t: head::<{ n }>([1.0, 2.0])"), "Top");
+    assert!(found.contains(&("E0180".to_string(), "mismatched types in `M`: an array of 3 elements is expected, found one of 2".to_string())), "{found:?}");
+}
+
+#[test]
+fn a_const_argument_is_inferred_from_the_length_a_param_declares() {
+    // §1.5 and P5.2 with §8.1.2: the expected type of `t` fixes the `N` of `make`, over the `n` this placement gives, written before or
+    // after `t`, by default, or by a template; the `N` a call writes is compared with it
+    let make = "fn make<const N: usize>() -> [f64; N] { [2.0; N] }\n";
+    for items in [
+        "module Top() { signal a: Electrical; let c = C(a) { n: 3, t: CALL }; }",
+        "module Top() { signal a: Electrical; let c = C(a) { t: CALL, n: 3 }; }",
+        "module Top() { m: usize = 2; signal a: Electrical; let c = C(a) { n: m + 1, t: CALL }; }",
+        "module Top() { cell: C = C { n: 3, t: CALL }; signal a: Electrical; let x = cell(a); }",
+        "module B(p: Electrical) { cell: C; let x = cell(p); }\nmodule Top() { signal a: Electrical; let b = B(a) { cell: C { n: 3, t: CALL } }; }",
+        "module E(p: Electrical) { n: usize = 3; t: [f64; n]; }\nanalog for E { i(p) +> t[0]; }\nmodule Top() { signal a: Electrical; let e = E(a) { t: CALL }; }",
+    ] {
+        let module = if items.starts_with("module E") { "E" } else { "C" };
+        GivenArray::holds(&format!("{make}{items}"), "CALL", ("make()", "make::<2>()"), module);
+    }
+    // the array the call gives has the three elements, in the instance
+    let ir = ModuleElaboration::run(&GivenArray::source(&format!("{make}module Top() {{ signal a: Electrical; let c = C(a) {{ n: 3, t: make() }}; }}")), "Top").expect("three elements");
+    let Some(piperine_ir::TypeConstant::Aggregate(held)) = ir.instance_at("Top.c").and_then(|child| child.param(1).copied()) else { panic!("`t` is an array") };
+    assert_eq!(ir.aggregate(held).parts.len(), 3);
 }

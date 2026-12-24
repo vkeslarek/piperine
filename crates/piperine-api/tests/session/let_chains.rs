@@ -2,10 +2,8 @@
 //! (Part IV §14): each name is evaluated once per value, and the value is the one written directly. `x0 = v(a)` and
 //! `x{n} = (x{n-1} + x{n-1}) * 0.5` give `x40 = v(a)` exactly, and each partial along the chain is exactly 1.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -22,12 +20,13 @@ impl LetChains {
         format!(
             "pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}
 analog for Vsource {{ v(p, n) +> dc + ac_stim(1.0); }}
-pub module M(a: Electrical, s: Electrical, t: Electrical, o: Electrical) {{ }}
+pub module M(a: Electrical, s: Electrical, t: Electrical, o: Electrical) {{ signal q: Charge; }}
 analog for M {{
     let x0 = v(a);
     {}
     v(s) +> ddx({last} * {last}, v(a));
-    v(t) +> ddt({last}) * 1.0e-6;
+    charge(q) +> {last};
+    v(t) +> ddt(q) * 1.0e-6;
     i(o) +> v(o) * 1.0e-3 + noise({last} * {last} * 1.0e-18, \"chain\");
 }}
 module Top() {{
@@ -48,10 +47,10 @@ module Top() {{
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("chains.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The three runs of `source`: the operating point of `s`, the response of `t` and the noise at `o`.
@@ -67,7 +66,7 @@ module Top() {{
 
 #[test]
 fn a_chain_of_analog_lets_gives_ddx_ddt_and_noise_the_value_written_directly() {
-    // T761: the slope of `x40²` at 2 V is 4, and the phasor of `ddt(x40)` and the density of `x40²` are those of `v(a)`
+    // T761: the slope of `x40²` at 2 V is 4, and the phasor of the `ddt` of a signal over `x40` and the density of `x40²` are those of `v(a)`
     let chain = LetChains::runs(&LetChains::source(&format!("x{}", LetChains::LINKS)));
     let direct = LetChains::runs(&LetChains::source("v(a)"));
     assert_eq!(chain[0].rows[0][1], TableCell::Real(4.0), "{:?}", chain[0]);

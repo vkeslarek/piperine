@@ -1,0 +1,10 @@
+use batches::{Capacitor, Resistor, Vsource};
+
+/// An RC low-pass driven by 1 V of AC.
+module Rc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Vsource(vin, gnd) { ac: 1.0 };
+    let r1 = Resistor(vin, r#out) { r: 1e3 };
+    let c1 = Capacitor(r#out, gnd) { c: 1e-9 };
+}

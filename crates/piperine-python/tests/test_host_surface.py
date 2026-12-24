@@ -37,8 +37,15 @@ FACADE_CLASSES = (
     "PortInfo",
     "StreamInfo",
     "AliasInfo",
+    "ItemInfo",
+    "SiteInfo",
     "NodeSource",
     "NoiseReport",
+    "Outcome",
+    "Fourier",
+    "FourierTable",
+    "Harmonic",
+    "OperatingPointVariableInfo",
     "Built",
     "Failure",
     "PackageError",
@@ -49,7 +56,23 @@ FACADE_CLASSES = (
     "BackendError",
     "SolverError",
     "IoError",
+    "CancelledError",
+    "StructureError",
+    "InfeasibleError",
+    "CompiledDesign",
+    "CancelToken",
     "TransientStatistics",
+    "Axis",
+    "PointResult",
+    "Draw",
+    "SweptReport",
+    "MonteCarloReport",
+    "OptimizeReport",
+    "Wait",
+    "Instant",
+    "Stop",
+    "SessionState",
+    "Progress",
 )
 
 NATIVE_CLASSES = {
@@ -64,8 +87,17 @@ NATIVE_CLASSES = {
     "_PortInfo": "PortInfo",
     "_StreamInfo": "StreamInfo",
     "_AliasInfo": "AliasInfo",
+    "_ItemInfo": "ItemInfo",
+    "_SiteInfo": "SiteInfo",
     "_NodeSource": "NodeSource",
     "_NoiseReport": "NoiseReport",
+    "_Fourier": "Fourier",
+    "_CompiledDesign": "CompiledDesign",
+    "_CancelToken": "CancelToken",
+    "_PointResult": "PointResult",
+    "_Draw": "Draw",
+    "_MonteCarloReport": "MonteCarloReport",
+    "_OptimizeReport": "OptimizeReport",
 }
 
 FACADE_TO_NATIVE = {facade: native_name for native_name, facade in NATIVE_CLASSES.items()}
@@ -87,7 +119,9 @@ FACADE_ONLY = {
     ("Record", "field"),  # a field by name over the native record's fields
     ("Session", "__enter__"),  # the context manager closes through `_Session.close`
     ("Session", "__exit__"),
+    ("CancelToken", "__init__"),  # `CancelToken::new`: the constructor builds the native token
     ("Session", "__init__"),  # `Session::open`: the constructor opens through `_Project.session`
+    ("Table", "records"),  # the records of an `analyze_here`, which `_Session.analyze_here` returns beside its table
 }
 
 INSTANCE_ATTRIBUTES = {
@@ -114,15 +148,35 @@ MANUAL_RUST_ITEMS = {
 # Reviewed signature adaptations (PYH-16.2): the Rust parameters Python does not take, and the Python
 # parameters Rust does not have, per Rust item. Anything else must match the Rust parameter names in order.
 SIGNATURE_ADAPTATIONS = {
-    "ApiVerdict::judge": ({"records"}, set(), "the session judges its own delivered records"),
+    "Verdict::judge": ({"records"}, set(), "the session judges its own delivered records"),
     "NodeSource::dc": (set(), {"ac", "corners"}, "the constructor takes the optional AC stimulus and corners the Rust builders add"),
     "NodeSource::with_corners": ({"f64"}, set(), "the Rust parameter list is `&[(f64, f64)]`; Python takes the corners"),
-    "ApiProject::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
-    "ApiProject::request": ({"name"}, ("run", "overrides"), "Python names the run `run` and takes the overrides as keywords"),
+    "Project::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
+    "Project::request": ({"name"}, ("run", "overrides"), "Python names the run `run` and takes the overrides as keywords"),
     "Session::open": ({"project", "spec", "settings"}, ("path", "run", "overrides"), "the constructor opens through the project, the selected run and the environment's settings"),
+    "CompiledDesign::build": ({"project", "spec", "settings"}, ("run", "overrides"), "the project builds the design of the selected run with the environment's settings"),
+    "CompiledDesign::session": ({"spec"}, {"overrides"}, "the request is the one of the build with the keywords over it"),
+    "Fourier::of": ({"request"}, ("table", "signal", "fundamental", "harmonics"), "Python gives the two numbers of the `FourierRequest` as arguments, `harmonics` with the Rust default"),
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
-    "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
+    "Session::run": ({"sink"}, ("sink",), "the sink is optional"),
+    "Session::run_until": (set(), set(), "waits, stop and sink are optional: no wait, the run's stop, no sink"),
+    "Session::analyze_here": ({"analysis", "print", "sink"}, ("analysis", "print", "sink", "keys"), "the analysis is its name and its run keys as keywords; `print` and the sink are optional"),
+    "Session::set": (set(), set(), "`at` defaults to `START`"),
+    "Session::drive": (set(), set(), "`at` defaults to `START`"),
+    "Session::force": (set(), set(), "`at` defaults to `NOW`"),
+    "Session::release": (set(), set(), "`at` defaults to `NOW`"),
+    "Sweep::run": ({"design", "spec", "options", "sink"}, ("run", "axes", "jobs", "on_point", "overrides"), "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink"),
+    "MonteCarlo::run": (
+        {"design", "spec", "options", "sink"},
+        ("run", "draws", "seed", "vary", "constraints", "axes", "jobs", "on_point", "overrides"),
+        "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink",
+    ),
+    "Optimize::run": (
+        {"design", "spec", "options", "sink"},
+        ("run", "vary", "objectives", "constraints", "combine", "method", "objective", "max_iterations", "jobs", "on_point", "overrides"),
+        "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink",
+    ),
 }
 
 
@@ -131,12 +185,20 @@ SIGNATURE_ADAPTATIONS = {
 SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     **{
         f"Failure::{variant}": (f"{variant}Error", "each failure variant is one typed exception class")
-        for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io")
+        for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io", "Cancelled", "Structure", "Infeasible")
     },
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
         for variant in ("Compiled", "Cached")
     },
+    **{
+        f"SessionState::{variant}": ("SessionState.kind", "the variant is the `kind` name")
+        for variant in ("Ready", "Suspended", "Finished", "Failed")
+    },
+    "At::Time": ("Session.force", "a time is a number of seconds where an action takes `at`"),
+    "DrawOutcome.result": ("Draw.failure", "a draw that ran has `targets`, `requires` and `fatal`; one that did not has its `failure`"),
+    "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
+    "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
 }
 

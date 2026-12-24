@@ -92,7 +92,7 @@ fn ddx_against_a_flow_probe_gives_its_factor() {
 
 #[test]
 fn ddx_differentiates_through_limit() {
-    // AO-01 AC 5 (§18 rule 3): `ddx(limit(v(a), f) * 2.0, v(a))` is 2: `limit` is transparent.
+    // AO-01 AC 5 (§18 rule 3): `ddx(limit(a, f) * 2.0, v(a))` is 2: `limit` is transparent.
     assert!(Partial::within(2.0, Partial::output("ThroughLimitBench"), 1e-12));
 }
 
@@ -149,7 +149,7 @@ fn ddx_of_an_ac_stim_alone_is_zero_and_the_site_still_runs() {
 
 #[test]
 fn an_ac_stim_read_by_a_ddt_state_compiles_and_reads_zero_at_the_operating_point() {
-    // §14.3.1: a derivative site's state is a value input that only `analog` reads: `ddt(ac_stim(2) + v(a))` runs, and
+    // §14.3.1: a derivative site's state is a value input that only `analog` reads: `ddt` of a signal that holds `ac_stim(2) + v(a)` runs, and
     // is 0 at the operating point (the stimulus is 0 there and `v(a)` is held).
     assert!(Partial::output("StimulusStateBench").abs() <= 1e-12);
 }
@@ -255,7 +255,7 @@ fn ddx_reads_a_let_as_it_was_assigned() {
 
 #[test]
 fn ddx_reads_a_limit_result_as_it_was_assigned() {
-    // the same with the `let` bound to `limit(v(a), ..)`: at the solution the limit is its argument, so 3
+    // the same with the `let` bound to `limit(a, ..)`: at the solution the limit is its argument, so 3
     assert!(Partial::within(3.0, Partial::output("ReassignedLimitBench"), 1e-12));
 }
 
@@ -273,4 +273,14 @@ fn ddx_reads_a_let_assigned_in_an_unrolled_loop_and_through_a_field() {
     let read = |name: &str| solved.get_node(&NodeIdentifier::Anonymous(running.ir.node_at(&format!("AssignedInLoopAndFieldBench.{name}")).expect("a node").id().index())).expect("a value");
     assert!(Partial::within(8.0, read("o"), 1e-12), "o = {}", read("o"));
     assert!(Partial::within(3.0, read("p"), 1e-12), "p = {}", read("p"));
+}
+
+#[test]
+fn ddx_through_a_closure_whose_loop_assigns_a_local_is_its_slope() {
+    // §14.2.3 (T580): a closure's locals are bound again by each call, and a loop that assigns one is differentiated as a
+    // function's is: at 0.4 the slopes are 4 (`for`), 6 a = 2.4 (`while`) and 4 a = 1.6 (a counting `loop`)
+    for (bench, wanted) in [("ForClosureBench", 4.0), ("WhileClosureBench", 2.4), ("CountingClosureBench", 1.6)] {
+        let actual = Partial::output(bench);
+        assert!(Partial::within(wanted, actual, 1e-12), "{bench}: {actual}, closed form {wanted}");
+    }
 }

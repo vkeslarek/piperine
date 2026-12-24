@@ -15,6 +15,9 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, Statement, StatementI
 enum Divergence {
     /// The exit itself: its `break`, `continue` or `return` node.
     Exit(Expression),
+    /// A `break` or a `continue` of an unrolled loop, made of `statements`: the code after it is guarded or not lowered, and the value
+    /// its position needs is a zero nothing reads (`control.rs`).
+    Unrolled(Vec<LoweredStmt>),
     /// A block whose last expression diverges; `stmts` are those before it.
     Block { statements: Vec<LoweredStmt>, tail: LoweredExpr },
     /// An `if` whose two arms both diverge.
@@ -35,6 +38,17 @@ impl Divergences {
         self.expressions.contains_key(&expr.index())
     }
 
+    /// Whether `expr` ends the run of the code around it: it diverges, and by no exit of an unrolled loop, whose code goes on with a
+    /// flag set.
+    pub(in crate::elaboration) fn ends_code(&self, expr: LoweredExpr) -> bool {
+        match self.expressions.get(&expr.index()) {
+            None | Some(Divergence::Unrolled(_)) => false,
+            Some(Divergence::Exit(_)) => true,
+            Some(Divergence::Block { tail, .. }) => self.ends_code(*tail),
+            Some(Divergence::Branch { then, otherwise, .. }) => self.ends_code(*then) && self.ends_code(*otherwise),
+        }
+    }
+
     /// Remembers that statement `stmt` is `Statement::Expression(expr)` of a diverging expression.
     pub(in crate::elaboration) fn note_statement(&mut self, stmt: LoweredStmt, statement: &Statement) {
         if let Statement::Expression(expr) = statement
@@ -53,10 +67,18 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
-    /// `panic(message)` at the type `ty` the check gave the call: it diverges as an exit does, so a position that asks for
+    /// An exit of an unrolled loop, which `statements` record, typed `()` until a position asks for more.
+    pub(super) fn emit_unrolled_exit(&mut self, statements: Vec<LoweredStmt>, origin: piperine_ir::IrOrigin) -> LoweredExpr {
+        let form = if statements.is_empty() { Expression::Unit } else { Expression::Block { statements: statements.clone(), value: None } };
+        let lowered = self.emit(form, ValueType::Unit, origin);
+        self.state.values.divergences.expressions.insert(lowered.index(), Divergence::Unrolled(statements));
+        lowered
+    }
+
+    /// `panic(message)`, the text followed by the value of `shown` when the fault shows one, at the type `ty` the check gave the call: it diverges as an exit does, so a position that asks for
     /// another type still gets it.
-    pub(in crate::elaboration) fn emit_panic(&mut self, message: LoweredExpr, ty: &ValueType, origin: piperine_ir::IrOrigin) -> LoweredExpr {
-        let exit = Expression::Panic { message };
+    pub(in crate::elaboration) fn emit_panic(&mut self, message: LoweredExpr, shown: Option<LoweredExpr>, ty: &ValueType, origin: piperine_ir::IrOrigin) -> LoweredExpr {
+        let exit = Expression::Panic { message, shown };
         let lowered = self.emit_exit(exit.clone(), origin);
         let fitted = self.fit_to(lowered, ty);
         self.note_exit(fitted, exit);
@@ -91,14 +113,19 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `expr` at the type `ty`: itself when it has it or does not diverge, else its form built
     /// again with `ty`.
-    pub(super) fn fit_to(&mut self, expr: LoweredExpr, ty: &ValueType) -> LoweredExpr {
+    pub(in crate::elaboration) fn fit_to(&mut self, expr: LoweredExpr, ty: &ValueType) -> LoweredExpr {
         if self.type_of(expr) == *ty {
             return expr;
         }
         let Some(form) = self.state.values.divergences.expressions.get(&expr.index()).cloned() else { return expr };
         let origin = self.state.values.expression_origins[expr.index()].clone();
-        match form {
+        let remembered = form.clone();
+        let fitted = match form {
             Divergence::Exit(exit) => self.emit(exit, ty.clone(), origin),
+            Divergence::Unrolled(statements) => {
+                let Some(zero) = self.zero(ty, origin.clone()) else { return expr };
+                self.emit(Expression::Block { statements, value: Some(zero) }, ty.clone(), origin)
+            }
             Divergence::Block { statements: stmts, tail } => {
                 let tail = self.fit_to(tail, ty);
                 self.emit(Expression::Block { statements: stmts, value: Some(tail) }, ty.clone(), origin)
@@ -107,6 +134,9 @@ impl ValueLowering<'_, '_, '_> {
                 let (then, otherwise) = (self.fit_to(then, ty), self.fit_to(otherwise, ty));
                 self.emit(Expression::If { condition: cond, then, otherwise }, ty.clone(), origin)
             }
-        }
+        };
+        // it diverges as it did, for the position after this one
+        self.state.values.divergences.expressions.insert(fitted.index(), remembered);
+        fitted
     }
 }

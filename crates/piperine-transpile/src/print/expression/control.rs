@@ -25,14 +25,16 @@ impl<'a> ExpressionPrinter<'a> {
     /// `loop { .. }` counted by an `runtime::Trips`.
     fn counted_loop(&self, e: ExpressionId, word: &str, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let lines = self.loop_body(body)?;
-        Ok(self.counted(e, word, &format!("loop {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
+        Ok(self.counted(e, word, &format!("{}loop {}", self.label_read_in(&lines), Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
     /// `while cond { .. }` counted by an `runtime::Trips`.
     fn counted_while(&self, e: ExpressionId, cond: ExpressionId, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let lines = self.loop_body(body)?;
-        let condition = self.piece(cond)?.at(Precedence::Or);
-        Ok(self.counted(e, "while", &format!("while {condition} {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
+        let outer = self.condition.replace(Some(self.loops.get()));
+        let condition = self.piece(cond).map(|printed| printed.at(Precedence::Or));
+        self.condition.set(outer);
+        Ok(self.counted(e, "while", &format!("{}while {} {}", self.label_read_in(&lines), condition?, Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
     /// `for local in low..high { .. }` counted by an `runtime::Trips`. A range over the `runtime` integers
@@ -43,6 +45,9 @@ impl<'a> ExpressionPrinter<'a> {
         let Some(name) = self.local(local) else {
             return Err(self.unsupported(e, "a loop variable out of range"));
         };
+        if low_ty == high_ty && low_ty.is_wide_integer() {
+            return self.counted_wide_for(e, name, (low, high), (inclusive, reverse), body);
+        }
         let path = match (low_ty, high_ty) {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), _) if low_ty == high_ty => self.integer_path(low_ty, e)?,
             _ => return Err(self.unsupported(e, "a `for` range whose bounds are not one known integer type")),
@@ -54,7 +59,28 @@ impl<'a> ExpressionPrinter<'a> {
         let lines = self.loop_body(body)?;
         // the loop variable of `for k in 0..N` may be unread: the loop then counts trips only
         let bound = format!("#[allow(unused_variables)] let {name} = {path}::new({raw});");
-        Ok(self.counted(e, "for", &format!("for {raw} in {range} {}", Self::braced(&format!("trips_.tick();\n{bound}{}", Self::after(&lines))))))
+        Ok(self.counted(e, "for", &format!("{}for {raw} in {range} {}", self.label_read_in(&lines), Self::braced(&format!("trips_.tick();\n{bound}{}", Self::after(&lines))))))
+    }
+
+    /// [`Self::counted_for`] over integers wider than 64 bits, which Rust has no range of: the value of the next pass is stepped
+    /// before the body, so a `continue` goes on with it, and whether there is one is known before the step, so the last value of
+    /// the type ends the loop.
+    fn counted_wide_for(&self, e: ExpressionId, name: &str, (low, high): (ExpressionId, ExpressionId), (inclusive, reverse): (bool, bool), body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
+        let counted = self.ir.expression_type(low);
+        let path = self.wide_path(counted, e)?;
+        let one = if matches!(counted, ValueType::Integer(_)) { "from_i128(1_i128)" } else { "from_u128(1_u128)" };
+        let (low, high) = (self.piece(low)?.at(Precedence::Low), self.piece(high)?.at(Precedence::Low));
+        let lines = self.loop_body(body)?;
+        let within = if inclusive { "<=" } else { "<" };
+        let (first, step, further) = match (reverse, inclusive) {
+            (false, true) => ("low_", "wrapping_add", "next_ < high_"),
+            (false, false) => ("low_", "wrapping_add", "next_.wrapping_add(one_) < high_"),
+            (true, true) => ("high_", "wrapping_sub", "next_ > low_"),
+            (true, false) => ("high_.wrapping_sub(one_)", "wrapping_sub", "next_ > low_"),
+        };
+        let opening = format!("let (low_, high_, one_) = ({low}, {high}, {path}::{one});\nlet mut next_ = {first};\nlet mut more_ = low_ {within} high_;");
+        let pass = format!("trips_.tick();\n#[allow(unused_variables)] let {name} = next_;\nmore_ = {further};\nnext_ = next_.{step}(one_);{}", Self::after(&lines));
+        Ok(self.counted(e, "for", &format!("{opening}\n{}while more_ {}", self.label_read_in(&lines), Self::braced(&pass))))
     }
 
     /// `text`, a loop, as a block that makes its `runtime::Trips` first: `form` and the loop's origin
@@ -79,14 +105,27 @@ impl<'a> ExpressionPrinter<'a> {
         if lines.is_empty() { String::new() } else { format!("\n{lines}") }
     }
 
+    /// The label of a loop whose body holds the lines `lines`, when an exit in them names it: the condition of a `while` there leaves it.
+    fn label_read_in(&self, lines: &str) -> String {
+        let label = format!("'loop{}", self.loops.get() + 1);
+        let named = lines.match_indices(&label).any(|(at, _)| !lines[at + label.len()..].starts_with(|next: char| next.is_ascii_digit()));
+        if named { format!("{label}: ") } else { String::new() }
+    }
+
+    /// `word`, an exit of the innermost loop, with the label of the loop where it stands in the condition of a `while`.
+    fn exit_of_loop(&self, word: &str) -> String {
+        let depth = self.loops.get();
+        if self.condition.get() == Some(depth) { format!("{word} 'loop{depth}") } else { word.to_string() }
+    }
+
     /// `break` or `break value` out of the innermost loop.
     pub(super) fn leave_loop(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         if self.loops.get() == 0 {
             return Err(self.unsupported(e, "`break` outside a loop"));
         }
         let text = match value {
-            Some(v) => format!("break {}", self.piece(v)?.at(Precedence::Low)),
-            None => "break".to_string(),
+            Some(v) => format!("{} {}", self.exit_of_loop("break"), self.piece(v)?.at(Precedence::Low)),
+            None => self.exit_of_loop("break"),
         };
         Ok(ExpressionPiece::new(text, Precedence::Low))
     }
@@ -96,7 +135,7 @@ impl<'a> ExpressionPrinter<'a> {
         if self.loops.get() == 0 {
             return Err(self.unsupported(e, "`continue` outside a loop"));
         }
-        Ok(ExpressionPiece::new("continue".to_string(), Precedence::Low))
+        Ok(ExpressionPiece::new(self.exit_of_loop("continue"), Precedence::Low))
     }
 
     /// `return` or `return value` from the function, or from the closure it is written in.
@@ -211,7 +250,7 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{{\n{}\n}}", Self::indent(&lines.join("\n"))), Precedence::Low))
     }
 
-    /// The function-valued locals closure `e` reads that are bound outside it, in index order:
+    /// The locals closure `e` reads that are bound outside it and hold a shared part (a function value, alone or in a composite), in index order:
     /// every `Local` read in its body but its own params, the params of the closures inside it
     /// and the `let` and `for` locals of the blocks and loops inside it.
     fn captured_function_values(&self, e: ExpressionId) -> Vec<u32> {
@@ -225,7 +264,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Expression::ForRange { local, .. } => {
                     bound.insert(*local);
                 }
-                Expression::Local(i) if matches!(self.ir.expression_type(id), ValueType::Fn(..)) => {
+                Expression::Local(i) if TypeItems::holds_shared(self.ir, self.ir.expression_type(id)) => {
                     read.insert(*i);
                 }
                 _ => {}

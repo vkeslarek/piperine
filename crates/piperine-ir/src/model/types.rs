@@ -158,6 +158,42 @@ pub struct TypeVariantData {
     pub fields: Vec<(String, ValueType)>,
 }
 
+/// The names a type arena gives its structs and enums: what spells a value type as the source writes it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TypeNames<'a> {
+    types: &'a [TypeData],
+}
+
+impl<'a> TypeNames<'a> {
+    /// The names of the arena `types`.
+    pub(crate) fn of(types: &'a [TypeData]) -> TypeNames<'a> {
+        TypeNames { types }
+    }
+
+    /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
+    /// `(u8, bool)`. A type the source cannot write is spelt as `Display` spells it.
+    pub(crate) fn written(&self, value_type: &ValueType) -> String {
+        match value_type {
+            ValueType::Tuple(parts) => {
+                let parts: Vec<String> = parts.iter().map(|part| self.written(part)).collect();
+                if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
+            }
+            ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
+            ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
+impl TypeVariantData {
+    /// The pattern a tag of `tag_levels` levels keeps for `discriminant`: its low `tag_levels` bits, so that a negative one
+    /// is read modulo `2^N` (§1.3.7).
+    pub fn pattern_of(discriminant: i128, tag_levels: u32) -> u128 {
+        let bits = discriminant as u128;
+        if tag_levels >= u128::BITS { bits } else { bits & ((1u128 << tag_levels) - 1) }
+    }
+}
+
 impl ValueType {
     /// Whether this is a tuple, an array or a struct: a value of parts, which a
     /// param or a pin holds as bytes rather than as one scalar. An enum is not counted (its

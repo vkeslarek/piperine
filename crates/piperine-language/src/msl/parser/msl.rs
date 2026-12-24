@@ -121,15 +121,16 @@ impl ModuleGrammar {
 
     // ---- module items -----------------------------------------------------------------------------
 
-    /// `signal name: sigtype = init;`
+    /// `signal name: sigtype = init where cond;`
     fn signal_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ModuleItemKind> {
         TokenInput::keyword(Keyword::Signal)
             .ignore_then(TokenInput::identifier())
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(TypeGrammar::signal_type(h))
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
+            .then(TokenInput::keyword(Keyword::Where).ignore_then(h.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map(|((name, ty), init)| ModuleItemKind::Signal { name, value_type: ty, initial_value: init })
+            .map(|(((name, ty), init), where_)| ModuleItemKind::Signal { name, value_type: ty, initial_value: init, where_ })
             .boxed()
     }
 
@@ -370,6 +371,19 @@ impl ModuleGrammar {
         let stray = starts_behavior
             .ignore_then(ExpressionGrammar::statement(h))
             .validate(|s, e, emitter| {
+                // a definition or a commit whose left side is no `place` says so, whatever else is wrong (B.3.3 item 4)
+                let written_place = match &s.kind {
+                    SyntaxStatementKind::Commit { place, .. } => Some(place),
+                    SyntaxStatementKind::Expression { expression, .. } => match &expression.kind {
+                        SyntaxExpressionKind::Assign { op: None, left, .. } => Some(&**left),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(place) = written_place.filter(|place| !SourceParser::is_place(place)) {
+                    emitter.emit(Rich::custom(place.span.0, ParseDiagnostics::not_a_place()));
+                    return ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) };
+                }
                 if matches!(&s.kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)) {
                     // a `name!(..)` parsed as the statement it is: its `E0901` is already reported
                     return ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) };
@@ -554,12 +568,22 @@ impl ModuleGrammar {
         Recovery::recover(item, true, |span| DigitalItem { meta: SyntaxMetadata::default(), kind: DigitalItemKind::Error, span: Location(span) })
     }
 
+    /// The span of the trailing expression `statement` is, if it is one: an expression with no `;` that is not block-like
+    /// (an `if`, a `match`, a loop or a block stands as a statement without it).
+    fn trailing_value(statement: &SyntaxStatement) -> Option<Span> {
+        let SyntaxStatementKind::Expression { expression, semi: false } = &statement.kind else { return None };
+        let block_like = matches!(
+            expression.kind,
+            SyntaxExpressionKind::Block(_) | SyntaxExpressionKind::If { .. } | SyntaxExpressionKind::Match { .. } | SyntaxExpressionKind::While { .. } | SyntaxExpressionKind::Loop { .. } | SyntaxExpressionKind::For { .. }
+        );
+        (!block_like).then_some(expression.span.0)
+    }
+
     /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
     pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
         let names = TokenInput::identifier()
             .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .at_least(1)
-            .allow_trailing()
             .collect::<Vec<_>>()
             .delimited_by(TokenInput::punctuation(Punctuation::LessThan), TokenInput::punctuation(Punctuation::GreaterThan));
         // `analog` and `digital` are keywords only in front of `for` or `<`.
@@ -574,7 +598,16 @@ impl ModuleGrammar {
                 ExpressionGrammar::statement(h)
                     .repeated()
                     .collect::<Vec<_>>()
-                    .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace)),
+                    .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
+                    .validate(|stmts: Vec<SyntaxStatement>, _, emitter| {
+                        if let Some(span) = stmts.last().and_then(ModuleGrammar::trailing_value) {
+                            emitter.emit(Rich::custom(
+                                span,
+                                Custom { code: "E0900", message: "an `analog` block holds statements and no trailing expression".into(), help: Some("end the statement with `;`".into()) },
+                            ));
+                        }
+                        stmts
+                    }),
             )
             .map(|((names, target), stmts)| {
                 ItemKind::Behavior(BehaviorBlock {

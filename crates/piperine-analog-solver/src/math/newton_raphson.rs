@@ -22,15 +22,6 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
         state: &CircularArrayBuffer2<E>,
     ) -> crate::error::Result<Vec<Stamp<A, E>>>;
 
-    /// The stamps the solver's matrix takes its pattern from, before any solve: their positions are read and their values are not.
-    /// A system whose `assemble` refuses a value that is not finite overrides this.
-    fn pattern(
-        &mut self,
-        state: &CircularArrayBuffer2<E>,
-    ) -> crate::error::Result<Vec<Stamp<A, E>>> {
-        self.assemble(state)
-    }
-
     /// [`assemble`](Self::assemble) into `out`, which the Newton solver keeps between iterations.
     /// A system that can fill a buffer without allocating overrides this; the default takes the
     /// stamps `assemble` returns.
@@ -41,6 +32,18 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     ) -> crate::error::Result<()> {
         *out = self.assemble(state)?;
         Ok(())
+    }
+
+    /// The matrix positions every assembly of the system stamps, a zero at one included; a position may be listed twice. The
+    /// solver analyses the pattern once, before its first solve. A system whose devices may not be called yet, because what
+    /// they read is not there before the analysis starts, overrides this with the positions its devices declare (ABI Annex D,
+    /// "Create and bind"); the default takes those of one assembly.
+    fn positions(&mut self, state: &CircularArrayBuffer2<E>) -> crate::error::Result<Vec<(A, A)>> {
+        let stamped = self.assemble(state)?.into_iter().filter_map(|stamp| match stamp {
+            Stamp::Matrix(row, column, _) => Some((row, column)),
+            Stamp::RightHandSide(..) => None,
+        });
+        Ok(stamped.collect())
     }
 
     /// The netlist naming this system's unknowns. The strategy solve path
@@ -200,29 +203,18 @@ where
     A: AsIndex,
     E: NumberScalar,
 {
-    /// Builds a solver and its symbolic matrix pattern from an initial assembly.
+    /// Builds a solver over the matrix pattern of `system` ([`NonLinearSystem::positions`]).
     pub fn new(
         system: &mut dyn NonLinearSystem<A, E>,
         size: usize,
         history_depth: usize,
     ) -> crate::error::Result<Self> {
         let state = CircularArrayBuffer2::new(history_depth, size);
-        let dry_run_stamps = system.pattern(&state)?;
-        let entries: Vec<Stamp<usize, E>> = dry_run_stamps
-            .iter()
-            .filter_map(|stamp| match stamp {
-                Stamp::Matrix(r, c, v) => Some(Stamp::Matrix(r.as_index()?, c.as_index()?, *v)),
-                Stamp::RightHandSide(..) => None,
-            })
-            .collect();
-        let symbolic = FaerSymbolicMatrix::new(size, dry_run_stamps).map_err(|cause| {
-            SingularityReport::error(
-                SolverDomain::Newton,
-                size,
-                &entries,
-                &format!("the Jacobian is singular ({})", Self::cause_text(&cause)),
-            )
-        })?;
+        let pattern: Vec<Stamp<A, E>> = system.positions(&state)?.into_iter().map(|(row, column)| Stamp::Matrix(row, column, E::zero())).collect();
+        let symbolic = match FaerSymbolicMatrix::new(size, pattern) {
+            Ok(symbolic) => symbolic,
+            Err(cause) => return Err(Self::singular_pattern(system, size, &state, &cause)),
+        };
         let linear_system = FaerSparseLinearSystem::new(size);
         let nodes = system
             .netlist()
@@ -246,6 +238,16 @@ where
             predictor_ratio: None,
             _marker: std::marker::PhantomData,
         })
+    }
+
+    /// The error of a pattern that is singular whatever its values are: `E0503`, naming the unknowns the values of one assembly
+    /// leave undetermined, or none when the devices give no values before the analysis starts.
+    fn singular_pattern(system: &mut dyn NonLinearSystem<A, E>, size: usize, state: &CircularArrayBuffer2<E>, cause: &AnalogError) -> AnalogError {
+        let what = format!("the Jacobian is singular ({})", Self::cause_text(cause));
+        match system.assemble(state) {
+            Ok(stamps) => SingularityReport::error(SolverDomain::Newton, size, &stamps, &what),
+            Err(_) => AnalogError::run(RunCode::E0503, SolverDomain::Newton, what),
+        }
     }
 
     /// The library's own text of a failed factorization (the `Caused by` of

@@ -3,7 +3,7 @@
 //! record stream keep their declaration order. The facade `piperine.metadata` is the Python
 //! spelling; this module only moves the host's values across the boundary.
 
-use piperine_api::{AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo};
+use piperine_api::{AliasInfo, ItemInfo, Metadata, ParamInfo, PortInfo, SiteInfo, StreamInfo};
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
@@ -48,9 +48,28 @@ impl NativeMetadata {
         self.metadata.aliases.iter().map(|info| Py::new(py, NativeAliasInfo { info: info.clone() })).collect()
     }
 
+    /// The `pub` items of every instance.
+    #[getter]
+    fn items(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeItemInfo>>> {
+        self.metadata.items.iter().map(|info| Py::new(py, NativeItemInfo { info: info.clone() })).collect()
+    }
+
+    /// Every `emit` site of every instance.
+    #[getter]
+    fn sites(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeSiteInfo>>> {
+        self.metadata.sites.iter().map(|info| Py::new(py, NativeSiteInfo { info: info.clone() })).collect()
+    }
+
+    /// The path and the type of every operating-point variable a `print` reads, in instance and body order.
+    #[getter]
+    fn operating_point_variables(&self) -> Vec<(String, String)> {
+        self.metadata.operating_point_variables.iter().map(|info| (info.path.clone(), info.value_type.clone())).collect()
+    }
+
     /// A readable summary of the declared surface.
     fn __repr__(&self) -> String {
-        format!("Metadata(params={}, ports={}, streams={}, aliases={})", self.metadata.params.len(), self.metadata.ports.len(), self.metadata.streams.len(), self.metadata.aliases.len())
+        let held = &self.metadata;
+        format!("Metadata(params={}, ports={}, streams={}, aliases={}, items={}, sites={})", held.params.len(), held.ports.len(), held.streams.len(), held.aliases.len(), held.items.len(), held.sites.len())
     }
 }
 
@@ -235,5 +254,79 @@ impl NativeAliasInfo {
     /// A readable summary of the alias.
     fn __repr__(&self) -> String {
         format!("AliasInfo(path={:?}, target={:?}, instances={})", self.info.path, self.info.target, self.info.instances.len())
+    }
+}
+
+/// The native mirror of one `pub` item.
+#[pyclass(module = "piperine._piperine", name = "_ItemInfo")]
+pub(crate) struct NativeItemInfo {
+    /// The Rust item information this object owns.
+    info: ItemInfo,
+}
+
+impl NativeItemInfo {
+    /// Registers the item class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeItemInfo>()
+    }
+}
+
+#[pymethods]
+impl NativeItemInfo {
+    /// The full path of the item.
+    #[getter]
+    fn path(&self) -> &str {
+        &self.info.path
+    }
+
+    /// `node`, `carrier`, `let` or `instance`.
+    #[getter]
+    fn kind(&self) -> &'static str {
+        self.info.kind
+    }
+
+    /// The nature of a node, the type of a carrier or a `let`, the module of an instance; `None` for a `let` that places one.
+    #[getter]
+    fn value_type(&self) -> Option<&str> {
+        self.info.value_type.as_deref()
+    }
+
+    /// A readable summary of the item.
+    fn __repr__(&self) -> String {
+        format!("ItemInfo(path={:?}, kind={:?}, value_type={:?})", self.info.path, self.info.kind, self.info.value_type)
+    }
+}
+
+/// The native mirror of one `emit` site.
+#[pyclass(module = "piperine._piperine", name = "_SiteInfo")]
+pub(crate) struct NativeSiteInfo {
+    /// The Rust site information this object owns.
+    info: SiteInfo,
+}
+
+impl NativeSiteInfo {
+    /// Registers the site class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeSiteInfo>()
+    }
+}
+
+#[pymethods]
+impl NativeSiteInfo {
+    /// The full pin path of the stream the site writes.
+    #[getter]
+    fn stream(&self) -> &str {
+        &self.info.stream
+    }
+
+    /// The fields the site gives and their types, in source order.
+    #[getter]
+    fn fields(&self) -> Vec<(String, String)> {
+        self.info.fields.clone()
+    }
+
+    /// A readable summary of the site.
+    fn __repr__(&self) -> String {
+        format!("SiteInfo(stream={:?}, fields={})", self.info.stream, self.info.fields.len())
     }
 }

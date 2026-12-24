@@ -47,6 +47,10 @@ tree one level at a time.
 | `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derivative")`, `ReflectedAttribute::paths` |
 | `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derive")`, `ReflectedAttribute::paths` |
 | `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
+| `attr_repr` | `#[repr(u4)]` on an enum | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("repr")`, `ReflectedAttribute::positional` |
+| `attr_doc` | `#[doc = "text"]`, the form of a doc comment | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("doc")` |
+| `attr_stage` | `#[stage(analysis)]` on an `extern "intrinsic"` item of `std` or its parameter | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("stage")`, `ReflectedAttribute::positional` |
+| `STAGE` | the stage name `attr_stage` takes: `const` to `linearized` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("stage")`, `ReflectedAttribute::positional` |
 
 ## Constructs of B.1
 
@@ -82,12 +86,12 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 27 | `others` | `LanguageItem::SharedOthers`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
 | 28 | `inflow` | `LanguageItem::ConservedInflow`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
 | 29 | `at` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `at`; `ReflectedInstance::module` |
-| 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `cross`; `ReflectedInstance::module` |
+| 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `cross`; `ReflectedExpression::kind` |
 | 31 | `settle` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `settle`; `ReflectedExpression::kind` |
-| 32 | `ddt` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `ddt`; `ReflectedInstance::module` |
-| 33 | `delay` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `delay`; `ReflectedInstance::module` |
+| 32 | `ddt` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ddt`; `ReflectedExpression::kind` |
+| 33 | `delay` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `delay`; `ReflectedExpression::kind` |
 | 34 | `ddx` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ddx`; `ReflectedExpression::kind` |
-| 35 | `limit` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `limit`; `ReflectedInstance::module` |
+| 35 | `limit` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `limit`; `ReflectedExpression::kind` |
 | 36 | `noise` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `noise`; `ReflectedInstance::module` |
 | 37 | `ac_stim` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ac_stim`; `ReflectedExpression::kind` |
 | 38 | `bound_step` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `bound_step`; `ReflectedExpression::kind` |
@@ -107,7 +111,7 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 52 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
 | 53 | template | `StructClass::Template`, `CallClass::Instance`; `ReflectedInstance::via_template`, `ReflectedInstance::via` |
 | 54 | `Fn(P)` bound on modules | `GenericArgumentsNode::Parenthesized`; `ReflectedPath::segments` |
-| 55 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `ReflectedModule::result`, `ReflectedPort::kind` |
+| 55 | operands and a result | `PortKind::ValueInput`, `ModuleData::result`; `ReflectedModule::result`, `ReflectedPort::kind` |
 | 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `ReflectedNature::impls`, `Struct::impls` |
 | 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
 | 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |

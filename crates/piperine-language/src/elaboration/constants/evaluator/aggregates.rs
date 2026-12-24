@@ -5,9 +5,8 @@
 use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::types::{Length, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
@@ -24,15 +23,28 @@ impl ConstEval<'_, '_> {
 
     /// `[x; N]`: `x` evaluated once, `N` copies of it.
     pub(super) fn repeat_value(&mut self, expr: BodyExpressionId, element: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let count = match self.integer(length) {
-            Some(count) => count as usize,
-            None => match self.fold(length, bindings)? {
-                TypeConstant::Integer(count) if count >= 0 => count as usize,
-                _ => return Err(ConstFault::panicked(expr, "an array length below zero")),
-            },
-        };
+        let count = self.repeat_count(expr, length, bindings)? as usize;
         let value = self.carried(element, bindings)?;
         Ok(self.make(CompositeKind::Array, vec![value; count]))
+    }
+
+    /// The `K` of a written `[x; K]`, the expression `expr`, over `bindings`.
+    pub(in crate::elaboration) fn repeat_count(&mut self, expr: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
+        if let Some(count) = self.integer(length) {
+            return Self::array_count(expr, count).map(|count| count as u64);
+        }
+        match self.fold(length, bindings)? {
+            TypeConstant::Integer(count) if count >= 0 => Self::array_count(expr, count.unsigned_abs()).map(|count| count as u64),
+            _ => Err(ConstFault::panicked(expr, "an array length below zero")),
+        }
+    }
+
+    /// `count` as the number of elements of the array `expr` makes, the panic `E0104` past the limit of Appendix C.2.1.
+    pub(in crate::elaboration) fn array_count(expr: BodyExpressionId, count: u128) -> Result<usize, ConstFault> {
+        if let Some(message) = Length::past_limit(count) {
+            return Err(ConstFault::panicked(expr, &message));
+        }
+        usize::try_from(count).map_err(|_| ConstFault::past_bound(expr, "an array longer than this machine addresses"))
     }
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,
@@ -42,7 +54,7 @@ impl ConstEval<'_, '_> {
             Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(variant)) if matches!(self.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
-                _ => return Err(ConstFault::refused(expr, ValueForm::StructExpressionThatNamesNeitherStructNor)),
+                _ => return Err(ConstFault::internal(expr, "a struct expression that names neither a struct nor a variant reached lowering")),
             },
         };
         let layout: Vec<DeclarationId> = self.types.fields(owner).map(|fields| fields.iter().map(|f| f.declaration).collect()).unwrap_or_default();
@@ -75,7 +87,7 @@ impl ConstEval<'_, '_> {
             DeclarationKind::Struct(_) => Ok(self.make(CompositeKind::Struct, parts)),
             DeclarationKind::Variant(_) => match EnumLayout::variant_tag(self.design, owner) {
                 Some(position) => Ok(self.make(CompositeKind::Variant(position as u32), parts)),
-                None => Err(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+                None => Err(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             },
             _ => Err(ConstFault::mistyped(expr, "a value built from a name that is neither a struct nor a variant")),
         }
@@ -180,6 +192,10 @@ impl ConstEval<'_, '_> {
     /// `a[i]` and `a[i..j]` over an array: an index out of range is a panic naming the expression
     /// (§1 rule 11, §1.5.25);
     pub(super) fn index_value(&mut self, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // one element of a `let` written in generation is the value of its iteration (`generated.rs`)
+        if let Some(element) = self.generated_element(expr, bindings) {
+            return element;
+        }
         let whole = self.fold(base, bindings)?;
         let (_, elements) = self.parts_of(expr, whole, "an index into a value")?;
         let index_node = self.design.expression_node(index).kind.clone();
@@ -192,7 +208,7 @@ impl ConstEval<'_, '_> {
                 Some(element) => Ok(*element),
                 None => Err(ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", elements.len()) }),
             },
-            None => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+            None => Err(ConstFault::mistyped(expr, "an index that is not an integer")),
         }
     }
 

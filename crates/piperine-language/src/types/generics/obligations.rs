@@ -4,9 +4,13 @@
 //! wherever a length is wanted and records the obligation under the item; the elaborator
 //! discharges it when it instantiates the item, naming the item and its arguments in the
 //! error. A call substitutes the arguments it infers and folds the lengths they decide.
+//!
+//! A length over a param of a module (`[f64; n]`, `Tail<{ n }>`) has its value in each body the module is lowered to (§8.1.2),
+//! so it is owed there, generic module or not: under the module, or under the value a placement gives when the length is the one
+//! the module placed declares ([`PlacedTerm`](super::placed_term::PlacedTerm)).
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, BodyExpressionId, FileId};
+use crate::pom::{DeclarationId, BodyExpressionId, Design, FileId};
 
 use super::GenericsSolver;
 use crate::types::{CheckedType, ConstTerm, Length, Substitution};
@@ -35,6 +39,8 @@ pub enum Obligation {
         /// What the callee's const params stand for in the definition, when `expected` is a length of the module a generic module
         /// places (`Tri::<M>`): the callee's own params are not the definition's (`GenericsTables::length_under`).
         under: Vec<(DeclarationId, ConstTerm)>,
+        /// Which rule compares them.
+        meeting: LengthMeeting,
     },
     /// A const expression over const parameters (an array length `N + 1`), which must fold for the
     /// instantiation.
@@ -51,13 +57,74 @@ pub enum Obligation {
     },
 }
 
+/// The rule that compares two array lengths once they have their values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthMeeting {
+    /// A value where a type is wanted: two that differ are `E0180`.
+    Value,
+    /// The initial value of an array of carriers or of nodes: two that differ are `E0210` (§5.1.5).
+    InitialValue,
+}
+
+impl Obligation {
+    /// The const terms the obligation folds; none for a `where`, which only a function owes.
+    fn terms(&self) -> Vec<ConstTerm> {
+        match self {
+            Obligation::Where { .. } => Vec::new(),
+            Obligation::SameLength { expected, found, .. } => [expected, found].into_iter().filter_map(Length::term).cloned().collect(),
+            Obligation::Constant { expression, .. } => vec![ConstTerm::Expression(*expression)],
+        }
+    }
+
+    /// Whether a length reads what the placement gives where it gives `value`.
+    fn reads_the_placement_of(&self, value: BodyExpressionId) -> bool {
+        self.terms().iter().flat_map(ConstTerm::placed_terms).any(|placed| placed.placement() == value)
+    }
+
+    /// Whether a term of it is known only in a body of the module being checked.
+    fn is_known_in_a_body(&self, design: &Design) -> bool {
+        self.terms().iter().any(|term| term.is_known_in_a_body(design))
+    }
+}
+
 impl GenericsSolver<'_, '_> {
-    /// Records `obligation` under the generic function being checked, when there is one.
+    /// Records `obligation` where it is discharged: under the value given to a placed module when it reads what that placement
+    /// gives, under the module being checked when it reads a param of a module, else under the generic item being checked, when
+    /// there is one.
     pub(in crate::types) fn defer(&mut self, obligation: Obligation) {
+        let design = self.state.design;
+        if obligation.is_known_in_a_body(design) {
+            let given = self.state.generics.given().filter(|given| obligation.reads_the_placement_of(*given));
+            let list = match (given, self.state.generics.module()) {
+                (Some(given), _) => self.state.result.given_obligations.entry(given).or_default(),
+                (None, Some(module)) => self.state.result.body_obligations.entry(module).or_default(),
+                (None, None) => return,
+            };
+            if !list.contains(&obligation) {
+                list.push(obligation);
+            }
+            return;
+        }
         if let Some(item) = self.state.generics.generic_item {
             let list = self.state.result.obligations.entry(item).or_default();
             if !list.contains(&obligation) {
                 list.push(obligation);
+            }
+        }
+    }
+
+    /// Marks the lengths of `value` that a param gives as those of an initial value: one that differs is `E0210` (§5.1.5).
+    pub(in crate::types) fn meet_as_initial_value(&mut self, value: BodyExpressionId) {
+        let at = (self.file_of_expression(value), self.state.design.expression_node(value).span);
+        let (module, item) = (self.state.generics.module(), self.state.generics.generic_item());
+        let result = &mut self.state.result;
+        let of_the_bodies = module.and_then(|module| result.body_obligations.get_mut(&module));
+        let of_the_instances = item.and_then(|item| result.obligations.get_mut(&item));
+        for obligation in of_the_bodies.into_iter().chain(of_the_instances).flatten() {
+            if let Obligation::SameLength { file, span, meeting, .. } = obligation
+                && (*file, *span) == at
+            {
+                *meeting = LengthMeeting::InitialValue;
             }
         }
     }
@@ -80,7 +147,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (found, expected) in deferred {
             let under = self.state.generics.length_under.clone();
-            self.defer(Obligation::SameLength { file, span, expected, found, under });
+            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value });
         }
         true
     }
@@ -96,6 +163,6 @@ impl GenericsSolver<'_, '_> {
     /// `ty` with the arguments of `substitution` replaced, and each const term that is an expression over const parameters
     /// folded now that their values are known ([`Substitution::instantiate`]).
     pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        substitution.instantiate(self.state.design, ty)
+        substitution.instantiate(&self.state.result, ty)
     }
 }

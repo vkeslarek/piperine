@@ -73,7 +73,7 @@ piperine run step              # a 5 µs transient
 
 ```console
 run step: transient, top Step
-@6.931071e-7 Step.mon trip v=5.000000e-1
+@6.931071e-7+0 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
 0.000000e0   1.000000e0  0.000000e0
@@ -83,17 +83,18 @@ time         Step.vin    Step.vout
 
 The line that starts with `@` is a monitor in the bench reporting the exact moment the output
 crossed 0.5 V: 693.1 ns, which is RC·ln 2, located inside the time step rather than rounded to
-it. Add `--plot step.svg` for the waveform.
+it (`+0` is the microstep of that instant). Add `--plot step.svg` for the waveform.
 
 ## A tour
 
 ### Analog: equations, not netlists
 
-A device is its equations. `+>` adds a term to a branch; `ddt` is a time derivative.
+A device is its equations. `+>` adds a term to a branch; `ddt` is the time derivative of a node or a signal, here a charge
+`q` and a flux `phi` the modules declare (`signal q: Charge;`).
 
 ```rust
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
-analog for Inductor  { v(p, n) +> ddt(l * i(p, n)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+analog for Inductor  { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }
 analog for Switch    { if ctl { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; } }
 ```
 
@@ -151,12 +152,18 @@ module Vco(vctl: Electrical, out clk: Bit = false) {
     f0: f64 = 1G;
     kvco: f64 = 100M;
     let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5); // phase in [-0.5, 0.5)
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+analog for Vco {
+    potential(rising) +> ph + 0.25;
+    potential(falling) +> ph - 0.25;
+    bound_step(0.05 / f0);
 }
 digital for Vco {
-    on above(ph + 0.25) { clk <- true; }
-    on cross(ph - 0.25) { clk <- false; }
+    on above(rising) { clk <- true; }
+    on cross(falling) { clk <- false; }
 }
-analog for Vco { bound_step(0.05 / f0); }
 ```
 
 Events compose: `rise`, `fall`, `changed`, `cross`, `above`, `at`, `every`, `init` and `settle`,
@@ -212,9 +219,11 @@ instance. `piperine test` runs every bench and judges it.
 ```rust
 module Monitor(a: Electrical) {
     level: f64 = 0.5;
+    signal over: Tracked;
 }
+analog for Monitor { potential(over) +> v(a) - level; }
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -245,11 +254,13 @@ pub module PowerSwitch(d: Electrical, s: Electrical, in g: Bit) {
     coss: f64 = 200p where coss >= 0.0;
     vf: f64 = 0.7;
     rd: f64 = 20m where rd > 0.0;
+    signal q: Charge;
     let gate = transition(if g { 1.0 } else { 0.0 }, 0.0, tsw, tsw);
 }
 analog for PowerSwitch {
     let gch = gate / ron + (1.0 - gate) / roff;
-    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(coss * v(d, s));
+    charge(q) +> coss * v(d, s);
+    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(q);
 }
 ```
 

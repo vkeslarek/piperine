@@ -1,6 +1,5 @@
 //! Types as written: the type a type node names, lowered to a [`CheckedType`] (§1, §3.8).
 
-use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
@@ -20,16 +19,24 @@ impl ExpressionTyping<'_, '_> {
         lowered
     }
 
+    /// [`ExpressionTyping::lower_type`] where a reference may stand, a parameter, a result or the type of a `let`: a bundle there is
+    /// the type of a reference to it (§7 rule 9).
+    pub(in crate::types) fn lower_reference_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        if self.state.design.bundle_struct_of_type(ty).is_some() {
+            return self.modules().bundle_type(ty);
+        }
+        self.lower_type(ty)
+    }
+
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
-    /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `P0001` (it would be read as `Pair`,
-    /// silently ignoring `4`). A generic declaration is read by `generic_nominal`.
+    /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `E0187` (§3.8.5). A generic declaration is read by `generic_nominal`.
     fn writes_no_arguments_to_a_plain_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> bool {
         let written = self.state.design.path_node(path).segments.last().is_some_and(|segment| segment.arguments.is_some());
         if !written || self.state.design.declaration_data(decl).generics_span.is_some() {
             return true;
         }
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        self.refuse_with(file, span, ValueForm::GenericArgumentsOnWhichHasNoGeneric, [name.to_string()]);
+        self.coded(file, "E0187", span, format!("`{name}` has no generic parameter, so it takes no generic argument (§3.8.5)"), "arguments of no parameter");
         false
     }
 
@@ -88,10 +95,13 @@ impl ExpressionTyping<'_, '_> {
             return self.lower_type(self_type);
         }
         match &node.kind {
+            // an alias stands in a type position only as the head of an `impl` (§8.6.11): the type it names, with the generic
+            // arguments it fixes
+            BodyTypeKind::Path(path) if let Some(alias) = self.state.design.alias_at(*path) => self.generics().alias_module_type(alias, *path, file, node.span),
             BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, *path, file, node.span),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
-                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
+                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, file, node.span),
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
                 // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
@@ -108,13 +118,25 @@ impl ExpressionTyping<'_, '_> {
                 // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
                 // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
-                PomResolution::Declaration(d) => {
-                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
-                    self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);
+                // §3.7.10: a trait is not a type
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) => {
+                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                    self.coded(file, "E0189", node.span, format!("`{name}` is a trait, not a type (§3.7.10): bound a generic parameter by it, `<T: {name}>`"), "a trait used as a type");
                     None
                 }
-                _ => {
-                    self.refuse(file, node.span, ValueForm::ThisType);
+                PomResolution::Declaration(d) => {
+                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
+                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                    self.coded(file, "E0161", node.span, format!("`{name}` names no type: it is a {what} (§3.4.1)"), "names no type");
+                    None
+                }
+                PomResolution::Unresolved => {
+                    self.broken_invariant(file, node.span, "a type the resolver left unresolved reached the checker with no diagnostic");
+                    None
+                }
+                PomResolution::Ground | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
+                    let written = self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                    self.coded(file, "E0161", node.span, format!("`{written}` names no type (§3.4.1)"), "names no type");
                     None
                 }
             },
@@ -134,7 +156,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Type node `ty`, a `flip` or a `_`, has no type here: `_` in the signature of an item is `E0181` (§1.2.12), so is a `_`
-    /// no initializer, closure call or position gives a type (§1.4.4), and a `flip` here is refused by name.
+    /// no initializer, closure call or position gives a type (§1.4.4), and a `flip`, which is the view of a bundle port, is `E0180` here (§7 rule 3).
     fn refuse_type(&mut self, file: FileId, ty: BodyTypeId) {
         let node = self.state.design.type_node(ty).clone();
         if matches!(node.kind, BodyTypeKind::Infer) && self.stands_in_item_signature(ty) {
@@ -142,7 +164,7 @@ impl ExpressionTyping<'_, '_> {
         } else if matches!(node.kind, BodyTypeKind::Infer) {
             self.coded(file, "E0181", node.span, "`_` stands where nothing gives it a type: an initializer or a position that has the type fills it (§1.2.12, §1.4.4)".to_string(), "type unknown");
         } else {
-            self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
+            self.mismatch_text(file, node.span, "a type", "`flip`, the view of a bundle port");
         }
     }
 
@@ -221,7 +243,7 @@ impl ExpressionTyping<'_, '_> {
         let Some(width) = width else {
             // a width the fold already refused (`E0103`) is that one fault, said once
             if self.state.diagnostics.count() == mark {
-                self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
+                self.coded(file, "E0103", span, format!("the width of `{}` is an integer const expression `>= 1` (§1.1)", family.name()), "not a width");
             }
             return None;
         };

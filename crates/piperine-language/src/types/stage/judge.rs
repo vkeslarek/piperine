@@ -10,7 +10,7 @@
 //! "Places" column is read the same way: a row whose rule says `judges_placements` has each instance placed in its position
 //! reported with the code of its cell.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
@@ -20,7 +20,7 @@ use crate::types::Callee;
 use super::effect::EmissionJudge;
 use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
-use super::purity::PureFunction;
+use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -59,13 +59,15 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The values bound to params (row 8), which elaboration folds. Kept after the judge has taken the sites.
+    bound_values: Vec<BodyExpressionId>,
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
     /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
     given_inputs: Vec<GivenInput>,
     /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
     /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
     conditional_sites: Vec<PositionSite>,
-    /// The `resolve` functions that MUST be pure (§4 rule 8), judged once every declaration is typed (`purity.rs`).
+    /// The functions that MUST be pure (a `resolve`, §4 rule 8; a `count`, §8.5.6), judged once every declaration is typed (`purity.rs`).
     pure_functions: Vec<PureFunction>,
     /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
     /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
@@ -73,6 +75,9 @@ pub(in crate::types) struct PositionSites {
     /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
     /// derived from that fault and not said again at a caller's argument.
     refused_inputs: BTreeSet<DeclarationId>,
+    /// The events a reaction body reads, each the whole expression read: a call in one that places a `cross` or an `at` is
+    /// judged once every call has its callee (§13 rule 10).
+    reaction_events: BTreeSet<BodyExpressionId>,
 }
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
@@ -109,7 +114,13 @@ impl PositionSites {
     /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
     /// it reads the solve or emits.
     pub(in crate::types) fn note_pure_function(&mut self, function: DeclarationId, head: &str) {
-        self.pure_functions.push(PureFunction { function, head: head.to_string() });
+        self.pure_functions.push(PureFunction { function, head: head.to_string(), rule: PurityRule::DrivesCombine });
+    }
+
+    /// Record that `function` is the `count` of the `impl InstanceMultiplicity` written `head` (§8.5.6): the judge reports `E0321` when
+    /// it reads the solve or emits.
+    pub(in crate::types) fn note_count(&mut self, function: DeclarationId, head: &str) {
+        self.pure_functions.push(PureFunction { function, head: head.to_string(), rule: PurityRule::CopiesCounted });
     }
 
     /// Record that `default` is the default of the param `owner`.
@@ -183,11 +194,21 @@ impl PositionSites {
         &self.structural_roots
     }
 
+    /// The values bound to params, in order of expression.
+    pub(in crate::types) fn bound_values(&self) -> &[BodyExpressionId] {
+        &self.bound_values
+    }
+
     /// Record that `expression`, a placement, stands at the row `row` of T1, named `words`, where the row places none; also when
     /// it is already a position of that row (a statement of the body that is the placement).
     pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
         self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code: position.code(), words, placed: true, input: None, when_none: None });
+    }
+
+    /// Record that a reaction body reads the event `expression`.
+    pub(in crate::types) fn note_reaction_event(&mut self, expression: BodyExpressionId) {
+        self.reaction_events.insert(expression);
     }
 
     /// Whether `expression` is already recorded as a placement where none may be (a reaction body, row 22, or a function body,
@@ -243,9 +264,11 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.bound_values = taken.sites.values().filter(|site| site.row.number == 8).map(|site| site.expression).collect();
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
         self.checker.state.positions.given_inputs = given;
+        self.judge_reaction_events(&taken);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
@@ -299,14 +322,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         false
     }
 
-    /// `E0203` for each `resolve` of `pure_functions` that reads the solve or emits (§4 rule 8): it runs wherever drives combine.
+    /// The code of its rule (`PurityRule`) for each of `pure_functions` that reads the solve or emits.
     fn judge_purity(&mut self, table: &StageTable, pure_functions: &[PureFunction]) {
         for pure in pure_functions {
             let design = self.checker.state.design;
             let Some(reason) = pure.reason_to_refuse(design, table) else { continue };
             let data = design.declaration_data(pure.function);
-            let message = format!("{}: `resolve` {reason}, and it MUST be pure (§4 rule 8)", pure.head);
-            self.checker.coded(data.file, "E0203", data.span, message, "not an `impl Resolve<X, V>`");
+            self.checker.coded(data.file, pure.rule.code(), data.span, pure.rule.message(&pure.head, &reason), pure.rule.label());
         }
     }
 
@@ -334,6 +356,23 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             self.checker.coded(file, code, span, message, "an instance where none may be placed");
         }
         !placed.is_empty()
+    }
+
+    /// `E0350` for each call, in an event a reaction body reads, that places an `at` there: one a `fn` with an `Event`
+    /// result places where it is called (§13 rule 10), and one written as an operand. One recorded as a placement of `taken` is
+    /// reported there.
+    fn judge_reaction_events(&mut self, taken: &PositionSites) {
+        let sources = self.checker.state.result.event_sources();
+        let placed: BTreeSet<BodyExpressionId> = taken.reaction_events.iter().flat_map(|read| sources.placed_in(*read)).collect();
+        for call in placed {
+            if taken.sites.get(&call).is_some_and(|site| site.placed) {
+                continue;
+            }
+            let file = self.checker.file_of_expression(call);
+            let span = self.checker.state.design.expression_node(call).span;
+            let message = "this call places an `at` in a reaction body, which admits no instance (§13 rule 10, Appendix B.2.1, row 22)".to_string();
+            self.checker.coded(file, "E0350", span, message, "an instance where none may be placed");
+        }
     }
 
     /// The placement `expression` is itself, with the name of the module it places.
@@ -401,7 +440,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if reach.call.is_none() && !(reach.written && judges_written) {
                 return false;
             }
-            table.chain(site.expression)
+            self.chain_left(table, site.expression, limit)
         };
         if self.already_said(site) {
             return false;
@@ -526,6 +565,34 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }
         reach
+    }
+
+    /// The chain from `root` to what is later than `limit` in it and not said yet: the table's own, unless that reads through
+    /// a `let` already reported, when it is the chain of the first later part that does not.
+    fn chain_left(&self, table: &StageTable, root: BodyExpressionId, limit: Stage) -> Vec<StageLink> {
+        let chain = table.chain(root);
+        if !self.through_reported(table, &chain) {
+            return chain;
+        }
+        let design = self.checker.state.design;
+        let walk = BodyWalk::new(design);
+        let mut pending = VecDeque::from(walk.expression_children(&design.expression_node(root).kind));
+        while let Some(at) = pending.pop_front() {
+            if table.stage(at).is_none_or(|stage| stage <= limit) {
+                continue;
+            }
+            let left = table.chain(at);
+            if !left.is_empty() && !self.through_reported(table, &left) {
+                return left;
+            }
+            pending.extend(walk.expression_children(&design.expression_node(at).kind));
+        }
+        chain
+    }
+
+    /// Whether `chain` is read through a `let` whose value was reported at its own position.
+    fn through_reported(&self, table: &StageTable, chain: &[StageLink]) -> bool {
+        chain.iter().any(|link| matches!(link, StageLink::Through(declaration) if table.value_root(*declaration).is_some_and(|value| self.reported_values.contains(&value))))
     }
 
     /// Whether `chain` is read through a `const`.

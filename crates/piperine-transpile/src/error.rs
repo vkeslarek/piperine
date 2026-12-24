@@ -97,6 +97,20 @@ pub enum TranspileError {
         /// The first differing entry and its values.
         entry: String,
     },
+    /// The library of an external module could not be opened (`E0372`) or does not match the module's interface
+    /// (`E0373`): Part III §8.5.9 and §8.5.11.
+    External {
+        /// The language's code of the failure: `E0372` or `E0373`.
+        code: &'static str,
+        /// The extern module's name.
+        module: String,
+        /// Where the module's link is written.
+        origin: IrOrigin,
+        /// The library's resolved path.
+        path: PathBuf,
+        /// What failed.
+        cause: String,
+    },
     /// A compiler setting is missing or invalid.
     Setting {
         /// The setting's name.
@@ -156,6 +170,9 @@ impl fmt::Display for TranspileError {
             TranspileError::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),
             TranspileError::ShapeMismatch { body, entry } => {
                 write!(f, "the compiled `{body}` declares {entry} unlike its plan (a transpiler defect)")
+            }
+            TranspileError::External { code, module, origin, path, cause } => {
+                write!(f, "{code}: the extern module `{module}` at {} links {}: {cause}", at(origin), path.display())
             }
             TranspileError::Setting { name, value, valid } => write!(f, "{name} = `{value}` is not valid: {valid}"),
         }

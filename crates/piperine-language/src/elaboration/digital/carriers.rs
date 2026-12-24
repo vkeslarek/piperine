@@ -10,12 +10,12 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, Reach, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
-use crate::refusal::forms::{DigitalForm, ValueForm};
+use crate::elaboration::analog::histories::{CarrierHistories, HistoryBranch};
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
 use crate::types::{Length, Nominal, CheckedType};
 
@@ -25,25 +25,34 @@ pub(in crate::elaboration) struct Structure {
     /// The nodes of the body in the order the IR numbers them: its own ports, then its own signals,
     /// then the signals of the hoisted frames (`hoist.rs`), each with the plan placement reads.
     pub(in crate::elaboration) nodes: Vec<(BodyNode, NodePlan)>,
+    /// The explicit nodes of the body, which it has no node for (`explicit_nodes.rs`).
+    pub(in crate::elaboration) explicit_nodes: crate::elaboration::analog::explicit_nodes::ExplicitNodes,
     /// The windows of arrays of carriers each child binds: (child index, one entry per carrier port).
     pub(in crate::elaboration) child_windows: Vec<(u32, Vec<Option<piperine_ir::CarrierWindow>>)>,
     /// The arrays of nodes of the body, in declaration order (`carrier_arrays.rs`).
     pub(super) node_arrays: Vec<piperine_ir::NodeArray>,
     /// The arrays of no element the body declares (`carrier_arrays.rs`).
     pub(in crate::elaboration) empty_arrays: Vec<piperine_ir::EmptyArray>,
+    /// How a host names the elements of the arrays of carriers whose element `k` is not `name[k]` (`generated_arrays.rs`).
+    pub(in crate::elaboration) element_names: Vec<piperine_ir::ElementNames>,
     /// The hoisted frames that add a node or an `analog` statement to the body (`BodyData::hoisted`).
     pub(in crate::elaboration) hoisted: Vec<Hoisted>,
     pub(in crate::elaboration) carriers: Vec<Carrier>,
+    /// The `where` of each signal that starts at a value, which each instance judges (`signal_where.rs`).
+    pub(in crate::elaboration) initial_conditions: Vec<super::signal_where::InitialCondition>,
     /// How many of the leading `carriers` are ports of the body's own module (they come first): a resolved
     /// port binds the parent's net like an `in` or `out` one, a resolved signal makes its own.
     pub(in crate::elaboration) port_carriers: usize,
-    /// The resolved carriers of the body, in carrier order: the index, the declaration and the nature (`resolvers.rs`).
-    pub(in crate::elaboration) resolved_carriers: Vec<(u32, DeclarationId, DeclarationId)>,
+    /// The resolved carriers of the body, in carrier order (`resolved_drives.rs`).
+    pub(in crate::elaboration) resolved_carriers: Vec<super::resolved_drives::ResolvedCarrier>,
     /// The carriers some reaction of the body commits to.
     pub(in crate::elaboration) committed: BTreeSet<u32>,
     /// The carriers whose `others()` the body reads.
     pub(in crate::elaboration) others_read: BTreeSet<u32>,
     pub(in crate::elaboration) drives: Vec<Drive>,
+    /// The table of locals the drives of the body share (`piperine_ir::Body::drive_locals`): it is a table apart because a placement
+    /// hoisted while the `analog` block is lowered makes drives, when the body's own table is still growing.
+    pub(in crate::elaboration) drive_locals: Vec<piperine_ir::Local>,
     /// The locals of the body while a reaction, which has a table of its own, is lowered (`site_inputs.rs`).
     pub(in crate::elaboration) parked_locals: Option<Vec<piperine_ir::Local>>,
     /// The carriers of the body (with the window of an array of them) that children hold at an `out` port: the part
@@ -54,6 +63,8 @@ pub(in crate::elaboration) struct Structure {
     pub(super) streams: Vec<Stream>,
     /// The derivative sites of the body, in the order their `Expr::Derivative` reads number them.
     pub(in crate::elaboration) derivatives: Vec<Derivative>,
+    /// The derivative and last-accepted site of each branch, which every read of the branch's past in the body shares (`histories.rs`).
+    pub(in crate::elaboration) histories: CarrierHistories,
     /// The `ddx` calls of the body, in source order (`partial.rs`).
     pub(in crate::elaboration) partial_derivatives: Vec<piperine_ir::PartialDerivative>,
     /// The `ddt`s of the body that are whole addends of a contribution, in source order (`contribute.rs`).
@@ -63,7 +74,7 @@ pub(in crate::elaboration) struct Structure {
     /// The convolution sites of the body, in the order their `Expr::Convolution` reads number them.
     pub(in crate::elaboration) convolutions: Vec<piperine_ir::ConvolutionSite>,
     /// The branches of the body, while its reactions and guards are lowered: one that reads a flow reads the unknown of its branch.
-    pub(in crate::elaboration) solved_branches: Option<Vec<piperine_ir::Branch>>,
+    pub(in crate::elaboration) solved_branches: Option<crate::elaboration::analog::branches::BranchTable>,
     /// The last-accepted sites of the body, in the order their `Expr::LastAccepted` reads number them.
     pub(in crate::elaboration) last_accepted: Vec<piperine_ir::LastAcceptedSite>,
     /// The noise sources of the body, in the order their `Expr::Noise` reads number them.
@@ -72,12 +83,15 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) session_parameters: Vec<piperine_ir::SessionParameter>,
     /// The trace sites of the body (`emit` in `analog`), in the order their `Statement::Trace` numbers them.
     pub(super) traces: Vec<piperine_ir::TraceSite>,
+    /// The recursions that emit the body calls, each as its functions (`recorded_calls.rs`).
+    pub(super) recorded: Vec<std::rc::Rc<super::recorded_calls::RecordedFunctions>>,
     /// The carriers each child binds at its carrier ports: (child index, one entry per port).
     pub(in crate::elaboration) child_carriers: Vec<(u32, Vec<Option<u32>>)>,
     /// The param values of children that read the parent's params: (child, param, value).
     pub(in crate::elaboration) child_params: Vec<(u32, u32, ChildValue)>,
-    /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`).
-    pub(in crate::elaboration) reaches: Vec<Reach>,
+    /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`), each by its name in the child's body
+    /// (`reach/slots.rs`).
+    pub(in crate::elaboration) reaches: Vec<crate::elaboration::structure::reach::slots::ReachedSlot>,
     /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
     pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
@@ -105,14 +119,21 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) prefix: String,
     /// The carrier of the body each discrete port or signal declaration of `module` is.
     pub(in crate::elaboration) carriers: BTreeMap<DeclarationId, u32>,
+    /// The array of carriers of its own each array of resolved carriers of `module` is: its first carrier, and the shape its
+    /// consecutive carriers have (`separate_elements.rs`).
+    pub(in crate::elaboration) resolved_arrays: BTreeMap<DeclarationId, (u32, super::carrier_arrays::ArrayShape)>,
     /// The terminal of the body each node port and node `signal` declaration of `module` is: frame
     /// 0's are the body's own nodes; a hoisted frame's node port is the caller's terminal for its
-    /// argument, and its node `signal` a node the body gained (`hoist.rs`).
+    /// argument, and its node `signal` a node the body gained (`hoist.rs`); a reach frame's node port is the terminal its
+    /// placement connects too (`reach/port_nodes.rs`).
     pub(in crate::elaboration) nodes: BTreeMap<DeclarationId, Terminal>,
+    /// The nodes of each published `analog` `let` of `module`, one for each `f64` of its value (`reach/published_lets.rs`).
+    pub(in crate::elaboration) published: BTreeMap<DeclarationId, Vec<Terminal>>,
     /// The shape of each array of nodes of `nodes`: its first terminal is element 0 (`carrier_arrays.rs`).
     pub(in crate::elaboration) node_shapes: BTreeMap<DeclarationId, super::carrier_arrays::ArrayShape>,
-    /// The terminal of each element of an array port of nodes that the placer connects, in flat order: the elements of a placement's
-    /// array port need not be consecutive nodes (`[a, gnd]`), so its shape is in `node_shapes` and its elements are here, not in `nodes`.
+    /// The terminal of each element of an array whose elements need not be consecutive nodes, in flat order: an array port of nodes that
+    /// the placer connects (`[a, gnd]`), an array of signals with an element that is an explicit node (`explicit_elements.rs`). Its shape
+    /// is in `node_shapes` and its elements are here, not in `nodes`.
     pub(in crate::elaboration) node_elements: BTreeMap<DeclarationId, Vec<Terminal>>,
     /// The arrays of carriers declared with length 0 (§1.2.3): no carrier of the body, since no element exists to hold
     /// (`carrier_arrays.rs`). Every element of one is out of range, and read whole it is the empty array.
@@ -120,6 +141,9 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// The params of a hoisted module or of a reach frame's, bound to constants by the placement or their defaults
     /// (`reach/placement_params.rs`).
     pub(in crate::elaboration) params: BTreeMap<DeclarationId, TypeConstant>,
+    /// The elements of the arrays of signals of `module` that are explicit nodes under the params of the frame, found once
+    /// (`explicit_elements.rs`).
+    pub(in crate::elaboration) explicit_elements: Option<std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
     /// The params of a reach frame's module whose value does not fold (a value over a param of the reader that is not a key): the
     /// expression each is read as, where a `let` of the child reads it (`reach/placement_params.rs`).
     pub(in crate::elaboration) deferred_params: BTreeMap<DeclarationId, crate::elaboration::structure::reach::placement_params::DeferredParam>,
@@ -132,18 +156,15 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) placements: BTreeMap<crate::elaboration::structure::hoist::PlacementKey, usize>,
     /// The placements whose hoisting failed, already reported.
     pub(in crate::elaboration) failed: BTreeSet<crate::elaboration::structure::hoist::PlacementKey>,
-    /// The derivative site of each `ddt` call read in the frame (`derivatives.rs`): one call, one site, in each copy of an unrolled
-    /// loop's body (`CarrierFrame::forget_sites_of`).
-    pub(in crate::elaboration) derivatives: BTreeMap<BodyExpressionId, u32>,
-    /// The delay site of each `delay` call read in the frame (`delays.rs`): one call, one site, in each copy of an unrolled loop's
-    /// body.
-    pub(in crate::elaboration) delays: BTreeMap<BodyExpressionId, u32>,
-    /// The convolution site of each `convolve` call read in the frame (`convolutions.rs`): one call, one site, in each copy of an
-    /// unrolled loop's body.
-    pub(in crate::elaboration) convolutions: BTreeMap<BodyExpressionId, u32>,
-    /// The last-accepted site of each `last_accepted` call read in the frame (`last_accepted.rs`): one call, one site, in each copy
+    /// The modules with no result an `analog` block of the frame has placed (`children.rs`): one placement, one instance, in each copy
     /// of an unrolled loop's body.
-    pub(in crate::elaboration) last_accepted: BTreeMap<BodyExpressionId, u32>,
+    pub(in crate::elaboration) block_placements: BTreeSet<BodyExpressionId>,
+    /// The delay site of each `delay` call and branch read in the frame (`delays.rs`): one call, one site, in each copy of an
+    /// unrolled loop's body (`CarrierFrame::forget_sites_of`).
+    pub(in crate::elaboration) delays: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
+    /// The convolution site of each `convolve` call and branch read in the frame (`convolutions.rs`): one call, one site, in each
+    /// copy of an unrolled loop's body.
+    pub(in crate::elaboration) convolutions: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
     /// The noise source of each `noise` call read in the frame (`noise.rs`): one call, one source, in each copy of an unrolled
     /// loop's body.
     pub(in crate::elaboration) noise_sources: BTreeMap<BodyExpressionId, u32>,
@@ -152,9 +173,20 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// For a reach frame below another (`reach/fields.rs`), the placement it stands for in the parent reach frame and the ordinals of its
     /// iteration there: a child of a child, reached through the chain of `parent`s up to the frame of a child of the body.
     pub(in crate::elaboration) placement: Option<(DeclarationId, Vec<u64>)>,
+    /// For a reach frame, the call that places its module: what its node ports are connected to (`reach/port_nodes.rs`).
+    pub(in crate::elaboration) connection: Option<BodyExpressionId>,
+    /// The node ports of a reach frame whose connection is being read, which no other read of it goes through.
+    pub(in crate::elaboration) connecting: BTreeSet<DeclarationId>,
     /// The loop variables of the unrolled analog loops the placement sat in when it was hoisted,
     /// each a constant: what the caller's expressions of its inputs read (`unroll.rs`).
     pub(in crate::elaboration) unrolled: Bindings,
+    /// The ordinal of the iteration of each unrolled loop around the placement when it was hoisted, outermost first: what a placement
+    /// in the caller's expressions is named by (`unroll.rs`).
+    pub(in crate::elaboration) loop_ordinals: Vec<u64>,
+    /// The lengths its module reads through the instances it places (`structure/reach/placed_lengths.rs`).
+    pub(in crate::elaboration) placed: crate::elaboration::constants::PlacedLengths,
+    /// The items its module reads of the instances it places (`structure/reach/instance_items.rs`), and no other binding.
+    pub(in crate::elaboration) instance_items: Bindings,
     /// What the generation of the frame's module unrolls into while the frame is not the one being lowered (parked by `enter_frame`;
     /// `StructureTables::generated` holds the active frame's, `hoist.rs`).
     pub(in crate::elaboration) generated: crate::elaboration::structure::generation::GeneratedItems,
@@ -166,7 +198,37 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) substitution: crate::types::Substitution,
 }
 
+/// The sites some calls of a frame made, taken out of its tables.
+#[derive(Debug, Clone, Default)]
+pub(in crate::elaboration) struct CallSites {
+    /// The delay sites (`CarrierFrame::delays`).
+    delays: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
+    /// The convolution sites (`CarrierFrame::convolutions`).
+    convolutions: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
+    /// The noise sources (`CarrierFrame::noise_sources`).
+    noise_sources: BTreeMap<BodyExpressionId, u32>,
+}
+
 impl CarrierFrame {
+    /// The sites the calls `calls` made and still read.
+    pub(in crate::elaboration) fn sites_of(&self, calls: &[BodyExpressionId]) -> CallSites {
+        CallSites {
+            delays: self.delays.iter().filter(|((call, _), _)| calls.contains(call)).map(|(read, site)| (*read, *site)).collect(),
+            convolutions: self.convolutions.iter().filter(|((call, _), _)| calls.contains(call)).map(|(read, site)| (*read, *site)).collect(),
+            noise_sources: self.noise_sources.iter().filter(|(call, _)| calls.contains(call)).map(|(call, site)| (*call, *site)).collect(),
+        }
+    }
+
+    /// Makes `sites` the ones the calls `calls` read, and gives the ones it replaces.
+    pub(in crate::elaboration) fn exchange_sites(&mut self, calls: &[BodyExpressionId], sites: CallSites) -> CallSites {
+        let replaced = self.sites_of(calls);
+        self.forget_sites_of(calls);
+        self.delays.extend(sites.delays);
+        self.convolutions.extend(sites.convolutions);
+        self.noise_sources.extend(sites.noise_sources);
+        replaced
+    }
+
     /// Whether the frame names a placed child (`reach/fields.rs`) rather than the body's own module or a hoisted placement: a child of the
     /// body, or a child of such a child.
     pub(in crate::elaboration) fn is_reached(&self) -> bool {
@@ -174,32 +236,24 @@ impl CarrierFrame {
     }
 
     /// Starts a new copy of an unrolled loop's body whose expressions are `inside`: each core site a call of the body made in
-    /// the copy before (every [`CoreSite`] that keeps a table here) is forgotten, so the copy makes its own, over its own input
-    /// (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site.
+    /// the copy before (every [`CoreSite`] a call has for itself) is forgotten, so the copy makes its own, over its own input
+    /// (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site. The sites of a `ddt` and a
+    /// `last_accepted` are their branch's (`CarrierHistories`), and a `limit` keeps no table: its site is made afresh each time its
+    /// call is lowered (`ElaboratorScope::analog`'s `limits`).
     pub(in crate::elaboration) fn forget_sites_of(&mut self, inside: &[BodyExpressionId]) {
         for site in CoreSite::ALL {
-            if let Some(table) = self.site_table(site) {
-                table.retain(|call, _| !inside.contains(call));
+            match site {
+                CoreSite::Noise => self.noise_sources.retain(|call, _| !inside.contains(call)),
+                CoreSite::Delay => self.delays.retain(|(call, _), _| !inside.contains(call)),
+                CoreSite::Convolution => self.convolutions.retain(|(call, _), _| !inside.contains(call)),
+                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit => {}
             }
-        }
-    }
-
-    /// The site each call of the kind `site` read in the frame made, by call; `None` for a `limit`, whose site is made
-    /// afresh each time its call is lowered (`ElaboratorScope::analog`'s `limits`), so it keeps no table to forget.
-    fn site_table(&mut self, site: CoreSite) -> Option<&mut BTreeMap<BodyExpressionId, u32>> {
-        match site {
-            CoreSite::Derivative => Some(&mut self.derivatives),
-            CoreSite::Noise => Some(&mut self.noise_sources),
-            CoreSite::Delay => Some(&mut self.delays),
-            CoreSite::Convolution => Some(&mut self.convolutions),
-            CoreSite::LastAccepted => Some(&mut self.last_accepted),
-            CoreSite::Limit => None,
         }
     }
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, connection: None, connecting: BTreeSet::new(), unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), instance_items: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 
@@ -213,6 +267,7 @@ impl DigitalLowering<'_, '_, '_> {
         // a bundle port or signal stands for its fields: each leaf is a carrier or a node, the bundle itself neither (`bundles.rs`)
         let children = self.state.design.module_items(&children);
         let discrete = |this: &Self, c: &DeclarationId| this.state.types.carrier(*c).is_some() && this.state.types.node_array(*c).is_none();
+        let never: Vec<DeclarationId> = self.structure().unelaborated_signals().into_iter().filter(|c| discrete(self, c)).collect();
         let ports = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && discrete(self, c));
         let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && discrete(self, c));
         for decl in ports.chain(signals).collect::<Vec<_>>() {
@@ -221,23 +276,30 @@ impl DigitalLowering<'_, '_, '_> {
                 self.give_initial_value(frame, decl, held);
                 continue;
             }
-            self.structure().generated_items_complete(decl);
             if self.is_empty_array(frame, decl) {
                 self.state.structure.frames[frame].empty_arrays.insert(decl);
                 self.record_empty_array(frame, decl);
+            } else if self.is_resolved_array(decl) {
+                self.lower_resolved_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
+                let initial = carrier.initial_value;
                 let index = self.add_carrier(carrier);
+                self.keep_initial_condition(frame, decl, index, initial);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
+                self.record_element_names(frame, decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
                 }
-                let resolved_nature = match self.state.constants.typed_carrier(decl).as_ref() {
-                    Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
-                    _ => None,
-                };
-                if let Some(nature) = resolved_nature {
-                    self.state.digital.structure.resolved_carriers.push((index, decl, nature));
+                if let Ok(Some(nature)) = self.resolved_nature(decl) {
+                    self.record_resolved_carrier(index, decl, nature);
                 }
+            }
+        }
+        // a generated array no iteration made an element of holds none: an empty one when its range has no iteration
+        for decl in never {
+            self.state.structure.frames[frame].empty_arrays.insert(decl);
+            if self.structure().generated_places(decl, frame).is_some_and(|places| places.held().is_none()) {
+                self.record_empty_array(frame, decl);
             }
         }
     }
@@ -273,9 +335,15 @@ impl DigitalLowering<'_, '_, '_> {
             _ => None,
         };
         if carried.is_none() {
-            self.refuse(file, span, DigitalForm::CarrierWhoseValueTypeHasNoValue);
+            self.carrier_holds_no_value(file, span);
         }
         carried
+    }
+
+    /// `E0112` for the carrier declared at `span` whose value type has no value in the IR.
+    pub(super) fn carrier_holds_no_value(&mut self, file: crate::pom::FileId, span: crate::msl::Span) {
+        let message = "the type of a carrier has no value to carry: a carrier holds only a type that implements `Repr` (part I §2)";
+        self.report(file, crate::msl::Diagnostic::new("E0112", message, span, "a type with no value"));
     }
 
     /// Lowers a port or signal in its frame to a carrier, including its initial value and shape.
@@ -291,15 +359,7 @@ impl DigitalLowering<'_, '_, '_> {
             DeclarationKind::Signal(s) => (CarrierRole::Signal, s.initial_value),
             _ => return None,
         };
-        let resolved = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
-            Some(array) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { nature, .. } if self.state.design.is_resolved_nature(*nature)) => {
-                self.refuse(data.file, data.span, DigitalForm::ArrayOfResolvedCarriers);
-                return None;
-            }
-            _ => None,
-        };
-        if let Some(nature) = resolved {
+        if let Some(nature) = self.resolved_nature(decl).ok()? {
             return self.lower_resolved_carrier(frame, decl, nature, init);
         }
         let ty = self.carried_type(decl)?;
@@ -307,8 +367,6 @@ impl DigitalLowering<'_, '_, '_> {
             true => Some(self.carrier_array_shape(decl, frame)?.0),
             false => None,
         };
-        // a generated carrier refused for its gaps keeps no initial value: the refusal is the one diagnostic
-        let init = init.filter(|_| !self.state.structure.generated.refused.contains(&decl));
         let init = match init {
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
@@ -317,7 +375,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             Some(expr) if array.is_some() => {
                 let shape = array.clone()?;
-                Some(self.array_initial_value(decl, expr, &shape, &ty, frame)?)
+                Some(self.array_initial_value(expr, &shape, &ty, frame)?)
             }
             Some(expr) => match self.values().hand_written_encode(decl) {
                 Some((encode, arguments)) => Some(self.values().encoded_initial_value(expr, encode, &arguments, frame)?),
@@ -326,7 +384,6 @@ impl DigitalLowering<'_, '_, '_> {
                     Some(self.values().ir_constant(value, &ty))
                 }
             },
-            None if resolved.is_some() => None,
             // a type with a hand-written `Repr` and a `Default` starts at the levels `encode` gives for its default (GN-32 AC 2); a
             // type with no `Default` has none to start at: the carrier takes its value from what drives it
             None if let Some((encode, arguments)) = self.values().hand_written_encode(decl)
@@ -340,51 +397,11 @@ impl DigitalLowering<'_, '_, '_> {
             None if frame == 0 || matches!(data.kind, DeclarationKind::Signal(_)) => self.default_initial_value(decl, &ty),
             None => None,
         };
+        // the connection of an `in` port gives its value and discards what the port declares: the top alone has none (§8.1.7)
+        let is_top = self.state.structure.top == Some(self.state.structure.frames[0].module);
+        let init = init.filter(|_| role != CarrierRole::In || is_top);
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
         Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.declaration(decl), count: array.map(|shape| shape.count()) })
-    }
-
-    /// The carrier of the resolved port or signal `decl` of the nature `nature`: it reads the nature's `value` and is driven
-    /// with the type `X` of the `impl Resolve` its drives picked (§5.2.15), and with none when the module only reads it. An initial value `= v` is the module's first drive of
-    /// it at `(0, 0)`, of type `X` (§5.2.3); a drive with none starts at the `Default` of `X` when it has one (§5.2.12).
-    /// A carrier this module does not drive has no initial value. `None` after a diagnostic.
-    fn lower_resolved_carrier(&mut self, frame: usize, decl: DeclarationId, nature: DeclarationId, init: Option<BodyExpressionId>) -> Option<Carrier> {
-        let data = self.state.design.declaration_data(decl).clone();
-        let chosen = self.chosen_resolve_implementation(decl, nature);
-        let driven = match &chosen {
-            Some(chosen) => match self.values().value_type(&chosen.driven) {
-                Some(driven) => Some(driven),
-                None => {
-                    self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
-                    return None;
-                }
-            },
-            None => None,
-        };
-        let ty = self.carried_type(decl)?;
-        let init = match (init, chosen.zip(driven.clone())) {
-            (Some(expr), Some((_, driven))) => {
-                let value = self.carrier_initial_value(expr, frame)?;
-                Some(self.values().ir_constant(value, &driven))
-            }
-            // the checker picks an `impl` for every initial value (§5.2.3): one with none is a broken invariant
-            (Some(_), None) => {
-                self.internal_error("an initial value of a resolved carrier picked no `impl Resolve`");
-                return None;
-            }
-            (None, Some((chosen, driven))) => self.default_constant(&chosen.driven, &driven),
-            (None, None) => None,
-        };
-        let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.declaration(decl), count: None })
-    }
-
-    /// The `impl Resolve` the first drive of the resolved carrier `decl` of `nature` picked (§5.2.15): the `X` its module drives
-    /// it with. `None` when no drive of it picked one: a module that only reads the carrier sees `V` and needs no `X`, and the
-    /// net's `X` is its drivers' (`resolvers.rs`).
-    pub(in crate::elaboration) fn chosen_resolve_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<crate::types::ResolveImpl> {
-        let picked = self.concrete_implementation(decl, nature)?;
-        self.state.types.resolve_impls(nature).iter().find(|candidate| candidate.implementation == picked).cloned()
     }
 
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the
@@ -445,19 +462,18 @@ impl DigitalLowering<'_, '_, '_> {
     fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         // the impl the type's own choice gives (`chosen_impl`), as the value path reads it: never the first impl of the head
         let function = self.state.constants.written_default(ty)?.item;
+        let arguments = nominal.arguments.iter().map(crate::elaboration::functions::instances::ConcreteValue::of).collect::<Option<Vec<_>>>()?;
+        let substitution = self.instance_substitution(function, &arguments);
+        self.tail_constant(function, substitution, stored)
+    }
+
+    /// The constant the function `function` of no parameter returns under `substitution`, held as `stored`: its tail, folded.
+    /// `None` when the body is no tail expression that folds.
+    pub(in crate::elaboration) fn tail_constant(&mut self, function: DeclarationId, substitution: crate::types::Substitution, stored: &ValueType) -> Option<TypeConstant> {
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;
         let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
-        let arguments: Vec<crate::elaboration::functions::instances::ConcreteValue> = nominal
-            .arguments
-            .iter()
-            .map(|argument| match argument {
-                crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value)) => Some(crate::elaboration::functions::instances::ConcreteValue::Const(*value)),
-                crate::types::GenericValue::Type(ty) => Some(crate::elaboration::functions::instances::ConcreteValue::Type(ty.clone())),
-                _ => None,
-            })
-            .collect::<Option<_>>()?;
-        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
+        let outer = self.elaboration.state.constants.set_substitution(substitution);
         // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
         // its own, and an enum is a composite whatever its variant holds
         let folded = if stored.is_composite() || matches!(stored, ValueType::Enum(_)) { self.values().composite_constant_as(expr, &Bindings::new(), stored) } else { self.state.constants.value(expr, &Bindings::new()) };
@@ -493,9 +509,17 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.empty_array(body, array);
             self.built(built);
         }
+        for names in std::mem::take(&mut structure.element_names) {
+            let built = self.state.builder.element_names(body, names);
+            self.built(built);
+        }
         for mut drive in std::mem::take(&mut structure.drives) {
             self.own_each([&mut drive.value].into_iter().chain(&mut drive.after).chain(Projection::indexes_mut(&mut drive.path)));
             let built = self.state.builder.drive(body, drive);
+            self.built(built);
+        }
+        if !structure.drive_locals.is_empty() {
+            let built = self.state.builder.drive_locals(body, std::mem::take(&mut structure.drive_locals));
             self.built(built);
         }
     }
@@ -583,10 +607,6 @@ impl DigitalLowering<'_, '_, '_> {
                 self.own_each([expression]);
             }
             let built = self.state.builder.child_param(body, child, param, value);
-            self.built(built);
-        }
-        for reach in std::mem::take(&mut structure.reaches) {
-            let built = self.state.builder.reach(body, reach);
             self.built(built);
         }
         for frozen in std::mem::take(&mut structure.frozen_params) {

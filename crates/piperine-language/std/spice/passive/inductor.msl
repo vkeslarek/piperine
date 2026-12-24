@@ -89,19 +89,22 @@ pub module Inductor(p: Electrical, n: Electrical) {
     tnom: f64 = 27.0;
     /// The node the mutual inductors attach to (decision D10).
     pub signal link: FluxLink;
+    /// The flux of the branch, that of its own current and what the mutual inductors push into the coil.
+    signal whole: Flux;
 }
 
 analog for Inductor {
     let inductance = l * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let root = inductance.sqrt();
+    // one state, the whole flux, as ngspice's `INDflux`: its truncation error is measured against that flux
+    flux(whole) +> inductance * i(p, n) / multiplier + root * flow(link, gnd);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         i(p, n) +> ic.unwrap_or(0.0);
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        // one state, the whole flux, as ngspice's `INDflux`: its truncation error is measured against that flux
-        v(p, n) +> ddt(inductance * i(p, n) / multiplier + root * flow(link, gnd));
+        v(p, n) +> ddt(whole);
     }
 }
 
@@ -139,6 +142,8 @@ pub module GeometricInductor(p: Electrical, n: Electrical) {
     tnom: f64 = 27.0;
     /// The node the mutual inductors attach to (decision D10).
     pub signal link: FluxLink;
+    /// The flux of the branch, that of its own current and what the mutual inductors push into the coil.
+    signal whole: Flux;
 }
 
 analog for GeometricInductor {
@@ -153,13 +158,14 @@ analog for GeometricInductor {
     let inductance = nominal * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let root = inductance.sqrt();
+    // one state, the whole flux, as ngspice's `INDflux`: its truncation error is measured against that flux
+    flux(whole) +> inductance * i(p, n) / multiplier + root * flow(link, gnd);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         i(p, n) +> ic.unwrap_or(0.0);
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        // one state, the whole flux, as ngspice's `INDflux`: its truncation error is measured against that flux
-        v(p, n) +> ddt(inductance * i(p, n) / multiplier + root * flow(link, gnd));
+        v(p, n) +> ddt(whole);
     }
 }
 

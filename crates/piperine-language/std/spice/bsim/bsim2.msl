@@ -674,6 +674,24 @@ pub module Bsim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance (ngspice's internal node `source`).
     signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The drain-source voltage in the normal mode, from the limited gate-source voltage, before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The source-drain voltage in the inverse mode, from the limited gate-drain voltage, before its limit.
+    signal unlimited_source_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The charge of the drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
 
     // b2set.c and b2temp.c: the instance's size-dependent parameters
     let polarity_sign = match polarity {
@@ -810,22 +828,28 @@ analog for Bsim2 {
     let raw_drain_source = polarity_sign * v(drain, source);
     let raw_bulk_source = polarity_sign * v(b, source);
     let raw_gate_drain = raw_gate_source - raw_drain_source;
-    let limited_gate_source = limit(raw_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source);
-    let limited_gate_drain = limit(raw_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+    potential(unlimited_gate_source) +> raw_gate_source;
+    let limited_gate_source = limit(unlimited_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source);
+    potential(unlimited_gate_drain) +> raw_gate_drain;
+    let limited_gate_drain = limit(unlimited_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+    potential(unlimited_drain_source) +> limited_gate_source - raw_gate_drain;
+    potential(unlimited_source_drain) +> limited_gate_drain - raw_gate_source;
     let drain_source = if raw_drain_source >= 0.0 {
-        limit(limited_gate_source - raw_gate_drain, |new, old| limit_drain_source_voltage(new, old), seed_drain_source)
+        limit(unlimited_drain_source, |new, old| limit_drain_source_voltage(new, old), seed_drain_source)
     } else {
-        -limit(limited_gate_drain - raw_gate_source, |new, old| limit_drain_source_voltage(new, old), -seed_drain_source)
+        -limit(unlimited_source_drain, |new, old| limit_drain_source_voltage(new, old), -seed_drain_source)
     };
     let gate_source = if raw_drain_source >= 0.0 {
         limited_gate_source
     } else {
         limited_gate_drain + drain_source
     };
+    potential(unlimited_bulk_source) +> raw_bulk_source;
+    potential(unlimited_bulk_drain) +> raw_bulk_source - raw_drain_source;
     let bulk_source = if drain_source >= 0.0 {
-        limit(raw_bulk_source, |new, old| pnjlim(new, old, VT0, source_critical), seed_bulk_source)
+        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, source_critical), seed_bulk_source)
     } else {
-        limit(raw_bulk_source - raw_drain_source, |new, old| pnjlim(new, old, VT0, drain_critical), seed_bulk_source - seed_drain_source) + drain_source
+        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, VT0, drain_critical), seed_bulk_source - seed_drain_source) + drain_source
     };
     let bulk_drain = bulk_source - drain_source;
     let gate_drain = gate_source - drain_source;
@@ -889,8 +913,11 @@ analog for Bsim2 {
     } else {
         i(d, s) +> 0.0;
     }
+    charge(stored_drain_charge) +> qd;
+    charge(stored_gate_charge) +> qg;
+    charge(stored_bulk_charge) +> qb;
     i(drain, source) +> polarity_sign * multiplier * mode * cdrain;
-    i(drain, source) +> polarity_sign * multiplier * ddt(qd);
+    i(drain, source) +> polarity_sign * multiplier * ddt(stored_drain_charge);
     i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * 2.0 / 3.0 * gm * multiplier, "id");
     i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
     if vgs.is_some() && held {
@@ -898,14 +925,14 @@ analog for Bsim2 {
     } else {
         i(g, s) +> 0.0;
     }
-    i(g, source) +> polarity_sign * multiplier * ddt(qg);
+    i(g, source) +> polarity_sign * multiplier * ddt(stored_gate_charge);
     if vbs.is_some() && held {
         v(b, s) +> vbs.unwrap_or(0.0);
     } else {
         i(b, s) +> 0.0;
     }
     // ngspice's stamp takes `gbs - gmin`, `gbd - gmin` (`b2ld.c`): the converged junction currents hold `gmin` twice.
-    i(b, source) +> polarity_sign * multiplier * (bulk_source_current + gmin() * bulk_source + ddt(qb));
+    i(b, source) +> polarity_sign * multiplier * (bulk_source_current + gmin() * bulk_source + ddt(stored_bulk_charge));
     i(b, drain) +> polarity_sign * multiplier * (bulk_drain_current + gmin() * bulk_drain);
 
     // ngspice-47 reports no operating-point quantity of BSIM2 by name: `b2.c` has no `OP` row (`b2ask.c` answers only the

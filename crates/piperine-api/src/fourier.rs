@@ -1,0 +1,183 @@
+//! `Fourier`: the harmonics of one column of a table over its last period, with the grid, the interpolation, the sums
+//! and the phase convention of ngspice's `fourier` (`CKTfour`): a sine has phase 0.
+
+use crate::failure::Failure;
+use crate::request::FourierRequest;
+use crate::table::{Table, TableCell};
+
+/// The harmonics of one signal and its distortion measures.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FourierTable {
+    /// The column the table is of.
+    pub signal: String,
+    /// Row 0 (the mean), then one row per harmonic from the fundamental up.
+    pub harmonics: Vec<Harmonic>,
+    /// Total harmonic distortion in percent of the fundamental; `NaN` without a fundamental, and when the table has no
+    /// harmonic above it.
+    pub thd: f64,
+    /// The second harmonic in percent of the fundamental; `NaN` when it has no value.
+    pub hd2: f64,
+    /// The third harmonic in percent of the fundamental; `NaN` when it has no value.
+    pub hd3: f64,
+}
+
+/// One row of a Fourier table.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Harmonic {
+    /// 0 for the mean, `k` for the `k`th harmonic.
+    pub index: u32,
+    /// `index` times the fundamental, in hertz.
+    pub frequency: f64,
+    /// The amplitude; in row 0 the signed mean.
+    pub magnitude: f64,
+    /// The phase against a sine, in degrees.
+    pub phase: f64,
+    /// The magnitude over that of the fundamental.
+    pub normalized_magnitude: f64,
+    /// The phase less that of the fundamental, in `(-180, 180]` degrees.
+    pub normalized_phase: f64,
+}
+
+/// The Fourier computation.
+pub struct Fourier;
+
+impl Fourier {
+    /// The points of the grid over one period.
+    pub const GRID: usize = 200;
+    /// A fundamental at or under this fraction of the largest sample has no magnitude to normalize by.
+    pub const ROUNDING_FLOOR: f64 = 1e-12;
+    /// The rounding of `end - 1/fundamental`, as a fraction of the period, by which a table may start late.
+    pub(crate) const SPAN_SLACK: f64 = 1e-9;
+
+    /// The Fourier table of the column `signal` of `table`, whose first column is the time, over the last period of
+    /// `request.fundamental`.
+    pub fn of(table: &Table, signal: &str, request: &FourierRequest) -> Result<FourierTable, Failure> {
+        Fourier::accept(request)?;
+        let column = table.columns.iter().position(|name| name == signal).ok_or_else(|| Failure::Host {
+            code: "E0801",
+            message: format!("`{signal}` is no column of the table"),
+        })?;
+        let times = Fourier::real_column(table, 0)?;
+        let values = Fourier::real_column(table, column)?;
+        let samples = Fourier::grid(&times, &values, request.fundamental)?;
+        let harmonics = Fourier::rows(&samples, request);
+        Ok(Fourier::measured(signal, harmonics, &samples))
+    }
+
+    /// Refuses a fundamental that is no positive number and a count of harmonics outside 1 to the most.
+    fn accept(request: &FourierRequest) -> Result<(), Failure> {
+        if !(request.fundamental.is_finite() && request.fundamental > 0.0) {
+            return Err(Fourier::refused(format!("`fourier` is a frequency above 0, not {}", request.fundamental)));
+        }
+        if !(1..=FourierRequest::MOST_HARMONICS).contains(&request.harmonics) {
+            return Err(Fourier::refused(format!("`harmonics` is a whole number from 1 to {}, not {}", FourierRequest::MOST_HARMONICS, request.harmonics)));
+        }
+        Ok(())
+    }
+
+    /// The `P0010` of `message`.
+    fn refused(message: String) -> Failure {
+        Failure::Host { code: "P0010", message }
+    }
+
+    /// The cells of the column at `column`, every one a real number.
+    fn real_column(table: &Table, column: usize) -> Result<Vec<f64>, Failure> {
+        table
+            .rows
+            .iter()
+            .map(|row| match row.get(column) {
+                Some(TableCell::Real(value)) => Ok(*value),
+                _ => {
+                    let name = table.columns.get(column).map_or("", String::as_str);
+                    Err(Fourier::refused(format!("the column `{name}` holds a cell that is not a real number: it has no Fourier table")))
+                }
+            })
+            .collect()
+    }
+
+    /// The `GRID` samples of the last period, read linearly between the rows; a time before the first row takes it.
+    fn grid(times: &[f64], values: &[f64], fundamental: f64) -> Result<Vec<f64>, Failure> {
+        let period = 1.0 / fundamental;
+        let (Some(&first), Some(&end)) = (times.first(), times.last()) else {
+            return Err(Fourier::refused(format!("an empty table spans no period of {period:e} s")));
+        };
+        if times.windows(2).any(|pair| pair[1] < pair[0]) {
+            return Err(Fourier::refused("the times of the table go backwards: it has no Fourier table".to_string()));
+        }
+        let start = end - period;
+        // false for a time that is not a number, which is refused with the short table
+        let reaches = first <= start + Fourier::SPAN_SLACK * period;
+        if !reaches {
+            return Err(Fourier::refused(format!("the table spans {:e} s, shorter than the period of {period:e} s", end - first)));
+        }
+        Ok((0..Fourier::GRID).map(|index| Fourier::sample(times, values, start + index as f64 * period / Fourier::GRID as f64)).collect())
+    }
+
+    /// The value at `at` of the rows `times`, `values`, which are of one length and not empty.
+    fn sample(times: &[f64], values: &[f64], at: f64) -> f64 {
+        let above = times.partition_point(|time| *time <= at);
+        if above == 0 {
+            return values[0];
+        }
+        let below = above - 1;
+        if above == times.len() {
+            return values[below];
+        }
+        values[below] + (values[above] - values[below]) * (at - times[below]) / (times[above] - times[below])
+    }
+
+    /// Row 0 and the harmonics of `samples`, not yet normalized.
+    fn rows(samples: &[f64], request: &FourierRequest) -> Vec<Harmonic> {
+        let count = samples.len() as f64;
+        let mean = samples.iter().sum::<f64>() / count;
+        let mut rows = vec![Harmonic { index: 0, frequency: 0.0, magnitude: mean, phase: 0.0, normalized_magnitude: 0.0, normalized_phase: 0.0 }];
+        for index in 1..=request.harmonics {
+            let (mut sine, mut cosine) = (0.0, 0.0);
+            for (point, value) in samples.iter().enumerate() {
+                let angle = 2.0 * std::f64::consts::PI * f64::from(index) * point as f64 / count;
+                sine += value * angle.sin();
+                cosine += value * angle.cos();
+            }
+            let (sine, cosine) = (2.0 / count * sine, 2.0 / count * cosine);
+            rows.push(Harmonic {
+                index,
+                frequency: f64::from(index) * request.fundamental,
+                magnitude: sine.hypot(cosine),
+                phase: cosine.atan2(sine).to_degrees(),
+                normalized_magnitude: f64::NAN,
+                normalized_phase: f64::NAN,
+            });
+        }
+        rows
+    }
+
+    /// The table of `rows`, normalized by the fundamental when `samples` have one above the rounding floor.
+    fn measured(signal: &str, mut rows: Vec<Harmonic>, samples: &[f64]) -> FourierTable {
+        let peak = samples.iter().fold(0.0_f64, |peak, value| peak.max(value.abs()));
+        let (fundamental, reference) = rows.get(1).map_or((0.0, 0.0), |row| (row.magnitude, row.phase));
+        let absent = peak == 0.0 || fundamental <= Fourier::ROUNDING_FLOOR * peak;
+        if !absent {
+            for row in rows.iter_mut().skip(1) {
+                row.normalized_magnitude = row.magnitude / fundamental;
+                row.normalized_phase = Fourier::wrapped(row.phase - reference);
+            }
+        }
+        // with no row above the fundamental nothing was measured: `NaN`, as `hd2` is, not the 0 of an empty sum
+        let thd = if absent || rows.len() < 3 { f64::NAN } else { 100.0 * rows.iter().skip(2).map(|row| row.normalized_magnitude * row.normalized_magnitude).sum::<f64>().sqrt() };
+        let percent = |index: usize| rows.get(index).map_or(f64::NAN, |row| 100.0 * row.normalized_magnitude);
+        let (hd2, hd3) = (percent(2), percent(3));
+        FourierTable { signal: signal.to_string(), harmonics: rows, thd, hd2, hd3 }
+    }
+
+    /// The angle `degrees` in `(-180, 180]`.
+    fn wrapped(degrees: f64) -> f64 {
+        // a difference of two angles of `(-180, 180]` is under one turn from the range
+        if degrees > 180.0 {
+            degrees - 360.0
+        } else if degrees <= -180.0 {
+            degrees + 360.0
+        } else {
+            degrees
+        }
+    }
+}

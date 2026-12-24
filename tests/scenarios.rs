@@ -1,15 +1,14 @@
 //! Scope: the ngspice twins through the user's entry point. Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`ApiProject`, `Session`) as the compiled design, and the table
+//! parser, through `piperine::` (`Project`, `Session`) as the compiled design, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
 
-use std::cell::{Cell as Counter, RefCell};
+use std::cell::Cell as Counter;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine::{TableCell, Failure, RequestOverrides, Project, Record, RunSink, Session, Table, Advanced};
 use piperine_cli::{Cli, Invocation};
 use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -22,7 +21,7 @@ use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysi
 /// A sink that keeps nothing: a scenario reads the table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -64,7 +63,7 @@ impl Scenario {
     /// The run, in a build directory of its own: the table, or the failure.
     fn try_run(&self) -> Result<Ran, Failure> {
         let (mut session, build) = self.open()?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok(Ran { table, build })
     }
 
@@ -77,7 +76,7 @@ impl Scenario {
     /// outlive the session).
     fn open(&self) -> Result<(Session, FreshCache), Failure> {
         let build = FreshCache::seeded();
-        let project = ApiProject::file(&self.twin.model())?;
+        let project = Project::file(&self.twin.model())?;
         let spec = project.request(None, &self.overrides)?;
         let session = Session::open(&project, &spec, &build.settings())?;
         Ok((session, build))
@@ -261,10 +260,10 @@ impl Comparison {
     /// with ngspice's under `NOISE`.
     fn hold_noise(export: &str, total: &str, input: Option<(&str, &str)>, rows: usize, scenario: &Scenario, check: &Check) {
         let (mut session, build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
         let ran = Ran { table, build };
         let Some(golden) = check.golden else { return };
-        let report = session.noise_report().expect("a noise run keeps its report");
+        let report = session.outcome().noise.as_ref().expect("a noise run keeps its report");
         let wanted = golden.real(export);
         golden.expect_rows(export, &wanted, rows);
         golden.same_grid(export, &report.frequencies);
@@ -340,13 +339,13 @@ impl Comparison {
     fn hold_floored_transient(export: &str, rows: usize, node: &str, dt_min: f64, scenario: &Scenario, check: &Check) {
         let (mut session, _build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
         let path = format!("{}.{node}", session.top());
-        let id = NodeIdentifier::Anonymous(session.ir().node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
+        let id = NodeIdentifier::Anonymous(Advanced::ir(&session).node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
         let context: AnalysisContext = session.context().clone();
         let stop = scenario.overrides.stop.expect("a transient command names its stop time");
         let mut options = TransientAnalysisOptions::new(stop, scenario.overrides.max_step.expect("a transient command names its step cap"));
         options.max_time_step = options.time_step;
         options.min_time_step = dt_min;
-        let circuit = session.circuit().expect("a session holds its circuit until it runs");
+        let circuit = Advanced::circuit(&mut session).expect("a session holds its circuit until it runs");
         let result = circuit.transient(options, context).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{}: the transient does not solve: {error}", scenario.name()));
         let steps: Vec<_> = result.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|step| step.time()).collect(), steps.iter().map(|step| step.get_node(&id).unwrap_or_else(|| panic!("{}: no v({node})", scenario.name()))).collect());
@@ -548,7 +547,7 @@ fn temp_res() {
 
 #[test]
 fn delay_tline() {
-    // AO-02: a lossless line matched at both ends is `0.5 * delay(v(src), 1.05 us)`; the 100 kHz sine reads `now()`
+    // AO-02: a lossless line matched at both ends is `0.5 * delay(src, 1.05 us)`; the 100 kHz sine reads `now()`
     Scenario::of("delay_tline").hold(&Comparison::Transient { export: "delay_tline_tran", rows: 101, node: "out" });
 }
 

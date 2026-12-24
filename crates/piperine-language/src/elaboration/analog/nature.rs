@@ -5,7 +5,6 @@ use super::AnalogLowering;
 use piperine_ir::{TypeConstant, NatureId, IrQuantity, IrReal};
 
 use crate::elaboration::constants::Bindings;
-use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyTypeKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PomResolution, ProbeRole};
@@ -40,7 +39,7 @@ impl AnalogLowering<'_, '_, '_> {
         let potential = self.quantity(nature, ProbeRole::Potential);
         let flow = self.quantity(nature, ProbeRole::Flow);
         let Some(potential) = potential else {
-            self.refuse_with(file, span, AnalogForm::NatureWithoutPotential, [name.to_string()]);
+            self.broken_invariant(file, span, &format!("nature `{name}` without a potential reached lowering"));
             return None;
         };
         let id = self.state.builder.nature(&name, potential, flow);
@@ -70,6 +69,7 @@ impl AnalogLowering<'_, '_, '_> {
         })?;
         let name = self.quantity_name(trait_path);
         let file = design.declaration_data(implementation).file;
+        self.repeated_quantity_keys(implementation, trait_declaration);
         let mut units = String::new();
         if let Some(expression) = self.capability_constant(implementation, trait_declaration, "UNITS") {
             let value_span = design.expression_node(expression).span;
@@ -91,6 +91,28 @@ impl AnalogLowering<'_, '_, '_> {
         // the access is the name of the probe function that reads the quantity through this capability (`v` for `Potential<Voltage>`)
         let access = self.quantity_type(trait_path).and_then(|quantity| design.probe_function_of(capability, quantity)).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())).unwrap_or_default();
         Some(IrQuantity { name, access, units, abstol })
+    }
+
+    /// `E0204` for each quantity key `implementation` writes more than once (Part II §4 rule 5): a key is a constant the
+    /// capability `capability` declares (`UNITS`, `ABSTOL`).
+    fn repeated_quantity_keys(&mut self, implementation: DeclarationId, capability: DeclarationId) {
+        let design = self.state.design;
+        let constants = |of: DeclarationId| {
+            design.declaration_data(of).children.iter().filter_map(|child| {
+                let data = design.declaration_data(*child);
+                match (&data.kind, &data.name) {
+                    (DeclarationKind::Const(_), Some(name)) => Some((data.file, name)),
+                    _ => None,
+                }
+            })
+        };
+        let keys: std::collections::BTreeSet<&str> = constants(capability).map(|(_, name)| name.text.as_str()).collect();
+        let mut written = std::collections::BTreeSet::new();
+        for (file, name) in constants(implementation) {
+            if keys.contains(name.text.as_str()) && !written.insert(name.text.as_str()) {
+                self.quantity_attribute_fault(file, name.span, &name.text, "is written twice");
+            }
+        }
     }
 
     /// The declaration of the quantity type `Q` in the `Potential<Q>` or `Flow<Q>` path `trait_path` of an impl.

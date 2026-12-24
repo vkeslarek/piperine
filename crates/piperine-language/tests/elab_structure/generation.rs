@@ -247,14 +247,138 @@ fn a_let_in_generation_read_outside_its_loops_is_the_array_of_its_values() {
     assert!(found.iter().any(|(code, message)| code == "E0342" && message.contains("`c`")), "{found:?}");
 }
 
+impl TopBody {
+    /// The lengths and the held places of the array `name`; `None` when its element `k` is `name[k]`.
+    fn element_names(ir: &Ir, name: &str) -> Option<(Vec<u64>, Option<Vec<u64>>)> {
+        Self::of(ir).element_names(name).map(|names| (names.lengths.clone(), names.held.clone()))
+    }
+
+    /// The elements of the initial value of the array `name`, in the order they are stored.
+    fn initial_elements(ir: &Ir, name: &str) -> Vec<String> {
+        let carrier = Self::carrier(ir, name);
+        let Some(piperine_ir::TypeConstant::Aggregate(initial)) = carrier.initial_value else { panic!("an array initial value: {:?}", carrier.initial_value) };
+        ir.aggregate(initial).parts.iter().map(|part| format!("{part:?}")).collect()
+    }
+}
+
 #[test]
 fn an_item_only_some_iterations_elaborate_is_refused_by_name() {
-    // an `if` inside a `for` that only some iterations take would make an array with gaps (§8.2.23 with §8.2.24): refused by
-    // that name, the one diagnostic (generation in a hoisted module's body runs: T118)
+    // re-pinned by GEN-01 (§8.2.7), its name kept for the proofs that cite it: `s` of `if k == 0` in `for k in 0..2` was refused `P0001`; it is an array of 2 places that
+    // holds the element 0 alone
     let gaps = "module Top(in clk: Bit) { for k in 0..2 { if k == 0 { signal s: Bit = false; } } }\n";
-    let found = GenerationSources::refused(gaps);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].0 == "P0001" && found[0].1.contains("a generated array with gaps"), "{found:?}");
+    let ir = GenerationSources::ir(gaps);
+    assert_eq!(TopBody::carrier(&ir, "s").count, Some(1), "one element is stored");
+    assert_eq!(TopBody::element_names(&ir, "s"), Some((vec![2], Some(vec![0]))));
+}
+
+#[test]
+fn gen01_ac1_item_declared_under_generation_declare_array_keyed() {
+    // GEN-01 AC 1 (§8.2.7): `for k in 0..3 { pub signal q: .. }` declares `q[0..3]`, one element per iteration; an array with no
+    // gap needs no record of its names, and `q[1]` is its element 1
+    let src = "module Top(in clk: Bit) {\n  for k in 0..3 { pub signal q: Bit<u8> = (k as u8) + 5; }\n  signal z: Bit<u8>;\n  z = q[1];\n}\n";
+    let ir = GenerationSources::ir(src);
+    assert_eq!(TopBody::carrier(&ir, "q").count, Some(3));
+    assert_eq!(TopBody::initial_elements(&ir, "q"), ["Integer(5)", "Integer(6)", "Integer(7)"]);
+    assert_eq!(TopBody::element_names(&ir, "q"), None, "element k is `q[k]`");
+    // nested loops nest the array: its record names `g[i][j]`, every place held
+    let nested = "module Top(in clk: Bit) { for i in 0..2 { for j in 0..3 { signal g: Bit = false; } } }\n";
+    assert_eq!(TopBody::element_names(&GenerationSources::ir(nested), "g"), Some((vec![2, 3], None)));
+    // a parent reaches the element, by an index known at elaboration or computed by the run, and one element of a generated `let`
+    let made = "module Made() { for k in 0..3 { pub signal q: Bit<u8> = (k as u8) + 5; pub let c = (k as f64) + 1.0; } }\n";
+    let read = format!("{made}module Top(in at: Bit<u8>) {{ let m = Made(); signal y: Bit<u8>; signal z: Bit<u8>; y = m.q[1]; z = m.q[at as usize]; signal w: Bit<f64>; w = m.c[1]; }}\n");
+    let ir = GenerationSources::ir(&read);
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let reached = TopBody::carrier(&ir, "m.q");
+    assert_eq!((reached.count, &reached.role), (Some(3), &piperine_ir::CarrierRole::Reached));
+    assert!(ir.to_string().contains("drive w = ((1i32 as f64) + 1.0)"), "c[1] = 1 + 1: {ir}");
+}
+
+#[test]
+fn gen01_ac2_inner_elaborates_item_some_iterations_only_array() {
+    // GEN-01 AC 2 (§8.2.7): the array holds an element for the iterations that elaborate it alone, each under its iteration
+    let src = "module Top(in clk: Bit) {\n  for k in 0..4 { if k % 2 == 0 { signal q: Bit<u8> = k as u8; } }\n  signal z: Bit<u8>;\n  z = q[0] + q[2];\n}\n";
+    let ir = GenerationSources::ir(src);
+    assert_eq!(TopBody::carrier(&ir, "q").count, Some(2), "iterations 0 and 2");
+    assert_eq!(TopBody::initial_elements(&ir, "q"), ["Integer(0)", "Integer(2)"]);
+    assert_eq!(TopBody::element_names(&ir, "q"), Some((vec![4], Some(vec![0, 2]))));
+    // nodes and children: the iteration's index, never the place it is stored at
+    let nodes = "module Top(a: E) { for k in 0..3 { if k != 1 { signal mid: E; let r = Resistor(a, mid) { r: 1k }; } } let last = Resistor(mid[2], gnd) { r: 1k }; }\n";
+    let ir = GenerationSources::ir(nodes);
+    let (names, arrays) = GenerationSources::nodes(&ir);
+    assert_eq!(names.iter().filter(|name| name.starts_with("mid")).collect::<Vec<_>>(), ["mid[0]", "mid[2]"]);
+    assert_eq!(arrays, [("mid".to_string(), 2)]);
+    assert_eq!(GenerationSources::children(&ir), ["r[0]", "r[2]", "last"]);
+    let children = TopBody::of(&ir).children();
+    assert_eq!(children[2].nodes[0], children[1].nodes[1], "`mid[2]` is the node iteration 2 hands `r`");
+    // a definition in an arm drives the elements of its iterations, by where they are stored
+    let driven = "module Top(in clk: Bit) { for k in 0..3 { if k > 0 { signal s: Bit; s = clk; } } }\n";
+    assert_eq!(TopBody::defined_elements(&GenerationSources::ir(driven), "s"), [Some(0), Some(1)]);
+    // a range that reads an outer variable: rows of 0, 1 and 2 elements in an array as wide as the longest, 3 x 2
+    let ragged = "module Top(in clk: Bit) { for i in 0..3 { for j in 0..i { signal t: Bit<u8> = (i * 3 + j) as u8; } } }\n";
+    let ir = GenerationSources::ir(ragged);
+    assert_eq!(TopBody::element_names(&ir, "t"), Some((vec![3, 2], Some(vec![2, 4, 5]))), "t[1][0], t[2][0] and t[2][1]");
+    assert_eq!(TopBody::initial_elements(&ir, "t"), ["Integer(3)", "Integer(6)", "Integer(7)"]);
+}
+
+#[test]
+fn gen01_ac3_element_was_not_elaborated_index_out_range() {
+    // GEN-01 AC 3 (§8.2.7): an index known at elaboration that names a gap, or lies outside the array, is E0342 (an index of the
+    // run ends the run with E0105: `piperine-api`, `host/carrier_arrays.rs`)
+    let item = |index: &str| format!("module Top(in clk: Bit) {{\n  for k in 0..3 {{ if k != 1 {{ signal q: Bit = false; }} }}\n  signal z: Bit;\n  z = q[{index}];\n}}\n");
+    let gap = GenerationSources::refused(&item("1"));
+    assert!(gap.iter().any(|(code, message)| code == "E0342" && message.contains("the generated array `q` has no element `q[1]`")), "{gap:?}");
+    let past = GenerationSources::refused(&item("3"));
+    assert!(past.iter().any(|(code, message)| code == "E0342" && message.contains("the element 3 of the generated array `q` does not exist: it has 3")), "{past:?}");
+    let node = "module Top(a: E) { for k in 0..3 { if k != 1 { signal mid: E; let r = Resistor(a, mid) { r: 1k }; } } let last = Resistor(mid[1], gnd) { r: 1k }; }\n";
+    let found = GenerationSources::refused(node);
+    assert!(found.iter().any(|(code, message)| code == "E0342" && message.contains("`mid[1]`")), "{found:?}");
+    let binding = |index: &str| format!("module Top(a: E) {{ for k in 0..3 {{ if k != 1 {{ let c = (k as f64) + 1.0; }} }} let r = Resistor(a, gnd) {{ r: c[{index}] }}; }}\n");
+    let found = GenerationSources::refused(&binding("1"));
+    assert!(found.iter().any(|(code, message)| code == "E0342" && message.contains("`c[1]`")), "{found:?}");
+    let ir = GenerationSources::ir(&binding("2"));
+    let resistor = ir.instance_at("Top.r").expect("the resistor");
+    assert_eq!(resistor.params().first().map(|p| p.to_string().parse::<f64>().ok()), Some(Some(3.0)));
+    // an index of the run reads the map of the places: the IR holds the fault of a place with no element, and none with no gap
+    let run = |arm: &str| GenerationSources::ir(&format!("module Top(in at: Bit<u8>) {{\n  for k in 0..3 {{ if {arm} {{ signal q: Bit = false; }} }}\n  signal z: Bit;\n  z = q[at];\n}}\n")).to_string();
+    assert!(run("k != 1").contains("has no element at that index"));
+    assert!(!run("k != 7").contains("has no element at that index"), "an array with no gap has no table");
+}
+
+#[test]
+fn a_let_under_an_inner_for_of_no_iteration_is_an_array_of_empty_arrays() {
+    // §8.2.23: the outer `for` makes two elements whatever the inner one runs, so `c` is `[[f64; 0]; 2]` with two parts
+    let src = "fn rows<const N: usize, const M: usize>(of: [[f64; M]; N]) -> u8 { N as u8 }\n\
+               module Top(in clk: Bit) { for i in 0..2 { for j in 0..0 { let c = 1.0; } } signal z: Bit<u8>; z = rows(c); }\n";
+    assert_eq!(GenerationSources::ir(src).check(), vec![], "an array literal has as many parts as its type says");
+}
+
+#[test]
+fn a_generated_array_with_a_gap_has_no_value_as_a_whole() {
+    // §8.2.7: handed over whole, `q` lacks the element `q[1]`: E0342 naming it
+    let src = "module Sink(in d: [Bit; 3]) { }\nmodule Top(in clk: Bit) { for k in 0..3 { if k != 1 { signal q: Bit = false; } } let sink = Sink(q); }\n";
+    let found = GenerationSources::refused(src);
+    assert!(found.iter().any(|(code, message)| code == "E0342" && message.contains("the generated array `q` has no value as a whole: it has no element `q[1]`")), "{found:?}");
+}
+
+#[test]
+fn edge4_generated_array_has_no_element_k_0() {
+    // edge case 4 (§8.2.7): `for k in 0..0` makes an array of no element, and `q[0]` is E0342
+    let src = "module Top(in clk: Bit) { for k in 0..0 { pub signal q: Bit = false; } signal z: Bit; z = q[0]; }\n";
+    let found = GenerationSources::refused(src);
+    assert!(found.iter().any(|(code, message)| code == "E0342" && message.contains("the element 0 of the generated array `q` does not exist: it has 0")), "{found:?}");
+    // the same through a child
+    let through = "module Made() { for k in 0..0 { pub signal q: Bit = false; } }\nmodule Top() { let m = Made(); signal z: Bit; z = m.q[0]; }\n";
+    let found = GenerationSources::refused(through);
+    assert!(found.iter().any(|(code, _)| code == "E0342"), "{found:?}");
+}
+
+#[test]
+fn a_generated_let_that_reads_another_reads_its_own_iteration() {
+    // §8.2.23: `b` of iteration `k` reads `c` of iteration `k`: c = 1, 2, 3 and b = 2, 4, 6, so 2 + 10 * 4 + 100 * 6 = 642
+    let src = "module Top(a: E) { for k in 0..3 { let c = (k as f64) + 1.0; let b = c * 2.0; } let r = Resistor(a, gnd) { r: b[0] + 10.0 * b[1] + 100.0 * b[2] }; }\n";
+    let ir = GenerationSources::ir(src);
+    let resistor = ir.instance_at("Top.r").expect("the resistor");
+    assert_eq!(resistor.params().first().map(|p| p.to_string().parse::<f64>().ok()), Some(Some(642.0)));
 }
 
 #[test]

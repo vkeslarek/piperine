@@ -30,9 +30,34 @@ pub enum QueueWriter {
     },
 }
 
-/// One commit waiting for its instant.
+impl QueueWriter {
+    /// Where the writer stands among the writers of one instant (ABI §9.2): the host first, then the reactions in
+    /// the order their body declares them, which is source order.
+    fn source_order(self) -> u64 {
+        match self {
+            QueueWriter::Host => 0,
+            QueueWriter::Reaction { reaction, .. } => u64::from(reaction) + 1,
+        }
+    }
+}
+
+/// What a queue entry does to its net at its instant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PendingKind {
+    /// A commit: the net's writer gives it the bytes.
+    #[default]
+    Commit,
+    /// The host forces the net to the bytes, after the commits of the microstep.
+    Force,
+    /// The host releases the net from its force, after the commits of the microstep; it holds no bytes.
+    Release,
+}
+
+/// One commit waiting for its instant, or a force or a release of the host's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
+    /// What it does to its net.
+    pub kind: PendingKind,
     /// The destination net.
     pub net: DigitalNetId,
     /// The element of an array net the commit is to; `None` for a net of one carrier.
@@ -129,6 +154,14 @@ impl PendingByTarget {
                 &mut self.nets[at]
             }
             (net, Some(element)) => self.elements.entry((net, element)).or_default(),
+        }
+    }
+
+    /// The pending commits of `target`; none for one that never had any.
+    fn of(&self, target: CommitTarget) -> &[Placed] {
+        match target {
+            (net, None) => self.nets.get(net.0 as usize).map_or(&[], Vec::as_slice),
+            (net, Some(element)) => self.elements.get(&(net, element)).map_or(&[], Vec::as_slice),
         }
     }
 
@@ -401,7 +434,8 @@ impl Queue {
     }
 
     /// Removes and returns the commits due at exactly `at`, in C2 order:
-    /// (instant made, statement index, call order), then the order they were pushed in.
+    /// (instant made, the reaction that made it, statement index, call order), then the order they were
+    /// pushed in. A host commit comes before every reaction's of its instant.
     pub fn take_due(&mut self, at: Instant) -> Vec<Pending> {
         let mut due = Vec::new();
         self.take_due_into(at, &mut due);
@@ -418,7 +452,7 @@ impl Queue {
         let Ok(position) = self.find(at) else { return };
         let mut list = self.by_due.remove(position);
         let slots = &self.slots;
-        let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.made, p.statement, p.call, *order));
+        let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.made, p.writer.source_order(), p.statement, p.call, *order));
         list.entries.sort_unstable_by_key(key);
         let journaling = self.journal.is_open();
         let mut taken = std::mem::take(&mut self.taken);
@@ -445,6 +479,24 @@ impl Queue {
     pub fn due_at(&self, at: Instant) -> impl Iterator<Item = &Pending> {
         let list = self.find(at).ok().map(|position| &self.by_due[position]);
         list.into_iter().flat_map(|list| self.commits(list))
+    }
+
+    /// The last force or release of `net`, or of its `element`, due at or before `by`: what the host has asked of the
+    /// place by then. `None` when it asked for nothing.
+    pub fn last_force(&self, net: DigitalNetId, element: Option<u64>, by: Instant) -> Option<PendingKind> {
+        let asked = self.by_target.of((net, element)).iter().filter(|(due, ..)| *due <= by);
+        asked
+            .filter_map(|&(due, order, slot)| self.slots[slot as usize].as_ref().filter(|pending| pending.kind != PendingKind::Commit).map(|pending| (due, order, pending.kind)))
+            .max_by_key(|&(due, order, _)| (due, order))
+            .map(|(_, _, kind)| kind)
+    }
+
+    /// Whether a reaction committed to `net`, or to its `element` (any of them, for `None`), at the instant `made`, and
+    /// the commit is still pending.
+    pub fn holds_made_at(&self, net: DigitalNetId, element: Option<u64>, made: Instant) -> bool {
+        let made_then = |&(_, _, slot): &Placed| self.slots[slot as usize].as_ref().is_some_and(|pending| pending.made == made && pending.writer != QueueWriter::Host);
+        self.by_target.of((net, element)).iter().any(made_then)
+            || (element.is_none() && self.by_target.elements.range((net, 0)..=(net, u64::MAX)).any(|(_, placed)| placed.iter().any(made_then)))
     }
 
     /// The number of pending commits.

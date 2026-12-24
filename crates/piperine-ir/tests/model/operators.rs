@@ -29,7 +29,7 @@ use piperine_ir::{
 
 #[test]
 fn a_delay_site_is_built_checked_printed_and_round_tripped() {
-    // `i(a, gnd) +> 0.5 * delay(v(a), td, 2e-9)`: one site D0 read once.
+    // `i(a, gnd) +> 0.5 * delay(a, td, 2e-9)`: one site D0 read once.
     let ir = Operators::ir(|b| {
         let site = Operators::delay_site(b, Some(2e-9));
         OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
@@ -104,7 +104,7 @@ fn a_delay_read_out_of_range_or_in_a_function_is_broken() {
 
 #[test]
 fn a_convolution_site_is_built_checked_printed_and_round_tripped() {
-    // `i(a, gnd) +> convolve(v(a), |lag| lag * td, 1.0, |f| (1.0, f * td), 1e-4)`: one site read once, whose
+    // `i(a, gnd) +> convolve(a, |lag| lag * td, 1.0, |f| (1.0, f * td), 1e-4)`: one site read once, whose
     // closures read the site's own locals
     let ir = Operators::ir(|b| {
         let site = Operators::convolution_site(b, Some(1e-4));

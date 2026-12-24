@@ -23,7 +23,7 @@ use crate::TranspileError;
 use crate::print::analog::chunks::BlockChunks;
 use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
+use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
 #[derive(Debug)]
@@ -73,7 +73,7 @@ impl LibraryPrinter {
     fn tables(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> TableWriter {
         let mut tables = TableWriter::new();
         for body in ir.bodies() {
-            if let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) {
+            if let Some(plan) = LibraryPrinter::printed_plan(body, plans) {
                 tables.shape_pins(body.id().index() as u32, plan.builder());
             }
         }
@@ -86,13 +86,19 @@ impl LibraryPrinter {
         tables
     }
 
+    /// The plan of `body` the library prints: none for a body with nothing to run, and none for an external body,
+    /// whose code is the library it links.
+    fn printed_plan<'p>(body: piperine_ir::Body<'_>, plans: &'p [Option<BodyPlan>]) -> Option<&'p BodyPlan> {
+        plans.get(body.id().index()).and_then(Option::as_ref).filter(|_| body.external().is_none())
+    }
+
     /// The Rust source of the design.
     fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
         let running: Vec<(piperine_ir::Body<'_>, &BodyPlan)> =
-            ir.bodies().filter_map(|b| plans.get(b.id().index()).and_then(Option::as_ref).map(|p| (b, p))).collect();
+            ir.bodies().filter_map(|b| LibraryPrinter::printed_plan(b, plans).map(|p| (b, p))).collect();
 
         let mut uses: BTreeSet<&'static str> = BTreeSet::new();
         let mut shapes = ShapePrinter::new();
@@ -239,6 +245,7 @@ impl LibraryPrinter {
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
+                PlanMode::Prepared => (PreparedPrinter::new(&analog).function(k)?, digital.function_name(f)),
                 PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, "operating_point".to_string()),
                 PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
                 PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
@@ -254,7 +261,7 @@ impl LibraryPrinter {
                 PlanMode::Ttol(_) | PlanMode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
                 PlanMode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
                 PlanMode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
-                PlanMode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
+                PlanMode::Noise => (NoisePrinter::new(&analog).densities(k)?, digital.function_name(f)),
                 PlanMode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
                 PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) => (ConvolutionPrinter::new(&analog).kernel(k)?, digital.function_name(f)),
                 PlanMode::ConvolutionTolerances(_) => (ConvolutionPrinter::new(&analog).tolerances(k)?, digital.function_name(f)),
@@ -262,7 +269,7 @@ impl LibraryPrinter {
             if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
                 uses.insert("runtime::RealDual");
             }
-            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
                 uses.insert("runtime::RuntimeReal");
             }
             functions.push(text);

@@ -3,10 +3,7 @@
 //! `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`, the library's source with its waveform template left out (the
 //! fixture placed a copy of `main`'s before, whose waveform was a value input).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -23,10 +20,10 @@ impl ValueInputRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The real a cell holds.
@@ -98,7 +95,7 @@ fn a_device_that_lists_a_value_type_is_e0324() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("sensed.msl");
     std::fs::write(&file, SENSED).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
     let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
     match refused {
@@ -116,17 +113,47 @@ const WITH_RESULT: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 1k; 
     module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let l = Load(a);\n}\n";
 
 #[test]
-fn a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801() {
-    // GAPS L104: a module with a result is inlined into its placer, so `l.r` names no instance until T310
+fn a_param_of_an_instance_of_a_module_with_a_result_is_read_by_path() {
+    // CALL-03 AC 1, §8.3: `l` is an instance with its own path and params: `l.r` is its default, 1 kOhm, and `l` its result, 1 V over it
+    let table = PlacerRun::open(WITH_RESULT, &["l.r", "l"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "Top.l.r") - 1000.0).abs() < 1e-9, "{table:?}");
+    assert!((ValueInputRun::value(&table, "Top.l") - 1e-3).abs() < 1e-12, "{table:?}");
+}
+
+#[test]
+fn a_param_of_an_instance_of_a_module_with_a_result_is_fixed_at_elaboration() {
+    // §23.1 rule 7: the value of `l.r` is in the code of the body that holds `l`, so a `set` of it is `E0803` by name, and one of a param
+    // `l` has not is `E0801`
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("with_result.msl");
     std::fs::write(&file, WITH_RESULT).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["l.r".into()], ..RequestOverrides::default() };
-    let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
-    match refused {
-        Err(Failure::Host { code, message }) => assert_eq!(code, "E0801", "{message}"),
-        other => panic!("`l.r` is E0801 while the placement is inlined, found {other:?}"),
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    for (param, expected) in [("l.r", "E0803"), ("l.nope", "E0801")] {
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), params: vec![(param.into(), 2000.0)], print: vec!["a".into()], ..RequestOverrides::default() };
+        let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
+        match refused {
+            Err(Failure::Host { code, message }) => {
+                assert_eq!(code, expected, "{message}");
+                assert!(message.contains(&format!("`Top.{param}`")), "{message}");
+            }
+            other => panic!("a `set` of `{param}` is {expected}, found {other:?}"),
+        }
+    }
+}
+
+/// `Top`: a source of 1 V at `a` over two placements of a module with a result that draws a current: `l` of 1 kOhm and `m` of 4 kOhm,
+/// on the same two nodes.
+const DRAWING_RESULT: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 1k; v(p) / r }\nanalog for Load { let drawn = v(p) / r; i(p, gnd) +> drawn; }\n\
+    pub module VoltageSource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for VoltageSource { v(p, n) +> dc; }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let l = Load(a);\n    let m = Load(a) { r: 4k };\n}\n";
+
+#[test]
+fn the_current_and_the_lets_of_an_instance_of_a_module_with_a_result_are_its_own() {
+    // §8.3: `l` and `m` contribute to the branch from `a` to ground, each to its own: `i(l)` is 1 mA and `i(m)` 0.25 mA, and the source
+    // carries both; the `let` of each block is read under its instance
+    let table = PlacerRun::open(DRAWING_RESULT, &["i(l)", "i(m)", "i(v1)", "l.drawn", "m.drawn"]).unwrap_or_else(|f| panic!("{f}"));
+    for (label, expected) in [("i(Top.l)", 1e-3), ("i(Top.m)", 0.25e-3), ("i(Top.v1)", -1.25e-3), ("Top.l.drawn", 1e-3), ("Top.m.drawn", 0.25e-3)] {
+        assert!((ValueInputRun::value(&table, label) - expected).abs() < 1e-9, "{label}: {table:?}");
     }
 }
 
@@ -152,11 +179,11 @@ impl PlacerRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("placer.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: print.iter().map(|p| p.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 }
 
@@ -170,16 +197,25 @@ fn a_plain_module_placed_in_a_value_input_placer_that_keeps_its_instance_is_an_i
 }
 
 #[test]
-fn a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name() {
-    // §8.3, GAPS L95: the placer is inlined, and the plain module it places would need a body inside the inlined frame
-    match PlacerRun::open(PLAIN_IN_RESULT_PLACER, &["a"]) {
-        Err(Failure::Diagnostics { found, .. }) => {
-            let codes: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
-            assert_eq!(codes.len(), 1, "{codes:?}");
-            assert!(codes[0].starts_with("P0001 a hoisted module that holds a placement of a module that is not hoisted"), "{codes:?}");
-        }
-        other => panic!("a plain module in a placer with a result is P0001 (L95), found {other:?}"),
-    }
+fn a_plain_module_placed_in_a_placer_with_a_result_is_an_instance_under_it() {
+    // §8.3: the placer is an instance of `Top`, and the resistor it places one under it: 1.5 V over 1 kOhm, its param read by path
+    let table = PlacerRun::open(PLAIN_IN_RESULT_PLACER, &["i(x.r1)", "x.r1.r"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "i(Top.x.r1)") - 1.5e-3).abs() < 1e-12, "{table:?}");
+    assert!((ValueInputRun::value(&table, "Top.x.r1.r") - 1000.0).abs() < 1e-9, "{table:?}");
+}
+
+/// `Top`: a source of 1.5 V over a placer whose `analog` block places a 1 kOhm resistor, bound by a `let` of the block.
+const PLAIN_IN_BLOCK: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+    pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module Placer(p: Electrical) { }\nanalog for Placer { let r1 = Resistor { r: 1k }(p, gnd); }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let x = Placer(a);\n}\n";
+
+#[test]
+fn a_plain_module_placed_inside_an_analog_block_draws_its_current() {
+    // §8.3.4, §10 rule 9: the resistor the block places is an instance under `x`: 1.5 V over 1 kOhm
+    let table = PlacerRun::open(PLAIN_IN_BLOCK, &["i(x.r1)", "i(v1)"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "i(Top.x.r1)") - 1.5e-3).abs() < 1e-12, "{table:?}");
+    assert!((ValueInputRun::value(&table, "i(Top.v1)") + 1.5e-3).abs() < 1e-12, "{table:?}");
 }
 
 /// `Top`: `DESIGN`'s library source, which writes its potential contribution under an `if` over the analysis (a switch
@@ -198,11 +234,11 @@ fn a_source_whose_potential_contribution_is_conditional_is_read_and_named_as_the
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("conditional.msl");
     std::fs::write(&file, CONDITIONAL_SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let transfer = RequestOverrides { top: Some("Top".into()), analysis: Some("tf".into()), input: Some("v1".into()), output: Some("mid".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &transfer).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("tf input v1: {f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "gain") - 0.75).abs() < 1e-9, "{table:?}");
     assert!((ValueInputRun::value(&table, "input_impedance") - 4000.0).abs() < 1e-6, "{table:?}");
 }
@@ -245,11 +281,11 @@ impl TransferRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("transfer.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), input: Some(input.into()), output: Some("a".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The code and message of the host refusal `result` is.
@@ -285,7 +321,7 @@ fn the_input_of_a_transfer_reads_the_branch_the_current_of_the_instance_reads() 
 /// `Top`: a current source of 1 mA, from ground into `a` (`CURRENT_INTO`) or from `a` into ground (`CURRENT_OUT_OF`), over 2 kOhm
 /// and 3 kOhm from `a` to ground, 1.2 kOhm in parallel; and a 1 uF capacitor from `a` to ground for the pole-zero case.
 const CURRENT_INTO: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-    pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }\n\
+    pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> c * ddt(p, n); }\n\
     pub module Isource(p: Electrical, n: Electrical) { dc: f64 = 1m; }\nanalog for Isource { i(p, n) +> dc; }\n\
     module Top() {\n    signal a: Electrical;\n    let s = Isource(gnd, a);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(a, gnd) { r: 3k };\n    let c1 = Capacitor(a, gnd) { c: 1u };\n}\n";
 

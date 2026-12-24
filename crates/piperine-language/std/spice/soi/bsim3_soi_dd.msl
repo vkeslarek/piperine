@@ -18,7 +18,7 @@ use std::spice::mosfet::MosfetPolarity;
 
 use std::spice::soi::terminals::SoiBody;
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The permittivity of the gate oxide, F/m (`EPSOX` of `b3soiddld.c`, `b3soiddset.c`, `b3soiddtemp.c`).
 const OXIDE_PERMITTIVITY: f64 = 3.453133e-11;
@@ -2056,6 +2056,26 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     signal debug_dum4: Electrical;
     /// With `debug` above 1 or -1, holds 0 (ngspice: the node `Dum5`).
     signal debug_dum5: Electrical;
+    /// One at every point; its past tells whether a point was accepted.
+    signal started: Tracked;
+    /// One at every point after the first, zero at the first, kept for its last accepted value.
+    signal started_before: Tracked;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The limited rise of the temperature, kept for its last accepted value.
+    signal temperature_history: Tracked;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the body, kept for its rate.
+    signal stored_body_charge: Charge;
+    /// The charge of the back gate, kept for its rate.
+    signal stored_back_gate_charge: Charge;
+    /// The heat of the device, kept for its rate.
+    signal stored_heat: StoredHeat;
 
     // b3soiddset.c 33-830: the defaults ngspice computes
     let type_sign = match polarity {
@@ -2560,15 +2580,15 @@ analog for Bsim3SoiDdDevice {
 
     // b3soiddld.c 483-501: the node voltages, each limited to 3 V a step (B3SOIDDlimit); the body contact is ground with
     // bodymod 0, and not read with bodymod 2
-    let vg = limit(v(g), |new, old| step_limit(new, old, 3.0), type_sign * seed_vgs);
-    let vd = limit(v(drain), |new, old| step_limit(new, old, 3.0), type_sign * seed_vds);
-    let vs = limit(v(source), |new, old| step_limit(new, old, 3.0), 0.0);
+    let vg = limit(g, |new, old| step_limit(new, old, 3.0), type_sign * seed_vgs);
+    let vd = limit(drain, |new, old| step_limit(new, old, 3.0), type_sign * seed_vds);
+    let vs = limit(source, |new, old| step_limit(new, old, 3.0), 0.0);
     let vp = if body_mod == 1 {
-        limit(v(p), |new, old| step_limit(new, old, 3.0), type_sign * seed_vps)
+        limit(p, |new, old| step_limit(new, old, 3.0), type_sign * seed_vps)
     } else {
         0.0
     };
-    let ve = limit(v(e), |new, old| step_limit(new, old, 3.0), type_sign * seed_ves);
+    let ve = limit(e, |new, old| step_limit(new, old, 3.0), type_sign * seed_ves);
     let vbs_unlimited = type_sign * (v(body_node) - v(source));
     let vps_n = type_sign * (vp - vs);
     let vgs_n = type_sign * (vg - vs);
@@ -2577,8 +2597,10 @@ analog for Bsim3SoiDdDevice {
 
     // b3soiddld.c 664-688: vbs (normal mode) or vbd (reverse mode) limited to 0.2 V a step, then kept non-negative in a DC
     // solve of a floating body (B3SOIDDSmartVbs, b3soiddld.c 54-69)
-    let vbs_stepped = limit(vbs_unlimited, |new, old| step_limit(new, old, 0.2), seed_vbs);
-    let vbd_stepped = limit(vbs_unlimited - vds_n, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds);
+    potential(unlimited_body_source) +> vbs_unlimited;
+    let vbs_stepped = limit(unlimited_body_source, |new, old| step_limit(new, old, 0.2), seed_vbs);
+    potential(unlimited_body_drain) +> vbs_unlimited - vds_n;
+    let vbd_stepped = limit(unlimited_body_drain, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds);
     let smart_vbs = body_mod == 0 && is_static();
     let vbs_n = if vds_n >= 0.0 {
         if smart_vbs {
@@ -2595,7 +2617,7 @@ analog for Bsim3SoiDdDevice {
     };
     // b3soiddld.c 493, 690: the temperature rise limited to 5 K a step
     let delta_temperature = if selfheat {
-        limit(potential(temperature_node), |new, old| step_limit(new, old, 5.0), 0.0)
+        limit(temperature_node, |new, old| step_limit(new, old, 5.0), 0.0)
     } else {
         0.0
     };
@@ -2607,12 +2629,15 @@ analog for Bsim3SoiDdDevice {
     let ni_heated = intrinsic_density_load(device_temperature, vtm_heated, band_gap(device_temperature));
     // b3soiddld.c 390, 462-467, 739: phi with self-heating is that of the setup until a transient has stepped once, then
     // that of the temperature of the previous time point (here->phi, refreshed at each MODEINITPRED)
-    let previous_rise = last_accepted(delta_temperature);
-    let stepped = last_accepted(if last_accepted(1.0).is_some() {
+    potential(temperature_history) +> delta_temperature;
+    let previous_rise = last_accepted(temperature_history);
+    potential(started) +> 1.0;
+    potential(started_before) +> if last_accepted(started).is_some() {
         1.0
     } else {
         0.0
-    });
+    };
+    let stepped = last_accepted(started_before);
     let phi_heated = match (stepped, previous_rise) {
         (Some(flag), Some(rise)) => if flag == 1.0 {
             let previous_kelvin = kelvin + rise;
@@ -3269,7 +3294,8 @@ analog for Bsim3SoiDdDevice {
     } else {
         i(d, s) +> 0.0;
     }
-    i(drain, source) +> multiplier * type_sign * (drain_current + ddt(qdrn));
+    charge(stored_drain_charge) +> qdrn;
+    i(drain, source) +> multiplier * type_sign * (drain_current + ddt(stored_drain_charge));
     i(drain, source) +> noise(channel_noise, "id");
     i(drain, source) +> noise(flicker_noise_density, "1overf");
     if ic[1].is_some() && held {
@@ -3277,20 +3303,23 @@ analog for Bsim3SoiDdDevice {
     } else {
         i(g, s) +> 0.0;
     }
-    i(g, source) +> multiplier * type_sign * ddt(qgate);
+    charge(stored_gate_charge) +> qgate;
+    i(g, source) +> multiplier * type_sign * ddt(stored_gate_charge);
     if ic[2].is_some() && held {
         v(body_node, s) +> initial_voltages[2];
     } else {
         i(body_node, s) +> 0.0;
     }
-    i(body_node, source) +> multiplier * type_sign * (body_current + ddt(qbody));
+    charge(stored_body_charge) +> qbody;
+    i(body_node, source) +> multiplier * type_sign * (body_current + ddt(stored_body_charge));
     i(body_node, source) +> noise(body_noise, "fb");
     if ic[3].is_some() && held {
         v(e, s) +> initial_voltages[3];
     } else {
         i(e, s) +> 0.0;
     }
-    i(e, source) +> multiplier * type_sign * ddt(qsub);
+    charge(stored_back_gate_charge) +> qsub;
+    i(e, source) +> multiplier * type_sign * ddt(stored_back_gate_charge);
     if body_mod == 1 {
         i(body_node, p) +> multiplier * type_sign * ibp;
         if ic[4].is_some() && held {
@@ -3301,10 +3330,11 @@ analog for Bsim3SoiDdDevice {
     // row alone)
     i(g, drain) +> multiplier * gmin() * v(g, drain);
     i(body_node) +> multiplier * gmin() * 1e-6 * (v(body_node) - v(source));
+    potential(stored_heat) +> cth * delta_temperature;
     // b3soiddld.c 2579-2593, 3792-3793, 4023-4024, 4140-4155: self-heating: the channel power into the temperature node,
     // its thermal resistance and capacitance
     if selfheat {
-        flow(temperature_node) +> multiplier * (-ids_m * vds_m + potential(temperature_node) / rth + ddt(cth * delta_temperature));
+        flow(temperature_node) +> multiplier * (-ids_m * vds_m + potential(temperature_node) / rth + ddt(stored_heat));
     }
 
     // b3soiddld.c 875-881, 4026-4077, 4157-4206: the observation nodes of debug above 1 or -1, each at its value over m;

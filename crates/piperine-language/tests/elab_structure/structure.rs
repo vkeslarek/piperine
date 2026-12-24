@@ -164,6 +164,33 @@ fn a_probe_in_the_selector_of_a_potential_capable_branch_is_e0414() {
 }
 
 #[test]
+fn a_probe_reaches_a_selector_through_what_the_block_assigns_and_aggregates() {
+    // §11 rule 3: the selector reads the probe through an assigned local, an assignment a probe decides, a part of a tuple, an
+    // element, the variant a probe chose and a loop a probe ends
+    for analog in [
+        "let b = 0.0; if v(p) > 0.5 { b = 1.0; } if b > 0.5 { v(p, n) +> 1.0; }",
+        "let b = 0.0; b += v(p); if b > 0.5 { v(p, n) +> 1.0; }",
+        "let t = (v(p) > 0.5, 1.0); if t.0 { v(p, n) +> 1.0; }",
+        "let t = (0.0, 1.0); t.0 = v(p); if t.0 > 0.5 { v(p, n) +> 1.0; }",
+        "let a = [0.0, v(p)]; if a[1] > 0.5 { v(p, n) +> 1.0; }",
+        "let o = if v(p) > 0.5 { Some(1.0) } else { None }; if let Some(x) = o { v(p, n) +> 1.0; }",
+        "let b = 0.0; while b < v(p) { b += 1.0; } if b > 2.5 { v(p, n) +> 1.0; }",
+    ] {
+        let (codes, _, message) = Device::refusal(analog);
+        assert_eq!(codes, ["E0414"], "{analog}");
+        assert!(message.contains("(p, n)") && message.contains("the probe of (p, gnd)"), "{analog}: {message}");
+    }
+    // a value beside the probe, one the block assigned since and one it assigns later read none: a switch branch
+    for analog in [
+        "let t = (v(p), now() > 1u); if t.1 { v(p, n) +> 1.0; }",
+        "let b = v(p); b = now(); if b > 1u { v(p, n) +> 1.0; }",
+        "let b = now(); if b > 1u { v(p, n) +> 1.0; } b = v(p);",
+    ] {
+        assert_eq!(Device::kinds(&Device::ir(analog)), [BranchKind::Switch], "{analog}");
+    }
+}
+
+#[test]
 fn a_probe_selecting_between_flow_contributions_is_accepted() {
     // §11 rule 3 binds a branch that has a potential contribution: a probe may choose between the
     // flow contributions of a branch that has none, and between the expressions of a potential
@@ -324,46 +351,48 @@ fn a_merged_node_keeps_its_authored_path_as_an_alias_of_its_survivor() {
 
 #[test]
 fn a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows() {
-    // AS-07 AC 3 (§8.2.25): a body `let` that binds `ddt(x)` and is read only as an addend is its
+    // AS-07 AC 3 (§8.2.25): a body `let` that binds the `ddt` of a signal and is read only as an addend is its
     // expression at the read: the same rows as the inline form, a `Ddt` addend and no site.
-    let inline = SourceElaboration::ir(&StructureSources::charge_device("", "i(p, n) +> ddt(c * v(p, n)) + v(p, n) / 1k;", ""), "Top");
-    let through = SourceElaboration::ir(&StructureSources::charge_device("let q = ddt(c * v(p, n));", "i(p, n) +> q + v(p, n) / 1k;", ""), "Top");
+    let inline = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge;", "charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + v(p, n) / 1k;", ""), "Top");
+    let through = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> rate + v(p, n) / 1k;", ""), "Top");
     assert_eq!(StructureReading::rows(&through), StructureReading::rows(&inline));
     assert!(StructureReading::body(&through, "M").derivatives().is_empty() && StructureReading::body(&inline, "M").derivatives().is_empty());
     assert_eq!(StructureReading::rows(&inline)[0].1, [(piperine_ir::Operator::Ddt, false), (piperine_ir::Operator::Direct, false)]);
     // Read anywhere else (here also as a factor) it is a site, and the contribution reads its rate.
-    let site = SourceElaboration::ir(&StructureSources::charge_device("let q = ddt(c * v(p, n));", "i(p, n) +> 2.0 * q;", ""), "Top");
+    let site = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> 2.0 * rate;", ""), "Top");
     assert_eq!(StructureReading::body(&site, "M").derivatives().len(), 1);
     assert_eq!(StructureReading::rows(&site)[0].1, [(piperine_ir::Operator::Direct, false)]);
 }
 
 #[test]
 fn a_ddt_read_in_analog_and_in_an_event_is_one_site() {
-    // AS-07 AC 4 (§8.3.3): `let dv = ddt(v(p))` read in the `analog` block and in a reaction is one
+    // AS-07 AC 4 (§8.3.3): `let dv = ddt(p)` read in the `analog` block and in a reaction is one
     // instance: one derivative site whose rate both reads name.
-    let src = StructureSources::charge_device("let dv = ddt(v(p));", "i(p, n) +> 2.0 * dv;", "on clk.rise() { r <- dv; }");
+    let src = StructureSources::charge_device("let dv = ddt(p);", "i(p, n) +> 2.0 * dv;", "on clk.rise() { r <- dv; }");
     let ir = SourceElaboration::ir(&src, "Top");
     assert_eq!(StructureReading::body(&ir, "M").derivatives().len(), 1);
 }
 
 #[test]
 fn a_ddt_feedback_through_its_own_result_is_e0353() {
-    // §8.3.6: a core module's result depends directly on its input, so `let y = ddt(f(y))` is a
-    // cycle with no unknown: E0353 naming `y`, before elaboration.
-    let design = SourceElaboration::design("module Top() { let y = ddt(2.0 * y); }");
+    // §8.3.6: a result that depends directly on its input makes `let y = Twice(y)` a cycle with no
+    // unknown: E0353 naming `y`, before elaboration (the name is kept, older ledgers cite it).
+    let design = SourceElaboration::design("module Twice(x: f64) -> f64 { 2.0 * x }\nmodule Top() { let y = Twice(y); }");
     let found = piperine_language::types::Types::check(&design, "Top").expect_err("a feedback");
     assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
 }
 
 #[test]
-fn a_limit_in_a_closure_is_e0350() {
-    // §8.3.4: a core module is not placed in a closure, because its inputs are evaluated at every
-    // solution whatever control flow surrounds it: `limit` in the body of a closure is `E0350`, found
-    // by the type checker before elaboration lowers anything (so no body is built around it).
-    let src = Device::source("let o: Option<f64> = None; let x = o.unwrap_or_else(|| limit(1.0, |n, o| n)); i(p, n) +> x;");
-    let err = SourceElaboration::run(&src, "Top").expect_err("a limit in a closure");
-    assert_eq!(SourceElaboration::codes(&err), ["E0350"]);
-    assert!(err[0].diagnostic.message.contains("limit"), "{}", err[0].diagnostic.message);
+fn a_limit_in_a_closure_is_a_site_of_the_body() {
+    // §14.7.6: `limit` places nothing, so a closure and a `fn` may call it; the call is expanded where it stands, one site of the
+    // body for each call, and a closure called twice limits twice.
+    let sites = |statements: &str| {
+        let ir = SourceElaboration::ir(&Device::source(statements), "Top");
+        StructureReading::body(&ir, "M").limits().iter().map(|site| site.enabled.is_some()).collect::<Vec<bool>>()
+    };
+    assert_eq!(sites("let bounded = || limit(p, |n, o| n, b: n); i(p, n) +> bounded();"), [false]);
+    assert_eq!(sites("let bounded = || limit(p, |n, o| n, b: n); i(p, n) +> bounded() + 2.0 * bounded();"), [false, false]);
+    assert_eq!(sites("let bounded = || limit(p, |n, o| n, b: n); if v(p, n) > 0.0 { i(p, n) +> bounded(); }"), [true]);
 }
 
 #[test]
@@ -404,18 +433,18 @@ fn a_payload_enum_param_elaborates() {
 }
 
 /// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
-const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n";
+const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(y) + potential(y) - x; }\n";
 
 #[test]
 fn two_placements_with_equal_arguments_are_two_instances() {
     // AS-09 AC 3 (§8.3.3): two placements written the same make two instances, each with its own node
-    // (`Lag$0.y` and `Lag$1.y`) and its own equation, not one memoized by its arguments.
+    // (`Lag#[0].y` and `Lag#[1].y`) and its own equation, not one memoized by its arguments.
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(o) +> Lag(v(a)) + Lag(v(a)); }}");
     let ir = SourceElaboration::ir(&src, "Top");
     let top = StructureReading::body(&ir, "Top");
     let names: Vec<&str> = top.nodes().iter().map(|n| n.name.as_str()).collect();
-    assert_eq!(names, ["a", "o", "Lag$0.y", "Lag$1.y"], "one node per placement, after the body's own");
-    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag$0", "Lag$1"]);
+    assert_eq!(names, ["a", "o", "Lag#[0].y", "Lag#[1].y"], "one node per placement, after the body's own");
+    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag#[0]", "Lag#[1]"]);
     assert_eq!(top.contributions().len(), 3, "the body's potential and one flow row per instance");
 }
 
@@ -474,7 +503,7 @@ fn the_standard_library_idt_is_the_generic_module_at_its_default_nature() {
     let src = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> idt(1.0, 0.0); }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ir.bodies().find(|b| b.name() == "Top").expect("the body Top");
-    assert!(top.nodes().iter().any(|node| node.name.contains("idt$0.y")), "the integral's node is hoisted: {:?}", top.nodes().iter().map(|n| &n.name).collect::<Vec<_>>());
+    assert!(top.nodes().iter().any(|node| node.name.contains("idt#[0].y")), "the integral's node is hoisted: {:?}", top.nodes().iter().map(|n| &n.name).collect::<Vec<_>>());
     let state = ir.natures().find(|nature| nature.name() == "State");
     assert!(state.is_some(), "the nature `State` is the node's");
 }
@@ -508,7 +537,7 @@ fn a_param_value_let_that_reads_a_probe_is_e0321() {
     // sets its stage, and not with the words of the old check (`the `let` `p``, `a probe`): a probe, a carrier and an instance are
     // `E0321`, and the `analysis`-stage read `temperature()` is `E0323`.
     for (let_, code, reads) in [("let p = v(a);", "E0321", "`potential`"), ("let p = temperature().unwrap_or(1.0);", "E0323", "`temperature`"), ("let p = k;", "E0321", "`k`"), ("let p = Lag(1.0);", "E0321", "`Lag`")] {
-        let lag = "module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> ddt(potential(y)) + potential(y) - x; }\n";
+        let lag = "module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> ddt(y) + potential(y) - x; }\n";
         let src = format!("{lag}module Leaf() {{ c: f64 = 1.0; }}\nmodule Mid(a: Electrical) {{ signal k: Bit<f64> = 0.0; {let_} let leaf = Leaf {{ c: p }}(); }}\nmodule Top() {{ signal a: Electrical; let m = Mid(a); }}");
         let err = SourceElaboration::run(&src, "Top").expect_err("the value has no constant");
         assert_eq!(SourceElaboration::codes(&err), [code], "{let_}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
@@ -599,7 +628,7 @@ fn elab04_ac1_trip_count_loop_whose_body_places_contributes() {
     assert_eq!(LoopSource::codes(&contributes), ["E0416"]);
     let places = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + Gain(v(o)); } i(o) +> s;");
     assert_eq!(LoopSource::codes(&places), ["E0416"]);
-    let site = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + ddt(v(o)); } i(o) +> s;");
+    let site = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + ddt(o); } i(o) +> s;");
     assert_eq!(LoopSource::codes(&site), ["E0416"]);
     let generation = "module Top() { signal n: Bit<u8> = 2; for k in 0..n { signal each: Electrical; } }";
     assert_eq!(LoopSource::codes(generation), ["E0340"]);
@@ -609,7 +638,7 @@ fn elab04_ac1_trip_count_loop_whose_body_places_contributes() {
 fn elab04_ac2_trip_count_such_loop_reads_param_elaborate() {
     // ELAB-04 AC 2: a trip count that reads a param elaborates, one copy per iteration, and the param is structural
     let top = "module Top() { signal s: Electrical; let m = M { trips: 3 }(s); }";
-    for analog in ["for k in 0..trips { i(o) +> 1.0; }", "let s = 0.0; for k in 0..trips { s = s + ddt(v(o)); } i(o) +> s;"] {
+    for analog in ["for k in 0..trips { i(o) +> 1.0; }", "let s = 0.0; for k in 0..trips { s = s + ddt(o); } i(o) +> s;"] {
         let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ {analog} }}\n{top}");
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
@@ -653,10 +682,10 @@ impl ChosenPlacement {
 fn eval03_ac2_condition_match_whose_arm_makes_structure_has() {
     // EVAL-03 AC 2, §8.3.14: a `const` condition of an `if` or a `match` whose arm makes structure is reduced, and the arm it
     // does not take places nothing; a later condition reduces nothing and every arm exists
-    assert_eq!(ChosenPlacement::hoisted("let y = if WIDE { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0"]);
-    assert_eq!(ChosenPlacement::hoisted("let y = if NARROW { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
-    assert_eq!(ChosenPlacement::hoisted("let y = match MODE { 0 => Gain(v(a)), _ => Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
-    assert_eq!(ChosenPlacement::hoisted("let y = if v(a) > 0.0 { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0", "Gain$1"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if WIDE { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain#[0]"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if NARROW { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain#[1]"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = match MODE { 0 => Gain(v(a)), _ => Gain(v(o)) }; v(o) +> y;"), ["Gain#[1]"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if v(a) > 0.0 { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain#[0]", "Gain#[1]"]);
     // a module placed in the body of `Top`: one child, of the arm the constant takes
     let src = "const WIDE: bool = true;\nmodule Leaf(p: Electrical) {}\nmodule Top() { signal a: Electrical; signal b: Electrical; let m = if WIDE { Leaf(a) } else { Leaf(b) }; }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -713,5 +742,15 @@ fn a_selector_that_reads_params_through_a_let_fixes_the_kind() {
             assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "`{selector}` with short = {short}");
             assert!(variant.params()[0].structural, "`short` is structural");
         }
+    }
+}
+
+#[test]
+fn an_unrolled_loop_over_a_range_wider_than_64_bits_names_its_count_past_the_bound() {
+    // §1 rule 11: 2^30 iterations are more than 2^24, whatever the type of the bounds
+    for (range, count) in [("0u128..(1u128 << 30)", "1073741824"), ("0u128..=(1u128 << 30)", "1073741825"), ("0..(1 << 30)", "1073741824")] {
+        let (codes, _, message) = Device::refusal(&format!("for k in {range} {{ i(p, n) +> 0.0; }}"));
+        assert_eq!(codes, ["E0104"], "{range}");
+        assert!(message.contains(count), "{range}: {message}");
     }
 }

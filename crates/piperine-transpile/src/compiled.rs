@@ -6,13 +6,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, Ir};
+use piperine_ir::{Body, BodyId, Ir};
 use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionMode, FusionPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
 use crate::error::TranspileError;
-use crate::load::Loaded;
+use crate::descriptor_check::{DescriptorCheck, ExternalStructure};
+use crate::load::{ExternalLibraries, ExternalLibrary, Loaded};
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::shape_check::ShapeCheck;
 
@@ -42,7 +43,10 @@ pub struct CompiledReport {
     pub warnings: String,
 }
 
-/// A design compiled, cached and loaded.
+/// A design compiled, cached and loaded. It is `Send + Sync`, by its fields alone: it is never written after `bind`, and what
+/// it holds of its library is shared references to what any thread may read (ABI §12.4) and the derive function, pure
+/// code. So several threads may each build a circuit of one compiled design, on instances of their own (ABI §12.2,
+/// §12.6).
 #[derive(Debug)]
 pub struct Compiled {
     pub(crate) ir: Arc<Ir>,
@@ -59,35 +63,42 @@ pub struct Compiled {
     unit_plans: Vec<FusedUnitPlan>,
     /// The params the design derives from others: the transpiler's plan, which the host's param table reads.
     derived: DerivePlan,
+    /// The libraries the external modules link, each opened once.
+    external_libraries: ExternalLibraries,
+    /// The params of the external bodies their descriptors mark `STRUCTURAL`.
+    external_structure: ExternalStructure,
 }
 
 impl Compiled {
     /// Binds each running body of `ir` (one with a plan) to the module of the library that
     /// carries its name, and each fused unit to the module named `fused:<domain>`, after checking that module's default
     /// shape against the plan's shape entry by entry: a mismatch is a transpiler defect, named here instead of
-    /// simulated wrongly. `derived` is the transpiler's derive plan, kept for the host.
+    /// simulated wrongly. An external body binds the device type of the library it links, from `external_libraries`, once its
+    /// descriptor matches the body's interface (`E0373` otherwise). `derived` is the transpiler's derive plan, kept for
+    /// the host.
     pub(crate) fn bind(
         ir: Arc<Ir>,
-        (plans, fused, derived): (&[Option<BodyPlan>], &FusedUnits, &DerivePlan),
+        (plans, fused, derived, external_libraries): (&[Option<BodyPlan>], &FusedUnits, &DerivePlan, ExternalLibraries),
         entry: CacheEntry,
         loaded: Loaded,
         mut report: CompiledReport,
     ) -> Result<Compiled, TranspileError> {
         let bound = std::time::Instant::now();
         let mut modules = Vec::new();
+        let mut external_structure = ExternalStructure::default();
         for body in ir.bodies() {
             let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) else {
                 modules.push(None);
                 continue;
             };
-            let mismatch = |entry: String| TranspileError::ShapeMismatch { body: body.name().to_string(), entry };
-            let module = loaded
-                .module(body.name())
-                .ok_or_else(|| mismatch(format!("a module named `{}` (the library has {:?})", body.name(), loaded.names())))?;
-            if let Some(difference) = ShapeCheck::first_difference(plan.shape(), module.default_shape()) {
-                return Err(mismatch(difference));
-            }
-            modules.push(Some(module));
+            modules.push(Some(match body.external() {
+                Some(_) => {
+                    let device_type = Self::external_module(body, plan, &external_libraries)?;
+                    external_structure.record(body.id(), DescriptorCheck::structural_params(plan, device_type.default_shape()));
+                    device_type
+                }
+                None => Self::printed_module(body, plan, &loaded)?,
+            }));
         }
         let units = Self::units(&loaded, fused)?;
         if !derived.is_empty() && !loaded.derives() {
@@ -97,7 +108,36 @@ impl Compiled {
             });
         }
         report.shape = bound.elapsed();
-        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone(), derived: derived.clone() })
+        Ok(Compiled {
+            ir,
+            entry,
+            loaded,
+            report,
+            modules,
+            units,
+            fusion: fused.plan.clone(),
+            unit_plans: fused.shapes.clone(),
+            derived: derived.clone(),
+            external_libraries,
+            external_structure,
+        })
+    }
+
+    /// The module of the design's library named for `body`, its default shape checked against `plan` entry by entry.
+    fn printed_module(body: Body<'_>, plan: &BodyPlan, loaded: &Loaded) -> Result<&'static RawDeviceType, TranspileError> {
+        let mismatch = |entry: String| TranspileError::ShapeMismatch { body: body.name().to_string(), entry };
+        let module = loaded.module(body.name()).ok_or_else(|| mismatch(format!("a module named `{}` (the library has {:?})", body.name(), loaded.names())))?;
+        match ShapeCheck::first_difference(plan.shape(), module.default_shape()) {
+            Some(difference) => Err(mismatch(difference)),
+            None => Ok(module),
+        }
+    }
+
+    /// The device type the external body `body` links, its descriptor held to the interface `plan`.
+    fn external_module(body: Body<'_>, plan: &BodyPlan, external_libraries: &ExternalLibraries) -> Result<&'static RawDeviceType, TranspileError> {
+        let device_type = external_libraries.device_type(body)?;
+        DescriptorCheck::check(body, plan, device_type)?;
+        Ok(device_type)
     }
 
     /// The module of each unit of `fused` in each mode (`FusionMode::Full`, then `FusionMode::Tracked`), each default
@@ -164,6 +204,17 @@ impl Compiled {
     /// from.
     pub fn derive_plan(&self) -> &DerivePlan {
         &self.derived
+    }
+
+    /// The params of the design's external bodies their descriptors mark `STRUCTURAL`, recorded when each descriptor was
+    /// held to its module.
+    pub fn external_structure(&self) -> &ExternalStructure {
+        &self.external_structure
+    }
+
+    /// The libraries the design's external modules link, each opened once, in the order their first module is met.
+    pub fn external_libraries(&self) -> &[ExternalLibrary] {
+        self.external_libraries.libraries()
     }
 
     /// The design this was built from.

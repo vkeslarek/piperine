@@ -6,29 +6,35 @@
 use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, BodyTypeId};
 
 use super::TraitTyping;
-use crate::types::{Capture, CheckedType};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::{Capture, CheckedType, FoldValues};
 
 impl TraitTyping<'_, '_> {
     /// The three items of `Repr` a hand-written `impl` defines (§2).
     const REPR_ITEMS: [LanguageItem; 3] = [LanguageItem::ReprWidth, LanguageItem::ReprEncode, LanguageItem::ReprDecode];
 
     /// The number of levels of `ty` when its `Repr` is written by hand: the folded `WIDTH` of its
-    /// `impl Repr`. `None` for a type with no such `impl`, or a `WIDTH` the folder cannot read.
+    /// `impl Repr`. `None` for a type with no such `impl`, or a `WIDTH` that has no value.
     pub(super) fn hand_written_levels(&mut self, ty: &CheckedType) -> Option<u32> {
         let entry = self.state.traits.hand_written_repr(ty)?.clone();
         let width = self.state.traits.library_item(entry.declaration, LanguageItem::ReprWidth)?;
         let DeclarationKind::Const(data) = &self.state.design.declaration_data(width).kind else { return None };
         let value = data.value?;
+        let file = self.state.design.declaration_data(width).file;
         let values = self.impl_widths(entry.declaration, ty)?;
-        u32::try_from(crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values).fold(value, u8::MAX)?).ok()
+        // the header says what a type gives the `impl`'s parameters wherever the count is read again (`Types::repr_levels`)
+        BoundCheck::new(self).record_impl_header(entry.declaration);
+        // the initializer is typed with what it calls before it is evaluated
+        self.expressions().type_deferred(file, value);
+        u32::try_from(self.state.result.fold_with(value, values)?).ok()
     }
 
     /// What the parameters of the `impl` `owner` take for the type `ty` it is written for: the level count of each
     /// type argument (`impl<T: Repr> Repr for Pair<T>` meeting `Pair<u8>` gives `T` 8, what `T::WIDTH` reads) and the
     /// value of each const argument. Empty for an `impl` with no parameters; `None` when a parameter stays open or
     /// its argument has no `Repr`.
-    fn impl_widths(&mut self, owner: DeclarationId, ty: &CheckedType) -> Option<std::collections::BTreeMap<DeclarationId, u128>> {
-        let mut values = std::collections::BTreeMap::new();
+    fn impl_widths(&mut self, owner: DeclarationId, ty: &CheckedType) -> Option<FoldValues> {
+        let mut values = FoldValues::default();
         if self.state.design.declaration_data(owner).generics_span.is_none() {
             return Some(values);
         }
@@ -41,11 +47,12 @@ impl TraitTyping<'_, '_> {
         for parameter in signature.parameters() {
             match inference.found().get(parameter.declaration)? {
                 crate::types::GenericValue::Type(argument) => {
-                    let levels = self.repr_levels(&argument.clone())?;
-                    values.insert(parameter.declaration, u128::from(levels));
+                    let argument = argument.clone();
+                    let levels = self.repr_levels(&argument)?;
+                    values.bind_type(parameter.declaration, argument, Some(levels));
                 }
                 crate::types::GenericValue::Const(crate::types::ConstTerm::Value(count)) => {
-                    values.insert(parameter.declaration, u128::try_from(*count).ok()?);
+                    values.bind_number(parameter.declaration, u128::try_from(*count).ok()?);
                 }
                 _ => return None,
             }
@@ -53,16 +60,24 @@ impl TraitTyping<'_, '_> {
         Some(values)
     }
 
-    /// Puts the `impl Repr` of `ty`, with its `WIDTH`, `encode` and `decode`, on the worklist: a carrier of the type
-    /// commits by `encode` and reads by `decode` (§2 rule 4), so the elaborator lowers both, and a type the run
-    /// never carries leaves them unreached. A type with a derived layout has none.
-    pub(in crate::types) fn reach_hand_written_repr(&mut self, ty: &CheckedType) {
-        let Some(owner) = self.state.traits.hand_written_repr(ty).map(|entry| entry.declaration) else { return };
-        self.reach(owner);
-        let items: Vec<DeclarationId> = Self::REPR_ITEMS.iter().filter_map(|item| self.state.traits.library_item(owner, *item)).collect();
-        for item in items {
-            self.reach(item);
+    /// Puts the `impl Repr` of every type the check used so far whose layout is written by hand, with its `WIDTH`, `encode` and
+    /// `decode`, on the worklist, and says whether one was not there yet. The type's entry in the IR names both functions
+    /// whether or not a carrier holds the type (a param, a part of a carried value and a call of `encode` read them too), so the
+    /// elaborator lowers both for each type of [`Types::aggregate_types`](crate::types::Types::aggregate_types).
+    pub(in crate::types) fn reach_hand_written_reprs(&mut self) -> bool {
+        let used = self.state.result.aggregate_types();
+        let written = |entry: &&crate::types::ImplEntry| entry.language_trait == Some(LanguageItem::Repr) && !entry.derived && !self.state.design.is_declared_in_std(entry.declaration);
+        let of_used = |entry: &&crate::types::ImplEntry| matches!(entry.target, crate::types::ImplTarget::Declared(target) if used.binary_search(&target).is_ok());
+        let owners: Vec<DeclarationId> = self.state.traits.impls().iter().filter(written).filter(of_used).map(|entry| entry.declaration).collect();
+        let before = self.state.result.reached.len();
+        for owner in owners {
+            self.reach(owner);
+            let items: Vec<DeclarationId> = Self::REPR_ITEMS.iter().filter_map(|item| self.state.traits.library_item(owner, *item)).collect();
+            for item in items {
+                self.reach(item);
+            }
         }
+        self.state.result.reached.len() > before
     }
 
     /// Holds the `impl Repr for T` `decl` to §2: it defines `WIDTH`, `encode` and `decode` and no other

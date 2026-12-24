@@ -3,10 +3,7 @@
 //! so a parity target holds what the run keys do against ngspice and not only what the solver
 //! gives a hand-built context.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::bench::Bench;
@@ -34,10 +31,10 @@ impl HostRun {
     /// The table the run gives; a failure panics naming the twin and the failure.
     pub fn table(self) -> Table {
         let fail = |stage: &str, what: &dyn std::fmt::Display| -> ! { panic!("{}: {stage}: {what}", self.twin) };
-        let project = ApiProject::file(&Bench::twin_path(&self.twin)).unwrap_or_else(|f| fail("project", &f));
+        let project = Project::file(&Bench::twin_path(&self.twin)).unwrap_or_else(|f| fail("project", &f));
         let spec = project.request(None, &self.overrides).unwrap_or_else(|f| fail("request", &f));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| fail("open", &f));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| fail("run", &f))
+        session.run(&mut Ignore).unwrap_or_else(|f| fail("run", &f))
     }
 
     /// The compiler settings of every run of this process: the run's one compile cache under the

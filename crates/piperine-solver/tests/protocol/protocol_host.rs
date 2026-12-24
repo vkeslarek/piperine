@@ -13,7 +13,11 @@ use piperine_device_fixtures::scripted::Log;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
+use piperine_device_fixtures::solver_devices::protocol_host::KnownFlagDevice;
 use std::rc::Rc;
+
+use piperine_solver::device_authoring::{BoundNet, ParamValue};
+use piperine_solver::prelude::CircuitBuilder;
 
 use piperine_solver::protocol::{
     EventNetId, NetId, AdvanceOutcome, SideLandingCause, AttemptOutcome, Ended, InstantMode, InstantOutcome, Protocol, ProtocolOptions, SetOutcome, ShadowOutcome,
@@ -218,7 +222,7 @@ impl HostInstants {
 
     /// A protocol whose instant at tick 2 fires host event 4, with a waiter that
     /// logs `Waiter(4)` and writes `[1]` to net 9.
-    fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
+    fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<'static, ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
         d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
         d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(4)], ..InstantOutcome::default() });
         a.proposals.extend([2.0, 2.0]);
@@ -237,4 +241,27 @@ impl HostInstants {
     fn commits(log: &Log) -> Vec<Call> {
         ScriptedLog::calls(log, |c| matches!(c, Call::HostCommit { .. }))
     }
+}
+
+#[test]
+fn core04_ac4_solver_recognise_known_flag_layout_field_what() {
+    // CORE-04 AC 4, ABI §5.3: the `known` field is set for a `SESSION_PARAMETER` pin alone; on a `PARAMETER` pin of
+    // the same layout it is an ordinary field, which a value written to the first field leaves 0
+    let mut builder = CircuitBuilder::new("known");
+    builder.session_param("k", ParamValue::Real(7.0));
+    builder.device(KnownFlagDevice::module(), "x1", &[("p", ParamValue::Real(2.0))], &[]);
+    let circuit = builder.build().expect("bind");
+    let bound = circuit.bound();
+    let plan = bound.digital.plan();
+    let BoundNet::Net(session) = bound.names.pins[0].discrete[0] else { panic!("k is a net") };
+    let parameter = bound.names.params[&("x1".to_string(), "p".to_string())];
+    let bytes = |at: usize| plan.nets[at].initial_value.clone();
+    let expected = |value: f64, known: u8| {
+        let mut wanted = value.to_le_bytes().to_vec();
+        wanted.push(known);
+        wanted.resize(16, 0);
+        wanted
+    };
+    assert_eq!(bytes(session.0 as usize), expected(7.0, 1), "the session gave `k`");
+    assert_eq!(bytes(parameter.0 as usize), expected(2.0, 0), "`known` of a parameter pin is not the solver's");
 }

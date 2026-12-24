@@ -69,9 +69,9 @@ module FlowFactorBench() {
     let load = Resistor { r: 1k }(a, gnd);
 }
 
-/// `ddx(limit(v(a), f) * 2.0, v(a))` is 2: `limit` is transparent.
+/// `ddx(limit(a, f) * 2.0, v(a))` is 2: `limit` is transparent.
 module ThroughLimit(a: Electrical, o: Electrical) {}
-analog for ThroughLimit { v(o, gnd) +> ddx(limit(v(a, gnd), |new, old| new) * 2.0, v(a, gnd)); }
+analog for ThroughLimit { v(o, gnd) +> ddx(limit(a, |new, old| new, b: gnd) * 2.0, v(a, gnd)); }
 
 module ThroughLimitBench() {
     signal a: Electrical;
@@ -196,12 +196,14 @@ analog for StimulusAloneDdxBench {
 /// `ac_stim` read by the state of a `ddt` that is no whole addend (a derivative site): a value input like the
 /// others (§14.3.1), whose derivative is 0 at the operating point.
 module StimulusStateBench() {
+    signal q: Charge;
     signal a: Electrical;
     signal o: Electrical;
 }
 analog for StimulusStateBench {
     v(a, gnd) +> 0.4;
-    v(o, gnd) +> ddt(ac_stim(2.0) + v(a, gnd)) * v(a, gnd);
+    charge(q) +> ac_stim(2.0) + v(a, gnd);
+    v(o, gnd) +> ddt(q) * v(a, gnd);
 }
 
 /// `ddx(5 i(a), i(a))` of a flow branch the module gives no potential contribution: a probe of the same flow
@@ -446,7 +448,7 @@ analog for ReassignedLetBench { v(a, gnd) +> 0.7; }
 /// The same with the `let` bound to a `limit`: the limited result reassigned is read as its argument times 3.
 module ReassignedLimit(a: Electrical, o: Electrical) {}
 analog for ReassignedLimit {
-    let y = limit(v(a, gnd), |n, o| n);
+    let y = limit(a, |n, o| n, b: gnd);
     y = y * 3.0;
     v(o, gnd) +> ddx(y, v(a, gnd));
 }
@@ -457,10 +459,11 @@ module ReassignedLimitBench() {
 analog for ReassignedLimitBench { v(a, gnd) +> 0.7; }
 
 /// A `limit` whose argument reads another `let`: `z = 2 v(a)` is read by the `ddx` as the one site, `d(z z)/dv = 2 z 2 = 8 v(a)`.
-module LimitOfLocal(a: Electrical, o: Electrical) {}
+module LimitOfLocal(a: Electrical, o: Electrical) { signal drive: Tracked; }
 analog for LimitOfLocal {
     let y = v(a, gnd);
-    let z = limit(y * 2.0, |n, o| n);
+    potential(drive) +> y * 2.0;
+    let z = limit(drive, |n, o| n);
     v(o, gnd) +> ddx(z * z, v(a, gnd));
 }
 module LimitOfLocalBench() {
@@ -484,3 +487,23 @@ module AssignedInLoopAndFieldBench() {
     let r = AssignedInLoopAndField(a, o, p);
 }
 analog for AssignedInLoopAndFieldBench { v(a, gnd) +> 0.7; }
+
+/// `ddx` through a closure whose loop assigns a local of its body, at `v(a) = 0.4`: `4 a` summed by a `for` has the
+/// slope 4, `3 a^2` by a `while` has the slope 2.4, and `2 a^2` after a `loop` that counts an integer has the slope 1.6.
+module ForClosure(a: Electrical, o: Electrical) {}
+analog for ForClosure { v(o, gnd) +> ddx((|x: f64| -> f64 { let s = 0.0; for i in 0..4 { s = s + x; } s })(v(a)), v(a)); }
+
+module WhileClosure(a: Electrical, o: Electrical) {}
+analog for WhileClosure { v(o, gnd) +> ddx((|x: f64| -> f64 { let s = 0.0; let k = 0.0; while k < 3.0 { s += x * x; k += 1.0; } s })(v(a)), v(a)); }
+
+module CountingClosure(a: Electrical, o: Electrical) {}
+analog for CountingClosure { v(o, gnd) +> ddx((|x: f64| -> f64 { let k = 0; loop { k = k + 1; if k > 1 { break; } } k as f64 * x * x })(v(a)), v(a)); }
+
+module ForClosureBench() { signal a: Electrical; signal o: Electrical; let d = ForClosure(a, o); }
+analog for ForClosureBench { v(a, gnd) +> 0.4; }
+
+module WhileClosureBench() { signal a: Electrical; signal o: Electrical; let d = WhileClosure(a, o); }
+analog for WhileClosureBench { v(a, gnd) +> 0.4; }
+
+module CountingClosureBench() { signal a: Electrical; signal o: Electrical; let d = CountingClosure(a, o); }
+analog for CountingClosureBench { v(a, gnd) +> 0.4; }

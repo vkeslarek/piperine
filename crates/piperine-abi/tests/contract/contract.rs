@@ -1,12 +1,17 @@
 //! The C contract of ABI §1 to §3 as `piperine-abi` compiles it: every constant's
 //! pinned value, stride-aware list reading and its refusal of a stride below
-//! the element, the crate's empty dependency list, the raw views' private
+//! the element, the crate's empty dependency list, a library and a device type
+//! that any thread may read, the raw views' private
 //! pointer fields, and `unsafe` confined to `raw.rs`, `thunk.rs` and
 //! `caller.rs`. The struct layout table (size, alignment, field offsets) is a
 //! unit test of `raw.rs`, where the private pointer fields can be named.
 
 use core::mem::{align_of, size_of};
 use piperine_abi::raw::*;
+use piperine_abi::shape::builder::ShapeBuilder;
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
+};
 
 #[test]
 fn every_constant_has_its_pinned_value() {
@@ -14,7 +19,7 @@ fn every_constant_has_its_pinned_value() {
         ("leaf", &[
             (leaf::BOOL, 1), (leaf::U8, 2), (leaf::U16, 3), (leaf::U32, 4), (leaf::U64, 5),
             (leaf::I8, 6), (leaf::I16, 7), (leaf::I32, 8), (leaf::I64, 9), (leaf::F32, 10),
-            (leaf::F64, 11),
+            (leaf::F64, 11), (leaf::TEXT, 12), (leaf::TEXT_INDEX, 13),
         ]),
         ("reaction_flag", &[(reaction_flag::IRREVERSIBLE, 1)]),
         ("status", &[(status::OK, 1), (status::FAULT, 2), (status::RESHAPE, 3), (status::FINISH, 4)]),
@@ -45,6 +50,35 @@ fn the_commit_queue_has_one_commit() {
     assert_eq!(size_of::<RawCommitQueue>(), 16);
     assert_eq!(core::mem::offset_of!(RawCommitQueue, commit), 8);
     assert_eq!(MINOR, 0);
+}
+
+#[test]
+fn a_reaction_reads_the_rate_of_a_term_at_the_accepted_point() {
+    // ABI §6.1, §7.3: no reaction reads a term, and none needs to. The rate of a TIME_DERIVATIVE term is the solution of the
+    // equation `rate - d/dt(x) = 0` of a private pin, and CONTINUOUS_PIN_VALUE is an aspect a reaction reads: the shape freezes
+    // with the read as its producer wrote it.
+    let mut builder = ShapeBuilder::new();
+    let input = builder.continuous_pin(ContinuousPinSpecification::new("input", Linkage::port(0)));
+    let rate = builder.continuous_pin(ContinuousPinSpecification::new("d0.rate", Linkage::private()));
+    let settle = builder.event_pin(EventPinSpecification::new("settle", Linkage::settle()));
+    let held = builder.term(TermSpecification::new("d0.rate", TermOperator::Direct, TermEnd::Pin(rate), TermEnd::Ground));
+    let state = builder.term(TermSpecification::new("d0.state", TermOperator::TimeDerivative, TermEnd::Pin(rate), TermEnd::Ground));
+    let mut derivative = FunctionSpecification::new("derivative");
+    let (read_input, read_rate) = (derivative.read::<f64>(Read::continuous_pin_value(input)), derivative.read::<f64>(Read::continuous_pin_value(rate)));
+    let (write_held, write_state) = (derivative.write::<f64>(Write::term_value(held)), derivative.write::<f64>(Write::term_value(state)));
+    derivative.partial(write_held, read_rate);
+    derivative.partial(write_state, read_input);
+    builder.function(derivative);
+    let mut watch = ReactionSpecification::new("watch");
+    watch.triggered_by(settle);
+    watch.read::<f64>(Read::continuous_pin_value(rate));
+    builder.reaction(watch);
+    let shape = builder.freeze().expect("a reaction may read the pin that holds a rate");
+    // SAFETY: the pointer stays valid while `shape` lives, which outlives the borrow.
+    let raw = unsafe { &*shape.as_raw() };
+    assert_eq!((raw.terms.get(1).map(|term| (term.operator, term.positive)), raw.terms.get(0).map(|term| (term.operator, term.positive))), (Some((term_operator::TIME_DERIVATIVE, 1)), Some((term_operator::DIRECT, 1))));
+    let reaction = raw.reactions.get(0).expect("one reaction");
+    assert_eq!(reaction.reads.get(0).map(|read| (read.aspect, read.index)), Some((aspect::CONTINUOUS_PIN_VALUE, 1)));
 }
 
 /// A continuous pin as a newer producer compiled it: 16 more bytes after the fields
@@ -168,6 +202,28 @@ fn no_unsafe_outside_raw_thunk_and_caller() {
     // The scan catches what it forbids and ignores comments.
     assert_eq!(ContractReading::unsafe_lines("    let x = unsafe { *p };").len(), 1);
     assert!(ContractReading::unsafe_lines("    // nothing here is `unsafe`").is_empty());
+}
+
+/// The thread marks of a type, held when the target compiles.
+struct ThreadMarks;
+
+impl ThreadMarks {
+    /// Compiles only for a type that threads may share.
+    fn sync<T: Sync>() {}
+
+    /// Compiles only for a type that may move to another thread.
+    fn send<T: Send>() {}
+}
+
+// SMO-17, ABI §12.4: a shape, a library and a device type may be read from any thread, so a `&'static` to one crosses
+// threads. The marks of the library and of the shape follow from their fields; the device type states its own.
+#[test]
+fn smo17_a_library_and_a_device_type_are_sync() {
+    ThreadMarks::sync::<RawLibrary>();
+    ThreadMarks::sync::<RawDeviceType>();
+    ThreadMarks::sync::<RawShape<'static>>();
+    ThreadMarks::send::<&'static RawLibrary>();
+    ThreadMarks::send::<&'static RawDeviceType>();
 }
 
 /// Reads the contract's sources and constants for the tests.

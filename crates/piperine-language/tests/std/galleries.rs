@@ -1,91 +1,27 @@
 //! Scope: the gallery gate of the standard library. The 20 gallery fences of
 //! Appendices D, E and F name models that other sections define; the fixtures under
-//! `tests/fixtures/gallery/` hold those models, every line copied from `docs/spec/`, and a table
-//! in this file says which fixtures each fence is assembled with and which `std` items it must
+//! `tests/fixtures/gallery/` hold those models, every line copied from `docs/spec/`, and the table
+//! `GalleryRow::ALL` says which fixtures each fence is assembled with and which `std` items it must
 //! reference. The table is data; each check is a plain function that returns its failures, and the
-//! tests assert the list is empty on the real tree and non-empty on text written in the test.
-
+//! tests assert the list is empty on the real tree and non-empty on text written in the test. The
+//! fences are run by `galleries` of `piperine-api`'s target `session`.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use piperine_language::msl::format::Formatter;
 use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language_fixtures::gallery::{Gallery, GalleryRow, GalleryText};
 use piperine_language_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
-
-/// One gallery section: (section, fixture models appended to its fence, `std` items it must
-/// reference at least, by qualified name).
-struct Row {
-    section: &'static str,
-    fixtures: &'static [&'static str],
-    std_items: &'static [&'static str],
-}
 
 /// The twelve models the galleries use and no gallery fence defines, except `Vco` (D.3) and
 /// `RSwitch` (D.6), which F.2 and F.3 take from there.
 const MODELS: [&str; 12] =
     ["Resistor", "Capacitor", "Switch", "SampleHold", "Comparator", "Cell", "Dram1T1C", "MemoryBank", "Stream", "Tx", "Vco", "RSwitch"];
 
-const TABLE: [Row; 18] = [
-    Row { section: "D.1", fixtures: &[], std_items: &["carriers::Electrical", "carriers::Bit"] },
-    Row { section: "D.2", fixtures: &[], std_items: &["carriers::Bit", "analog::normal"] },
-    Row { section: "D.3", fixtures: &[], std_items: &["analog::idtmod", "analog::above"] },
-    Row { section: "D.4", fixtures: &[], std_items: &["analog::transition", "carriers::Electrical"] },
-    Row { section: "D.5", fixtures: &[], std_items: &["carriers::Electrical", "values::impl Bit.rise"] },
-    Row { section: "D.6", fixtures: &["Capacitor"], std_items: &["carriers::Electrical", "carriers::Bit"] },
-    Row { section: "E.1", fixtures: &[], std_items: &["carriers::Bit", "values::impl Bit.rise", "values::impl Bit.fall"] },
-    Row { section: "E.2", fixtures: &[], std_items: &["carriers::Bit"] },
-    Row { section: "E.3", fixtures: &[], std_items: &["carriers::Bit", "values::impl Bit.rise"] },
-    Row { section: "E.4", fixtures: &["Tx"], std_items: &["carriers::Bit"] },
-    Row { section: "E.5", fixtures: &[], std_items: &["carriers::Bit", "values::impl Bit.rise"] },
-    Row { section: "E.6", fixtures: &["Stream"], std_items: &["carriers::Bit", "values::impl Bit.rise"] },
-    Row { section: "E.7", fixtures: &[], std_items: &["carriers::Bit", "nets::Driven", "nets::Pullup"] },
-    Row { section: "F.1", fixtures: &["SampleHold", "Comparator"], std_items: &["carriers::Electrical", "carriers::Bit"] },
-    Row { section: "F.2", fixtures: &["Resistor", "Capacitor", "Vco"], std_items: &["carriers::Electrical", "values::impl Bit.rise"] },
-    Row { section: "F.3", fixtures: &["Cell", "Dram1T1C", "MemoryBank", "Capacitor", "RSwitch"], std_items: &["carriers::Bit", "carriers::Electrical"] },
-    // the three nets of F.4 are three fences of one section: each declares its own nature and modules and places a `Bit` input
-    Row { section: "F.4", fixtures: &[], std_items: &["carriers::Bit"] },
-    Row { section: "F.5", fixtures: &["Capacitor", "Switch"], std_items: &["carriers::Electrical", "carriers::Bit"] },
-];
+/// The checks of the fixture models and of the table of rows against the specification's text.
+struct FixtureScan;
 
-/// The gallery fixtures on disk and the specification text they are checked against.
-struct GalleryText;
-
-impl GalleryText {
-    fn fixture_directory() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gallery")
-    }
-
-    fn spec_text(file: &str) -> String {
-        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec").join(file)).expect("spec file")
-    }
-
-    /// The nearest heading `## X.n` above each `rust` fence of Appendices D, E and F.
-    fn galleries() -> Vec<Gallery> {
-        let mut out = Vec::new();
-        for block in SpecCorpus::corpus().into_iter().filter(|b| ["appendix_d", "appendix_e", "appendix_f"].iter().any(|p| b.file.starts_with(p))) {
-            if block.class != BlockClass::Valid {
-                continue;
-            }
-            let text = GalleryText::spec_text(&block.file);
-            let section = text
-                .lines()
-                .take(block.line - 1)
-                .filter_map(|l| l.strip_prefix("## "))
-                .filter_map(|h| h.split_whitespace().next())
-                .filter(|w| w.len() == 3 && w.as_bytes()[1] == b'.' && w.as_bytes()[0].is_ascii_uppercase() && w.as_bytes()[2].is_ascii_digit())
-                .last()
-                .unwrap_or_else(|| panic!("{}:{}: a gallery fence has a section heading above it", block.file, block.line))
-                .to_string();
-            out.push(Gallery { section, block });
-        }
-        out
-    }
-
-    fn fixture(model: &str) -> String {
-        std::fs::read_to_string(GalleryText::fixture_directory().join(format!("{model}.msl"))).unwrap_or_else(|e| panic!("fixture {model}.msl: {e}"))
-    }
-
+impl FixtureScan {
     /// The trimmed lines of every `rust` fence of `docs/spec/`, and the code spans of Appendix D's
     /// table "Models referenced from the normative parts".
     fn spec_lines() -> BTreeSet<String> {
@@ -106,10 +42,12 @@ impl GalleryText {
         text.lines().map(str::trim).filter(|l| !l.is_empty() && !known.contains(*l)).map(str::to_string).collect()
     }
 
+    /// Whether `text` declares a module, struct, enum or bundle named `model`.
     fn defines(text: &str, model: &str) -> bool {
         ["module", "struct", "enum", "bundle"].iter().any(|kw| text.contains(&format!("{kw} {model}")))
     }
 
+    /// Whether `text` writes the word `model`.
     fn uses(text: &str, model: &str) -> bool {
         let bytes = text.as_bytes();
         text.match_indices(model).any(|(i, _)| {
@@ -120,12 +58,12 @@ impl GalleryText {
 
     /// The (section, model) pairs of `table` that name a model the fence does not use, or one it
     /// defines itself.
-    fn table_misuse(table: &[Row], fences: &[(String, String)]) -> Vec<(String, String)> {
+    fn table_misuse(table: &[GalleryRow], fences: &[(String, String)]) -> Vec<(String, String)> {
         let mut bad = Vec::new();
         for row in table {
             let fence = fences.iter().find(|(s, _)| s == row.section).map(|(_, t)| t.as_str()).unwrap_or("");
             for model in row.fixtures {
-                if !GalleryText::uses(fence, model) || GalleryText::defines(fence, model) {
+                if !FixtureScan::uses(fence, model) || FixtureScan::defines(fence, model) {
                     bad.push((row.section.to_string(), model.to_string()));
                 }
             }
@@ -133,22 +71,9 @@ impl GalleryText {
         bad
     }
 
+    /// The section and the text of every gallery fence.
     fn fence_texts() -> Vec<(String, String)> {
         GalleryText::galleries().into_iter().map(|g| (g.section, g.block.text)).collect()
-    }
-
-    /// The root file of one gallery: the fence, then the fixtures of its row.
-    fn assemble(fence: &str, fixtures: &[&str]) -> String {
-        let mut text = fence.to_string();
-        for model in fixtures {
-            text.push('\n');
-            text.push_str(&GalleryText::fixture(model));
-        }
-        text
-    }
-
-    fn fixtures_of(section: &str) -> &'static [&'static str] {
-        TABLE.iter().find(|r| r.section == section).unwrap_or_else(|| panic!("a row for {section}")).fixtures
     }
 }
 
@@ -224,12 +149,6 @@ impl GalleryDesign {
     }
 }
 
-/// A gallery fence with its section (`D.1` ...): the fences of Appendices D, E and F.
-struct Gallery {
-    section: String,
-    block: SpecBlock,
-}
-
 #[test]
 fn gallery_fixtures_exist() {
     let mut on_disk: Vec<String> = std::fs::read_dir(GalleryText::fixture_directory())
@@ -241,18 +160,18 @@ fn gallery_fixtures_exist() {
     want.sort();
     assert_eq!(on_disk, want, "one fixture file for each of the twelve models, and no other");
     for model in MODELS {
-        assert!(GalleryText::defines(&GalleryText::fixture(model), model), "{model}.msl declares {model}");
+        assert!(FixtureScan::defines(&GalleryText::fixture(model), model), "{model}.msl declares {model}");
     }
 }
 
 #[test]
 fn every_fixture_line_is_spec_text() {
-    let known = GalleryText::spec_lines();
+    let known = FixtureScan::spec_lines();
     for model in MODELS {
-        let foreign = GalleryText::foreign_lines(&GalleryText::fixture(model), &known);
+        let foreign = FixtureScan::foreign_lines(&GalleryText::fixture(model), &known);
         assert!(foreign.is_empty(), "{model}.msl has lines that are in no `rust` fence and no code span of Appendix D's table: {foreign:?}");
     }
-    assert_eq!(GalleryText::foreign_lines("module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}\nmodule NotInTheSpec_x9() {}\n", &known), vec!["module NotInTheSpec_x9() {}".to_string()], "an invented line is named");
+    assert_eq!(FixtureScan::foreign_lines("module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}\nmodule NotInTheSpec_x9() {}\n", &known), vec!["module NotInTheSpec_x9() {}".to_string()], "an invented line is named");
 }
 
 #[test]
@@ -260,10 +179,10 @@ fn the_fixture_table_covers_every_gallery() {
     let fences = GalleryText::galleries();
     assert_eq!(fences.len(), 20, "Appendices D, E and F hold 20 gallery fences (E.7 and the first three nets of F.4 run with `Resolve`; the typed bus of F.4.4 names no library item and stays a fragment, the Book listing digital#25 runs it)");
     let from_spec: BTreeSet<&str> = fences.iter().map(|g| g.section.as_str()).collect();
-    let from_table: BTreeSet<&str> = TABLE.iter().map(|r| r.section).collect();
-    assert_eq!(from_table.len(), TABLE.len(), "no section has two rows");
+    let from_table: BTreeSet<&str> = GalleryRow::ALL.iter().map(|r| r.section).collect();
+    assert_eq!(from_table.len(), GalleryRow::ALL.len(), "no section has two rows");
     assert_eq!(from_table, from_spec, "one row for each gallery section");
-    for row in &TABLE {
+    for row in &GalleryRow::ALL {
         for model in row.fixtures {
             assert!(MODELS.contains(model), "{}: `{model}` is not one of the twelve fixture models", row.section);
         }
@@ -275,13 +194,13 @@ fn the_fixture_table_covers_every_gallery() {
 
 #[test]
 fn the_fixture_table_names_only_used_models() {
-    assert_eq!(GalleryText::table_misuse(&TABLE, &GalleryText::fence_texts()), Vec::<(String, String)>::new());
+    assert_eq!(FixtureScan::table_misuse(&GalleryRow::ALL, &FixtureScan::fence_texts()), Vec::<(String, String)>::new());
     let bad = [
-        Row { section: "D.3", fixtures: &["Vco"], std_items: &[] },
-        Row { section: "D.1", fixtures: &["Tx"], std_items: &[] },
+        GalleryRow { section: "D.3", fixtures: &["Vco"], std_items: &[] },
+        GalleryRow { section: "D.1", fixtures: &["Tx"], std_items: &[] },
     ];
     assert_eq!(
-        GalleryText::table_misuse(&bad, &GalleryText::fence_texts()),
+        FixtureScan::table_misuse(&bad, &FixtureScan::fence_texts()),
         vec![("D.3".to_string(), "Vco".to_string()), ("D.1".to_string(), "Tx".to_string())],
         "a model the fence defines (Vco in D.3) and a model it does not use (Tx in D.1) are named as pairs"
     );
@@ -316,7 +235,7 @@ fn no_gallery_has_an_unresolved_member() {
 #[test]
 fn every_gallery_references_its_std_items() {
     for g in GalleryText::galleries() {
-        let row = TABLE.iter().find(|r| r.section == g.section).expect("a row");
+        let row = GalleryRow::ALL.iter().find(|r| r.section == g.section).expect("a row");
         let missing = GalleryDesign::unreferenced_std_items(&GalleryDesign::gallery_design(&g), row.std_items);
         assert!(missing.is_empty(), "{} ({}:{}) does not reference the std items {missing:?}", g.section, g.block.file, g.block.line);
     }
@@ -358,8 +277,8 @@ fn galleries_fail_against_an_empty_prelude() {
 
 #[test]
 fn every_gallery_lists_a_std_item() {
-    assert_eq!(TABLE.len(), 18);
-    for row in &TABLE {
+    assert_eq!(GalleryRow::ALL.len(), 18);
+    for row in &GalleryRow::ALL {
         assert!(!row.std_items.is_empty(), "{} lists no std item", row.section);
     }
 }
@@ -541,8 +460,8 @@ const GENERIC_LIBRARY: [&str; 15] = ["Short", "since", "idt", "idtmod", "zi_nd",
 fn the_fences_of_the_generic_library_are_checked() {
     // GN-31 AC 2: every gallery fence that writes an item of the generic library is held to the checker, whole-model, with no
     // diagnostic: none of them is left refused for a form of the `generics` feature (T113 holds the items themselves)
-    let fences: Vec<Gallery> = GalleryText::galleries().into_iter().filter(|g| GENERIC_LIBRARY.iter().any(|item| GalleryText::uses(&g.block.text, item))).collect();
-    let used: BTreeSet<&str> = GENERIC_LIBRARY.iter().copied().filter(|item| fences.iter().any(|g| GalleryText::uses(&g.block.text, item))).collect();
+    let fences: Vec<Gallery> = GalleryText::galleries().into_iter().filter(|g| GENERIC_LIBRARY.iter().any(|item| FixtureScan::uses(&g.block.text, item))).collect();
+    let used: BTreeSet<&str> = GENERIC_LIBRARY.iter().copied().filter(|item| fences.iter().any(|g| FixtureScan::uses(&g.block.text, item))).collect();
     assert!(used.contains("idtmod"), "the fences write at least `idtmod` (D.3): {used:?}");
     for g in fences {
         let found = piperine_language::types::Types::check_model(&GalleryDesign::gallery_design(&g)).err().unwrap_or_default();

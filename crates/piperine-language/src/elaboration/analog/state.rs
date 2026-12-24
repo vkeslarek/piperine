@@ -4,32 +4,54 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
+use piperine_ir::{Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
 
+use super::branches::BranchTable;
+use super::inflow::Ammeter;
 use super::selectors::ContributionRecord;
 use super::site_shadow::MarkedSite;
-use super::unroll::{CallCycles, Expansion};
+use super::unroll::Expansion;
 use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 
 /// What one run keeps of the analog code of every body: the IR natures, the ammeter branches, and what unrolling has
-/// learnt of loops and call cycles.
+/// learnt of loops.
 #[derive(Default)]
 pub(in crate::elaboration) struct AnalogSites {
     /// The IR nature of each reached nature declaration (`nature.rs`).
     pub(in crate::elaboration) natures: BTreeMap<DeclarationId, NatureId>,
-    /// The ammeter branch of each port whose `inflow()` the body being lowered reads (`inflow.rs`).
-    pub(in crate::elaboration) ammeters: BTreeMap<DeclarationId, u32>,
+    /// The ammeters of the body being lowered, one per port whose `inflow()` is read (`inflow.rs`).
+    pub(in crate::elaboration) ammeters: Vec<Ammeter>,
+    /// The statements that hold the potential of those ammeters at 0, until the head of the body's `analog` code takes them.
+    pub(in crate::elaboration) ammeter_statements: Vec<LoweredStmt>,
     /// The placements inside a loop, by module (`unroll.rs`).
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
-    /// The functions on a call cycle (`unroll.rs`).
-    pub(in crate::elaboration) cycles: CallCycles,
     /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
     pub(in crate::elaboration) reaches: std::cell::RefCell<BTreeMap<DeclarationId, crate::elaboration::elaborator::IntrinsicReach>>,
     /// The calls of the sites lowered where they stand and not hoisted yet, each with the site it is (`site_shadow.rs`).
     pub(in crate::elaboration) marked_sites: BTreeMap<LoweredExpr, MarkedSite>,
     /// The `ddx` calls the code being lowered holds, which no pass has differentiated yet (`partial.rs`).
     pub(in crate::elaboration) undifferentiated: Vec<UndifferentiatedCall>,
+    /// Whether the code being lowered computes the value of a signal again: it places no source and caps no step
+    /// (`reach/signal_copies.rs`).
+    pub(in crate::elaboration) copies_a_signal: bool,
+    /// The nature of the nodes of the published `let`s, once one is in the IR (`reach/published_lets.rs`).
+    pub(in crate::elaboration) published_nature: Option<piperine_ir::NatureId>,
+    /// The frame of the module each probe lowered was read by, in a body of several frames (`instance_results.rs`).
+    pub(in crate::elaboration) probe_readers: BTreeMap<LoweredExpr, usize>,
+}
+
+/// The signal whose value a copy of the code that contributes it computes, and what was lowered of it so far.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::elaboration) struct SignalCopy {
+    /// The node of the signal.
+    pub(in crate::elaboration) node: u32,
+    /// The mutable local that takes the value.
+    pub(in crate::elaboration) local: u32,
+    /// How many contributions to the potential of the node were met.
+    pub(in crate::elaboration) contributions: usize,
+    /// Whether each of them gives the potential of the node against the reference.
+    pub(in crate::elaboration) is_whole_potential: bool,
 }
 
 /// A `ddx` call lowered to an `Expression::Ddx` the pass over the body has not replaced yet (`partial.rs`).
@@ -51,8 +73,8 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) limits: Vec<AnalogSite>,
     /// The `ac_stim` sites met so far.
     pub(in crate::elaboration) stimuli: Vec<AnalogSite>,
-    /// The branches the contributions name, in order of first contribution.
-    pub(in crate::elaboration) branches: Vec<Branch>,
+    /// The branches the contributions name, in order of first contribution, each with the instance that owns it (`branches.rs`).
+    pub(in crate::elaboration) branches: BranchTable,
     /// How many closure bodies and `Option` method bodies the code being lowered sits in: a
     /// `limit`, `ac_stim` or `bound_step` there is refused.
     pub(in crate::elaboration) nesting: u32,
@@ -67,6 +89,8 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) slice: Option<std::rc::Rc<AnalogSlice>>,
     /// The statements that compute the children's `analog` `let`s the block reads, which run ahead of its own (`analog_reads.rs`).
     pub(in crate::elaboration) prelude: Vec<LoweredStmt>,
+    /// The signal whose value the statements being lowered compute again, and what they gave it so far (`reach/signal_copies.rs`).
+    pub(in crate::elaboration) copy: Option<SignalCopy>,
     /// The local that holds each child's `analog` `let` the block read, by the child's frame and the binding.
     pub(in crate::elaboration) reached_lets: BTreeMap<(usize, DeclarationId), u32>,
     /// The initializers of the `let`s written directly in the `analog` block being lowered: the ones listed as observables.
@@ -104,6 +128,8 @@ pub(in crate::elaboration) struct AnalogScope {
 /// add to where they stand (§11 rule 1).
 #[derive(Clone, Copy)]
 pub(in crate::elaboration) struct FlowSum {
+    /// The frame of the module that reads the flow, which owns the branch: the sum is of its own contributions.
+    pub(in crate::elaboration) frame: usize,
     /// The terminals of the branch as the first read names them.
     pub(in crate::elaboration) plus: Terminal,
     /// The second terminal of the branch.

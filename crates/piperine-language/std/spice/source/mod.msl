@@ -14,4 +14,4 @@ pub use waveform::{RandomKind, Waveform, amplitude_modulated, exponential, frequ
 
 pub mod behavioral;
 
-pub use behavioral::{BehavioralCurrentSource, BehavioralEnvironment, BehavioralVoltageSource};
+pub use behavioral::{BehavioralCurrentSource, BehavioralEnvironment, BehavioralVoltageSource, SensingBehavioralCurrentSource, SensingBehavioralVoltageSource};

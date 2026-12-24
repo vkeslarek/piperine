@@ -18,7 +18,7 @@ use std::spice::constants::VT0;
 
 use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The machine epsilon of a double (`C_EPS_M`, `hsmhvevalenv.h`).
 const C_EPS_M: f64 = 2.2204460492503131e-16;
@@ -2035,6 +2035,42 @@ module HisimHv1Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical
     signal qi_nqs: Electrical;
     /// The NQS bulk charge node (ngspice: `qb_nqs`); held at zero without `conqs`.
     signal qb_nqs: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The voltage between the drain and the source of an n-channel device in the direction of its mode, from the limited gate voltage, before its limit.
+    signal unlimited_mode_drain_source: Tracked;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The voltage of the source junction of an n-channel device before its limit.
+    signal unlimited_source_junction: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The voltage of the drain junction of an n-channel device before its limit.
+    signal unlimited_drain_junction: Tracked;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the inner gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the body, kept for its rate.
+    signal stored_body_charge: Charge;
+    /// The fringe charge between the outer drain and the inner gate, kept for its rate.
+    signal stored_drain_fringe_charge: Charge;
+    /// The fringe charge between the outer source and the inner gate, kept for its rate.
+    signal stored_source_fringe_charge: Charge;
+    /// The outer overlap charge between the body and the inner gate, kept for its rate.
+    signal stored_outer_body_charge: Charge;
+    /// The charge of the drain junction, kept for its rate.
+    signal stored_drain_junction_charge: Charge;
+    /// The charge of the source junction, kept for its rate.
+    signal stored_source_junction_charge: Charge;
+    /// The heat of the device, kept for its rate.
+    signal stored_heat: StoredHeat;
+    /// The charge of the inversion node of the non-quasi-static model, kept for its rate.
+    signal stored_inversion_charge: Charge;
+    /// The charge of the bulk node of the non-quasi-static model, kept for its rate.
+    signal stored_bulk_charge: Charge;
 }
 
 analog for HisimHv1Device {
@@ -2502,7 +2538,7 @@ analog for HisimHv1Device {
     // hsmhvld.c 916-925: the rise of the temperature node, limited by decades past `LIM_TOL`; zero at the junction
     // initialization (hsmhvld.c 456, 465)
     let deltemp = if temperature_node {
-        limit(temp(t), temperature_step_limit, 0.0)
+        limit(t, temperature_step_limit, 0.0)
     } else {
         0.0
     };
@@ -2540,27 +2576,41 @@ analog for HisimHv1Device {
     // (`here->HSMHV_von`, hsmhveval.c 6278); the threshold without its bias-dependent shift `dVth` (hsmhveval.c 1523-1525)
     // stands in for it.
     let limiting_threshold = pb20 + p_vfbc + (twice_qnsub_esi * pb20).sqrt() * (tox / cecox);
-    let (vgs, vds) = if vds_raw >= 0.0 {
-        let gate_source = limit(vgs_raw, |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
-        let drain_source = limit(gate_source - vgd_raw, limvds, seed_vds);
-        (gate_source, drain_source)
+    potential(unlimited_gate_source) +> vgs_raw;
+    potential(unlimited_gate_drain) +> vgd_raw;
+    let limited_gate = if vds_raw >= 0.0 {
+        limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs)
     } else {
-        let gate_drain = limit(vgd_raw, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
-        let drain_source = -limit(gate_drain - vgs_raw, limvds, -seed_vds);
-        (gate_drain + drain_source, drain_source)
+        limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds)
     };
+    potential(unlimited_mode_drain_source) +> if vds_raw >= 0.0 {
+        limited_gate - vgd_raw
+    } else {
+        limited_gate - vgs_raw
+    };
+    let (vgs, vds) = if vds_raw >= 0.0 {
+        let drain_source = limit(unlimited_mode_drain_source, limvds, seed_vds);
+        (limited_gate, drain_source)
+    } else {
+        let drain_source = -limit(unlimited_mode_drain_source, limvds, -seed_vds);
+        (limited_gate + drain_source, drain_source)
+    };
+    potential(unlimited_body_source) +> vbs_raw;
+    potential(unlimited_source_junction) +> vsbs_raw;
+    potential(unlimited_body_drain) +> vbd_raw;
+    potential(unlimited_drain_junction) +> vdbd_raw;
     let (vbs, vbd, vsbs, vdbd) = if vds >= 0.0 {
-        let body_source = limit(vbs_raw, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
+        let body_source = limit(unlimited_body_source, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
         let source_body = if body_network {
-            limit(vsbs_raw, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs)
+            limit(unlimited_source_junction, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs)
         } else {
             vsbs_raw
         };
         (body_source, body_source - vds, source_body, vdbd_raw)
     } else {
-        let body_drain = limit(vbd_raw, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs - seed_vds);
+        let body_drain = limit(unlimited_body_drain, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs - seed_vds);
         let drain_body = if body_network {
-            limit(vdbd_raw, |new, old| pnjlim(new, old, VT0, vcrit), 0.0)
+            limit(unlimited_drain_junction, |new, old| pnjlim(new, old, VT0, vcrit), 0.0)
         } else {
             vdbd_raw
         };
@@ -4296,34 +4346,43 @@ analog for HisimHv1Device {
     } else {
         i(d, s) +> 0.0;
     }
-    i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
+    charge(stored_drain_charge) +> qd_state;
+    i(drain, source) +> polarity_sign * (ids_node + ddt(stored_drain_charge)) + white_noise(thermal_density, "id")
         + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     if ic[1].is_some() && held {
         v(g, s) +> initial_voltages[1];
     } else {
         i(g, s) +> 0.0;
     }
-    i(gate, source) +> polarity_sign * (igs_eval + ddt(qg_state - qgext_node));
+    charge(stored_gate_charge) +> qg_state - qgext_node;
+    i(gate, source) +> polarity_sign * (igs_eval + ddt(stored_gate_charge));
     if ic[2].is_some() && held {
         v(b, s) +> initial_voltages[2];
     } else {
         i(b, s) +> 0.0;
     }
-    i(body, source) +> polarity_sign * (ddt(qb_state - qbext_node) - isubs_node - igisl_node);
+    charge(stored_body_charge) +> qb_state - qbext_node;
+    i(body, source) +> polarity_sign * (ddt(stored_body_charge) - isubs_node - igisl_node);
     i(drain, body) +> polarity_sign * (isub_node + igidl_node);
     i(gate, drain) +> polarity_sign * igd_eval;
     i(gate, body) +> polarity_sign * igb_eval;
     // the fringe charges and the outer overlap charges, between the outer drain, the outer source, the body and the inner gate:
     // the four outer charges `Qdext`, `Qsext`, `Qbext` and `Qgext` sum to 0, and the gate takes the last
-    i(d, gate) +> polarity_sign * ddt(qfd_node + qdext_node);
-    i(s, gate) +> polarity_sign * ddt(qfs_node + qsext_node);
-    i(body, gate) +> polarity_sign * ddt(qbext_node);
+    charge(stored_drain_fringe_charge) +> qfd_node + qdext_node;
+    i(d, gate) +> polarity_sign * ddt(stored_drain_fringe_charge);
+    charge(stored_source_fringe_charge) +> qfs_node + qsext_node;
+    i(s, gate) +> polarity_sign * ddt(stored_source_fringe_charge);
+    charge(stored_outer_body_charge) +> qbext_node;
+    i(body, gate) +> polarity_sign * ddt(stored_outer_body_charge);
     // the junctions, from the body nodes to the outer drain and source
-    i(dbody, d) +> polarity_sign * (ibd_eval + ddt(qbd_eval));
-    i(sbody, s) +> polarity_sign * (ibs_eval + ddt(qbs_eval));
+    charge(stored_drain_junction_charge) +> qbd_eval;
+    i(dbody, d) +> polarity_sign * (ibd_eval + ddt(stored_drain_junction_charge));
+    charge(stored_source_junction_charge) +> qbs_eval;
+    i(sbody, s) +> polarity_sign * (ibs_eval + ddt(stored_source_junction_charge));
+    potential(stored_heat) +> qth;
     // the temperature node: the conduction `rth`, the capacitance `cth` and the dissipated power (no polarity)
     if temperature_node {
-        pwr(t) +> ith - power + ddt(qth);
+        pwr(t) +> ith - power + ddt(stored_heat);
     } else if !thermal_port {
         temp(t) +> 0.0;
     }
@@ -4331,10 +4390,12 @@ analog for HisimHv1Device {
     if !substrate_port {
         v(sub) +> 0.0;
     }
+    charge(stored_inversion_charge) +> qi_nqs_value;
+    charge(stored_bulk_charge) +> qb_nqs_value;
     // the NQS nodes, whose potentials are the charges
     if flg_nqs {
-        i(qi_nqs) +> iqi_nqs + ddt(qi_nqs_value);
-        i(qb_nqs) +> iqb_nqs + ddt(qb_nqs_value);
+        i(qi_nqs) +> iqi_nqs + ddt(stored_inversion_charge);
+        i(qb_nqs) +> iqb_nqs + ddt(stored_bulk_charge);
     } else {
         v(qi_nqs) +> 0.0;
         v(qb_nqs) +> 0.0;

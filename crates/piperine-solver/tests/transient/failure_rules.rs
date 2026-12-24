@@ -359,6 +359,8 @@ impl FailureCircuit {
             AnalogError::WithCause { domain, detail, cause } => {
                 (*domain, format!("{detail}: {cause}"))
             }
+            AnalogError::Cancelled { .. } => (SolverDomain::Transient, err.to_string()),
+            AnalogError::Scattering { .. } => (SolverDomain::Sp, err.to_string()),
         };
         assert_eq!(actual, domain, "wrong domain for `{fragment}`: {err}");
         assert!(
@@ -371,7 +373,7 @@ impl FailureCircuit {
 
     /// The pss options helper `pss_options`.
     fn pss_options(period: f64, tstab: f64) -> PssAnalysisOptions {
-        PssAnalysisOptions { period, tstab, max_shoot_iter: 4, shoot_tolerance: 1e-6, time_step: None, max_time_step: None, max_steps: None, record_operating_point_variables: false }
+        PssAnalysisOptions { period, tstab, max_shoot_iter: 4, shoot_tolerance: 1e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false, record_terms: Vec::new() }
     }
 
     // ─── §17.1 E0503 — a singular solve names the unknowns of the singular part ───

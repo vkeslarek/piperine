@@ -15,7 +15,7 @@ module Diode(a: Electrical, k: Electrical) {
 analog for Diode {
     let nvt = vt(300.15);
     let vcrit = nvt * (nvt / (2.0f64.sqrt() * is)).ln();
-    let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit));
+    let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), b: k);
     let id = is * ((vd / nvt).exp() - 1.0);
     let gd = ddx(id, v(a, k));
     i(a, k) +> id;

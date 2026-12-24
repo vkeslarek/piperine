@@ -10,7 +10,7 @@ use piperine_ir::{InstanceId, Ir};
 use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, ScheduleRun};
 
 use crate::TranspileError;
-use crate::print::{TableRows, Text};
+use crate::print::{SectionRows, Text};
 use crate::runtime::tables::TableSection;
 use crate::print::fused::kernel::KernelPrinter;
 use crate::print::fused::layout::{MemberPlaces, WorkLayout};
@@ -104,8 +104,8 @@ impl ScheduleTable {
     }
 
     /// The rows as the section of the table file the unit owns as `owner`.
-    pub fn rows_of(&self, owner: u32) -> TableRows {
-        TableRows { section: TableSection::new(owner, self.section), width: self.width as u32, cells: self.cells.clone() }
+    pub fn rows_of(&self, owner: u32) -> SectionRows {
+        SectionRows { section: TableSection::new(owner, self.section), width: self.width as u32, cells: self.cells.clone() }
     }
 
     /// The comment that names the table, its rows in the table file, and the statement offsets of a reaction.

@@ -115,7 +115,7 @@ fn check_writes_the_host_report_byte_for_byte() {
     // T4/PYH-06.2: `piperine check` writes the host library's one report; the one-error
     // `type_error` fixture is the oracle, so the CLI bytes and `Failure::report` must be equal.
     let project = ProjectDirectory::fixture("type_error");
-    let failures = piperine_api::ApiProject::at(&project).expect("the fixture opens").check().expect_err("the fixture has one error");
+    let failures = piperine_api::Project::at(&project).expect("the fixture opens").check().expect_err("the fixture has one error");
     assert_eq!(failures.len(), 1, "one error");
     let expected = failures[0].report();
     let out = PiperineProcess::piperine_shared(&project, &["check"]);
@@ -318,7 +318,7 @@ fn test_prints_target_margins_after_the_run_line() {
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     assert_eq!(
         PiperineProcess::text(&out.stdout),
-        "PASS margins (4 checks)\n  target gain margin=-2.500000e-1\n  target power margin=1.500000e0\n1 runs, 1 passed, 0 failed\n"
+        "PASS margins (4 checks)\n  target Margins.m.gain margin=-2.500000e-1\n  target Margins.m.power margin=1.500000e0\n1 runs, 1 passed, 0 failed\n"
     );
 }
 
@@ -338,22 +338,21 @@ fn a_run_that_does_not_complete_is_a_fail() {
 
 #[test]
 fn a_dc_run_of_a_design_with_records_is_refused_never_passed() {
-    // CLI-09 AC 10: a DC sweep point has no time to stamp a record with, so a `dc` run of a
-    // design that holds a record stream is refused with `P0010` before anything compiles, and
-    // `test` counts it a failure. `dc_require`'s monitor requires `v(a) <= 0.1` at time 0 over a
-    // divider at 0.5 V: the `op` run shows the check fails, so a PASS of `sweep` would hide it.
+    // CORE-05 AC 3: the records of a `dc` sweep are delivered, one group per point (the name is what the proofs
+    // cite: such a run is still never passed over a failing check). `dc_require`'s monitor requires `v(a) <= 0.1` at
+    // each time point over a divider: `v(a)` is 0.5 V in the `op` run, and 0, 0.25 and 0.5 V at the sweep's points
     let op = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["test", "op"]);
     assert_eq!(PiperineProcess::lines_of(&op)[0], "FAIL op (1 of 1 checks failed)", "{}", PiperineProcess::text(&op.stderr));
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["test", "sweep"]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(PiperineProcess::text(&out.stdout), "FAIL sweep (did not run)\n1 runs, 0 passed, 1 failed\n");
-    let err = PiperineProcess::text(&out.stderr);
-    assert!(err.contains("P0010") && err.contains("`dc`") && err.contains("Divider.mon.checks"), "{err}");
-    // `run` refuses it the same way: nothing on standard output, exit 1
+    assert_eq!(PiperineProcess::lines_of(&out)[0], "FAIL sweep (2 of 3 checks failed)", "{}", PiperineProcess::text(&out.stderr));
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["run", "sweep"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(PiperineProcess::text(&out.stdout), "");
-    assert!(PiperineProcess::text(&out.stderr).contains("P0010"), "{}", PiperineProcess::text(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
+    let text = PiperineProcess::text(&out.stdout);
+    let failing: Vec<&str> = text.lines().filter(|line| line.contains("at_zero")).collect();
+    assert_eq!(failing.len(), 2, "the two points that fail print their records: {text}");
+    let stamped = |line: &str| line.split_once('+').and_then(|(stamp, _)| stamp.strip_prefix('@')).and_then(|stamp| stamp.split_once('=')).is_some_and(|(name, _)| name.ends_with(".dc"));
+    assert!(failing.iter().all(|line| stamped(line)), "a record of a sweep is stamped `@<swept param>=<value>`: {failing:?}");
 }
 
 #[test]

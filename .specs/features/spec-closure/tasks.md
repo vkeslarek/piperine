@@ -17,6 +17,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run analog-boundary**: `cargo test -p piperine-analog-solver --test boundary`
 **Run api-analyses**: `cargo test -p piperine-api --test analyses`
 **Run api-host**: `cargo test -p piperine-api --test host`
+**Run api-memory**: `cargo test -p piperine-api --test memory`
 **Run api-params**: `cargo test -p piperine-api --test params`
 **Run api-records**: `cargo test -p piperine-api --test records`
 **Run api-session**: `cargo test -p piperine-api --test session`
@@ -44,6 +45,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run parity-control**: `cargo test -p piperine-parity --test buck_control`
 **Run parity-twins**: `cargo test -p piperine-parity --test parity`
 **Run parity-values**: `cargo test -p piperine-parity --test source_values`
+**Run parity-source**: `cargo test -p piperine-parity --test source_execution`
 **Run plan-circuit**: `cargo test -p piperine-plan --test circuit`
 **Run plan-shape**: `cargo test -p piperine-plan --test shape`
 **Run project**: `cargo test -p piperine-project --test project`
@@ -53,7 +55,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**666 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**729 tasks in fifteen phase numbers** (the review of the language added T929 to T931, 2026-12-23; the join of the lanes of phase 6 added T914 and T915 (6g), 2026-12-23; the last review of `sc-7d` added T926 to T928 (7d), 2026-12-23; the join of `sc-6-forms` with the lanes of the host half brought two tasks numbered T923: the one of a rate a param turns off is T925, 2026-12-23; the design `params-once.md` added T910 to T913 (6g), 2026-12-23; the growth, fault and function-value lanes of phase 6 added T772 to T779, T782, T850 to T853, T880 to T897, 2026-12-23; the lane `sc-parser-leak` added sub-phase 6j, T771, the lane of 7c T790 and T791, and the lanes `sc-8a` and `sc-8b` T810 and T811 (8a, the gap `mcu-cosim` opened for phase 8 and two silent values found under T338) and T820 and T821 (8b), 2026-12-23; the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the hand back of lane sc-7d added T800 and T801 (7d), 2026-12-23, and its join T898 and T899 (7d), 2026-12-23, and the review of the rewritten SPICE models T901 and T902 (7d), 2026-12-23; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -150,30 +152,31 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T763, T779, T850, T893–T896 | 44 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
-| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T886–T892 | 28 |
+| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657, T853, T880, T881, T882, T883, T884, T885 | 27 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T851, T852, T886–T892, T897, T905, T906, T907, T908, T910–T915 | 41 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
+| 6j | The parser frees its grammar | T771 | 1 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
-| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
-| 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
-| 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
-| 8b | `where` is the one check form (F2) | T344–T352 | 9 |
+| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608, T790, T791 | 13 |
+| 7d | A4: a past belongs to a carrier | T488–T501, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924, T925, T926, T927, T928, T929, T930, T931 | 32 |
+| 8a | Phase 8 opens; who drives (T2) | T328–T343, T810, T811 | 18 |
+| 8b | `where` is the one check form (F2) | T344–T352, T820, T821 | 11 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
 | 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642, T645, T647 | 13 |
 | 9c | Streams are global; what a record carries | T379–T386 | 8 |
 | 9d | The refusal table's end state and the code guard | T387–T393, T598, T717 | 9 |
 | 10a | Phase 10 opens; the instant and time | T394–T403 | 10 |
-| 10b | Verdicts, host params, run keys, the ABI, the solvers | T404–T416 | 13 |
+| 10b | Verdicts, host params, run keys, the ABI, the solvers | T404–T416, T792 | 14 |
 | 11a | Proof: re-runs, twins, galleries, Part V | T417–T440 | 24 |
 | 11b | Records and the Book | T441–T456, T485 | 17 |
 | 12 | Fable simplification review | T457–T458, T538, T560 | 4 |
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**666 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 156, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**717 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 188, 7: 55, 8: 35, 9: 41, 10: 24, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1802,21 +1805,29 @@ T476 -> T477
 T282 -> T478
 T476 -> T478
 T585 -> T586
+T279 -> T880
+T279 -> T881
+T881 -> T882
+T882 -> T883
+T882 -> T884
+T884 -> T885
 T279 -> T599
 T230 -> T657
+T476 -> T853
+T288 -> T853
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T279, T281, T288 | — |
-| front end: elaboration | T280, T287, T476, T599 | T279 |
+| front end: evaluator | T279, T281, T288, T880, T881, T882, T883, T884, T885 | — |
+| front end: elaboration | T280, T287, T476, T599, T853 | T279, T288 |
 | front end: checker | T282, T283, T289, T478, T657 | T279, T476 |
 | piperine-api | T477 | T476 |
 | piperine-ir | T284 | — |
 | piperine-abi | T285 | T284 |
 | piperine-transpile | T286, T585, T586, T587, T591 | T285 |
 
-**Merge point 6f**: after T289, T478 and T657, every lane of 6f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6f**: after T289, T478, T657 and T853, every lane of 6f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6g: `analog` and the body
 
@@ -1859,14 +1870,31 @@ T890 -> T891
 T292 -> T580
 T230 -> T659
 T230 -> T660
+T280 -> T851
+T659 -> T851
+T851 -> T852
+T660 -> T897
+T907 -> T908
+T897 -> T907
+T278 -> T905
+T906 -> T905
+T278 -> T906
+T897 -> T910
+T897 -> T911
+T910 -> T912
+T911 -> T912
+T912 -> T913
+T908 -> T914
+T912 -> T915
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778, T886, T887, T888, T889, T890, T891, T892 | T773 (IR: tangents) |
+| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T851, T852, T778, T886, T887, T888, T889, T890, T891, T892, T897, T905, T906, T907, T908, T914 | T773 (IR: tangents) |
 | IR: tangents | T772, T773, T774, T782 | — |
+| params once | T910, T911, T912, T913, T915 | T897 (front end: elaboration) |
 
-**Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6g**: after T296, T852, T913, T914 and T915, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6h: The `Value` and `Analog` families; one evaluator
 
@@ -1924,6 +1952,20 @@ T730 -> T738
 | `sc-analog-reach` (one lane) | T736, T737 | T731 |
 
 **Merge point 6i**: after T735, T737 and T738, the lane is merged into `feature/spec-closure` and the sub-phase's `Run` lines pass on the merge.
+
+### Phase 6j: The parser frees its grammar
+
+A find of the verification of `sc-6-stack` (verifier A, "The memory of `source_values`").
+
+```
+starts: T771
+```
+
+| Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
+| --- | --- | --- |
+| `sc-parser-leak` | T771 | — |
+
+**Merge point 6j**: after T771, the lane is merged into `feature/spec-closure` and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 7a: Phase 7 opens; instances without hoisting
 
@@ -2007,11 +2049,13 @@ T481 -> T483
 T313 -> T484
 T483 -> T327
 T484 -> T327
+T324 -> T790
+T483 -> T791
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T321, T324, T325 | — |
+| front end: elaboration | T321, T324, T325, T790, T791 | — |
 | front end: names | T322 | T321 |
 | front end: checker | T323, T608 | T322 |
 | front end: refusal table | T326 | T323, T325 |
@@ -2048,11 +2092,29 @@ T498 -> T500
 T489 -> T501
 T499 -> T501
 T500 -> T501
+T501 -> T800
+T800 -> T801
+T801 -> T898
+T898 -> T899
+T899 -> T901
+T901 -> T902
+T902 -> T920
+T920 -> T921
+T921 -> T922
+T922 -> T923
+T923 -> T924
+T922 -> T925
+T924 -> T926
+T926 -> T927
+T927 -> T928
+T928 -> T929
+T929 -> T930
+T930 -> T931
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T488, T499 | T496, T498 |
+| front end: elaboration | T488, T499, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924, T925, T926, T927, T928, T929, T930, T931 | T496, T498, T501 |
 | piperine-api | T489 | T488 |
 | std | T490 | T488 |
 | std::spice | T491, T500 | T490, T498 |
@@ -2063,7 +2125,260 @@ T500 -> T501
 | piperine-abi and the analog solver | T496 | T488 |
 | front end: checker | T497, T498 | T491, T492, T493, T494, T495 |
 
-**Merge point 7d**: after T501, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 7d**: after T931, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+
+#### T920: A `let` of a generation keeps the signal a parent reads through it
+
+**What**: Found by the review of phase 7. The search for the signals another module reads looked only at the `let`s written straight in the module body, so a `pub let` inside a generation `for` or `if`, or one a pattern takes out of a whole value, lost its signal and the parent's read ended in an internal error. It walks them at any depth. A generated `let` read whole now has one part for each iteration of the outer `for`, those whose inner `for` runs no time included. The test T488 names is written.
+**Where**: `crates/piperine-language/src/elaboration/analog/explicit_nodes.rs`
+**Depends on**: T902
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `explicit_nodes::a_signal_a_let_of_a_generation_reads_keeps_its_unknown_for_a_parent` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression` (T488) passes (`lang-elab-analog`)
+- [ ] `generation::a_let_under_an_inner_for_of_no_iteration_is_an_array_of_empty_arrays` passes (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/explicit_nodes.rs`
+**Gate**: Build; Run lang-elab-analog; Run lang-elab-structure
+**Commit**: `fix(lang): a generated let keeps the signal a parent reads`
+
+---
+
+#### T921: The mosfet 3 and 9 junction conductances read the junction's own current
+
+**What**: The two models took `ddx` of `bulk_drain_current + ddt(bulk_drain_charge)`, whose `ddt` term counted as 0. The next task refuses a `ddx` through a `ddt`. The conductance is that of the junction current alone, as `mos1.msl` and `mos2.msl` write it and as `mos3load.c` lines 418 to 431 and `mos9load.c` lines 420 to 433 set it. ngspice adds the companion conductance of the junction capacitor in a transient step (`mos3load.c` line 1030); no reported quantity of the twins showed it before and none does after.
+**Where**: `crates/piperine-language/std/spice/mosfet/mos3.msl`
+**Depends on**: T920
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `gbd` and `gbs` of `mos3.msl` and `mos9.msl` differentiate the bulk junction current without its charge current, and every value they give is unchanged (`parity-mosfet`)
+
+**Tests**: parity: the reported quantities of `crates/piperine-parity/tests/spice/mosfet/mos3/matrix.toml` and `mos9/matrix.toml`
+**Gate**: Build; Run parity-mosfet
+**Commit**: `refactor(std): mos3 and mos9 junction conductances read the resistive current`
+
+---
+
+#### T922: `ddx` through a `ddt` is refused and through a `delay` by zero carries the tangent
+
+**What**: Found by the review of phase 7: `ddx` read the result of a `ddt`, an `idt` and a `delay` as 0 with no word. A `delay` by zero is its operand and carries its tangent; by more it is a value of the past, constant, and so is an `idt`. The `ddt` of a value that depends on the probe, a site or a term of a signal, is `E0459`. The fixture of the refusal of a `ddt` of a `ddt` that stood under a `ddx` now stands beside one.
+**Where**: `crates/piperine-ir/src/differentiate/signals.rs`
+**Depends on**: T921
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] §14.2.3 of `docs/spec/part_iv_behavior.md` states what `delay`, `idt` and `ddt` are to a `ddx`, marked PARA REVISÃO
+- [ ] `derivatives::a_ddx_through_the_ddt_of_a_value_that_depends_on_the_probe_is_refused` passes (`lang-types-analog`)
+- [ ] `delay::a_ddx_reads_a_delay_by_zero_as_its_operand_and_a_longer_one_as_a_constant` passes (`parity-source-behavior`)
+- [ ] `nested_derivative::a_chain_in_an_unrolled_loop_or_beside_a_ddx_is_refused` passes (`parity-source-behavior`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/derivatives.rs`
+**Gate**: Build; Run lang-types-analog; Run parity-source-behavior; Run ir-model
+**Commit**: `fix(lang): refuse a ddx through a ddt and carry it through a delay by zero`
+
+---
+
+#### T923: A function value whose body belongs to its caller is a value of the run
+
+**What**: L117 and the first half of T738 (L113) are one form: a closure or a function that holds a site, writes a record in `analog` or differentiates what it captured has no function of the IR, so one the run chooses had no value. A function type with such a value anywhere it stands as a value of the run is held as a number; what a closure captured is kept in locals at the top of the root, and a call runs, by an `if` over the number, the body of each function the statements lead there, written out where the call stands. The types are found once before the types of the IR are built, so a design with none is lowered as before.
+**Where**: `crates/piperine-language/src/elaboration/value/numbered_functions.rs`
+**Depends on**: T922
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] §14.2.1 of `docs/spec/part_iv_behavior.md` states that such a function is a value like any other and what a loop and a recursion of one are (`E0416`, `E0126`), marked PARA REVISÃO
+- [ ] `assigned_derivative::a_ddx_in_the_body_of_a_closure_held_as_a_value_takes_the_tangent_of_what_it_captured` passes (`parity-source-behavior`)
+- [ ] `analog_intrinsics::sm23_a_function_that_holds_a_site_is_a_value`, `sm23_a_function_value_that_holds_a_site_wraps_the_one_it_replaces` and `sm23_a_function_that_holds_a_site_is_made_once_and_ends` pass (`api-session`)
+- [ ] `bound_dispatch::a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records` passes with the chosen writers (`api-session`)
+- [ ] `operators::a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value` passes (`lang-elab-analog`), which is C633 of T738
+- [ ] The rows `SiteFunctionUsedAsValue` and `DdxInClosureValueThatCapturesLocal`, L113 and L117 are gone
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_intrinsics.rs`
+**Gate**: Build; Run lang-elab-analog; Run lang-refusals; Run api-session; Run parity-source-behavior
+**Commit**: `feat(lang): a function value that belongs to its caller is a value`
+
+---
+
+#### T924: A `ddx` follows an explicit signal wherever it reads it
+
+**What**: T901 held the value contributed to an explicit signal in a local of the code and refused a `ddx` by name where no local could hold it (GAPS L118): outside the `analog` blocks, in the statement or the `if` that contributes the value, and through a signal of a child. The part of the block that computes the value is now lowered once more for the code that differentiates, in the frame of the module that contributes it, assigning a local; only its tangent is read, so it places no source and caps no step. What a module reads of a signal of an instance itself is a result, constant but against itself. A value an instance alone computes (a branch flow, a placed module) is `E0459`; one made from a flow the statement of the `ddx` contributes to is `E0353`. **PARA REVISAO**: the new sentences of §14.2.3.
+**Where**: `crates/piperine-language/src/elaboration/structure/reach/signal_copies.rs`
+**Depends on**: T923
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] §14.2.3 of `docs/spec/part_iv_behavior.md` states where a signal moves, what a result of an instance is and the two refusals (`E0459`, `E0353`), marked PARA REVISÃO
+- [ ] `analog_reach::a_derivative_of_a_read_follows_the_signals_of_the_child` and `a_derivative_follows_a_signal_whose_value_has_no_name_where_it_stands` pass (`api-session`)
+- [ ] `tangent_pass::a_signal_read_ahead_of_its_value_is_refused` and `a_signal_named_as_the_result_of_an_instance_moves_against_itself_alone` pass (`ir-model`)
+- [ ] the row `DdxThroughSignalOutOfReach` and GAPS L118 are gone, and `lang-refusals` counts 210 rows
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`; unit: `crates/piperine-ir/tests/model/tangent_pass.rs`
+**Gate**: Build; Run ir-model; Run lang-elab-analog; Run lang-refusals; Run api-session
+**Commit**: `feat(lang): a ddx follows a signal wherever it reads it`
+
+---
+
+#### T925: A param that turns a rate off for the whole analysis takes its state out of the step
+
+**What**: T902 left a rate's state at 0 only where conditions on `analysis(kind)` alone turn it off. A condition that reads literals, params and what else is constant during an analysis (§14.4.1), through a `let` or a called function too, says the same for the whole of it: the rates and the `convolve` kernels of the lossy line stand under one that reads its params. Where every read of a derivative site stands in arms such conditions turn off, the state is 0; where every read of a `convolve` does, its history, kernel, gain and response are not computed. A condition that can fault leaves the state alone. One judge, `AnalysisConstants` (`analysis_constants.rs`), says what is constant for both; it reads the code of a called function by `IrBuilder::function_code`. **PARA REVISAO**: §17.2 rule 1 says so.
+**Where**: `crates/piperine-language/src/elaboration/analog/idle_rates.rs`
+**Depends on**: T922
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `history::a_rate_no_arm_of_the_analysis_reads_has_no_error` passes with its conditions on params (`lang-elab-analog`)
+- [ ] `convolve::a_convolution_in_an_arm_off_for_the_whole_analysis_asks_for_no_kernel` passes (`lang-elab-analog`)
+- [ ] `site_inputs::a_convolution_in_an_arm_that_is_off_for_the_analysis_asks_for_no_kernel` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/history.rs`
+**Gate**: Build; Run lang-elab-analog; Run api-session
+**Commit**: `fix(lang): a param may guard an idle rate`
+
+---
+
+#### T926: The second node of a branch is not written in `Some`
+
+**What**: A probe and a function over a carrier (`limit`, `ddt`, `delay`, `convolve`, `last_accepted`, `cross`) judge their nodes by nature and not by the type of each parameter, so a written `Some(o)` for the `b` of one passed the check, unread, and was refused only in the elaborator (`P0001`). §3.2.8 (exception 1, CD-102) makes it `E0180`, as it already is for a function of the user: the check says so at the node.
+**Where**: `crates/piperine-language/src/types/value/optional_references.rs`
+**Depends on**: T924
+**Requirement**: ELAB-11
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C141 (ELAB-11 AC 1) also covers the second node of a branch: `handles::elab11_ac1_the_second_node_of_a_branch_is_not_written_as_an_option` passes (`lang-types-carriers`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/handles.rs`
+**Gate**: Build; Run lang-types-carriers; Run lang-types-analog; Run lang-elab-analog
+**Commit**: `fix(lang): refuse a branch node written in some`
+
+---
+
+#### T927: A run param reaches a read below the top
+
+**What**: A read of a public param or a `pub let` of a child takes a constant while the design is elaborated, and may stand where a potential cannot (generation, a reaction, a placement), so the means of the `.analog.` reads, a node the child gives, does not serve it. An instance whose body holds such a constant now has a body of its own when the host gives a value below it (`BodyKey::host`), lowered with the path of the instance known, as the body of the top is; one leaf of a composite param is laid over the constant. The same body serves the `.analog.` reads, so a run param no longer makes a `let` published. A value that changes the nodes or carriers of an instance its parent reads by place is `E0803`; a leaf with no value at elaboration (the payload of an enum) is `E0802`. A write, after the session opened, of a param an instance between reader and child passes on was not refused and is now `E0803`. **PARA REVISAO**: the sentences of §8.2.8.
+**Where**: `crates/piperine-language/src/elaboration/structure/placement.rs`
+**Depends on**: T926
+**Requirement**: SM-29
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] §8.2.8 of `docs/spec/part_iii_structure.md` says a run param reaches every reader at any depth, one leaf of a composite param included, marked PARA REVISÃO
+- [ ] C632 (SM-29 AC 13) also covers a public param and a named expression: `analog_reach::sm29_ac13_a_run_param_reaches_a_public_param_read_below_the_top` passes (`api-session`)
+- [ ] `analog_reach::sm29_ac7_a_write_of_a_param_passed_on_to_the_child_read_is_refused` passes (`api-session`)
+- [ ] the session no longer refuses a run param by its reader
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`
+**Gate**: Build; Run lang-elab-structure; Run lang-elab-analog; Run api-session
+**Commit**: `feat(lang): a run param reaches a read below the top`
+
+---
+
+#### T928: The second node of a branch is not written `None`
+
+**What**: Ruled by the coordinator: §3.2.8 decides, so `None` written for the `b` of a probe or of a function over a carrier is `E0180` as `Some(..)` is (T926), bare, in parentheses or in a block. The case `ground.rs` pinned as accepted is re-pinned with the rule cited. The tests that wrote `None` there leave it out, or write `gnd` where a tolerance of `cross` follows by position; AC 4 of NAME-15 wrote `potential(a, None)` and says `potential(a)`. No file of `std`, the Book or the specification wrote it.
+**Where**: `crates/piperine-language/src/types/value/optional_references.rs`
+**Depends on**: T927
+**Requirement**: ELAB-11
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C141 (ELAB-11 AC 1) also covers a written `None`: `handles::elab11_ac1_the_second_node_of_a_branch_is_not_written_as_an_option` passes (`lang-types-carriers`)
+- [ ] `ground::a_none_second_node_is_refused_however_it_is_spelt` passes (`lang-elab-analog`)
+- [ ] no source of the repository writes `None` for the second node of a branch
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/handles.rs`, `crates/piperine-language/tests/elab_analog/ground.rs`
+**Gate**: Build; Run lang-types-carriers; Run lang-types-analog; Run lang-types-generics; Run lang-elab-analog; Run lang-elab-digital; Run parity-source-values
+**Commit**: `fix(lang): refuse none written for the second node of a branch`
+
+---
+
+#### T929: A port of a child is the node its placement connects
+
+**What**: A reader made a second node for a port of a child, so `ddx(c.analog.plain, v(s))` was a silent 0 where `s` is what the placement connects to the port (review finding 1). The port is now the terminal the argument of the placement lowers to in the frame that places the child, at any depth. A signal of a child keeps its slot. The probes of the forms around it met two internal errors, repaired here: an array of nodes named in the code of a child, and the slot of an explicit signal only the rest of the block reads.
+**Where**: `crates/piperine-language/src/elaboration/structure/reach/port_nodes.rs`
+**Depends on**: T928
+**Requirement**: SM-29, SM-23
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] a derivative follows a node read by its name in the placer and by the child's port, for a chosen node, an element of an array, an array port, a field of a bundle and two levels of children: `analog_reach::sm29_a_port_of_a_child_is_the_node_its_placement_connects_for_a_derivative` passes (`api-session`)
+- [ ] the code of a child read by its parent names an element of an array of nodes of the child without an internal error (the same test, `Pair`)
+- [ ] a read of an `analog` `let` two levels down asks the bodies on its path for the names that `let` depends on, not for those of its block (the same test, `Outer`)
+- [ ] the `Ir` of every existing reach is unchanged but for the reached node of a child's port, which no body makes now
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`
+**Gate**: Build; Run lang-elab-structure; Run lang-elab-analog; Run api-session
+**Commit**: `fix(lang): a port of a child is the node its placement connects`
+
+---
+
+#### T930: A contribution through a `let` of a node is the node's
+
+**What**: The contributions of a signal were found by the names their left sides write, so `let n = x; v(n) +> ..` was none of `x` and two contributions, one through a `let`, were taken for one: the derivative was 0 for 10, and 10 for 0 (review finding 3). A `let` of a node is now followed to what it was given (§1.4.7); a node the elaboration chooses is a possible contribution, and the copy of the value, which knows the node, counts it.
+**Where**: `crates/piperine-language/src/elaboration/analog/contributed_signals.rs`
+**Depends on**: T929
+**Requirement**: SM-23
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] a derivative follows a signal contributed through a `let`, one of a `let`, a node chosen by a param, an element of an array and a reference named by a `let`, read in the module, by its parent and two levels up: `analog_reach::sm29_a_contribution_through_a_let_of_a_node_is_the_nodes_for_a_derivative` passes (`api-session`)
+- [ ] a signal contributed twice, once through a `let`, is constant to a derivative (the same test)
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`
+**Gate**: Build; Run lang-elab-analog; Run api-session
+**Commit**: `fix(lang): a contribution through a let of a node is the node's`
+
+---
+
+#### T931: A function value is made in each pass of a loop of constant count
+
+**What**: A loop was unrolled for what adds structure and for a `ddx` of its own result, not for a function value held as a number, so one made in `for k in 1..4` was `E0416`, whose rule refuses only a count that is not constant (review finding 5). Such a loop is now unrolled when its bounds fold; a param they read fixes structure.
+**Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs`
+**Depends on**: T930
+**Requirement**: SM-23
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] a function value that captures a value of its pass is made in a loop over constant bounds and over a param's: `analog_intrinsics::sm23_a_function_that_holds_a_site_is_made_in_each_pass_of_a_loop_of_constant_count` passes (`api-session`)
+- [ ] a `while` and a `for` over a bound the run computes stay `E0416`: `analog_intrinsics::sm23_a_function_that_holds_a_site_is_made_once_and_ends` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_intrinsics.rs`
+**Gate**: Build; Run lang-elab-analog; Run api-session
+**Commit**: `fix(lang): a constant loop makes a function value in each pass`
+
+---
 
 ### Phase 8a: Phase 8 opens; who drives (T2)
 
@@ -2091,6 +2406,10 @@ T337 -> T339
 T339 -> T340
 T339 -> T341
 T339 -> T342
+T337 -> T810
+T338 -> T810
+T810 -> T811
+T811 -> T343
 T338 -> T343
 T341 -> T343
 T342 -> T343
@@ -2108,9 +2427,9 @@ T340 -> T343
 | spec text: appendix_h_library.md | T334 | T328 |
 | spec text: part_viii_host.md | T335 | T328 |
 | front end: checker | T336, T341 | T329, T330, T331, T332, T333, T334, T335, T339 |
-| front end: elaboration | T337, T338, T339, T342 | T336 |
+| front end: elaboration | T337, T338, T810, T811, T339, T342 | T336 |
 | piperine-api | T340 | T339 |
-| front end: refusal table | T343 | T338, T340, T341, T342 |
+| front end: refusal table | T343 | T338, T340, T341, T342, T811 |
 
 **Merge point 8a**: after T343, every lane of 8a is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -2123,6 +2442,8 @@ starts: T344, T349
 T336 -> T344
 T344 -> T345
 T345 -> T346
+T345 -> T820
+T336 -> T821
 T346 -> T347
 T347 -> T348
 T342 -> T349
@@ -2134,7 +2455,7 @@ T350 -> T352
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: syntax | T344 | — |
-| front end: checker | T345 | T344 |
+| front end: checker | T345, T820, T821 | T344 |
 | piperine-transpile | T346 | T345 |
 | front end: elaboration | T347, T349 | T346 |
 | piperine-api | T348 | T347 |
@@ -2358,6 +2679,7 @@ T409 -> T412
 T394 -> T413
 T394 -> T414
 T400 -> T415
+T415 -> T792
 T398 -> T416
 T402 -> T416
 T403 -> T416
@@ -2372,17 +2694,18 @@ T412 -> T416
 T413 -> T416
 T414 -> T416
 T415 -> T416
+T792 -> T416
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| piperine-api | T404, T406, T407, T415 | — |
+| piperine-api | T404, T406, T407, T415 | T792 |
 | piperine-transpile | T405 | — |
 | piperine-project | T408 | — |
 | piperine-abi | T409, T410, T411 | — |
 | piperine-solver | T412, T413 | T409 |
 | piperine-analog-solver | T414 | — |
-| front-end tests and ledgers | T416 | T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415 |
+| front-end tests and ledgers | T416 | T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415, T792 |
 
 **Merge point 10b**: after T416, every lane of 10b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -9780,7 +10103,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
+- [x] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9799,7 +10122,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
+- [x] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9818,7 +10141,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
+- [x] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/options.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9837,7 +10160,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C154 (EVAL-03 AC 3): `elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise` passes (`lang-elab-values`)
+- [x] C154 (EVAL-03 AC 3): `elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9856,10 +10179,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C105 (ELAB-01 AC 2): `closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside` passes (`lang-elab-values`)
-- [ ] C106 (ELAB-01 AC 3): `closures::elab01_ac3_closure_captures_local_capture_value_local_had` passes (`lang-elab-values`)
-- [ ] C107 (ELAB-01 AC 4): `closures::elab01_ac4_call_chain_through_environments_passes_call_depth` passes (`lang-elab-values`)
-- [ ] C376 (COMPAT-02 AC 2): `closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built` passes (`lang-elab-values`)
+- [x] C105 (ELAB-01 AC 2): `closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside` passes (`lang-elab-values`)
+- [x] C106 (ELAB-01 AC 3): `closures::elab01_ac3_closure_captures_local_capture_value_local_had` passes (`lang-elab-values`)
+- [x] C107 (ELAB-01 AC 4): `closures::elab01_ac4_call_chain_through_environments_passes_call_depth` passes (`lang-elab-values`)
+- [x] C376 (COMPAT-02 AC 2): `closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/closures.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9908,7 +10231,7 @@ A function with no `self` and a constant of a trait reached through a type param
 ---
 #### T641: `Self::k(self)` in a concrete `impl` calls its own method
 
-**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432.
+**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432. `(G { v: 1.0 }).m()` is `E0181`: both `impl`s accept the open literal (§1.4.2).
 **Where**: `crates/piperine-language/src/types/value/associated_items.rs`
 **Depends on**: T250
 **Requirement**: NAME-06
@@ -9938,7 +10261,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::input_positions::a_local_assigned_under_a_probe_condition_is_e0452_at_the_delay` passes: `delay(v(a), 1n, Some(lt))` and `delay(v(a), lt)` with `lt` assigned under `if v(a) > 0.0` are each one `E0452` at `lt` from the check, row 15, and no `P0004`; the same with the assignment under `if k` over a param is clean (`lang-types-analog`)
+- [x] `positions::input_positions::a_local_assigned_under_a_probe_condition_is_e0452_at_the_delay` passes: `delay(v(a), 1n, Some(lt))` and `delay(v(a), lt)` with `lt` assigned under `if v(a) > 0.0` are each one `E0452` at `lt` from the check, row 15, and no `P0004`; the same with the assignment under `if k` over a param is clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9957,7 +10280,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_project_function_named_like_a_library_function_runs_its_own` passes: `fn vt() -> f64 { 3.0 }` beside a use of `std::analog::vt` gives both values, by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_project_function_named_like_a_library_function_runs_its_own` passes: `fn vt() -> f64 { 3.0 }` beside a use of `std::analog::vt` gives both values, by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -10017,7 +10340,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
+- [x] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10055,7 +10378,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `elaboration_values::closure_groups_through_arguments_tuples_and_returns_lower_as_enums` passes: a closure chosen at run time passed as an argument, held in a tuple, returned, called in a reaction and in an `analog` body, and a group of a closure and a function item, each the hand-computed value and each lowered as a leaf enum with no `Rc<dyn Fn>` (`lang-elab-values`)
+- [x] `elaboration_values::closure_groups_through_arguments_tuples_and_returns_lower_as_enums` passes: a closure chosen at run time passed as an argument, held in a tuple, returned, called in a reaction and in an `analog` body, and a group of a closure and a function item, each the hand-computed value and each lowered as a leaf enum with no `Rc<dyn Fn>` (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -10355,9 +10678,9 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] `fixes::min_and_max_order_the_signed_zeros_in_every_float` passes: a const as the run for `min` and `max` of signed zeros in the four float types (`parity-values`)
 - [ ] `fixes::a_wide_integer_has_its_layout_in_a_const` passes: `encode` of a wide integer and `decode` with the top bit set, a const as the run (`parity-values`)
 - [ ] `fixes::a_template_value_takes_a_const_expression_argument` passes: `R::<{N + 1}>` as a value (`parity-values`)
-- [ ] `fixes::a_const_takes_the_forms_a_run_takes`, `fixes::a_const_computes_over_wide_ranges_and_written_sums` and `fixes::a_form_no_run_writes_is_refused_by_name` pass (`parity-values`)
+- [ ] `fixes::a_const_takes_the_forms_a_run_takes`, `fixes::a_const_computes_over_wide_ranges_and_written_sums` pass (`parity-values`)
 - [ ] `constants::an_expect_of_a_none_says_its_message_at_elaboration` passes (`lang-elab-values`)
-- [ ] `constants::a_str_literal_pattern_is_refused_by_name` passes (`lang-elab-values`)
+- [ ] `constants::a_str_literal_pattern_matches_by_text` passes (`lang-elab-values`)
 - [ ] `constants::a_call_in_a_const_argument_over_a_generic_parameter_is_typed` passes: `R::<{two() * N + 1}>` inside a generic module elaborates with `n = 5` (`lang-elab-values`)
 - [ ] `constants::a_method_in_a_generic_fn_reads_the_caller_under_the_callers_arguments` passes: `encode` of a generic `enum` and of an `Option<[bool; N]>` in a generic `fn` folds (`lang-elab-values`)
 - [ ] `constants::an_encode_of_a_str_or_a_function_is_a_type_error` passes: `E0180`, never `P0004` (`lang-elab-values`)
@@ -10368,10 +10691,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T265: The constant evaluator and `IntegerFolder` go
+#### T265: One evaluator: `IntegerFolder` and every second path to a constant go
 
-**What**: Delete `elaboration/constants/evaluator*` (sixteen files) and `IntegerFolder` (`types/value/lengths.rs:72`); the tests of T109, T113 and T93 pass on the evaluator.
-**Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
+**What**: There is one evaluator: `elaboration/constants/evaluator*` stays as its implementation. Delete `IntegerFolder` (`types/value/lengths.rs`) and every second path to a constant, so a length, an argument and a tag are the value the evaluator gives, integer operators wrapping at their type; the tests of T109, T113 and T93 pass on it. **PARA REVISAO** (orchestrator ruling, 2026-12-23): the task first asked to delete the evaluator's files, which `evaluation/known.rs` runs on; the aim is one evaluator, not a file list.
+**Where**: `crates/piperine-language/src/types/value/lengths.rs`
 **Depends on**: T264, T263, T594, T595, T596, T597, T620, T751, T752, T753
 **Requirement**: EVAL-01
 **Touches**: front end
@@ -10385,7 +10708,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Tests**: the tests of phases 2 and 3 on the new path; `crates/piperine-language/tests/types_values/`
 **Gate**: Build; Run parity-values; Run lang-types-generics; Run lang-types-values
-**Commit**: `refactor(lang): delete the constant evaluator`
+**Commit**: `refactor(lang): one path to a constant`
 
 ---
 
@@ -10643,6 +10966,8 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `fixes::a_sum_through_a_written_add_and_a_cast_to_a_const_width_run` passes and closes L114 and L115: each gives in an analog body and a reaction the value a const gives (`parity-values`)
+- [ ] `constants::a_const_argument_is_one_value_in_every_position` passes: a const argument over a generic parameter is one value as a field length, at a call from a const and in a function value held, given and returned (`lang-elab-values`)
+- [ ] `constants::a_length_and_a_local_type_over_a_call_are_the_value_of_the_call` passes: an array length and a declared local type over a call of a generic parameter are evaluated per instantiation (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -10663,9 +10988,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C117 (ELAB-04 AC 1): `structure::elab04_ac1_trip_count_loop_whose_body_places_contributes` passes (`lang-elab-structure`)
-- [ ] C118 (ELAB-04 AC 2): `structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate` passes (`lang-elab-structure`)
-- [ ] C119 (ELAB-04 AC 3): `structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing` passes (`lang-elab-structure`)
+- [x] C117 (ELAB-04 AC 1): `structure::elab04_ac1_trip_count_loop_whose_body_places_contributes` passes (`lang-elab-structure`)
+- [x] C118 (ELAB-04 AC 2): `structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate` passes (`lang-elab-structure`)
+- [x] C119 (ELAB-04 AC 3): `structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/structure.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -10684,8 +11009,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C153 (EVAL-03 AC 2): `structure::eval03_ac2_condition_match_whose_arm_makes_structure_has` passes (`lang-elab-structure`)
-- [ ] C156 (EVAL-03 AC 5): `evaluation::eval03_ac5_f64_d_1_declared_under_d_0` passes (`lang-elab-values`)
+- [x] C153 (EVAL-03 AC 2): `structure::eval03_ac2_condition_match_whose_arm_makes_structure_has` passes (`lang-elab-structure`)
+- [x] C156 (EVAL-03 AC 5): `evaluation::eval03_ac5_f64_d_1_declared_under_d_0` passes (`lang-elab-values`)
 
 **Tests**: integration: `elab_structure/structure.rs`, `elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-structure; Run lang-elab-values
@@ -10704,9 +11029,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C157 (EVAL-03 AC 6): `recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f` passes (`lang-elab-values`)
-- [ ] C173 (EVAL-07 AC 3): `recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower` passes (`lang-elab-values`)
-- [ ] C174 (EVAL-07 AC 4): `structure::eval07_ac4_recursion_s_body_makes_structure_depth_not` passes (`lang-elab-structure`)
+- [x] C157 (EVAL-03 AC 6): `recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f` passes (`lang-elab-values`)
+- [x] C173 (EVAL-07 AC 3): `recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower` passes (`lang-elab-values`)
+- [x] C174 (EVAL-07 AC 4): `structure::eval07_ac4_recursion_s_body_makes_structure_depth_not` passes (`lang-elab-structure`)
 
 **Tests**: integration: `elab_values/recursion.rs`, `elab_structure/structure.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-structure
@@ -10725,7 +11050,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `derivative::a_ddx_of_the_break_value_of_a_loop_reads_the_replay` passes (`parity-behavior`)
+- [x] `derivative::a_ddx_of_the_break_value_of_a_loop_reads_the_replay` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run lang-elab-analog; Run parity-behavior; Run lang-refusals
@@ -10743,7 +11068,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `derivative::a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay` passes (`parity-behavior`)
+- [x] `derivative::a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run lang-elab-analog; Run parity-behavior
@@ -10880,9 +11205,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C109 (ELAB-02 AC 2): `commits::elab02_ac2_mem_addr_usize_7_written_addr_signal` passes (`lang-elab-digital`)
+- [ ] C109 (ELAB-02 AC 2): `commits::elab02_ac2_memory_address_usize_7_written_address_signal` passes (`lang-elab-digital`)
 - [ ] C110 (ELAB-02 AC 3): `commits::elab02_ac3_index_dispatched_commit_read_out_range_run` passes (`lang-elab-digital`)
-- [ ] C111 (ELAB-02 AC 4): `commits::elab02_ac4_guarded_commit_d_0_ys_0_acc` passes (`lang-elab-digital`)
+- [ ] C111 (ELAB-02 AC 4): `commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator` passes (`lang-elab-digital`)
 - [ ] C112 (ELAB-02 AC 5): `commits::elab02_ac5_commit_s_selector_not_const_drive_checks` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/commits.rs`
@@ -10902,7 +11227,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C113 (ELAB-02 AC 6): `metadata::elab02_ac6_param_only_chooses_node_probe_reads_v` passes (`api-session`)
+- [x] C113 (ELAB-02 AC 6): `metadata::elab02_ac6_param_only_chooses_node_probe_reads_v` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/metadata.rs`
 **Gate**: Build; Run api-session
@@ -10921,9 +11246,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C114 (ELAB-03 AC 1): `structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition` passes (`lang-elab-structure`)
-- [ ] C115 (ELAB-03 AC 2): `structure_choice::elab03_ac2_let_s_sink_p_0_0_else` passes (`lang-elab-structure`)
-- [ ] C116 (ELAB-03 AC 3): `structure_choice::elab03_ac3_sink_signal_else_written_signal_signal_report` passes (`lang-elab-structure`)
+- [x] C114 (ELAB-03 AC 1): `structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition` passes (`lang-elab-structure`)
+- [x] C115 (ELAB-03 AC 2): `structure_choice::elab03_ac2_let_s_sink_p_0_0_else` passes (`lang-elab-structure`)
+- [x] C116 (ELAB-03 AC 3): `structure_choice::elab03_ac3_sink_signal_else_written_signal_signal_report` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/structure_choice.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -10973,9 +11298,146 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T880: An `Event` is chosen, passed, returned, stored and given as `self`
+
+**What**: §13 rule 8. Where the event itself is asked for (a head, a module-body `let`, the body of a function called there) a name, a parameter or a part of an aggregate stands for its source, read in the environment it was bound in, and an `if` or a `match` guards the event of each arm by what selects it. In a guard or a reaction body an `Event` is held as the `bool` it reads as (§13 rule 2), read once where it is bound. A tuple, an array and a struct hold one. The row `EventPassedAsSelf` is deleted (the note of T279).
+**Where**: `crates/piperine-language/src/elaboration/digital/event_values.rs`
+**Depends on**: T279
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `event_values::an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is` passes (`lang-elab-digital`)
+- [ ] `event_values::an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one` passes (`lang-elab-digital`)
+- [ ] `event_values::an_event_held_in_a_reaction_is_whether_it_fired` passes (`lang-elab-digital`)
+- [ ] `digital::an_event_passed_as_self_to_a_method_runs_the_method_of_its_impl` passes (`lang-elab-digital`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/event_values.rs`, `digital.rs`
+**Gate**: Build; Run lang-elab-digital
+**Commit**: `feat(lang): an event stands where a value may`
+
+---
+
+#### T881: A reference goes through a choice, a call, a `let` and an early return
+
+**What**: P2.8, §3.1.6. Where a reference to a discrete carrier is bound, its initializer is lowered once, in place, as the pair of the place chosen and the element computed (`ReferenceSelection`), so `match` arms with guards, a guarded call, a `let` and an early `return` on the way run as they do for a value and no continuation is copied; a reference parameter given a choice or a call is bound the same way. A node is folded through the body of the function that gives it, and one the run chooses is probed through the function inlined. A `let` of an array of carriers or of nodes stands for the array it names, chosen at elaboration (`E0133` when the run chooses it, `E0188` for an index that does not fold). The row `ArrayOfCarriersAsLetType` is deleted. A call inlined inside another call of its own function leaves the outer parameters bound.
+**Where**: `crates/piperine-language/src/elaboration/digital/references.rs`
+**Depends on**: T279
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `handles::a_reference_through_a_match_a_method_and_an_early_return_names_its_carriers` passes (`lang-types-carriers`)
+- [ ] `carrier_arrays::a_let_of_an_array_of_carriers_stands_for_the_array_it_names` passes (`lang-types-carriers`)
+- [ ] `handles::a_node_a_function_chooses_folds_to_the_node_it_gives` passes (`lang-elab-structure`)
+- [ ] `elaboration_values::a_reference_goes_through_a_match_a_call_and_an_early_return` passes (`api-session`)
+- [ ] `elaboration_values::a_let_of_an_array_of_carriers_is_the_array_it_names` passes (`api-session`)
+- [ ] `elaboration_values::a_probe_of_the_node_a_function_gives_reads_the_node_chosen` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/handles.rs`, `carrier_arrays.rs`, `elab_structure/handles.rs`; `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-types-carriers; Run lang-elab-structure; Run api-session
+**Commit**: `feat(lang): a reference goes through choices and calls`
+
+---
+
+#### T882: A range and an iterator are values of their types
+
+**What**: H.6, H.7 rule 1. `Range<T>` is the tuple of its bounds, whether it has each, and whether the high one is included; `Iterator<T>` is the number of its positions and the function that gives what stands at one, which captures its sources and the closures of its adaptors by value where the iterator is made. A call's result, a field, a choice of the run, an assigned local and a local that reads one assigned later hold such a value; a chain written where it is read, or bound by a `let` or a parameter that stands for it, is the loop it was, with the same IR. An iterator a choice gives is no source of H.7 rule 3 (`rev` is `E0180`). `..` where an integer `Range<T>` is written is a mismatch, as `1..` is. A closure copies what it captures of every value that holds a function. Six `Value` rows are deleted.
+**Where**: `crates/piperine-language/src/elaboration/value/sequence_values.rs`
+**Depends on**: T881
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C123 (ELAB-06 AC 1), the bundle by T883: `elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator` passes (`lang-elab-values`)
+- [ ] `elaboration_values::ranges_and_iterators_are_values_of_their_types` passes (`api-session`)
+- [ ] `elaboration_values::a_range_assigned_or_reading_an_assigned_local_holds_its_own_value` passes (`api-session`)
+- [ ] C124 (ELAB-06 AC 2): `values::elab06_ac2_range_t_iterator_t_written_type_model` still passes (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`, `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-values; Run lang-types-values; Run api-session
+**Commit**: `feat(lang): a range and an iterator are values`
+
+---
+
+#### T883: A bundle is bound, returned and chosen as a reference
+
+**What**: §7 rule 9, P2.8: a bundle is a function parameter and a function result as any reference is. A `let` of a bundle, a function that returns one and a choice of one were `E0264`. A name of a bundle stands for the place of a port or a signal, resolved where the name is bound (`digital.bundles`); a choice elaboration makes folds to one place through the fold a node uses. One the run makes is bound once, as the number of the place it takes, and what reads a field through the name is lowered for each place under the test of that number; in a module body, a connection or the target of a contribution it is `E0133` (§1.4.7). Every field stays read-only through a bound name (§7 rule 13). `E0264` stays for an operand, a literal outside a connection and a signal's or a port's initial value; the `let` case of the test is re-pinned to accepted.
+**Where**: `crates/piperine-language/src/elaboration/structure/bundle_references.rs`
+**Depends on**: T882
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C123 (ELAB-06 AC 1), the bundle: `bundles::a_bundle_is_bound_returned_and_chosen_as_a_reference` passes (`lang-elab-digital`)
+- [ ] `bundles::a_literal_outside_a_connection_or_a_bundle_operand_is_e0264`, re-pinned, passes (`lang-types-carriers`)
+- [ ] `bundles::a_bundle_bound_by_a_name_connects_as_the_bundle` passes (`lang-elab-digital`)
+- [ ] `bundles::a_bundle_the_run_chooses_makes_no_structure` passes (`lang-types-carriers`)
+- [ ] `elaboration_values::a_bundle_the_run_chooses_is_read_field_by_field` passes (`api-session`)
+- [ ] `elaboration_values::a_probe_through_a_bundle_the_run_chooses_reads_the_nodes_chosen` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/bundles.rs`, `types_carriers/bundles.rs`; `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-digital; Run lang-types-carriers; Run api-session
+**Commit**: `feat(lang): a bundle is bound as a reference`
+
+---
+
+#### T884: What a filter lets pass is numbered by one walk
+
+**What**: H.7 rule 4: the closure of an adaptor runs once per element, in the order of the sequence. `enumerate` and `zip` need the number of an element among those that passed. In a chain a `for` or a consumer reads the number is a counter beside the one loop: `zip` reads the other sequence at it, or, where the other is the filtered one, looks for its next element from where the last search stopped, and the loop ends where either does. An iterator held as a value is read by position, so the loop runs where the iterator is made and gathers what passed into an array of the source's length with its count; where elaboration does not know the length, or it is above 4096, into arrays of 64, each full one joined to those before it by the function that reads them. The search from the start T882 wrote is deleted.
+**Where**: `crates/piperine-language/src/elaboration/value/filtered_sequences.rs`
+**Depends on**: T882
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] H.7 rule 4: `elaboration_values::a_filtered_sequence_is_numbered_by_one_walk` passes (`api-session`)
+- [ ] H.7 rule 4: `elaboration_values::a_filter_closure_stands_once_where_what_passes_is_numbered` passes (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`, `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-values; Run api-session
+**Commit**: `fix(lang): number filtered elements by one walk`
+
+---
+
+#### T885: A `const` iterator is read in run code
+
+**What**: H.7 rule 1: a `const` of type `Iterator<T>` folds to its elements. Read in run code it is the iterator of those constants: their number, and a function of the design that reads them by position; a `for`, a consumer, an adaptor, a choice and a call take it as any iterator value.
+**Where**: `crates/piperine-language/src/elaboration/value/sequence_values.rs`
+**Depends on**: T884
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] ELAB-06 AC 1, the iterator of a `const`: `elaboration_values::a_const_iterator_is_read_in_the_run` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run api-session
+**Commit**: `feat(lang): a const iterator is read in run code`
+
+---
+
 #### T280: `let c = cross(x);` and `cross`/`at` in `analog`
 
-**What**: `let c = cross(x);` in a body and `on c { .. }` run the reaction at the crossing; a `cross` or `at` placed in `analog` is legal (`E0443` retired), in a reaction body or a `fn` `E0350`.
+**What**: `let c = cross(x);` in a body and `on c { .. }` run the reaction at the crossing; a `cross` or `at` placed in `analog` or in a `fn` whose result is `Event` is legal (`E0443` retired), in a reaction body `E0350` (PARA REVISAO).
 **Where**: `crates/piperine-language/src/elaboration/digital/event_values.rs`
 **Depends on**: T279
 **Requirement**: ELAB-06, CODE-01
@@ -11045,7 +11507,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C132 (ELAB-08 AC 1): `carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload` passes (`lang-types-carriers`)
+- [x] C132 (ELAB-08 AC 1): `carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload` passes (`lang-types-carriers`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers
@@ -11064,7 +11526,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `digital::a_text_field_carries_its_leaf_index` passes (`ir-model`)
+- [x] `digital::a_text_field_carries_its_leaf_index` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/digital.rs`
 **Gate**: Build; Run ir-model
@@ -11083,7 +11545,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `layout::a_record_text_field_is_a_leaf_index` passes (`abi-contract`)
+- [x] `layout::a_record_text_field_is_a_leaf_index` passes (`abi-contract`)
 
 **Tests**: unit: `crates/piperine-abi/tests/contract/layout.rs`
 **Gate**: Build; Run abi-contract
@@ -11102,8 +11564,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C133 (ELAB-08 AC 2): `records::elab08_ac2_text_chosen_run_time_field_emit_m` passes (`api-records`)
-- [ ] C134 (ELAB-08 AC 3): `records::elab08_ac3_record_field_enum_without_repr_enum_r` passes (`api-records`)
+- [x] C133 (ELAB-08 AC 2): `records::elab08_ac2_text_chosen_run_time_field_emit_m` passes (`api-records`)
+- [x] C134 (ELAB-08 AC 3): `records::elab08_ac3_record_field_enum_without_repr_enum_r` passes (`api-records`)
 
 **Tests**: integration: `crates/piperine-api/tests/records/records.rs`
 **Gate**: Build; Run api-records
@@ -11205,7 +11667,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C418 (ELAB-12 AC 3): `closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment` passes (`api-params`)
+- [ ] C418 (ELAB-12 AC 3): `closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again` passes (`api-params`)
 
 **Tests**: integration: `crates/piperine-api/tests/params/closure_environment.rs`
 **Gate**: Build; Run api-params
@@ -11235,6 +11697,27 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T853: A callable param passed on, and a param of a function type
+
+**What**: A param that holds a closure or a function was only called: read as a value (`apply(f, x)`, `let g = f;`) it had no reading, and a param of the type `fn(f64) -> f64` was `P0001`. The value the placement bound is made where it is read, and a param of a function type holds a function value as one bounded by `Fn(..)` does. A closure that captures is no function pointer (`E0180`, §1.2.11). A param of an array of function pointers stays `P0001`.
+**Where**: `crates/piperine-language/src/elaboration/value/`, `crates/piperine-language/src/types/module/`
+**Depends on**: T476, T288
+**Requirement**: ELAB-12
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6f
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `closure_params::a_closure_param_passed_on_runs_the_closure_it_holds` and `closure_params::a_param_of_a_function_type_is_called_and_passed_on` pass, each value computed by hand (`api-session`)
+- [ ] `closure_params::a_param_of_a_function_type_takes_no_closure_that_captures` passes: `E0180`, and `E0319` for one the top leaves unbound (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/closure_params.rs`
+**Gate**: Build; Run api-session
+**Commit**: `feat(lang): a param of a function type, and one passed on`
+
+---
+
 #### T585: A staging directory names its process by its start time too
 
 **What**: The staging directories and probes of a build are named by the process id (`.staging-<pid>-<n>`, `.probe-<pid>-<n>`, `cache.rs`), and a process that has ended is told by its id alone. When the id is reused, the dead process's staging is kept until the reusing process ends: a bounded leak (`v4h-back2`, merge point 4h item 1; pre-existing on the base). The name carries the process's start time as well (`/proc/<pid>/stat`, field 22), and a staging whose id is alive with another start time is the dead process's and is removed.
@@ -11247,7 +11730,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_staging_of_a_reused_process_id_is_removed` passes: a staging named by a live process id with another start time is removed when the cache opens, and the staging of the running process stays (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_staging_of_a_reused_process_id_is_removed` passes: a staging named by a live process id with another start time is removed when the cache opens, and the staging of the running process stays (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -11267,7 +11750,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_staging_whose_lock_is_held_stays` passes: a staging whose lock another handle holds stays when the cache opens, though no process of its id is seen, and is removed once the lock is released (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_staging_whose_lock_is_held_stays` passes: a staging whose lock another handle holds stays when the cache opens, though no process of its id is seen, and is removed once the lock is released (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -11287,7 +11770,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::removing_a_lock_never_takes_the_lock_of_a_placed_entry` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::removing_a_lock_never_takes_the_lock_of_a_placed_entry` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -11307,7 +11790,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_suffixed_float_literal_receiver_runs_in_a_reaction` passes: `4.0f32.sqrt()` (2) and `2.25f64.sqrt()` (1.5), by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_suffixed_float_literal_receiver_runs_in_a_reaction` passes: `4.0f32.sqrt()` (2) and `2.25f64.sqrt()` (1.5), by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -11335,9 +11818,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T659: A recursion that emits in `analog` elaborates unrolled, and an unbounded one is `E0126`
+#### T659: A recursion that emits elaborates, whatever decides its depth
 
-**What**: `a(n) = if n == 0 { note(1.0) } else { b(n - 1) }` and `b(n) = a(n)`, called as `v(o) +> b(2.0)` with `note` emitting, overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing); the same recursion without `emit` elaborates. §3 rule 12 says a recursion whose depth constants decide **MUST** be unrolled where it is called, so this one elaborates, unrolled and emitting, with no stack overflow; a recursion with no base case, or whose depth no constant decides, is `E0126` (Part I, E0126 row), never an abort of the process.
+**What**: `a(n) = if n == 0 { note(1.0) } else { b(n - 1) }` and `b(n) = a(n)`, called as `v(o) +> b(2.0)` with `note` emitting, overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing). `emit` is no structure (§3 rule 12), so a recursion that emits is legal in `analog`, under `ddx` and in a reaction, whether constants, a param or a run value decide its depth: it is a residual recursive function that emits, and an endless one is answered by the run-time depth limit, never by an abort of the process (PARA REVISAO).
 **Where**: `crates/piperine-language/src/elaboration/analog/`
 **Depends on**: T230
 **Requirement**: EVAL-01
@@ -11347,11 +11830,11 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126` passes: the constant-depth pair above, called in an analog body in both orders of the items, elaborates and records `note` once, with no stack overflow, and the same pair with no base case is one `E0126` at the call (`api-session`)
+- [ ] `bound_dispatch::a_recursion_that_emits_is_a_residual_function` passes: the pair above, called in both orders of the items in an analog body (constant depth and param depth, with and without `ddx`) and in a reaction, records `note` once per call that reaches it, with no stack overflow, and the same pair with no base case stops at the depth limit (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
-**Commit**: `fix(lang): a recursion that emits in analog is unrolled or refused`
+**Commit**: `fix(lang): a recursion that emits is a residual function`
 
 ---
 
@@ -11375,6 +11858,292 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T851: A call through a trait bound is judged as the call of the function the instance runs
+
+**What**: What a function reaches (an `emit`, a session parameter, a site, a `cross` or an `at`, itself) was asked of the functions a body names, so a call through a trait bound was followed nowhere: an event source placed that way in a reaction body was accepted in silence, a recursion that emits through a bound alone was lowered as a pure function, and one of two methods could overflow the stack. The elaborator knows the types of the instance, so the callee of each call is resolved there, method, bound and associated function alike, and the call is judged as a direct one is: `E0350` for an event source in a reaction body, `E0441` for an event out of place in an `analog` block when the instance places none, `E0603` for a reserved stream written from `analog`. The check, which has no instance, accepts in an `analog` block a call that places in some instance.
+**Where**: `crates/piperine-language/src/elaboration/functions/`, `crates/piperine-language/src/elaboration/digital/`, `crates/piperine-language/src/types/carrier/`
+**Depends on**: T280, T659
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `event_values::an_event_placed_through_a_trait_bound_is_judged_as_the_function_of_the_instance` passes: an `impl` that places a `cross` is `E0350` in a reaction and accepted in an `analog` block, one that places none the reverse with `E0441`, through one bound, two and a method (`lang-elab-digital`)
+- [ ] `bound_dispatch::a_record_written_through_a_bound_or_a_method_is_delivered` passes: a recursion that writes through a bound, or is a method, records 4, 2, 0 and then 12 (`api-session`)
+- [ ] `bound_dispatch::a_reserved_stream_written_from_analog_through_a_bound_is_e0603` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/event_values.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run lang-elab-digital; Run api-session
+**Commit**: `fix(lang): a call through a bound is judged as its function is`
+
+---
+
+#### T852: `emit` in a closure of a recursion and of an `analog` block
+
+**What**: `emit` in a closure of a recursion that emits was `E0126`, though §3 rule 12 accepts it, and in a closure of an `analog` block it was a trace inside a function of the IR. Neither place has a closure that can write a record, so a name bound to such a closure or function stands for it, and each call of it runs the body where it stands, over what the closure captured. Any other use of it as a value (chosen at run time, stored, returned) is refused by the row of `GAPS.md` L113. A recursion given such a function value as an argument has a part only the calling body holds: it is unrolled in an `analog` block and `E0126` elsewhere (PARA REVISAO).
+**Where**: `crates/piperine-language/src/elaboration/digital/emitting_callables.rs`, `crates/piperine-language/src/elaboration/value/`
+**Depends on**: T851
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records` passes: a closure of a recursion, called, passed on and one that captured a local assigned later, records 2, 1, 0 and then 10 plus the value; in `analog` a closure and a function value write one trace, and one an `if` chooses is `P0001` (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): emit in a closure runs where the closure is called`
+
+---
+
+#### T897: A length over a param of a module is compared where the param has its value
+
+**What**: Two array lengths of which one reads a param of a module (`let x: [f64; n] = [1.0, 2.0]`, a `Tail<{ n }>`, a param default, an argument) met in the check, which accepts the pair and left it to nobody: the elaborated body was an internal error `P0004` of the IR check, or passed (`H([v(p), v(p)])` with `x: [f64; n]` and `n = 3`). The pair is kept under the module and compared in each body the module is lowered to, and one of a value given to a param or a port of a placed module is kept under the value and compared where the module is placed, the length wanted read over the params of the module placed and the length found over those of the module that places it: `E0180` naming both. A length over a generic parameter and a param (`[f64; N + n]`) folds in the body as well. The type arguments of a generic type, a range, an iterator and a function type are looked into, for a generic function too.
+**Where**: `crates/piperine-language/src/`
+**Depends on**: T660
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generic_modules::a_length_over_a_param_is_compared_in_each_body` passes: `E0180` "an array of 3 elements is expected, found one of 2" for a `let`, a param default, `n + 2`, an argument, a `Tail<{ n }>` and an `Option`, and the body with `n = 2` elaborates (`lang-elab-structure`)
+- [ ] `generic_modules::a_value_given_to_a_module_is_compared_with_the_length_its_params_give` passes for a param of the block and a value input (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-elab-structure
+**Commit**: `fix(lang): compare the lengths over the params of a module`
+
+---
+
+#### T906: An aggregate with an assigned event part is read whole
+
+**What**: `let p = (c.rise(), e); p.0 = s.rise(); on(p)` was `P0001` (`NameAsEvent`), as was a name a pattern took out of an aggregate, read whole. The value of a name that stands for a source that holds an event is that source read where it was bound, taken apart by the path the name holds, with each part assigned since as what it holds now: one of a tuple, a struct or an array, at any depth, an assignment of the whole in the place of those before it. The field of a variant is a part of its own (`Payload`), so a name bound by the pattern of an enum is read by the variant it was taken from.
+**Where**: `crates/piperine-language/src/elaboration/digital/event_part_values.rs`
+**Depends on**: T278
+**Requirement**: REF-03
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `event_values::an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now` passes for a part of a tuple, of a tuple in a struct, of an array, of the payload of an `Option`, and an assignment of the whole (`lang-elab-digital`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/event_values.rs`
+**Gate**: Build; Run lang-elab-digital
+**Commit**: `feat(lang): read an aggregate with an assigned event part whole`
+
+---
+
+#### T905: An exit inside an operand is lowered as one in statement position
+
+**What**: `a + (if c { return x } else { y })`, `f(break)`, `let z = 1.0 + (match w { .. => break, .. })` and the like were `P0001`, `P0004` or, `!` meeting a type, `E0180`. One table gives the operands of every form in the order they run (`BodyWalk::operands`, §1.5.18). A form one of whose operands is an exit is the operands before it and the exit, of type `!` (§1.5.16). In a compiled loop, a function and a reaction the exit leaves where it stands; in an unrolled loop, where it sets a flag, and in a function that returns an `Event`, each operand up to the last that may leave is held first, in order, and what reads them runs where none left. A `return` of an inlined function inside a loop leaves each loop before the value of that loop is read. An exit in the condition of a `while` or in the sequence of a `for` leaves the loop around it (§1.8.10): the printer writes it with the label of that loop, and the dependency walk of the IR counts it for that loop. A `break` under an `if let` or a `let .. else` of an unrolled loop, which was taken as decided at elaboration, is one the run decides.
+**Where**: `crates/piperine-language/src/elaboration/value/operand_exits.rs`
+**Depends on**: T278, T906
+**Requirement**: REF-03
+**Touches**: front end, IR, transpiler
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `control::an_exit_is_an_operand_of_any_form` passes: each form of an operand takes an exit, and the value of the exit is still checked (`lang-types-patterns`)
+- [ ] `control::an_exit_in_an_operand_runs_after_the_operands_before_it` passes: 23 007 201.5 in a param value, and in an analog body and a reaction the function returns with no call written after the exit (`lang-elab-values`)
+- [ ] `control::a_return_in_a_loop_leaves_the_inlined_function_around_it` passes (`lang-elab-values`)
+- [ ] `event_functions::an_event_function_runs_an_operand_up_to_its_exit` passes (`lang-elab-digital`)
+- [ ] `control::an_exit_in_the_condition_of_a_while_decides_the_loop_around_it` passes (`ir-model`)
+- [ ] `control::an_exit_in_the_condition_of_a_while_leaves_the_loop_around_it` passes: 0, 15, 25 and 35, and one label (`transpile-print`)
+- [ ] `loop_exits::an_exit_in_an_operand_leaves_after_the_operands_before_it` passes: the fourteen outputs of `operand_exits.msl`, unrolled and compiled, are the values by hand (`parity-behavior`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_behavior/loop_exits.rs`
+**Gate**: Build; Run lang-types-patterns; Run lang-elab-values; Run lang-elab-digital; Run ir-model; Run transpile-print; Run parity-behavior
+**Commit**: `feat(lang): lower an exit inside an operand`
+
+---
+
+#### T907: A length over a param of a module is read where the param belongs
+
+**What**: A length of an item read through an instance (`c.t` of `t: [f64; n]`) and the length a param of a placed module declares were the bare `n` of that module, read with the params of whichever body compared them. A template written in one module and placed by another was skipped (`P0004` later); `let x: [f64; 2] = c.t` with `c` of `n: 3` passed; in a module that places itself a length nested in the block (`g::<{ n }>([1.0, 2.0])`) was read with the `n` given, not its own, and passed, and the correct `t: [1.0; n - 1]` was refused. A const term of a placed module now keeps the placement it is read through (`ConstTerm::Placed`): what a placement gives is compared under the params it gives, a template keeps the type and the lengths of its values where it is folded, and the lengths a body reads through its instances are folded before it is lowered. Two that differ are `E0180` at the place written; an arm of a generation the body does not elaborate compares nothing.
+**Where**: `crates/piperine-language/src/types/generics/placed_term.rs`
+**Depends on**: T897
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generic_modules::a_length_in_a_template_is_read_where_the_template_is_written` passes: through a param of another module, a default and a function, three elements elaborate and two are `E0180` (`lang-elab-structure`)
+- [ ] `generic_modules::a_length_read_through_an_instance_is_the_one_of_that_instance` passes: held by a `let`, handed to a function, chosen beside another instance's, and through the child of a child (`lang-elab-structure`)
+- [ ] `generic_modules::a_module_that_places_itself_keeps_its_params_apart_from_those_it_gives` passes (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-elab-structure
+**Commit**: `fix(lang): read a length of a placed module through its placement`
+
+---
+
+#### T908: A const argument is inferred from the length a param of a placed module declares
+
+**What**: In `C { n: 3, t: make() }` with `t: [f64; n]` and `fn make<const N: usize>() -> [f64; N]`, the expected type gives `N` the `n` of the placement (§1.5, P5.2), which the check held and the elaborator had no value for: it was refused. The lengths wanted of what a placement or a template gives are folded before those values are, each over the params it reads: what the block gives them wherever it is written, a default, or the template placed.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/given_lengths.rs`
+**Depends on**: T907
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generic_modules::a_const_argument_is_inferred_from_the_length_a_param_declares` passes: six placements elaborate with `make()` and are `E0180` with `make::<2>()`, and the array given has three elements (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-elab-structure
+**Commit**: `feat(lang): infer a const argument from the length of a param`
+
+---
+
+#### T910: The values of a body that read params alone
+
+**What**: `PreparedValues` (design `params-once.md` §1, §2): the side table that names, for an `analog` body, the expressions whose reads are constant between two changes of the parameter cone, the statements the function no longer runs, and the steps that compute them. The `Ir` answers which expression can fault.
+**Where**: `crates/piperine-plan/src/prepared.rs`
+**Depends on**: T897
+**Requirement**: EVAL-01
+**Touches**: params once
+**Owner**: params once lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `prepared::*` passes (`a_let_of_a_call_is_computed_once_and_leaves_the_block`, `the_largest_constant_part_of_a_mixed_expression_is_stored`, `a_local_a_loop_writes_is_prepared_with_the_loop`, `a_local_read_between_two_writes_is_two_values`, `one_operation_stays_in_the_block`, `the_temperature_and_the_analysis_stand_while_the_params_do_and_the_time_does_not`, `a_local_written_under_a_potential_is_no_constant`, `a_field_read_twice_is_one_value_and_a_struct_passed_whole_is_stored_whole`, `a_function_value_stays_in_the_block_with_what_it_captures`, `a_statement_that_faults_keeps_its_place_and_marks_what_reads_it`): a `let` of a call, a sub-expression of a mixed one, a mutable local with its loop, one operator left in place, `temperature()` and `analysis()` constant, `now()` and a probe not (`plan-shape`)
+- [ ] a write parts the reads around it and a read moved out of its test holds a slot: `prepared::a_write_in_an_arm_a_loop_or_an_argument_parts_the_reads_around_it` and `prepared::a_payload_read_out_of_its_test_holds_a_slot_and_one_read_under_it_does_not` pass (`plan-shape`)
+- [ ] code that may run long is computed ahead only where its place runs: `prepared::a_long_step_under_a_constant_test_carries_the_test`, `prepared::long_code_stays_in_the_function_where_no_constant_decides_that_it_runs` and `prepared::a_statement_that_faults_stops_the_long_step_after_it` pass; `prepared::what_a_function_of_a_site_evaluates_is_no_code_of_the_block` too (`plan-shape`)
+
+**Tests**: integration: `crates/piperine-plan/tests/shape/prepared.rs`
+**Gate**: Build; Run plan-shape
+**Commit**: `feat(plan): find the values that read params alone`
+
+---
+
+#### T911: The adjoint moves a param through the discrete functions
+
+**What**: The adjoint (`CircuitInstance::adjoint`, a call of the library, on `main` too) takes `dF/dp` by moving the param's own slot of the analog side, so it missed every value a discrete function computes from the param: `d v(o) / d r` of a device `g = 1.0 / r` that reads `g` alone came out 0 for 2.5e-4. The `sens` of the host solves again and was right. The param is moved on a copy of the digital store, the definitions downstream of it run there, and every net they change reaches the analog side. The declared partials are taken alone only where no function on the way is silent about the param (`ParameterReach`).
+**Where**: `crates/piperine-solver/src/analyses/sensitivity.rs`
+**Depends on**: T897
+**Requirement**: EVAL-01
+**Touches**: params once
+**Owner**: params once lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `params_once::a_sensitivity_sees_what_the_cone_computes_from_the_param` passes (`parity-source`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_execution/params_once.rs`
+**Gate**: Build; Run parity-source
+**Commit**: `fix(solver): the adjoint follows the discrete functions`
+
+---
+
+#### T912: The prepared values are computed by the parameter cone
+
+**What**: The pin and the function `prepared:values` of the plan, their Rust (`prepared_block`, `runtime::Attempt`, `runtime::PreparedFaults`), and the read of a prepared value in each function of the block (design `params-once.md` §3, §4). `ParamOnlyLets` is deleted.
+**Where**: `crates/piperine-plan/src/plan.rs`
+**Depends on**: T910, T911
+**Requirement**: EVAL-01
+**Touches**: params once
+**Owner**: params once lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `prepared::a_param_only_chain_adds_no_line_to_the_generic_function` and `prepared::a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_and_where_it_is_read` pass (`transpile-print`)
+- [ ] `prepared::a_long_step_runs_under_its_tests_and_after_no_fault` passes (`transpile-print`), and the unit test of the runtime `a_step_runs_where_its_tests_hold_and_no_fault_stopped_the_run_before_it`
+- [ ] the pin and the function of the plan: `prepared::a_function_of_the_params_writes_the_values_to_a_private_pin_the_terms_read`, `prepared::a_function_that_may_find_a_fault_reads_what_the_values_are_computed_from` and `prepared::a_body_with_nothing_to_store_has_no_function_and_no_pin` pass (`plan-shape`)
+- [ ] the runtime: the unit tests `a_fault_goes_from_the_step_to_what_reads_it_with_its_message` and `a_value_is_read_from_its_bytes_and_a_fault_raised_where_its_slot_is_read` pass
+- [ ] H.2 rule 3 over the dual: the unit test `min_and_max_over_the_dual_choose_as_over_the_plain_real` passes, a pair of seven special values each
+- [ ] the goldens of the diode hold the pin and its function: `the_five_core_bodies_print_as_the_golden_files` passes
+
+**Tests**: integration: `crates/piperine-transpile/tests/print/prepared.rs`
+**Gate**: Build; Run transpile-print
+**Commit**: `feat(transpile): compute the params-only values once`
+
+---
+
+#### T913: What changes a param computes its values again
+
+**What**: The recomputation on each change (design `params-once.md` §3) and the count of evaluations, held by tests: a host `set`, a `dc` sweep, the temperature, a structural param, and the f13 shape of the coupled line.
+**Where**: `crates/piperine-parity/tests/source_execution/params_once.rs`
+**Depends on**: T912
+**Requirement**: EVAL-01
+**Touches**: params once
+**Owner**: params once lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C910 and C911 pass (`parity-source`); `a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve` is also the check of the merge with `ha-fixes`, which shows `sp`, `tf` and `pz` the kind `Ac`
+- [ ] `params_once::a_structural_param_gives_each_design_its_own_values` and `params_once::a_setup_of_a_loop_read_in_a_filter_is_its_value` pass (`parity-source`)
+- [ ] the values by hand, one row of devices each: `params_once::a_local_written_between_its_reads_gives_each_read_the_value_it_had_there`, `params_once::a_value_a_test_keeps_from_faulting_faults_no_run_that_does_not_reach_it`, `params_once::a_nan_operand_of_min_and_max_gives_the_other_prepared_or_not` and `params_once::a_value_of_each_width_is_stored_with_every_bit` pass (`parity-source`)
+- [ ] `params_once::a_derivative_by_a_param_goes_through_a_prepared_value`, `params_once::each_instance_of_an_array_has_its_own_values` and `params_once::runs_on_several_threads_keep_their_own_values_and_faults` pass (`parity-source`)
+- [ ] `params_once::long_code_whose_place_is_not_reached_does_not_run`, `params_once::long_code_after_a_fault_or_a_refused_param_does_not_run`, `params_once::what_an_ac_stim_is_given_takes_no_part_in_an_operating_point` and `params_once::a_value_an_analog_and_a_digital_function_read_is_one` pass, each at once (`parity-source`)
+- [ ] `named_values::a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin` passes with a third design that computes the chain in place (`parity-source`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_execution/params_once.rs`
+**Gate**: Build; Run parity-source
+**Commit**: `test(parity): params-only values follow each change`
+
+---
+
+#### T914: A generic instance is held to the array limit where it is written
+
+**What**: Appendix C.2.1 holds for every array type, and the field `words: [f64; N]` of `Buffer<4294967297>` was judged only for an instance the elaborator gives an entry of the type list: one written in the signature of a function nothing calls passed, in `check` as in a run. The checker judges the fields of each distinct instance once (`InstanceLimit`), a bundle's too, `E0104` at the field: every instance its types hold in the whole-model check, every instance written outside `std` in the check of a top. The elaborator keeps the judgement of the instances an instantiation makes. The message of `aa46a7659` says that `c45bbb19c` lost this; that was not established: nothing before this task is known to have judged an instance no top reaches (`Types::check` types what the top reaches, `Checker::run_model` typed the rest and judged no field of an instance).
+**Where**: `crates/piperine-language/src/types/generics/instance_limit.rs`
+**Depends on**: T908
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generics::an_instance_whose_array_is_past_the_limit_is_e0104` passes with the function uncalled (`lang-elab-structure`)
+- [ ] `generics::a_generic_instance_past_the_limit_is_one_e0104_wherever_it_is_written` passes: called and uncalled, a parameter, a `let`, an optional, a field of another instance, a variant and a bundle, one `E0104` each; 2^32 elements and a generic parameter pass (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generics.rs`
+**Gate**: Build; Run lang-elab-structure
+**Commit**: `fix(lang): a written instance past the array limit is E0104`
+
+---
+
+#### T915: One function computes the densities of a body
+
+**What**: Each noise source had a density function that held the whole slice of the `analog` block, so a source in each pass of an unrolled loop made the generated text quadratic in the passes. The one function `noise` runs what the densities read once and writes the strength of every source (ABI §6.3 has at most one function write a strength, and lets one write several). A function other than `terms` that kept an `if` for the local it assigns also kept the contributions in it, whose noise input it does not read, and the Rust did not compile (`E0425`): contributions, traces and an `if` around them alone are left out of it (ABI §6.6 rule 4).
+**Where**: `crates/piperine-transpile/src/print/noise.rs`
+**Depends on**: T912
+**Requirement**: EVAL-01
+**Touches**: generated code
+**Owner**: params once lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `values::a_loop_exit_read_by_a_ddt_is_linear_in_its_passes` passes for a source in each pass (`lang-elab-values`)
+- [ ] `noise_density::a_contribution_beside_an_assignment_is_no_code_of_a_density` passes (`parity-behavior`)
+- [ ] `operators::the_noise_function_writes_its_density_and_faults_454` passes over the function `noise` (`transpile-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`, `crates/piperine-parity/tests/source_behavior/noise_density.rs`, `crates/piperine-transpile/tests/analog/operators.rs`
+**Gate**: Build; Run lang-elab-values; Run parity-behavior; Run transpile-analog
+**Commit**: `fix(transpile): one function computes every noise density`
+
+---
+
 #### T657: A function value assigned to a field or an element is held
 
 **What**: `{ let s = (early, 1.0); s.0 = later; (s.0)() }` is clean in a `const`, though the call of `s.0` reads what `later` reads (the v6a-check verification, later item L2; pre-existing at the head of T651). T651 tracks a function value assigned to a local; an assignment to a field or to an element of a local (`s.0 = later`, `a[0] = later`, `s.f = later`) joins its value into the held part (`Field(i)`, `Element`) the same way, so a call of that part reads it.
@@ -11387,7 +12156,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::function_value_positions::a_function_value_assigned_to_a_field_or_an_element_is_held` passes: `const K: f64 = { let s = (early, 1.0); s.0 = later; (s.0)() };` and the same through `a[0] = later` over an array of function values and `s.f = later` over a struct are each one `E0188` naming `s` and `later`, and the same with `early` assigned is clean (`lang-types-analog`)
+- [x] `positions::function_value_positions::a_function_value_assigned_to_a_field_or_an_element_is_held` passes: `const K: f64 = { let s = (early, 1.0); s.0 = later; (s.0)() };` and the same through `a[0] = later` over an array of function values and `s.f = later` over a struct are each one `E0188` naming `s` and `later`, and the same with `early` assigned is clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -11530,7 +12299,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `site_inputs::a_let_that_reads_itself_through_last_accepted_is_read_in_both_arms` passes (`api-session`)
+- [ ] `site_inputs::a_signal_that_reads_itself_through_last_accepted_is_read_in_both_arms` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/site_inputs.rs`
 **Gate**: Build; Run api-session
@@ -11654,7 +12423,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T292: `ddx` of the residual
 
-**What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773; `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted, and the tangent tests of phase 2 pass.
+**What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773, and the tangent tests of phase 2 pass. (Text corrected 2026-12-23, PARA REVISÃO; it first said that `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted.) What is deleted is the symbolic differentiation those files did, and no derivative is formed in the elaborator. The files keep other work under the same names: `partial.rs` lowers a `ddx` to `Expression::Ddx`, records it and runs the pass of T773 over the body; `symbolic.rs` runs the body of a `fn` that returns an `Event` at elaboration (§13 rule 7), since an event is no value of the IR and the evaluator gives constants alone; `expansion.rs` holds what the names of code read later than it is bound stand for (`Environment`), for those bodies and for a closure.
 **Where**: `crates/piperine-language/src/elaboration/analog/partial.rs`
 **Depends on**: T291, T288, T773
 **Requirement**: EVAL-08
@@ -11767,7 +12536,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T293: The five inliners go
 
-**What**: Delete `digital/records.rs:78` `is_inlined`, `functions/events.rs`'s inliner, `functions/handles.rs`, `value/returns.rs`; the forms they carried run through the evaluator.
+**What**: Delete `functions/handles.rs`; a call that has a value in the IR is a call of an IR function, a recursion that emits included (`digital/recorded_calls.rs`), and what folds runs through the evaluator. (Text corrected 2026-12-23, PARA REVISÃO; it first said that `is_inlined` of `digital/records.rs`, the inliner of `functions/events.rs` and `value/returns.rs` go too.) They stay, because an IR function is a pure value and three kinds of call are not one. `digital/records.rs`: a function that emits writes its records where the call stands (§19 rule 10), and one that reaches `ddx`, `ac_stim`, `bound_step`, a session parameter or a carrier handle belongs to the body that calls it (§14.2.1, §8.5.2); one that takes a range or an iterator reads the chain the call writes. `functions/events.rs`: an event has a pin, a guard and a place in the head of a reaction (§13 rule 7). `value/returns.rs`: the `return` and the `?` of every function, those of the calls above included.
 **Where**: `crates/piperine-language/src/elaboration/value/returns.rs`
 **Depends on**: T292, T278, T282
 **Requirement**: EVAL-01
@@ -11776,7 +12545,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-language` passes with the files deleted
+- [ ] `cargo test -p piperine-language` passes with `functions/handles.rs` deleted
 
 **Tests**: every target of `piperine-language`
 **Gate**: Build; Run lang-elab-values
@@ -11795,7 +12564,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `generation::*` pass (`lang-elab-structure`)
+- [x] `generation::*` pass (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/generation.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -11844,9 +12613,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T593: A recursion through a function value in `analog` is refused by its code
+#### T593: A recursion through a function value in `analog` gives its value
 
-**What**: a recursion reached through a function value from an `analog` block (`fn rf(n: f64) -> f64 { fact(rf, n) }` with `fact` calling the `fn` it is passed, or `down` passing itself to `app`) is `P0004` "ill-formed IR" in an analog body, while a param value and a reaction give its value (120, 7) (`v4h-elab4` round 4, pre-existing, the same at 8723cc22f). §3 rule 12 expands a recursion reached from `analog` where it is called; one whose callee is a function value that the expansion cannot name is refused by the check with the code of rule 1, never an internal error.
+**What**: a recursion reached through a function value from an `analog` block (`fn rf(n: f64) -> f64 { fact(rf, n) }` with `fact` calling the `fn` it is passed, or `down` passing itself to `app`) is `P0004` "ill-formed IR" in an analog body, while a param value and a reaction give its value (120, 7) (`v4h-elab4` round 4, pre-existing, the same at 8723cc22f). §3 rule 12 expands a recursion reached from `analog` where it is called; one reached through a function value elaborates there too and gives its value, never an internal error (PARA REVISAO).
 **Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs`, `crates/piperine-language/src/types/value/`
 **Depends on**: T290
 **Requirement**: EVAL-01
@@ -11856,7 +12625,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value and a reaction and a code, never `P0004`, in an analog body, both orders of the items (`api-session`)
+- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value, a reaction and an analog body, never `P0004`, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -12362,6 +13131,28 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 
 ---
 
+### Phase 6j: The parser frees its grammar
+
+#### T771: A finished parse leaves nothing on the heap
+
+**What**: `Handles::declare` defined eight `Recursive::declare` parsers that hold strong clones of one another, a reference cycle that no drop frees, so every parse kept its grammar (4 to 5 MB a design, mostly the files of `std`). Define them through nested `recursive` closures, whose clones handed to the definitions are weak; the returned handles are the only strong ones. Parsing results, spans and messages do not change.
+**Where**: `crates/piperine-language/src/msl/parser/tokens.rs`
+**Depends on**: None
+**Requirement**: MEM-01
+**Touches**: front end
+**Owner**: front end: the lane `sc-parser-leak`
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C770 (MEM-01 AC 1): `parser_grammar::a_second_parse_keeps_the_live_heap_constant` passes (`api-memory`)
+
+**Tests**: integration: `crates/piperine-api/tests/memory/parser_grammar.rs`
+**Gate**: Build; Run api-memory; Run lang-msl
+**Commit**: `fix(lang): a finished parse frees its grammar`
+
+---
+
 ### Phase 7a: Phase 7 opens; instances without hoisting
 
 #### T307: Phase 7 census of programs that change
@@ -12777,6 +13568,25 @@ This task also restores the per-placement selector coverage of AS-02 AC 2 that T
 
 ---
 
+#### T790: An index of the run past an inner level ends the run
+
+**What**: Found by T324. `g[r][c]` of a nested array of carriers is read at `r * C + c`, and only the whole array had a bound, so a `c` the run computes past `C` read the next row in silence. Each inner level whose index is not a constant has a bound of its own: `E0105` (§1 rule 11).
+**Where**: `crates/piperine-language/src/elaboration/digital/elements.rs`
+**Depends on**: T324
+**Requirement**: GEN-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `carrier_arrays::an_index_of_the_run_past_an_inner_level_ends_the_run` passes (`api-host`)
+
+**Tests**: integration: `crates/piperine-api/tests/host/carrier_arrays.rs`
+**Gate**: Build; Run api-host
+**Commit**: `fix(lang): bound each inner level of a run-time index`
+
+---
+
 #### T325: One reach rule
 
 **What**: A path `a.b[i].c` through named or generated instances resolves to any `pub` item (`v(r.h.n)`); not `pub` `E0343`, no item `E0161`; the host reaches every item of the metadata, and `piperine info` and `Session::metadata` list the public items and the sites of §21's table (the rest of GAPS H4).
@@ -12864,6 +13674,26 @@ This task also pins `BehavioralEnvironment.temper`, `.time` and `.hertz`, which 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: the twins at `m = 3` and at `m = 1`
 **Gate**: Build; Run parity-twins; Run lang-std
 **Commit**: `feat(std): std::spice adopts instance multiplicity`
+
+---
+
+#### T791: The unit of a transfer is not multiplied
+
+**What**: Found by the lane of 7c. A `tf` or a `pz` run excites a current source with 1 A stamped at its two nodes, not through the device, so the `count` of `InstanceMultiplicity` does not scale it, as `tfanal.c` and `cktpzld.c` of ngspice-47 stamp it. An `ac` stimulus and the gain a `noise` run refers its density by go through the device and are multiplied, as `isrcacld.c` does. No code changes: a test and two cells against ngspice pin it, and §8.3 says it.
+**Where**: `crates/piperine-api/tests/analyses/multiplicity.rs`
+**Depends on**: T483
+**Requirement**: SM-22
+**Touches**: tests
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `multiplicity::the_unit_a_transfer_excites_a_current_source_with_is_not_multiplied` passes (`api-analyses`)
+- [ ] `spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice` passes with the cells `current_source_ac` and `current_source_noise` (`parity-twins`)
+
+**Tests**: integration: `crates/piperine-api/tests/analyses/multiplicity.rs`; parity: `tests/spice/multiplicity/parallel`
+**Gate**: Build; Run api-analyses; Run parity-twins
+**Commit**: `test(solver): pin the unit of a transfer to the nodes`
 
 ---
 
@@ -13220,6 +14050,132 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Commit**: `test(lang): sub-phase 7d of spec-closure pinned`
 
 ---
+
+#### T800: An element of an array of signals is an explicit node
+
+**What**: §6 rule 19 judges each element of an array of signals apart, as it judges a signal: an element whose index folds, a variable of an unrolled `for` included, with one potential contribution that does not read it within the solve, is its expression, with no node, no row and no unknown. An array one of whose indexes does not fold where the nodes are chosen, or that is given whole to something that needs a node, keeps all its unknowns. The host reads `q[k]` and `q` as it does an array of nodes. Added 2026-12-23 at the hand back of lane sc-7d, by the coordinator: `ddx` through an element was 0 where through a signal it is the derivative, and a coupled line paid one unknown for each wave.
+**Where**: `crates/piperine-language/src/elaboration/analog/explicit_elements.rs`
+**Depends on**: T501
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end, piperine-api
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `explicit_nodes::an_element_of_an_array_of_signals_is_explicit_as_a_signal_is` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::an_array_of_charges_contributed_in_a_loop_adds_no_unknown` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::each_element_of_an_array_is_judged_apart` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::an_array_given_whole_to_an_instance_compiled_apart_keeps_its_unknowns` passes (`lang-elab-analog`)
+- [ ] `control::each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_site` passes (`lang-elab-values`)
+- [ ] `explicit_nodes::an_array_with_explicit_elements_is_read_whole_and_by_element` passes (`api-session`)
+- [ ] `bound_locals::a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal` passes (`parity-behavior`)
+
+**Tests**: integration: `crates/piperine-language/tests/{elab_analog/explicit_nodes.rs,elab_values/control.rs}`, `crates/piperine-api/tests/session/explicit_nodes.rs`; parity: `crates/piperine-parity/tests/source_behavior/bound_locals.rs`
+**Gate**: Build; Run lang-elab-analog; Run lang-elab-values; Run api-session; Run parity-behavior
+**Commit**: `feat(lang): an element of an array of signals is explicit`
+
+---
+
+#### T801: A flow read at a loop variable names the branch of each iteration
+
+**What**: The branches whose flow a module reads, and those it gives a potential contribution, are gathered from the source before its loops unroll, so `for k in 0..N { s += i(near[k], end[k]); }` was `E0188` at `k`. Each is asked of every iteration of the loops around it (§11 rule 12). Found by T800, 2026-12-23: the coupled lines of `std::spice::line` (branch `sm-merge`) read their currents so, and are refused on this branch without it.
+**Where**: `crates/piperine-language/src/elaboration/analog/branch_flows.rs`
+**Depends on**: T800
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `explicit_nodes::the_waves_of_a_coupled_line_add_no_unknown` passes (`lang-elab-analog`)
+- [ ] `bound_locals::a_flow_read_at_a_loop_variable_is_that_of_each_iteration` passes (`parity-behavior`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/explicit_nodes.rs`; parity: `crates/piperine-parity/tests/source_behavior/bound_locals.rs`
+**Gate**: Build; Run lang-elab-analog; Run parity-behavior
+**Commit**: `fix(lang): a flow read in a loop names each branch`
+
+---
+
+#### T898: A field of a value is no read of another module's signal
+
+**What**: The search for explicit nodes keeps the unknown of a signal another module reads. It took every field the source does not resolve for such a read, so a signal kept its unknown when any struct field read in the design had its name. The checked type of the receiver decides: a field of a struct or a tuple reads no item of a module (§1.3.4, §8.4.8). Found by the SPICE lane, 2026-12-23.
+**Where**: `crates/piperine-language/src/elaboration/analog/explicit_nodes.rs`
+**Depends on**: T801
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `explicit_nodes::a_field_of_a_value_named_as_a_signal_adds_no_unknown` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::a_signal_another_module_reads_keeps_its_unknown` passes (`lang-elab-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/explicit_nodes.rs`
+**Gate**: Build; Run lang-elab-analog
+**Commit**: `fix(lang): a value field is no read of a signal`
+
+---
+
+#### T899: A signal whose past another module reads keeps its node
+
+**What**: The review of 7d before its merge. A `pub let` over `last_accepted(q)` read by the module that places it needs the node of `q`, and the search, which leaves a past out of the solve, left it out here too: the parent would have bound the node numbered after it. A signal given to a port of an operator the parent names (`c.op.p`) keeps its node too: the reach finds a node of the body by its name (7c). A branch named in a loop the code stands in is that of its iteration alone.
+**Where**: `crates/piperine-language/src/elaboration/analog/explicit_nodes.rs`
+**Depends on**: T898
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `explicit_nodes::a_signal_whose_past_another_module_reads_keeps_its_unknown` passes (`lang-elab-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/explicit_nodes.rs`
+**Gate**: Build; Run lang-elab-analog
+**Commit**: `fix(lang): a past read by a parent keeps its node`
+
+---
+
+#### T901: A `ddx` through a signal that keeps its unknown
+
+**What**: A derivative that met a probe of an explicit signal the solver holds an unknown for took it as constant, so a parent that read `m1.analog.gm` changed `gm`, and the models that name their own `analog` values reported 0 for the terms through those signals. Appendix C.1.2 note 7 says the unknown changes no meaning: the probe moves as the value contributed to the signal, through signals of signals and at every order. The value is held by a local ahead of the reads; a reader of a child's `analog` `let` computes it too; where it has no name the `ddx` is refused by name (GAPS L118). Found by the review of the rewritten SPICE models, 2026-12-23. **PARA REVISAO**: §14.2.3 now lists the explicit node among the leaves.
+**Where**: `crates/piperine-ir/src/differentiate/signals.rs`, `crates/piperine-language/src/elaboration/analog/signal_values.rs`, `crates/piperine-language/src/elaboration/analog/contributed_signals.rs`, `crates/piperine-language/src/elaboration/structure/reach/analog_reads.rs`
+**Depends on**: T899
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end; IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangent_pass::a_probe_of_a_signal_moves_as_the_local_that_holds_its_value` passes (`ir-model`)
+- [ ] `tangent_pass::a_signal_whose_value_has_no_name_is_refused` passes (`ir-model`)
+- [ ] `analog_reach::a_parent_that_reads_a_derivative_through_signals_changes_nothing` passes (`api-session`)
+- [ ] `analog_reach::a_derivative_of_a_read_follows_the_signals_of_the_child` passes (`api-session`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_pass.rs`; integration: `crates/piperine-api/tests/session/analog_reach.rs`
+**Gate**: Build; Run ir-model; Run api-session; Run lang-refusals; Run lang-elab-analog
+**Commit**: `fix(lang): ddx follows a signal that keeps its unknown`
+
+---
+
+#### T902: A rate no arm of the analysis reads does not limit its steps
+
+**What**: Since 7d a past is the carrier's and its state is held whatever arm reads it, so the rates the SPICE models read in their small-signal arm (`!analysis(Analysis::Transient)`) entered the truncation test of a transient, where nothing reads them. Where every read of a derivative site stands under conditions on `analysis(kind)` alone, which hold or not for the whole of an analysis (§14.4.1), the state is 0 in an analysis none of them admits. **PARA REVISAO**: §17.2 rule 1 says so.
+**Where**: `crates/piperine-language/src/elaboration/analog/idle_rates.rs`
+**Depends on**: T901
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `history::a_rate_no_arm_of_the_analysis_reads_has_no_error` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::the_rate_of_a_signal_over_a_noise_reads_the_one_source` passes (`lang-elab-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/history.rs`
+**Gate**: Build; Run lang-elab-analog
+**Commit**: `fix(lang): an idle rate does not limit the step`
+
+---
 ### Phase 8a: Phase 8 opens; who drives (T2)
 
 #### T328: Phase 8 census of programs that change
@@ -13448,6 +14404,46 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T810: Arrays of resolved carriers
+
+**What**: `signal pin: [McuPad; 4]`, an array of carriers whose nature has `Resolve`, is `P0001` (gap L110 of `main`, opened by `mcu-cosim`, owner this phase). Each element is a resolved net of its own (§5.1.8, §5.2.1): a module holds a drive of the elements it writes and of no other; a definition, a commit (a run-time index included), an initial value, `others()`, an event, a reach of a child and a connection at a port apply to each; the host names each by its subscripts, and the array by one column per element. The drives of one declaration hold one type (`E0225`).
+**Where**: `crates/piperine-language/src/elaboration/digital/separate_elements.rs`
+**Depends on**: T337, T338
+**Requirement**: OWN-01, REF-06
+**Touches**: front end, host (api)
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `drives::an_array_of_resolved_carriers_gives_each_element_its_own_drives` and `drives::two_drive_types_of_one_array_are_e0225` pass (`lang-elab-digital`)
+- [ ] `carrier_arrays::an_array_of_resolved_carriers_is_one_net_per_element` passes (`api-host`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/drives.rs`, `crates/piperine-api/tests/host/carrier_arrays.rs`
+**Gate**: Build; Run lang-elab-digital, api-host
+**Commit**: `feat(lang): arrays of resolved carriers`
+
+---
+
+#### T811: Drives of a field and delayed drives of a resolved carrier
+
+**What**: Two silent values found under T338. A definition of a field of a carrier (`st.n = x;`) is written over the whole pin, as if it named the carrier; the undelayed definitions of the fields of one carrier are one drive of its whole value, the fields none names at the initial value. A definition with a delay of a resolved carrier (`sda = x after d;`) goes through the plain pin's store, not the drive's, though the pin has the layout of a drive.
+**Where**: `crates/piperine-language/src/elaboration/digital/field_definitions.rs`
+**Depends on**: T810
+**Requirement**: OWN-01
+**Touches**: front end, transpile
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `carrier_arrays::definitions_of_fields_and_a_delayed_drive_keep_their_values` passes (`api-host`)
+- [ ] `carrier_arrays::definitions_of_different_fields_compose_and_share_no_level` passes (`lang-elab-digital`)
+
+**Tests**: integration: `crates/piperine-api/tests/host/carrier_arrays.rs`
+**Gate**: Build; Run api-host, lang-elab-digital
+**Commit**: `fix(transpile): field definitions and delayed drives`
+
+---
+
 #### T339: A drive starts at `Default`
 
 **What**: A drive with no initial value starts at the driven type's `Default`, else `E0187`; an undelayed definition needs none and an initial value on levels it drives is `E0338`; an initial value from a module without the drive, or twice, is `E0223`.
@@ -13533,7 +14529,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **What**: Empty the 31 `Digital` rows: arrays of carriers, `let` in a definition, `DriveValue`, `Field*`, `Element*`, `Index*PastIts`, a carrier of a single-variant enum run; `E0112`, `E0187`, `E0188`, `E0211`, `E0224`, `E0230`, `E0342`, `E0105` as the sub-family states; `TargetThatIsNotCarrierOfThis` is `E0222`.
 **Where**: `crates/piperine-language/src/refusal/digital_forms.rs`
-**Depends on**: T338, T341, T342, T340
+**Depends on**: T338, T341, T342, T340, T811
 **Requirement**: REF-06
 **Touches**: front end
 **Executor**: Sonnet
@@ -13721,6 +14717,44 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: the targets that read the sources
 **Gate**: Build; `cargo test -p piperine --test integrated`; Run lang-std
 **Commit**: `test: no option expect in msl sources`
+
+---
+
+#### T820: A signal with a `where` is not handed to an instance
+
+**What**: Connecting a signal that has a `where` to an `out` port of an instance is `E0318` (§5.1.11): the instance would drive it, and no commit would check the `where`.
+**Where**: `crates/piperine-language/src/types/module/module.rs`
+**Depends on**: T345
+**Requirement**: CHK-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C635 (CHK-01 AC 7): `signal_where::chk01_ac7_signal_where_is_not_handed_to_an_instance` passes (`lang-types-carriers`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/signal_where.rs`
+**Gate**: Build; Run lang-types-carriers
+**Commit**: `fix(lang): a signal with a where is not handed to an instance`
+
+---
+
+#### T821: A signal is a carrier of a nature
+
+**What**: A signal whose type, or whose element type in an array, is a value type (a scalar, a struct of values, a `T: Repr`) is `E0187` (§5.1.4), the message naming `Bit<T>`; a struct of carriers stays a bundle. A port of a value type is refused already (`E0324`, `E0310`).
+**Where**: `crates/piperine-language/src/types/module/module.rs`
+**Depends on**: T336
+**Requirement**: OWN-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C636 (OWN-01 AC 6): `natures::a_signal_of_a_value_type_is_e0187_naming_the_discrete_form` passes (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/natures.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(lang): a signal is a carrier of a nature`
 
 ---
 
@@ -13959,7 +14993,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C282 (DIAG-03 AC 1): `errors::diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn` passes (`lang-msl`)
+- [ ] C282 (DIAG-03 AC 1): `errors::diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code` passes (`lang-msl`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/errors.rs`
 **Gate**: Build; Run lang-msl
@@ -14134,7 +15168,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C277 (DIAG-02 AC 1): `diag02_ac1_define_pnnnn_codes_0_3_p0001_means` passes (`lang-refusals`)
+- [ ] C277 (DIAG-02 AC 1): `diag02_ac1_define_the_codes_0_3_p0001_means` passes (`lang-refusals`)
 - [ ] C278 (DIAG-02 AC 2): `diagnostics::diag02_ac2_form_spec_forbids_written_report_spec_s` passes (`lang-types-values`)
 
 **Tests**: integration: `tests/refusals.rs`, `types_values/diagnostics.rs`
@@ -14373,7 +15407,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [ ] C203 (POS-01 AC 3): `streams::pos01_ac3_stream_name_emit_later_than_const_report` passes (`lang-types-values`)
-- [ ] C268 (STRM-01 AC 3): `streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept` passes (`lang-types-values`)
+- [ ] C268 (STRM-01 AC 3): `streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/streams.rs`
 **Gate**: Build; Run lang-types-values
@@ -14400,22 +15434,22 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
-#### T383: The simulator's own records on `sim`
+#### T383: The simulator's own records on `sim` (withdrawn)
 
-**What**: A `force` record is written on `sim`; the run-time warning is T366's. Lands the text of Part VI §19 rules 2, 4 and 14 (the simulator's own records, `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
-**Where**: `crates/piperine-api/src/records/sim.rs`
+**What**: Withdrawn (the orchestrator's ruling of 2026-12-23, PARA REVISAO by the user). The run-time warning is T366's, the text of Part VI §19 rules 2, 4 and 14 has landed with sub-phase 9a and 9c, and what was left, the record of a host `force` or `release` on `sim`, needs calls that only `host-iii` makes (H19): STRM-01 AC 5 and its check moved there, and this task builds nothing.
+**Where**: nothing
 **Depends on**: T379, T366
 **Requirement**: STRM-01
-**Touches**: host (api)
-**Executor**: Sonnet
+**Touches**: none
+**Executor**: none
 
 **Done when**:
 
-- [ ] C270 (STRM-01 AC 5): `streams::strm01_ac5_simulator_writes_record_own_force_record_run` passes (`api-records`)
+- [x] withdrawn: no check; C270 left with STRM-01 AC 5
 
-**Tests**: integration: `crates/piperine-api/tests/records/streams.rs`
-**Gate**: Build; Run api-records
-**Commit**: `feat(api): the simulator's records on sim`
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); withdrawn, it changes only the records under `.specs/`
+**Gate**: Build
+**Commit**: none: withdrawn (the withdrawal is the commit `docs(specs): move strm-01 ac 5 to host-iii`)
 
 ---
 
@@ -14672,7 +15706,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] compat/phase-10.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-10.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
@@ -14691,9 +15725,9 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -14712,9 +15746,9 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -14733,8 +15767,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `every_cited_abi_section_exists` passes (`guards-documentation`)
-- [ ] `is_static::the_abi_reads_is_static` passes (`guards-documentation`)
+- [x] `every_cited_abi_section_exists` passes (`guards-documentation`)
+- [x] `text02_ac1_feature_merges_docs_abi_state_cd_112` passes (`guards-documentation`): `docs/abi/` writes `is_static()`
 
 **Tests**: the ABI document's guards
 **Gate**: Build; Run guards-documentation
@@ -14753,7 +15787,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C328 (CORE-01 AC 1): `reaction::core01_ac1_two_reactions_commit_one_signal_one_instant` passes (`transpile-digital`)
+- [x] C328 (CORE-01 AC 1): `reaction::core01_ac1_two_reactions_commit_one_signal_one_instant` passes (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/reaction.rs`
 **Gate**: Build; Run transpile-digital
@@ -14772,7 +15806,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C329 (CORE-01 AC 2): `protocol_operating_point::core01_ac2_operating_point_computed_definitions_settle_before_first` passes (`solver-protocol`)
+- [x] C329 (CORE-01 AC 2): `protocol_operating_point::core01_ac2_operating_point_computed_definitions_settle_before_first` passes (`solver-protocol`)
 
 **Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
 **Gate**: Build; Run solver-protocol
@@ -14791,7 +15825,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C330 (CORE-01 AC 3): `protocol_operating_point::core01_ac3_dc_sweep_runs_discrete_side_start_once` passes (`solver-protocol`)
+- [x] C330 (CORE-01 AC 3): `protocol_operating_point::core01_ac3_dc_sweep_runs_discrete_side_start_once` passes (`solver-protocol`)
 
 **Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
 **Gate**: Build; Run solver-protocol
@@ -14810,7 +15844,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C331 (CORE-01 AC 4): `landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land` passes (`solver-transient`)
+- [x] C331 (CORE-01 AC 4): `landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/landing_rule.rs`
 **Gate**: Build; Run solver-transient
@@ -14829,10 +15863,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C332 (CORE-01 AC 5): `protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`solver-protocol`)
+- [x] C332 (CORE-01 AC 5): `amended::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`transpile-digital`)
 
-**Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
-**Gate**: Build; Run solver-protocol
+**Tests**: integration: `crates/piperine-transpile/tests/digital/amended.rs`
+**Gate**: Build; Run transpile-digital
 **Commit**: `fix(solver): no at in a timeless analysis`
 
 ---
@@ -14848,8 +15882,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C333 (CORE-01 AC 6): `landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round` passes (`solver-transient`)
-- [ ] C334 (CORE-01 AC 7): `landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant` passes (`solver-transient`)
+- [x] C333 (CORE-01 AC 6): `landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round` passes (`solver-transient`)
+- [x] C334 (CORE-01 AC 7): `landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/landing_rule.rs`
 **Gate**: Build; Run solver-transient
@@ -14870,7 +15904,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C335 (CORE-02 AC 1): `records::core02_ac1_cover_never_hit_test_not_fail_verdict` passes (`api-records`)
+- [x] C335 (CORE-02 AC 1): `records::core02_ac1_cover_never_hit_test_not_fail_verdict` passes (`api-records`)
 
 **Tests**: integration: `crates/piperine-api/tests/records/records.rs`
 **Gate**: Build; Run api-records
@@ -14889,8 +15923,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C336 (CORE-02 AC 2): `environment::core02_ac2_clamp_applied_nan_result_nan` passes (`transpile-digital`)
-- [ ] C337 (CORE-02 AC 3): `environment::core02_ac3_clamp_called_reaction_crossed_bounds_run_fail` passes (`transpile-digital`)
+- [x] C336 (CORE-02 AC 2): `environment::core02_ac2_clamp_applied_nan_result_nan` passes (`transpile-digital`)
+- [x] C337 (CORE-02 AC 3): `environment::core02_ac3_clamp_called_reaction_crossed_bounds_run_fail` passes (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/environment.rs`
 **Gate**: Build; Run transpile-digital
@@ -14909,8 +15943,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C338 (CORE-03 AC 1): `composites::core03_ac1_host_prints_param_not_scalar_print_leaf` passes (`api-host`)
-- [ ] C339 (CORE-03 AC 2): `composites::core03_ac2_host_sets_param_no_device_pin_nothing` passes (`api-host`)
+- [x] C338 (CORE-03 AC 1): `composites::core03_ac1_host_prints_param_not_scalar_print_leaf` passes (`api-host`)
+- [x] C339 (CORE-03 AC 2): `composites::core03_ac2_host_sets_param_no_device_pin_nothing` passes (`api-host`)
 
 **Tests**: integration: `crates/piperine-api/tests/host/composites.rs`
 **Gate**: Build; Run api-host
@@ -14929,7 +15963,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C340 (CORE-03 AC 3): `session::core03_ac3_where_run_key_ttol_dt_min_given` passes (`api-session`)
+- [x] C340 (CORE-03 AC 3): `session::core03_ac3_where_run_key_ttol_dt_min_given` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/session.rs`
 **Gate**: Build; Run api-session
@@ -14948,7 +15982,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C341 (CORE-03 AC 4): `project::core03_ac4_single_root_file_has_stem_keyword_std` passes (`project`)
+- [x] C341 (CORE-03 AC 4): `project::core03_ac4_single_root_file_has_stem_keyword_std` passes (`project`)
 
 **Tests**: integration: `crates/piperine-project/tests/project/project.rs`
 **Gate**: Build; Run project
@@ -14967,7 +16001,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C342 (CORE-04 AC 1): `validate::core04_ac1_device_declares_whole_array_discrete_pin_changed` passes (`abi-contract`)
+- [x] C342 (CORE-04 AC 1): `validate::core04_ac1_device_declares_whole_array_discrete_pin_changed` passes (`abi-contract`)
 
 **Tests**: unit: `crates/piperine-abi/tests/contract/validate.rs` (one device of `piperine-device-fixtures` per rule)
 **Gate**: Build; Run abi-contract
@@ -14986,7 +16020,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C343 (CORE-04 AC 2): `thunks::core04_ac2_device_gives_array_parameter_one_value_per` passes (`abi-thunks`)
+- [x] C343 (CORE-04 AC 2): `thunks::core04_ac2_device_gives_array_parameter_one_value_per` passes (`abi-thunks`)
 
 **Tests**: unit: `crates/piperine-abi/tests/thunks/thunks.rs`
 **Gate**: Build; Run abi-thunks
@@ -15005,7 +16039,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C344 (CORE-04 AC 3): `authored::core04_ac3_device_has_no_reactions_default_react_trait` passes (`abi-thunks`)
+- [x] C344 (CORE-04 AC 3): `authored::core04_ac3_device_has_no_reactions_default_react_trait` passes (`abi-thunks`)
 
 **Tests**: unit: `crates/piperine-abi/tests/thunks/authored.rs`
 **Gate**: Build; Run abi-thunks
@@ -15024,7 +16058,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C345 (CORE-04 AC 4): `protocol_host::core04_ac4_solver_recognise_known_flag_layout_field_what` passes (`solver-protocol`)
+- [x] C345 (CORE-04 AC 4): `protocol_host::core04_ac4_solver_recognise_known_flag_layout_field_what` passes (`solver-protocol`)
 
 **Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_host.rs`
 **Gate**: Build; Run solver-protocol
@@ -15062,7 +16096,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C347 (CORE-05 AC 2): `boundary::core05_ac2_switch_branch_joins_two_floating_nodes_undriven` passes (`analog-boundary`)
+- [x] C347 (CORE-05 AC 2): `boundary::core05_ac2_switch_branch_joins_two_floating_nodes_undriven` passes (`analog-boundary`)
 
 **Tests**: integration: `crates/piperine-analog-solver/tests/boundary/boundary.rs`
 **Gate**: Build; Run analog-boundary
@@ -15081,7 +16115,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C348 (CORE-05 AC 3): `grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver` passes (`api-records`)
+- [x] C348 (CORE-05 AC 3): `grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver` passes (`api-records`)
 
 **Tests**: integration: `crates/piperine-api/tests/records/grid.rs`
 **Gate**: Build; Run api-records
@@ -15089,11 +16123,30 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T792: The stamp of a record of a `dc` sweep
+
+**What**: A record of a `dc` sweep is stamped with its point, not with time 0 (Part VI §19 rule 1, amended, PARA REVISAO): the host reads `time` absent and `point` the swept param and its value, the terminal line starts with `@<swept param>=<value>`, the JSON line with `"point"`, and a `finish` ends the sweep at its point (§19 rule 5).
+**Where**: `crates/piperine-api/src/record.rs`
+**Depends on**: T415
+**Requirement**: CORE-05
+**Touches**: host (api, cli, python), spec, Book
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C771 (CORE-05 AC 4): `grid::a_record_of_a_dc_sweep_is_stamped_with_its_point` passes (`api-records`)
+
+**Tests**: integration: `crates/piperine-api/tests/records/grid.rs`, `crates/piperine-cli/tests/commands/commands.rs`
+**Gate**: Build; Run api-records
+**Commit**: `fix(api): stamp a sweep's records with the point`
+
+---
+
 #### T416: Close phase 10: what changed is what was listed
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-10.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T398, T402, T403, T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415
+**Depends on**: T398, T402, T403, T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415, T792
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -15428,10 +16481,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `galleries::every_fence_of_d_runs` passes (`lang-std`)
+- [ ] `galleries::every_fence_of_d_runs` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/galleries.rs`
-**Gate**: Build; Run lang-std
+**Tests**: integration: `crates/piperine-api/tests/session/galleries.rs`
+**Gate**: Build; Run api-session
 **Commit**: `test(lang): gallery d runs`
 
 ---
@@ -15447,10 +16500,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `galleries::every_fence_of_e_runs` passes (`lang-std`)
+- [ ] `galleries::every_fence_of_e_runs` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/galleries.rs`
-**Gate**: Build; Run lang-std
+**Tests**: integration: `crates/piperine-api/tests/session/galleries.rs`
+**Gate**: Build; Run api-session
 **Commit**: `test(lang): gallery e runs`
 
 ---
@@ -15466,10 +16519,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C362 (PROOF-02 AC 2): `galleries::proof02_ac2_feature_merges_buck_s_s1_3_3` passes (`lang-std`)
+- [ ] C362 (PROOF-02 AC 2): `galleries::proof02_ac2_feature_merges_buck_s_s1_3_3` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/galleries.rs`
-**Gate**: Build; Run lang-std
+**Tests**: integration: `crates/piperine-api/tests/session/galleries.rs`
+**Gate**: Build; Run api-session
 **Commit**: `test(lang): gallery f runs`
 
 ---
@@ -15477,7 +16530,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 #### T436: The Part V rules U6 lists
 
 **What**: A test from source per rule: record order in a microstep, tick rounding T2 to T4, `E0502`, `E0506`, a crossing between sweep points, a rejected step leaving no record. Lands the text (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) of Part V §15's new Resolution that T2 to T4 are held by tests (draft `amendment/part_v_execution.md`), held back from phase 0.
-**Where**: `crates/piperine-solver/tests/transient/part_v_rules.rs`
+**Where**: `crates/piperine-parity/tests/source_execution/part_v_rules.rs`
 **Depends on**: T417
 **Requirement**: PROOF-02
 **Touches**: proof (SOLVER)
@@ -15485,10 +16538,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C363 (PROOF-02 AC 3): `part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule` passes (`solver-transient`)
+- [ ] C363 (PROOF-02 AC 3): `part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule` passes (`parity-source`)
 
-**Tests**: integration: `crates/piperine-solver/tests/transient/part_v_rules.rs`
-**Gate**: Build; Run solver-transient
+**Tests**: integration: `crates/piperine-parity/tests/source_execution/part_v_rules.rs`
+**Gate**: Build; Run parity-source
 **Commit**: `test(solver): the part v rules from source`
 
 ---
@@ -15553,7 +16606,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 #### T440: §15.1's trace from source
 
 **What**: Run §15.1's trace; its records list instants, applied values and reactions in the solve-then-react order §15.1 and `index.md` §0.5 state (SC-1). Lands the text (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) of §15.1's closing sentence (the trace is run from source by a test; draft `amendment/part_v_execution.md`), held back from phase 0.
-**Where**: `crates/piperine-solver/tests/protocol/trace_15_1.rs`
+**Where**: `crates/piperine-parity/tests/source_execution/trace_15_1.rs`
 **Depends on**: T417
 **Requirement**: PROOF-03
 **Touches**: proof (SOLVER)
@@ -15561,10 +16614,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C367 (PROOF-03 AC 3): `trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list` passes (`solver-protocol`)
+- [ ] C367 (PROOF-03 AC 3): `trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list` passes (`parity-source`)
 
-**Tests**: integration: `crates/piperine-solver/tests/protocol/trace_15_1.rs`
-**Gate**: Build; Run solver-protocol
+**Tests**: integration: `crates/piperine-parity/tests/source_execution/trace_15_1.rs`
+**Gate**: Build; Run parity-source
 **Commit**: `test(solver): the trace of 15.1`
 
 ---
@@ -16423,13 +17476,13 @@ Proof: run lang-elab-values | test closures::elab01_ac4_call_chain_through_envir
 Proof: run lang-elab-values | test elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read ... ok
 
 **C109** - WHEN `mem[addr as usize] <- 7;` is written with `addr` a signal THEN the system SHALL commit to the element the index selects. (ELAB-02, AC 2)
-Proof: run lang-elab-digital | test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal ... ok
+Proof: run lang-elab-digital | test commits::elab02_ac2_memory_address_usize_7_written_address_signal ... ok
 
 **C110** - IF the index of a dispatched commit or read is out of range in the run THEN the run SHALL fail with `E0105`, a literal index (`xs[7] <- 7;`) included. (ELAB-02, AC 3)
 Proof: run lang-elab-digital | test commits::elab02_ac3_index_dispatched_commit_read_out_range_run ... ok
 
 **C111** - WHEN a guarded commit `if D > 0 { ys[0] <- acc; }` is elaborated at `D = 0` THEN the system SHALL accept it. (ELAB-02, AC 4)
-Proof: run lang-elab-digital | test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc ... ok
+Proof: run lang-elab-digital | test commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator ... ok
 
 **C112** - WHEN a commit's selector is not `const` THEN the drive checks `E0220`, `E0221` and `E0222` SHALL count it as a commit of every leaf of its set. (ELAB-02, AC 5)
 Proof: run lang-elab-digital | test commits::elab02_ac5_commit_s_selector_not_const_drive_checks ... ok
@@ -16900,13 +17953,10 @@ Proof: run api-records | test streams::strm01_ac1_identify_stream_name_alone_acr
 Proof: run lang-types-values | test streams::strm01_ac2_two_sites_anywhere_design_write_one_stream ... ok
 
 **C268** - WHEN a stream name is identifiers joined by `.` (`mylib.trace`) THEN the system SHALL accept it as one flat name, and IF it is anything else THEN the system SHALL report `E0607`. (STRM-01, AC 3)
-Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept ... ok
+Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept ... ok
 
 **C269** - WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream. (STRM-01, AC 4)
 Proof: run cli-commands | test run::strm01_ac4_stream_name_names_stream_also_name_signal ... ok
-
-**C270** - WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`. (STRM-01, AC 5)
-Proof: run api-records | test streams::strm01_ac5_simulator_writes_record_own_force_record_run ... ok
 
 **C271** - WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved. (STRM-01, AC 6)
 Proof: run api-records | test streams::strm01_ac6_model_writes_emit_log_accept_log_not ... ok
@@ -16927,7 +17977,7 @@ Proof: run lang-msl | test errors::diag01_ac3_attribute_has_form_row_4_does_not 
 Proof: run lang-msl | test errors::diag01_ac4_q_0_1_written_among_items_module ... ok
 
 **C277** - The system SHALL define the `Pnnnn` codes in §0.3: `P0001` means "valid by the spec, not implemented", a failed invariant is `P0004`. (DIAG-02, AC 1)
-Proof: run lang-refusals | test diag02_ac1_define_pnnnn_codes_0_3_p0001_means ... ok
+Proof: run lang-refusals | test diag02_ac1_define_the_codes_0_3_p0001_means ... ok
 
 **C278** - WHEN a form the spec forbids is written THEN the system SHALL report the spec's code and never `P0001` (the six forms of CD-81 and the four of CD-83: `E0180`, `E0183`, `E0103`, `E0184`, `E0243`, `E0311`, `E0112`, `E0204`). (DIAG-02, AC 2)
 Proof: run lang-types-values | test diagnostics::diag02_ac2_form_spec_forbids_written_report_spec_s ... ok
@@ -16942,7 +17992,7 @@ Proof: run lang-types-values | test diagnostics::diag02_ac4_trait_used_type_repo
 Proof: run lang-elab-values | test diagnostics::diag02_ac5_check_design_fails_elaboration_not_run ... ok
 
 **C282** - The system SHALL give every diagnostic a severity; a warning SHALL have a code `Wppnn`, be listed in the spec's tables, and change no result and no exit status. (DIAG-03, AC 1)
-Proof: run lang-msl | test errors::diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn ... ok
+Proof: run lang-msl | test errors::diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code ... ok
 
 **C283** - WHERE `--deny-warnings` is given, the system SHALL treat every warning as an error. (DIAG-03, AC 2)
 Proof: run cli-commands | test options::diag03_ac2_where_deny_warnings_given_treat_warning_error ... ok
@@ -17092,7 +18142,7 @@ Proof: run solver-protocol | test protocol_operating_point::core01_ac3_dc_sweep_
 Proof: run solver-transient | test landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land ... ok
 
 **C332** - WHEN an analysis has no time (`op`, `dc`, the operating point of `ac`) THEN no `at` SHALL be armed. (CORE-01, AC 5)
-Proof: run solver-protocol | test protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating ... ok
+Proof: run transpile-digital | test amended::core01_ac5_analysis_has_no_time_op_dc_operating ... ok
 
 **C333** - WHEN a stop time lies between two ticks THEN the system SHALL round it by rule T2 of Part V, and IF it is out of range THEN the system SHALL report `E0502`. (CORE-01, AC 6)
 Proof: run solver-transient | test landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round ... ok
@@ -17142,6 +18192,9 @@ Proof: run analog-boundary | test boundary::core05_ac2_switch_branch_joins_two_f
 **C348** - WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point. (CORE-05, AC 3)
 Proof: run api-records | test grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver ... ok
 
+**C771** - WHEN a `dc` sweep writes a record THEN the record SHALL carry the point (the swept param's path and value) and no time, a printed record SHALL start with `@<swept param>=<value>`, and a `finish` SHALL end the sweep at its point. (CORE-05, AC 4)
+Proof: run api-records | test grid::a_record_of_a_dc_sweep_is_stamped_with_its_point ... ok
+
 **C349** - The system SHALL declare `SFix<const N: usize, const F: usize>` and `UFix<N, F>` in `std::values` as structs over `Int<N>` and `UInt<N>` with `#[derive(Repr)]`, written in MSL with no intrinsic. (FIX-01, AC 1)
 Proof: run lang-std | test fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f ... ok
 
@@ -17182,10 +18235,10 @@ Proof: run parity-values | test reruns::proof01_ac1_ackwithin_limvds_function_va
 Proof: run parity-twins | test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl ... ok
 
 **C362** - WHEN the feature merges THEN the buck's S1 at 3.3 V and S1b SHALL run, and the galleries of Appendices D, E and F SHALL be checked, elaborated and run, `Dram1T1C` with its `analog` block included. (PROOF-02, AC 2)
-Proof: run lang-std | test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3 ... ok
+Proof: run api-session | test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3 ... ok
 
 **C363** - The system SHALL hold a test from source naming each Part V rule U6 lists (record order in a microstep, tick rounding T2 to T4, `E0502`, `E0506`, a crossing between sweep points, a rejected step leaving no record). (PROOF-02, AC 3)
-Proof: run solver-transient | test part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule ... ok
+Proof: run parity-source | test part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule ... ok
 
 **C364** - WHEN `ac` runs a design with a digital part, and a `dc` sweep crosses a threshold THEN the results SHALL match the analytic values the tests state. (PROOF-02, AC 4)
 Proof: run api-analyses | test mixed_analyses::proof02_ac4_ac_runs_design_digital_part_dc_sweep ... ok
@@ -17197,7 +18250,7 @@ Proof: run parity-values | test old_spec::proof03_ac1_reaction_param_default_com
 Proof: run parity-values | test old_spec::proof03_ac2_reaction_param_default_compute_1u8_9_200u8 ... ok
 
 **C367** - WHEN the trace of §15.1 runs from source THEN its records SHALL list the instants, the applied values and the reactions in the order §15.1 and `index.md` §0.5 state after their rewrite to the solve-then-react order. (PROOF-03, AC 3)
-Proof: run solver-protocol | test trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list ... ok
+Proof: run parity-source | test trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list ... ok
 
 **C368** - WHEN the feature merges THEN Appendix C.2.3 and G.38 SHALL say per item what runs, naming the test, and the twelve bare `VAMS x.y` citations SHALL name the LRM edition. (PROOF-03, AC 4)
 Proof: run lang-spec | test text_decisions::proof03_ac4_feature_merges_appendix_c_2_3_g ... ok
@@ -17330,7 +18383,7 @@ Proof: run lang-types-carriers | test carriers::name15_ac2_v_written_nature_with
 **C410** - WHEN a generic module declares `N: Continuous` and calls `potential` on an `N` THEN the system SHALL check the module once, in its definition, and SHALL instantiate it for every continuous nature; `flow` SHALL ask `N: Conservative`. (NAME-15, AC 3)
 Proof: run lang-types-generics | test generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition ... ok
 
-**C411** - WHEN a user writes `fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a, None) }` THEN the one definition SHALL read `Electrical`, `VSignal` and a voltage nature the user declares. (NAME-15, AC 4)
+**C411** - WHEN a user writes `fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a) }` THEN the one definition SHALL read `Electrical`, `VSignal` and a voltage nature the user declares. (NAME-15, AC 4)
 Proof: run lang-elab-analog | test probes::name15_ac4_user_fn_volts_reads_electrical_vsignal_user ... ok
 
 **C412** - WHEN `nature N;` is written, with or without generics THEN the system SHALL accept it as a carrier type that implements `Nature`, and IF a nature is written with a body THEN the system SHALL refuse it at the parse, the help naming the `impl` that replaces each field. (NAME-16, AC 1)
@@ -17352,7 +18405,7 @@ Proof: run lang-elab-analog | test closure_params::elab12_ac1_module_calls_param
 Proof: run lang-elab-analog | test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param ... ok
 
 **C418** - WHEN the closure captured a param of the placer and the host `set`s that param THEN the system SHALL recompute the environment, the captured param SHALL stay settable (`structural false`), and the leaf SHALL stay fixed. (ELAB-12, AC 3)
-Proof: run api-params | test closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment ... ok
+Proof: run api-params | test closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again ... ok
 
 **C419** - IF the closure bound to a param probes a node it captured, reads a carrier it captured, or reads `now()` or `temperature()` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read. (ELAB-12, AC 4)
 Proof: run lang-types-analog | test closure_params::elab12_ac4_bound_closure_probes_captured_node_reads_now ... ok
@@ -17557,6 +18610,24 @@ Proof: run lang-elab-analog | test operators::a_function_that_holds_ac_stim_or_b
 **C634** - WHEN an `Option` argument of a module of `std::core` is written `Some(x)` or `None` THEN the system SHALL read it as it reads that argument given bare or left out: the `ac_stim` phase, the `ddt` abstol and the `limit` seed. (SM-23, AC 7)
 Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_module_is_read_whatever_its_spelling ... ok
 
+**C635** - IF a signal with a `where` is connected to an `out` port of an instance THEN the system SHALL report `E0318`. (CHK-01, AC 7)
+Proof: run lang-types-carriers | test signal_where::chk01_ac7_signal_where_is_not_handed_to_an_instance ... ok
+
+**C636** - IF a signal's type, or the element type of its array, is no nature THEN the system SHALL report `E0187` naming the discrete form `Bit<T>`. (OWN-01, AC 6)
+Proof: run lang-types-analog | test natures::a_signal_of_a_value_type_is_e0187_naming_the_discrete_form ... ok
+
+**C770** - WHEN a text is parsed again and the earlier results are dropped THEN the live heap SHALL be what it was before the parse. (MEM-01, AC 1)
+Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_constant ... ok
+
+**C910** - WHEN a param, a sweep point, the temperature or the kind of the analysis changes THEN the values params alone give SHALL be computed again, and no iteration nor step computes them. (EVAL-01, params-once)
+Proof: run parity-source | test params_once::a_param_set_between_analyses_and_at_a_sweep_point_computes_the_values_again ... ok
+Proof: run parity-source | test params_once::the_temperature_computes_the_values_again ... ok
+Proof: run parity-source | test params_once::a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve ... ok
+Proof: run parity-source | test params_once::neither_an_iteration_nor_a_step_computes_the_values ... ok
+
+**C911** - IF computing a value of params alone faults THEN the system SHALL raise the fault where the value is read, with its message, and nowhere else. (EVAL-01, params-once)
+Proof: run parity-source | test params_once::a_fault_of_the_params_is_raised_where_the_value_is_read_and_nowhere_else ... ok
+
 ---
 
 ## Requirement Traceability
@@ -17585,13 +18656,13 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | SM-20 | 3 | C395–C397 | T513, T514, T518 | 3b |
 | SM-21 | 3 | C398–C400 | T467 | 4c |
 | SM-22 | 3 | C401–C403 | T483 | 7c |
-| SM-23 | 7 | C600–C603, C625, C633–C634 | T730, T738 | 6i |
+| SM-23 | 7 | C600–C603, C625, C633–C634 | T730, T738, T929, T930, T931 | 6i |
 | SM-24 | 3 | C604–C606 | T731 | 6i |
 | SM-25 | 4 | C607–C610 | T732 | 6i |
 | SM-26 | 2 | C611–C612 | T733 | 6i |
 | SM-27 | 3 | C613–C615 | T734 | 6i |
 | SM-28 | 3 | C616–C618 | T735 | 6i |
-| SM-29 | 13 | C619–C624, C626–C632 | T736, T737 | 6i |
+| SM-29 | 13 | C619–C624, C626–C632 | T736, T737, T927, T929 | 6i |
 | NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151, T893 | 4b, 4d, 6c |
 | NAME-02 | 2 | C46–C47 | T131, T146 | 4c, 4d |
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
@@ -17609,21 +18680,21 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | NAME-15 | 4 | C408–C411 | T472, T475 | 4c, 4e |
 | NAME-16 | 4 | C412–C415 | T164, T468, T469, T470, T471, T474 | 4c, 4e |
 | HIST-01 | 6 | C438–C443 | T497, T498 | 7d |
-| HIST-02 | 6 | C444–C449 | T488, T489, T490, T491, T496, T497, T499 | 7d |
+| HIST-02 | 6 | C444–C449 | T488, T489, T490, T491, T496, T497, T499, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924, T925 | 7d |
 | ELAB-01 | 4 | C104–C107 | T240, T247, T249, T252, T611 | 6a, 6b |
 | ELAB-02 | 6 | C108–C113 | T248, T275, T276, T690, T691 | 6b, 6e |
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
 | ELAB-04 | 3 | C117–C119 | T266 | 6d |
 | ELAB-05 | 3 | C120–C122 | T226, T227 | 5c |
-| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599 | 3b, 6f |
+| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599, T880, T881, T882, T883, T884, T885 | 3b, 6f |
 | ELAB-07 | 4 | C128–C131 | T282 | 6f |
 | ELAB-08 | 3 | C132–C134 | T283, T284, T285, T286 | 6f |
 | ELAB-09 | 3 | C135–C137 | T287 | 6f |
 | ELAB-10 | 3 | C138–C140 | T288 | 6f |
-| ELAB-11 | 2 | C141–C142 | T289 | 6f |
-| ELAB-12 | 5 | C416–C420 | T476, T477, T478 | 6f |
+| ELAB-11 | 2 | C141–C142 | T289, T926, T928 | 6f |
+| ELAB-12 | 5 | C416–C420 | T476, T477, T478, T853 | 6f |
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
-| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
+| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753, T851, T852, T897, T907, T908, T910, T911, T912, T913, T914, T915 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
 | EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850, T886, T887, T888, T889, T890, T891, T892 | 6a, 6b, 6c, 6d, 6g |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755, T894, T895, T896 | 6c, 6h |
@@ -17650,10 +18721,10 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | CALL-06 | 3 | C425–C427 | T511, T517, T520, T521, T522, T484 | 3b, 7c |
 | CALL-07 | 4 | C428–C431 | T313, T497 | 7a, 7d |
 | INST-01 | 6 | C432–C437 | T479, T480 | 7a |
-| OWN-01 | 5 | C245–C249 | T336, T337, T338 | 8a |
+| OWN-01 | 6 | C245–C249, C636 | T336, T337, T338, T810, T811, T821 | 8a, 8b |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
-| CHK-01 | 6 | C260–C265 | T344, T346, T347, T348, T349, T350, T352 | 8b |
-| STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
+| CHK-01 | 7 | C260–C265, C635 | T344, T346, T347, T348, T349, T350, T352, T820 | 8b |
+| STRM-01 | 6 (AC 5 moved to `host-iii`) | C266–C269, C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
 | DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |
 | DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376, T600 | 9b |
@@ -17669,10 +18740,10 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | EXC-01 | 3 | C311–C313 | T164, T392, T457, T458, T538, T560 | 4e, 9d, 12 |
 | REF-01 | 1 | C314–C314 | T264 | 6c |
 | REF-02 | 1 | C315–C315 | T271 | 6e |
-| REF-03 | 1 | C316–C316 | T278 | 6e |
+| REF-03 | 1 | C316–C316 | T278, T905, T906 | 6e, 6g |
 | REF-04 | 2 | C317–C318 | T66, T172, T192, T273, T297, T298, T299, T300, T301, T302, T304, T376 | 1b, 4f, 4g, 6e, 6h, 9b |
 | REF-05 | 1 | C319–C319 | T90, T229, T303 | 2b, 5c, 6h |
-| REF-06 | 1 | C320–C320 | T161, T343 | 4e, 8a |
+| REF-06 | 1 | C320–C320 | T161, T343, T810 | 4e, 8a |
 | REF-07 | 1 | C321–C321 | T326 | 7c |
 | REF-08 | 1 | C322–C322 | T200 | 4h |
 | REF-09 | 1 | C323–C323 | T387, T717 | 9d |
@@ -17681,7 +18752,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | CORE-02 | 3 | C335–C337 | T404, T405 | 10b |
 | CORE-03 | 4 | C338–C341 | T406, T407, T408 | 10b |
 | CORE-04 | 4 | C342–C345 | T409, T410, T411, T412 | 10b |
-| CORE-05 | 3 | C346–C348 | T413, T414, T415 | 10b |
+| CORE-05 | 4 | C346–C348, C771 | T413, T414, T415, T792 | 10b |
 | FIX-01 | 6 | C349–C354 | T353, T354, T355, T356, T357 | 8c |
 | TEXT-01 | 2 | C355–C356 | T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T43, T44, T119, T120, T121, T122, T123, T124, T125, T126, T203, T204, T205, T206, T207, T232, T233, T234, T235, T236, T237, T238, T239, T308, T309, T329, T330, T331, T332, T333, T334, T335, T360, T361, T362, T363, T395, T396, T441, T442, T443, T445, T463, T486, T494 | 0c, 0d, 0e, 4a, 5a, 6a, 7a, 7d, 8a, 9a, 10a, 11b |
 | TEXT-02 | 1 | C357–C357 | T40, T41, T45, T397 | 0c, 0d, 10a |
@@ -17690,10 +18761,11 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | PROOF-02 | 4 | C361–C364 | T422, T423, T424, T425, T426, T427, T428, T429, T430, T431, T432, T433, T434, T435, T436, T437 | 11a |
 | PROOF-03 | 4 | C365–C368 | T438, T439, T440, T444 | 11a, 11b |
 | PROOF-04 | 3 | C369–C371 | T452, T453, T459, T460, T461, T462 | 11b, 13, 14 |
-| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
+| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924, T925 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
+| MEM-01 | 1 | C770–C770 | T771 | 6j |
 
-**Coverage:** 129 requirements, 471 criteria and 14 edge cases, 485 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
+**Coverage:** 130 requirements, 472 criteria and 14 edge cases, 487 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
 
 ---
 

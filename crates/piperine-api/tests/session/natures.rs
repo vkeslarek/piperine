@@ -6,7 +6,7 @@
 
 use std::fs;
 
-use piperine_api::{Failure, RequestOverrides, Probe, ApiProject, Session};
+use piperine_api::{Failure, RequestOverrides, Probe, Project, Session, Advanced};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
 use piperine_parity::compile_cache::CompileCache;
@@ -40,7 +40,7 @@ impl Designs {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         fs::write(&file, format!("{NATURES}{top}")).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
@@ -57,7 +57,7 @@ impl Designs {
 
     /// The node `entry` of the top of `session`.
     fn node(session: &Session, entry: &str) -> piperine_solver::prelude::NodeIdentifier {
-        match Probe::resolve(session.ir(), "Top", entry).unwrap_or_else(|failure| panic!("{failure}")) {
+        match Probe::resolve(Advanced::ir(session), "Top", entry).unwrap_or_else(|failure| panic!("{failure}")) {
             Probe::Node { id, .. } => id,
             other => panic!("a node, found {}", other.label()),
         }
@@ -66,14 +66,14 @@ impl Designs {
     /// The tolerance the bound circuit of `session` gives node `entry`.
     fn node_tolerance(session: &mut Session, entry: &str) -> f64 {
         let id = Designs::node(session, entry);
-        let bound = session.circuit().expect("a circuit").bound();
+        let bound = Advanced::circuit(session).expect("a circuit").bound();
         *bound.vntol.get(&id).unwrap_or_else(|| panic!("no tolerance reached `{entry}`"))
     }
 
     /// `v(entry)` at the operating point of `session`.
     fn operating_point(session: &mut Session, entry: &str) -> f64 {
         let id = Designs::node(session, entry);
-        let solved = session.circuit().expect("a circuit").dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = Advanced::circuit(session).expect("a circuit").dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&id).expect("a solved node")
     }
 }
@@ -87,7 +87,7 @@ fn a_potential_abstol_of_one_millivolt_reaches_its_node() {
     let mut session = Designs::session("module Top() { signal a: HvElectrical; let r1 = HvRes(a, gnd) { r: 1k }; }\n");
     assert_eq!(Designs::node_tolerance(&mut session, "a"), 1e-3);
     let id = Designs::node(&session, "a");
-    let circuit = session.circuit().expect("a circuit");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit");
     let bound = circuit.bound();
     let netlist = circuit.netlist();
     let unknowns = netlist.all_references().into_iter().filter_map(|reference| reference.index()).count();
@@ -117,7 +117,7 @@ fn a_flow_abstol_of_one_nanoampere_reaches_its_branch() {
     // and fail the default 1 pA (a nature only tightens: with the default session it would be 1 pA).
     let mut session = Designs::session("module Top() { signal a: Fine; let v1 = FineSource(a, gnd); }\n");
     let branch = BranchIdentifier::new("Top.v1", "b0.flow");
-    let circuit = session.circuit().expect("a circuit");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit");
     let bound = circuit.bound();
     assert_eq!(bound.branch_abstol.get(&branch).copied(), Some(1e-9), "{:?}", bound.branch_abstol);
     let mut tolerances = Tolerances { abstol: 1e-6, ..Tolerances::default() };
@@ -146,7 +146,7 @@ fn a_nature_only_tightens_the_session_abstol_of_a_branch() {
     // (the nature alone would accept it) and 5e-16 passes.
     let mut session = Designs::session("module Top() { signal a: Electrical; let v1 = Source(a, gnd); }\n");
     let branch = BranchIdentifier::new("Top.v1", "b0.flow");
-    let circuit = session.circuit().expect("a circuit");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit");
     let bound = circuit.bound();
     assert_eq!(bound.branch_abstol.get(&branch).copied(), Some(1e-12), "{:?}", bound.branch_abstol);
     let netlist = circuit.netlist();

@@ -2,7 +2,6 @@
 
 use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
@@ -21,8 +20,11 @@ impl ConstEval<'_, '_> {
     /// `run` under the instance the method call `expr` of `function` on `recv` is: a trait's own body with `Self` the receiver's
     /// type and the trait's parameters the chosen `impl`'s arguments, a function of a generic `impl` with the `impl`'s parameters
     /// the receiver and the call give, and a generic method's own parameters the arguments the check recorded (§3.8.5).
-    pub(super) fn in_method_instance<R>(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId, run: impl FnOnce(&mut Self) -> R) -> R {
-        let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
+    pub(super) fn in_method_instance<R>(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId, run: impl FnOnce(&mut Self) -> Result<R, ConstFault>) -> Result<R, ConstFault> {
+        let own = match self.trait_body_substitution(expr, function, recv) {
+            Some(own) => Some(own),
+            None => self.impl_body_substitution(expr, function, recv)?,
+        };
         let own = self.method_own_substitution(expr, function, own);
         // the expressions of the caller are still read inside (`e` of `e.encode()`), so what the enclosing instance binds
         // stays bound under what the method binds over it
@@ -70,7 +72,7 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::without_row(expr, "this method in a const expression"));
         }
         let Some(method) = self.types.method(expr) else {
-            return Err(ConstFault::refused(expr, ValueForm::MethodOutsideCatalogue));
+            return Err(ConstFault::internal(expr, "a method outside the catalogue reached lowering"));
         };
         let (receiver, values) = (receiver?, values.into_iter().collect::<Result<Vec<_>, _>>()?);
         self.known_method(expr, recv, args, method, receiver, values)
@@ -103,14 +105,15 @@ impl ConstEval<'_, '_> {
     /// What the body of `function` reads the parameters of its generic `impl` as at the call `expr` on `recv`: what the
     /// receiver's type fixes, else the instantiation the check recorded, else what the bound the call is made through chose
     /// (`T = S` of `impl<T: P> A<3, u8> for T`). `None` for a function of no generic `impl`, or when none gives every parameter.
-    fn impl_body_substitution(&self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId) -> Option<Substitution> {
-        let owner = self.design.declaration_data(function).parent.filter(|owner| matches!(self.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.design.declaration_data(*owner).generics_span.is_some())?;
-        let receiver = self.typed(recv)?;
+    fn impl_body_substitution(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId) -> Result<Option<Substitution>, ConstFault> {
+        let Some(owner) = self.design.declaration_data(function).parent.filter(|owner| matches!(self.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
+        let Some(receiver) = self.typed(recv) else { return Ok(None) };
         let arguments = self.types.impl_arguments(function, &receiver).or_else(|| {
             self.types.instantiation(expr).filter(|instantiation| instantiation.item == owner).map(|instantiation| instantiation.arguments.clone())
-        }).or_else(|| self.bound_impl_arguments(expr, &receiver))?;
+        }).or_else(|| self.bound_impl_arguments(expr, &receiver));
+        let Some(arguments) = arguments else { return Ok(None) };
         // the arguments may be written over the parameters of the instance the call stands in (`M = N`): read here (§3.8.5)
-        Some(self.substitution_here(owner, &arguments))
+        self.substitution_here(owner, &arguments).map(Some)
     }
 
     /// `x.encode()` of a `T: Repr` parameter (§2 rules 2 and 3): the levels of the receiver in the layout of the type the instance

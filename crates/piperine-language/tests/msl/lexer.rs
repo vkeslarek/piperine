@@ -399,3 +399,19 @@ fn literal_accessors_return_cooked_values() {
     assert_eq!(LexerSource::literal("1e3").suffix(), None);
     assert_eq!(LexerSource::literal(r#""s""#).suffix(), None);
 }
+
+#[test]
+fn the_lexical_forms_of_cd_39_to_43_are_errors() {
+    // DIAG-01 (A.8 rules 1, 2 and 11): an upper-case base prefix, a prefixed literal with no digit and a `\u{..}` whose
+    // digits are more than six or do not start with a digit are each one `E0900`
+    for src in ["0XfF", "0B1", "0O7", "0x_", "0b_", "0o__", "0x_u8"] {
+        LexerSource::only_code(src, "E0900", Span::new(0, src.len()));
+    }
+    for (src, end) in [(r#""\u{00000041}""#, 13), (r#""\u{_41}""#, 8), (r#""\u{0000041}""#, 12)] {
+        LexerSource::only_code(src, "E0900", Span::new(1, end));
+    }
+    // the forms the grammar derives stand
+    for src in ["0xfF", "0b1", "0o7", "0x_1", r#""\u{000041}""#, r#""\u{4_1_}""#] {
+        assert!(LexerSource::diagnostics(src).is_empty(), "{src}");
+    }
+}

@@ -238,7 +238,8 @@ fn a_shift_takes_any_integer_amount() {
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
     let (_, d) = CheckedSource::body_diagnostics("", "let x = 1.0; let a = x << 2;");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
+    // re-pinned (DIAG-02 AC 2): an operand the operator does not accept is `E0180`, never `P0001`
+    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert!(d[0].diagnostic.message.contains("`<<`"), "{}", d[0].diagnostic.message);
 }
 
@@ -295,7 +296,7 @@ fn min_max_clamp_and_floor_are_typed() {
     assert_eq!(got, [CheckedType::UnsignedInteger(8), CheckedType::Integer(16), CheckedType::UnsignedInteger(12), CheckedType::F64, CheckedType::F64, CheckedType::F64]);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
     assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(CheckedType::UnsignedInteger(8)), Some(CheckedType::Integer(16)), Some(CheckedType::Integer(16)), Some(CheckedType::UnsignedInteger(12))]);
-    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
+    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_language::types::CalleeMethod;
     assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);
@@ -332,7 +333,7 @@ fn every_accepted_call_has_a_callee() {
     let models = [
         CheckedSource::source(&format!("{}\n{}\n{}", BuckSource::spec(), BuckSource::function("dpwm.msl", "rev3"), BuckSource::function("dpwm.msl", "dithered_width")), "let a = dithered_width(1325, 3); let b = (1.5).floor().min(2.0);"),
         "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
-         module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + ddt(1p * v(p, n)); }\n\
+         module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + 1p * ddt(p, n); }\n\
          module Top(a: E) { let r = R { r: 2k }(a, gnd); }"
             .to_string(),
         CheckedSource::source("fn sq(x: f64) -> f64 { x * x }\nconst K: u8 = 3;", "let a = sq(2.0).exp(); let b = K.clamp(1, 2); let c = temperature();"),

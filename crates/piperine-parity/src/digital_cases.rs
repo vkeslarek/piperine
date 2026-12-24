@@ -405,7 +405,7 @@ impl BenchCases {
         BenchCase::single("dpwm", source, 200_000, (5, 8), "n", ProbeRule::Cycles)
     }
 
-    /// The pipeline with a `require` in each stage's own reaction (`AckWithin` is refused today, GAPS L58).
+    /// The pipeline with a `require` in each stage's own reaction.
     fn pipeline_require(stages: usize) -> BenchCase {
         let n = stages as u64;
         BenchCase {
@@ -522,7 +522,7 @@ impl BenchCases {
 #[cfg(test)]
 mod tests {
     use super::{BenchCases, BenchSeries, CompileSeries, SeriesKind};
-    use piperine_api::{ApiProject, Failure};
+    use piperine_api::{Project, Failure};
 
     /// The reading of a case's source the tests share.
     struct CaseSource;
@@ -533,7 +533,7 @@ mod tests {
             let directory = tempfile::tempdir().expect("a temporary directory");
             let file = directory.path().join(format!("{name}.msl"));
             std::fs::write(&file, source).expect("the source is written");
-            let project = ApiProject::file(&file).map_err(|failure| vec![failure])?;
+            let project = Project::file(&file).map_err(|failure| vec![failure])?;
             project.check().map(|_| ())
         }
 

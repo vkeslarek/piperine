@@ -11,14 +11,14 @@ use piperine_ir::{Addend, BinaryOp, BranchKind, Expression, ExpressionId as Lowe
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
+use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
-    /// The flow of the branch between `plus` and `minus` as a read of its local, negated when the read names the branch
+    /// The flow of the branch between `plus` and `minus` of the instance of `owner` as a read of its local, negated when the read names the branch
     /// the other way round than the sum does; `None` after a diagnostic: the
     /// module reads the flow where the `analog` block holds no local for it.
-    pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let Some(at) = scope.analog.flow_sums.iter().position(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) else {
+    pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, owner: usize, (plus, minus): (Terminal, Terminal), span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let Some(at) = Self::sum_of(scope, owner, (plus, minus)) else {
             let message = "the flow of a branch without a potential contribution is read where the analog block holds no sum of it".to_string();
             self.report(scope.values.file, Diagnostic::new("E0353", message, span, "no unknown holds the flow here"));
             return None;
@@ -31,21 +31,25 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone()))
     }
 
-    /// The flow between `plus` and `minus` in a reaction or a guard (§14.1.5): the unknown of the branch in the solution of the
+    /// The flow between `plus` and `minus`, read by the module `scope` stands in, in a reaction or a guard (§14.1.5): the unknown of
+    /// the branch in the solution of the
     /// instant. A branch of flow contributions alone has none, so a read here makes it a branch that keeps one, with the equation of a
     /// switch branch in a solve where it is a flow branch: the unknown is the sum (§11 rule 16). A branch no contribution reaches has
     /// no flow (§11 rule 4).
-    pub(super) fn solved_flow(&mut self, plus: Terminal, minus: Terminal, origin: IrOrigin) -> LoweredExpr {
-        let branches = self.state.digital.structure.solved_branches.as_deref_mut().unwrap_or_default();
-        let Some((index, branch)) = branches.iter_mut().enumerate().find(|(_, branch)| Self::same_branch((branch.plus, branch.minus), (plus, minus))) else {
-            return self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
+    pub(super) fn solved_flow(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
+        let frame = scope.values.frame;
+        let found = self.state.digital.structure.solved_branches.as_mut().and_then(|branches| {
+            let found = branches.between(frame, plus, minus)?;
+            if branches.get(found.index).is_some_and(|branch| branch.kind == BranchKind::Flow) {
+                branches.set_kind(found.index, BranchKind::Switch);
+            }
+            Some(found)
+        });
+        let Some(found) = found else {
+            return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin));
         };
-        if branch.kind == BranchKind::Flow {
-            branch.kind = BranchKind::Switch;
-        }
-        let reversed = branch.plus != plus;
-        let flow = self.emit(Expression::Flow { branch: index as u32 }, ValueType::F64, origin.clone());
-        if reversed { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: flow }, ValueType::F64, origin) } else { flow }
+        let flow = self.read_branch_flow(scope, frame, found.index, origin.clone())?;
+        Some(if found.reversed { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: flow }, ValueType::F64, origin) } else { flow })
     }
 
     /// Whether the two pairs of terminals are one branch, named either way round.
@@ -58,12 +62,12 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn open_flow_sums(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<LoweredStmt> {
         let mut statements = Vec::new();
         for (plus, minus) in self.flow_read_branches(scope, module) {
-            if scope.analog.flow_sums.iter().any(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) || self.written_potential(scope, plus, minus).is_some() {
+            if Self::sum_of(scope, scope.values.frame, (plus, minus)).is_some() || self.written_potential(scope, plus, minus).is_some() {
                 continue;
             }
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("flow${local}"), value_type: ValueType::F64, mutable: true });
-            scope.analog.flow_sums.push(FlowSum { plus, minus, local });
+            scope.analog.flow_sums.push(FlowSum { frame: scope.values.frame, plus, minus, local });
             let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(module).span);
             let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
             statements.push(self.statement(Statement::Let { local, initial_value: zero }));
@@ -80,7 +84,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The leaf a `ddx` against the flow between `plus` and `minus` names, a branch with no potential contribution, and whether the
     /// probe names it the other way round than its sum. A flow nothing sums is a leaf no value reads.
     pub(super) fn leaf_flow(scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> (u32, bool) {
-        match scope.analog.flow_sums.iter().position(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) {
+        match Self::sum_of(scope, scope.values.frame, (plus, minus)) {
             Some(sum) => (Self::leaf_branch(sum), scope.analog.flow_sums[sum].plus != plus),
             None => (Self::leaf_branch(scope.analog.flow_sums.len()), false),
         }
@@ -124,11 +128,17 @@ impl AnalogLowering<'_, '_, '_> {
         let mut found = Vec::new();
         for expression in self.module_expressions(module) {
             let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            if !written.contains(&expression) && self.quantity_role(callee) == Some(ProbeRole::Flow) {
+            if !written.contains(&expression) && self.quantity_role(callee) == Some(ProbeRole::Flow) && !self.names_a_closure_parameter(expression) {
                 found.extend(self.branches_named(scope, expression));
             }
         }
         found
+    }
+
+    /// Whether the probe `probe` is given a parameter of a closure: it names no branch of the module, each call of the closure does.
+    fn names_a_closure_parameter(&self, probe: BodyExpressionId) -> bool {
+        let mut inside = self.call_arguments(probe).into_iter().flat_map(|argument| self.expressions_in(argument));
+        inside.any(|inside| self.declaration_of_path(inside).is_some_and(|name| matches!(&self.state.design.declaration_data(name).kind, DeclarationKind::Binding(data) if data.origin == BindingOrigin::ClosureParam)))
     }
 
     /// The branches the probe `probe` names: one, or, where an argument reads a variable of a loop around the probe that `scope` does
@@ -136,11 +146,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe there, which reports it unless the code of that iteration is dropped.
     pub(super) fn branches_named(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<(Terminal, Terminal)> {
         let arguments = self.call_arguments(probe);
-        let mut inside = Vec::new();
-        for argument in &arguments {
-            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(*argument, &mut inside);
-        }
-        let named: Vec<DeclarationId> = inside.into_iter().filter_map(|expression| self.declaration_of_path(expression)).collect();
+        let named: Vec<DeclarationId> = arguments.iter().flat_map(|argument| self.expressions_in(*argument)).filter_map(|inside| self.declaration_of_path(inside)).collect();
         let over_a_loop = self.ranges_around(probe).iter().any(|around| around.variable.is_some_and(|variable| named.contains(&variable)));
         let outer = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let passes = if over_a_loop { self.passes_around(probe, &LoopPass::default(), &outer) } else { None };
@@ -148,7 +154,8 @@ impl AnalogLowering<'_, '_, '_> {
         let mut within = ElaboratorScope::sub_scope(scope);
         let reported = self.state.diagnostics.len();
         let mut found = Vec::new();
-        for pass in passes {
+        // a loop `scope` stands in is at the iteration it holds
+        for pass in passes.into_iter().filter(|pass| pass.agrees_with(&scope.values.unrolled)) {
             within.values.unrolled = pass.over(&scope.values.unrolled);
             found.extend(self.branch_named(&within, &arguments));
         }
@@ -169,9 +176,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// The statement that adds the `addends` of a flow contribution to the branch `(plus, minus)` to the local of its
     /// sum, appended to `out`.
     pub(super) fn accumulate_flow(&mut self, scope: &ElaboratorScope, out: &mut Vec<LoweredStmt>, branch: u32, addends: &[Addend], span: Span) {
-        let Some(made) = scope.analog.branches.get(branch as usize).map(|b| (b.plus, b.minus)) else { return };
-        let ends = made;
-        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), ends)).copied() else { return };
+        let Some(made) = scope.analog.branches.get(branch).map(|b| (b.plus, b.minus)) else { return };
+        let Some(sum) = Self::sum_of(scope, scope.values.frame, made).map(|at| scope.analog.flow_sums[at]) else { return };
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut total: Option<LoweredExpr> = None;
         let flipped = sum.plus != made.0;
@@ -186,8 +192,9 @@ impl AnalogLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Assign { place: Place { local: sum.local, path: Vec::new() }, operator: Some(BinaryOp::Add), value }));
     }
 
-    /// Whether the flow of the branch `(plus, minus)` has a local that sums it.
-    pub(super) fn sums_flow(&self, scope: &ElaboratorScope, ends: (Terminal, Terminal)) -> bool {
-        scope.analog.flow_sums.iter().any(|sum| Self::same_branch((sum.plus, sum.minus), ends))
+    /// The place in the table of sums of the one of the flow of the branch between `ends` of the instance of `owner`; `None` where no
+    /// local sums it.
+    pub(super) fn sum_of(scope: &ElaboratorScope, owner: usize, ends: (Terminal, Terminal)) -> Option<usize> {
+        scope.analog.flow_sums.iter().position(|sum| sum.frame == owner && Self::same_branch((sum.plus, sum.minus), ends))
     }
 }

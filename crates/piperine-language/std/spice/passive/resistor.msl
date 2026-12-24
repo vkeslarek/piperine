@@ -6,6 +6,8 @@
 
 use std::spice::constants::BOLTZMANN;
 
+use std::spice::multiplicity::parallel_count;
+
 use std::spice::temperature::device_kelvin;
 
 /// The least magnitude of a resistance ngspice accepts (`RESMIN` of `resparam.c`): a value closer to 0 is taken as it, with
@@ -45,16 +47,16 @@ fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
     4.0 * BOLTZMANN * kelvin * conductance
 }
 
-/// The flicker coefficient of a resistor (`resnoise.c`): `m kf |i / m|^af / area`, the density at 1 Hz before the
+/// The flicker coefficient of one copy of a resistor (`resnoise.c`): `kf |i|^af / area`, the density at 1 Hz before the
 /// frequency exponent `ef` divides it.
-fn flicker_coefficient(current: f64, multiplier: f64, kf: f64, af: f64, area: f64) -> f64 {
-    multiplier * kf * (current / multiplier).abs().powf(af) / area
+fn flicker_coefficient(current: f64, kf: f64, af: f64, area: f64) -> f64 {
+    kf * current.abs().powf(af) / area
 }
 
-/// A resistor by its value: the conductance is `m / (r · factor · scale)`, with the temperature factor of `tc1` and `tc2`, or
+/// A resistor by its value: the conductance of one copy is `1 / (r · factor · scale)`, with the temperature factor of `tc1` and `tc2`, or
 /// of `tce` when it is given; in a small-signal sweep the resistance is `ac` when it is given. A value of `r` within 1 pΩ of
-/// 0 is taken as 1 pΩ with its sign. The noise sources are `thermal` (`4 k T g`) and `1overf` (`m kf |i / m|^af / f^ef`),
-/// both left out when `noisy` is false.
+/// 0 is taken as 1 pΩ with its sign. The noise sources are `thermal` (`4 k T g`) and `1overf` (`kf |i|^af / f^ef`),
+/// both left out when `noisy` is false; `m` copies stand in parallel, and `power` and `i` are those of all of them.
 /// From ngspice-47 `src/spicelib/devices/res/resask.c, src/spicelib/devices/res/resload.c, src/spicelib/devices/res/resmpar.c, src/spicelib/devices/res/resnoise.c, src/spicelib/devices/res/resparam.c, src/spicelib/devices/res/ressetup.c, src/spicelib/devices/res/ressoachk.c, src/spicelib/devices/res/restemp.c`; see `std/spice/NOTICE`.
 pub module Resistor(p: Electrical, n: Electrical) {
     /// Resistance at `tnom` [Ω] (ngspice: `resistance`, `r`); a value within 1 pΩ of 0 is 1 pΩ with its sign.
@@ -89,13 +91,19 @@ pub module Resistor(p: Electrical, n: Electrical) {
     bv_max: Option<f64>;
 }
 
+impl InstanceMultiplicity for Resistor {
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
+}
+
 analog for Resistor {
     let kelvin = device_kelvin(temp, dtemp);
-    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let multiplier = parallel_count(m);
     let factor = resistance_temperature_factor(temp, dtemp, tnom, tc1, tc2, tce);
-    let conductance = multiplier / (floored_resistance(r) * factor * scale);
+    let conductance = 1.0 / (floored_resistance(r) * factor * scale);
     let small_signal_conductance = if ac.is_some() {
-        multiplier / (ac.unwrap_or(1.0) * factor * scale)
+        1.0 / (ac.unwrap_or(1.0) * factor * scale)
     } else {
         conductance
     };
@@ -108,10 +116,10 @@ analog for Resistor {
     i(p, n) +> loaded * v(p, n);
     if noisy {
         let current = v(p, n) * conductance;
-        i(p, n) +> white_noise(thermal_density(kelvin, conductance), "thermal") + flicker_noise(flicker_coefficient(current, multiplier, kf, af, 1.0), ef, "1overf");
+        i(p, n) +> white_noise(thermal_density(kelvin, conductance), "thermal") + flicker_noise(flicker_coefficient(current, kf, af, 1.0), ef, "1overf");
     }
-    let power = v(p, n) * v(p, n) * conductance;
-    let i = v(p, n) * conductance;
+    let power = multiplier * v(p, n) * v(p, n) * conductance;
+    let i = multiplier * v(p, n) * conductance;
 }
 
 digital for Resistor {
@@ -175,9 +183,15 @@ pub module SemiconductorResistor(p: Electrical, n: Electrical) {
     bv_max: Option<f64>;
 }
 
+impl InstanceMultiplicity for SemiconductorResistor {
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
+}
+
 analog for SemiconductorResistor {
     let kelvin = device_kelvin(temp, dtemp);
-    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let multiplier = parallel_count(m);
     let geometric = if l * w * rsh > 0.0 {
         (l - 2.0 * short) / (w - 2.0 * narrow) * rsh
     } else {
@@ -190,9 +204,9 @@ analog for SemiconductorResistor {
     };
     let noise_area = (l - 2.0 * short).powf(lf) * (w - 2.0 * narrow).powf(wf);
     let factor = resistance_temperature_factor(temp, dtemp, tnom, tc1, tc2, tce);
-    let conductance = multiplier / (resistance * factor * scale);
+    let conductance = 1.0 / (resistance * factor * scale);
     let small_signal_conductance = if ac.is_some() {
-        multiplier / (ac.unwrap_or(1.0) * factor * scale)
+        1.0 / (ac.unwrap_or(1.0) * factor * scale)
     } else {
         conductance
     };
@@ -205,10 +219,10 @@ analog for SemiconductorResistor {
     i(p, n) +> loaded * v(p, n);
     if noisy {
         let current = v(p, n) * conductance;
-        i(p, n) +> white_noise(thermal_density(kelvin, conductance), "thermal") + flicker_noise(flicker_coefficient(current, multiplier, kf, af, noise_area), ef, "1overf");
+        i(p, n) +> white_noise(thermal_density(kelvin, conductance), "thermal") + flicker_noise(flicker_coefficient(current, kf, af, noise_area), ef, "1overf");
     }
-    let power = v(p, n) * v(p, n) * conductance;
-    let i = v(p, n) * conductance;
+    let power = multiplier * v(p, n) * v(p, n) * conductance;
+    let i = multiplier * v(p, n) * conductance;
 }
 
 digital for SemiconductorResistor {

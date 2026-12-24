@@ -39,7 +39,7 @@ impl NumberTypes {
         let mut types: Vec<&ValueType> = ir.expression_types().collect();
         for body in ir.bodies() {
             types.extend(body.params().iter().map(|param| &param.value_type));
-            types.extend(body.locals().iter().map(|local| &local.value_type));
+            types.extend(body.locals().iter().chain(body.drive_locals()).map(|local| &local.value_type));
             types.extend(body.carriers().iter().map(|carrier| &carrier.value_type));
             types.extend(body.streams().iter().flat_map(|stream| stream.fields.iter().map(|field| &field.value_type)));
             types.extend(body.reactions().iter().flat_map(|reaction| reaction.locals.iter().map(|local| &local.value_type)));
@@ -94,7 +94,7 @@ impl ExpressionPrinter<'_> {
 
     /// The wide integer type `ty` as the path its associated functions are called through:
     /// `runtime::WideUnsignedInteger::<200, 4>`.
-    fn wide_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
+    pub(super) fn wide_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
         match ty {
             ValueType::UnsignedInteger(width) if *width > 64 => Ok(format!("runtime::WideUnsignedInteger::<{width}, {}>", width.div_ceil(64))),
             ValueType::Integer(width) if *width > 64 => Ok(format!("runtime::WideInteger::<{width}, {}>", width.div_ceil(64))),

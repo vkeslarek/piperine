@@ -9,9 +9,11 @@
 //!   its schedule as runs of one kernel, and the sites of its records; `stability`: whether a domain is closed;
 //! - `mode`: whether a domain runs every definition at every evaluation or only those whose reads moved (DP-P6);
 //! - `unit`: a domain as one device shape and the net of each of its ports;
+//! - `frames`: the unit the code of each operator is merged into;
 //! - here: `FusionPlan`, the steps assembled per domain, and `FusionReport`, what a run prints of it.
 
 mod exclusion;
+mod frames;
 mod grouping;
 mod mode;
 mod nets;
@@ -21,6 +23,7 @@ mod state;
 mod unit;
 
 pub use exclusion::{FusionCandidates, FusionExclusion, InstanceStanding};
+pub use frames::{FrameUnit, MergedFrame, MergedFrames};
 pub use grouping::{DomainGrouping, FusedDomain};
 pub use mode::{DomainMode, FusionMode, FusionModeRequest, ModeRule};
 pub use order::{FusedOrder, FusedSchedule, FusedSite, FusedSites, ScheduleRun};
@@ -78,6 +81,8 @@ pub struct FusionPlan {
     pub standings: FusionCandidates,
     /// What each instance does with the nets.
     pub usage: NetUsage,
+    /// The unit the code of each operator runs in.
+    pub frames: MergedFrames,
 }
 
 impl FusionPlan {
@@ -97,8 +102,9 @@ impl FusionPlan {
         }
         let grouped = DomainGrouping::of(ir, &usage, &mut standings);
         let inputs = FusionInputs { ir, plans, usage: &usage };
-        let domains = grouped.into_iter().map(|domain| FusedDomainPlan::of(&inputs, domain)).collect();
-        FusionPlan { domains, standings, usage }
+        let domains: Vec<FusedDomainPlan> = grouped.into_iter().map(|domain| FusedDomainPlan::of(&inputs, domain)).collect();
+        let frames = MergedFrames::of(ir, &domains, &standings);
+        FusionPlan { domains, standings, usage, frames }
     }
 
     /// The unit of domain `domain` of this plan, made from the design `ir` and the body plans `plans` it was made of;

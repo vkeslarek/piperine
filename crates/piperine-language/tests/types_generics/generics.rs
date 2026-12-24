@@ -761,3 +761,104 @@ fn eval04_ac3_path_resolves_const_item_const_generic_argument() {
         assert_eq!(ir.instance_at("Top").expect("the top instance").params().first().expect("the param p").to_string(), wanted, "{value}");
     }
 }
+
+#[test]
+fn a_const_expression_of_a_result_type_folds_at_the_call() {
+    // §3.8.3, §3.8.5: the result `S<{ N + N }>` of a call with `N = 16` is `S<32>`, so it binds to a `let` of that type, and the
+    // body's `Int<{ N + N }>` is `Int<32>` in the instance: 30000 + 30000 = 60000, which `Int<16>` does not hold
+    let items = "struct S<const N: usize> { raw: Int<N> }\n\
+                 fn d<const N: usize>(a: S<N>) -> S<{ N + N }> { let w = a.raw as Int<{ N + N }>; S { raw: w + w } }\n\
+                 fn twice() -> i64 { let c: S<32> = d(S::<16> { raw: 30000i16 }); c.raw as i64 }\n";
+    let ir = SourceElaboration::ir(&format!("{items}module Top() {{ p: i64 = twice(); }}"), "Top");
+    let top = ir.instance_at("Top").expect("the top instance");
+    assert_eq!(top.params().first().expect("the param p").to_string(), "60000");
+}
+
+/// The function of the review whose lengths differ by the label of one argument alone.
+const LABELLED: &str = "fn area(a: Option<usize>, b: Option<usize>) -> usize { a.unwrap_or(1) * 10 + b.unwrap_or(2) }\n\
+                        fn both<const N: usize>(p: [f64; {area(a: Some(N))}], q: [f64; {area(b: Some(N))}]) -> usize { p.len() * 1000 + q.len() }\n";
+
+#[test]
+fn two_lengths_that_differ_by_a_name_are_two_lengths_of_the_definition() {
+    // §1.2.3: the type a constant is read through, the label of an argument and the type a call names are tokens of the expression
+    for source in [
+        "fn copy<T: Repr, U: Repr>(p: [f64; {T::WIDTH * 2}]) -> [f64; {U::WIDTH * 2}] { p }\n".to_string(),
+        format!("{LABELLED}fn swap<const N: usize>(p: [f64; {{area(a: Some(N))}}]) -> [f64; {{area(b: Some(N))}}] {{ p }}\n"),
+        "fn bits<T: Repr>() -> usize { T::WIDTH as usize }\nfn turn<T: Repr, U: Repr>(p: [f64; {bits::<T>()}]) -> [f64; {bits::<U>()}] { p }\n".to_string(),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&source), ["E0180"], "{source}");
+    }
+}
+
+#[test]
+fn a_length_of_any_form_in_the_same_tokens_is_one_type() {
+    // §1.2.3: the comments and the spaces are no tokens; the names a block binds are its own
+    for source in [
+        "fn f<const N: usize>(p: [f64; {if N > 2 { N } else { 2 }}]) -> [f64; {if N>2 {N} else /* two */ {2}}] { p }\n".to_string(),
+        "fn f<const N: usize>(p: [f64; {let m = N + 1; m * 2}]) -> [f64; {let m = N + 1; m * 2}] { p }\n".to_string(),
+        format!("{LABELLED}fn same<const N: usize>(p: [f64; {{area(a: Some(N))}}]) -> [f64; {{area(a: Some(N))}}] {{ p }}\n"),
+        "fn bits<T: Repr>() -> usize { T::WIDTH as usize }\nfn keep<T: Repr>(p: [f64; {bits::<T>()}]) -> [f64; {bits::<T>()}] { p }\n".to_string(),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{source}");
+    }
+}
+
+#[test]
+fn each_of_two_lengths_that_differ_by_a_name_is_folded_for_itself() {
+    // `area(a: Some(3))` is 32 and `area(b: Some(3))` 13; `u8` has 8 levels and `u16` 16
+    let refused = |items: &str, call: &str| match SourceElaboration::run(&format!("{items}module Top() {{ w: usize = {call}; }}\n"), "Top") {
+        Ok(_) => panic!("{call} is accepted"),
+        Err(found) => SourceElaboration::codes(&found),
+    };
+    assert!(refused(LABELLED, "both::<3>([0.0; 32], [0.0; 32])").contains(&"E0180".to_string()));
+    let two = "fn two<T: Repr, U: Repr>(p: [u8; {T::WIDTH + 1}], q: [u8; {U::WIDTH + 1}]) -> usize { p.len() * 1000 + q.len() }\n";
+    assert!(refused(two, "two::<u8, u16>([0u8; 9], [0u8; 9])").contains(&"E0180".to_string()));
+    for (items, call, value) in [(LABELLED, "both::<3>([0.0; 32], [0.0; 13])", "32013"), (two, "two::<u8, u16>([0u8; 9], [0u8; 17])", "9017")] {
+        let ir = SourceElaboration::ir(&format!("{items}module Top() {{ w: usize = {call}; }}\n"), "Top");
+        assert_eq!(ir.instance_at("Top").expect("the top instance").params().first().expect("the param w").to_string(), value, "{call}");
+    }
+}
+
+#[test]
+fn a_length_that_reads_a_value_of_the_body_is_refused_where_it_is_written() {
+    // §1.2.3: a length is over literals, constants and const generics; `x` is none, whatever stands beside it, so the definition is
+    // refused whether or not it is ever instantiated
+    for length in ["x + N", "if x > 2 { N } else { 2 }"] {
+        let source = format!("fn f<const N: usize>(x: usize) -> usize {{ let a = [1.0; {{{length}}}]; a.len() }}\n");
+        assert_eq!(GenericSources::standard_codes(&source), ["E0180"], "{length}");
+    }
+}
+
+#[test]
+fn a_length_over_a_let_that_reads_a_value_of_the_run_is_refused() {
+    // Appendix B.2.1, row 1: `m` reads the carrier `b`, by its name alone and inside an expression; a `let` of params is no such value
+    let module = |value: &str, length: &str| format!("module D() {{ k: usize = 3; signal b: Bit<usize> = 2; let m = {value}; let a = [1.0; {length}]; }}\n");
+    for length in ["m", "m + k"] {
+        let found = GenericSources::standard_found(&module("b + 1", length));
+        assert_eq!(GenericSources::codes_of(&found), ["E0188"], "{length}: {found:?}");
+        assert!(found[0].diagnostic.message.contains("it reads `b` through `m`"), "{length}: {}", found[0].diagnostic.message);
+        assert_eq!(GenericSources::standard_codes(&module("k + 1", length)), Vec::<String>::new(), "{length}");
+    }
+    // two elements where three are wanted, the length a `let` of a constant alone
+    let top = "fn first(x: [f64; 3]) -> f64 { x[0] }\nmodule Top() { let m = 2; let y = first([1.0; m]); }\n";
+    let found = SourceElaboration::run(top, "Top").expect_err("two elements for three");
+    assert!(SourceElaboration::codes(&found).contains(&"E0180".to_string()), "{found:?}");
+}
+
+#[test]
+fn a_length_over_an_item_of_an_instance_is_a_constant_or_says_why_not() {
+    // §8.2.8, Appendix B.2.1 rows 1 and 8: a param and a `let` of `g` have the values its placement gives, in a length and in the value of
+    // a param; two instances that give each other their param have none, and a `let` that reads a carrier is none
+    let child = "module G() { pub n: usize = 3; signal b: Bit<usize> = 2; pub let m = n + 1; pub let read = b + 1; }\n";
+    let codes = |body: &str| match SourceElaboration::run(&format!("{child}module Top() {{ signal o: Electrical; {body} }}\nanalog for Top {{ v(o, gnd) +> a.len() as f64; }}\n"), "Top") {
+        Ok(_) => Vec::new(),
+        Err(found) => SourceElaboration::codes(&found),
+    };
+    for body in ["let g = G(); let a = [1.0; {g.n + 1}];", "let g = G { n: 4 }(); let m = g.m; let a = [1.0; m];", "let h = G { n: g.m }(); let g = G(); let a = [1.0; {h.n}];"] {
+        assert_eq!(codes(body), Vec::<String>::new(), "{body}");
+    }
+    let cycle = codes("let g = G { n: h.n }(); let h = G { n: g.n }(); let a = [1.0; {g.n}];");
+    assert!(cycle.contains(&"E0332".to_string()), "{cycle:?}");
+    let of_the_run = codes("let g = G(); let a = [1.0; {g.read}];");
+    assert!(of_the_run.contains(&"E0188".to_string()), "{of_the_run:?}");
+}

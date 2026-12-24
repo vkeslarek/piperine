@@ -7,7 +7,7 @@
 //! pattern depends on no value, so it is the same in every solve (C13).
 
 use std::collections::{BTreeSet, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawShape;
@@ -23,6 +23,7 @@ use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
 use super::differentiation::{ChainRefusal, DerivativeClassification};
+use super::force::ForceRow;
 
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
@@ -175,7 +176,7 @@ pub(crate) struct TermPlan {
     pub max: Option<usize>,
     /// How a `DELAY` term reads its history between accepted points (ABI §6.1).
     pub interpolation: DelayInterpolation,
-    /// The discrete slot of a `DDT` term's own `abstol`; `None`: the run's flow `abstol`.
+    /// The discrete slot of a `DDT` term's own tolerance; `None`: the run's `chgtol`.
     pub abstol: Option<usize>,
     /// What a `CONVOLUTION` term reads besides its value: where its kernel's three descriptions are
     /// written and its compaction tolerances.
@@ -248,6 +249,9 @@ pub(crate) struct LimitPlan {
     pub partial: Vec<(usize, AnalogReference)>,
     /// The partials of the proposed value against the value of another limit: a limit whose input reads a limited value.
     pub chain: Vec<LimitChain>,
+    /// `(partial, source)`: partials of the proposed value against the value of a small-signal source, in the function that
+    /// writes it.
+    pub sources: Vec<(usize, usize)>,
     /// The unknowns the unlimited input moves with: the column of each `partial`, in order, then those reached through
     /// `chain` alone, each once.
     pub columns: Vec<AnalogReference>,
@@ -370,8 +374,10 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// The chain of derivatives a transient refuses (§17.2 Resolution "a derivative of a derivative"), if any.
     pub(crate) chain: Option<ChainRefusal>,
+    /// The rows of the nodes the host may hold at a voltage; none in a circuit with no such node.
+    pub(crate) forces: Vec<ForceRow>,
     /// The unknowns that are the rate of a `ddt` state, which the update test leaves out (§17.1 rule 1).
-    rates: Rc<BTreeSet<usize>>,
+    rates: Arc<BTreeSet<usize>>,
 }
 
 
@@ -386,7 +392,7 @@ impl AnalogPlan {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
         let chain = DerivativeClassification::chain(&bound);
-        let rates = Rc::new(DerivativeClassification::rates(&bound));
+        let rates = Arc::new(DerivativeClassification::rates(&bound));
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -406,7 +412,21 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, rates })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, forces: Vec::new(), rates })
+    }
+
+    /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions
+    /// join the pattern. The unknown of a row is no other term's, so no position is there already.
+    pub fn with_forces(mut self, forces: Vec<ForceRow>) -> AnalogPlan {
+        for force in &forces {
+            if self.slots.len() <= force.slot() {
+                self.slots.resize(force.slot() + 1, 0);
+            }
+            self.slots[force.slot()] = ForceRow::SLOT_SIZE;
+            self.pattern.extend(force.positions());
+        }
+        self.forces = forces;
+        self
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and
@@ -437,8 +457,8 @@ impl AnalogPlan {
     }
 
     /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1).
-    pub fn rates(&self) -> Rc<BTreeSet<usize>> {
-        Rc::clone(&self.rates)
+    pub fn rates(&self) -> Arc<BTreeSet<usize>> {
+        Arc::clone(&self.rates)
     }
 
     /// The number of bound instances, in the order `bind` received them.
@@ -829,7 +849,7 @@ impl AnalogPlan {
 
     /// The limits: one plan per limit of the shape, by limit index, its writes filled in by the functions.
     fn bind_limits(reading: &ShapeReading<'_, '_>) -> Vec<LimitPlan> {
-        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), columns: Vec::new() };
+        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), sources: Vec::new(), columns: Vec::new() };
         reading.view.limits().map(|(_, l)| plan(l)).collect()
     }
 
@@ -1000,7 +1020,7 @@ impl InstanceTables {
     }
 
     /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write, by
-    /// its position, fills the row of the table it names; a term's value written by two functions is an error.
+    /// its position, fills the row of the table it names; a facet written twice is an error.
     fn claim_writes(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>, fi: usize) -> Result<(), AnalogError> {
         self.function_names.push(specification.name.to_string());
         for (position, typed) in specification.writes.iter().enumerate() {
@@ -1008,22 +1028,40 @@ impl InstanceTables {
             let index = typed.write.index();
             let outside = |what: &str| reading.outside(what, index);
             match typed.write.aspect() {
-                Aspect::LimitProposed => self.limits[reading.limit(index)?].proposed = at,
-                Aspect::LimitValue => self.limits[reading.limit(index)?].limited = at,
-                Aspect::SmallSignalSourceStrength => self.claim_strength(reading, specification, index, at)?,
-                Aspect::TermDelay => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.delay = at,
+                Aspect::LimitProposed => {
+                    let limit = &mut self.limits[reading.limit(index)?];
+                    Self::claim(&self.function_names, &mut limit.proposed, at, "proposed value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "limit", &limit.name, &limit.origin, detail))?;
+                }
+                Aspect::LimitValue => {
+                    let limit = &mut self.limits[reading.limit(index)?];
+                    Self::claim(&self.function_names, &mut limit.limited, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "limit", &limit.name, &limit.origin, detail))?;
+                }
+                Aspect::SmallSignalSourceStrength => self.claim_strength(reading, index, at)?,
+                Aspect::TermDelay => {
+                    let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
+                    Self::claim(&self.function_names, &mut term.delay, at, "delay")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, detail))?;
+                }
                 Aspect::TermKernelValue => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.second_integral = at,
                 Aspect::TermSteadyGain => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.steady_gain = at,
                 Aspect::TermResponse => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.response = at,
                 Aspect::TermValue => {
                     let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
-                    if term.value.is_some() {
-                        return Err(AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, "written by two functions".into()));
-                    }
-                    term.value = at;
+                    Self::claim(&self.function_names, &mut term.value, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, detail))?;
                 }
-                Aspect::CrossingValue => self.crossings.get_mut(index as usize).ok_or_else(|| outside("crossing"))?.value = at,
-                Aspect::OperatingPointVariableValue => self.variables.get_mut(index as usize).ok_or_else(|| outside("variable"))?.value = at,
+                Aspect::CrossingValue => {
+                    let crossing = self.crossings.get_mut(index as usize).ok_or_else(|| outside("crossing"))?;
+                    Self::claim(&self.function_names, &mut crossing.value, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "crossing", &crossing.name, &crossing.origin, detail))?;
+                }
+                Aspect::OperatingPointVariableValue => {
+                    let variable = self.variables.get_mut(index as usize).ok_or_else(|| outside("variable"))?;
+                    Self::claim(&self.function_names, &mut variable.value, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "operating-point variable", &variable.name, &variable.origin, detail))?;
+                }
                 Aspect::StepBound => self.claim_step_bound(function, WritePosition::at(position as u32), at),
                 _ => {}
             }
@@ -1031,16 +1069,22 @@ impl InstanceTables {
         Ok(())
     }
 
-    /// Records that `specification` writes the strength of the small-signal source `index` at `at`; a second function
-    /// writing it is refused, naming the source and both functions (ABI §10, one writer per strength).
-    fn claim_strength(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, index: u32, at: Option<(usize, usize)>) -> Result<(), AnalogError> {
-        let source = &mut self.sources[reading.source(index)?];
-        if let Some((first, _)) = source.strength {
-            let detail = format!("its strength is written by two functions, `{}` and `{}`", self.function_names[first], specification.name);
-            return Err(AnalogError::device_entry(reading.path, "small-signal source", &source.name, &source.origin, detail));
+    /// Records `at` as the one writer of a written facet, whose function is the last of `function_names`; a second
+    /// write is refused, naming the facet and both functions (ABI §10, one writer per written facet).
+    fn claim(function_names: &[String], writer: &mut Option<(usize, usize)>, at: Option<(usize, usize)>, facet: &str) -> Result<(), String> {
+        if let Some((first, _)) = *writer {
+            let second = function_names.last().map_or("", String::as_str);
+            return Err(format!("its {facet} is written by two functions, `{}` and `{second}` (ABI §10, one writer per written facet)", function_names[first]));
         }
-        source.strength = at;
+        *writer = at;
         Ok(())
+    }
+
+    /// Records that function writes the strength of the small-signal source `index` at `at`.
+    fn claim_strength(&mut self, reading: &ShapeReading<'_, '_>, index: u32, at: Option<(usize, usize)>) -> Result<(), AnalogError> {
+        let source = &mut self.sources[reading.source(index)?];
+        Self::claim(&self.function_names, &mut source.strength, at, "strength")
+            .map_err(|detail| AnalogError::device_entry(reading.path, "small-signal source", &source.name, &source.origin, detail))
     }
 
     /// Records the function and write position of the step bound that function `function` writes at `write`.
@@ -1052,7 +1096,8 @@ impl InstanceTables {
 
     /// Records the partials of a function: a partial of a term's value against a continuous pin is a direct column,
     /// against a limit's or a small-signal source's value a `via`; a partial of a limit's proposed value is one of
-    /// its columns, or a link of its chain when it is against another limit's value. A partial is addressed by its position.
+    /// its columns, a link of its chain when it is against another limit's value, or one of its sources. A partial is
+    /// addressed by its position.
     fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
         for (seed, partial) in specification.partials.iter().enumerate() {
             let missing = || reading.outside("partial of function", seed as u32);
@@ -1073,8 +1118,12 @@ impl InstanceTables {
                     let limit = &mut self.limits[reading.limit(write.index())?];
                     if let Some(column) = column {
                         limit.partial.push((seed, column));
-                    } else if let Some(HeldRead::Limit(read)) = held {
-                        limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() });
+                    } else {
+                        match held {
+                            Some(HeldRead::Limit(read)) => limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() }),
+                            Some(HeldRead::Source(source)) => limit.sources.push((seed, source)),
+                            None => {}
+                        }
                     }
                 }
                 _ => {}

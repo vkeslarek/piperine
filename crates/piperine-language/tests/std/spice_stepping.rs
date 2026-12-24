@@ -46,7 +46,7 @@ impl SteppingSources {
 #[test]
 fn a_behavioral_source_is_stepped_in_a_transient_operating_point_only() {
     let calls = SteppingSources::calls(SteppingSources::BEHAVIORAL);
-    assert_eq!(calls.len(), 2, "one use for each of the two sources: {calls:?}");
+    assert_eq!(calls.len(), 4, "one use for each of the four sources: {calls:?}");
     assert!(calls.iter().all(|line| line.contains(SteppingSources::GUARD)), "every use is under the guard of `MODETRANOP`: {calls:?}");
 }
 

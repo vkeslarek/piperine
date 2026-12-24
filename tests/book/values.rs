@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{TableCell, ApiRecordField, RequestOverrides, Record};
+use piperine::{TableCell, RecordField, RequestOverrides, Record};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -33,7 +33,7 @@ struct Fields;
 
 impl Fields {
     /// The value of the field `name` of `record`. Panics naming the field when there is none.
-    fn of<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
+    fn of<'a>(record: &'a Record, name: &str) -> &'a RecordField {
         &record.fields.iter().find(|(field, _)| field == name).unwrap_or_else(|| panic!("no field `{name}` in {:?}", record.fields)).1
     }
 }
@@ -94,9 +94,9 @@ fn blinky_counts_three_rising_edges_in_three_microseconds() {
     assert_eq!(edges.len(), 3, "{:?}", ran.records);
     for (record, (instant, count)) in edges.iter().zip([("5.000000e-7", 0), ("1.500000e-6", 1), ("2.500000e-6", 2)]) {
         assert_eq!(record.instance, "Blinky.ctr", "the instance is named ctr, under the top");
-        Printed::holds(instant, record.time, "the instant of the edge");
-        assert_eq!(record.fields, [("t".to_string(), record.fields[0].1.clone()), ("count".to_string(), ApiRecordField::Integer(count))], "count shows the value before the edge");
-        assert!(matches!(record.fields[0].1, ApiRecordField::Real(t) if (t - record.time).abs() < 1e-12), "t is the instant: {:?}", record.fields);
+        Printed::holds(instant, record.time.expect("a time"), "the instant of the edge");
+        assert_eq!(record.fields, [("t".to_string(), record.fields[0].1.clone()), ("count".to_string(), RecordField::Integer(count))], "count shows the value before the edge");
+        assert!(matches!(record.fields[0].1, RecordField::Real(t) if (t - record.time.expect("a time")).abs() < 1e-12), "t is the instant: {:?}", record.fields);
     }
     let table = &ran.table;
     assert_eq!(table.columns, ["time", "Blinky.clk", "Blinky.count"]);
@@ -120,7 +120,7 @@ fn a_param_has_a_default_a_check_and_a_binding_but_no_assignment() {
     let probe = "digital for Probe { on clk.rise() { emit(\"rise\", t: now()); } }\nmodule Top() { signal clk: Bit; let osc = Osc(clk) { f: 4M }; let probe = Probe(clk); }\n";
     let rises = |placement: &str| {
         let source = format!("{OSCILLATOR}{}", probe.replace("{ f: 4M }", placement));
-        Model::written("param.msl", &source).run(overrides()).unwrap_or_else(|failure| panic!("{failure}")).records.iter().filter(|record| record.stream == "rise").map(|record| record.time).collect::<Vec<f64>>()
+        Model::written("param.msl", &source).run(overrides()).unwrap_or_else(|failure| panic!("{failure}")).records.iter().filter(|record| record.stream == "rise").map(|record| record.time.expect("a time")).collect::<Vec<f64>>()
     };
     Printed::holds("5.000000e-7", rises("")[0], "the default f = 1M rises at half a period");
     Printed::holds("1.250000e-7", rises("{ f: 4M }")[0], "the binding f: 4M rises at 0.125 us");
@@ -138,14 +138,14 @@ fn after_schedules_the_new_value_a_delay_later_and_each_toggle_fires_the_reactio
     let source = format!("{OSCILLATOR}module Top() {{ signal clk: Bit; let osc = Osc(clk) {{ f: 1M }}; let probe = Probe(clk); }}\n");
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2.2e-6), ..RequestOverrides::default() };
     let ran = Model::written("toggle.msl", &source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let toggles: Vec<(f64, ApiRecordField)> = ran.stream("toggle").iter().map(|record| (record.time, record.fields[1].1.clone())).collect();
+    let toggles: Vec<(f64, RecordField)> = ran.stream("toggle").iter().map(|record| (record.time.expect("a time"), record.fields[1].1.clone())).collect();
     let instants: Vec<&str> = vec!["0.000000e0", "5.000000e-7", "1.000000e-6", "1.500000e-6", "2.000000e-6"];
     assert_eq!(toggles.len(), instants.len(), "a toggle at time zero and one every half period: {toggles:?}");
     for ((time, _), printed) in toggles.iter().zip(&instants) {
         Printed::holds(printed, *time, "the instant of a toggle");
     }
-    let levels: Vec<&ApiRecordField> = toggles.iter().map(|(_, level)| level).collect();
-    assert_eq!(levels, [&ApiRecordField::Bool(false), &ApiRecordField::Bool(true), &ApiRecordField::Bool(false), &ApiRecordField::Bool(true), &ApiRecordField::Bool(false)], "the clock starts low and rises first at 0.5 us");
+    let levels: Vec<&RecordField> = toggles.iter().map(|(_, level)| level).collect();
+    assert_eq!(levels, [&RecordField::Bool(false), &RecordField::Bool(true), &RecordField::Bool(false), &RecordField::Bool(true), &RecordField::Bool(false)], "the clock starts low and rises first at 0.5 us");
 }
 
 #[test]
@@ -159,8 +159,8 @@ fn a_message_with_values_is_a_record_with_a_text_field() {
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let logs = ran.stream("log");
     assert_eq!(logs.len(), 1, "{:?}", ran.records);
-    assert_eq!(logs[0].fields[0], ("msg".to_string(), ApiRecordField::Text("overrange".to_string())));
-    assert!(matches!(&logs[0].fields[1], (name, ApiRecordField::Real(vin)) if name == "vin" && (vin - 3.0).abs() < 1e-9), "{:?}", logs[0].fields);
+    assert_eq!(logs[0].fields[0], ("msg".to_string(), RecordField::Text("overrange".to_string())));
+    assert!(matches!(&logs[0].fields[1], (name, RecordField::Real(vin)) if name == "vin" && (vin - 3.0).abs() < 1e-9), "{:?}", logs[0].fields);
 }
 
 #[test]
@@ -214,12 +214,12 @@ fn a_function_has_the_class_its_body_gives() {
     let ran = model.run(Transient::of("Top", 2e-6)).unwrap_or_else(|failure| panic!("the Book's functions run: {failure}"));
     let d = &ran.stream("d")[0];
     let formula = 1e-14 * ((0.6f64 / 0.026).exp() - 1.0);
-    assert!(matches!(Fields::of(d, "i"), ApiRecordField::Real(i) if (i - formula).abs() < 1e-9 * formula), "diode_current: {:?}", Fields::of(d, "i"));
-    assert!(matches!(Fields::of(d, "t"), ApiRecordField::Real(t) if (t - 1e-6).abs() < 1e-12), "a function that reads now() runs where the solver does: {:?}", Fields::of(d, "t"));
+    assert!(matches!(Fields::of(d, "i"), RecordField::Real(i) if (i - formula).abs() < 1e-9 * formula), "diode_current: {:?}", Fields::of(d, "i"));
+    assert!(matches!(Fields::of(d, "t"), RecordField::Real(t) if (t - 1e-6).abs() < 1e-12), "a function that reads now() runs where the solver does: {:?}", Fields::of(d, "t"));
     assert_eq!(ran.stream("say").len(), 1, "a function that calls emit writes where emit does");
     let handshakes = ran.stream("h");
     assert_eq!(handshakes.len(), 1, "a function that returns an Event works where events go: `req` rose with `ack` low at 0.2 us and with `ack` high at 1 us only: {:?}", ran.records);
-    Printed::holds("1.000000e-6", handshakes[0].time, "the handshake");
+    Printed::holds("1.000000e-6", handshakes[0].time.expect("a time"), "the handshake");
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     // "This file watches a node and reports, on every clock edge, whether its voltage is under, inside or
     // over a window"; values~8ad56d03 "The source is a ramp of 1 V/µs, so the node walks through all three
     // zones"; values~6ecca079 "The clock rises at 0.5, 1.5 and 2.5 µs, where the ramp is near 0.5, 1.5 and
-    // 2.5 V"; values~40164879 "if z != zone { emit(…) } prints only when the zone changes. zone on the
+    // 2.5 V"; values~a546713b "if z != zone { emit(…) } prints only when the zone changes. zone on the
     // right still reads the old value"; values~4f830aa0 "The command prints an enum field as the name of
     // its variant, so from=Ok to=Under is a move from Ok to Under" (the command's line is held with the
     // listing). The adder (values#18) runs and the peek that followed it (values#22) is refused, below.
@@ -238,9 +238,9 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     assert_eq!(zones.len(), 3, "one record per change of zone: {:?}", monitor.records);
     for (record, (instant, near, from, to)) in zones.iter().zip([("5.000000e-7", 0.5, "Ok", "Under"), ("1.500000e-6", 1.5, "Under", "Ok"), ("2.500000e-6", 2.5, "Ok", "Over")]) {
         assert_eq!(record.instance, "MonitorTop.mon");
-        Printed::holds(instant, record.time, "the clock edge");
-        assert!(matches!(Fields::of(record, "v"), ApiRecordField::Real(v) if (v - near).abs() < 0.01), "v is near {near}: {:?}", Fields::of(record, "v"));
-        assert_eq!((Fields::of(record, "from"), Fields::of(record, "to")), (&ApiRecordField::Variant(from.to_string()), &ApiRecordField::Variant(to.to_string())), "the variants by name");
+        Printed::holds(instant, record.time.expect("a time"), "the clock edge");
+        assert!(matches!(Fields::of(record, "v"), RecordField::Real(v) if (v - near).abs() < 0.01), "v is near {near}: {:?}", Fields::of(record, "v"));
+        assert_eq!((Fields::of(record, "from"), Fields::of(record, "to")), (&RecordField::Variant(from.to_string()), &RecordField::Variant(to.to_string())), "the variants by name");
     }
     let longer = chapter.marked("monitor.msl", "values#14").run(Transient::of("MonitorTop", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(longer.stream("zone").len(), 3, "the edges at 3.5 and 4.5 us find the zone unchanged and print nothing");
@@ -254,8 +254,8 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     assert_eq!(absent.len(), 3, "one record at each rising edge: {:?}", adder.records);
     for (record, instant) in absent.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
         assert_eq!(record.instance, "AdderTop.add");
-        Printed::holds(instant, record.time, "the clock edge");
-        assert_eq!((Fields::of(record, "t"), Fields::of(record, "a")), (&ApiRecordField::Real(record.time), &ApiRecordField::Integer(3)), "t and a");
+        Printed::holds(instant, record.time.expect("a time"), "the clock edge");
+        assert_eq!((Fields::of(record, "t"), Fields::of(record, "a")), (&RecordField::Real(record.time.expect("a time")), &RecordField::Integer(3)), "t and a");
     }
     assert!((0..adder.table.rows.len()).all(|row| adder.cell(row, "AdderTop.sum") == &TableCell::Integer(0)), "the sum stays at 0: no commit is made");
     let peek = chapter.marked("monitor.msl", "values#22").run(Transient::of("PeekTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
@@ -263,9 +263,9 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     assert_eq!(compare.len(), 3, "one record at each rising edge: {:?}", peek.records);
     for (record, instant) in compare.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
         assert_eq!(record.instance, "PeekTop.peek");
-        Printed::holds(instant, record.time, "the clock edge");
+        Printed::holds(instant, record.time.expect("a time"), "the clock edge");
         // values~c30bad4d: `a == b` of `1010` and the undriven `xxxx` is `x`, `same(a, b)` is false, and `sure` is false
-        assert_eq!((Fields::of(record, "eq"), Fields::of(record, "same"), Fields::of(record, "sure")), (&ApiRecordField::Variant("x".to_string()), &ApiRecordField::Bool(false), &ApiRecordField::Bool(false)), "eq, same, sure");
+        assert_eq!((Fields::of(record, "eq"), Fields::of(record, "same"), Fields::of(record, "sure")), (&RecordField::Variant("x".to_string()), &RecordField::Bool(false), &RecordField::Bool(false)), "eq, same, sure");
     }
     assert!((0..peek.table.rows.len()).all(|row| peek.cell(row, "PeekTop.b") == &TableCell::Text("xxxx".to_string())), "the undriven `b` stays at xxxx");
 }
@@ -342,9 +342,13 @@ fn e0112_a_carried_type_needs_repr() {
 }
 
 #[test]
-fn e0350_a_fn_cannot_hold_ddt() {
-    // values~4bd60d1d: "E0350 fn slope(x: f64) -> f64 { ddt(x) }": ddt is an instance with memory
-    let faulty = Faulty::elaborating("values~4bd60d1d", "fn slope(x: f64) -> f64 { ddt(x) }\nmodule Top() { }\nanalog for Top { let y = slope(1.0); }\n", "Top");
-    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
-    assert_eq!(faulty.first("E0350").message, "`ddt` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
+fn e0187_a_value_has_no_past_for_ddt_to_read() {
+    // values~39ba3a1d "E0187 fn slope(x: f64) -> f64 { ddt(x) }": a value has no past, and the function that takes the carrier is
+    // legal; core-std~71e1a500: "A value has no history, so an expression in their first place is E0187: give it a signal first."
+    let faulty = Faulty::elaborating("values~39ba3a1d", "fn slope(x: f64) -> f64 { ddt(x) }\nmodule Top() { }\nanalog for Top { let y = slope(1.0); }\n", "Top");
+    let refusal = faulty.first("E0187");
+    assert_eq!(refusal.message, "`ddt` reads the past of a carrier, and this is a value of type `f64`: a value has no past, so it does not satisfy `Continuous` (§5.3.12)");
+    let source = "fn slope<N: Continuous>(a: N) -> f64 { ddt(a) }\nmodule Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { v(a) +> 2.0 + now(); v(o) +> 3.0 + slope(a); }\n";
+    let ran = Model::written("slope.msl", source).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(ran.signal("Top.o"), 3.0, "the derivative is 0 at the operating point");
 }

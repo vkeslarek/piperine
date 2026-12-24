@@ -371,9 +371,28 @@ impl Literal {
     /// crate `std` only.
     pub const INTRINSIC_ABI: &'static str = "intrinsic";
 
+    /// The ABI string of a function written for C (§3 rule 10).
+    pub const C_ABI: &'static str = "C";
+    /// The ABI strings an extern module may name outside `std` (§8.5.8): the set is closed.
+    pub const MODULE_ABIS: [&'static str; 2] = ["osdi", "cosim"];
+
+    /// The ABI string of an extern module whose foreign device speaks the Piperine device ABI with discrete ports
+    /// (§8.5.8, §8.5.11).
+    pub const COSIM_ABI: &'static str = "cosim";
+
+    /// Whether this literal is the ABI string `"cosim"`.
+    pub fn is_cosim_abi(&self) -> bool {
+        matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::COSIM_ABI)
+    }
+
     /// Whether this literal is the ABI string `"intrinsic"`.
     pub fn is_intrinsic_abi(&self) -> bool {
         matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::INTRINSIC_ABI)
+    }
+
+    /// Whether this literal is the ABI string `"C"`.
+    pub fn is_c_abi(&self) -> bool {
+        matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::C_ABI)
     }
 
     /// The value of a string literal: escapes processed, a raw string verbatim.
@@ -822,6 +841,8 @@ pub enum SyntaxStatementKind {
         value_type: SyntaxType,
         /// Initial value, if written.
         initial_value: Option<SyntaxExpression>,
+        /// `where` expression, if written (§5.1.11).
+        where_: Option<SyntaxExpression>,
     },
     /// `on event { .. }`, a `digital` form, parsed for the same reason.
     Reaction(SyntaxReaction),
@@ -1196,7 +1217,7 @@ pub enum ModuleItemKind {
         /// `where` expression, if written.
         where_: Option<SyntaxExpression>,
     },
-    /// `signal name: sigtype = init;`
+    /// `signal name: sigtype = init where cond;`
     Signal {
         /// Signal name.
         name: Identifier,
@@ -1204,6 +1225,8 @@ pub enum ModuleItemKind {
         value_type: SyntaxType,
         /// Initial value, if written.
         initial_value: Option<SyntaxExpression>,
+        /// `where` expression, if written (§5.1.11).
+        where_: Option<SyntaxExpression>,
     },
     /// A module-body `let` binding.
     Let {

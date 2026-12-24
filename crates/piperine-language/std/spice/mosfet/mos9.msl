@@ -172,6 +172,38 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance (ngspice: `internal#source`).
     signal source: Electrical;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The Meyer charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The half of the gate-source Meyer capacitance, kept for its last accepted value.
+    signal gate_source_half_history: Tracked;
+    /// The Meyer charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The half of the gate-drain Meyer capacitance, kept for its last accepted value.
+    signal gate_drain_half_history: Tracked;
+    /// The Meyer charge of the gate-bulk branch, moved from its last accepted value and kept for its rate.
+    signal gate_bulk_charge: Charge;
+    /// The gate-bulk voltage, kept for its last accepted value.
+    signal gate_bulk_history: Tracked;
+    /// The half of the gate-bulk Meyer capacitance, kept for its last accepted value.
+    signal gate_bulk_half_history: Tracked;
+    /// The charge of the bulk-source junction, kept for its rate.
+    signal bulk_source_charge: Charge;
+    /// The charge of the bulk-drain junction, kept for its rate.
+    signal bulk_drain_charge: Charge;
 
     // the polarity, the multiplier and the temperatures (mos9temp.c)
     let polarity_sign = match polarity {
@@ -367,11 +399,11 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     // direction of its previous value, the gate voltage against the source or the drain by DEVfetlim and the bulk voltage
     // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
     let limiting_threshold = polarity_sign * threshold_voltage;
-    let drain_source_limited = limit(polarity_sign * v(drain, source), |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
-    let gate_source_limited = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
-    let gate_drain_limited = limit(polarity_sign * (v(g, source) - v(drain, source)), |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
-    let bulk_source_limited = limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
-    let bulk_drain_limited = limit(polarity_sign * (v(b, source) - v(drain, source)), |new, old| pnjlim(new, old, thermal, drainvcrit), seed_vbs - seed_vds);
+    let drain_source_limited = limit(unlimited_drain_source, |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
+    let gate_source_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
+    let gate_drain_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
+    let bulk_source_limited = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
+    let bulk_drain_limited = limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, thermal, drainvcrit), seed_vbs - seed_vds);
     /// The drain-source voltage, with the sign of the polarity taken out [V].
     let vds = drain_source_limited;
     let forward = vds >= 0.0;
@@ -436,26 +468,42 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         oxide_capacitance,
     );
 
-    // the Meyer gate charges (mos9load.c): at a time point the charge moves from the one of the last accepted point by the
-    // voltage step times the two halves and the overlap; at the operating point it is the capacitance times the voltage
     /// The gate-source charge, with the sign of the polarity taken out [C].
-    let qgs = match (last_accepted(qgs), last_accepted(vgs), last_accepted(gate_source_half)) {
-        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgs - previous_voltage) * (gate_source_half + previous_half + gate_source_overlap) + previous,
-        _ => vgs * (2.0 * gate_source_half + gate_source_overlap),
-    };
+    let qgs = charge(gate_source_charge);
     /// The gate-drain charge, with the sign of the polarity taken out [C].
-    let qgd = match (last_accepted(qgd), last_accepted(vgd), last_accepted(gate_drain_half)) {
-        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgd - previous_voltage) * (gate_drain_half + previous_half + gate_drain_overlap) + previous,
-        _ => vgd * (2.0 * gate_drain_half + gate_drain_overlap),
-    };
+    let qgd = charge(gate_drain_charge);
     /// The gate-bulk charge, with the sign of the polarity taken out [C].
-    let qgb = match (last_accepted(qgb), last_accepted(vgb), last_accepted(gate_bulk_half)) {
-        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgb - previous_voltage) * (gate_bulk_half + previous_half + gate_bulk_overlap) + previous,
-        _ => vgb * (2.0 * gate_bulk_half + gate_bulk_overlap),
-    };
+    let qgb = charge(gate_bulk_charge);
 }
 
 analog for Mos9 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * (v(g, source) - v(drain, source));
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    potential(unlimited_bulk_drain) +> polarity_sign * (v(b, source) - v(drain, source));
+    // the Meyer gate charges (mos9load.c): at a time point the charge moves from the one of the last accepted point by the
+    // voltage step times the two halves and the overlap; at the operating point it is the capacitance times the voltage
+    potential(gate_source_history) +> vgs;
+    potential(gate_source_half_history) +> gate_source_half;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgs - previous_voltage) * (gate_source_half + previous_half + gate_source_overlap) + previous,
+        _ => vgs * (2.0 * gate_source_half + gate_source_overlap),
+    };
+    potential(gate_drain_history) +> vgd;
+    potential(gate_drain_half_history) +> gate_drain_half;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgd - previous_voltage) * (gate_drain_half + previous_half + gate_drain_overlap) + previous,
+        _ => vgd * (2.0 * gate_drain_half + gate_drain_overlap),
+    };
+    potential(gate_bulk_history) +> vgb;
+    potential(gate_bulk_half_history) +> gate_bulk_half;
+    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgb - previous_voltage) * (gate_bulk_half + previous_half + gate_bulk_overlap) + previous,
+        _ => vgb * (2.0 * gate_bulk_half + gate_bulk_overlap),
+    };
+
     // the temperature of the noise: mos9noi.c evaluates its thermal sources at the run's temperature, not the device's
     let noise_kelvin = device_kelvin(None, 0.0);
 
@@ -478,10 +526,12 @@ analog for Mos9 {
     let qbs = bulk_junction_charge(vbs, cbs0, cbssw0, junction_potential, mj, mjsw, fc);
     /// The bulk-drain depletion charge [C].
     let qbd = bulk_junction_charge(vbd, cbd0, cbdsw0, junction_potential, mj, mjsw, fc);
+    charge(bulk_source_charge) +> qbs;
     /// The current of the bulk-source charge [A].
-    let cqbs = ddt(qbs);
+    let cqbs = ddt(bulk_source_charge);
+    charge(bulk_drain_charge) +> qbd;
     /// The current of the bulk-drain charge [A].
-    let cqbd = ddt(qbd);
+    let cqbd = ddt(bulk_drain_charge);
     /// The bulk-source junction current with its charge current [A].
     let ibs = bulk_source_current + cqbs;
     /// The bulk-drain junction current with its charge current [A].
@@ -498,11 +548,11 @@ analog for Mos9 {
     /// The gate-bulk capacitance [F].
     let cgb = 2.0 * gate_bulk_half + gate_bulk_overlap;
     /// The current of the gate-source charge [A].
-    let cqgs = ddt(qgs);
+    let cqgs = ddt(gate_source_charge);
     /// The current of the gate-drain charge [A].
-    let cqgd = ddt(qgd);
+    let cqgd = ddt(gate_drain_charge);
     /// The current of the gate-bulk charge [A].
-    let cqgb = ddt(qgb);
+    let cqgb = ddt(gate_bulk_charge);
 
     // the conductances mos9load.c stores, in the mode's frame: from the derivatives against the gate, drain and bulk
     // voltages over the source, with the drain conductance at a fixed mode's gate and bulk voltage in reverse mode
@@ -520,9 +570,9 @@ analog for Mos9 {
         -drain_derivative - gate_derivative - bulk_derivative
     };
     /// The bulk-drain conductance [S].
-    let gbd = polarity_sign * ddx(ibd, v(b, source));
+    let gbd = polarity_sign * ddx(bulk_drain_current, v(b, source));
     /// The bulk-source conductance [S].
-    let gbs = polarity_sign * ddx(ibs, v(b, source));
+    let gbs = polarity_sign * ddx(bulk_source_current, v(b, source));
     /// The turn-on voltage [V].
     let von = polarity_sign * channel.von;
     /// The saturation voltage [V].
@@ -558,13 +608,13 @@ analog for Mos9 {
         i(g, s) +> 0.0;
     }
     if small_signal {
-        i(g, source) +> cgs * ddt(v(g, source));
+        i(g, source) +> cgs * ddt(g, source);
     } else {
         i(g, source) +> polarity_sign * cqgs;
     }
     if small_signal {
-        i(g, drain) +> cgd * ddt(v(g, drain));
-        i(g, b) +> cgb * ddt(v(g, b));
+        i(g, drain) +> cgd * ddt(g, drain);
+        i(g, b) +> cgb * ddt(g, b);
     } else {
         i(g, drain) +> polarity_sign * cqgd;
         i(g, b) +> polarity_sign * cqgb;

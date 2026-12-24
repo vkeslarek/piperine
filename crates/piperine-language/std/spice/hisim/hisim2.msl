@@ -5405,6 +5405,40 @@ where
     /// The NQS bulk charge (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the charge, relaxed outside a
     /// transient with the time constant `taub` (hsm2acld.c lines 124-190) and held in one (ngspice's state `qb_nqs`).
     signal bulk_relaxation: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The voltage of the bulk node of the drain junction over the inner source, in an n-channel device, before its limit.
+    signal unlimited_drain_junction_source: Tracked;
+    /// The voltage of the drain junction of an n-channel device before its limit.
+    signal unlimited_drain_junction_drain: Tracked;
+    /// The voltage of the source junction of an n-channel device before its limit.
+    signal unlimited_source_junction_source: Tracked;
+    /// The voltage of the bulk node of the source junction over the inner drain, in an n-channel device, before its limit.
+    signal unlimited_source_junction_drain: Tracked;
+    /// The time, kept for the one of the last accepted point.
+    signal moment: Tracked;
+    /// The source of the channel noise, kept for its rate.
+    signal channel_noise: Tracked;
+    /// The source of the induced gate noise, kept for its rate.
+    signal induced_noise: Tracked;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the body, kept for its rate.
+    signal stored_body_charge: Charge;
+    /// The charge of the inner gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the source junction, kept for its rate.
+    signal stored_source_junction_charge: Charge;
+    /// The charge of the drain junction, kept for its rate.
+    signal stored_drain_junction_charge: Charge;
 }
 
 analog for Hisim2 {
@@ -5948,10 +5982,13 @@ analog for Hisim2 {
     let reference_threshold = evaluate(device, 0.0, 0.0, 0.0, true, 1.0, false, NqsHistory::none()).von;
 
     // the limiting of hsm2ld.c lines 600-660; the branch in use follows the sign of vds
-    let vgs_limited = limit(polarity_sign * v(gate, source), |new, old| fetlim(new, old, reference_threshold), seed_vgs);
-    let vgd_limited = limit(polarity_sign * v(gate, drain), |new, old| fetlim(new, old, reference_threshold), seed_vgs - seed_vds);
+    potential(unlimited_gate_source) +> polarity_sign * v(gate, source);
+    let vgs_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, reference_threshold), seed_vgs);
+    potential(unlimited_gate_drain) +> polarity_sign * v(gate, drain);
+    let vgd_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, reference_threshold), seed_vgs - seed_vds);
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
     let vds_limited = limit(
-        polarity_sign * v(drain, source),
+        unlimited_drain_source,
         |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
         seed_vds,
     );
@@ -5959,14 +5996,20 @@ analog for Hisim2 {
     let vgs = if forward { vgs_limited } else { vgd_limited + vds_limited };
     let vds = vds_limited;
     let vgd = vgs - vds;
-    let vbs_limited = limit(polarity_sign * v(body, source), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
-    let vbd_limited = limit(polarity_sign * v(body, drain), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
+    potential(unlimited_body_source) +> polarity_sign * v(body, source);
+    let vbs_limited = limit(unlimited_body_source, |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
+    potential(unlimited_body_drain) +> polarity_sign * v(body, drain);
+    let vbd_limited = limit(unlimited_body_drain, |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
     let vbs = if forward { vbs_limited } else { vbd_limited + vds };
     let vbd = vbs - vds;
-    let vdbs_limited = limit(polarity_sign * v(dbody, source), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
-    let vdbd_limited = limit(polarity_sign * v(dbody, drain), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
-    let vsbs_limited = limit(polarity_sign * v(sbody, source), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
-    let vsbd_limited = limit(polarity_sign * v(sbody, drain), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
+    potential(unlimited_drain_junction_source) +> polarity_sign * v(dbody, source);
+    let vdbs_limited = limit(unlimited_drain_junction_source, |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
+    potential(unlimited_drain_junction_drain) +> polarity_sign * v(dbody, drain);
+    let vdbd_limited = limit(unlimited_drain_junction_drain, |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
+    potential(unlimited_source_junction_source) +> polarity_sign * v(sbody, source);
+    let vsbs_limited = limit(unlimited_source_junction_source, |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
+    potential(unlimited_source_junction_drain) +> polarity_sign * v(sbody, drain);
+    let vsbd_limited = limit(unlimited_source_junction_drain, |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
     let vdbd = if forward { vdbs_limited - vds } else { vdbd_limited };
     let vsbs = if forward { vsbs_limited } else { vsbd_limited + vds };
     let vbs_jct = if has_body_network { vsbs } else { vbs };
@@ -5979,20 +6022,21 @@ analog for Hisim2 {
     let ivbs = if normal_mode { vbs } else { vbd };
     // the NQS history of hsm2eval.c PART-5 (lines 7008-7098): the NQS charges of the last accepted point and the time
     // step. The charges stand on the nodes `inversion_relaxation` and `bulk_relaxation`, so their past is read there (a
-    // `let` of an `analog` block cannot read itself, §14.15.3). The past of ngspice's first step is `CKTstate1`, which
+    // value keeps no past, only a signal does, §14.15.3). The past of ngspice's first step is `CKTstate1`, which
     // `dctran.c` copies from the state the operating point's last load stored under MODEINITFIX (7839-7843); MODEINITTRAN
     // (7014-7023) only starts the first iterate at the quasi-static charges. What the operating point leaves here is the
     // same: there the NQS charges are the quasi-static ones.
-    let nqs_step = match last_accepted(now()) {
+    potential(moment) +> now();
+    let nqs_step = match last_accepted(moment) {
         Some(time) => Some(now() - time),
         None => None,
     };
     let evaluation = evaluate(device, ivbs, ivds, ivgs, normal_mode, multiplier, false, NqsHistory {
-        inversion: match last_accepted(v(inversion_relaxation)) {
+        inversion: match last_accepted(inversion_relaxation) {
             Some(stored) => Some(stored / NQS_CHARGE_SCALE),
             None => None,
         },
-        bulk: match last_accepted(v(bulk_relaxation)) {
+        bulk: match last_accepted(bulk_relaxation) {
             Some(stored) => Some(stored / NQS_CHARGE_SCALE),
             None => None,
         },
@@ -6032,8 +6076,8 @@ analog for Hisim2 {
     // nodes hold the charges of the step.
     let nqs_small_signal = conqs != 0 && !analysis(Analysis::Transient);
     if nqs_small_signal {
-        i(inversion_relaxation) +> v(inversion_relaxation) - NQS_CHARGE_SCALE * charge_outputs.inversion + charge_outputs.tau * ddt(v(inversion_relaxation));
-        i(bulk_relaxation) +> v(bulk_relaxation) - NQS_CHARGE_SCALE * charge_outputs.bulk + charge_outputs.taub * ddt(v(bulk_relaxation));
+        i(inversion_relaxation) +> v(inversion_relaxation) - NQS_CHARGE_SCALE * charge_outputs.inversion + charge_outputs.tau * ddt(inversion_relaxation);
+        i(bulk_relaxation) +> v(bulk_relaxation) - NQS_CHARGE_SCALE * charge_outputs.bulk + charge_outputs.taub * ddt(bulk_relaxation);
     } else if conqs != 0 {
         v(inversion_relaxation) +> NQS_CHARGE_SCALE * inversion_nqs;
         v(bulk_relaxation) +> NQS_CHARGE_SCALE * bulk_nqs;
@@ -6129,8 +6173,9 @@ analog for Hisim2 {
     // charges (ChargeComputationNeeded, lines 292-295: MODEAC, MODETRAN or MODEINITSMSIG), 0 elsewhere. MODEINITSMSIG is
     // the last load of the operating point of `.op` (dcop.c line 87), of an ac (acan.c line 148) and of a noise analysis
     // (noisean.c line 217); a point of a DC sweep (dctrcurv.c) and the operating point of a transient (dctran.c) load
-    // without it, so the charges are 0 there
-    let charges_stored = (analysis(Analysis::Dc) && is_operating_point()) || analysis(Analysis::Ac) || analysis(Analysis::Noise) || (analysis(Analysis::Transient) && !is_static());
+    // without it, so the charges are 0 there. An analysis at a transient's last instant is no static solve (§16.4 rule 2) and
+    // reports the charges of that instant, as a step of the transient does
+    let charges_stored = (analysis(Analysis::Dc) && is_operating_point()) || analysis(Analysis::Ac) || analysis(Analysis::Noise) || !is_static();
     let drain_state = if normal_mode { charge_outputs.drain } else { charge_outputs.source };
     let bulk_state = if has_body_network { evaluated_bulk } else { evaluated_bulk + qbd + qbs };
     let qg = if charges_stored { charge_outputs.gate } else { 0.0 };
@@ -6185,7 +6230,9 @@ analog for Hisim2 {
     let induced_source = white_noise(uncorrelated_density, "ign");
     let flicker = flicker_noise(intensities.flicker, falph, "1ovf");
     // sigma reads cgsb, a derivative: it multiplies the derivative of the sources rather than entering ddt
-    let induced_gate_current = induced_sigma * (channel_gain * ddt(channel_source) + ddt(induced_source));
+    potential(channel_noise) +> channel_source;
+    potential(induced_noise) +> induced_source;
+    let induced_gate_current = induced_sigma * (channel_gain * ddt(channel_noise) + ddt(induced_noise));
     let drain_noise = channel_source + flicker - charge_outputs.drain_share * induced_gate_current;
 
     // the currents and charges of hsm2ld.c lines 995-1250 (each branch from its first node to its second)
@@ -6197,12 +6244,14 @@ analog for Hisim2 {
     } else {
         i(d, s) +> 0.0;
     }
-    i(drain, source) +> channel_current + polarity_sign * ddt(drain_charge) + drain_noise;
+    charge(stored_drain_charge) +> drain_charge;
+    i(drain, source) +> channel_current + polarity_sign * ddt(stored_drain_charge) + drain_noise;
     let drain_bulk = if normal_mode { isub + igidl } else { igidl };
     let source_bulk = if normal_mode { igisl } else { isub + igisl };
     i(drain, body) +> polarity_sign * drain_bulk;
     i(source, body) +> polarity_sign * source_bulk;
-    i(body, source) +> polarity_sign * ddt(body_charge);
+    charge(stored_body_charge) +> body_charge;
+    i(body, source) +> polarity_sign * ddt(stored_body_charge);
     if coiigs != 0 {
         i(gate, body) +> polarity_sign * igb;
         i(gate, drain) +> polarity_sign * igd;
@@ -6215,15 +6264,18 @@ analog for Hisim2 {
         i(g, s) +> 0.0;
     }
     let gate_source_current = if coiigs != 0 { polarity_sign * igs } else { 0.0 };
-    i(gate, source) +> gate_source_current + polarity_sign * ddt(gate_charge) + induced_gate_current
+    charge(stored_gate_charge) +> gate_charge;
+    i(gate, source) +> gate_source_current + polarity_sign * ddt(stored_gate_charge) + induced_gate_current
         + white_noise(2.0 * NGSPICE_CHARGE * igs.abs(), "igs");
     if ic[2].is_some() && held {
         v(b, s) +> initial_voltages[2];
     } else {
         i(b, s) +> 0.0;
     }
-    i(sbody, source) +> polarity_sign * (ibs + ddt(qbs));
-    i(dbody, drain) +> polarity_sign * (ibd + ddt(qbd));
+    charge(stored_source_junction_charge) +> qbs;
+    i(sbody, source) +> polarity_sign * (ibs + ddt(stored_source_junction_charge));
+    charge(stored_drain_junction_charge) +> qbd;
+    i(dbody, drain) +> polarity_sign * (ibd + ddt(stored_drain_junction_charge));
 }
 
 digital for Hisim2 {

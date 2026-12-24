@@ -8,6 +8,7 @@ use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePin
 use piperine_ir::{Body, DependencyTarget as Query};
 
 use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
+use crate::prepared::PreparedValues;
 
 impl BodyPlan {
     /// One private output pin per convolution site, after the delay output pins (ABI §6.1).
@@ -58,7 +59,7 @@ impl BodyPlan {
 
     /// Per convolution site: the kernel, steady-gain and response functions, then the function of the
     /// tolerances it gives. None declares a partial (ABI §7.3, condition 4).
-    pub(crate) fn convolution_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    pub(crate) fn convolution_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
         for (k, site) in body.convolutions().iter().enumerate() {
             let (k, at) = (k as u32, Self::origin_text(&site.origin));
             let term = Self::convolution_term(terms, k);
@@ -68,9 +69,9 @@ impl BodyPlan {
             response.0.insert(PlanSource::Frequency);
             let steady = ReadSet::target(body, Query::ConvolutionSteady(k));
             let mut planned = vec![
-                (format!("convolution{k}.kernel"), Self::function(PlanMode::ConvolutionKernel(k), &kernel, vec![(PlanTarget::KernelValue(k), None)])),
-                (format!("convolution{k}.steady"), Self::function(PlanMode::ConvolutionSteady(k), &steady, vec![(PlanTarget::SteadyGain(k), None)])),
-                (format!("convolution{k}.response"), Self::function(PlanMode::ConvolutionResponse(k), &response, vec![(PlanTarget::Response(k), None)])),
+                (format!("convolution{k}.kernel"), Self::function(PlanMode::ConvolutionKernel(k), &prepared.read_by(PlanMode::ConvolutionKernel(k), kernel), vec![(PlanTarget::KernelValue(k), None)])),
+                (format!("convolution{k}.steady"), Self::function(PlanMode::ConvolutionSteady(k), &prepared.read_by(PlanMode::ConvolutionSteady(k), steady), vec![(PlanTarget::SteadyGain(k), None)])),
+                (format!("convolution{k}.response"), Self::function(PlanMode::ConvolutionResponse(k), &prepared.read_by(PlanMode::ConvolutionResponse(k), response), vec![(PlanTarget::Response(k), None)])),
             ];
             let mut tolerances = ReadSet::default();
             let mut writes = Vec::new();

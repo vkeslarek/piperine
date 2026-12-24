@@ -3,13 +3,15 @@
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
 
-use piperine_ir::{BranchKind, Ir, ValueType};
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, NodeIdentifier};
+use piperine_digital_solver::plan::DigitalPlan;
+use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::table::TableCell;
-use crate::held::ApiHeld;
+use crate::held::Held;
+use crate::session::paths::PrunedPlacement;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,7 +47,7 @@ pub enum Probe {
     },
     /// The flow of the instance at `instance`: its first potential branch's.
     Flow {
-        /// Full path of the instance.
+        /// Full path of the instance, an operator's own path when it is one (§8.3); the branch names the instance that holds its code.
         instance: String,
         /// Its first potential branch, as identified by the solver.
         branch: BranchIdentifier,
@@ -68,14 +70,16 @@ pub enum Probe {
     /// The one flow contribution `term` of the instance `instance`, which has no potential
     /// branch: its value at each solution.
     Term {
-        /// Full path of the instance.
+        /// Full path of the instance the flow is read of, as the column names it: `instance`, or an operator whose code it holds (§8.3).
+        path: String,
+        /// Full path of the instance whose body holds the contribution.
         instance: String,
         /// Name of its flow contribution.
         term: String,
     },
     /// The operating-point variable `name` of the instance `instance` (§21 rule 6): the value of its observable `let`
     /// at each accepted solution.
-    Variable {
+    OperatingPointVariable {
         /// Full path: the instance's and the `let`'s name.
         path: String,
         /// Full path of the instance.
@@ -143,7 +147,7 @@ pub enum Column {
     /// A param no net holds, read from the host's table over the run.
     Held {
         /// Value held in the host's table over the run.
-        held: ApiHeld,
+        held: Held,
     },
     /// The array of no element: the same empty array at every step.
     Empty,
@@ -151,6 +155,13 @@ pub enum Column {
     Constant {
         /// The value.
         cell: TableCell,
+    },
+    /// The current of a branch that is no potential branch: the flows of its terms at each accepted step, added up.
+    Term {
+        /// Full path of the instance.
+        instance: String,
+        /// The terms of the branch the device has (`Probe::flow_terms`); never empty.
+        terms: Vec<String>,
     },
     /// An operating-point variable, read from the analog side at each accepted step.
     Variable {
@@ -173,18 +184,41 @@ pub(crate) struct SourceFlow {
     pub(crate) private: bool,
 }
 
+/// The current of an instance a host names (Part III §8.3): the branch it is read from, in the body that holds the instance's code.
+pub(crate) struct NamedFlow<'a> {
+    /// Full path of the instance.
+    pub(crate) path: String,
+    /// The instance whose body holds the branch: the one named, or the placer of an operator.
+    pub(crate) holder: piperine_ir::InstanceHandle<'a>,
+    /// The branch.
+    pub(crate) source: SourceFlow,
+}
+
+impl<'a> NamedFlow<'a> {
+    /// The current of the instance `name` names, in full or relative to `top`, which `entry` asks for. `None` when no instance has
+    /// that path; `E0801` for one with no current of its own (`Probe::source_flow`).
+    pub(crate) fn of(ir: &'a Ir, top: &str, entry: &str, name: &str) -> Option<Result<NamedFlow<'a>, Failure>> {
+        [name.to_string(), format!("{top}.{name}")].into_iter().find_map(|path| {
+            let (holder, branches): (_, Vec<(usize, &piperine_ir::Branch)>) = match ir.instance_at(&path) {
+                Some(instance) => (instance, instance.body().branches().iter().enumerate().collect()),
+                None => ir.operator_at(&path).map(|operator| (operator.placer(), operator.branches()))?,
+            };
+            Some(Probe::source_flow(entry, &path, &branches).map(|source| NamedFlow { path, holder, source }))
+        })
+    }
+}
+
 impl Probe {
     /// The probe `entry` names: `i(<instance>)` or a node or net path, each in full or relative
     /// to `top`; `E0801` when it names nothing of `ir`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<Probe, Failure> {
         let full = |path: &str| [path.to_string(), format!("{top}.{path}")];
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
-            let instance = full(inner.trim()).into_iter().find_map(|p| ir.instance_at(&p));
-            let Some(instance) = instance else { return Err(Probe::nothing(entry, "no instance of that path")) };
-            let source = Probe::source_flow(entry, instance.path(), instance.body().branches())?;
-            let path = instance.path().to_string();
+            let Some(named) = NamedFlow::of(ir, top, entry, inner.trim()) else { return Err(Probe::missing(ir, top, entry, "no instance of that path")) };
+            let NamedFlow { path, holder, source } = named?;
             let term = format!("b{}.flow", source.branch);
-            return Ok(if source.private { Probe::Flow { branch: BranchIdentifier::new(path.clone(), term), instance: path } } else { Probe::Term { instance: path, term } });
+            let instance = holder.path().to_string();
+            return Ok(if source.private { Probe::Flow { branch: BranchIdentifier::new(instance, term), instance: path } } else { Probe::Term { path, instance, term } });
         }
         for path in full(entry) {
             if let Some(node) = ir.node_at(&path) {
@@ -192,9 +226,15 @@ impl Probe {
             }
             // the net of a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
             if let Some(net) = ir.net_at(&path).filter(|net| !Probe::is_internal(net)) {
+                if let Some(names) = Probe::gapped(&net) {
+                    return Err(Probe::nothing(entry, &format!("a generated array with a gap is read by its elements, and it has {}", Probe::elements_text(names))));
+                }
                 return Ok(Probe::of_net(ir, &Probe::net_type(&net), path, None));
             }
             if let Some((net, leaf)) = Probe::leaf_of(ir, &path).filter(|(net, _)| !Probe::is_internal(net)) {
+                if let Some(names) = Probe::gapped(&net) {
+                    return Probe::gapped_element(ir, entry, &net, names, &leaf);
+                }
                 let ty = Probe::net_type(&net);
                 // an element past the end of the array, a field the value has not: no net, node or param has that path
                 if CellShape::of(ir, &ty).is_some_and(|shape| !shape.can_hold_leaf(&leaf)) {
@@ -209,7 +249,7 @@ impl Probe {
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
         // reads `Top.lanes.a[1]` and keeps the name it is written with
-        if let Some(field_first) = Probe::field_first(entry)
+        if let Some(field_first) = Probe::field_first(ir, top, entry)
             && let Ok(found) = Probe::resolve(ir, top, &field_first)
         {
             let label = found.label();
@@ -222,10 +262,13 @@ impl Probe {
         if let Some(found) = crate::session::observables::ObservablePath::resolve(ir, top, entry) {
             return found;
         }
+        if let Some(found) = full(entry).into_iter().find_map(|path| Probe::composite_param(ir, &path)) {
+            return found.map_err(|why| Probe::nothing(entry, &why));
+        }
         if let Some((instance, param)) = entry.rsplit_once('.') {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
-                if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
+                if let Some(declared) = found.body().params().iter().find(|p| p.name == param && !p.is_inherited()) {
                     let path = format!("{}.{param}", found.path());
                     if declared.value_type == ValueType::Text {
                         return Probe::text_param(ir, &found, param, path);
@@ -233,15 +276,59 @@ impl Probe {
                     return Ok(Probe::Param { path, value_type: declared.value_type.clone() });
                 }
             }
+            // a `str` param of an operator is fixed at elaboration; one of another type is an operating-point variable of the body
+            for operator in full(instance).into_iter().filter_map(|path| ir.operator_at(&path)) {
+                if let Some(declared) = operator.params().iter().find(|declared| declared.name == param && declared.value_type == ValueType::Text) {
+                    return Probe::text_constant(ir, declared.value.as_ref(), format!("{}.{param}", operator.path()));
+                }
+            }
         }
-        Err(Probe::nothing(entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+        if let Some(why) = Probe::absent_node(ir, top, entry) {
+            return Err(Probe::nothing(entry, &why));
+        }
+        Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+    }
+
+    /// The probe of the composite param, or of a leaf of it, that `path` names (`Top.p`, `Top.p.x`, `Top.num[2]`): a
+    /// shaped probe, printed leaf by leaf. `None` when no instance of the path has such a param; the reason when the
+    /// param's value has no such leaf. The longest instance path wins.
+    fn composite_param(ir: &Ir, path: &str) -> Option<Result<Probe, String>> {
+        let (base, tail) = match path.find('[') {
+            Some(at) => path.split_at(at),
+            None => (path, ""),
+        };
+        let segments: Vec<&str> = base.split('.').collect();
+        for split in (1..segments.len()).rev() {
+            let Some(instance) = ir.instance_at(&segments[..split].join(".")) else { continue };
+            let Some(declared) = instance.body().params().iter().find(|p| p.name == segments[split]) else { continue };
+            if !ir.is_composite_value(&declared.value_type) {
+                continue;
+            }
+            let dotted = segments[split + 1..].join(".");
+            let leaf = match (dotted.is_empty(), tail.is_empty()) {
+                (true, true) => None,
+                (true, false) => Some(tail.to_string()),
+                (false, _) => Some(format!("{dotted}{tail}")),
+            };
+            let held = format!("{}.{}", instance.path(), declared.name);
+            if let Some(leaf) = &leaf
+                && CellShape::of(ir, &declared.value_type).is_some_and(|shape| !shape.can_hold_leaf(leaf))
+            {
+                return Some(Err(format!("the value of `{held}` has no leaf `{leaf}`")));
+            }
+            return Some(Ok(Probe::of_net(ir, &declared.value_type, held, leaf)));
+        }
+        None
     }
 
     /// The struct-of-arrays name of `entry` when it names a field of an element of an array of bundles: the subscripts of the
     /// element move after the field's path (`Top.lanes[1].a` is `Top.lanes.a[1]`, `Top.tx[1].bits[0]` is `Top.tx.bits[1][0]`).
-    /// `None` when no subscript of `entry` is followed by a field.
-    fn field_first(entry: &str) -> Option<String> {
-        let (base, rest) = entry.split_at(entry.find('[')?);
+    /// The subscripts of the instances the path goes through (`Top.cells[0]`, `Top.Cell#[0]`) stay where they are. `None` when no
+    /// subscript of `entry` is followed by a field.
+    pub(crate) fn field_first(ir: &Ir, top: &str, entry: &str) -> Option<String> {
+        let instance = |path: &str| [path.to_string(), format!("{top}.{path}")].iter().any(|path| ir.instance_at(path).is_some() || ir.operator_at(path).is_some());
+        let below = entry.rmatch_indices('.').map(|(dot, _)| dot).find(|dot| instance(&entry[..*dot])).unwrap_or(0);
+        let (base, rest) = entry.split_at(below + entry[below..].find('[')?);
         let mut end = 0;
         while rest[end..].starts_with('[') {
             end += rest[end..].find(']')? + 1;
@@ -250,6 +337,72 @@ impl Probe {
         let after = after.strip_prefix('.')?;
         let (field, tail) = after.split_at(after.find('[').unwrap_or(after.len()));
         Some(format!("{base}.{field}{subscripts}{tail}"))
+    }
+
+    /// Why `entry` names no node when it is an array of nodes with subscripts none of its nodes has: the elements there are.
+    fn absent_node(ir: &Ir, top: &str, entry: &str) -> Option<String> {
+        const LISTED: usize = 8;
+        for path in [entry.to_string(), format!("{top}.{entry}")] {
+            let Some(base) = path.ends_with(']').then(|| path.rsplit_once('.')).flatten().and_then(|(instance, name)| Some((instance, name.split_once('[')?.0))) else { continue };
+            let Some(found) = ir.instance_at(base.0) else { continue };
+            let Some(array) = found.body().node_arrays().iter().find(|array| array.name == base.1) else { continue };
+            let nodes = found.body().nodes().iter().skip(array.first as usize).take(array.count as usize);
+            let held: Vec<&str> = nodes.filter_map(|node| node.name.strip_prefix(base.1)).collect();
+            let more = if held.len() > LISTED { format!(" and {} more", held.len() - LISTED) } else { String::new() };
+            return Some(format!("the array of nodes `{}.{}` has the elements {}{more}", base.0, base.1, held[..held.len().min(LISTED)].join(", ")));
+        }
+        None
+    }
+
+    /// The names of the elements of the net `net` when it is an array of carriers a generation made with a gap (Part III §8.2.7).
+    pub(crate) fn gapped<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<&'ir piperine_ir::ElementNames> {
+        let (declared, carrier) = Probe::declaration(net)?;
+        declared.body().element_names(&carrier.name).filter(|names| names.held.is_some())
+    }
+
+    /// The probe of the leaf `leaf` of the net `net`, a generated array whose elements are named by `names`: the iteration's
+    /// indexes, then what follows inside the element. `E0801` naming the elements there are for one there is not.
+    fn gapped_element(ir: &Ir, entry: &str, net: &piperine_ir::NetHandle<'_>, names: &piperine_ir::ElementNames, leaf: &str) -> Result<Probe, Failure> {
+        let mut rest = leaf;
+        let mut indexes = Vec::with_capacity(names.lengths.len());
+        while indexes.len() < names.lengths.len()
+            && let Some((index, after)) = rest.strip_prefix('[').and_then(|open| open.split_once(']'))
+        {
+            let Ok(index) = index.parse::<u64>() else { break };
+            indexes.push(index);
+            rest = after;
+        }
+        let Some(stored) = names.stored(&indexes) else {
+            return Err(Probe::nothing(entry, &format!("the generated array `{}` has {}", net.path(), Probe::elements_text(names))));
+        };
+        let ty = Probe::net_type(net);
+        let held = format!("[{stored}]{rest}");
+        if CellShape::of(ir, &ty).is_some_and(|shape| !shape.can_hold_leaf(&held)) {
+            return Err(Probe::nothing(entry, &format!("the value of `{}` has no leaf `{leaf}`", net.path())));
+        }
+        let written = if leaf.starts_with('[') { format!("{}{leaf}", net.path()) } else { format!("{}.{leaf}", net.path()) };
+        Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(held)).written_as(written))
+    }
+
+    /// The elements `names` names, as a refusal lists them: `the elements [0], [2]`, the first eight of a longer list.
+    fn elements_text(names: &piperine_ir::ElementNames) -> String {
+        const LISTED: usize = 8;
+        let count = names.held.as_ref().map_or(0, Vec::len);
+        let listed: Vec<String> = Probe::subscripts(names).take(LISTED).collect();
+        let more = if count > LISTED { format!(" and {} more", count - LISTED) } else { String::new() };
+        format!("the elements {}{more}", listed.join(", "))
+    }
+
+    /// The subscripts of every element `names` names, in order: `[0]`, `[2]`, or `[1][0]` for a nested array.
+    fn subscripts(names: &piperine_ir::ElementNames) -> impl Iterator<Item = String> + '_ {
+        (0..names.held.as_ref().map_or(0, |held| held.len() as u64)).filter_map(|stored| names.indexes(stored)).map(|indexes| indexes.iter().map(|index| format!("[{index}]")).collect())
+    }
+
+    /// The instance that declares the net `net` and the carrier it is there.
+    fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
+        let declared = net.declared_by();
+        let at = (0..declared.body().carriers().len()).find(|c| declared.net(*c).is_some_and(|n| n.path() == net.path()))?;
+        Some((declared, &declared.body().carriers()[at]))
     }
 
     /// This probe with its column named `written`: a node's path, a net leaf's written name; any other probe as it is.
@@ -262,7 +415,8 @@ impl Probe {
     }
 
     /// The probes `entry` names: one, or for the name of an array of nodes (`Top.bl`) one per node, `Top.bl[0]` to
-    /// `Top.bl[K-1]`, each its own column.
+    /// `Top.bl[K-1]`, each its own column; a generated array of carriers with a gap one per element it has. The name of an array of
+    /// resolved carriers, or of a row of one, is one per element too: each is a net of its own (§5.1.8, §5.2.1).
     pub fn resolve_all(ir: &Ir, top: &str, entry: &str) -> Result<Vec<Probe>, Failure> {
         for path in [entry.to_string(), format!("{top}.{entry}")] {
             // the name may hold dots of its own (a hoisted placement's array is `p.none` in the body of `Top`), so every
@@ -274,29 +428,99 @@ impl Probe {
                     return Ok(vec![Probe::Empty { path }]);
                 }
                 if let Some(array) = found.body().node_arrays().iter().find(|a| a.name == name) {
-                    return (0..array.count).map(|k| Probe::resolve(ir, top, &format!("{path}[{k}]"))).collect();
+                    // `path[k]`, or `path[r][c]` for a nested array: the subscripts the element's own name ends with
+                    let elements = found.body().nodes().iter().skip(array.first as usize).take(array.count as usize);
+                    return elements.filter_map(|node| node.name.strip_prefix(name)).map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
+                }
+                // a generated array with a gap has no value as a whole: one column for each element there is
+                if let Some(names) = found.body().element_names(name).filter(|names| names.held.is_some()) {
+                    return Probe::subscripts(names).map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
+                }
+                let elements = Probe::separate_elements(found.body().carriers(), name);
+                if !elements.is_empty() {
+                    return elements.iter().map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
+                }
+                let elements = Probe::signal_elements(found.body(), name);
+                if !elements.is_empty() {
+                    return elements.into_iter().map(|element| Probe::resolve(ir, top, &format!("{instance}.{element}"))).collect();
                 }
             }
         }
         Probe::resolve(ir, top, entry).map(|probe| vec![probe])
     }
 
+    /// The names of the elements of the array of signals `name` of `body`, in order, when one of them is an explicit node (Part II §6
+    /// rule 19): the body holds no run of nodes for such an array, but a node or an expression for each element. Empty otherwise.
+    fn signal_elements<'ir>(body: piperine_ir::Body<'ir>, name: &str) -> Vec<&'ir str> {
+        let is_element = |named: &&'ir str| named.strip_prefix(name).is_some_and(|rest| rest.starts_with('['));
+        let explicit = body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| value.name.as_str());
+        let mut elements: Vec<&'ir str> = explicit.filter(is_element).collect();
+        if !elements.is_empty() {
+            elements.extend(body.nodes().iter().map(|node| node.name.as_str()).filter(is_element));
+            elements.sort_by_key(|element| Probe::element_indexes(element));
+        }
+        elements
+    }
+
+    /// Puts the elements of each array among `names`, which one declaration gives, in the order of their indexes, and the arrays (one for
+    /// each placement of the module that declares it) in the order each is first named.
+    fn order_elements(names: &mut [(&piperine_ir::IrOrigin, &str)]) {
+        let array = |name: &str| name.split('[').next().unwrap_or(name).to_string();
+        let mut first = std::collections::BTreeMap::new();
+        for (place, (_, name)) in names.iter().enumerate() {
+            first.entry(array(name)).or_insert(place);
+        }
+        names.sort_by_key(|(_, name)| (first.get(&array(name)).copied(), Probe::element_indexes(name)));
+    }
+
+    /// The indexes written in the name of an element: `[1, 0]` of `q[1][0]`; none for a name that is no element.
+    fn element_indexes(name: &str) -> Vec<u64> {
+        name.split('[').skip(1).filter_map(|index| index.split(']').next()?.parse().ok()).collect()
+    }
+
+    /// The subscripts of the carriers that are the elements of the array of resolved carriers `name`, in order: `[0]`, `[1]`, …;
+    /// none when `name` is no such array.
+    fn separate_elements<'carriers>(carriers: &'carriers [piperine_ir::Carrier], name: &str) -> Vec<&'carriers str> {
+        carriers
+            .iter()
+            .filter(|carrier| matches!(carrier.role, piperine_ir::CarrierRole::Resolved { .. }))
+            .filter_map(|carrier| carrier.name.strip_prefix(name))
+            .filter(|after| after.starts_with('[') && !after.contains('.'))
+            .collect()
+    }
+
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
-    fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
+    pub(crate) fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
         let declared = net.declared_by();
         declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
-    /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
-    fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
-        let declared = net.declared_by();
-        let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
-        match count {
-            Some(count) => ValueType::Array(Box::new(net.value_type().clone()), count),
-            None => net.value_type().clone(),
+    /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf), one level inside another for a
+    /// nested array (`Top.grid[1][0]`). The elements of an array with a gap stand one after another.
+    pub(crate) fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
+        let element = net.value_type().clone();
+        let Some((declared, carrier)) = Probe::declaration(net) else { return element };
+        let Some(count) = carrier.count else { return element };
+        match declared.body().element_names(&carrier.name).filter(|names| names.held.is_none()) {
+            Some(names) => names.lengths.iter().rev().fold(element, |inner, length| ValueType::Array(Box::new(inner), *length)),
+            None => ValueType::Array(Box::new(element), count),
         }
+    }
+
+    /// The place, in the net of an array of carriers, of the one its subscripts `leaf` name (`[2]`, `[1][0]` of a nested array):
+    /// `None` for the net of one carrier, for an element there is not and for a part of an element.
+    pub(crate) fn element_place(net: &piperine_ir::NetHandle<'_>, leaf: &str) -> Option<u64> {
+        let (declared, carrier) = Probe::declaration(net)?;
+        let count = carrier.count?;
+        let inner = leaf.strip_prefix('[')?.strip_suffix(']')?;
+        let indexes: Vec<u64> = inner.split("][").map(|index| index.trim().parse().ok()).collect::<Option<_>>()?;
+        let place = match declared.body().element_names(&carrier.name) {
+            Some(names) => names.stored(&indexes)?,
+            None => *indexes.first().filter(|_| indexes.len() == 1)?,
+        };
+        (place < count).then_some(place)
     }
 
     /// The probe of the discrete net `path` of type `ty`: a plain one for a scalar, a shaped one for an
@@ -310,26 +534,13 @@ impl Probe {
     }
 
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
-    /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
-    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
-        let (base, tail) = match entry.find('[') {
-            Some(at) => entry.split_at(at),
-            None => (entry, ""),
-        };
-        let segments: Vec<&str> = base.split('.').collect();
-        for split in (1..=segments.len()).rev() {
-            let path = segments[..split].join(".");
-            let dotted = segments[split..].join(".");
-            let leaf = match (dotted.is_empty(), tail.is_empty()) {
-                (true, true) => continue,
-                (true, false) => tail.to_string(),
-                (false, _) => format!("{dotted}{tail}"),
-            };
-            if let Some(net) = ir.net_at(&path) {
-                return Some((net, leaf));
-            }
-        }
-        None
+    /// `Top.v[2]` the leaf `[2]` of `Top.v`, `Top.pin[1].level` the leaf `level` of the element `Top.pin[1]` of an array of
+    /// resolved carriers, a net of its own. The longest net path wins.
+    pub(crate) fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
+        entry.rmatch_indices(['.', '[']).find_map(|(at, mark)| {
+            let leaf = if mark == "[" { &entry[at..] } else { &entry[at + 1..] };
+            Some((ir.net_at(&entry[..at])?, leaf.to_string()))
+        })
     }
 
     /// The cell of an array of no element: `[]` at every row.
@@ -353,20 +564,35 @@ impl Probe {
     }
 
     /// The top's own signals and ports, in declaration order: its nodes and its discrete
-    /// carriers, never a child's.
+    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3).
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
+        // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
+        declared.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| (&value.origin, value.name.as_str())));
+        declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
         declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
-        declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
+        // the elements of an array share a declaration: they stand in the order of their indexes, a node and an explicit node alike
+        for shared in declared.chunk_by_mut(|(first, _), (second, _)| (&first.file, first.line, first.column) == (&second.file, second.line, second.column)) {
+            Probe::order_elements(shared);
+        }
+        declared
+            .into_iter()
+            .flat_map(|(_, name)| Probe::resolve_all(ir, top, name).unwrap_or_default())
+            .collect()
     }
 
     /// The probe of the `str` param `param` of `instance` at `path`: the text it was bound to.
     fn text_param(ir: &Ir, instance: &piperine_ir::InstanceHandle<'_>, param: &str, path: String) -> Result<Probe, Failure> {
         let bound = instance.body().params().iter().position(|p| p.name == param).and_then(|i| instance.param(i));
+        Probe::text_constant(ir, bound, path)
+    }
+
+    /// The probe of the `str` param `path`, which holds `bound`, the index of its text in the design's table.
+    fn text_constant(ir: &Ir, bound: Option<&piperine_ir::TypeConstant>, path: String) -> Result<Probe, Failure> {
         let text = match bound {
             Some(piperine_ir::TypeConstant::Integer(index)) => usize::try_from(*index).ok().and_then(|index| ir.texts().get(index)),
             _ => None,
@@ -375,14 +601,38 @@ impl Probe {
         Ok(Probe::Constant { path, cell: TableCell::Text(text.clone()) })
     }
 
+    /// Whether this is an analog signal, which has a value at every step of the continuous side and a Fourier table: a node,
+    /// a flow, or an `f64` operating-point variable. A discrete net and a param are not.
+    pub(crate) fn is_analog_signal(&self) -> bool {
+        matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
+    }
+
+    /// Why an `ac` run prints no column of this probe: a discrete net or a param has no phasor (`E0801`); `None` for
+    /// anything it prints.
+    pub(crate) fn without_phasor(&self) -> Option<Failure> {
+        let (Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. }) = self else { return None };
+        let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
+        Some(Failure::Host { code: "E0801", message })
+    }
+
+    /// Why a `noise` run prints no column of this probe, which `entry` of `print` names: it prints its densities and
+    /// operating-point variables only (`P0010`); `None` for an operating-point variable.
+    pub(crate) fn outside_noise(&self, entry: &str) -> Option<Failure> {
+        if matches!(self, Probe::OperatingPointVariable { .. }) {
+            return None;
+        }
+        let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
+        Some(Failure::Host { code: "P0010", message })
+    }
+
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
-            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::Variable { path, .. } => path.clone(),
+            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::OperatingPointVariable { path, .. } => path.clone(),
             Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
-            Probe::Term { instance, .. } => format!("i({instance})"),
+            Probe::Term { path, .. } => format!("i({path})"),
             Probe::Flow { instance, .. } => format!("i({instance})"),
         }
     }
@@ -391,42 +641,71 @@ impl Probe {
     /// solution, a discrete net to its id in the digital plan. A probe with neither is a
     /// `Failure::Backend` naming its label, before any step.
     pub fn column(&self, circuit: &CircuitInstance) -> Result<Column, Failure> {
+        self.column_in(circuit, circuit.bound().digital.plan())
+    }
+
+    /// [`Probe::column`] with the digital plan given: a live transient holds the engine, and its plan, outside the circuit
+    /// (`Session::digital_plan`).
+    pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
-            Probe::Term { instance, .. } => Err(Failure::Host {
-                code: "E0801",
-                message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
-            }),
+            Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::Constant { cell, .. } => Ok(Column::Constant { cell: cell.clone() }),
-            Probe::Variable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
+            Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                if bound.digital.plan().nets[at as usize].count > 0 {
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                if plan.nets[at as usize].count > 0 {
                     return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
             Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
     }
 
     /// [`Probe::column`], a param the circuit has no net for read from `held`.
-    pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
-        match self {
-            Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
-                Some(found) => Ok(Column::Held { held: found.clone() }),
-                None => self.column(circuit),
-            },
-            _ => self.column(circuit),
+    pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
+        self.column_with_in(circuit, circuit.bound().digital.plan(), held)
+    }
+
+    /// [`Probe::column_with`] with the digital plan given, as [`Probe::column_in`] takes it.
+    pub(crate) fn column_with_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan, held: &[Held]) -> Result<Column, Failure> {
+        let found = match self {
+            Probe::Param { path, .. } => held.iter().find(|h| h.path == *path),
+            Probe::Shaped { path, leaf, .. } => held.iter().find(|h| h.shows(path, leaf.as_deref())),
+            _ => None,
+        };
+        match found {
+            Some(found) => Ok(Column::Held { held: found.clone() }),
+            None => self.column_in(circuit, plan),
         }
+    }
+
+    /// The terms of the branch a `Probe::Term` names whose flows add up to its current: `b<k>.flow`, `b<k>.charge` or both, those the
+    /// device of `circuit` has (a resistor has no charge, a capacitor no flow, a diode both). Asking the solver for a term
+    /// the device does not have is an error, so a run asks for these and adds them. Empty for a probe of any other kind;
+    /// `E0801` for a branch with neither.
+    pub fn flow_terms(&self, circuit: &CircuitInstance) -> Result<Vec<String>, Failure> {
+        let Probe::Term { instance, term, .. } = self else { return Ok(Vec::new()) };
+        let branch = term.split_once('.').map_or(term.as_str(), |(branch, _)| branch);
+        let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
+        let found: Vec<String> = [format!("{branch}.flow"), format!("{branch}.charge")].into_iter().filter(|name| declared.contains(&name.as_str())).collect();
+        if found.is_empty() {
+            return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
+        }
+        Ok(found)
+    }
+
+    /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
+    pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
+        let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
+        Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.
@@ -438,19 +717,20 @@ impl Probe {
     /// potential contribution is under a condition (`if is_static() { v(p, n) +> .. } else { v(p, n) +> .. }`, a `Switch`, §11
     /// rule 2), whose private flow is shaped like a potential branch's: the rule of Part III 8.3, the first in the body's order of
     /// either kind. `None` when the body has neither, and `Probe::resolve` then reads the one flow contribution or refuses by name.
-    pub(crate) fn source_branch(branches: &[piperine_ir::Branch]) -> Option<usize> {
-        branches.iter().position(|b| b.kind == BranchKind::Potential).or_else(|| branches.iter().position(|b| b.kind == BranchKind::Switch))
+    pub(crate) fn source_branch(branches: &[(usize, &piperine_ir::Branch)]) -> Option<usize> {
+        let first = |kind: BranchKind| branches.iter().find(|(_, branch)| branch.kind == kind).map(|(index, _)| *index);
+        first(BranchKind::Potential).or_else(|| first(BranchKind::Switch))
     }
 
-    /// The branch whose flow is the current of the instance `instance`, which `entry` names, as `i(source)` and the input of a
+    /// The branch whose flow is the current of the instance `instance`, which `entry` names and `branches` are the branches of, as `i(source)` and the input of a
     /// transfer analysis read it (Part III 8.3): its potential branch, else its switch branch, else its one flow contribution; `E0801`
     /// for none and for several flow contributions with no potential branch.
-    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[piperine_ir::Branch]) -> Result<SourceFlow, Failure> {
+    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[(usize, &piperine_ir::Branch)]) -> Result<SourceFlow, Failure> {
         if let Some(branch) = Probe::source_branch(branches) {
             return Ok(SourceFlow { branch, private: true });
         }
         // no potential contribution: the instance's single flow contribution is the flow
-        let flows: Vec<usize> = branches.iter().enumerate().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| i).collect();
+        let flows: Vec<usize> = branches.iter().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| *i).collect();
         match flows.as_slice() {
             [only] => Ok(SourceFlow { branch: *only, private: false }),
             [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to read")),
@@ -478,6 +758,11 @@ impl Probe {
     /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }
+    }
+
+    /// `E0801` for the path `entry` nothing of `ir` has: why, or that it goes through a placement elaboration pruned.
+    fn missing(ir: &Ir, top: &str, entry: &str, why: &str) -> Failure {
+        PrunedPlacement::refusal(ir, top, entry).unwrap_or_else(|| Probe::nothing(entry, why))
     }
 }
 

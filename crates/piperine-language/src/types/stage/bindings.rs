@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
+use crate::pom::{BlockNode, BodyWalk, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
 
 use super::held::PartStep;
 
@@ -68,12 +68,13 @@ impl BindingValues {
     }
 
     /// Records, for each assigned binding, the condition of every `if`, `while`, `match` and `for` around one of its
-    /// assignments that does not also hold its declaration.
+    /// assignments that does not also hold its declaration, and, for an assignment in a loop, the conditions around each
+    /// `break` and `continue` of that loop, which decide whether it runs.
     fn reach(&mut self, design: &Design) {
         if self.assigned.is_empty() {
             return;
         }
-        let decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
+        let mut decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
             .map(BodyExpressionId)
             .filter_map(|expression| {
                 let conditions = match &design.expression_node(expression).kind {
@@ -85,6 +86,7 @@ impl BindingValues {
                 Some((expression, conditions))
             })
             .collect();
+        decisions.extend(Self::exit_decisions(design, &decisions));
         for (binding, assigned) in &self.assigned {
             let declared = design.declaration_data(*binding).span;
             let mut found = Vec::new();
@@ -108,6 +110,48 @@ impl BindingValues {
                 self.reaching.insert(*binding, found);
             }
         }
+    }
+
+    /// Each loop with a `break` or a `continue` of its own, with the conditions of `decisions` inside it around one of
+    /// them: the loop's later statements and iterations run or not by them.
+    fn exit_decisions(design: &Design, decisions: &[(BodyExpressionId, Vec<BodyExpressionId>)]) -> Vec<(BodyExpressionId, Vec<BodyExpressionId>)> {
+        let within = |outer: BodyExpressionId, inner: BodyExpressionId| {
+            let (outer, inner) = (design.expression_node(outer), design.expression_node(inner));
+            outer.owner == inner.owner && outer.span.start <= inner.span.start && inner.span.end <= outer.span.end
+        };
+        (0..design.expression_count() as u32)
+            .map(BodyExpressionId)
+            .filter_map(|expression| {
+                let body = match &design.expression_node(expression).kind {
+                    BodyExpressionKind::While { body, .. } | BodyExpressionKind::For { body, .. } | BodyExpressionKind::Loop { body } => body,
+                    _ => return None,
+                };
+                let exits = Self::exits_of(design, body);
+                let mut conditions = Vec::new();
+                for (decision, found) in decisions {
+                    if within(expression, *decision) && *decision != expression && exits.iter().any(|exit| within(*decision, *exit)) {
+                        conditions.extend(found.iter().copied());
+                    }
+                }
+                (!conditions.is_empty()).then_some((expression, conditions))
+            })
+            .collect()
+    }
+
+    /// The `break`s and `continue`s of the loop whose body is `body`: those of no loop or closure inside it.
+    fn exits_of(design: &Design, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let walk = BodyWalk::new(design);
+        let mut pending = walk.block_expressions(body);
+        let mut exits = Vec::new();
+        while let Some(expr) = pending.pop() {
+            match &design.expression_node(expr).kind {
+                BodyExpressionKind::Closure { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => continue,
+                BodyExpressionKind::Break(_) | BodyExpressionKind::Continue => exits.push(expr),
+                _ => {}
+            }
+            pending.extend(walk.expression_children(&design.expression_node(expr).kind));
+        }
+        exits
     }
 
     /// The conditions that decide which of its values `binding` holds.

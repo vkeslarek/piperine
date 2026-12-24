@@ -1,0 +1,29 @@
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 = 1e3 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
+    c: f64 = 1e-9 where c > 0.0;
+}
+
+analog for Capacitor {
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(q);
+}
+
+/// A voltage source: a DC value and a small-signal stimulus.
+pub module Vsource(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+
+analog for Vsource {
+    v(p, n) +> dc + ac_stim(ac);
+}

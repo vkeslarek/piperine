@@ -4,7 +4,7 @@
 //! checker names no type for this: `x` for a `T?` parameter is `Some(x)` because `std` writes
 //! `impl<T> Lift<T> for T?`, and a model's own impl lifts its type the same way.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
@@ -31,6 +31,16 @@ impl ExpressionTyping<'_, '_> {
     /// The types a `Lift` impl lifts into `ty` (its `U`s, §3.2.3): none for a bare type parameter.
     pub(in crate::types) fn lift_sources(&mut self, ty: &CheckedType) -> Vec<CheckedType> {
         self.lifts_into(ty).into_iter().map(|candidate| candidate.accepts).collect()
+    }
+
+    /// The reference `expr`, read as a `value`, passed to an optional reference parameter: `Some` of what it reads, by the
+    /// `impl` of `Lift` `std` writes for an optional (§3.2.3, §3.2.8).
+    pub(in crate::types) fn lift_read_reference(&mut self, expr: BodyExpressionId, value: &CheckedType) {
+        let Some(optional) = CheckedType::optional(self.state.design, value.clone()) else { return };
+        let candidates = self.lifts_into(&optional);
+        if let Some(wrapping) = candidates.iter().find(|candidate| self.state.design.is_declared_in_std(candidate.lift.item)) {
+            self.lift_by(expr, &optional, value, wrapping);
+        }
     }
 
     /// The impls `ty: Lift<U>` that apply to the parameter type `ty`, each with its `lift` function and its `U` read for
@@ -78,7 +88,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.lift_choice = outer;
         self.state.values.lift_argument = outer_argument;
         self.state.values.lift_expected = outer_expected;
-        let Some(found) = typed.map(|found| self.resolved(&found)) else { return };
+        let Some(found) = typed.map(|found| self.resolved(&found)).filter(|found| !self.settles_an_exit(expr, found, expected)) else { return };
         // every value part, of every branch and arm, read once the argument is typed, so their order decides nothing
         let mut choice = LiftChoice::start(candidates.len());
         self.narrow_by_parts(expr, &alternatives, &mut choice);
@@ -121,6 +131,15 @@ impl ExpressionTyping<'_, '_> {
                 self.two_lifts(expr, expected, &accepted);
             }
         }
+    }
+
+    /// Whether the argument `expr` is an exit, found to be `found`: it gives no value to lift and fits `expected` (§1.5.16).
+    fn settles_an_exit(&mut self, expr: BodyExpressionId, found: &CheckedType, expected: &CheckedType) -> bool {
+        let is_an_exit = *found == CheckedType::Never;
+        if is_an_exit {
+            self.settle_checked(expr, Some(found.clone()), expected);
+        }
+        is_an_exit
     }
 
     /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the type the parameter's
@@ -232,14 +251,6 @@ impl ExpressionTyping<'_, '_> {
         by_default.len() == 1
     }
 
-    /// The expression whose value is the value of `block`: its last statement, an expression with no `;`.
-    fn block_value(&self, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
-        match &self.state.design.statement_node(*block.statements.last()?).kind {
-            crate::pom::BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
-            _ => None,
-        }
-    }
-
     /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts
     /// typed at the position with the types it may take there (`value_parts`).
     fn parts_at_lift_site(&mut self, expr: BodyExpressionId, kind: &BodyExpressionKind, alternatives: &LiftAlternatives) -> Option<CheckedType> {
@@ -325,10 +336,26 @@ impl ExpressionTyping<'_, '_> {
 
     /// `E0181` at `expr`: the impls of `Lift` for `expected` that accept the types `accepted` each accept it (§3.2.3).
     fn two_lifts(&mut self, expr: BodyExpressionId, expected: &CheckedType, accepted: &[CheckedType]) {
+        // two impls that overlap are the `E0187` of the overlap (§3.7.6): the choice between them says nothing of its own
+        if self.overlapping_lifts(expected, accepted) {
+            return;
+        }
         let span = self.state.design.expression_node(expr).span;
         let file = self.file_of_expression(expr);
         let message = format!("{} each accept this argument: the lift is ambiguous (§3.2.3)", self.lift_impls_named(expected, accepted));
         self.coded(file, "E0181", span, message, "more than one `Lift` impl accepts it");
+    }
+
+    /// Whether two of the `Lift` impls of `expected` that accept one of `accepted` overlap.
+    fn overlapping_lifts(&mut self, expected: &CheckedType, accepted: &[CheckedType]) -> bool {
+        let Some(trait_decl) = self.state.design.language_items().declaration(LanguageItem::Lift) else { return false };
+        let implementations: Vec<DeclarationId> = self
+            .lifts_into(expected)
+            .into_iter()
+            .filter(|candidate| accepted.contains(&candidate.accepts))
+            .filter_map(|candidate| self.state.design.declaration_data(candidate.lift.item).parent)
+            .collect();
+        implementations.iter().enumerate().any(|(at, earlier)| implementations[at + 1..].iter().any(|later| BoundCheck::new(self).impl_arguments_overlap((*earlier, *later), trait_decl, true)))
     }
 
     /// The impls of `Lift` for `expected` that accept `accepted`, named: "the impls `Lift<f32>` and `Lift<f64>` of `VR`".

@@ -68,7 +68,7 @@ impl TypeCheck<'_> {
 
     /// The observables of a body: the expression of each is well formed where the host reads it (at the accepted
     /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body.
-    /// Those of the body read what the `analog` block bound (`block_locals`) and what the statements run for them bind; one walk
+    /// Those of the body, its explicit nodes included, read what the `analog` block bound (`block_locals`) and what the statements run for them bind; one walk
     /// serves every observable of a kind (an `analog` one, one of the body).
     fn observables(&mut self, body: &BodyData, block_locals: &[bool]) {
         let ir = self.reader.ir;
@@ -132,7 +132,10 @@ impl TypeCheck<'_> {
         let ir = self.reader.ir;
         for drive in &body.drives {
             let name = body.carriers.get(drive.carrier as usize).map_or("<bad carrier>", |c| c.name.as_str());
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} drive {name}", body.name)), 0);
+            let mut owner = Owner::of_body(ir, body, false, format!("body {} drive {name}", body.name));
+            owner.locals = body.locals_of_drives().iter().map(|l| l.value_type.clone()).collect();
+            owner.mutable = body.locals_of_drives().iter().map(|l| l.mutable).collect();
+            let mut walk = CodeWalk::new(owner, 0);
             if let Some(c) = body.carriers.get(drive.carrier as usize) {
                 let held = match &c.role {
                     CarrierRole::Resolved { driven, .. } => driven.as_ref(),
@@ -167,6 +170,8 @@ impl TypeCheck<'_> {
         for (k, event) in body.events.iter().enumerate() {
             let mut guarded = Owner::of_body(ir, body, false, format!("body {} event {k}", body.name));
             guarded.event = Some(k as u32);
+            guarded.locals = body.locals_of_drives().iter().map(|l| l.value_type.clone()).collect();
+            guarded.mutable = body.locals_of_drives().iter().map(|l| l.mutable).collect();
             let mut walk = CodeWalk::new(guarded, 0);
             match event.source {
                 EventSource::Cross { expression: e, ttol, etol } => {

@@ -80,7 +80,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Break(value) => self.break_form(walk, visit, *value),
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
-            Expression::Panic { message } => self.panic_form(walk, visit, *message),
+            Expression::Panic { message, shown } => self.panic_form(walk, visit, *message, *shown),
             Expression::Ddx { value, .. } => self.derivative_left(walk, visit, *value),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
@@ -743,9 +743,10 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// `panic(message)`: the message is a `str`; the form's own type is the one its position asks for.
-    fn panic_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, message: ExpressionId) {
+    fn panic_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, message: ExpressionId, shown: Option<ExpressionId>) {
         self.want(walk, message, &ValueType::Text, "the message of a `panic`");
         walk.pending.push(WalkStep::Expression(message, visit.position));
+        walk.pending.extend(shown.map(|shown| WalkStep::Expression(shown, visit.position)));
     }
 
     /// A `break`, with the value it carries.
@@ -852,7 +853,8 @@ impl<'a> TypeCheck<'a> {
         }
         // An `ac_stim` may stand under a condition: its terms in an arm not taken read no
         // stimulus. A `limit` under a condition says when it runs, through `enabled`; one at the
-        // top has none (analog-structure, "Guarded core sites").
+        // top has none (analog-structure, "Guarded core sites"). A site read at the top runs whatever
+        // the conditions its result is read again under, so a read under one is judged at the end of the walk.
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
             // a site under a condition is written at the top of the block with an `enabled` that says when it is on
             if position.conditional && !walk.owner.limit_guards[site as usize] {

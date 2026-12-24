@@ -4,13 +4,13 @@
 //! frame. Whatever value the checker let stand is lowered as any expression, a function of params included: no form is
 //! refused here, and a value later than the position admits never reaches elaboration.
 
-use piperine_ir::ExpressionId as LoweredExpr;
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::{ConstFault, ProbedTag};
+use crate::elaboration::{ConstFault, GivenInput, ProbedTag};
 use crate::evaluation::InputTags;
-use crate::pom::{BodyExpressionId, BodyExpressionKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 
 /// How the value of an optional input is lowered once it is unwrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,8 +31,8 @@ pub(in crate::elaboration) enum OptionalInput {
     /// An `Option` whose presence no fold settles before the run: an `if` whose condition, or a `match` whose scrutinee, reads
     /// what the run gives (`temperature()`, a probe).
     Unsettled(BodyExpressionId),
-    /// An `Option` whose presence the evaluator does not settle for a reason of its own (a form it does not follow, a param the
-    /// instance does not bind): the fault, which names it.
+    /// An `Option` whose presence the evaluator does not settle for a reason of its own (a panic, a param the instance does not
+    /// bind): the fault, which names it.
     Refused(BodyExpressionId, ConstFault),
 }
 
@@ -78,7 +78,7 @@ impl ValueLowering<'_, '_, '_> {
         match probed.tag {
             Ok(false) => Some(OptionalInput::Left),
             // a payload the probe knows over the instance's params is that constant, whichever arm gave it
-            Ok(true) if let Some(payload) = probed.payload => {
+            Ok(true) if let Some(Ok(payload @ piperine_ir::TypeConstant::Real(_))) = probed.payload => {
                 let origin = self.expression_origin(arg);
                 Some(OptionalInput::Given(self.constant_expression(payload, piperine_ir::ValueType::F64, origin)))
             }
@@ -92,9 +92,6 @@ impl ValueLowering<'_, '_, '_> {
     /// input it reads standing for its caller's argument; the fault that leaves it unsettled otherwise (`Dynamic` for one
     /// that reads what the run gives), and its payload when the probe knows it.
     fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> ProbedTag {
-        if self.state.types.implicit_some(arg) {
-            return ProbedTag { tag: Ok(true), deciding: Default::default(), payload: None };
-        }
         let inputs = self.input_tags(scope, arg);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         crate::evaluation::Presence::over(&mut self.state.constants).settled(arg, &bindings, &inputs)
@@ -106,13 +103,37 @@ impl ValueLowering<'_, '_, '_> {
         let mut tags = InputTags::new();
         for input in self.state.design.inputs_read_in(arg) {
             let tag = match self.structure().input_of(scope, input) {
-                Some(None) => Some(Ok(false)),
-                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given).tag)),
+                Some(None) => Some(GivenInput::left_out()),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given).as_given())),
                 None => None,
             };
             tags.extend(tag.map(|tag| (input, tag)));
         }
+        // a parameter of a function expanded where it is called (one that returns an `Event`) stands for its argument
+        for param in self.function_params_read_in(arg) {
+            // out of the map while its argument is read: the argument of a call inside the function itself reads the outer one
+            let Some(source) = scope.values.let_sources.remove(&param) else { continue };
+            tags.insert(param, self.presence_tag(scope, source).as_given());
+            scope.values.let_sources.insert(param, source);
+        }
         tags
+    }
+
+    /// The parameters of a function read anywhere in `arg`.
+    fn function_params_read_in(&self, arg: BodyExpressionId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let mut below = Vec::new();
+        crate::pom::BodyWalk::new(design).descendants_depth_first(arg, &mut below);
+        below
+            .into_iter()
+            .filter_map(|at| match &design.expression_node(at).kind {
+                BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last()?.resolution {
+                    PomResolution::Declaration(named) if matches!(design.declaration_data(named).kind, DeclarationKind::FnParam(_)) => Some(named),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
     }
 
     /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload of the
@@ -166,6 +187,37 @@ impl ValueLowering<'_, '_, '_> {
         let parts = self.state.builder.aggregate_at(id).parts.clone();
         let origin = self.expression_origin(arg);
         Some(Some(parts.first().map(|payload| self.constant_expression(*payload, piperine_ir::ValueType::F64, origin))))
+    }
+
+    /// `arg`, a value given to the `Option` input of an intrinsic whose left out value is 0 (the phase of `ac_stim`): `Some(None)`
+    /// for one that is `None` in this instance, its payload for one that is given, and for one the run decides the payload or 0.
+    /// `None` after a diagnostic.
+    pub(in crate::elaboration) fn payload_or_zero(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<Option<LoweredExpr>> {
+        match self.optional_presence(scope, Some(arg), OptionalInputRead::Expression)? {
+            OptionalInput::Left => Some(None),
+            OptionalInput::Given(value) => Some(Some(value)),
+            OptionalInput::Unsettled(_) => self.payload_at_run(scope, arg).map(Some),
+            OptionalInput::Refused(_, fault) => {
+                self.const_fault(&fault, "whether this optional input is given");
+                None
+            }
+        }
+    }
+
+    /// The payload of the `Option` `arg`, or 0 when it is `None`, chosen in the run. `None` after a diagnostic.
+    fn payload_at_run(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        let origin = self.expression_origin(arg);
+        let option = self.lower_expression(scope, arg)?;
+        let (variant, payload) = (self.present_variant()?, self.option_payload(&self.type_of(option))?);
+        let mut statements = Vec::new();
+        let local = self.hold(scope, &mut statements, "optional", option);
+        let whole = self.read(scope, local, &origin);
+        let present = self.emit(Expression::IsVariant { expression: whole, variant }, ValueType::Bool, origin.clone());
+        let whole = self.read(scope, local, &origin);
+        let given = self.emit(Expression::VariantField { expression: whole, variant, field: 0 }, payload.clone(), origin.clone());
+        let left_out = self.zero(&payload, origin.clone())?;
+        let chosen = self.emit(Expression::If { condition: present, then: given, otherwise: left_out }, payload.clone(), origin.clone());
+        Some(self.emit(Expression::Block { statements, value: Some(chosen) }, payload, origin))
     }
 
     /// `arg`, a value given to the `Option` input of an intrinsic, lowered as the value written: the checker lifted it into the

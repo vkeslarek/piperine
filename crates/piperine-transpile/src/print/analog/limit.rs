@@ -143,7 +143,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&enabled_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
         bound.dedup_by_key(|(i, _)| *i);
-        body.extend(self.bind_reads(&bound)?);
+        body.extend(self.bind_reads(f, &bound)?);
         let (last, age, is_static) = (&names[last], &names[age], &names[is_static]);
         body.push(format!("let {last} = {};", FrameAccess::real("cx_", at(PlanSource::LimitLast(site_index)).unwrap_or_default())));
         body.push(format!("let {age} = {};", FrameAccess::byte("cx_", at(PlanSource::LimitAge(site_index)).unwrap_or_default())));
@@ -252,7 +252,7 @@ mod tests {
     struct HoldBody;
 
     impl HoldBody {
-        /// `Hold(p, n)`: `i(p, n) +> limit(v(p, n), |new, old| old)`, with no seed (the limit
+        /// `Hold(p, n)`: `i(p, n) +> limit(p, |new, old| old, b: n)`, with no seed (the limit
         /// fixture `hold.msl`).
         fn hold() -> (Ir, BodyId) {
             let mut b = IrBuilder::new();
@@ -294,37 +294,32 @@ mod tests {
         let top = Devices::alone(&mut b, d, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
         // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
-        // devices.msl:37-39: `let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);`
+        // devices.msl:37-39: `let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);`
         // The site reads its dependency set (a, k: slots 0 and 1; is, n, temperature_ through
-        // nvt and vcrit), then LAST, AGE and STATIC (ABI §6.2). `PROPOSED` is v(a, k) with its
+        // nvt and vcrit, and the pin they are prepared in), then LAST, AGE and STATIC (ABI §6.2). The closure keeps the
+        // `let`s it captures, each the read of its prepared value. `PROPOSED` is v(a, k) with its
         // partials; `LIMITED` is pnjlim(x, old) over plain f64, old by the rules of §18.
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
-fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
-        OptionGf64E::<R>::Some_(temperature_)
-    } else {
-        OptionGf64E::<R>::None_
-    }, R::constant(300.15)));
-    let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
-    (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), vcrit)
+fn vd_limit_block<R: RuntimeReal>(a: R, k: R, prepared_: &runtime::PreparedPin<16>) -> (R, impl Fn(R, R) -> R, R) {
+    let nvt = R::constant(prepared_.at::<f64>(8));
+    let vcrit = R::constant(prepared_.at::<f64>(0));
+    (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), R::constant(prepared_.at::<f64>(0)))
 }
 
-// function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
+// function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, prepared_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
 fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let a = cx_.read::<f64>(ReadPosition::at(0))?;
     let k = cx_.read::<f64>(ReadPosition::at(1))?;
-    let is = cx_.read::<f64>(ReadPosition::at(2))?;
-    let n = cx_.read::<f64>(ReadPosition::at(3))?;
-    let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
-    let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
-    let vd_last_ = cx_.read::<f64>(ReadPosition::at(6))?;
-    let vd_age_ = cx_.read::<u8>(ReadPosition::at(7))?;
-    let is_static_ = cx_.read::<u8>(ReadPosition::at(8))? != 0;
+    let prepared_pin_ = cx_.with_bytes(ReadPosition::at(6), runtime::PreparedPin::<16>::of)?;
+    let prepared_ = &prepared_pin_;
+    let vd_last_ = cx_.read::<f64>(ReadPosition::at(7))?;
+    let vd_age_ = cx_.read::<u8>(ReadPosition::at(8))?;
+    let is_static_ = cx_.read::<u8>(ReadPosition::at(9))? != 0;
     // PROPOSED: the input x and its partials, at the iterate
-    let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), RealDual::<2>::constant(is), RealDual::<2>::constant(n), RealDual::<2>::constant(temperature_), temperature_given_);
+    let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), prepared_);
     // the function and the seed, over plain f64
-    let (_, f_, seed_) = Self::vd_limit_block(a, k, is, n, temperature_, temperature_given_);
+    let (_, f_, seed_) = Self::vd_limit_block(a, k, prepared_);
     // rule `the seed start`: nothing held (AGE 0), or in an equilibrium solve a value held from the last accepted solution (STATIC, AGE 1)
     let from_seed_ = vd_age_ == 0 || (is_static_ && vd_age_ == 1);
     // rule `old`: LAST, or where the seed starts the seed

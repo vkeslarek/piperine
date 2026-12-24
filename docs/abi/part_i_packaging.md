@@ -39,26 +39,35 @@ position, `file:line:column`, and MAY be empty.
 | `Field` | `name: Str` @0, `leaf: u32` @16, `offset: u32` @20, `count: u32` @24 | 32 |
 
 `leaf` is one of `BOOL` 1, `U8` 2, `U16` 3, `U32` 4, `U64` 5, `I8` 6, `I16` 7, `I32` 8, `I64` 9, `F32`
-10, `F64` 11 and `TEXT` 12, all little-endian. A `TEXT` leaf has the size and alignment of a `U32`. A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
+10, `F64` 11, all little-endian, `TEXT` 12, text of one byte per element, and `TEXT_INDEX` 13, with
+the size and alignment of a `U32` (1.7). A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
 of leaf `BOOL` and offset 0. The crate ships the layouts `BIT`, `BYTE`, `F64` and `NONE`.
+
+A field of leaf `TEXT` holds UTF-8 text: one byte per element, `count` the capacity in bytes, the bytes after the
+text zero. A reader stops at the first zero byte, and a writer ends the text at the first zero inside the text it is given; a field with no zero byte holds text of its whole capacity. A
+writer cuts the text at a character boundary to fit the capacity. Bytes up to the first zero that are not UTF-8
+are an error for the reader, never a guess. The crate reads and writes such a field with `TextLeaf`.
+*(PARA REVISÃO, pending user review)*
 
 **1.7 Record layouts.** A **record layout** is the `Layout` of a pin flagged `RECORD_STREAM` or of a
 trace. Its fields are the leaves of the record, each named by its path in the value (`st.Data.n`,
 `bits[3]`, `t.0`), the names a host prints a column with. Two leaves have no number to give.
 
-- **The text leaf.** A field of leaf `TEXT` holds an unsigned index, `U32`, into the texts the producer
+- **The text index.** A field of leaf `TEXT_INDEX` holds an unsigned index, `U32`, into the texts the producer
   kept for that field. The solvers and the owner deliver the index unchanged and read none of it. The
   texts are not in the shape (a shape depends on structure only, 3.2): a host reads them from the
-  metadata the producer gave it, outside this contract. A record whose text is fixed has no `TEXT` leaf
+  metadata the producer gave it, outside this contract. A record whose text is fixed has no `TEXT_INDEX` leaf
   and no field: the stream and field names carry it. The index is below the number of texts the
   producer kept; a value past it is a defect of the producer, and the host names the field. A field of
-  leaf `TEXT` MUST have `count` 1.
+  leaf `TEXT_INDEX` MUST have `count` 1.
 - **An enum without `Repr` as a field.** The record carries the **tag** of the
   variant, a field of the least unsigned leaf that holds the number of variants, at the field's own
   path, then one field per leaf of each variant, at the path `<field>.<Variant>.<leaf>`, each at an
   offset of its own. The leaves of the variant the tag names hold the payload; the leaves of the other
   variants are zero and are **absent**. A variant with no payload has the tag alone. An enum of one
-  variant has no tag.
+  variant has no tag. A tag of more than 64 levels (`#[repr(uN)]`, `N` from 65 to 128, of an enum with `Repr` or
+  without) is a field of leaf `U64` and `count` 2, the low word first, as an integer of that width is
+  laid out; it holds the low `N` bits of the discriminant.
 
 ## 2. Library and device type
 
@@ -103,8 +112,12 @@ points the entry at code that returns `FAULT`.
 **2.4** `data` is the producer's own and is not interpreted by the solver.
 
 **2.5** A `ParameterValue` gives initial bytes to one parameter. `discrete_pin` is the index of that
-parameter in `discrete_pins` of the *default shape*. Its bytes MUST have the size of that pin's layout;
-for an array parameter, the size of one element or of every element. A parameter's identity is its name
+parameter in `discrete_pins` of the *default shape*. Its bytes MUST have the size of that pin's layout, which is **the
+short form**; for an array parameter the bytes have one of two sizes. The short form is the size of one
+element: every element starts with those bytes. **The long form** is the size of one element times
+`element_count`: element *e* starts with the bytes from `e · size` to `(e + 1) · size`, in the order of the
+elements. Any other size is refused at `create`, and the refusal names the parameter and the sizes it would
+accept. A parameter's identity is its name
 (3.3); `create` takes an index because both parties hold the default shape, where each name has one
 index, and no string need be compared per call.
 

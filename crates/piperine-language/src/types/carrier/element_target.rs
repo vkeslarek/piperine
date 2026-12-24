@@ -4,10 +4,10 @@
 //! is the type of those levels (§12.1.9). One drive per element: the book tells a definition of one element from the
 //! commits of another (`E0221` only when they share an element).
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
+use crate::evaluation::ConstPosition;
 use crate::types::checked_type::Length;
 use crate::types::CheckedType;
 
@@ -83,6 +83,9 @@ pub(in crate::types) struct DriveTarget {
     pub(in crate::types) held: CheckedType,
     /// The element the place names.
     pub(in crate::types) element: Element,
+    /// The levels of the array of carriers the place leaves unnamed: 0 for one carrier or one element; `None` when it names a
+    /// part of a carrier's value.
+    pub(in crate::types) levels: Option<usize>,
     /// Whether the place is a `pub` resolved signal of a child (`inst.name`), which this module holds a drive of; the
     /// module's own bookkeeping of definitions and commits does not apply to it.
     pub(in crate::types) reached: bool,
@@ -92,44 +95,126 @@ impl CarrierTyping<'_, '_> {
     /// The target of an element or field place `place` (`what`: "commit" or "definition"); `None` after reporting a
     /// target that is no carrier of this module's.
     pub(super) fn projected_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
+        let (root, steps) = self.place_steps(place);
+        self.target_of_steps(place, (root, &steps), what)
+    }
+
+    /// Whether the place `place` is an element of a `let` of an array of carriers (`r[k]`), which stands for the arrays its
+    /// initializer names.
+    pub(super) fn names_through_a_let(&self, place: BodyExpressionId) -> bool {
+        let (root, steps) = self.place_steps(place);
+        !steps.is_empty() && self.array_binding(root).is_some()
+    }
+
+    /// The targets of a commit written at `place` to what `named` names, an element of a `let` of an array of carriers or an array of
+    /// them written in place: that element of each array the `let` stands for, every element for an array named whole. `None` when
+    /// one of them is not known where it is written; a target that may not be driven is reported.
+    pub(super) fn targets_through_a_let(&mut self, place: BodyExpressionId, named: BodyExpressionId, what: &str) -> Option<Vec<DriveTarget>> {
+        let mut targets = Vec::new();
+        let (root, steps) = self.place_steps(named);
+        for reached in self.places_named(ReachedPlace { root, steps, opened: 0 })? {
+            if let Some(target) = self.target_of_steps(place, (reached.root, &reached.steps), what) {
+                let element = self.judged_element(place, target.carrier, target.element);
+                targets.push(DriveTarget { element, levels: target.levels.map(|levels| levels + reached.opened), ..target });
+            }
+        }
+        Some(targets)
+    }
+
+    /// The `let` of an array of carriers the root `root` of a place names, when it does.
+    fn array_binding(&self, root: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
+        let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+        let bound = self.state.result.handles.contains(&binding) && matches!(self.state.design.declaration_data(binding).kind, DeclarationKind::Binding(_));
+        (bound && matches!(self.state.result.locals.get(&binding), Some(CheckedType::Array(..)))).then_some(binding)
+    }
+
+    /// `place` itself where its root is a carrier; where it is a `let` of an array of carriers or an array of them written in place, those
+    /// of each array or element it stands for, the steps of `place` after them. `None` when one is not known where it is written.
+    fn places_named(&mut self, place: ReachedPlace) -> Option<Vec<ReachedPlace>> {
+        let given: Vec<ReachedPlace> = match (self.items_at(place.root, place.steps.first()), self.array_binding(place.root)) {
+            (Some(items), _) => {
+                let opened = place.opened + usize::from(place.steps.is_empty());
+                items.into_iter().map(|item| ReachedPlace { root: item, steps: place.steps.iter().skip(1).copied().collect(), opened }).collect()
+            }
+            (None, Some(binding)) => self.modules().referenced_places(binding)?.into_iter().map(|array| ReachedPlace { root: array, ..place.clone() }).collect(),
+            (None, None) => return Some(vec![place]),
+        };
+        let mut named = Vec::new();
+        for ReachedPlace { root, steps, opened } in given {
+            for written in self.modules().named_places(root)? {
+                let (root, mut before) = self.place_steps(written);
+                before.extend(steps.iter().copied());
+                named.extend(self.places_named(ReachedPlace { root, steps: before, opened })?);
+            }
+        }
+        Some(named)
+    }
+
+    /// Whether `expr` is an array written in place, `[x, y]` or `[x; N]`.
+    pub(super) fn is_written_array(&self, expr: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. })
+    }
+
+    /// The elements the step `step` names of the array `array`, when it is one written in place: the one at an index that folds, any of
+    /// them at another, each with no step. `None` for any other expression.
+    fn items_at(&mut self, array: BodyExpressionId, step: Option<&ElementTargetStep>) -> Option<Vec<BodyExpressionId>> {
+        let items = match &self.state.design.expression_node(array).kind {
+            BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => return Some(vec![*element]),
+            _ => return None,
+        };
+        let Some(ElementTargetStep::Index(index)) = step.copied() else { return Some(items) };
+        if self.modules().runtime_read(index).is_some() {
+            return Some(items);
+        }
+        let at = self.expressions().fold_integer(index, ConstPosition::RangeIndexBound).and_then(|at| usize::try_from(at).ok());
+        Some(at.and_then(|at| items.get(at)).map_or(items.clone(), |item| vec![*item]))
+    }
+
+    /// The target the steps `steps` name from the root `root`, written at `place`.
+    fn target_of_steps(&mut self, place: BodyExpressionId, (root, steps): (BodyExpressionId, &[ElementTargetStep]), what: &str) -> Option<DriveTarget> {
         let file = self.file_of_expression(place);
         let span = self.state.design.expression_node(place).span;
-        let (root, steps) = self.place_steps(place);
+        if let Some(target) = self.reached_element_target(place, root, steps) {
+            return Some(target);
+        }
         let Some(decl) = self.carrier_root(root) else {
             self.coded(file, "E0222", span, format!("the target of a {what} is not a discrete carrier of this module (§8.2.10)"), "not a carrier");
             self.expressions().infer(place);
             return None;
         };
-        let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Port(p) => (p.value_type, p.direction),
-            DeclarationKind::Signal(s) => (s.value_type, None),
+        let port_ty = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(p) => p.value_type,
+            DeclarationKind::Signal(s) => s.value_type,
             _ => return None,
         };
         // a carrier declared inside generation is the array of its elements to a place outside its loops (§8.2.23)
         let declared = self.port_type(port_ty).map(|declared| self.modules().generated_read(root, decl, declared))?;
-        if !matches!(declared.innermost(), CheckedType::Carrier { .. }) {
-            self.coded(file, "E0222", span, format!("the target of a {what} is a node, not a discrete carrier (§8.2.10)"), "a node, not a carrier");
-            return None;
+        if let Some(why) = self.drive_owner(decl, Some(&declared)).refusal() {
+            return self.not_drivable(file, span, what, why);
         }
-        if direction == Some(crate::msl::ast::Direction::In) {
-            self.coded(file, "E0222", span, format!("the target of a {what} is an `in` port: a module never writes its own input (§5.2.5)"), "an `in` port");
-            return None;
-        }
-        // one index for each level of the array of carriers names the element
-        let (mut levels, mut at) = (Vec::new(), &declared);
-        while let CheckedType::Array(element, length) = at {
-            levels.push(length.clone());
+        // one index for each level of the array of carriers names the element; fewer name a sub-array, whose elements the drive
+        // reaches each (§5.1.8)
+        let mut levels = 0;
+        let mut at = &declared;
+        while let CheckedType::Array(element, _) = at {
+            levels += 1;
             at = element;
         }
-        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, ElementTargetStep::Index(_))) {
-            self.refuse_with(file, span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
-            self.state.carriers.book.refused.insert(decl);
-            self.expressions().infer(place);
-            return None;
-        }
-        let element = self.element_of(&steps[..levels.len()], &levels);
+        let element = self.element_reached(declared.clone(), &steps[..steps.len().min(levels)]);
         let held = self.expressions().infer(place)?;
-        Some(DriveTarget { carrier: decl, held, element, reached: false })
+        Some(DriveTarget { carrier: decl, held, element, levels: levels.checked_sub(steps.len()), reached: false })
+    }
+
+    /// The target of an element or a sub-array of `inst.name`, an array of resolved carriers of a child (§5.2.2): the module that
+    /// names one holds a drive of it, as of a resolved signal of the child. `None` when `root` is no such item.
+    fn reached_element_target(&mut self, place: BodyExpressionId, root: BodyExpressionId, steps: &[ElementTargetStep]) -> Option<DriveTarget> {
+        let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = self.state.design.expression_node(root).kind else { return None };
+        let whole = self.modules().reached_drive_target(root, item)?;
+        let levels = whole.levels?.checked_sub(steps.len()).filter(|_| steps.iter().all(|step| matches!(step, ElementTargetStep::Index(_))))?;
+        let held = self.expressions().infer(place)?;
+        Some(DriveTarget { held, levels: Some(levels), ..whole })
     }
 
     /// The steps from the root of `place` to it, outermost last, and the root expression.
@@ -149,6 +234,8 @@ impl CarrierTyping<'_, '_> {
                     steps.extend(place.elements.iter().rev().map(|index| ElementTargetStep::Index(*index)));
                     break;
                 }
+                // a port or a signal of an instance (`inst.name`) is the root of the place, whose elements the steps name
+                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
                 BodyExpressionKind::Field { expression: expr, .. } => {
                     steps.push(ElementTargetStep::Field);
                     at = *expr;
@@ -246,9 +333,12 @@ impl CarrierTyping<'_, '_> {
                 _ if level == 0 => Some(0),
                 _ => None,
             };
-            let (Some(at), Some(count)) = (self.expressions().fold_length(*index), count) else {
-                return if self.modules().runtime_read(*index).is_none() { Element::Unfolded } else { Element::Any };
-            };
+            // an index the run computes is no constant, whatever else it reads
+            if self.modules().runtime_read(*index).is_some() {
+                return Element::Any;
+            }
+            let at = self.expressions().fold_integer(*index, ConstPosition::RangeIndexBound).and_then(|at| u64::try_from(at).ok());
+            let (Some(at), Some(count)) = (at, count) else { return Element::Unfolded };
             flat = flat * count + at;
         }
         Element::At(flat)
@@ -262,4 +352,15 @@ enum ElementTargetStep {
     Index(BodyExpressionId),
     /// `.name` or `.0`.
     Field,
+}
+
+/// A place on the way from the one a commit writes to the carriers it may reach.
+#[derive(Clone, Debug)]
+struct ReachedPlace {
+    /// The expression it starts at.
+    root: BodyExpressionId,
+    /// The steps from it, outermost last.
+    steps: Vec<ElementTargetStep>,
+    /// The levels of arrays written in place it names whole: each element of them takes its part of the value.
+    opened: usize,
 }

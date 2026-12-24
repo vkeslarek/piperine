@@ -24,6 +24,14 @@ pub module CurrentControlledSwitch(p: Electrical, n: Electrical, sp: Electrical,
     initial: SwitchInitial = SwitchInitial::Off;
     /// The switch is closed.
     signal closed: Bit = initial == SwitchInitial::On;
+    /// Positive while the control current is above the band.
+    signal above_band: Tracked;
+    /// Positive while the control current is below the band.
+    signal below_band: Tracked;
+    /// Positive while the control current is under the upper edge of the band.
+    signal under_upper_edge: Tracked;
+    /// Positive while the control current is over the lower edge of the band.
+    signal over_lower_edge: Tracked;
 }
 
 analog for CurrentControlledSwitch {
@@ -36,22 +44,26 @@ analog for CurrentControlledSwitch {
         off_conductance
     };
     i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(conductance), None);
+    potential(above_band) +> i(sp, sn) - (it + ih.abs());
+    potential(below_band) +> (it - ih.abs()) - i(sp, sn);
+    potential(under_upper_edge) +> (it + ih.abs()) - i(sp, sn);
+    potential(over_lower_edge) +> i(sp, sn) - (it - ih.abs());
 }
 
 digital for CurrentControlledSwitch {
     on init() && ih <= 0.0 && i(sp, sn) >= it - ih.abs() && i(sp, sn) <= it + ih.abs() {
         closed <- true;
     }
-    on above(i(sp, sn) - (it + ih.abs())) {
+    on above(above_band) {
         closed <- true;
     }
-    on above((it - ih.abs()) - i(sp, sn)) {
+    on above(below_band) {
         closed <- false;
     }
-    on above((it + ih.abs()) - i(sp, sn)) && !init() && ih < 0.0 {
+    on above(under_upper_edge) && !init() && ih < 0.0 {
         closed <- false;
     }
-    on above(i(sp, sn) - (it - ih.abs())) && !init() && ih < 0.0 {
+    on above(over_lower_edge) && !init() && ih < 0.0 {
         closed <- true;
     }
 }

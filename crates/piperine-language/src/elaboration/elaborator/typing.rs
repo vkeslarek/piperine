@@ -1,11 +1,10 @@
 //! What the type table says of an expression, a binding or a written type, and of the instance being lowered: the one read of it (`ConstEval::typed`) and the IR types and widths that follow.
 
-use std::collections::BTreeMap;
 use piperine_ir::{ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::value::expressions::ValueTypes;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{CheckedType, ConstTerm, GenericSignature, GenericValue, Substitution};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericSignature, GenericValue, Substitution};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -27,7 +26,31 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The IR type of a type of the subset; `None` when no value has it in the IR.
     pub(in crate::elaboration) fn value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        ValueTypes { arena: &self.state.values.type_arena }.of(ty)
+        ValueTypes { arena: &self.state.values.type_arena, numbered: &self.state.values.numbered_types, types: self.state.types }.of(ty)
+    }
+
+    /// Whether a value of the function type `ty` is held as the number of the function it is (`numbered_functions.rs`).
+    pub(in crate::elaboration) fn numbers_functions_of(&self, ty: &CheckedType) -> bool {
+        self.state.values.numbered_types.holds(self.state.types, ty)
+    }
+
+    /// Whether `expr` gives a function value held as the number of the function it is.
+    pub(in crate::elaboration) fn is_numbered(&self, expr: BodyExpressionId) -> bool {
+        !self.state.values.numbered_types.is_empty() && self.typed(expr).is_some_and(|ty| self.numbers_functions_of(&ty))
+    }
+
+    /// Whether `function`, its generic arguments those of the substitution in force, takes or gives a function value held as a number:
+    /// only the body that calls it knows the functions.
+    pub(in crate::elaboration) fn passes_numbered_functions(&self, function: DeclarationId) -> bool {
+        let numbered = &self.state.values.numbered_types;
+        if numbered.is_empty() {
+            return false;
+        }
+        let data = self.state.design.declaration_data(function);
+        let DeclarationKind::Fn(signature) = &data.kind else { return false };
+        let taken = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).filter_map(|parameter| self.typed_local(parameter));
+        let given = signature.return_type.and_then(|written| self.typed_written(written));
+        taken.chain(given).any(|ty| numbered.mentions(self.state.types, &ty))
     }
 
     /// The IR type of what value code computes, binds or returns of type `ty`: [`Self::value_type`], and for a `str` the
@@ -57,7 +80,12 @@ impl<'d, 't> Elaboration<'d, 't> {
                 _ => None,
             },
             ConstTerm::Given(given) => {
-                let values = given.values(&|argument| self.width_read_by(substitution, argument), &|ty| self.level_count(&substitution.apply(ty)));
+                let given_type = |ty: &CheckedType| {
+                    let ty = substitution.apply(ty);
+                    let levels = self.level_count(&ty);
+                    (ty, levels)
+                };
+                let values = given.values(&|argument| self.width_read_by(substitution, argument), &given_type);
                 self.state.types.fold_with(given.expression(), values).and_then(|count| i128::try_from(count).ok())
             }
             _ => None,
@@ -96,16 +124,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         let width = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprWidth)?;
         let DeclarationKind::Const(data) = &self.state.design.declaration_data(width).kind else { return None };
         let signature = GenericSignature::of(self.state.design, owner);
-        let values: BTreeMap<DeclarationId, u128> = signature
-            .parameters()
-            .iter()
-            .zip(arguments)
-            .filter_map(|(parameter, argument)| match argument {
-                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
-                ConcreteValue::Const(count) => u128::try_from(*count).ok().map(|count| (parameter.declaration, count)),
-                _ => None,
-            })
-            .collect();
+        let mut values = FoldValues::default();
+        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+            match argument {
+                ConcreteValue::Type(ty) => values.bind_type(parameter.declaration, ty.clone(), self.level_count(ty)),
+                ConcreteValue::Const(count) => u128::try_from(*count).into_iter().for_each(|count| values.bind_number(parameter.declaration, count)),
+                _ => {}
+            }
+        }
         u32::try_from(self.state.types.fold_with(data.value?, values)?).ok()
     }
 

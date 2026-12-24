@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
+use piperine_language_fixtures::charge_locals::ChargeLocals;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
@@ -105,9 +106,9 @@ fn sites_are_numbered_in_source_order_and_named() {
 module D(a: Electrical, k: Electrical) { }
 analog for D {
     let vcrit = 0.6;
-    let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, vcrit), vcrit);
-    let w = limit(v(a), |n, o| n);
-    let hold = limit(v(k), |n, o| o) + 1.0;
+    let vd = limit(a, |new, old| pnjlim(new, old, 0.026, vcrit), vcrit, b: k);
+    let w = limit(a, |n, o| n);
+    let hold = limit(k, |n, o| o) + 1.0;
     let s = ac_stim(1.0);
     let u = ac_stim(2.0, 0.5);
 }
@@ -128,10 +129,10 @@ fn two_sites_written_with_one_name_are_named_apart() {
 module D(a: Electrical, k: Electrical) { sel: bool = true; }
 analog for D {
     if sel {
-        let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, 0.6), 0.6);
+        let vd = limit(a, |new, old| pnjlim(new, old, 0.026, 0.6), 0.6, b: k);
         i(a, k) +> vd;
     } else {
-        let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, 0.7), 0.7);
+        let vd = limit(a, |new, old| pnjlim(new, old, 0.026, 0.7), 0.7, b: k);
         i(a, k) +> vd;
     }
 }
@@ -147,7 +148,7 @@ fn a_site_under_an_if_is_refused_not_incorrectly_lowered() {
     // analog-structure T21 lifted this refusal (AS-06 AC 1): a `limit` under an `if` is lowered with
     // the `enabled` of its condition, never as an unconditional site. Kept under its name; it
     // asserts the lowering.
-    let src = "module D(a: Electrical) { }\nanalog for D { let x = if v(a) > 0.0 { limit(v(a), |n, o| n) } else { 0.0 }; }\nmodule Top() { let d = D { }(gnd); }";
+    let src = "module D(a: Electrical) { }\nanalog for D { let x = if v(a) > 0.0 { limit(a, |n, o| n) } else { 0.0 }; }\nmodule Top() { let d = D { }(gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
     assert!(body.limits()[0].enabled.is_some(), "a guarded site carries its condition");
@@ -208,11 +209,12 @@ module Top() { signal s: Electrical; signal t: Electrical; let m = M { }(s, gnd,
 fn a_sum_splits_into_direct_and_ddt_addends() {
     // The diode's contribution, as the spec's independent test writes it.
     let src = "
-module D(a: Electrical, k: Electrical) { cj0: f64 = 0.0; }
+module D(a: Electrical, k: Electrical) { signal charge_of_d: Charge; cj0: f64 = 0.0; }
 analog for D {
     let vd = v(a, k);
     let id = 1e-14 * ((vd / 0.026).exp() - 1.0);
-    i(a, k) +> id + gmin() * vd + ddt(cj0 * vd);
+    charge(charge_of_d) +> cj0 * vd;
+    i(a, k) +> id + gmin() * vd + ddt(charge_of_d);
 }
 module S(p: Electrical, q: Electrical, r: Electrical, s: Electrical) { }
 analog for S {
@@ -220,30 +222,30 @@ analog for S {
     let b = v(q);
     let x = v(r);
     let y = v(s);
-    i(p, q) +> a - (b + ddt(x));
-    i(p, r) +> -ddt(x);
-    i(p, s) +> ddt(x) + a - b + ddt(y);
-    i(q, r) +> (ddt(x)) - a + b;
-    i(q, s) +> -(a + ddt(y));
-    i(r, s) +> a - (b + x) + ddt(y);
+    i(p, q) +> a - (b + ddt(r));
+    i(p, r) +> -ddt(r);
+    i(p, s) +> ddt(r) + a - b + ddt(s);
+    i(q, r) +> (ddt(r)) - a + b;
+    i(q, s) +> -(a + ddt(s));
+    i(r, s) +> a - (b + x) + ddt(s);
 }
 module Top() { signal n1: Electrical; signal n2: Electrical; signal n3: Electrical; let d = D { }(n1, gnd); let s = S { }(n1, n2, n3, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let text = ir.print_structural();
-    assert_eq!(Block::contributions(&text, "D"), ["b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)"], "{text}");
+    assert_eq!(Block::contributions(&text, "D"), ["b0.flow +> direct (id + (gmin() * vd)), ddt charge_of_d"], "{text}");
     assert_eq!(
         Block::contributions(&text, "S"),
         [
-            // The sign of `-` crosses the parentheses: `a - b` direct, then `-ddt(x)`.
-            "b0.flow +> direct (a - b), neg ddt x",
-            "b1.flow +> neg ddt x",
+            // The sign of `-` crosses the parentheses: `a - b` direct, then `-ddt(r)`; the state is the potential of the node.
+            "b0.flow +> direct (a - b), neg ddt probe(r, gnd)",
+            "b1.flow +> neg ddt probe(r, gnd)",
             // Each maximal run between two `ddt` leaves is one direct addend, in source order.
-            "b2.flow +> ddt x, direct (a - b), ddt y",
+            "b2.flow +> ddt probe(r, gnd), direct (a - b), ddt probe(s, gnd)",
             // A run that starts negative is a negated addend over the run with its signs flipped.
-            "b3.flow +> ddt x, neg direct (a - b)",
-            "b4.flow +> neg direct a, neg ddt y",
+            "b3.flow +> ddt probe(r, gnd), neg direct (a - b)",
+            "b4.flow +> neg direct a, neg ddt probe(s, gnd)",
             // A sub-sum with no `ddt` in it is one leaf, kept as written.
-            "b5.flow +> direct (a - (b + x)), ddt y",
+            "b5.flow +> direct (a - (b + x)), ddt probe(s, gnd)",
         ],
         "{text}"
     );
@@ -257,9 +259,9 @@ analog for R {
     let x = v(p, n);
     let y = v(p);
     i(p, n) +> x;
-    i(n, p) +> ddt(x);
-    i(n, p) +> y + ddt(x);
-    i(n, p) +> -ddt(x);
+    i(n, p) +> ddt(p, n);
+    i(n, p) +> y + ddt(p, n);
+    i(n, p) +> -ddt(p, n);
 }
 module Top() { signal s: Electrical; let r = R { }(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -267,7 +269,7 @@ module Top() { signal s: Electrical; let r = R { }(s, gnd); }";
     assert_eq!(Block::branches(&text, "R"), ["branch b0 (p, n) flow"], "{text}");
     assert_eq!(
         Block::contributions(&text, "R"),
-        ["b0.flow +> direct x", "b0.flow +> neg ddt x", "b0.flow +> neg direct y, neg ddt x", "b0.flow +> ddt x"],
+        ["b0.flow +> direct x", "b0.flow +> neg ddt probe(p, n)", "b0.flow +> neg direct y, neg ddt probe(p, n)", "b0.flow +> ddt probe(p, n)"],
         "`i(n, p) +> e` is `i(p, n) +> -e` (§11 rule 10): {text}"
     );
 }
@@ -297,6 +299,28 @@ fn potential_and_flow_on_one_branch_is_e0415() {
 }
 
 #[test]
+fn a_selector_with_a_match_runs() {
+    // EVAL-05 (§11 rules 2 and 3): what selects a contribution is any expression of the block's stage: a `match` that gives the
+    // condition of an `if`, with a guard and a name it binds, and a `match` whose arms contribute
+    let design = |body: &str| {
+        format!("module M(a: Electrical, k: Electrical, in c: Bit<u8>) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; signal c: Bit<u8> = 0; let m = M {{ }}(s, gnd, c); }}")
+    };
+    let arms = "match c { 0 => { i(a, k) +> 1.0; } n if n < 9 => { v(a, k) +> 2.0; } _ => { i(a, k) +> 3.0; } }";
+    for body in ["if match c { 0 => false, n if n < 9 => { let m = n + 1; m > 4 }, _ => false } { v(a, k) +> 1.0; } else { i(a, k) +> 0.0; }", arms] {
+        let text = SourceElaboration::ir(&design(body), "Top").print_structural();
+        assert_eq!(Block::branches(&text, "M"), ["branch b0 (a, k) switch"], "{body}\n{text}");
+    }
+    // one that reads a probe is no selector of a branch with a potential, wherever the `match` reads it
+    for body in [
+        "if match c { 0 => v(a) > 0.0, _ => false } { v(a, k) +> 1.0; } else { i(a, k) +> 0.0; }",
+        "match v(a) > 0.0 { true => { v(a, k) +> 1.0; } false => { i(a, k) +> 0.0; } }",
+    ] {
+        let found = SourceElaboration::run(&design(body), "Top").expect_err(body);
+        assert!(SourceElaboration::codes(&found).iter().all(|code| code == "E0414"), "{body}: {found:?}");
+    }
+}
+
+#[test]
 fn a_single_addend_is_one_direct_addend() {
     let src = "
 module M(p: Electrical, n: Electrical) { r: f64 = 1.0; }
@@ -310,7 +334,8 @@ module Top() { signal s: Electrical; let m = M { }(s, gnd); }";
 #[test]
 fn the_device_bodies_equal_the_structural_goldens() {
     // The five devices of the M1 library, placed once each, printed in structural form: each
-    // body (and each function the diode calls) is the block `piperine-ir` pins byte for byte.
+    // body (and each function the diode calls) is the block `piperine-ir` pins byte for byte, the charge of the capacitor
+    // and of the diode held by the local of its signal (T777).
     let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "..", "tests", "e2e", "twins", "devices.msl"].iter().collect();
     let devices = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let top = "mod devices;\nuse devices::*;\nmodule Top() {\n    signal a: Electrical;\n    let r = Resistor { r: 1k }(a, gnd);\n    let c = Capacitor { c: 1e-12 }(a, gnd);\n    let v = Vsource { dc: 1.0 }(a, gnd);\n    let i = Isource { }(a, gnd);\n    let d = Diode { }(a, gnd);\n}\n";
@@ -319,7 +344,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
     let ir = piperine_language::elaboration::Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
-    assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    assert_eq!(observables, ObservableLines::devices(), "the charge of the capacitor, the named `let`s of the diode and its charge");
     // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
     // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
     let text = ArenaPaths::named(&text);
@@ -331,7 +356,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
         ("diode.txt", &["body Diode", "fn pnjlim", "fn vt"][..]),
     ] {
         let golden_path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "piperine-ir", "tests", "golden", file].iter().collect();
-        let golden = ArenaPaths::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display())));
+        let golden = ArenaPaths::named(&ChargeLocals::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display()))));
         for head in heads {
             assert_eq!(Block::of(&text, head), Block::of(&golden, head), "`{head}` of {file}");
         }
@@ -344,10 +369,10 @@ fn a_ddt_off_the_top_of_a_flow_contribution_is_refused() {
     // rate read as `Expr::Derivative`, never lowered as if direct. Kept under its name; it asserts
     // the lowering.
     for body in [
-        "i(p, n) +> 2.0 * ddt(v(p, n));",
-        "v(p, n) +> 3.0 * ddt(v(p));",
-        "let q = ddt(v(p)); i(p, n) +> q;",
-        "i(p, n) +> ddt(v(p), 1e-6);",
+        "i(p, n) +> 2.0 * ddt(p, n);",
+        "v(p, n) +> 3.0 * ddt(p);",
+        "let q = ddt(p); i(p, n) +> q;",
+        "i(p, n) +> ddt(p) * v(p, n);",
     ] {
         let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
@@ -456,24 +481,74 @@ fn a_non_positive_abstol_is_e0204() {
 
 #[test]
 fn last_accepted_lowers_to_its_term() {
-    // §14.15, ABI §6.1.2: one call is one site, whose input the block computes where the call stands and whose value is the pin
+    // §14.15, ABI §6.1.2: one call is one site, whose input is the potential of the branch (§14 rule 3a) and whose value is the pin
     // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
-    let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(v(a, gnd)); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
+    let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(a, gnd); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.last_accepted().len(), 1);
     let text = ir.to_string();
-    assert!(text.contains("last_accepted0(last_accepted0_input)") && text.contains("let last_accepted0_input$raw = probe(a, gnd)"), "{text}");
+    assert!(text.contains("last_accepted0(probe(a, gnd))"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");
 }
 
 #[test]
+fn an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow() {
+    // §3: a local of type `Option` is assigned as any local is, and the presence of the `max` it holds follows the flow to
+    // the `delay`, which a structural param decides here
+    let source = |k: &str| format!("module Top() {{ k: bool = {k}; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; let lm = Some(1u); if k {{ lm = None; }} v(o) +> delay(a, 1n, lm); }}");
+    let maxima = |k: &str| -> Vec<bool> {
+        let ir = SourceElaboration::ir(&source(k), "Top");
+        let top = ir.top().body();
+        assert!(top.params()[0].structural, "`k` decides whether the `max` is given");
+        top.delays().iter().map(|site| site.maximum.is_some_and(|maximum| matches!(ir.expression(maximum), piperine_ir::Expression::Real(value) if value.get() == 1e-6))).collect()
+    };
+    assert_eq!(maxima("false"), [true]);
+    assert_eq!(maxima("true"), [false]);
+}
+
+#[test]
+fn the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands() {
+    // §8.1.2: a `delay` reads the local as the statements before it left it: which params are structural, and the `max` of the site
+    let site = |body: &str, k: &str| {
+        let source = format!("module Top() {{ k: bool = {k}; r: f64 = 1.0; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; {body} }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.top().body();
+        let structural: Vec<bool> = top.params().iter().map(|param| param.structural).collect();
+        let maximum = top.delays()[0].maximum.map(|maximum| match ir.expression(maximum) {
+            piperine_ir::Expression::Real(value) => value.get(),
+            other => panic!("a constant `max`, found {other:?}"),
+        });
+        (structural, maximum)
+    };
+    // the contribution and the `if` over `r` choose nothing of the local, so `r` stays settable
+    let assigned = "let lm = Some(1u); if r > 0.0 { i(a, o) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
+    assert_eq!(site(assigned, "true"), (vec![true, false], Some(2e-6)));
+    assert_eq!(site(assigned, "false"), (vec![true, false], None));
+    // an assignment after the `delay` does not reach it
+    assert_eq!(site("let lm = Some(1u); v(o) +> delay(a, 1n, lm); if k { lm = None; }", "true"), (vec![false, false], Some(1e-6)));
+}
+
+#[test]
 fn a_guarded_limit_reading_a_limit_let_makes_one_site_per_call() {
-    // §14.7.2a: the input of the second `limit` reads the first's result, its own site, never a second one
-    let src = "fn keep(new: f64, old: f64) -> f64 { new }\nmodule D(a: Electrical) { }\nanalog for D { if v(a) > 0.0 { let x = limit(v(a), |n, o| n); let y = limit(x - 1.0, keep); i(a) +> y; } else { let x = -limit(v(a), keep); let y = limit(x + 1.0, keep); i(a) +> y; } }\nmodule Top() { let d = D { }(gnd); }";
+    // §14.7.2a: the node the guarded `limit` names is written over the result of the first, which is its own site, never a second one
+    let src = "fn keep(new: f64, old: f64) -> f64 { new }\nmodule D(a: Electrical) { signal low: Tracked; signal high: Tracked; }\nanalog for D { let x = limit(a, |n, o| n); let w = -limit(a, keep); potential(low) +> x - 1.0; potential(high) +> w + 1.0; if v(a) > 0.0 { let y = limit(low, keep); i(a) +> y; } else { let y = limit(high, keep); i(a) +> y; } }\nmodule Top() { let d = D { }(gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
     let names: Vec<&str> = body.limits().iter().map(|site| site.name.as_str()).collect();
-    assert_eq!(names, ["x", "y", "limit2", "y3"], "one site per `limit` written");
+    assert_eq!(names, ["x", "limit1", "y", "y3"], "one site per `limit` written");
+    let guarded: Vec<bool> = body.limits().iter().map(|site| site.enabled.is_some()).collect();
+    assert_eq!(guarded, [false, false, true, true], "each under a condition carries it");
+}
+
+#[test]
+fn a_device_site_after_an_exit_held_by_a_flag_is_enabled_where_no_exit_was_taken() {
+    // §11 rule 12 with §14.7: the `break` reads a local the loop assigns, so what follows it runs where the flag of the exit is not
+    // set: the loop is unrolled, one `limit` per iteration, each with the condition it runs under
+    let src = "module Top() { signal p: Electrical; let d = D(p); }\nmodule D(p: Electrical) {}\n\
+               analog for D { let stop = false; let y = 0.0; for k in 0..2 { if stop { break; } y = y + limit(p, |new: f64, old: f64| new); stop = v(p) > 0.5; } i(p) +> y; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let body = ir.bodies().find(|body| body.name() == "D").expect("body D");
+    assert_eq!(body.limits().len(), 2, "one site per iteration");
     assert!(body.limits().iter().all(|site| site.enabled.is_some()), "each carries its condition");
 }

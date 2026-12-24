@@ -29,7 +29,7 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     /// The params the host bound before the run.
     pub(in crate::elaboration) overrides: StructuralOverrides,
     /// Every trait and `impl` of the design: what a call through a bound resolves against (`methods.rs`).
-    pub(in crate::elaboration) impls: crate::types::ImplTable<'d>,
+    pub(in crate::elaboration) impls: std::rc::Rc<crate::types::ImplTable<'d>>,
     /// What the run has reported so far, in report order.
     pub(in crate::elaboration) diagnostics: Vec<DesignDiagnostic>,
     /// The state of value code (§1.5, §3): the type, continuity and origin of every IR expression, the divergences, the
@@ -55,7 +55,7 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
 impl<'d, 't> ElaborationState<'d, 't> {
     /// The state of a run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads
     /// through a child of a child the runs before it found (`demands`).
-    pub(in crate::elaboration) fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: Vec<crate::elaboration::structure::reach::demands::NestedDemand>) -> Self {
+    pub(in crate::elaboration) fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: crate::elaboration::structure::reach::demands::NestedDemands) -> Self {
         ElaborationState {
             design,
             types,
@@ -63,7 +63,7 @@ impl<'d, 't> ElaborationState<'d, 't> {
             builder: IrBuilder::new(),
             locator: Locator::new(design),
             overrides,
-            impls: crate::types::ImplTable::new(design),
+            impls: types.impl_table(),
             diagnostics: Vec::new(),
             values: ExpressionTables::default(),
             functions: FunctionTables::default(),
