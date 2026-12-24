@@ -128,12 +128,7 @@ impl ModuleTyping<'_, '_> {
         if given.is_none() && self.connects_written_array(field.value, &expected, view.field_direction(data.direction)) {
             return;
         }
-        let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
-            (wanted, Some(found)) => wanted == found,
-            (_, None) => false,
-        };
-        if !fits {
+        if !self.connects_reference(field.value, given.as_ref().map(|(_, found)| found), &expected) {
             self.literal_field_mismatch(file, field, &field.name.text, &format!("a carrier or node of `{}`", expected.name(self.state.design)));
             self.expressions().infer(field.value);
             return;
@@ -247,12 +242,7 @@ impl ModuleTyping<'_, '_> {
         if given.is_none() && self.connects_written_array(field.value, &expected, direction) {
             return;
         }
-        let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
-            (wanted, Some(found)) => wanted == found,
-            (_, None) => false,
-        };
-        if !fits {
+        if !self.connects_reference(field.value, given.as_ref().map(|(_, found)| found), &expected) {
             self.literal_field_mismatch(file, field, &leaf.path, &format!("a carrier or node of `{}`", expected.name(self.state.design)));
             self.expressions().infer(field.value);
             return;

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PathSegment, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PathSegment, PomResolution, BodyStatementKind, SyntaxUnaryOperator};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
@@ -526,31 +526,26 @@ impl GenericsSolver<'_, '_> {
         satisfied.then_some(())
     }
 
-    /// The argument `node` for `parameter`: a type for a type or nature parameter, a const for a
-    /// const parameter, which a lone name may also spell (`Delay<u8, N>`, §3.8.5).
+    /// The argument `node` for `parameter`: a type for a type or nature parameter, a const for a const parameter. A lone name is
+    /// whichever of the two it names (`Delay<u8, N>`, §3.8.5).
     pub(in crate::types) fn generic_argument(&mut self, parameter: &GenericParameter, node: &GenericArgumentNode, file: FileId) -> Option<GenericValue> {
-        match (&parameter.kind, node) {
-            // a single name of a const parameter or a `const` item is a constant, never a type (§3.8.5)
-            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) if let Some(named) = GenericSignature::constant_named_by(self.state.design, *ty) => {
-                let constant = self.state.design.declaration_data(named).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-                let at = self.state.design.type_node(*ty).span;
-                self.coded(file, "E0187", at, format!("`{}` takes a type here, found the constant `{constant}` (§3.8.5)", parameter.name), "a type");
+        let design = self.state.design;
+        match (&parameter.kind, design.constant_argument(node), node) {
+            (ParameterKind::Const(_), Some(constant), _) => self.const_term(constant, file).map(GenericValue::Const),
+            (ParameterKind::Type | ParameterKind::Nature, None, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
+            (ParameterKind::Const(_), None, GenericArgumentNode::Type(ty)) => {
+                self.coded(file, "E0187", design.type_node(*ty).span, format!("`{}` takes a constant here, found a type (§3.8.5)", parameter.name), "a constant");
                 None
             }
-            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
-            (ParameterKind::Const(_), GenericArgumentNode::Const(expr)) => self.const_term(*expr, file).map(GenericValue::Const),
-            (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.constant_term_named_by(*ty) {
-                Some(named) => Some(GenericValue::Const(named)),
-                None => {
-                    self.checker.coded(file, "E0187", self.checker.state.design.type_node(*ty).span, format!("`{}` takes a constant here, found a type (§3.8.5)", parameter.name), "a constant");
-                    None
-                }
-            },
-            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Const(expr)) => {
-                let at = self.state.design.expression_node(*expr).span;
-                self.coded(file, "E0187", at, format!("`{}` takes a type here, found a constant (§3.8.5)", parameter.name), "a type");
+            (ParameterKind::Type | ParameterKind::Nature, Some(constant), _) => {
+                let found = match node {
+                    GenericArgumentNode::Type(_) => format!("the constant `{}`", design.written_text(constant)),
+                    GenericArgumentNode::Const(_) => "a constant".to_string(),
+                };
+                self.coded(file, "E0187", design.expression_node(constant).span, format!("`{}` takes a type here, found {found} (§3.8.5)", parameter.name), "a type");
                 None
             }
+            (_, None, GenericArgumentNode::Const(_)) => None,
         }
     }
 
@@ -577,32 +572,15 @@ impl GenericsSolver<'_, '_> {
         self.expressions().lower_type_quietly(default)
     }
 
-    /// The constant a type node that is a single name spells (§3.8.5): a const parameter is itself (`N` in `Delay<u8, N>`), a
-    /// `const` item its value, folded where the checker folds it. `None` for a name of anything else.
-    pub(in crate::types) fn constant_term_named_by(&mut self, ty: BodyTypeId) -> Option<ConstTerm> {
-        let named = GenericSignature::constant_named_by(self.state.design, ty)?;
-        let data = self.state.design.declaration_data(named);
+    /// The value of the `const` item of a namespace that the const expression `expr` is the bare name of, with the file it is written
+    /// in. `None` for a `const` of an `impl` or a trait, whose value is read over the arguments its owner is given.
+    fn constant_item_value(&self, expr: BodyExpressionId) -> Option<(BodyExpressionId, FileId)> {
+        let data = self.state.design.declaration_data(self.state.design.path_declaration(expr)?);
+        let is_associated = data.parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
         match &data.kind {
-            DeclarationKind::Const(item) => {
-                let (value, file) = (item.value?, data.file);
-                self.const_term(value, file)
-            }
-            _ => Some(ConstTerm::Param(named)),
-        }
-    }
-
-    /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.
-    pub(in crate::types) fn const_parameter_named_by(&self, ty: BodyTypeId) -> Option<DeclarationId> {
-        let BodyTypeKind::Path(path) = &self.state.design.type_node(ty).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(PomResolution::Declaration(decl)) if self.is_const_parameter(decl) => Some(decl),
+            DeclarationKind::Const(item) if !is_associated => Some((item.value?, data.file)),
             _ => None,
         }
-    }
-
-    /// Whether `decl` is a const generic parameter.
-    fn is_const_parameter(&self, decl: DeclarationId) -> bool {
-        matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Const { .. }))
     }
 
     /// A const generic argument as the checker knows it (§3.8.5): an integer or `bool` literal, a
@@ -645,6 +623,10 @@ impl GenericsSolver<'_, '_> {
             BodyExpressionKind::Path(_) => {
                 if let Some(parameter) = self.generic_parameter_of(expr) {
                     return Some(ConstTerm::Param(parameter));
+                }
+                // a `const` is the term its value is: a `bool` and a negative integer too
+                if matches!(position, ConstPosition::ConstArgument) && let Some((value, file)) = self.constant_item_value(expr) {
+                    return self.const_term_refused_with(value, file, position);
                 }
             }
             _ => {}

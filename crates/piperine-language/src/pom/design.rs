@@ -671,6 +671,7 @@ impl DesignBuilder {
             expression_parent: Vec::new(),
             expression_statement: Vec::new(),
             bundle_leaves: Default::default(),
+            constant_names: Default::default(),
             names: NameTables::default(),
             language_items: LanguageItemCell::default(),
             implementations: ImplementationCell::default(),

@@ -109,6 +109,8 @@ impl ValueLowering<'_, '_, '_> {
         // every instance has its number before any entry is built, so a field of a struct (or of another instance) that
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
         let mut found = self.state.types.generic_instances();
+        // a bundle is its carriers, and no value
+        found.retain(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
         for decl in &decls {
             self.add_field_instances(&Nominal::plain(*decl), &mut found);
         }
@@ -167,6 +169,13 @@ impl ValueLowering<'_, '_, '_> {
         };
         self.state.values.type_arena.shapes.push(shape);
         self.state.builder.type_data(data)
+    }
+
+    /// [`Self::value_type`] of the type `ty` of what a body declares, whose instances of generic types that only the arguments and the
+    /// params of its module name (`S<n>`, `A<N>` under `M<2>`) are entered in the IR's types first.
+    pub(in crate::elaboration) fn held_value_type(&mut self, ty: &CheckedType) -> Option<ValueType> {
+        self.register_instances(ty);
+        self.value_type(ty)
     }
 
     /// The arena entry of every instance of a generic struct or enum the type `ty` holds, and of every one the fields of

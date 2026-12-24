@@ -495,7 +495,7 @@ impl CheckedType {
     }
 
     /// The type with each const term it holds, the length of an array, the width of a number or a const argument of a struct or an enum at any
-    /// depth, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
+    /// depth, in what a carrier carries too, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
     pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
         self.replacing_terms(&|term| read(term).map(ConstTerm::Value))
     }
@@ -510,6 +510,9 @@ impl CheckedType {
             CheckedType::Enum(nominal) => CheckedType::Enum(nominal.replacing_terms(replace)),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| item.replacing_terms(replace)).collect()),
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| param.replacing_terms(replace)).collect(), within(ret), capture.clone()),
+            CheckedType::Carrier { nature, value } => CheckedType::Carrier { nature: *nature, value: within(value) },
+            CheckedType::Range { element, iterable } => CheckedType::Range { element: within(element), iterable: *iterable },
+            CheckedType::Iterator { element, reversible } => CheckedType::Iterator { element: within(element), reversible: *reversible },
             CheckedType::GenericInteger { signed, width } => match replace(width) {
                 Some(ConstTerm::Value(bits)) => match u32::try_from(bits).ok().filter(|bits| *bits > 0) {
                     Some(bits) if *signed => CheckedType::Integer(bits),
