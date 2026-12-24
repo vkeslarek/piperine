@@ -1093,7 +1093,7 @@ impl ValueLowering<'_, '_, '_> {
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
             // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference_let(scope, out, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(held @ CheckedType::Array(..)) if self.state.types.handle(binding) || matches!(held.innermost(), CheckedType::Node(_) | CheckedType::AnyNode)) => self.digital().lower_array_reference_let(scope, out, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
                 let Some(node) = self.analog().node_bound_to(scope, init) else { return false };

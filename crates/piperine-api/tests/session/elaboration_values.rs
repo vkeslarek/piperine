@@ -600,6 +600,29 @@ fn the_methods_and_the_closures_over_a_node_a_function_may_be_left_without_run_f
 }
 
 #[test]
+fn a_closure_of_a_function_reads_the_node_its_call_was_given() {
+    // §1.5.14, §3 rule 7: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `summed(p)` is (1 + 5) + (2 + 5) = 13 and `summed(q)` 3 + 4 = 7;
+    // `passed(p)` is 2 * 5 and, at the operating point, where `ddt` is 0, 1: 11. `chosen(p, q)` takes the closure that captures, 3 * 5,
+    // for v(q) is above 1.5, and `chosen(p, r)` the first, 3. `across` is 2 * v(p, q) = 6, and `nested(p, q)` 2 + summed(p) - 2 = 13
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  fn apply<F: Fn(f64) -> f64>(g: F, x: f64) -> f64 { g(x) }\n\
+                  fn summed(a: Electrical) -> f64 { let f = |x: f64| x + v(a); f(1.0) + f(2.0) }\n\
+                  fn passed(a: Electrical) -> f64 { apply(|x: f64| x * v(a), 2.0) + apply(|x: f64| ddt(a) + x, 1.0) }\n\
+                  fn chosen(a: Electrical, b: Electrical) -> f64 { let f = |x: f64| x; if v(b) > 1.5 { f = |x: f64| x * v(a); } f(3.0) }\n\
+                  fn across(n: [Electrical; 2]) -> f64 { let m = n; let d = |s: f64| s * v(m[0], n[1]); d(2.0) }\n\
+                  fn nested(a: Electrical, b: Electrical) -> f64 { let f = |x: f64| x + summed(a); let g = |m: Electrical| f(v(m)) - v(b); g(b) }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, o: [VSignal; 7]) { }\n\
+                  analog for Reads {\n\
+                  potential(o[0]) +> summed(p); potential(o[1]) +> summed(q); potential(o[2]) +> passed(p); potential(o[3]) +> chosen(p, q);\n\
+                  potential(o[4]) +> chosen(p, r); potential(o[5]) +> across([p, q]); potential(o[6]) +> nested(p, q);\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal o: [VSignal; 7];\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 }; let reads = Reads(p, q, r, o); }\n";
+    let wanted = [13.0, 7.0, 11.0, 15.0, 3.0, 6.0, 13.0];
+    let names: Vec<String> = (0..wanted.len()).map(|at| format!("Top.o[{at}]")).collect();
+    ValueDesign::assert_operating_point(design, &names.iter().map(String::as_str).zip(wanted).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_reference_to_a_carrier_that_is_left_out_is_none() {
     // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
     let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\

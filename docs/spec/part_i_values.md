@@ -642,7 +642,9 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   return type, when written, is followed by a block. A closure may read the locals, the
   parameters and the `self` of the body that contains it: each is captured by value where the
   closure is written, so the closure holds a copy and a later assignment of the local does
-  not reach it. A closure **MUST NOT** call itself.
+  not reach it. A closure **MUST NOT** call itself. A captured reference (§3 rule 7) stays the reference it is, and the
+  closure does not carry a node out of the call that was given it: returning that closure is `E0133` (*PARA REVISÃO,
+  pending user review*).
 - **§1.5.15** `e?` is `match Try::branch(e) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, the
   function of the trait `Try<T, R>`, where `R` is the result type of the enclosing function or closure taken from the expected type of
   the position (P5.2). `Option` implements `Try` in MSL (`impl<T, U> Try<T, Option<U>> for Option<T>`), so `e?` takes an `Option<T>`
@@ -1246,7 +1248,7 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4) | elaboration |
+| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
 
 **Examples**
 

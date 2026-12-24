@@ -1,7 +1,8 @@
 //! Handles (part I §3.1.5): a function parameter of a nature type, and `self` of an
 //! `impl` on a nature, stands for the carrier the caller passes. A handle is read (a discrete one gives its
 //! value), probed (`v(a)`, `temp(self)`), passed on to another function and has carrier methods called on it
-//! (`a.prev()`); it is never returned or stored (`E0133`, `handles` rules below).
+//! (`a.prev()`); it is never returned or stored (`E0133`, `handles` rules below). A closure may capture one (§1.5.14), and does not
+//! carry it out of the call.
 //!
 //! The type of a handle is the type of the carrier: `CheckedType::Node` for a continuous nature, `CheckedType::Carrier` for a
 //! discrete one. [`Types::handle`](crate::types::Types::handle) says which parameters are handles.
@@ -11,8 +12,9 @@ use std::rc::Rc;
 
 use crate::evaluation::StructureUse;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
+use crate::pom::{BlockNode, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
 
+use super::reference_places::DEEPEST_REFERENCE;
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
 use crate::types::GenericBound;
@@ -121,9 +123,14 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The handle a block's tail expression yields, if it has a tail.
-    fn handle_in_block(&self, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
-        match block.statements.last().map(|stmt| &self.state.design.statement_node(*stmt).kind) {
-            Some(BodyStatementKind::Expression { expression: expr, semi: false }) => self.handle_held(*expr),
+    fn handle_in_block(&self, block: &BlockNode) -> Option<BodyExpressionId> {
+        self.handle_held(self.block_tail(block)?)
+    }
+
+    /// The expression `block` gives as its value, if it has one.
+    fn block_tail(&self, block: &BlockNode) -> Option<BodyExpressionId> {
+        match self.state.design.statement_node(*block.statements.last()?).kind {
+            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
             _ => None,
         }
     }
@@ -178,9 +185,10 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `E0133` for every use of a handle in `function` that stores it where a value is needed (§3.1.5, D12): a `return` of a
-    /// function whose result `ret` is no reference, a struct field, a tuple or array element or a closure holding one, or an
-    /// assignment or a commit writing through one. Passing it, returning it as a reference and binding it to a `let` keep it a
-    /// reference.
+    /// function whose result `ret` is no reference, a struct field or a tuple or array element holding one, an assignment or a commit
+    /// writing through one, or a closure that carries it out of the call: one the function returns, and one whose own value it is.
+    /// Passing it, returning it as a reference, binding it to a `let` and reading it in a closure called there keep it a reference
+    /// (§1.5.14).
     pub(in crate::types) fn check_handle_uses(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
         let returns_reference = ret.is_some_and(|ret| Self::is_handle_type(ret) || self.is_bundle_type(ret));
         if self.state.result.handles.is_empty() {
@@ -202,9 +210,11 @@ impl ModuleTyping<'_, '_> {
                 BodyExpressionKind::Assign { left: lhs, .. } if self.handle_named(*lhs).is_some() => found.push((self.state.design.expression_node(*lhs).span, *lhs, "written through")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.bundle_handle_root(*lhs).is_some() => written.push(*lhs),
                 BodyExpressionKind::Closure { body, .. } => {
-                    let mut inside = Vec::new();
-                    crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(*body, &mut inside);
-                    found.extend(inside.into_iter().filter(|inner| self.handle_held(*inner).is_some()).map(|inner| (self.state.design.expression_node(inner).span, inner, "captured by a closure")));
+                    let returned = match &self.state.design.expression_node(*body).kind {
+                        BodyExpressionKind::Block(block) => self.returned_values(block),
+                        _ => Vec::new(),
+                    };
+                    found.extend(returned.into_iter().chain([*body]).filter(|value| self.handle_held(*value).is_some()).map(|value| (self.state.design.expression_node(value).span, value, "returned by a closure")));
                 }
                 _ => {}
             }
@@ -217,6 +227,7 @@ impl ModuleTyping<'_, '_> {
                 _ => {}
             }
         }
+        found.extend(self.returned_captures(function).into_iter().map(|(value, handle)| (self.state.design.expression_node(value).span, handle, "returned in a closure that captures it")));
         for place in written {
             self.written_through_a_bundle(place);
         }
@@ -226,6 +237,72 @@ impl ModuleTyping<'_, '_> {
             let message = format!("the handle `{name}` is {how}: a handle is read, probed, passed on and has carrier methods called on it, nothing else (§3.1.5)");
             self.coded(file, "E0133", span, message, "a handle kept past its call");
         }
+    }
+
+    /// The values the body of `function` returns that are a closure capturing a node handle, each with an expression that names the
+    /// handle in it.
+    fn returned_captures(&self, function: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
+        let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &self.state.design.declaration_data(function).kind else { return Vec::new() };
+        let mut open: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.block_tail(body)).collect();
+        let mut found = Vec::new();
+        while let Some(value) = open.pop() {
+            match self.handle_captured(value, 0) {
+                Some(handle) => found.push((value, handle)),
+                None => open.extend(self.parts_of_value(value)),
+            }
+        }
+        found
+    }
+
+    /// The expressions the value of `expr` is one of or is made of: the tail of a block, the arms of a choice, the `break`s of a loop and
+    /// the parts of a tuple, an array or a struct.
+    fn parts_of_value(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
+        let design = self.state.design;
+        match &design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => vec![*inner],
+            BodyExpressionKind::Block(block) => self.block_tail(block).into_iter().collect(),
+            BodyExpressionKind::If { then, else_, .. } => self.block_tail(then).into_iter().chain(*else_).collect(),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
+            BodyExpressionKind::Loop { body } => crate::pom::BodyWalk::new(design).breaks_of_loop(body),
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
+            BodyExpressionKind::Struct { fields, .. } => fields.iter().map(|field| field.value).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The expression that names a node handle in the closure `expr` is, itself or through the `let`s that name it. `None` for any
+    /// other expression and for a closure that captures no node.
+    fn handle_captured(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyExpressionId> {
+        if depth >= DEEPEST_REFERENCE {
+            return None;
+        }
+        let design = self.state.design;
+        match &design.expression_node(expr).kind {
+            BodyExpressionKind::Closure { body, .. } => {
+                let mut inside = Vec::new();
+                crate::pom::BodyWalk::new(design).descendants_depth_first(*body, &mut inside);
+                inside.into_iter().find_map(|inner| self.handle_through_lets(inner, depth + 1).or_else(|| self.let_value_named(inner).and_then(|value| self.handle_captured(value, depth + 1))))
+            }
+            BodyExpressionKind::Path(_) => self.handle_captured(self.let_value_named(expr)?, depth + 1),
+            _ => None,
+        }
+    }
+
+    /// The expression of the handle `expr` names, itself or through the `let`s bound to it.
+    fn handle_through_lets(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyExpressionId> {
+        match self.handle_named(expr) {
+            Some(handle) => self.is_node_handle(handle).then_some(expr),
+            None if depth < DEEPEST_REFERENCE => self.handle_through_lets(self.let_value_named(expr)?, depth + 1),
+            None => None,
+        }
+    }
+
+    /// The value the `let` that the name `expr` is was written with.
+    fn let_value_named(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
+        let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        self.is_binding(named).then(|| self.reference_initializer(named)).flatten()
     }
 
     /// Records `expr`, of the type `ty`, when it is an `if` or a `match` whose result is a node, or in a module body a bundle: a
