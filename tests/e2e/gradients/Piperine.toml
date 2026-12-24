@@ -133,6 +133,33 @@ print_step = 1e-4
 print = ["GradientTransition.cap"]
 streams = ["on_ramp", "after_ramp"]
 
+[run.array]
+top = "GradientArray"
+analysis = "transient"
+stop = 2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientArray.cap"]
+streams = ["before", "after"]
+
+[run.others]
+top = "GradientOthers"
+analysis = "transient"
+stop = 1.5e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientOthers.cap"]
+streams = ["end"]
+
+[run.integrator]
+top = "GradientIntegrator"
+analysis = "transient"
+stop = 1.5e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientIntegrator.direct_cap"]
+streams = ["direct", "restated", "prior"]
+
 [run.zero]
 top = "GradientZero"
 analysis = "transient"

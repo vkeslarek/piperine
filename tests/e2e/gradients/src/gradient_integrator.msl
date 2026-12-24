@@ -1,0 +1,127 @@
+//! `gradient_integrator`: a sampled integral regulator around an RC, its carrier written in three ways. Every `T = 0.25 ms`, `n = 1, 2, ..`, with
+//! `e_n = reference - x(n T)` and `S_n` the level the RC is driven by from `n T` on (`S_0 = 0`, `x(T) = 0`):
+//!
+//! ```text
+//! direct     integral <- integral + ki e                            S_n = S_(n-1) + ki e_n
+//! restated   at the change that commit makes, one microstep later:
+//!            level <- integral.prev() + ki error                    S_n = S_(n-1) + ki e_n
+//! prior      integral <- integral.prev() + ki e                     S_n = S_(n-2) + ki e_n,   S_1 = S_0 + ki e_1
+//! x((n+1) T) = S_n + (x(n T) - S_n) E,   E = exp(-T/(R C))
+//! ```
+//!
+//! `prev()` is the value before the most recent change (part II §5.3.7). Read after the commit it is the level before the sample, so `restated` is
+//! `direct` in value and in derivative. Read before the commit, in the sample itself, it is the level of one sample earlier, so `prior` is another
+//! regulator, with derivatives of its own. In all of them the derivative is the recurrence differentiated, by `ki`, by `reference`, and by `R`
+//! through `dE/dR = E T/(R^2 C)`.
+//!
+//! At `ki = 0.4`, `reference = 1`, `R = 1k`, `C = 1u`. The record `end` is at 1.4 ms, 0.15 ms after the fifth sample, and holds `x` and `S`.
+
+use crate::{Capacitor, Resistor};
+
+/// An ideal source of a real carrier's level.
+pub module LevelSource(in level: Bit<f64>, p: Electrical) {}
+
+analog for LevelSource {
+    v(p) +> level;
+}
+
+/// Ticks every `period`, the first time one period after time 0.
+pub module SampleClock(out tick: Bit = false) {
+    /// The period, in seconds.
+    period: f64 = 250u where period > 0.0;
+}
+
+digital for SampleClock {
+    on at(period) || tick.rise() {
+        tick <- false after 0.5 * period;
+        tick <- true after period;
+    }
+}
+
+/// The integral that reads its own value.
+pub module DirectIntegral(in tick: Bit, sense: Electrical, out level: Bit<f64>) {
+    /// Gain, in volts per volt and sample.
+    ki: f64 = 0.4;
+    /// The voltage the output is held at, in volts.
+    reference: f64 = 1.0;
+    signal integral: Bit<f64> = 0.0;
+    level = integral;
+}
+
+digital for DirectIntegral {
+    on tick.rise() {
+        integral <- integral + ki * (reference - v(sense));
+    }
+}
+
+/// The same integral, given out as its value before the change plus what the change added.
+pub module RestatedIntegral(in tick: Bit, sense: Electrical, out level: Bit<f64> = 0.0) {
+    /// Gain, in volts per volt and sample.
+    ki: f64 = 0.4;
+    /// The voltage the output is held at, in volts.
+    reference: f64 = 1.0;
+    signal error: Bit<f64> = 0.0;
+    signal integral: Bit<f64> = 0.0;
+}
+
+digital for RestatedIntegral {
+    on tick.rise() {
+        let seen = reference - v(sense);
+        error <- seen;
+        integral <- integral + ki * seen;
+    }
+    on integral.changed() {
+        level <- integral.prev() + ki * error;
+    }
+}
+
+/// The integral that adds to the value before its last change.
+pub module PriorIntegral(in tick: Bit, sense: Electrical, out level: Bit<f64>) {
+    /// Gain, in volts per volt and sample.
+    ki: f64 = 0.4;
+    /// The voltage the output is held at, in volts.
+    reference: f64 = 1.0;
+    signal integral: Bit<f64> = 0.0;
+    level = integral;
+}
+
+digital for PriorIntegral {
+    on tick.rise() {
+        integral <- integral.prev() + ki * (reference - v(sense));
+    }
+}
+
+/// The three loops, on one clock.
+pub module GradientIntegrator() {
+    signal tick: Bit;
+    signal direct_level: Bit<f64>;
+    signal restated_level: Bit<f64>;
+    signal prior_level: Bit<f64>;
+    signal direct_drive: Electrical;
+    signal restated_drive: Electrical;
+    signal prior_drive: Electrical;
+    signal direct_cap: Electrical = 0.0;
+    signal restated_cap: Electrical = 0.0;
+    signal prior_cap: Electrical = 0.0;
+    pub let clock = SampleClock(tick);
+    pub let direct = DirectIntegral(tick, direct_cap, direct_level);
+    pub let restated = RestatedIntegral(tick, restated_cap, restated_level);
+    pub let prior = PriorIntegral(tick, prior_cap, prior_level);
+    pub let direct_source = LevelSource(direct_level, direct_drive);
+    pub let restated_source = LevelSource(restated_level, restated_drive);
+    pub let prior_source = LevelSource(prior_level, prior_drive);
+    pub let direct_series = Resistor(direct_drive, direct_cap) { r: 1k };
+    pub let restated_series = Resistor(restated_drive, restated_cap) { r: 1k };
+    pub let prior_series = Resistor(prior_drive, prior_cap) { r: 1k };
+    pub let direct_storage = Capacitor(direct_cap, gnd) { c: 1u };
+    pub let restated_storage = Capacitor(restated_cap, gnd) { c: 1u };
+    pub let prior_storage = Capacitor(prior_cap, gnd) { c: 1u };
+}
+
+digital for GradientIntegrator {
+    on at(1400u) {
+        emit("direct", level: direct_level, cap: v(direct_cap));
+        emit("restated", level: restated_level, cap: v(restated_cap));
+        emit("prior", level: prior_level, cap: v(prior_cap));
+    }
+}
