@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use super::ModuleTyping;
 use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
-use crate::types::{Callee, CheckedType, GenericBound};
+use crate::types::{Callee, CheckedType, GenericBound, Nominal};
 
 /// What the parameters of a function stand for in one call of it: each the expression the call gave it, read where the call is
 /// written.
@@ -302,9 +302,15 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn bundle_handle_field(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, CheckedType)> {
         let BodyExpressionKind::Field { expression: receiver, name, .. } = self.state.design.expression_node(expr).kind.clone() else { return None };
         let Some(CheckedType::Struct(nominal)) = self.bundle_named_type(receiver).filter(|ty| self.is_bundle_type(ty)) else { return None };
-        let field = self.state.design.declaration_data(nominal.declaration).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|n| n.text == name.text))?;
+        self.bundle_field(&nominal, &name.text)
+    }
+
+    /// The field `name` of the bundle `nominal`, and its type with the arguments of `nominal` substituted: the carrier or node the field
+    /// declares, or a bundle type for a nested bundle. `None` when it has none, or after a diagnostic.
+    pub(in crate::types) fn bundle_field(&mut self, nominal: &Nominal, name: &str) -> Option<(DeclarationId, CheckedType)> {
+        let field = self.state.design.declaration_data(nominal.declaration).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|written| written.text == name))?;
         let DeclarationKind::Field(written) = self.state.design.declaration_data(field).kind.clone() else { return None };
-        let substitution = self.generics().nominal_substitution(&nominal);
+        let substitution = self.generics().nominal_substitution(nominal);
         let ty = if self.state.design.bundle_struct_of_type(written.value_type).is_some() { self.bundle_type(written.value_type)? } else { self.carriers().port_type(written.value_type)? };
         Some((field, substitution.apply(&ty)))
     }

@@ -24,6 +24,7 @@ pub(crate) mod stream_names;
 mod crate_check;
 mod evaluated_instances;
 mod folded_lengths;
+mod reference_handles;
 mod type_parts;
 
 pub(crate) use self::carrier::coverage::ElementCoverage;

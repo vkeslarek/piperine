@@ -420,6 +420,32 @@ fn a_param_has_a_width_over_an_earlier_param() {
 }
 
 #[test]
+fn a_width_and_a_length_fold_over_a_param_of_any_type() {
+    // Appendix B.2.1 rows 1 and 2, §8.1.2: a width folds where a length does, over a float, a `bool`, a negative integer, a tuple and an
+    // integer wider than 64 bits. The body handed a width its `usize` params alone, so `p as usize` was `E0104` as a width
+    for (param, number, bits) in [("f64 = 5.0", "p as usize", 5), ("bool = true", "if p { 5 } else { 2 }", 5), ("i32 = -5", "(-p) as usize", 5), ("(usize, usize) = (2, 3)", "p.0 + p.1", 5), ("u100 = 5", "p as usize", 5)] {
+        let held = |written: &str| {
+            let ir = SourceElaboration::ir(&format!("module Top() {{ p: {param}; w: {written}; }}"), "Top");
+            let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+            let held = body.params().iter().find(|param| param.name == "w").expect("the param w");
+            (held.value_type.clone(), held.default)
+        };
+        assert_eq!(held(&format!("UInt<{{ {number} }}> = 31")), (ValueType::UnsignedInteger(bits), Some(TypeConstant::Integer(31))), "{param}: {number}");
+        assert_eq!(held(&format!("[u8; {{ {number} }}] = [7; 5]")).0, ValueType::Array(Box::new(ValueType::UnsignedInteger(8)), u64::from(bits)), "{param}: {number}");
+        // 32 needs a sixth bit
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ p: {param}; w: UInt<{{ {number} }}> = 32; }}")), ["E0909"], "{param}: {number}");
+    }
+    let float = SourceElaboration::ir("module Top() { p: f64 = 1.0; w: Float<{ p as usize * 16 }> = 1.5; }", "Top");
+    let body = float.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+    let held = body.params().iter().find(|param| param.name == "w").expect("the param w");
+    assert_eq!((held.value_type.clone(), held.default), (ValueType::F16, Some(TypeConstant::FloatBits(0x3e00))), "1.5 as an `f16`");
+    // each placement gives its own, and one that is no width is still refused
+    let kid = |given: &str| format!("module Kid(a: Electrical) {{ p: f64 = 1.0; w: UInt<{{ p as usize }}> = 1; }}\nmodule Top() {{ signal a: Electrical; let kid = Kid {{ {given} }}(a); }}");
+    SourceElaboration::ir(&kid("p: 3.0, w: 7"), "Top");
+    assert_eq!(WidthOverParam::refused(&kid("p: 2.0, w: 7")), ["E0909"], "7 needs a third bit");
+}
+
+#[test]
 fn each_placement_gives_a_param_its_own_width() {
     let items = "module Kid(a: Electrical) { n: usize = 3; w: UInt<{ n }> = 1; pair: (UInt<{ n }>, f64) = (1, 2.0); }";
     let ir = SourceElaboration::ir(&format!("{items}\nmodule Top() {{ signal a: Electrical; m: usize = 6; let one = Kid {{ n: 2 }}(a); let two = Kid {{ n: m, w: 40, pair: (41, 1.0) }}(a); }}"), "Top");

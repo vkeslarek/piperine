@@ -526,7 +526,7 @@ fn a_tuple_pattern_gives_each_name_the_type_its_use_wants_of_a_template_item() {
         ("let s = (c0.cs, 1.0);", "", &["E0181"]),
         ("let (_, t) = (c0.cs, 1.0);", "", &["E0181"]),
         // in generation each name is an array outside the loop (§8.2.23)
-        ("for k in 0..2 { let (s, t) = (c0.cs, 1.0); let u: f64 = s * t; } let w: f64 = s[0] + t[1];", "", &[]),
+        ("for k in 0..2 { let (s, t) = (c0.cs, 1.0); let u = wants(s * t); } let w = wants(s[0] + t[1]);", "", &[]),
     ] {
         let source = bank(items, block);
         assert_eq!(source.codes(), codes, "{items} {block}: {}", source.message());

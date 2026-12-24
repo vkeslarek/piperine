@@ -196,7 +196,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The constant `value`, a 64-bit unsigned integer: an element of an array of carriers.
-    pub(super) fn wide_integer(&mut self, value: u64, origin: &IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn wide_integer(&mut self, value: u64, origin: &IrOrigin) -> LoweredExpr {
         self.emit(Expression::Integer(i128::from(value)), ValueType::UnsignedInteger(64), origin.clone())
     }
 
