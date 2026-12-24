@@ -243,3 +243,26 @@ fn a_read_a_cast_rounds_refuses_only_the_params_that_move_it() {
     missing(view.observed(1, 0).expect("asked"), "the sampled node");
     assert_eq!((view.unknown(2, index), view.observed(2, 0)), (Some(Ok(0.0)), Some(Ok(0.0))));
 }
+
+#[test]
+fn a_potential_a_cast_rounds_takes_the_derivative_of_what_its_instance_writes() {
+    // `r4` rounds the node of its own circuit: the param that moves the node loses what `r4` writes, and the divider keeps its numbers
+    let mut divider = Divider::through(1.0e3).load("r2", 1.0e3);
+    let (ground, elsewhere) = (divider.builder.ground(), divider.builder.node("elsewhere"));
+    CircuitBuilding::add_voltage_source(&mut divider.builder, "apart", 1.0, &elsewhere, &ground);
+    CircuitBuilding::add_resistor(&mut divider.builder, "r4", 1.0e3, &elsewhere, &ground);
+    let (mut circuit, mid, _) = divider.built();
+    let request = GradientRequest {
+        params: vec![Divider::param("v", "dc", SUPPLY), Divider::param("apart", "dc", 1.0)],
+        observed: Vec::new(),
+        rounded: vec![RoundedRead { label: "r4".into(), place: RoundedPlace::Probes, read: "a potential".into(), written: "the flow".into() }],
+        described: Vec::new(),
+    };
+    let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
+    solver.solve().expect("the operating point");
+    let view = solver.gradients().expect("carried");
+    let (mid, elsewhere) = (mid.index().expect("a solved node"), elsewhere.index().expect("a solved node"));
+    Divider::assert_agrees("the divider by its source", view.unknown(0, mid).expect("given").expect("not missing"), 0.5);
+    assert!(matches!(view.unknown(1, elsewhere), Some(Err(MissingGradient::Rounded { read, .. })) if read == "a potential"));
+    assert_eq!((view.unknown(1, mid), view.unknown(0, elsewhere)), (Some(Ok(0.0)), Some(Ok(0.0))));
+}

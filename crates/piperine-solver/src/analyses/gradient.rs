@@ -23,11 +23,13 @@ use crate::protocol::{
     UncertainEvent,
 };
 
+mod casts;
 mod linear;
 mod missing;
 mod solved;
 mod whole_step;
 
+use casts::{CastInstances, MovedReads};
 use linear::TangentLinear;
 pub use linear::TangentCounts;
 use missing::Losses;
@@ -169,6 +171,11 @@ struct ParamDirection {
     /// The reals of `slots` that had a derivative at some time of the run, by slot and byte: one that stands still now is listed with the
     /// value 0, since a device may read the value it had before.
     known: BTreeSet<(u32, u32)>,
+    /// Whether an instant of the run moved with the param so far.
+    timed: bool,
+    /// The instances that rounded something that moved with the param, each with the number of the reason: what they write has no derivative
+    /// from there on.
+    cast_off: BTreeMap<usize, u32>,
 }
 
 /// The derivatives at the last accepted point: what the tangent of the next step starts from, put back with the rest of a
@@ -223,6 +230,8 @@ pub struct ForwardSensitivity {
     shunts: Vec<Stamp<AnalogReference, f64>>,
     /// The slots whose value a cast rounds, each with the position of its entry in the request.
     rounded_slots: Vec<(u32, usize)>,
+    /// The instances whose analog code rounds what it reads.
+    casts: CastInstances,
     /// The time tolerance of a crossing that gives none, seconds.
     ttol: f64,
     /// The step solved last, until it is differentiated.
@@ -278,8 +287,10 @@ impl ForwardSensitivity {
         let placed = bound.analog.crossings().into_iter().map(|place| Ok((bound.names.event_net(place.watch.0, place.event)?, place)));
         let crossings = placed.map(|placed| placed.map(|(net, place)| (place, net))).collect::<Result<Vec<_>>>()?;
         let rounded_slots = Self::rounded_slots(&request, &bound.names)?;
+        let casts = CastInstances::of(&request.rounded, &bound.analog)?;
         let mut sensitivity = ForwardSensitivity {
             rounded_slots,
+            casts,
             reasons: MissingReasons::default(),
             linear: TangentLinear::new(size),
             nodes,
@@ -325,11 +336,7 @@ impl ForwardSensitivity {
     fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, usize)>> {
         let mut slots = Vec::new();
         for (position, rounded) in request.rounded.iter().enumerate() {
-            let pin = match rounded.place {
-                RoundedPlace::Pin(pin) => pin,
-                RoundedPlace::Reaction { .. } | RoundedPlace::Definition { .. } | RoundedPlace::Variable(_) => continue,
-                RoundedPlace::Probes | RoundedPlace::Time => return Err(Self::refused(format!("{} reaches {} of `{}` through a cast to `f16`, `f32` or `f128`", rounded.read, rounded.written, rounded.label))),
-            };
+            let RoundedPlace::Pin(pin) = rounded.place else { continue };
             let instance = names.instances.iter().position(|path| *path == rounded.label);
             let Some(site) = instance.and_then(|instance| names.pins[instance].discrete.iter().nth(pin as usize)) else {
                 return Err(Self::internal(format!("`{}` has no discrete pin {pin}, whose read a cast rounds", rounded.label)));
@@ -497,13 +504,36 @@ impl ForwardSensitivity {
     fn arrive(&mut self, times: Vec<Motion>) {
         self.state.motion = self.state.motion.after(MovedEnd::Event(&times));
         self.state.instant.clone_from(&times);
+        for (direction, time) in self.state.directions.iter_mut().zip(&times) {
+            direction.timed |= *time != Ok(0.0);
+        }
         self.instant = times;
     }
 
     /// Spreads what is missing in the slots over the blocks of the matrix that read them.
     fn spread(&mut self, analog: &Assembly) -> Result<()> {
+        self.cast_off(analog)?;
         for direction in &mut self.state.directions {
-            direction.losses.spread(self.linear.blocks(), |unknowns, slots| analog.equations_reached(unknowns, slots))?;
+            for (instance, reason) in &direction.cast_off {
+                analog.instance_equations(*instance).into_iter().for_each(|equation| direction.losses.lose_unknown(equation, *reason));
+            }
+            direction.losses.spread(self.linear.blocks(), |unknowns, slots| self.casts.equations_reached(analog, unknowns, slots))?;
+        }
+        Ok(())
+    }
+
+    /// Finds the instances that round something that moves with a param by now.
+    fn cast_off(&mut self, analog: &Assembly) -> Result<()> {
+        if !self.casts.round_the_solution() {
+            return Ok(());
+        }
+        for param in 0..self.params() {
+            let (unknowns, slots) = self.reach(param, analog)?;
+            let moved = MovedReads { unknowns: &unknowns, slots: &slots, instant: self.state.directions[param].timed };
+            for (instance, entry) in self.casts.rounding(&moved, analog)? {
+                let reason = self.reasons.number(self.request.rounded[entry].reason());
+                self.state.directions[param].cast_off.entry(instance).or_insert(reason);
+            }
         }
         Ok(())
     }
@@ -706,9 +736,24 @@ impl ForwardSensitivity {
                 Some(path) => Some(path.middle(step.start()?)),
                 None => known.map(|known| known.slope),
             };
+            // where a cast hides the slope, only the values say how near the expression comes
+            let hiding = self.casts.hiding_the_slope(&place, self.linear.blocks(), self.linear.size(), analog)?;
+            let unsloped = hiding.map(|entry| self.reasons.number(self.request.rounded[entry].reason()));
             for param in 0..self.params() {
                 let motion = self.crossing_at((&place, param), (solution, ambient), (&walk.params[param].unknowns, &end.unknowns), before, analog)?;
                 let rises_to_it = self.keep_crossed(param, ambient.time, &motion);
+                if let Some(reason) = unsloped {
+                    let is_near = rose.is_some() || Self::may_have_risen(known.map(|known| known.value), path.as_ref(), motion.value);
+                    if is_near && self.moves_crossing((&place, param), analog)? {
+                        match rose {
+                            Some(_) => causes.add(param, Err(reason), || reason),
+                            None => uncertain.push(UncertainEvent { event, param, reason }),
+                        }
+                    } else if rose.is_some() {
+                        causes.add(param, Ok(0.0), || reason);
+                    }
+                    continue;
+                }
                 let hidden = match &path {
                     Some(path) => {
                         let cornered = path.falls() && known.is_some_and(|known| known.is_near(param, self.state.motion.times()[param], Self::REACH * self.scale(param)));
@@ -733,6 +778,14 @@ impl ForwardSensitivity {
             }
         }
         Ok((causes.into_times(), uncertain))
+    }
+
+    /// Whether an expression whose slope is not known, that ends a step at `value` under its level, may have been over it in the step or be so for
+    /// a small move of a param: it is no further from its level than it moved, by its values at the ends and at the stage between.
+    fn may_have_risen(before: Option<f64>, path: Option<&CrossedPath>, value: f64) -> bool {
+        let values = || before.into_iter().chain(path.map(CrossedPath::first_value)).chain([value]);
+        let (least, most) = (values().fold(f64::INFINITY, f64::min), values().fold(f64::NEG_INFINITY, f64::max));
+        value <= 0.0 && most > least && most + (most - least) >= 0.0
     }
 
     /// Keeps the crossed expression that moves by `motion` with the param `param` at the time `time`, the end of a step, for the step after it.
@@ -902,20 +955,24 @@ impl ForwardSensitivity {
     /// Why the expression of a crossing has no derivative with respect to a param; `None` when it has one.
     fn lost_crossing(&self, of: (&CrossingPlace, usize), analog: &Assembly) -> Result<Option<u32>> {
         let (place, param) = of;
-        self.state.directions[param].losses.reached(|unknowns, slots| analog.crossing_reads(place.watch, unknowns, slots))
+        let direction = &self.state.directions[param];
+        if let Some(reason) = direction.cast_off.get(&place.watch.0) {
+            return Ok(Some(*reason));
+        }
+        direction.losses.reached(|unknowns, slots| self.casts.crossing_reads(analog, place.watch, unknowns, slots))
     }
 
     /// Whether the expression of a crossing may move with a param: it reads a slot that moved with it, or an unknown some such slot
     /// reaches. Told from the reads, since a derivative can be 0 at one point.
     fn moves_crossing(&self, of: (&CrossingPlace, usize), analog: &Assembly) -> Result<bool> {
         let (unknowns, slots) = self.reach(of.1, analog)?;
-        analog.crossing_reads(of.0.watch, &unknowns, &slots)
+        self.casts.crossing_reads(analog, of.0.watch, &unknowns, &slots)
     }
 
     /// What may move with a param: the unknowns, marked, and the slots.
     fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<u32>)> {
         let slots: Vec<u32> = self.state.directions[param].moved.iter().copied().collect();
-        let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| analog.equations_reached(unknowns, slots))?;
+        let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| self.casts.equations_reached(analog, unknowns, slots))?;
         Ok((unknowns, slots))
     }
 
@@ -958,6 +1015,9 @@ impl ForwardSensitivity {
         let StepWalk { params, end } = walk;
         let starts = self.state.motion.clone();
         self.arrive(times);
+        if self.casts.round_the_solution() {
+            self.spread(analog)?;
+        }
         for (param, mut walked) in params.into_iter().enumerate() {
             let time = self.state.motion.times()[param];
             let longer = time - starts.times()[param];
@@ -1002,7 +1062,13 @@ impl ForwardSensitivity {
                     reals.push(Ok(0.0));
                     continue;
                 };
-                if let Some(reason) = direction.losses.reached(|unknowns, slots| analog.observed_reads(value, unknowns, slots))? {
+                let flows_from = |instance: &str| analog.instance_position(instance).and_then(|index| direction.cast_off.get(&index)).copied();
+                let cast_off = if let ObservedValue::Flow { instance, .. } = value { flows_from(instance) } else { None };
+                if let Some(reason) = cast_off {
+                    reals.push(Err(reason));
+                    continue;
+                }
+                if let Some(reason) = direction.losses.reached(|unknowns, slots| self.casts.observed_reads(analog, value, unknowns, slots))? {
                     reals.push(Err(reason));
                     continue;
                 }
