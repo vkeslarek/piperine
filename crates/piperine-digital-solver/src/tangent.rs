@@ -10,7 +10,8 @@
 //!   change; `position`, both at one point of a run, for a checkpoint and a mark; `landing`, what a commit gives and takes away.
 //! - `leaves`: where a value holds reals.
 //! - [`handed`]: the tangents of the values the engine hands the analog side, and of what an event that did not happen would write.
-//! - [`reaction`]: the difference of a reaction along its reads.
+//! - [`reaction`]: the difference of a reaction along its reads; `difference`, that of any call; `reach`, what moves in a design
+//!   whatever its values, and what is refused for it.
 
 use std::sync::Arc;
 
@@ -21,16 +22,20 @@ use crate::plan::DigitalPlan;
 use crate::queue::Instant;
 
 pub mod commit;
+pub(crate) mod difference;
 pub mod handed;
 pub(crate) mod held;
 pub(crate) mod landing;
 pub(crate) mod leaves;
+pub(crate) mod lost;
 pub(crate) mod position;
+pub(crate) mod reach;
 pub mod reaction;
 
 use held::ParamTangents;
 use leaves::RealTable;
 use position::{PassingTangents, TangentState};
+use reach::TangentReach;
 
 /// Why a value has no derivative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,6 +48,14 @@ pub enum TangentCause {
         instance: u32,
         /// The reaction's index in the instance's shape.
         reaction: u32,
+    },
+    /// What a definition or a `resolve` gives changes in something that is not real when the param moves: another number, another
+    /// level, an event that fires or does not.
+    OutputChanges {
+        /// The position of the instance in the plan.
+        instance: u32,
+        /// The function's index in the instance's shape.
+        function: u32,
     },
     /// Commits due at one instant have due times that move apart, so any move of the param puts one before the other.
     OrderChanges {
@@ -197,7 +210,7 @@ impl CarrierTangents {
     pub(crate) fn begin_instant(&mut self, due: Option<Vec<Tangent>>, goes_on: bool) -> Result<(), DigitalError> {
         let given = due.as_ref().unwrap_or(&self.state.samples.time);
         if self.state.samples.scales.len() != self.params() || given.len() != self.params() {
-            return Err(DigitalError::gradients("the owner gave no tangents for the instant about to run".to_string()));
+            return Err(DigitalError::broken_gradients("the owner gave no tangents for the instant about to run".to_string()));
         }
         let kept = |(before, given): (&Tangent, &Tangent)| if goes_on && matches!(before, Tangent::Missing(_)) { *before } else { *given };
         let instant = self.state.instant.iter().zip(given).map(kept).collect();
@@ -252,10 +265,15 @@ impl EngineDigital {
     /// Makes the engine differentiate every reaction, definition and `resolve` that reads what moves in `tangents`, from the
     /// next instant on, without changing what any of them does. Refused by name where a tangent reaches a device that
     /// may not be called again (`IRREVERSIBLE`) and writes a real.
+    /// Refused too: a fused unit, a net the host forces, and a tangent that reaches an `f32` carrier.
     /// A commit made before this is a constant, due at a time that does not move.
     pub fn carry_tangents(&mut self, mut tangents: CarrierTangents) -> Result<(), DigitalError> {
         self.drop_tangents();
+        if self.store.is_forcing() {
+            return Err(DigitalError::gradients("the host forces a net, which cuts what it holds from the params".to_string()));
+        }
         tangents.state.reals = Arc::new(RealTable::of(&self.plan));
+        TangentReach::check(&self.plan, &tangents.state.reals, &tangents.state.seeds)?;
         tangents.begin_on(&self.plan);
         self.tangents = Some(tangents);
         self.refresh_tangents();

@@ -13,9 +13,9 @@ use crate::landing::{DigitalLandingCause, LandingTest};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
 use crate::queue::{Instant, Pending, PendingKind, QueueWriter};
-use crate::run::{InstantEnvironment, FunctionRun, Phase, ReactionRun};
+use crate::run::{Fired, InstantEnvironment, FunctionRun, Phase, ReactionRun};
 use crate::tangent::landing::LandedCommits;
-use crate::tangent::reaction::ReactionDifference;
+use crate::tangent::reaction::ReactionReads;
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 
@@ -198,7 +198,7 @@ impl EngineDigital {
     }
 
     /// The reactions of the engine's microstep `here`, reading `samples` and `ambient`.
-    fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a InstantEnvironment, here: Instant) -> ReactionRun<'a> {
+    pub(crate) fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a InstantEnvironment, here: Instant) -> ReactionRun<'a> {
         ReactionRun {
             plan: &mut self.plan,
             store: &self.store,
@@ -210,6 +210,19 @@ impl EngineDigital {
             call: &mut self.call,
             settle_commits: &mut self.settle_commits,
         }
+    }
+
+    /// Runs the reactions the plan listed last, at the microstep `here`; in a run with gradients each is differentiated between its
+    /// call and the queueing of what it made.
+    fn react(&mut self, samples: &[f64], ambient: &InstantEnvironment, here: Instant) -> Result<Fired, DigitalError> {
+        let Some(mut tangents) = self.tangents.take() else { return self.reaction_run(samples, ambient, here).run_listed() };
+        let mut scratch = std::mem::take(&mut self.plan.microstep);
+        let called = self.reaction_run(samples, ambient, here).call_listed(&mut scratch);
+        let followed = called.and_then(|()| tangents.follow_reactions(self, &mut scratch, ReactionReads { samples, ambient, at: here }));
+        let fired = followed.map(|()| self.reaction_run(samples, ambient, here).queue_listed(&mut scratch));
+        self.plan.microstep = scratch;
+        self.tangents = Some(tangents);
+        fired
     }
 
     /// Applies the commits due at `here`, in C2 order. A commit to an event net fires it. The
@@ -410,10 +423,7 @@ impl EngineDigital {
             if let Some(cause) = self.landing_after_functions(lookahead, analog_now) {
                 return Ok(Stepped::Landing { cause });
             }
-            if self.tangents.is_some() {
-                return Err(ReactionDifference::not_written());
-            }
-            let ran = self.reaction_run(samples, &ambient, here).run_listed()?;
+            let ran = self.react(samples, &ambient, here)?;
             out.finish |= ran.finish;
             self.plan.passes.release(n, &mut self.observation, &self.plan.names);
             self.observation.flush();
@@ -679,7 +689,8 @@ impl EngineDigital {
         self.function_run().run(here, &ambient)?;
         // the nets the phase fired and the analog-read nets it changed join the instant's; no value passes through here
         self.scan_nets(false);
-        let ran = self.reaction_run(samples, &ambient, here).run(Phase::Settle)?;
+        self.plan.list_firings(Phase::Settle, &self.store);
+        let ran = self.react(samples, &ambient, here)?;
         // what the phase left for the instant, its records, applies as the instant exits, as at the
         // end of the loop: a record left queued would be a commit due at this tick forever
         let host_stop = self.host_stop_after(here, false);
