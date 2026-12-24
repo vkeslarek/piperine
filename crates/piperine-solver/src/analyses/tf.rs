@@ -216,7 +216,7 @@ impl<'a> TransferFunctionSolver<'a> {
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
-        circuit.abi.analog.assemble_dc(&op, amb)
+        circuit.abi.analog.linearize_dc(&op, amb)
     }
 
     /// Determines the type of transfer function based on input/output variables.
