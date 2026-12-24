@@ -3420,7 +3420,7 @@ impl<T> Reversible<T> for Range<T> {
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
-/// `E0180`.
+/// `E0161`.
 impl<T> Reversible<T> for Iterator<T> {
     extern "intrinsic" fn rev(self) -> Iterator<T>;
 }

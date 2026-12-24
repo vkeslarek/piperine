@@ -806,5 +806,5 @@ fn a_loop_of_definitions_is_judged_for_each_field_of_a_struct() {
     Refusals::assert_one(&module("signal o: Bit<Outer>; o.high = o.low; o.low.m = o.high.n; o.low.n = x;"), "E0339", &["`o.high`, `o.low.m`"]);
     Refusals::assert_one(&module("fn sum(s: S) -> u8 { s.n + s.m }\nsignal st: Bit<S>; st.n = x; st.m = sum(st);").replace("module Top(in x: Bit<u8>) { fn sum(s: S) -> u8 { s.n + s.m }", "fn sum(s: S) -> u8 { s.n + s.m }\nmodule Top(in x: Bit<u8>) {"), "E0339", &["`st.m`"]);
     // a connection reads the whole value (§8.2.3)
-    Refusals::assert_one(&module("signal st: Bit<S>; signal y: Bit<u8>; st.n = x; st.m = y; let sink = Sink(st, y);"), "E0339", &["`Top`"]);
+    Refusals::assert_one(&module("signal st: Bit<S>; signal y: Bit<u8>; st.n = x; st.m = y; let sink = Sink(st, y);"), "E0339", &["`Top.sink.q`, `Top.st`"]);
 }

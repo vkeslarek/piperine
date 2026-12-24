@@ -139,8 +139,7 @@ impl ExpressionTyping<'_, '_> {
         // the first argument is the `self`, so a call with none misses it (a function with no `self` is called through a type,
         // `associated_items.rs`)
         let Some((first, rest)) = args.split_first() else {
-            let declared = self.state.design.declaration_data(function).children.iter().filter(|child| matches!(&self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count();
-            self.arity_mismatch(file, span, declared.to_string(), args);
+            self.arity_mismatch(file, span, self.parameter_count(function), args);
             return None;
         };
         if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest).or_else(|| self.param_name_trait_call(expr, function, first.value, rest)) {
@@ -448,16 +447,25 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `f64::sqrt(x)`, `u8::pow(x, 2)`: the function `function` of an inherent `impl` of the primitive `own`, called by the path of the
-    /// type (§3.7.9). A method is the call the dot makes on its first argument, checked against `own`; a call that gives no receiver, or
-    /// of a function with no `self`, is the call of a function.
+    /// type (§3.7.9). A method is the call the dot makes on its first argument, checked against `own`, and a call that gives no receiver
+    /// has a wrong number of arguments; a function with no `self` is called as any function.
     fn inherent_path_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, own: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
-        match args.split_first().filter(|_| self.takes_self(function)) {
-            Some((first, rest)) => {
-                self.check(first.value, own);
-                self.found_method_call(expr, (first.value, own), function, rest)
-            }
-            None => self.function_call(expr, callee, function, args),
+        if !self.takes_self(function) {
+            return self.function_call(expr, callee, function, args);
         }
+        let Some((first, rest)) = args.split_first() else {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            self.arity_mismatch(file, span, self.parameter_count(function), args);
+            return None;
+        };
+        self.check(first.value, own);
+        self.found_method_call(expr, (first.value, own), function, rest)
+    }
+
+    /// How many parameters `function` declares, its `self` among them.
+    fn parameter_count(&self, function: DeclarationId) -> usize {
+        let design = self.state.design;
+        design.declaration_data(function).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count()
     }
 
     /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called
@@ -863,9 +871,7 @@ impl ExpressionTyping<'_, '_> {
         let design = self.state.design;
         let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         // the trait the `impl` is of, or the trait that declares the method
-        let owner = design.declaration_data(function).parent.map(|owner| design.declaration(owner))?;
-        let of_impl = owner.as_impl().and_then(|written| written.trait_path()).and_then(|path| path.target());
-        let trait_name = named(of_impl.unwrap_or(owner).id());
+        let trait_name = self.trait_of_function(function).map_or_else(String::new, named);
         let CheckedType::Iterator { element, .. } = recv_ty else { return None };
         let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
         // at the name, as every refusal of a method is

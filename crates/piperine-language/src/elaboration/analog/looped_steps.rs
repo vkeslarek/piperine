@@ -39,7 +39,7 @@ impl AnalogLowering<'_, '_, '_> {
             && self.type_of(looped) == ValueType::Unit
             && let Some(steps) = self.steps_of_loop(scope, looped)
         {
-            let mut statements = self.unasked(scope, &steps);
+            let mut statements = self.no_step_asked(scope, &steps);
             statements.push(statement);
             statements.extend(self.asked_after(&steps));
             return statements;
@@ -73,7 +73,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The block that runs the loop `looped`, then the calls of `steps`, and gives the value of the loop.
     fn block_of_loop(&mut self, scope: &mut ElaboratorScope, looped: LoweredExpr, steps: &[LoopedStep]) -> Expression {
-        let mut statements = self.unasked(scope, steps);
+        let mut statements = self.no_step_asked(scope, steps);
         let value_type = self.type_of(looped);
         let value = if value_type == ValueType::Unit {
             statements.push(self.statement(Statement::Expression(looped)));
@@ -189,7 +189,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The locals of `steps` as they are before the loop: no pass asked for a step.
-    fn unasked(&mut self, scope: &mut ElaboratorScope, steps: &[LoopedStep]) -> Vec<LoweredStmt> {
+    fn no_step_asked(&mut self, scope: &mut ElaboratorScope, steps: &[LoopedStep]) -> Vec<LoweredStmt> {
         let mut statements = Vec::with_capacity(2 * steps.len());
         for step in steps {
             let zero = self.emit(Expression::Real(IrReal::new(0.0)), ValueType::F64, step.origin.clone());
