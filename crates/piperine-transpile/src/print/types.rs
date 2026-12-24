@@ -29,6 +29,8 @@ pub struct TypeItems<'a> {
     names: Vec<String>,
     /// The arena entries a composite param, a carrier or a prepared value holds that hold a real: each has a `lift` (`lift.rs`).
     lifted: BTreeSet<usize>,
+    /// The arena entries a record of an `analog` block holds that hold a real: each has an `at_f64` (`lift.rs`).
+    traced: BTreeSet<usize>,
     /// The arena entries a composite param or a prepared value holds, with or without `Repr`: a param is never carried (§8.1.15) but its pin holds the
     /// value's bytes, so each is printed with `Clone, Copy, PartialEq` and its `Carried` form (a value is copied, §1.4.6).
     pinned: BTreeSet<usize>,
@@ -75,16 +77,28 @@ impl<'a> TypeItems<'a> {
                 Self::collect_aggregates(ir, &carrier.value_type, &mut lifted);
             }
         }
+        // a record of an `analog` block is written from generic code, each real of it at its value (`record.rs`)
+        let mut traced = BTreeSet::new();
+        for body in ir.bodies().filter(|body| body.analog().is_some()) {
+            for field in body.streams().iter().flat_map(|stream| &stream.fields) {
+                Self::collect_aggregates(ir, &field.value_type, &mut traced);
+            }
+        }
         // every type a record field holds is written through its `Carried` form, one without `Repr` among them (ABI §1.7)
         for body in ir.bodies() {
             for field in body.streams().iter().flat_map(|stream| &stream.fields) {
                 Self::collect_aggregates(ir, &field.value_type, &mut pinned);
             }
         }
-        let mut items = TypeItems { ir, names, lifted, pinned };
-        let held = std::mem::take(&mut items.lifted);
-        items.lifted = held.into_iter().filter(|index| items.holds_real(&Self::as_value(ir, IrTypeId(*index as u32)))).collect();
+        let mut items = TypeItems { ir, names, lifted: BTreeSet::new(), traced: BTreeSet::new(), pinned };
+        items.lifted = items.with_a_real(lifted);
+        items.traced = items.with_a_real(traced);
         items
+    }
+
+    /// The arena entries of `held` that hold a real.
+    fn with_a_real(&self, held: BTreeSet<usize>) -> BTreeSet<usize> {
+        held.into_iter().filter(|index| self.holds_real(&Self::as_value(self.ir, IrTypeId(*index as u32)))).collect()
     }
 
     /// The name of a type whose own name `taken` already holds: the name and the entry's index in upper camel case (`S1` for the second
@@ -214,6 +228,10 @@ impl<'a> TypeItems<'a> {
         if self.lifted.contains(&id.index()) {
             text.push('\n');
             text.push_str(&RealLift::new(self.ir, self).item(id)?);
+        }
+        if self.traced.contains(&id.index()) {
+            text.push('\n');
+            text.push_str(&RealLift::new(self.ir, self).value_item(id));
         }
         if data.derives.repr || !data.repr.is_derived() || self.pinned.contains(&id.index()) {
             text.push('\n');
