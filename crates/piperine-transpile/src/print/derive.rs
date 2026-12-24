@@ -6,8 +6,8 @@
 //! `bool`, an `f64`, an enum's tag, an `Option` or a composite), never as an `f64`. The export
 //! `piperine_derive_3(k, params, out)` sits next to `piperine_abi_1` and the host reaches it through
 //! `Compiled::derive`: the host lends `out`, as wide as the child's pin, the function writes the pin
-//! bytes into it and answers how many it wrote, 0 for a `k` this design has no function for or a
-//! parent of another width. Nothing is allocated for the host to keep. The buffers are read and
+//! bytes into it and answers how many it wrote, 0 for a `k` this design has no function for, a
+//! parent of another width or an expression that panics over these params. Nothing is allocated for the host to keep. The buffers are read and
 //! written through the ABI's safe accessors, so the source holds no `unsafe` of its own.
 //! A design that derives nothing prints none of it, so its source is the source it always was.
 
@@ -45,14 +45,15 @@ impl DerivePrinter {
         t.indented(|t| {
             t.line("let params: Vec<u8> = (0..params.len()).filter_map(|i| params.get(i).copied()).collect();");
             t.line("// a `k` this design has no function for, or a parent of another width, answers nothing");
-            t.line("let answer: Option<Vec<u8>> = match k {");
+            t.line("// an expression that panics gives no value: it answers nothing, for nothing may unwind out of the export");
+            t.line("let answer: Option<Vec<u8>> = std::panic::catch_unwind(|| match k {");
             t.indented(|t| {
                 for (k, width) in &arms {
                     t.line(&format!("{k} if params.len() == {width} => Some({}(&params)),", Text::generated(&format!("derive_{k}"))));
                 }
                 t.line("_ => None,");
             });
-            t.line("};");
+            t.line("}).ok().flatten();");
             t.line("match answer {");
             t.indented(|t| {
                 t.line("Some(bytes) if bytes.len() <= out.len() => {");

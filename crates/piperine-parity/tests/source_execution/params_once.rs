@@ -17,7 +17,7 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::{ParityProject, Running};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AdjointOptions, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SensitivityAnalysisOptions, SpOptions,
+    AcSweepAnalysisOptions, AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SensitivityAnalysisOptions, SpOptions,
     SpPort, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
@@ -99,8 +99,8 @@ impl DeviceBench {
         let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
         let label = output.label().to_string();
         let params = vec![("Bench.d".to_string(), param.to_string())];
-        let solved = running.circuit.sensitivity(SensitivityAnalysisOptions::new(vec![output.clone()], params.clone()), AnalysisContext::default()).expect("sens").solve().expect("the sensitivity solves");
-        let adjoint = running.circuit.adjoint(AdjointOptions::new(output, params), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solves");
+        let solved = running.circuit.sensitivity(SensitivityAnalysisOptions::new(vec![output.clone()], params), AnalysisContext::default()).expect("sens").solve().expect("the sensitivity solves");
+        let adjoint = running.circuit.adjoint(AdjointOptions::new(output, vec![AdjointParam::alone("Bench.d", param)]), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solves");
         [solved.get(&label, "Bench.d", param).expect("the sensitivity by the param"), adjoint.get(&label, "Bench.d", param).expect("the adjoint by the param")]
     }
 }

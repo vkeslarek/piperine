@@ -7,7 +7,7 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan};
 
 use super::live::HostWait;
-use crate::protocol::{NetId, ObservationKind, SideObservation, Sink, SinkInterest};
+use crate::protocol::{NetId, ObservationKind, RecordGradient, SideObservation, Sink, SinkInterest};
 
 /// One wait for a record.
 struct RecordWait {
@@ -111,6 +111,12 @@ impl Sink for WaitingSink<'_> {
         self.records.keep(o);
         if self.is_read(o) {
             self.host.observe(o);
+        }
+    }
+
+    fn record_gradient(&mut self, record: &SideObservation, gradient: RecordGradient<'_>) {
+        if self.is_read(record) {
+            self.host.record_gradient(record, gradient);
         }
     }
 

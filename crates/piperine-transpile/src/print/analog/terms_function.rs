@@ -8,6 +8,7 @@
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget};
 
 use super::AnalogPrinter;
+use super::read_tangent::ReadTangent;
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
 use crate::print::{DelayPrinter, RecordPrinter, Text, TracePrinter};
@@ -45,6 +46,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     /// Writes the function, the function `k` of the body.
     pub(super) fn print(&self, t: &mut Text, k: usize) -> Result<(), TranspileError> {
         let binds = self.printer.bind_reads(self.function, self.reads)?;
+        let tangents = ReadTangent::new(self.printer, self.function, self.reads).lines(&self.printer.terms_tangent())?;
         t.line(&format!("// function {k} `terms`: reads {}; writes {} @ {}", self.names.join(", "), self.writes.join(", "), self.printer.function_origin(k)));
         t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
         t.indented(|t| {
@@ -52,6 +54,9 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
                 t.line(line);
             }
             if self.is_grouped() { self.groups(t) } else { self.whole(t) }
+            for line in &tangents {
+                t.line(line);
+            }
             t.line("Ok(())");
         });
         t.line("}");

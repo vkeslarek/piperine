@@ -12,6 +12,7 @@ use super::Session;
 use super::host_carrier::HostCarrier;
 use super::carrier_write::CarrierWrite;
 use crate::failure::Failure;
+use crate::gradients::GradientParams;
 use crate::host::{ActionTime, SessionAction};
 use crate::host_value::HostValue;
 use crate::params::Params;
@@ -82,10 +83,12 @@ impl Session {
     ///
     /// `E0801` for a path that names no carrier and no node, `P0013` for a node `forceable` did not name, `E0802` for a value of
     /// another type (`E0702` for a pattern that is none), `E0806` for a time already past or after the stop, `P0010` for a run
-    /// that is no transient, `P0014` for a carrier in a run that started fused; each leaves the session as it was.
+    /// that is no transient or that has `gradients`, `P0014` for a carrier in a run that started fused; each leaves the session
+    /// as it was.
     pub fn force(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure> {
         self.admit(SessionCall::Force)?;
         let named = format!("the force of `{path}`");
+        self.gradients.refuse(&named, GradientParams::CUT_OFF)?;
         Session::not_before(at, &named)?;
         let target = self.force_target(path)?;
         let action = match &target {
@@ -107,6 +110,7 @@ impl Session {
     pub fn release(&mut self, path: &str, at: At) -> Result<(), Failure> {
         self.admit(SessionCall::Release)?;
         let named = format!("the release of `{path}`");
+        self.gradients.refuse(&named, GradientParams::CUT_OFF)?;
         Session::not_before(at, &named)?;
         let target = self.force_target(path)?;
         let time = self.action_time(at, &named)?;

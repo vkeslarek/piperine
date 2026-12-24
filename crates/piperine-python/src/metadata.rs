@@ -173,6 +173,12 @@ impl NativeParamInfo {
         self.info.origin.to_string()
     }
 
+    /// `yes`, or why the param has no gradient.
+    #[getter]
+    fn gradient(&self) -> String {
+        self.info.gradient.to_string()
+    }
+
     /// The default the module writes, as spelled; `None` for a param that writes none.
     #[getter]
     fn default(&self) -> Option<&str> {
