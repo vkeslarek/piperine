@@ -27,18 +27,14 @@ impl ValueLowering<'_, '_, '_> {
         matches!(self.analog().optional_node(scope, operand), Ok(OptionalNode::LeftOut))
     }
 
-    /// The `?` of an optional node left out that the statement `statement` is, binds, or drives its branch through.
+    /// The `?` of an optional node left out that the statement `statement` is or binds.
     fn leaving_operand(&mut self, scope: &ElaboratorScope, statement: &StatementNode) -> Option<BodyExpressionId> {
         let read = match &statement.kind {
-            BodyStatementKind::Let { initial_value: Some(source), else_: None, .. } => vec![*source],
-            BodyStatementKind::Expression { expression, .. } => vec![*expression],
-            BodyStatementKind::Contribution { left, .. } => match &self.state.design.expression_node(*left).kind {
-                BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
-                _ => Vec::new(),
-            },
-            _ => Vec::new(),
+            BodyStatementKind::Let { initial_value: Some(source), else_: None, .. } => *source,
+            BodyStatementKind::Expression { expression, .. } => *expression,
+            _ => return None,
         };
-        read.into_iter().find(|operand| self.leaves_by_a_node(scope, *operand))
+        self.leaves_by_a_node(scope, read).then_some(read)
     }
 
     /// Whether the statement `statement` leaves by an optional node left out: by its `?`, or by the pattern its `else` stands for.

@@ -564,6 +564,42 @@ fn a_function_left_without_a_node_takes_the_way_written_for_it() {
 }
 
 #[test]
+fn the_methods_and_the_closures_over_a_node_a_function_may_be_left_without_run_for_the_node_given() {
+    // §3.2.8, §3 rule 7, H.4: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `map` gives v(q) + 1 = 3 and, with the node left out, 9; with a
+    // function named it gives 2 * 2 = 4. `and_then` gives v(q) = 2, above 1.5, and None, read as -1, for `r`. `or(c)` reads v(p, q) = 3
+    // where `q` is given and v(p, r) = 4 where it is not. The closure `g` takes the optional node: 2 + 1 = 3, or 100 + 1 = 101. The
+    // `while let` adds v(q) three times, 6, and never runs for a node left out, 0. The enum holds the node of v(p, q) = 3 or the 4 beside
+    // it. `h` of the block names `p` and takes the other node: v(p, q) + v(p, r) = 3 + 4 = 7. A closure that
+    // reads nothing of the node says whether it is given, 1 or 2.
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  enum Result<T, E> { Ok(T), Err(E) }\n\
+                  fn twice(n: Electrical) -> f64 { 2.0 * v(n) }\n\
+                  fn mapped(b: Electrical?) -> f64 { b.map(|n| v(n) + 1.0).unwrap_or(9.0) }\n\
+                  fn named(b: Electrical?) -> f64 { b.map(twice).unwrap_or(9.0) }\n\
+                  fn given(b: Electrical?) -> f64 { b.map(|_| 1.0).unwrap_or(2.0) }\n\
+                  fn chained(b: Electrical?) -> f64 { b.and_then(|n| if v(n) > 1.5 { Some(v(n)) } else { None }).unwrap_or(-1.0) }\n\
+                  fn either(a: Electrical, c: Electrical, b: Electrical?) -> f64 { v(a, b.or(c)) }\n\
+                  fn taken(b: Electrical?) -> f64 { let g = |m: Electrical?| match m { Some(n) => v(n), None => 100.0 }; g(b) + 1.0 }\n\
+                  fn summed(b: Electrical?) -> f64 { let s = 0.0; let k = 0; while let Some(n) = b { s = s + v(n); k = k + 1; if k == 3 { break; } } s }\n\
+                  fn settled(a: Electrical, w: Result<Electrical, f64>) -> f64 { match w { Result::Ok(n) => v(a, n), Result::Err(x) => x } }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, o: [VSignal; 16]) { }\n\
+                  analog for Reads {\n\
+                  potential(o[0]) +> mapped(q); potential(o[1]) +> mapped(); potential(o[2]) +> named(q);\n\
+                  potential(o[3]) +> chained(q); potential(o[4]) +> chained(r);\n\
+                  potential(o[5]) +> either(p, r, q); potential(o[6]) +> either(p, r);\n\
+                  potential(o[7]) +> taken(q); potential(o[8]) +> taken();\n\
+                  potential(o[9]) +> summed(q); potential(o[10]) +> summed();\n\
+                  potential(o[11]) +> settled(p, Result::Ok(q)); potential(o[12]) +> settled(p, Result::Err(4.0));\n\
+                  let h = |m: Electrical| v(p, m); potential(o[13]) +> h(q) + h(r);\n\
+                  potential(o[14]) +> given(q); potential(o[15]) +> given();\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal o: [VSignal; 16];\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 }; let reads = Reads(p, q, r, o); }\n";
+    let wanted = [3.0, 9.0, 4.0, 2.0, -1.0, 3.0, 4.0, 3.0, 101.0, 6.0, 0.0, 3.0, 4.0, 7.0, 1.0, 2.0];
+    let names: Vec<String> = (0..wanted.len()).map(|at| format!("Top.o[{at}]")).collect();
+    ValueDesign::assert_operating_point(design, &names.iter().map(String::as_str).zip(wanted).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_reference_to_a_carrier_that_is_left_out_is_none() {
     // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
     let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\

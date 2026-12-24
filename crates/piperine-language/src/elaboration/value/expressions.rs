@@ -243,6 +243,8 @@ impl ValueLowering<'_, '_, '_> {
             _ if chosen.is_some() => chosen,
             _ if selects == Some(true) => Some(ReferenceSelection::value_type()),
             Some(CheckedType::Never) => Some(ValueType::Unit),
+            // a name of a value with a node in a part is read by a pattern, a probe or a call that names it, never as a value (§3.1.5)
+            Some(_) if self.names_held_nodes(scope, expr) => None,
             // an instance of a generic type that only a module's parameters name (`A<N>` under `M<2>`) is entered in the
             // IR's types where its first value is read
             other => other.and_then(|t| {
