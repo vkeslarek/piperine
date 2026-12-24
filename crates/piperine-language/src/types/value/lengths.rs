@@ -19,12 +19,12 @@ impl ExpressionTyping<'_, '_> {
     /// `base[range]` over an array (§1.5.9): `e[a..b]`, `e[a..=b]`, `e[..b]`, `e[a..]` and `e[..]`
     /// are the array of the elements `a` to `b - 1`, of type `[T; b - a]`. A bound that is no
     /// const expression is `E0188` naming it; a range that ends beyond the array or starts after
-    /// its end is `E0104` (§1.5.25).
+    /// its end is `E0104` (§1.5.25). A bound over a const parameter or a param of the module, as a length over one, is judged
+    /// where the item is instantiated.
     pub(super) fn range_index(&mut self, expr: BodyExpressionId, base: BodyExpressionId, range: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
         let found = self.infer(base)?;
-        let CheckedType::Array(element, Length::Fixed(length)) = &found else {
+        let CheckedType::Array(element, length) = &found else {
             let base_span = self.state.design.expression_node(base).span;
             self.checker.mismatch_text(file, base_span, "an array", &found.name(self.checker.state.design));
             return None;
@@ -35,30 +35,68 @@ impl ExpressionTyping<'_, '_> {
             self.checker.mismatch_text(file, base_span, "an array of values", &found.name(self.checker.state.design));
             return None;
         }
-        let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(range).kind.clone() else { return None };
-        let low = self.range_bound(file, lo, 0)?;
-        let high = match hi {
-            None => u128::from(*length),
-            Some(hi) => self.range_bound(file, Some(hi), 0)? + u128::from(inclusive),
+        let BodyExpressionKind::Range { low, high, inclusive } = self.state.design.expression_node(range).kind else { return None };
+        let low = low.map_or(Some(RangeBound::Known(0)), |low| self.range_bound(file, low))?;
+        let high = match high {
+            None => RangeBound::End,
+            Some(high) => self.range_bound(file, high)?.reaching(inclusive),
         };
-        if low > high || high > u128::from(*length) {
-            let message = format!("the range `{low}..{high}` is outside an array of {length} elements, or starts after its end (§1.5.25)");
-            self.coded(file, "E0104", span, message, "range out of the array");
-            return None;
-        }
-        Some(CheckedType::array((**element).clone(), (high - low) as u64))
+        Some(CheckedType::Array(element.clone(), self.range_length(expr, range, length, (low, high))?))
     }
 
-    /// The bound of a range index, folded or evaluated in demand order, `absent` when it is not written; `E0188` naming a
-    /// bound that is no const expression.
-    fn range_bound(&mut self, file: crate::pom::FileId, bound: Option<BodyExpressionId>, absent: u128) -> Option<u128> {
-        let Some(bound) = bound else { return Some(absent) };
+    /// The length of the range `expr`, written `range`, of an array of `whole` elements: a number where the bounds are numbers, else a
+    /// length the elaborator folds. `None` after `E0104`.
+    fn range_length(&mut self, expr: BodyExpressionId, range: BodyExpressionId, whole: &Length, (low, high): (RangeBound, RangeBound)) -> Option<Length> {
+        match (low, high) {
+            (RangeBound::Known(0), RangeBound::End) => Some(whole.clone()),
+            (RangeBound::Known(low), RangeBound::Known(high)) => self.known_range(expr, whole, (low, high)),
+            (RangeBound::Known(low), RangeBound::End) if let Length::Fixed(length) = whole => self.known_range(expr, whole, (low, u128::from(*length))),
+            // `e[..n]` has `n` elements: the length a type writes `[T; n]`
+            (RangeBound::Known(0), RangeBound::Deferred(high)) => Some(Length::Generic(match self.generics().generic_parameter_of(high) {
+                Some(parameter) => ConstTerm::Param(parameter),
+                None => ConstTerm::Expression(self.generics().canonical_length(high)),
+            })),
+            _ => Some(self.deferred_range(expr, range)),
+        }
+    }
+
+    /// The length of the range `expr` from `low` to before `high`, two numbers, of an array of `whole` elements; `None` after `E0104`.
+    /// The end of an array whose length is generic is judged where the item is instantiated.
+    fn known_range(&mut self, expr: BodyExpressionId, whole: &Length, (low, high): (u128, u128)) -> Option<Length> {
+        let ends_beyond = whole.fixed().is_some_and(|length| high > u128::from(length));
+        if !ends_beyond && let Some(count) = high.checked_sub(low).and_then(|count| u64::try_from(count).ok()) {
+            return Some(Length::Fixed(count));
+        }
+        let array = match whole.fixed() {
+            Some(length) => format!("an array of {length} elements"),
+            None => "its array".to_string(),
+        };
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.coded(file, "E0104", span, format!("the range `{low}..{high}` is outside {array}, or starts after its end (§1.5.25)"), "range out of the array");
+        None
+    }
+
+    /// The length of the range `expr`, written `range`, that the elaborator folds ([`RangeLength`]).
+    fn deferred_range(&mut self, expr: BodyExpressionId, range: BodyExpressionId) -> Length {
+        if ConstantReads::of(self.state.design, range).reads_a_generic_parameter() {
+            self.generics().defer_constant(expr);
+        }
+        Length::Generic(ConstTerm::Expression(self.generics().canonical_range_length(expr, range)))
+    }
+
+    /// The bound `bound` of a range index: folded, evaluated in demand order, or left to the elaborator when it reads a const
+    /// parameter or a param of the module, which is then structural (Appendix B.2.1, row 1 †); `E0188` naming a bound that is no const
+    /// expression.
+    fn range_bound(&mut self, file: crate::pom::FileId, bound: BodyExpressionId) -> Option<RangeBound> {
         self.state.positions.note(bound, 1, "the bound of a range index");
         if let Some(value) = WrittenNumber::of(self.state.design, bound) {
-            return Some(value);
+            return Some(RangeBound::Known(value));
+        }
+        if ConstantReads::of(self.state.design, bound).waits_for_the_elaborator() {
+            return self.deferred_bound(file, bound);
         }
         match self.evaluated_integer(file, bound, ConstPosition::RangeIndexBound) {
-            EvaluatedInteger::Value(value) => Some(value),
+            EvaluatedInteger::Value(value) => Some(RangeBound::Known(value)),
             EvaluatedInteger::Reported => None,
             EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {
                 let name = self.expression_name(bound);
@@ -66,6 +104,27 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// The bound `bound`, which the elaborator folds, typed: an integer. `None` after a diagnostic.
+    fn deferred_bound(&mut self, file: crate::pom::FileId, bound: BodyExpressionId) -> Option<RangeBound> {
+        self.type_deferred(file, bound);
+        self.state.positions.note_structural_read(bound);
+        let typed = self.state.result.value_type(bound).cloned();
+        if let Some(other) = typed.as_ref().filter(|ty| !ty.is_integer()) {
+            let span = self.state.design.expression_node(bound).span;
+            self.checker.mismatch_text(file, span, "an integer type", &other.name(self.checker.state.design));
+            return None;
+        }
+        // an item of an instance placed through a template has the type its module gives it (§8.4.8)
+        let counted = self.state.design.same_value(bound);
+        if typed.is_none() && self.modules().template_read_of(counted).is_none() {
+            return None;
+        }
+        if ConstantReads::of(self.state.design, bound).reads_a_generic_parameter() {
+            self.generics().defer_constant(bound);
+        }
+        Some(RangeBound::Deferred(bound))
     }
 
     /// Types a const expression the check keeps for the elaborator, which evaluates it per set of generic arguments
@@ -201,6 +260,56 @@ impl ExpressionTyping<'_, '_> {
             EvaluatedInteger::Value(value) => Some(value),
             _ => None,
         }
+    }
+}
+
+/// A bound of a range index as the checker knows it.
+#[derive(Clone, Copy)]
+enum RangeBound {
+    /// A number.
+    Known(u128),
+    /// An expression the elaborator folds.
+    Deferred(BodyExpressionId),
+    /// An expression the elaborator folds, whose element is in the range.
+    DeferredLast,
+    /// None is written: the end of the array.
+    End,
+}
+
+impl RangeBound {
+    /// The end of a range whose last bound is this one, `inclusive` when its element is in the range.
+    fn reaching(self, inclusive: bool) -> RangeBound {
+        match self {
+            RangeBound::Known(last) if inclusive => RangeBound::Known(last.saturating_add(1)),
+            RangeBound::Deferred(_) if inclusive => RangeBound::DeferredLast,
+            other => other,
+        }
+    }
+}
+
+/// The range `e[a..b]` read as a length: what the elaborator counts where the checker cannot.
+pub(crate) struct RangeLength {
+    /// The array, whose own length ends a range with no last bound.
+    pub(crate) array: BodyExpressionId,
+    /// The first element, 0 when none is written.
+    pub(crate) low: Option<BodyExpressionId>,
+    /// The bound after the last element, or the last element.
+    pub(crate) high: Option<BodyExpressionId>,
+    /// Whether `high` is in the range.
+    pub(crate) inclusive: bool,
+}
+
+impl RangeLength {
+    /// The range `expr` is, when it is an index by one.
+    pub(crate) fn of(design: &crate::pom::Design, expr: BodyExpressionId) -> Option<RangeLength> {
+        let BodyExpressionKind::Index { expression: array, index } = design.expression_node(expr).kind else { return None };
+        let BodyExpressionKind::Range { low, high, inclusive } = design.expression_node(index).kind else { return None };
+        Some(RangeLength { array, low, high, inclusive })
+    }
+
+    /// The bounds written.
+    pub(crate) fn bounds(&self) -> impl Iterator<Item = BodyExpressionId> {
+        self.low.into_iter().chain(self.high)
     }
 }
 

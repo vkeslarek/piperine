@@ -46,6 +46,9 @@ pub(in crate::elaboration) enum ParamFault {
 pub(in crate::elaboration) struct PlacementParams {
     /// The params that fold, each to its constant.
     pub(in crate::elaboration) values: BTreeMap<DeclarationId, TypeConstant>,
+    /// The params that fold for the initial values of the module alone, each to its constant: they are among `deferred` too, since any
+    /// other read is in place (`structure/initial_params.rs`).
+    pub(in crate::elaboration) initial: BTreeMap<DeclarationId, TypeConstant>,
     /// The params that do not fold, each to the expression it is read as.
     pub(in crate::elaboration) deferred: BTreeMap<DeclarationId, DeferredParam>,
     /// Why each of them does not.
@@ -119,6 +122,11 @@ impl StructureLowering<'_, '_, '_> {
                         Err(fault) => {
                             let deferred = if given.is_some() { DeferredParam::Given(expr) } else { DeferredParam::Default(expr) };
                             folded.deferred.insert(*param, deferred);
+                            let initial = if given.is_some() { self.param_constant(expr, &site.caller.for_initial_values(), Some(site.caller_substitution)) } else { self.default_param_constant(expr, &bindings.for_initial_values()) };
+                            if let Ok(value) = initial {
+                                folded.initial.insert(*param, value);
+                                self.bind_initial_param(&mut bindings, *param, value);
+                            }
                             folded.unfolded.insert(*param, fault.clone());
                             folded.faults.push(ParamFault::NotFolded(fault, "a param value of a placed module"));
                             continue;

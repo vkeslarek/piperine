@@ -28,7 +28,7 @@ A descriptive field that says nothing is empty: an empty `unit` or `origin`, a n
 **1.5 Names.** Every entry of a table begins with `name: Str` and `origin: Str`. `origin` is a source
 position, `file:line:column`, and MAY be empty.
 
-**1.6 Primitive views.** The primitive views are:
+**1.6 Primitive views.** The pointer of a `Bytes` or a `List` whose length is 0 MAY be null; the `stride` of such a list still obeys V1. The primitive views are:
 
 | Struct | Fields | Size |
 | --- | --- | --- |

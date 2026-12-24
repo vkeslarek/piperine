@@ -281,7 +281,7 @@ fn a_printed_let_makes_no_step_of_its_own() {
 
 #[test]
 fn a_printed_let_that_follows_the_time_has_the_rows_of_a_waveform() {
-    // Part V §17, the resolution T2 reads: `max_step` is the longest step of a run, so the value has a row at least each 2 ns
+    // Part V §15, T2: `max_step` is the longest step of a run, so the value has a row at least each 2 ns
     let [unprinted, printed] = [&[][..], &["cell.time"]].map(|print| Observation::stepped(COUNTED, print, &[], 2e-9).unwrap_or_else(|f| panic!("{f}")));
     assert_eq!(printed.records, unprinted.records, "printing `cell.time` moves a record");
     assert_eq!(unprinted.field("point", "t").len(), 2, "its steps are no time points");

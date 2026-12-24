@@ -396,9 +396,10 @@ fn every_value_method_row_types_with_its_signature() {
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
         assert_eq!(types.method(at), Some(*method), "{call}");
     }
-    // `powi` takes an `i32`: an `f64` exponent is a mismatch.
+    // `powi` takes an `i32`: no candidate takes an `f64` exponent, `E0161` at the argument (§3.2.18; it was `E0180` until the
+    // decision of 2026-12-24)
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let r = x.powi(2.0);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "2.0");
 }
 

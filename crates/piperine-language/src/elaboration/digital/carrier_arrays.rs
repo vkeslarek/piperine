@@ -352,7 +352,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// element starting at `x`; `[a, b, c]` an array constant of every element's, row-major for a nested array
     /// (`[[a, b], [c, d]]`). `None` after a diagnostic.
     pub(super) fn array_initial_value(&mut self, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
-        let bindings = self.frame_bindings(frame);
+        let bindings = self.frame_bindings(frame).for_initial_values();
         Some(match self.element_starts(init, shape, element, &bindings)? {
             ElementStarts::Every(value) => value,
             ElementStarts::Each(parts) => TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })),
@@ -484,7 +484,7 @@ impl DigitalLowering<'_, '_, '_> {
         let inner = ArrayShape::dense(shape.dims[loops.min(shape.dims.len())..].to_vec());
         let mut parts = Vec::with_capacity(shape.count() as usize);
         for iteration in &iterations {
-            let bindings = self.structure().iteration_bindings(Some(iteration));
+            let bindings = self.structure().iteration_bindings(Some(iteration)).for_initial_values();
             parts.extend(self.element_initial_value_parts(init, &inner, element, &bindings)?);
         }
         Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })))

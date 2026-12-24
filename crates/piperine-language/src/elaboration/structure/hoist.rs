@@ -297,6 +297,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.call = Some(call);
         frame.prefix = prefix;
         frame.params = bound;
+        frame.initial_params = folded.initial;
         frame.deferred_params = folded.deferred;
         frame.unrolled = scope.values.unrolled.clone();
         frame.loop_ordinals = scope.values.loop_ordinals.clone();
@@ -352,8 +353,11 @@ impl StructureLowering<'_, '_, '_> {
             frame.inputs.insert(*port, argument);
             // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
             // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
-            if let Some(constant) = argument.and_then(|argument| self.state.constants.value(argument, caller).ok()) {
+            let Some(argument) = argument else { continue };
+            if let Ok(constant) = self.state.constants.value(argument, caller) {
                 frame.params.insert(*port, constant);
+            } else if let Ok(constant) = self.state.constants.value(argument, &caller.for_initial_values()) {
+                frame.initial_params.insert(*port, constant);
             }
         }
     }
@@ -530,7 +534,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(scope.values.enter_callee(file, node.span))
     }
 
-    /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
+    /// The `where` of every param a hoisted placement deferred, kept for each instance of the body to judge (`deferred_where.rs`) and
     /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params): once for each placer
     /// param it reads, whose check holds it, with the index of that param and the name of the param it judges. The run makes the
     /// check when it starts (`E0317`, §8.1.1).
@@ -538,7 +542,8 @@ impl StructureLowering<'_, '_, '_> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
         let mut lowered_conditions = Vec::new();
         for (frame, deferred) in conditions {
-            self.judge_deferred_condition(frame, &deferred);
+            let placed = self.placed_condition(frame, &deferred);
+            self.state.structure.placed_conditions.extend(placed);
             let Some(first) = self.lower_in_frame(scope, frame, deferred.condition) else { continue };
             // the check belongs to every placer param that makes the condition true or false: each one it reads
             let mut blamed: Vec<u32> = self.body_params_read(first).into_iter().collect();

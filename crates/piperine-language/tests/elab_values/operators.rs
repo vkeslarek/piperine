@@ -137,7 +137,8 @@ fn a_derived_comparison_called_by_its_name_folds_as_its_operator() {
         ("PartialOrd::lt(Plain { a: 1 }, Plain { a: 2 })", "E0187"),
         ("Plain::lt(Plain { a: 1 }, Plain { a: 2 })", "E0187"),
         ("(Bare { a: 1 }, 1u8).eq((Bare { a: 1 }, 1u8))", "E0161"),
-        ("s(1, 2).eq(3u8)", "E0180"),
+        // no candidate takes the argument (§3.2.18; it was `E0180` until the decision of 2026-12-24)
+        ("s(1, 2).eq(3u8)", "E0161"),
     ] {
         let found = SourceElaboration::run(&ElaborationForms::with_params(&items, &format!("x: bool = {value};")), "Top").expect_err(value);
         assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
@@ -170,8 +171,9 @@ fn a_derive_and_an_impl_for_another_right_operand_are_both_candidates() {
 /// Without the derive, the `impl` for `u8` alone is the comparison, and a value of the type itself is `E0180`.
 #[test]
 fn an_impl_for_another_right_operand_alone_takes_no_value_of_the_type() {
-    for value in ["Bare { a: 1 } == Bare { a: 1 }", "s(1) == 1u16", "s(1).eq(true)"] {
+    // an operator is `E0180`, a method by the dot `E0161` (§3.2.18; it was `E0180` too until the decision of 2026-12-24)
+    for (value, code) in [("Bare { a: 1 } == Bare { a: 1 }", "E0180"), ("s(1) == 1u16", "E0180"), ("s(1).eq(true)", "E0161")] {
         let found = SourceElaboration::run(&ElaborationForms::with_params(BESIDE, &format!("x: bool = {value};")), "Top").expect_err(value);
-        assert_eq!(SourceElaboration::codes(&found), ["E0180"], "{value}: {found:?}");
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
     }
 }

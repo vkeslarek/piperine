@@ -733,6 +733,31 @@ fn an_integer_literal_no_impl_takes_is_refused_at_the_argument() {
 }
 
 #[test]
+fn an_argument_no_candidate_of_a_method_by_the_dot_takes_is_e0161() {
+    // §3.2.18 (decision of 2026-12-24): a method by the dot left with no candidate is `E0161`, at the argument that misses, with
+    // two `impl`s, one, a method of `std`, one whose parameter lifts, a branch and a method of a generic `impl`; a function by its path
+    // is `E0180`, and so is a closure, which vetoes no candidate
+    let items = "trait Pick<T> { fn pick(self, x: T) -> u8; }\nstruct S {}\nimpl Pick<u8> for S { fn pick(self, x: u8) -> u8 { x } }\nimpl Pick<u16> for S { fn pick(self, x: u16) -> u8 { 0 } }\n\
+                 struct One {}\nimpl One { fn take(self, x: u8) -> u8 { x }\n fn perhaps(self, x: u8?) -> u8 { 0 }\n fn apply(self, f: fn(u8) -> u8) -> u8 { f(1) } }\n\
+                 struct Held<T> { v: T }\nimpl<T> Held<T> { fn other(self, x: T) -> u8 { 0 } }\nfn take(x: u8) -> u8 { x }\n";
+    for (call, code, at) in [
+        ("S {}.pick(true)", "E0161", "true"),
+        ("1u8.max(true)", "E0161", "true"),
+        ("One {}.take(1.5)", "E0161", "1.5"),
+        ("One {}.perhaps(true)", "E0161", "true"),
+        ("One {}.take(if s.prev() == 0 { true } else { false })", "E0161", "true"),
+        ("Held { v: 1u8 }.other(true)", "E0161", "true"),
+        ("take(true)", "E0180", "true"),
+        ("One {}.apply(|x: u8| true)", "E0180", "true"),
+    ] {
+        let src = format!("{items}module Top() {{ signal s: Bit<u8> = 0; }}\ndigital for Top {{ on init() {{ s <- {call}; }} }}\n");
+        let found = Types::check(&CheckedSource::standard_design_of(&src), "Top").expect_err("the argument is refused");
+        assert_eq!(found[0].diagnostic.code.to_string(), code, "{call}: {:?}", CheckedSource::messages(&found));
+        assert!(CheckedSource::snippet(&src, &found[0]).contains(at), "{call}: refused at `{}`", CheckedSource::snippet(&src, &found[0]));
+    }
+}
+
+#[test]
 fn a_capturing_closure_where_a_function_pointer_is_required_is_e0180() {
     // §1.2.10, §1.2.11: only a closure that captures nothing has a function pointer type, so one that captures is a type
     // mismatch in a `const`, an annotated `let` and an argument; one that captures nothing coerces

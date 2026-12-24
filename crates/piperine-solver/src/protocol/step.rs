@@ -100,10 +100,11 @@ pub struct StepView<'a> {
 }
 
 impl<'a> StepView<'a> {
-    /// The call both sites make: the observer, if any, sees the sides at `time` (the owner's).
+    /// The call both sites make: the observer, if any, sees the sides in the row at `row`, at the instant the owner's clock reads as
+    /// `time`.
     pub(super) fn observe<D: DigitalSide, A: AnalogSide>(
         observer: &mut Option<Box<dyn StepObserver + '_>>,
-        time: f64,
+        (row, time): (f64, f64),
         discrete: &D,
         analog: &A,
         gradients: Option<&GradientView>,
@@ -111,7 +112,7 @@ impl<'a> StepView<'a> {
         if let Some(observer) = observer {
             let nets = StepNets(discrete);
             let (variables, terms) = (StepVariables(analog), StepTerms(analog));
-            let step = StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets);
+            let step = StepView::new(row, analog.solution(), &nets);
             observer.step(&step.with_instant_time(time).with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms).with_gradients(gradients));
         }
     }

@@ -146,9 +146,10 @@ impl Session {
     /// Before the run it binds the param before the analysis. At a later time it lands after the step to that time is
     /// accepted, so a node its behavior reads keeps its old value there. Where a transient is suspended, `At::Now` is the next
     /// microstep, and the params derived from this one follow it. `E0801` for a path that names no param, `E0803` for a
-    /// structural param (at any `at`: the body is elaborated), `E0802` for a value that is not of the param's type or that its
-    /// `where` refuses, `E0806` for a time already past or after the transient's stop, and for a leaf at a later time, `P0010`
-    /// for a time after the start in a run with `gradients`: a param with two values in one run has no single derivative.
+    /// structural param (at any `at`: the body is elaborated) and, before the run, for one an initial value reads, `E0802` for a
+    /// value that is not of the param's type or that its `where` refuses, `E0806` for a time already past or after the transient's
+    /// stop, and for a leaf at a later time, `P0010` for a time after the start in a run with `gradients`: a param with two values in
+    /// one run has no single derivative.
     pub fn set(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure> {
         self.admit(SessionCall::Set)?;
         let action = format!("the set of `{path}`");
@@ -160,7 +161,9 @@ impl Session {
         };
         target.param.refuse_structural(ir, self.design.compiled().external_structure())?;
         let time = self.action_time(at, &action)?;
-        if time != ActionTime::BeforeRun {
+        if matches!(time, ActionTime::BeforeRun) {
+            target.param.refuse_before_the_start(ir)?;
+        } else {
             self.gradients.refuse(&action, GradientParams::TWO_VALUES)?;
         }
         Session::refuse_kind(self.ir(), &self.params, &target, &value)?;

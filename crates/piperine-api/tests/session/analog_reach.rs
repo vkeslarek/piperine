@@ -612,6 +612,75 @@ fn a_derivative_follows_a_signal_whose_value_has_no_name_where_it_stands() {
     Bench::assert_close("beside the contribution", 10.0 / 2.2, beside);
 }
 
+/// `Held` gives `2 v(p)` through the conservative signal `w` and `5 v(p)` through the signal-flow one `z`; `Top` gives `7 v(s)` through the
+/// conservative `x`. Of a derivative against `v(s)` each is constant: a node the solve gives, or the result of an instance.
+struct Leaves;
+
+impl Leaves {
+    /// The child.
+    const HELD: &str = "module Held(p: Electrical) { pub signal w: Electrical; pub signal z: VSignal; }\n\
+analog for Held { v(w) +> 2.0 * v(p); v(z) +> 5.0 * v(p); let seen = v(w) + v(p); }\n";
+    /// The statements that differentiate a leaf beside `v(s)`, each with the signal it gives: 1 every one.
+    const SLOPES: [(&str, &str); 5] = [
+        ("instance", "v(instance) +> ddx(v(held.w) + v(s), v(s));"),
+        ("own", "v(own) +> ddx(v(x) + v(s), v(s));"),
+        ("result", "v(result) +> ddx(v(held.z) + v(s), v(s));"),
+        ("read", "v(read) +> ddx(held.analog.seen, v(s));"),
+        ("rate", "v(rate) +> ddx(ddt(held.w) + v(s), v(s));"),
+    ];
+    /// The statements of a signal-flow node and of a derivative through it, which is 11.
+    const NEIGHBOUR: &str = "v(e) +> 11.0 * v(s); v(f) +> ddx(v(e), v(s));";
+
+    /// The bench of the first `count` slopes and `beside`, one before the other as `after` says, with `body` added to `Top`.
+    fn bench(body: &str, count: usize, beside: &str, after: bool) -> Bench {
+        let slopes = &Leaves::SLOPES[..count];
+        let signals: String = slopes.iter().map(|(name, _)| format!("    signal {name}: Electrical;\n")).collect();
+        let statements: String = slopes.iter().map(|(_, slope)| format!("    {slope}\n")).collect();
+        let statements = if after { format!("{statements}    {beside}\n") } else { format!("    {beside}\n{statements}") };
+        let body = format!("{signals}    signal x: Electrical;\n    signal e: VSignal;\n    signal f: Electrical;\n    let held = Held(s);\n{body}");
+        Bench::new(Leaves::HELD, &body, &format!("    v(x) +> 7.0 * v(s);\n{statements}"))
+    }
+
+    /// The values of `names` in the operating point of `bench` that prints `print`, everything when it is empty.
+    fn printed(bench: &Bench, print: &[&str], names: &[&str]) -> Vec<f64> {
+        let table = bench.table(RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }, print);
+        let row = |name: &&str| table.rows.iter().find(|row| matches!(&row[0], TableCell::Text(text) if text == name || text.strip_prefix("Top.") == Some(name)));
+        names.iter().map(|name| Bench::real(&row(name).unwrap_or_else(|| panic!("no row {name} in {table:?}"))[1])).collect()
+    }
+}
+
+#[test]
+fn a_derivative_reads_the_same_leaves_whatever_stands_beside_it() {
+    // §14.2.3, §6 rule 19: only a signal-flow node moves as the value contributed to it. Alone, and with a derivative that follows such a
+    // node before them or after them, every slope is `d(leaf + s)/ds` = 1; `f` is the neighbour's slope, 11, or 1 where nothing is differentiated
+    let names = [Leaves::SLOPES.map(|(name, _)| name).as_slice(), &["f"]].concat();
+    for (beside, after, slope) in [("v(e) +> 1.0; v(f) +> 1.0;", true, 1.0), (Leaves::NEIGHBOUR, true, 11.0), (Leaves::NEIGHBOUR, false, 11.0)] {
+        let values = Leaves::printed(&Leaves::bench("", Leaves::SLOPES.len(), beside, after), &[], &names);
+        for (name, value) in names.iter().zip(values) {
+            Bench::assert_close(&format!("{name} beside {beside}"), if *name == "f" { slope } else { 1.0 }, value);
+        }
+    }
+    // in a body `let`, which holds none of the contributions: `1 + 11`, in both orders; `e` is printed, so it keeps its unknown
+    for value in ["ddx(v(x) + v(s), v(s)) + ddx(v(e), v(s))", "ddx(v(e), v(s)) + ddx(v(x) + v(s), v(s))", "ddx(v(e), v(s)) + ddx(v(held.w) + v(s), v(s))"] {
+        let bench = Leaves::bench(&format!("    let slope = {value};\n"), 0, "v(e) +> 11.0 * v(s); v(f) +> 1.0;", true);
+        Bench::assert_close(value, 12.0, bench.operating_point(&["Top.slope", "e"])[0]);
+    }
+}
+
+#[test]
+fn a_derivative_is_the_same_whatever_the_host_prints() {
+    // a signal the host prints keeps its unknown (Appendix C.1.2, note 7), which changes no meaning: 1 and 11 under every print
+    let bench = Leaves::bench("", 1, Leaves::NEIGHBOUR, true);
+    for print in [&[][..], &["instance", "f"], &["instance", "f", "e"], &["instance", "f", "held.w"], &["instance", "f", "s"], &["e", "f", "instance", "held.w", "held.z", "x"]] {
+        let values = Leaves::printed(&bench, print, &["instance", "f"]);
+        Bench::assert_close(&format!("printing {print:?}"), 1.0, values[0]);
+        Bench::assert_close(&format!("printing {print:?}"), 11.0, values[1]);
+    }
+    for (name, expected) in [("instance", 1.0), ("f", 11.0)] {
+        Bench::assert_close(&format!("printing {name} alone"), expected, Leaves::printed(&bench, &[name], &[name])[0]);
+    }
+}
+
 /// A bench whose child nodes are read by more than one name: `m` holds 3 V and `v(s)`, `s` is 5 V.
 struct ReadTwice;
 

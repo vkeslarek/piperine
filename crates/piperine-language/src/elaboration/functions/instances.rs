@@ -12,7 +12,7 @@ use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
 use crate::pom::{DeclarationId, DeclarationKind, DesignDiagnostic, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, EvaluatedInstance, FoldValues, GenericSignature, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, CheckedType};
+use crate::types::{ConstTerm, EvaluatedInstance, FoldValues, GenericSignature, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, CheckedType, RangeLength};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
@@ -146,7 +146,7 @@ impl FunctionLowering<'_, '_, '_> {
         match self.state.constants.substitution().apply_term(term) {
             ConstTerm::Value(value) => Some(ConcreteValue::Const(value)),
             ConstTerm::Bool(value) => Some(ConcreteValue::Bool(value)),
-            ConstTerm::Expression(expr) => {
+            ConstTerm::Expression(expr) if RangeLength::of(self.state.design, expr).is_none() => {
                 let bindings = self.enclosing_bindings();
                 match ConstPosition::ConstArgument.evaluate_here(&mut Evaluator::over(&mut self.elaboration.state.constants), expr, &bindings).map(|known| known.scalar()) {
                     Ok(Some(TypeConstant::Integer(value))) => Some(ConcreteValue::Const(value)),
@@ -161,7 +161,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
-            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => {
+            given @ (ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => {
                 let folded = self.number_of(&given, &self.enclosing_values());
                 if folded.is_none() {
                     self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it is negative, divides by zero or panics for these arguments".to_string(), span, "panics"));

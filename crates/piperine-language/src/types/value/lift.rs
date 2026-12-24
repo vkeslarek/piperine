@@ -70,13 +70,13 @@ impl ExpressionTyping<'_, '_> {
     /// `check` of the argument `expr` of a call, a connection of a placement or a value of a param block (§3.2.3). The argument
     /// is typed once (`typed_at_lift_site`); what it is found to be decides: one that unifies with `expected` passes as it is,
     /// one that does not is lifted by the one impl `expected: Lift<U>` whose `U` it is, recorded; two such impls are `E0181`,
-    /// none the mismatch `E0180`. A literal with no suffix, the argument or a part of it, that its own type does not take is
+    /// none the mismatch (`misfit_code`). A literal with no suffix, the argument or a part of it, that its own type does not take is
     /// decided by the impls whose types take every part (`LiftChoice`): two are `E0181`. Nothing is typed twice, so nothing is
     /// taken back.
     pub(in crate::types) fn lifted_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let candidates = self.lifts_into(expected);
         if candidates.is_empty() {
-            self.check(expr, expected);
+            self.check_unlifted(expr, expected);
             return;
         }
         let alternatives = LiftAlternatives { own: Some(expected.clone()), accepted: candidates.iter().map(|candidate| candidate.accepts.clone()).enumerate().collect() };
@@ -123,7 +123,8 @@ impl ExpressionTyping<'_, '_> {
             [only] => self.lift_by(expr, expected, &found, only),
             [] => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-                self.report_found_mismatch(expr, file, span, Some(found.clone()), expected, "E0180");
+                let code = self.misfit_code(expr);
+                self.report_found_mismatch(expr, file, span, Some(found.clone()), expected, code);
                 self.settle_checked(expr, Some(found), expected);
             }
             _ => {

@@ -5,11 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Column, Failure, RequestOverrides, Probe, Project, Session, Advanced};
+use piperine_api::{Column, Failure, RequestOverrides, Probe, Project, Session, Table, TableCell, Advanced};
 use piperine_ir::{Ir, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
 
 /// The designs whose probes are listed: the divider and the mixed one.
 struct ProbeDesign;
@@ -173,7 +174,7 @@ const MERGED: &str = "pub module Zero(p: Electrical, n: Electrical) { }\nanalog 
 #[test]
 fn a_merged_node_is_printed_as_the_node_that_survives() {
     // F3: `--print b` of a signal the author wrote resolves to the node `b` merged into (`a`), under
-    // the name written; a node merged into ground says so (E0801 names the merge), not "names nothing".
+    // the name written; a node merged into ground is a node of the metadata too, so it is probed (§21), as ground.
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("merged.msl");
     std::fs::write(&file, MERGED).expect("write");
@@ -187,7 +188,52 @@ fn a_merged_node_is_printed_as_the_node_that_survives() {
         other => panic!("two nodes, found {other:?}"),
     }
     match Probe::resolve(&ir, "Top", "c") {
-        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("merges with ground"), "{message}"),
-        other => panic!("E0801, found {other:?}"),
+        Ok(Probe::Node { id, path }) => assert!(id.is_ground() && path == "Top.c", "{path}: {id:?}"),
+        other => panic!("a node that is ground, found {other:?}"),
     }
+}
+
+/// A top whose node `c` is merged with ground, below a resistor from the source's node.
+const GROUNDED: &str = "pub module Zero(p: Electrical, n: Electrical) { }\nanalog for Zero { v(p, n) +> 0.0; }\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc + ac_stim(1.0); }\nmodule Top() {\n    signal a: Electrical;\n    signal c: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 2.0 };\n    let r1 = Resistor(a, c) { r: 1k };\n    let z = Zero(c, gnd);\n}\n";
+
+/// Runs of `GROUNDED`.
+struct GroundedRun;
+
+impl GroundedRun {
+    /// The table of `overrides`.
+    fn table(overrides: RequestOverrides) -> Table {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("grounded.msl");
+        std::fs::write(&file, GROUNDED).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The real cell of the last row of `table` at the column `name`.
+    fn last(table: &Table, name: &str) -> f64 {
+        let at = table.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no `{name}` in {:?}", table.columns));
+        match table.rows.last().map(|row| &row[at]) {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_node_merged_with_ground_reads_zero_in_every_table() {
+    // §21: every node of the metadata is probed by its path, so one the design merges with ground is printed as any other, and its
+    // potential is 0; it stands in the table of a run with no `print`
+    let point = GroundedRun::table(RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() });
+    let rows: Vec<_> = point.rows.iter().map(|row| (row[0].clone(), row[1].clone())).collect();
+    assert_eq!(rows, [(TableCell::Text("Top.a".into()), TableCell::Real(2.0)), (TableCell::Text("Top.c".into()), TableCell::Real(0.0))]);
+    // the port connected to it is the same node
+    let print = || vec!["c".to_string(), "r1.n".to_string()];
+    let transient = GroundedRun::table(RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print: print(), gradients: vec!["v1.dc".into()], ..RequestOverrides::default() });
+    let ac = GroundedRun::table(RequestOverrides { analysis: Some("ac".into()), from: Some(1.0), to: Some(10.0), per_decade: Some(1), print: print(), ..RequestOverrides::default() });
+    let sens = GroundedRun::table(RequestOverrides { analysis: Some("sens".into()), with_respect_to: vec!["Top.v1.dc".into()], print: vec!["a".into(), "c".into()], ..RequestOverrides::default() });
+    for (table, column) in [(&transient, "Top.c"), (&transient, "Top.r1.n"), (&transient, "d(Top.c)/d(Top.v1.dc)"), (&ac, "mag(Top.c)"), (&ac, "phase(Top.r1.n)"), (&sens, "d(Top.c)")] {
+        assert_eq!(GroundedRun::last(table, column), 0.0, "{column}");
+    }
+    assert!((GroundedRun::last(&sens, "d(Top.a)") - 1.0).abs() < 1e-6, "the source sets its node");
 }

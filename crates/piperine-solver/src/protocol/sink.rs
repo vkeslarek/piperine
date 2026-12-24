@@ -90,6 +90,17 @@ pub(super) struct DeliveryBuffers {
     /// The seconds of one tick while a step with no unknown runs its look-ahead: each finished instant is flushed as it
     /// ends. `None` in a step with unknowns, where an instant may still be undone and observations wait for the acceptance.
     per_instant_seconds: Option<f64>,
+    /// The stop the run goes to; `None` before it is told one.
+    stop: Option<ToldStop>,
+}
+
+/// The stop of a run: a run ends at the stop itself (§15), and the product of its tick may differ from it in the last bit.
+#[derive(Clone, Copy, Debug)]
+struct ToldStop {
+    /// The time of the tick of the stop, as the product every instant's time is.
+    clock: f64,
+    /// The stop.
+    seconds: f64,
 }
 
 impl<'s> SinkDelivery<'s> {
@@ -113,6 +124,16 @@ impl<'s> SinkDelivery<'s> {
     /// acceptance (`None`).
     pub(super) fn stream_instants(&mut self, seconds_per_tick: Option<f64>) {
         self.buffers.per_instant_seconds = seconds_per_tick;
+    }
+
+    /// The run goes to the stop `seconds`, whose tick is at `clock` seconds.
+    pub(super) fn end_at(&mut self, clock: f64, seconds: f64) {
+        self.buffers.stop = Some(ToldStop { clock, seconds });
+    }
+
+    /// The time told of the instant at `clock` seconds, the product of its tick: the stop itself at the tick of the stop.
+    pub(super) fn told_time(&self, clock: f64) -> f64 {
+        self.buffers.stop.filter(|stop| stop.clock == clock).map_or(clock, |stop| stop.seconds)
     }
 
     /// The checkpoint of the buffer.
@@ -195,7 +216,11 @@ impl<'s> SinkDelivery<'s> {
             stream.push((1, stream.len(), o));
         }
         let first_pending = stream.len();
-        for o in self.buffers.pending.drain(..) {
+        let stop = self.buffers.stop;
+        for mut o in self.buffers.pending.drain(..) {
+            if let Some(stop) = stop.filter(|stop| stop.clock == o.time) {
+                o.time = stop.seconds;
+            }
             stream.push((2, stream.len(), o));
         }
         // by time, traces first at one time, then in the order they were buffered: the order of a stable sort

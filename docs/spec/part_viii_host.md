@@ -205,7 +205,8 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   REVISAO).
 - **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
   suspended after the step it is taking; a design with no analog
-  unknown is suspended after the next instant that runs. Asked inside the operating point the
+  unknown is suspended after the first instant that runs after the request: the instant the request was made in is not that one
+  (question 40, decided 2026-12-24 by delegation) *(PARA REVISÃO)*. Asked inside the operating point the
   transient begins with, that solve ends: nothing of the transient has happened, no record was
   written, and it is as if it had never been run, with everything the host said before it kept
   (PARA REVISAO). An analysis at the transient's last instant
@@ -376,7 +377,8 @@ The language already states an optimization problem; the host solves it.
    one above an infeasible one, and any that ran above one that did not; among feasible ones by
    the score `combine` gives, among infeasible ones by the sum of what their constraints miss.
    Each candidate is one run, differentiated by every param of `vary` besides those the request
-   names, and it keeps the stream `checks` whatever the request keeps. At the best candidate so
+   names, and it keeps the stream `checks` whatever the request keeps, for the search alone: the
+   host is shown the streams its request keeps (**PARA REVISAO**). At the best candidate so
    far the margin of each instance that writes a target is taken as a line, and the next
    candidate is the point of a region around it where the lines promise the highest score with
    every constraint met, or, where no point of the region meets them all, the smallest sum of

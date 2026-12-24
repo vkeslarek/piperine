@@ -635,8 +635,16 @@ Fires at `t0` and every `period` after, from the start of the run.
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
     let resolution = simparam("resolution").unwrap_or(1f);
-    let step = if period > 0.0 && period < resolution { panic("the period of an `every` is under one tick") } else { period };
-    let first = if t0 < 0.0 && step > 0.0 { ((-t0 - 0.5 * resolution) / step).ceil() as u64 } else { 0 };
+    let step = if period > 0.0 && period < resolution {
+        panic("the period of an `every` is under one tick")
+    } else {
+        period
+    };
+    let first = if t0 < 0.0 && step > 0.0 {
+        ((-t0 - 0.5 * resolution) / step).ceil() as u64
+    } else {
+        0
+    };
     let tick = at(t0 + (first + k) as f64 * step);
     tick
 }

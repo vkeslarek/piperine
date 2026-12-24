@@ -191,11 +191,12 @@ argument, a generation range or condition, an array length, a param default and 
   of a **signal** is a position of its own: [§5.1.11](part_ii_carriers.md#51-declaring-and-reading).
   When the value of a placed param reads a param of the placer that is not a
   constant (`Scale(x) { k: g }`, `g` a param of the placer), the `where` of the placed param cannot
-  be decided where the placement is written. It is then judged twice: at elaboration, over the
-  default values of the placer's params, where a false `where` is `E0317` naming the placed param
-  (`Scale.k`, not the placer's); and again when the run starts, over the values the run starts
-  with, which differ from the defaults only if a `--param` or a host `set` changed a param the
-  `where` reads (a refused `set` is `E0802`).
+  be decided where the placement is written. It is then judged twice: at elaboration, for each
+  instance of the placer, over the values the params of that instance have (what its placement gives,
+  the default for the rest), where a false `where` is `E0317` naming the placed param (`Scale.k`, not
+  the placer's); and again when the run starts, over the values the run starts with, which differ from
+  those only if a `--param` or a host `set` changed a param the `where` reads (a refused `set` is
+  `E0802`).
 - **§8.1.2** A param is **structural** when it is read in a position that admits only `const`
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
   argument, an array length, an integer or float width, a discriminant, the default of a later param
@@ -249,6 +250,20 @@ argument, a generation range or condition, an array length, a param default and 
   appear in a position Appendix B.2.1 bounds at `const` or `param`: the code is the position's
   (`E0188`, `E0321`, `E0323`).
 
+> **Amendment.** §8.1.1: a `where` that reads a param of the placer is judged at elaboration over the
+> values each instance of the placer has, not over the defaults of its params: a default that breaks
+> the `where` refuses no instance whose placement gives a value that meets it, and a value given that
+> breaks it is `E0317` at elaboration. Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
+> **Amendment.** §8.1.2: an initial value is no position that makes a param structural. A param that only an
+> initial value reads may be swept by a `Dc` analysis and `set` during a run; neither commits the initial
+> value again (§9 rule 4, §16.1 rule 2). The initial value is the one of the params the analysis starts with
+> (§5.1.9), which in a sweep are those of its first point. An implementation computes it at elaboration, so a
+> `set` made between the elaboration and the start of the run would not reach it and is refused with `E0803`;
+> the value is given before the elaboration. Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
 > **Resolution.** §8.1.2 adds array lengths and instance-placing trip counts to the structural
 > params. Both change the elaborated netlist, as generation does.
 
@@ -283,7 +298,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0314` | an expression, or a carrier the parent cannot hand over, connected to an `out` port (§8.1.11) | elaboration |
 | `E0315` | an expression connected to a carrier port that is not an `in` port | elaboration |
 | `E0316` | a continuous expression connected to an `in` port (§8.1.12) | elaboration |
-| `E0317` | `where` is false at elaboration: for the values the placement gives, or, when a value reads a param of the placer, for the defaults of the placer's params; judged again when the run starts, if a `--param` or a host `set` changed one | elaboration |
+| `E0317` | `where` is false at elaboration: for the values the placement gives, or, when a value reads a param of the placer, for the values the params of the placer's instance have; judged again when the run starts, if a `--param` or a host `set` changed one | elaboration |
 | `E0318` | `where` is not `bool`, or reads a later param or anything later than `param`; the `where` of a signal is included | elaboration |
 | `E0319` | a required param is not bound (§8.1.17) | elaboration |
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |
@@ -450,7 +465,9 @@ expression" survive only as a reading of that order: a **discrete expression** i
 - **§8.2.23** An item declared in a generation `for` makes an array, one element per iteration in
   iteration order, indexed from 0. Nested `for`s nest the array. Inside the loop body the name
   denotes the current iteration's element. The `for` runs over what a `for` of a function does (§1.8.9): a range, an array or an
-  iterator, in order, its pattern binding the parts of each element as constants of the iteration.
+  iterator, in order, its pattern binding the parts of each element as constants of the iteration. The elements of an array have
+  one type, so the type of a signal declared in the loop **MUST NOT** read the index of the loop, directly or through a `let`
+  (`E0188`): `for i in 1..3 { signal s: Bit<UInt<{ i }>> = 0; }` *(PARA REVISÃO)*.
 - **§8.2.24** An item declared in a generation `if` exists only when its arm is elaborated. A
   reference to an item that does not exist is an elaboration error.
 - **§8.2.8** `pub` on an item makes it visible to the parent as `inst.name`. A parent **MAY** read
@@ -563,6 +580,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | §1.5 | an assignment to a body `let` (`E0183`, §8.2.12) | elaboration |
 | `E0332` | a `let` reads itself outside §8.3.5 (§8.2.16) | elaboration |
 | `E0333` | the name of an instance without a result used as a value (§8.2.14) | elaboration |
+| §1.2 | the type of a signal declared in a generation `for` that reads the index of the loop (`E0188`, §8.2.23) *(PARA REVISÃO)* | elaboration |
 | §1.5 | a `let` of a placement whose pattern is not an identifier (`E0180`, §8.2.14) *(PARA REVISÃO)* | elaboration |
 | `E0335` | two definitions share a level (§8.2.20) | elaboration |
 | `E0336` | a definition, its delay or an anonymous definition reads a stage later than `discrete` (§8.2.5), written there or reached through a function, a `let` or a result | elaboration |
@@ -807,8 +825,9 @@ written.
 - **§8.4.4** A placement whose head is a template value, an alias or a module takes connections and a param block:
   `cell(connections) { params }` is `cell { params }(connections)`. A template value is not closed to further binding: applying it
   again binds more params, a later binding replacing an earlier one.
-- **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types and
-  directions `P`, in order. Port names do not matter. A value of type `C` is a template of such a
+- **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types `P`, in
+  order; the bound writes no direction, and each placement is judged against the directions of the module bound
+  (§8.1.11) *(question 71, decided 2026-12-24 by delegation, PARA REVISÃO)*. Port names do not matter. A value of type `C` is a template of such a
   module. A bound may combine a trait and `Fn(P)`, `N: Mosfet + Fn(Electrical, Electrical)`:
   only a module that declares `impl Mosfet for` it fits (`E0187` otherwise). An input that is a
   bundle carries its view (§7 rules 3 to 5): `Fn(Pipe)` asks for a module that has the bundle as a

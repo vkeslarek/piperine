@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::msl::words::PathWord;
 use crate::msl::{Lexer, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, Design, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Design, PomResolution};
 
 use super::GenericsSolver;
 use super::associated_length::AssociatedConstants;
@@ -62,6 +62,14 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn canonical_length(&mut self, expr: BodyExpressionId) -> BodyExpressionId {
         let expr = self.state.design.same_value(expr);
         let key = LengthTokens { design: self.state.design }.key(expr);
+        *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
+    }
+
+    /// The expression that stands for the length of the range `expr`, an array indexed by `range`: two ranges with both bounds written
+    /// alike have one length whatever arrays they index; one with no last bound ends where its own array does.
+    pub(in crate::types) fn canonical_range_length(&mut self, expr: BodyExpressionId, range: BodyExpressionId) -> BodyExpressionId {
+        let is_bounded = matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { high: Some(_), .. });
+        let key = LengthTokens { design: self.state.design }.key(if is_bounded { range } else { expr });
         *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
     }
 
