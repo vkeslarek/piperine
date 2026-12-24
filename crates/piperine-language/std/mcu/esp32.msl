@@ -1,4 +1,7 @@
 //! The ESP32-WROOM-32E module: the generic chip with the ESP32's numbers and the names of its pins.
+//!
+//! Sources, both public documents of Espressif: the *ESP32-WROOM-32E & ESP32-WROOM-32UE Datasheet*, version 2.1 (module),
+//! and the *ESP32 Series Datasheet*, version 5.3 (chip). A number marked provisional is in neither and was not measured.
 
 use crate::mcu::chip::Mcu;
 
@@ -6,9 +9,20 @@ use crate::mcu::io::McuIo;
 
 use crate::mcu::pad::McuPinLeak;
 
-/// The pins of the module by name: connections are positional, so the names are the fields of a struct of nets.
+/// The pins of the module by name: connections are positional, so the names are the fields of a struct of nets. One field
+/// per signal pin of the module (module datasheet, table 3); the supply pins are `vdd` and `vss` of the module.
 pub struct Esp32Wroom32EPins {
     pub en: Electrical,
+    pub gpio0: Electrical,
+    pub gpio1: Electrical,
+    pub gpio2: Electrical,
+    pub gpio3: Electrical,
+    pub gpio4: Electrical,
+    pub gpio5: Electrical,
+    pub gpio12: Electrical,
+    pub gpio13: Electrical,
+    pub gpio14: Electrical,
+    pub gpio15: Electrical,
     pub gpio16: Electrical,
     pub gpio17: Electrical,
     pub gpio18: Electrical,
@@ -18,11 +32,29 @@ pub struct Esp32Wroom32EPins {
     pub gpio23: Electrical,
     pub gpio25: Electrical,
     pub gpio26: Electrical,
+    pub gpio27: Electrical,
+    pub gpio32: Electrical,
+    pub gpio33: Electrical,
     pub gpio34: Electrical,
     pub gpio35: Electrical,
+    pub gpio36: Electrical,
+    pub gpio39: Electrical,
 }
 
-/// The module: the generic chip with the ESP32's numbers, and each name tied to its pad.
+/// The module: the generic chip with the ESP32's numbers, and each name tied to its pad. The strapping pins (GPIO0, 2, 5,
+/// 12 and 15) are ordinary pads: their resistors at reset are not modelled.
+///
+/// - `adc_bits` 12 (module datasheet, section 5.3.1); 8 bits of DAC (chip datasheet, section 4.9.2), the default.
+/// - `vil` 0.25 and `vih` 0.75 of the supply, `rpull` 45 kΩ (module datasheet, table 15).
+/// - `rleak` 66 MΩ: the input current is at most 50 nA (table 15), here taken at 3.3 V.
+/// - `imax` 20 mA: the default drive strength (chip datasheet, appendix, notes on the pin lists).
+/// - `ron` 33 Ω, an estimate: table 15 gives 40 mA with 2.64 V out of 3.3 V at the strongest setting (16.5 Ω), and the
+///   default setting has half that strength.
+/// - `tr` 5 ns, provisional.
+/// - Provisional too, and left at the generic chip's defaults: the sampling capacitor and switch of the ADC, its offset,
+///   gain and noise, the output resistance of the DAC, and the brown-out level.
+/// - The full scale of both converters is the supply. The DAC's reference is the supply (chip datasheet, section 4.9.2);
+///   the ADC's is internal, and no datasheet gives its full scale, so the supply stands in for it, provisionally.
 pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical, vss: Electrical) {
     firmware: F;
     signal pad: [Electrical; 40];
@@ -33,8 +65,18 @@ pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical,
         vdd,
         vdd,
         vss,
-    ) { firmware: firmware, adc_bits: 12, ron: 30.0, rpull: 45k, tr: 5n, imax: 20m };
-    let en = McuPinLeak(pins.en, vss);
+    ) { firmware: firmware, adc_bits: 12, ron: 33.0, rpull: 45k, rleak: 66M, vil: 0.25, vih: 0.75, tr: 5n, imax: 20m };
+    let en = McuPinLeak(pins.en, vss) { rleak: 66M };
+    let gpio0 = Short(pins.gpio0, pad[0]);
+    let gpio1 = Short(pins.gpio1, pad[1]);
+    let gpio2 = Short(pins.gpio2, pad[2]);
+    let gpio3 = Short(pins.gpio3, pad[3]);
+    let gpio4 = Short(pins.gpio4, pad[4]);
+    let gpio5 = Short(pins.gpio5, pad[5]);
+    let gpio12 = Short(pins.gpio12, pad[12]);
+    let gpio13 = Short(pins.gpio13, pad[13]);
+    let gpio14 = Short(pins.gpio14, pad[14]);
+    let gpio15 = Short(pins.gpio15, pad[15]);
     let gpio16 = Short(pins.gpio16, pad[16]);
     let gpio17 = Short(pins.gpio17, pad[17]);
     let gpio18 = Short(pins.gpio18, pad[18]);
@@ -44,6 +86,11 @@ pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical,
     let gpio23 = Short(pins.gpio23, pad[23]);
     let gpio25 = Short(pins.gpio25, pad[25]);
     let gpio26 = Short(pins.gpio26, pad[26]);
+    let gpio27 = Short(pins.gpio27, pad[27]);
+    let gpio32 = Short(pins.gpio32, pad[32]);
+    let gpio33 = Short(pins.gpio33, pad[33]);
     let gpio34 = Short(pins.gpio34, pad[34]);
     let gpio35 = Short(pins.gpio35, pad[35]);
+    let gpio36 = Short(pins.gpio36, pad[36]);
+    let gpio39 = Short(pins.gpio39, pad[39]);
 }

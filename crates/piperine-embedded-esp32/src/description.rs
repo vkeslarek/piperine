@@ -1,7 +1,16 @@
 //! The ESP32-WROOM-32E module as constant data.
 //!
-//! The numbers are provisional: the shape and the pins of the module are here so that a board's wiring builds, and no
-//! number has been held to the datasheet yet. Nothing is claimed of its memory, and its costs are not calibrated.
+//! Sources, both public documents of Espressif: the *ESP32-WROOM-32E & ESP32-WROOM-32UE Datasheet*, version 2.1 (the
+//! module), and the *ESP32 Series Datasheet*, version 5.3 (the chip on it). Each number below names its table or section
+//! there; a number marked **provisional** is in neither document and was not measured. No electrical number is here: the
+//! MSL package (`std::mcu::esp32`) holds those.
+//!
+//! Module pins: module datasheet, table 3. Pins 34 to 39 are inputs alone and have no pull resistor (chip datasheet,
+//! section 2.3.1): `PinDescription` has no place for the pull, so a pull asked of them is accepted here and in the
+//! simulator. ADC channels: table 3 (`ADC1_CH0` on GPIO36, `CH3` on 39, `CH4` to `CH7` on 32 to 35); DAC: table 3
+//! (`DAC_1` on GPIO25, `DAC_2` on GPIO26). The second ADC is left out: it is shared with the radio.
+//!
+//! Costs are provisional: nothing was timed on the chip.
 
 use piperine_embedded::adc::Reference;
 use piperine_embedded::configuration::Hertz;
@@ -45,28 +54,66 @@ const PINS: &[PinDescription] = &[
     PinDescription { id: PinId(39), name: "GPIO39", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 3 }] },
 ];
 
-/// The module ESP32-WROOM-32E: 40 pad numbers, the first ADC alone (the second serves the radio too), two DAC outputs.
+/// The module ESP32-WROOM-32E: 40 pad numbers, the first ADC alone, two DAC outputs.
 pub const ESP32_WROOM_32E: ChipDescription = ChipDescription {
     name: "ESP32-WROOM-32E",
     package: "module-38",
     architecture: Architecture::Xtensa,
     pads: 40,
     pins: PINS,
-    clocks: ClockRates { core: Hertz::mega(240), timer: Hertz::mega(80), power_timer: Hertz::mega(160), bus: Hertz::mega(80) },
+    clocks: ClockRates {
+        // Module datasheet, section 1.1: up to 240 MHz.
+        core: Hertz::mega(240),
+        // Provisional: the 80 MHz of the APB bus is in the technical reference manual, not in a datasheet.
+        timer: Hertz::mega(80),
+        // Provisional: the clock of the MCPWM is in the technical reference manual, not in a datasheet.
+        power_timer: Hertz::mega(160),
+        // Provisional, as `timer`.
+        bus: Hertz::mega(80),
+    },
     peripherals: PeripheralCounts {
+        // Chip datasheet, section 4.4.1: four general-purpose timers.
         timers: 4,
-        power_timers: 6,
+        // Chip datasheet, section 4.8.9: two MCPWM units (PWM0, PWM1). Each has three timers and three operators; this
+        // crate drives one operator per unit, so it describes one power timer per unit.
+        power_timers: 2,
         power_legs: 1,
+        // Chip datasheet, section 4.8.4.
         i2c: 2,
+        // Chip datasheet, section 4.8.2: four controllers, of which SPI2 and SPI3 are free for a firmware.
         spi: 2,
+        // Chip datasheet, section 4.8.3.
         uart: 3,
+        // Chip datasheet, table 4-6: one TWAI controller.
         can: 1,
+        // Chip datasheet, section 4.9.1: two ADCs, the first alone here.
         adc_converters: 1,
+        // Module datasheet, table 3: channels 0 to 7 of ADC1, of which 1 and 2 are on no pin of the module.
         adc_channels: 8,
+        // Chip datasheet, section 4.9.2.
         dac_channels: 2,
     },
-    adc: AdcLimits { bits: 12, maximum_rate: Hertz::mega(2), minimum_sample_time_ns: 0, conversion_time_ns: 500, reference: Reference::Internal },
+    adc: AdcLimits {
+        // Module datasheet, section 5.3.1.
+        bits: 12,
+        // Module datasheet, table 10: 2 Msps with the digital controller, 200 ksps with the RTC controller.
+        maximum_rate: Hertz::mega(2),
+        // Provisional: neither datasheet gives a shortest sample time or a conversion time.
+        minimum_sample_time_ns: 0,
+        conversion_time_ns: 500,
+        // Module datasheet, section 5.3.1 and table 11: the ADC measures against its own reference.
+        reference: Reference::Internal,
+    },
+    // Chip datasheet, section 4.9.2: two 8-bit channels referenced to the supply.
     dac: DacLimits { bits: 8, reference: Reference::Supply },
-    limits: ChipLimits { flash_bytes: None, ram_bytes: None, stack_bytes: None },
+    limits: ChipLimits {
+        // Module datasheet, table 1: the smallest variant, ESP32-WROOM-32E-N4, has 4 MB of flash.
+        flash_bytes: Some(4 * 1024 * 1024),
+        // Module datasheet, section 1.1: 520 KB of SRAM in all; what a program may use of it is less, and is set by the
+        // linker script, not by a datasheet.
+        ram_bytes: Some(520 * 1024),
+        // In neither datasheet.
+        stack_bytes: None,
+    },
     costs: CostTable::UNCALIBRATED,
 };
