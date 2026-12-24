@@ -2,7 +2,7 @@
 //! `n` of the instance `c`, and the one of `C { n: 3, t: value }` is the `n` this placement gives. Neither is a param of the module
 //! that writes the read, not even when that module places itself, so each keeps the placement it is read through.
 
-use crate::pom::{BodyExpressionId, Design};
+use crate::pom::{BodyExpressionId, DeclarationId, Design};
 use crate::types::{CheckedType, ConstTerm, GenericValue};
 
 /// A const term over the params and the generic arguments of a placed module, with the placement that gives them.
