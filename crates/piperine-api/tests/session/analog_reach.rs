@@ -388,6 +388,9 @@ fn sm29_ac7_a_write_of_a_param_passed_on_to_the_child_read_is_refused() {
     let refusal = bench.after_a_write("mid.scale", 4.0e-3).expect_err("refused");
     assert!(refusal.contains("`Top.mid.scale` is read by `Top`"), "{refusal}");
     Bench::assert_close("run param", 2.0, bench.with_a_run_param("mid.scale", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+    // `Mid` reads the same param over its own `scale`, which no position needing a constant reads (§8.1.2): a write reaches it
+    let own = Nested::bench("passed.k * v(a)", "    let mid = Mid(s);\n");
+    Bench::assert_close("its placer", 2.0, own.after_a_write("mid.scale", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
 }
 
 #[test]

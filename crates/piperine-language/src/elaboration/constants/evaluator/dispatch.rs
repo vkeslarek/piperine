@@ -48,11 +48,18 @@ impl ConstEval<'_, '_> {
 
     /// The function of the library trait function `function` (`default`, `eq`) that a written `impl` of the trait gives `own`,
     /// dispatched as every trait item through a type is (`chosen_impl`), with what its body reads its parameters as. `None` when no
-    /// `impl` is written for `own`, or the one that is leaves the function to the trait's own default.
+    /// `impl` is written for `own`, or the one that is leaves the function to the trait's own default. The `impl` is the plain one the
+    /// bound `T: Tr` asks: `impl PartialEq<u8> for S` compares no two `S`.
     pub(in crate::elaboration) fn written_item(&self, function: LanguageItem, own: &CheckedType) -> Option<AssociatedItem> {
         let item = self.design.language_items().declaration(function)?;
         let trait_decl = self.design.declaration_data(item).parent?;
-        let (chosen, found) = self.chosen_impl(trait_decl, own, &[], None)?;
+        let of_itself = || GenericValue::Type(own.clone());
+        let wanted = match function {
+            LanguageItem::EqualFunction => vec![of_itself(), GenericValue::Type(CheckedType::Bool)],
+            LanguageItem::AddFunction => vec![of_itself(), of_itself()],
+            _ => Vec::new(),
+        };
+        let (chosen, found) = self.chosen_impl(trait_decl, own, &wanted, None)?;
         let found = self.completed_bindings(chosen, found);
         let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
         let written = self.item_of(chosen, item, &name).filter(|written| *written != item)?;
