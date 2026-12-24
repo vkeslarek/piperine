@@ -134,10 +134,10 @@ impl BodyFlow {
         all
     }
 
-    /// How param `param` reaches what the body writes.
+    /// How param `param` reaches what the body writes; an initial value is no write of the code, and is not told here.
     pub(super) fn way(&self, param: u32) -> ParamWay {
         let index = param as usize;
-        ParamWay { reaches: self.written.carried.contains(index) || self.written.lost.contains(index) || self.beside_a_probe.contains(index), selects: self.written.selecting.contains(index) }
+        ParamWay { reaches: self.written.carried.contains(index) || self.written.lost.contains(index) || self.beside_a_probe.contains(index), selects: self.written.selecting.contains(index), starts: false }
     }
 
     /// The values the analog functions of `body` write, the kernels of its convolutions included, each in words and with the reads a cast
