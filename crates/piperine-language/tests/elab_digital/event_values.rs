@@ -127,7 +127,7 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     // §13 rule 8: the selector of an `Event` the run chooses is read in the microstep the event fires in, so each arm's event is
     // guarded by what selects the arm; a choice that folds is its arm
     let items = "fn same(e: Event) -> Event { e }\nfn pick(c: Bit, s: Bit) -> Event { match s { true => c.rise(), false => c.fall() } }\n";
-    let written = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    let written = Head::chosen_by_en();
     for head in ["(if en { clk.rise() } else { clk.fall() })", "same(if en { clk.rise() } else { clk.fall() })", "(if en { (clk.rise(), clk.fall()) } else { (clk.fall(), clk.rise()) }).0"] {
         assert_eq!(Head::reaction(items, head), written, "{head}");
     }
@@ -135,9 +135,8 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     assert_eq!(Head::reaction(items, "(if true { clk.rise() } else { clk.fall() })"), Head::reaction("", "clk.rise()"));
     // held by a module-body `let`
     let held = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let e = if en { clk.rise() } else { clk.fall() }; }\ndigital for Top { on e { q <- true; } }\n";
-    let direct = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { }\ndigital for Top { on (clk.rise() && en) || (clk.fall() && !en) { q <- true; } }\n";
-    let (held, direct) = (EventValueSource::printed(held), EventValueSource::printed(direct));
-    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&direct));
+    let held = EventValueSource::printed(held);
+    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&written));
 }
 
 #[test]

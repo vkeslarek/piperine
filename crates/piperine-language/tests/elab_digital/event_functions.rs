@@ -41,10 +41,12 @@ fn an_event_function_runs_a_loop_that_folds() {
 
 #[test]
 fn an_exit_the_run_decides_guards_the_event_after_it() {
-    // §13 rule 1: each way the run may go gives its event, guarded by the choices that lead to it, the innermost first
+    // §13 rule 1: each way the run may go gives its event, guarded by the choices that lead to it, read in the order the run meets them (§1.8.3)
     let returning = "fn f(c: Bit, a: bool, b: bool) -> Event { for x in [a, b] { if x { return c.rise(); } } c.fall() }\n";
-    assert_eq!(Head::reaction(returning, "f(clk, en, en)"), Head::reaction("", "(clk.rise() && en) || (clk.rise() && en && !en) || (clk.fall() && !en && !en)"));
-    let chosen = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    let guards = ["((en && (!clk.prev())) && clk)", "((((!en) && en) && (!clk.prev())) && clk)", "((((!en) && (!en)) && clk.prev()) && (!clk))"];
+    let written = Head::guarded_by("(clk.rise() && en) || (clk.rise() && en && !en) || (clk.fall() && !en && !en)", &guards);
+    assert_eq!(Head::reaction(returning, "f(clk, en, en)"), written);
+    let chosen = Head::chosen_by_en();
     for body in [
         "while s { return c.rise(); } c.fall()",
         "match s { true => { return c.rise(); } false => {} } c.fall()",
@@ -70,14 +72,17 @@ fn an_event_function_runs_an_operand_up_to_its_exit() {
         "let Some(x) = (if true { return c.rise() } else { Some(1) }) else { return c.fall(); }; c.changed()",
         "let e = c.changed(); e = if true { return c.rise() } else { c.fall() }; e",
     ] {
-        assert_eq!(Head::reaction(&format!("fn two(x: i32) -> i32 {{ 2 * x }}\nfn f(c: Bit) -> Event {{ {body} }}\n"), "f(clk)"), rise, "{body}");
+        let printed = Head::reaction(&format!("fn two(x: i32) -> i32 {{ 2 * x }}\nfn f(c: Bit) -> Event {{ {body} }}\n"), "f(clk)");
+        // the `Option` a body names stays in the types of the design, and the event is judged without it
+        let events: String = printed.lines().filter(|line| !line.starts_with("type ")).map(|line| format!("{line}\n")).collect();
+        assert_eq!(events, rise, "{body}");
     }
     // the right operand of `||` is a closure, which its own `return` leaves (H.10)
     for right in ["return c.rise()", "if true { return c.rise() } else { c.fall() }"] {
         assert_eq!(Head::reaction(&format!("fn f(c: Bit) -> Event {{ c.fall() || ({right}) }}\n"), "f(clk)"), Head::reaction("", "clk.fall() || clk.rise()"), "{right}");
     }
     // one the run decides guards what follows it, whatever expression holds it
-    let chosen = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    let chosen = Head::chosen_by_en();
     let body = "let n = 1 + (if s { return c.rise(); } else { 2 }); if n == 3 { c.fall() } else { c.changed() }";
     assert_eq!(Head::reaction(&format!("fn f(c: Bit, s: bool) -> Event {{ {body} }}\n"), "f(clk, en)"), chosen);
 }
