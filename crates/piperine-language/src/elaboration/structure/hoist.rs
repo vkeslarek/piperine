@@ -189,14 +189,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// [`Self::lower_result`] on the stack it runs on.
     fn lower_result_in_frame(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
-        let frame = match self.placement_let(call) {
-            // an operator a placed child binds to a name is the child's own, read through its reach frame (`reach/fields.rs`)
-            Some(binding) if self.state.structure.frames[scope.values.frame].is_reached() => {
-                let key = self.placement_key(scope, call);
-                self.placement_frame(scope, binding, key)?
-            }
-            _ => self.frame_of(scope, call)?,
-        };
+        let frame = self.result_frame(scope, call)?;
         let module = self.state.structure.frames[frame].module;
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let result = data.result?;
@@ -205,6 +198,18 @@ impl StructureLowering<'_, '_, '_> {
         let lowered = self.values().lower_expression(scope, result);
         self.leave_frame(scope, entry);
         lowered
+    }
+
+    /// The frame the result of the placement `call` is read in. `None` after a diagnostic.
+    pub(in crate::elaboration) fn result_frame(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<usize> {
+        match self.placement_let(call) {
+            // an operator a placed child binds to a name is the child's own, read through its reach frame (`reach/fields.rs`)
+            Some(binding) if self.state.structure.frames[scope.values.frame].is_reached() => {
+                let key = self.placement_key(scope, call);
+                self.placement_frame(scope, binding, key)
+            }
+            _ => self.frame_of(scope, call),
+        }
     }
 
     /// The binding of the module-body `let` whose value is the placement `call` alone, when there is one.

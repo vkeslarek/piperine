@@ -277,6 +277,8 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, .. } => self.method_event_disjuncts(scope, expr, *recv, origin, node.span),
             BodyExpressionKind::Call { arguments: args, .. } => self.call_event_disjuncts(scope, expr, args, origin, node.span),
             BodyExpressionKind::Path(path) => self.named_event_disjuncts(scope, *path, node.span),
+            // `child.c`, `child.analog.c`: the event a `let` of a placed child names (`reach/child_events.rs`)
+            BodyExpressionKind::Field { expression, .. } if self.structure().names_child_event(expr, *expression) => self.structure().child_event_disjuncts(scope, expr),
             BodyExpressionKind::Field { expression, name, .. } => self.part_event_disjuncts(scope, *expression, EventPart::Field(name.text.clone())),
             BodyExpressionKind::Index { expression, index } => self.element_event_disjuncts(scope, *expression, *index, node.span),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => self.positional_event_disjuncts(scope, items, node.span),
@@ -356,7 +358,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             // A module with an `Event` result (`above`, `init`): its result, in its frame.
             Some(Callee::Module(_)) | None if self.structure().result_callee(expr).is_some() => {
-                let frame = self.structure().frame_of(scope, expr)?;
+                let frame = self.structure().result_frame(scope, expr)?;
                 let module = self.state.structure.frames[frame].module;
                 let DeclarationKind::Module(m) = &self.state.design.declaration_data(module).kind else { return None };
                 let result = m.result?;

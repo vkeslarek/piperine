@@ -60,9 +60,14 @@ impl FunctionLowering<'_, '_, '_> {
     /// returns one: a choice that folds is its arm, and one decided at the instant guards the event of each arm by what
     /// selects it (§13 rule 8). `None` after a diagnostic.
     pub(in crate::elaboration) fn chosen_event_disjuncts(&mut self, scope: &mut ElaboratorScope, chosen: BodyExpressionId) -> Option<Vec<Disjunct>> {
+        self.event_of_steps(scope, vec![SymbolicStep::Expression { expression: chosen, target: SymbolicTarget::Result }])
+    }
+
+    /// The disjuncts of the event `steps`, code read at elaboration, give: the names they set are theirs alone. `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn event_of_steps(&mut self, scope: &mut ElaboratorScope, steps: Vec<SymbolicStep>) -> Option<Vec<Disjunct>> {
         let before = Environment::of(scope);
-        let step = vec![SymbolicStep::Expression { expression: chosen, target: SymbolicTarget::Result }];
-        let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, step));
+        let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, steps));
         before.restore(scope);
         disjuncts
     }
@@ -144,7 +149,7 @@ impl FunctionLowering<'_, '_, '_> {
         }
         scope.analog.expanding.push(Expansion::begin(function, scope.values.decisions));
         let mut steps = Vec::new();
-        self.analog().push_block(&mut steps, &body.statements, SymbolicTarget::Result);
+        self.analog().push_block(scope, &mut steps, &body.statements, SymbolicTarget::Result);
         let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, steps));
         scope.analog.expanding.pop();
         before.restore(scope);
