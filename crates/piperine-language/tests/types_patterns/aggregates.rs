@@ -248,13 +248,14 @@ fn comparing_without_the_trait_is_refused_naming_it() {
     // CV-12 AC 2, D6: `==` on a type without `PartialEq` and `<` on one without `PartialOrd` are
     // refused naming the trait; a type has a trait only when it derives it (H.8 rule 7: a tuple or
     // an array, when every part has it).
+    // Re-pinned (T559): the refusal is that of every operator, `P` has no `PartialEq` (H.10 rule 1).
     let plain = "struct P { x: f64 }";
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } == P { x: 1.0 };"), "E0180", "a type that derives `PartialEq`");
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } != P { x: 1.0 };"), "E0180", "a type that derives `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } == P { x: 1.0 };"), "E0180", "has no `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } != P { x: 1.0 };"), "E0180", "has no `PartialEq`");
     let eq_only = "#[derive(PartialEq)]\nstruct P { x: f64 }";
-    CheckedSource::assert_refused(&CheckedSource::source(eq_only, "let a = P { x: 1.0 } < P { x: 1.0 };"), "E0180", "a type that derives `PartialOrd`");
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = (1.0, P { x: 1.0 }) == (1.0, P { x: 1.0 });"), "E0180", "a type that derives `PartialEq`");
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = [P { x: 1.0 }] == [P { x: 1.0 }];"), "E0180", "a type that derives `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(eq_only, "let a = P { x: 1.0 } < P { x: 1.0 };"), "E0180", "has no `PartialOrd`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = (1.0, P { x: 1.0 }) == (1.0, P { x: 1.0 });"), "E0180", "has no `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = [P { x: 1.0 }] == [P { x: 1.0 }];"), "E0180", "has no `PartialEq`");
     // H.8 rule 6: a derive needs the trait on every field; a float has no `Eq` (H.8 resolution)
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct P { x: f64 }", "let h = P { x: 1.0 };"), "E0187", "`Eq`");
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq)]\nstruct Q { x: u8 }\n#[derive(PartialEq)]\nstruct P { q: Q, n: f64 }\n#[derive(Default)]\nstruct D { q: Q }", "let h = D::default();"), "E0187", "`Default`");
@@ -348,8 +349,9 @@ fn the_array_iterator_and_range_rows_type_check() {
             CheckedSource::assert_refused(&CheckedSource::source(&format!("fn f(n: u8) -> usize {{ {range}.{call} }}"), "let k = f(1);"), "E0161", method);
         }
     }
-    // a closure takes the element by value: a wrong parameter use is the plain mismatch
-    CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "bool");
+    // a closure takes the element by value: a wrong parameter use is the plain mistake (re-pinned by T559: `u8` has no `LogicalAnd`,
+    // where the message named the `bool` the operator took)
+    CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "`u8` has no `LogicalAnd`");
     // `contains` is a method of `impl<T: PartialEq, const N: usize> [T; N]` (H.5): an element without `PartialEq` breaks that
     // bound (§3.8.7), the plain `E0187` of any bound
     CheckedSource::assert_refused(&CheckedSource::source("struct P { x: f64 }", "let a = [P { x: 1.0 }]; let h = a.contains(P { x: 1.0 });"), "E0187", "`PartialEq`");

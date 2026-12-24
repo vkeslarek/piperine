@@ -11,9 +11,8 @@ use crate::types::check::TypeCheckContext;
 use crate::types::generics::GenericsSolver;
 
 use super::ExpressionTyping;
-use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
-use super::operators::{OperatorTyping, OperatorTrait};
+use super::operators::OperatorTrait;
 use super::waiting::OpenLiteralKind;
 use super::widths::FloatText;
 use crate::types::generics::bounds::BoundCheck;
@@ -23,7 +22,7 @@ use crate::types::{Capture, ConstTerm, GenericValue, CheckedType};
 /// What an operand says of its type by itself, from the most to the least: of two operands of one type the one that says
 /// more is typed first (`ExpressionTyping::in_typing_order`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum OperandType {
+pub(super) enum OperandType {
     /// A type of its own.
     Own,
     /// A float literal with no suffix: `Float<_>`, fixed by the other operand (`2.0 * b` with `b: f16`, §1.4.4).
@@ -35,16 +34,6 @@ enum OperandType {
     Waiting,
     /// An item read through a template, which takes the type the other operand wants (§8.4.8).
     TemplateRead,
-}
-
-/// What typing the two operands of an operator that takes one type found.
-enum OperandsTyping {
-    /// The operator takes operands of this type.
-    Accepted(CheckedType),
-    /// The operands were held to `f64`.
-    Floats,
-    /// The operator does not accept the first operand, and the diagnostic is given: the operation has no type.
-    Refused,
 }
 
 impl ExpressionTyping<'_, '_> {
@@ -452,38 +441,15 @@ impl ExpressionTyping<'_, '_> {
                     self.state.result.expressions[operand.index()] = ty.clone();
                     return ty;
                 }
-                match self.infer(*operand) {
-                    Some(t) if t.is_integer() || t.is_other_float() || t.is_open_float() => Some(t),
-                    Some(CheckedType::F64) | None => Some(CheckedType::F64),
-                    // a struct, an enum or a type parameter takes `-` from the `impl` of `Neg` (Appendix H.10)
-                    Some(t) if Self::takes_operator_traits(&t) => self.operator_call(expr, OperatorTrait::Neg, *operand, &t, None),
-                    // `-c0.cs`: the minus of an item read through a template is an `f64`, as the M1 operators are
-                    Some(_) if self.modules().template_read_of(*operand).is_some() => {
-                        self.check(*operand, &CheckedType::F64);
-                        Some(CheckedType::F64)
-                    }
-                    Some(other) => {
-                        let span = self.state.design.expression_node(*operand).span;
-                        self.mismatch(file, span, &CheckedType::F64, &other);
-                        None
-                    }
-                }
+                let found = self.infer(*operand);
+                self.unary_operation(expr, OperatorTrait::Neg, *operand, found)
             }
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } => {
                 // An `Event` operand is judged here, as a missing `Not`, not as an `Event` out of place.
                 self.state.values.event_slot = Some(*operand);
                 match self.infer(*operand) {
-                    Some(t) if t.is_integer() => Some(t),
-                    Some(CheckedType::Bool) | None => Some(CheckedType::Bool),
                     Some(CheckedType::Event) => self.carriers().negated_event(expr, *operand),
-                    // a struct or an enum takes `!` from the `impl` of `Not` (Appendix H.10)
-                    Some(t) if Self::takes_operator_traits(&t) => self.operator_call(expr, OperatorTrait::Not, *operand, &t, None),
-                    // the operation has no type: the place it stands in says nothing of a result it never had
-                    Some(other) => {
-                        let message = format!("mismatched types: the operator `!` does not accept `{}` (§1.5)", other.name(self.state.design));
-                        self.coded(file, "E0180", node.span, message, "no such operator for this operand");
-                        None
-                    }
+                    found => self.unary_operation(expr, OperatorTrait::Not, *operand, found),
                 }
             }
             BodyExpressionKind::Assign { op, left: lhs, right: rhs } => self.assignment(expr, *op, *lhs, *rhs),
@@ -552,7 +518,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether the value of `whole` waits for a use, and so do its operands, which are noted before they are typed.
-    fn operands_wait_for_use(&mut self, whole: BodyExpressionId, lhs: BodyExpressionId, rhs: BodyExpressionId) -> bool {
+    pub(super) fn operands_wait_for_use(&mut self, whole: BodyExpressionId, lhs: BodyExpressionId, rhs: BodyExpressionId) -> bool {
         let waits = self.state.values.binding_results.contains(&whole);
         if waits {
             self.wait_for_use(lhs);
@@ -561,163 +527,12 @@ impl ExpressionTyping<'_, '_> {
         waits
     }
 
-    /// The type of the binary operation `whole`, `lhs op rhs`: the operands are typed under the rule of `op` (§1.5).
+    /// The type of the binary operation `whole`, `lhs op rhs`: `&&` and `||` run their right operand only when the left asks for it, and
+    /// every other operator is typed by the `impl` of its trait (`operators.rs`).
     pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
-        let file = self.file_of_expression(lhs);
-        let span = self.state.design.expression_node(whole).span;
-        match op {
-            BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
-                let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
-                let waits = self.operands_wait_for_use(whole, lhs, rhs);
-                let typed = match self.operator_by_trait(whole, op, lhs, rhs) {
-                    OperatorTyping::Call(typed) => return typed,
-                    OperatorTyping::BuiltIn(first_ty) => self.operands_of(first_ty, lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
-                    OperatorTyping::Untouched => self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
-                };
-                let ty = match (typed, OperatorTrait::of_binary(op)) {
-                    (OperandsTyping::Accepted(t), Some(operator)) if !waits => Some(self.operands_chosen_by_trait(operator, &t)),
-                    (OperandsTyping::Accepted(t), _) => Some(t),
-                    (OperandsTyping::Floats, _) => Some(CheckedType::F64),
-                    (OperandsTyping::Refused, _) => None,
-                };
-                if comparison { Some(CheckedType::Bool) } else { ty }
-            }
-            BinaryOperator::And | BinaryOperator::Or => self.carriers().logical(whole, op == BinaryOperator::And, lhs, rhs),
-            BinaryOperator::Eq | BinaryOperator::Ne => {
-                let (first, second) = self.in_typing_order(lhs, rhs);
-                let first_ty = self.infer(first);
-                // a struct or an enum with an `impl` of `PartialEq` takes `==` from it, whatever its `Out` (Appendix H.10)
-                if let (Some(ty), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
-                    && Self::takes_operator_traits(ty)
-                    && self.has_operator_impl(operator, ty)
-                    && !self.parts_take(operator.trait_item(), ty, rhs)
-                {
-                    return self.operator_call(whole, operator, lhs, ty, Some(rhs));
-                }
-                // a value of a type parameter takes `==` from the `PartialEq` its bounds give, which the instance dispatches to its `impl`
-                if let (Some(CheckedType::Param(param)), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
-                    && self.bound_gives_operator(*param, operator)
-                {
-                    return self.operator_call(whole, operator, lhs, &CheckedType::Param(*param), Some(rhs));
-                }
-                match first_ty {
-                    Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
-                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
-                    // when it implements `PartialEq`.
-                    // a function type has no `PartialEq` (§1.2.10, H.10): `E0180` by the same rule as any type that lacks it
-                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit | CheckedType::Fn(..)) => {
-                        self.check(second, &t);
-                        let span = self.state.design.expression_node(first).span;
-                        self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
-                        self.trait_typing().reach_part_equal_functions(&t);
-                    }
-                    // any other type compares when it implements the trait, and the core gives none to it (H.8)
-                    Some(t) => {
-                        self.infer(second);
-                        let span = self.state.design.expression_node(first).span;
-                        self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
-                    }
-                    None => {
-                        self.infer(second);
-                    }
-                }
-                Some(CheckedType::Bool)
-            }
-            BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
-                let bitwise = op != BinaryOperator::Rem;
-                let waits = self.operands_wait_for_use(whole, lhs, rhs);
-                let (first, _) = self.in_typing_order(lhs, rhs);
-                let mark = self.state.diagnostics.count();
-                // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
-                // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
-                let first_ty = match self.operator_by_trait(whole, op, lhs, rhs) {
-                    OperatorTyping::Call(typed) => return typed,
-                    OperatorTyping::BuiltIn(first_ty) => first_ty,
-                    OperatorTyping::Untouched => self.infer(first),
-                };
-                match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
-                    OperandsTyping::Accepted(t) => Some(OperatorTrait::of_binary(op).filter(|_| !waits).map_or_else(|| t.clone(), |operator| self.operands_chosen_by_trait(operator, &t))),
-                    // `%` whose first operand has its error already reads as the M1 operators do, an `f64`
-                    OperandsTyping::Floats if !bitwise => Some(CheckedType::F64),
-                    OperandsTyping::Floats | OperandsTyping::Refused => {
-                        self.mistyped_operator(file, span, op, mark);
-                        None
-                    }
-                }
-            }
-            BinaryOperator::Shl | BinaryOperator::Shr => {
-                let mark = self.state.diagnostics.count();
-                match self.infer(lhs) {
-                    Some(t) if t.is_integer() => {
-                        self.shift_amount(rhs);
-                        Some(t)
-                    }
-                    Some(t) if Self::takes_operator_traits(&t) => OperatorTrait::of_binary(op).and_then(|operator| self.operator_call(whole, operator, lhs, &t, Some(rhs))),
-                    _ => {
-                        self.mistyped_operator(file, span, op, mark);
-                        None
-                    }
-                }
-            }
-        }
-    }
-
-    /// `E0180` at `span` for operands the operator `op` does not accept (§1.5), unless typing them, from `mark` on,
-    /// already said what is wrong.
-    fn mistyped_operator(&mut self, file: FileId, span: Span, op: BinaryOperator, mark: usize) {
-        let Some(operator) = OperatorTrait::of_binary(op) else { return };
-        if self.state.diagnostics.count() == mark {
-            let symbol = operator.symbol();
-            self.coded(file, "E0180", span, format!("mismatched types: the operator `{symbol}` does not accept these operands (§1.5)"), "no such operator for these operands");
-        }
-    }
-
-    /// The two operands of an operator that takes one type, typed in the order `in_typing_order` gives, the second checked
-    /// against the first. That type when `accepts` it; otherwise both operands are held to `f64`,
-    /// as the M1 operators always were, unless the first is refused (`OperandsTyping`). An `ordering` operator (`<`, `<=`,
-    /// `>`, `>=`) also takes an enum that derives `PartialOrd` (§2 rule 5), compared in
-    /// declaration order; the result is then that enum.
-    fn operands(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&CheckedType) -> bool) -> OperandsTyping {
-        let (first, _) = self.in_typing_order(lhs, rhs);
-        let first_ty = self.infer(first);
-        self.operands_of(first_ty, lhs, rhs, ordering, accepts)
-    }
-
-    /// [`ExpressionTyping::operands`] with the type of the first operand already inferred.
-    fn operands_of(&mut self, first_ty: Option<CheckedType>, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&CheckedType) -> bool) -> OperandsTyping {
-        let (first, second) = self.in_typing_order(lhs, rhs);
-        match first_ty {
-            Some(t) if accepts(&t) => {
-                self.check(second, &t);
-                OperandsTyping::Accepted(t)
-            }
-            Some(t) if ordering && (t.is_composite() || matches!(t, CheckedType::Param(_))) => {
-                self.check(second, &t);
-                let file = self.file_of_expression(first);
-                let span = self.state.design.expression_node(first).span;
-                self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialOrd);
-                OperandsTyping::Accepted(t)
-            }
-            // both operands read through a template: the M1 operators are `f64`
-            _ if self.modules().template_read_of(first).is_some() => {
-                self.check(first, &CheckedType::F64);
-                self.check(second, &CheckedType::F64);
-                OperandsTyping::Floats
-            }
-            found => {
-                if let Some(found) = found
-                    && !self.state.literals.takes(&found, &CheckedType::F64)
-                {
-                    let file = self.file_of_expression(first);
-                    let span = self.state.design.expression_node(first).span;
-                    self.mismatch(file, span, &CheckedType::F64, &found);
-                    // the operator takes neither operand's type: that is one mistake, and the second is read for its own
-                    self.infer(second);
-                    return OperandsTyping::Refused;
-                }
-                self.check(second, &CheckedType::F64);
-                OperandsTyping::Floats
-            }
+        match OperatorTrait::of_binary(op) {
+            Some(operator) => self.binary_operation(whole, operator, lhs, rhs),
+            None => self.carriers().logical(whole, op == BinaryOperator::And, lhs, rhs),
         }
     }
 
@@ -728,7 +543,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// What the operand `expr` says of its type by itself.
-    fn operand_type(&mut self, expr: BodyExpressionId) -> OperandType {
+    pub(super) fn operand_type(&mut self, expr: BodyExpressionId) -> OperandType {
         if self.modules().template_read_of(expr).is_some() {
             return OperandType::TemplateRead;
         }
@@ -766,7 +581,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The right operand of `<<` or `>>`: any integer type; a bare literal there
     /// expects nothing and is `i32`.
-    fn shift_amount(&mut self, rhs: BodyExpressionId) {
+    pub(super) fn shift_amount(&mut self, rhs: BodyExpressionId) {
         match self.infer(rhs) {
             Some(t) if t.is_integer() => {}
             Some(other) => {
