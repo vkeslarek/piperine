@@ -1,0 +1,9 @@
+//! items: 5.2.6
+//! expect: refuse E0223 at 8:20
+
+module Source(out q: Bit = false) { }
+
+module Top() {
+    signal x: Bit = false;
+    let s = Source(x);
+}

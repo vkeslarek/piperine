@@ -1,0 +1,11 @@
+//! items: 4/13
+//! expect: refuse E0251 at 10:18
+
+nature Flag;
+impl Discrete<bool> for Flag {}
+module Sink(in a: Bit) { }
+
+module Top() {
+    signal n: Flag = false;
+    let s = Sink(n);
+}

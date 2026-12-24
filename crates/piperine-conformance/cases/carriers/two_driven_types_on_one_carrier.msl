@@ -1,0 +1,25 @@
+//! items: 5.2.15
+//! expect: refuse E0225 at 16:14
+
+nature Two;
+impl Discrete<bool> for Two {}
+impl Resolve<bool> for Two {
+    fn resolve<const N: usize>(drives: [bool; N]) -> bool { true }
+}
+impl Resolve<u8, bool> for Two {
+    fn resolve<const N: usize>(drives: [u8; N]) -> bool { true }
+}
+module Flag(w: Two) {
+    high: bool = true;
+    w = high;
+}
+module Count(w: Two) {
+    count: u8 = 1;
+    w = count;
+}
+
+module Top() {
+    signal n: Two;
+    let a = Flag(n);
+    let b = Count(n);
+}

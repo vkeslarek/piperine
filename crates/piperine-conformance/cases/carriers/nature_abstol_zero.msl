@@ -1,0 +1,11 @@
+//! items: 4/5
+//! expect: refuse E0204 at 7:25
+
+const NAME: str = "K";
+nature Heat;
+impl Potential<Temperature> for Heat {
+    const ABSTOL: f64 = 0.0;
+}
+impl Flow<Power> for Heat {}
+
+module Top() { signal a: Heat; }

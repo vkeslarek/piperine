@@ -1,0 +1,141 @@
+//! items: 4/1, 4/2, 4/5, 4/8, 4/11, 4/12, 4/13, 4/15, note 4/4
+//! expect: run transient stop=10n max_step=1n
+//! checks: 4/1 discrete holds a value, 4/1 conservative carries flow, 4/1 potential only is signal flow, 4/2 drives in instance path order, 4/2 no drive is an empty array, 4/5 units and abstol written, 4/8 resolve of bool and wired, 4/11 generic over a bound, 4/12 default and written argument, 4/13 compatible continuous natures connect, 4/15 resolve follows a drive change, note 4/4 two carriers of one instance in declaration order
+
+/// A project quantity pair: a conservative nature with its own constants (§4 rule 5).
+struct Charge;
+struct Pump;
+nature Fluid;
+impl Potential<Charge> for Fluid {
+    const UNITS: str = "Pa";
+    const ABSTOL: f64 = 1m;
+}
+impl Flow<Pump> for Fluid {
+    const UNITS: str = "l/s";
+    const ABSTOL: f64 = 1u;
+}
+
+/// A digit of the drive per place: the empty array gives 7, the drives 3, 1, 2 in the order [a, b, c] give 7123.
+nature Digits;
+impl Discrete<f64> for Digits {}
+impl Resolve<f64> for Digits {
+    fn resolve<const N: usize>(drives: [f64; N]) -> f64 {
+        drives.iter().fold(7.0, |total, drive| total * 10.0 + drive)
+    }
+}
+
+nature AndWire;
+impl Discrete<bool> for AndWire {}
+impl Resolve<bool> for AndWire {
+    fn resolve<const N: usize>(drives: [bool; N]) -> bool {
+        drives.iter().all(|drive| drive)
+    }
+}
+
+nature Cell<T: Repr = u8>;
+impl<T: Repr> Discrete<T> for Cell<T> {}
+
+module Holder(w: Digits) {
+    digit: f64 = 0.0;
+    w = digit;
+}
+
+/// Two carriers of one instance on one net: `first` is declared before `second`, whatever the order of the definitions.
+module Both(first: Digits, second: Digits) {
+    second = 2.0;
+    first = 1.0;
+}
+
+module Flag(w: AndWire) {
+    level: bool = true;
+    w = level;
+}
+
+module Toggler(w: AndWire) {
+    signal mine: Bit = true;
+    w = mine;
+}
+digital for Toggler {
+    on at(5n) {
+        mine <- false;
+    }
+}
+
+module Potentials<N: Potential<Voltage>>(a: N, out_: Electrical) { }
+analog<N> for Potentials<N> {
+    v(out_) +> 2.0 * v(a);
+}
+
+module Load(a: Electrical) {
+    r: f64 = 1k;
+}
+analog for Load {
+    i(a) +> v(a) / r;
+}
+
+module Source(a: VSignal) { }
+analog for Source {
+    v(a) +> 1.0;
+}
+
+module Series(a: Electrical, b: Electrical) {
+    r: f64 = 1k;
+}
+analog for Series {
+    i(a, b) +> v(a, b) / r;
+}
+
+module Top() {
+    signal digits: Digits;
+    signal nobody: Digits;
+    signal shared_net: Digits;
+    let both = Both(shared_net, shared_net);
+    let c = Holder(digits) { digit: 3.0 };
+    let a = Holder(digits) { digit: 1.0 };
+    let b = Holder(digits) { digit: 2.0 };
+
+    signal wired: AndWire;
+    let f0 = Flag(wired);
+    let f1 = Flag(wired);
+    signal turning: AndWire;
+    let t0 = Flag(turning);
+    let t1 = Toggler(turning);
+
+    signal byte: Cell = 200;
+    signal word: Cell<u16> = 1000;
+
+    signal pipe: Fluid;
+    signal level: VSignal;
+    let drive = Source(level);
+    signal node: Electrical;
+    signal doubled: Electrical;
+    let twice = Potentials(level, doubled);
+
+    signal alone: VSignal;
+    let lone = Source(alone);
+    let top_resistor = Series(level, node) { r: 1k };
+    let bottom = Load(node);
+}
+
+analog for Top {
+    flow(pipe) +> potential(pipe) / 2.0 - 3.0;
+}
+
+digital for Top {
+    on at(1n) {
+        require("4/2 drives in instance path order", digits == 7123.0);
+        require("4/2 no drive is an empty array", nobody == 7.0);
+        require("note 4/4 two carriers of one instance in declaration order", shared_net == 712.0);
+        require("4/8 resolve of bool and wired", wired && turning);
+    }
+    on at(8n) {
+        require("4/15 resolve follows a drive change", !turning);
+        require("4/1 discrete holds a value", byte == 200);
+        require("4/12 default and written argument", byte == 200 && word == 1000);
+        require("4/1 conservative carries flow", (potential(pipe) - 6.0).abs() < 1e-6);
+        require("4/5 units and abstol written", (potential(pipe) - 6.0).abs() < 1e-6);
+        require("4/1 potential only is signal flow", (v(alone) - 1.0).abs() < 1e-9);
+        require("4/11 generic over a bound", (v(doubled) - 2.0).abs() < 1e-9);
+        require("4/13 compatible continuous natures connect", (v(node) - 0.5).abs() < 1e-3);
+    }
+}
