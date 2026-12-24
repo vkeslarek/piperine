@@ -179,18 +179,13 @@ impl Session {
     /// The signals of the table of `request`: the entries of `print`, each refused when the analysis cannot give it; with
     /// none, those of the run's `print` it can give.
     fn instant_probes(&self, request: &RequestAnalysis, print: &[String]) -> Result<Vec<Probe>, Failure> {
-        let refusal = |probe: &Probe, entry: &str| match request {
-            RequestAnalysis::Ac { .. } => probe.without_phasor(),
-            RequestAnalysis::Noise { .. } => probe.outside_noise(entry),
-            _ => None,
-        };
         if print.is_empty() {
-            return Ok(self.probes.iter().filter(|probe| refusal(probe, &probe.label()).is_none()).cloned().collect());
+            return Ok(Probe::printed_by_default(request, self.probes.clone()));
         }
         let mut probes = Vec::new();
         for entry in print {
             for probe in Probe::resolve_all(self.ir(), self.ir().top().path(), entry)? {
-                if let Some(refused) = refusal(&probe, entry) {
+                if let Some(refused) = probe.outside(request, entry) {
                     return Err(refused);
                 }
                 self.require_computed(entry, &probe)?;
