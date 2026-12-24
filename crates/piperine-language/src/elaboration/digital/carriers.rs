@@ -357,7 +357,12 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn carried_type(&mut self, decl: DeclarationId) -> Option<ValueType> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
-        let carried = match self.state.constants.typed_carrier(decl).as_ref() {
+        let typed = self.state.constants.typed_carrier(decl);
+        // the arguments of the module may build an instance no code names (`Option<T>` of `Hold::<u8>`)
+        if let Some(CheckedType::Carrier { value, .. }) = typed.as_ref().map(CheckedType::innermost) {
+            self.values().register_instances(value);
+        }
+        let carried = match typed.as_ref() {
             Some(CheckedType::Carrier { value, .. }) => self.values().value_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
