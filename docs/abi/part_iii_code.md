@@ -250,10 +250,11 @@ device has kept no pointer into the values.
 *Statuses.* `OK`, `FAULT`. A device type that cannot build an instance for these values returns
 `FAULT`. `create` never returns `RESHAPE`: it returns the shape that fits the values.
 
-*The caller's checks.* The caller (`DeviceHandle::create`) MUST validate the returned shape (chapter
-10) and MUST check it against the default shape as 3.3 requires, before any other call on the
-instance. These checks are the caller's, so that they hold for a library written in any language; the
-Rust thunk on the device's side MAY repeat them to fail earlier.
+*The caller's checks.* The caller (`DeviceHandle::create`) MUST refuse a value of another size than those of 2.5
+before the call. It MUST validate the returned shape (chapter 10) and MUST check it against the default
+shape as 3.3 requires, before any other call on the instance. These checks are the caller's, so that they
+hold for a library written in any language; the Rust thunk on the device's side MAY repeat them to fail
+earlier.
 
 ### 8.3 `destroy`
 

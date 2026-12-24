@@ -17,7 +17,7 @@ use crate::function_kind::FunctionKind;
 use crate::shape::frame_lengths::FrameLengths;
 use crate::shape::index::{FunctionIndex, ReactionIndex};
 use crate::shape::view::ShapeView;
-use crate::validate::Validator;
+use crate::validate::{ParameterValueCheck, Validator};
 
 mod created_shape;
 mod status_rule;
@@ -658,6 +658,7 @@ impl DeviceHandle {
     /// Creates an instance with initial values `(discrete pin of a parameter in the default shape, bytes)`.
     pub fn create(device_type: &'static RawDeviceType, values: &[(u32, &[u8])]) -> Result<DeviceHandle, CallError> {
         DefaultShapes::check(device_type)?;
+        Self::check_values(device_type, values)?;
         let values: Vec<RawParameterValue> =
             values.iter().map(|(discrete_pin, bytes)| RawParameterValue { discrete_pin: *discrete_pin, bytes: raw::Bytes::from_slice(bytes) }).collect();
         let mut message = RawFailureMessage::EMPTY;
@@ -680,6 +681,16 @@ impl DeviceHandle {
         let handle = DeviceHandle { inner: std::sync::Arc::new(inner), buffers: CallBuffers::new(), role: ShareRole::Caller };
         handle.check_created_shape()?;
         Ok(handle)
+    }
+
+    /// The caller's check of ABI §2.5 on the values, before the call: each names a parameter of the default shape and has a size
+    /// it accepts.
+    fn check_values(device_type: &RawDeviceType, values: &[(u32, &[u8])]) -> Result<(), CallError> {
+        values.iter().try_for_each(|(discrete_pin, bytes)| {
+            ParameterValueCheck { discrete_pin: *discrete_pin, length: bytes.len() }
+                .against(device_type.default_shape())
+                .map_err(|refused| CallError::frame(format!("device type `{}`: {refused}", device_type.name().as_str())))
+        })
     }
 
     /// The caller's checks of ABI §8.2 on the shape `create` returned: it is valid, and it keeps ABI §3.3 against
