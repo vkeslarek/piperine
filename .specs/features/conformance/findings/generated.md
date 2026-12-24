@@ -67,3 +67,7 @@ The list of §8.1.2 does not name the bound of a range index, though row 1 has t
 
 Rows 1, 2 and 16 give two diagnostics for one fault (`E0188` twice, `E0188` with `E0601` or `E0352`, `E0103` twice, `E0414` twice). The cases accept
 it: they ask only that the code of the row be among those given.
+
+## Low: `fold` annotated with another type gives two codes (Appendix H.5)
+
+A `fold` over `u8` whose result is annotated `bool` gives `E0180`, as wanted, and `E0187` beside it. The case accepts it.
