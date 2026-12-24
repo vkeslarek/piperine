@@ -65,3 +65,23 @@ fn a_let_bound_twice_is_read_as_its_last_binding_over_the_first() {
     let printed = SourceElaboration::ir(source, "Top").print_structural();
     assert!(printed.contains("3.0") && printed.contains("2.0"), "{printed}");
 }
+
+#[test]
+fn a_child_of_the_same_module_leaves_out_the_node_its_keys_do_not_make() {
+    // `Load` places itself once with `evaluation` set and reads that placement's `vbs`: the block of the placed one names
+    // `held`, a node its keys do not generate, in arms it does not have, so nothing is asked of it (§8.2.8, §21)
+    let source = "module Load(d: Electrical, s: Electrical, b: Electrical) {\n\
+                      evaluation: bool = false;\n\
+                      if !evaluation { signal held: Electrical; let load = Load { evaluation: true }(d, s, held); }\n\
+                  }\n\
+                  analog for Load {\n\
+                      if !evaluation { v(held, s) +> 0.5; i(d, s) +> 0.001 * v(d, s); i(b, s) +> 0.001 * v(b, s); }\n\
+                      let vbs = v(b, s);\n\
+                      if !evaluation { vbs = load.analog.vbs; }\n\
+                      if !evaluation { i(d, s) +> 0.001 * vbs; }\n\
+                  }\n\
+                  module Top() { signal a: Electrical; signal b: Electrical; let m = Load(a, gnd, b); }\n\
+                  analog for Top { potential(a) +> 1.0; }\n";
+    let printed = SourceElaboration::ir(source, "Top").print_structural();
+    assert!(printed.contains("held"), "{printed}");
+}
