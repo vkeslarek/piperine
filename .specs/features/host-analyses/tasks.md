@@ -1296,7 +1296,7 @@ Proof: run analyses | test fourier_runs::a_run_that_prints_no_analog_signal_give
 Proof: run analyses | test flow_terms::noise_tf_and_pz_keep_their_refusal_of_a_flow_term ... ok
 
 **C71** - Every twin prints the bytes it printed before, and `sp_lpf` prints its matrix. (HAN-03, AC 16)
-Proof: run twins | test the_sp_twin_runs ... ok
+Proof: run cli | test analyses::sp_prints_its_header_and_table_and_writes_the_csv ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C72** - The Book's command-line chapter shows an `sp` run, a `fourier` run and the `opvars` table, each held to the binary. (HAN-12, AC 1)

@@ -776,8 +776,8 @@ Proof: run apiarr | test array_probes_read_an_element_and_the_whole_array ... ok
 **C129** - The interpreter refuses each new IR form of phase C by its name. (CV-34, AC 1; T70, T71) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C130** - An array of carriers as a function parameter is refused by name (`P0001`), the one form of the area the spec leaves open (QC3). (CV-34, AC 2; T74)
-Proof: run typesarr | test an_array_of_carriers_as_a_function_parameter_is_refused_by_name ... ok
+**C130** - An array of carriers as a function parameter is refused by name (`P0001`), the one form of the area the spec leaves open (QC3). (CV-34, AC 2; T74) Superseded: the form is accepted now, a reference parameter, and the proof names the test that took the refusal's place.
+Proof: run typesarr | test an_array_of_carriers_as_a_function_parameter_is_a_reference ... ok
 
 **C131** - An element of an array of carriers given to a child's `out` port is driven by that child only. (Edge case "element passed to an `out` port"; T83)
 Proof: run srcarr | test an_element_given_to_an_out_port_is_driven_by_the_child ... ok
