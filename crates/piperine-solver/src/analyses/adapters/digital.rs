@@ -18,10 +18,10 @@ use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservedEvent, WatchSet};
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, RecordPlace, RecordTangent, SampleTangents, Tangent, TangentCause, TangentSeed};
+use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, RecordPlace, RecordTangent, RoundedCall, RoundedSite, SampleTangents, Tangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
-use crate::analyses::gradient::{GradientRequest, ParamTangent};
+use crate::analyses::gradient::{GradientRequest, ParamTangent, RoundedPlace};
 use crate::circuit::bind::{BindBound, NameMap};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::protocol::{
@@ -230,9 +230,26 @@ impl DigitalSolverAdapter {
         self.reasons = Some(reasons.clone());
         let carried = match self.digital.tangents_mut().filter(|_| later_point) {
             Some(tangents) => tangents.reseed(&seeds),
-            None => self.digital.carry_tangents(CarrierTangents::new(&seeds)),
+            None => self.digital.carry_tangents(CarrierTangents::new(&seeds).with_rounded(self.rounded_sites(names, request, reasons)?)),
         };
         carried.map_err(DigitalSolverAdapter::digital_error)
+    }
+
+    /// The reads of `request` that a cast rounds on the discrete side, each with the number of its reason in `reasons`.
+    fn rounded_sites(&self, names: &NameMap, request: &GradientRequest, reasons: &MissingReasons) -> Result<Vec<RoundedSite>> {
+        let mut sites = Vec::new();
+        for rounded in &request.rounded {
+            let (call, read, write) = match rounded.place {
+                RoundedPlace::Reaction { reaction, read, write } => (RoundedCall::Reaction(reaction), read, write),
+                RoundedPlace::Definition { function, read, write } => (RoundedCall::Function(function), read, write),
+                RoundedPlace::Pin(_) | RoundedPlace::Variable(_) => continue,
+            };
+            let Some(instance) = names.instances.iter().position(|path| *path == rounded.label) else {
+                return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: the circuit has no instance `{}`, whose read a cast rounds", rounded.label)));
+            };
+            sites.push(RoundedSite { instance: instance as u32, call, read, write, cause: TangentCause::Given(reasons.number(rounded.reason())) });
+        }
+        Ok(sites)
     }
 
     /// The real of a param net that `moved` is.

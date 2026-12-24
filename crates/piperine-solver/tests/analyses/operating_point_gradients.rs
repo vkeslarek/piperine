@@ -7,8 +7,8 @@ use piperine_device_fixtures::digital::Sampler;
 use piperine_device_fixtures::mixed_design::Delay;
 use piperine_device_fixtures::solver_devices::sensitivity_fallback::FallbackConductance;
 use piperine_solver::prelude::{
-    AdjointOptions, AdjointParam, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, NetId, ObservedReal, ParamTangent,
-    ParamValue, TangentCounts,
+    AdjointOptions, AdjointParam, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, MissingGradient, NetId, ObservedReal,
+    ParamTangent, ParamValue, RoundedPlace, RoundedRead, TangentCounts,
 };
 
 /// The supply, in volts.
@@ -59,7 +59,7 @@ impl Divider {
 
     /// The derivative of `mid` by each of `params` at the operating point, and the solves it took.
     fn gradients(circuit: &mut CircuitInstance, mid: &AnalogReference, params: &[GradientParam]) -> (Vec<f64>, TangentCounts) {
-        let request = GradientRequest { params: params.to_vec(), observed: Vec::new() };
+        let request = GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new() };
         let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
         solver.solve().expect("the operating point");
         let view = solver.gradients().expect("a solve asked for derivatives gives them");
@@ -158,6 +158,7 @@ fn a_real_a_reaction_writes_at_the_operating_point_moves_with_what_it_sampled() 
     let request = GradientRequest {
         params: vec![Divider::param("r1", "r", r1), Divider::param("v", "dc", SUPPLY)],
         observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }],
+        rounded: Vec::new(),
     };
     let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
     solver.solve().expect("the operating point");
@@ -188,7 +189,7 @@ fn a_sweep_takes_the_motion_of_each_point_and_keeps_that_of_a_carrier() {
         circuit.set("r1", "r", ParamValue::Real(upper)).expect("set");
         circuit.set("r2", "r", ParamValue::Real(upper * upper / base)).expect("set");
         let swept = GradientParam { moves: vec![Divider::moved("r1", "r", 1.0), Divider::moved("r2", "r", 2.0 * upper / base)], ..Divider::param("r1", "r", upper) };
-        let request = GradientRequest { params: vec![swept], observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }] };
+        let request = GradientRequest { params: vec![swept], observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }], rounded: Vec::new() };
         let solver = circuit.dc(AnalysisContext::default()).expect("dc").as_a_sweep_point();
         let solver = solver.followed_by_another_point(index + 1 < points.len()).after_another_point(index > 0);
         let mut solver = solver.with_gradients(request).expect("the request");
@@ -202,4 +203,41 @@ fn a_sweep_takes_the_motion_of_each_point_and_keeps_that_of_a_carrier() {
         let held = f64::from_le_bytes(circuit.bound().digital.read(sample).try_into().expect("one real"));
         Divider::assert_agrees("the value of the sample", held, 0.5 * SUPPLY);
     }
+}
+
+#[test]
+fn a_read_a_cast_rounds_refuses_only_the_params_that_move_it() {
+    // The host says that a cast rounds what the reaction of `sampler` reads, and the value of `r3.r`. By `r3.r` the node has no derivative,
+    // nor has the sample of it; by the source the node has 1/2, for the loads are 1 kOhm in parallel, and the sample has none; and what is of another
+    // circuit, `apart.dc`, moves neither, which is a number for both.
+    let mut divider = Divider::through(1.0e3).load("r2", 2.0e3).load("r3", 2.0e3);
+    let (ground, elsewhere) = (divider.builder.ground(), divider.builder.node("elsewhere"));
+    CircuitBuilding::add_voltage_source(&mut divider.builder, "apart", 1.0, &elsewhere, &ground);
+    CircuitBuilding::add_resistor(&mut divider.builder, "r4", 1.0e3, &elsewhere, &ground);
+    divider.builder.device(Delay::module(), "kick", &[("at", ParamValue::Real(0.0))], &[BindPort::Net("go".into())]);
+    let ports = [BindPort::Node(divider.mid.clone()), BindPort::Net("go".into()), BindPort::Net("sample".into())];
+    divider.builder.device(Sampler::module(), "sampler", &[], &ports);
+    let (mut circuit, mid, _) = divider.built();
+    let sample = circuit.bound().names.nets["net:sample"];
+    let rounded = |label: &str, place: RoundedPlace, read: &str| RoundedRead { label: label.into(), place, read: read.into(), written: "a float".into() };
+    // `r` is the first discrete pin of a resistor
+    let request = GradientRequest {
+        params: vec![Divider::param("r3", "r", 2.0e3), Divider::param("v", "dc", SUPPLY), Divider::param("apart", "dc", 1.0)],
+        observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }],
+        rounded: vec![rounded("sampler", RoundedPlace::Reaction { reaction: 0, read: 0, write: 0 }, "the sampled node"), rounded("r3", RoundedPlace::Pin(0), "param `r`")],
+    };
+    let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
+    solver.solve().expect("the operating point");
+    let view = solver.gradients().expect("carried");
+    let index = mid.index().expect("a solved node");
+    let missing = |given: Result<f64, &MissingGradient>, expected: &str| match given {
+        Err(MissingGradient::Rounded { read, .. }) => assert_eq!(read, expected),
+        other => panic!("{expected}: {other:?}"),
+    };
+    missing(view.unknown(0, index).expect("given"), "param `r`");
+    let sampled = view.observed(0, 0).expect("asked");
+    assert!(matches!(sampled, Err(MissingGradient::Rounded { .. })), "for either of the two casts on its way: {sampled:?}");
+    Divider::assert_agrees("the node by the source", view.unknown(1, index).expect("given").expect("not missing"), 0.5);
+    missing(view.observed(1, 0).expect("asked"), "the sampled node");
+    assert_eq!((view.unknown(2, index), view.observed(2, 0)), (Some(Ok(0.0)), Some(Ok(0.0))));
 }

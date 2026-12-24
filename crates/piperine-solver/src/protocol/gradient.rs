@@ -24,6 +24,14 @@ pub enum MissingGradient {
         /// The event: a crossing or a reaction, by the path of its instance.
         event: String,
     },
+    /// A value that moves with the param reaches another through a cast to `f16`, `f32` or `f128`, which carries no derivative yet
+    /// (`P0010`).
+    Rounded {
+        /// What is read, in words.
+        read: String,
+        /// What is written from it, in words.
+        written: String,
+    },
 }
 
 impl MissingGradient {
@@ -32,7 +40,8 @@ impl MissingGradient {
         match (self, other) {
             (MissingGradient::Grazing { cross, .. }, MissingGradient::Grazing { cross: another, .. }) => cross == another,
             (MissingGradient::EventAppears { event }, MissingGradient::EventAppears { event: another }) => event == another,
-            (MissingGradient::Grazing { .. }, MissingGradient::EventAppears { .. }) | (MissingGradient::EventAppears { .. }, MissingGradient::Grazing { .. }) => false,
+            (MissingGradient::Rounded { .. }, MissingGradient::Rounded { .. }) => self == other,
+            (MissingGradient::Grazing { .. } | MissingGradient::EventAppears { .. } | MissingGradient::Rounded { .. }, _) => false,
         }
     }
 }

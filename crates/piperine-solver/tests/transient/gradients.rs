@@ -184,7 +184,7 @@ impl Bench {
         let keeper = Keeper { params: params.len(), points: Rc::clone(&points) };
         let mut options = Bench::steps_of(stop, step);
         if !params.is_empty() {
-            options = options.with_gradients(GradientRequest { params: params.to_vec(), observed: Vec::new() });
+            options = options.with_gradients(GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new() });
         }
         let circuit = self.builder.build().expect("build");
         let mut solver = Solver::new(circuit).with_tran_opts(options).with_step_observer(Box::new(keeper)).build();
