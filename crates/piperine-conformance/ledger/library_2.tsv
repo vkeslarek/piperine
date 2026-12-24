@@ -183,22 +183,27 @@ note 23.1/7	value	2ce15ce42983f888	test:piperine-cli/commands::run::an_option_ce
 23.2/3	value	4fb417f03c91de07	test:piperine-api/records::records::a_require_is_a_pass_or_a_fail	value	
 23.2/4	value	a1981aaff7a8cc37	test:piperine-api/records::records::a_fatal_record_ends_the_run	value	
 23.2/5	refusable	60659f3d4f8314b2	test:piperine-api/host::batch_optimize::smo10_ac3_no_candidate_leaves_the_box_of_its_where	test:piperine-api/host::batch_optimize::smo10_ac4_a_candidate_failing_where_is_never_simulated	
-23.2/6	value	0bd04a62fed9f266	test:piperine-api/host::batch_engine::smo03_ac11_each_distinct_structure_builds_once	value	the half "it has no gradient" waits for H8
+23.2/6	value	0bd04a62fed9f266	test:piperine-api/host::batch_engine::smo03_ac11_each_distinct_structure_builds_once;test:piperine-api/session::gradients::a_param_with_no_gradient_is_e0809_with_its_reason	value	
 23.2/7	value	823f8857f4bef194	test:piperine-parity/source_host::batches::smo15_ac1_centring_raises_the_yield_to_its_closed_form;test:piperine-api/host::batch_optimize::smo15_two_candidates_at_one_point_have_one_yield;test:piperine-api/host::batch_monte_carlo::smo08_edge_every_draw_failing_where_gives_a_yield_of_zero;test:piperine-api/host::library_rules::a_search_whose_best_yield_is_zero_fails	value	a search no draw of which passes fails on its yield
-note 23.2/1	definition	805f32c082d60bb9	-	-	see 23.2/3, 23.2/4
-23.3/1	value	b55aa6f45cffd3de	gap:H8	value	
-23.3/2	value	d4e3535445d8b8f0	gap:H8	value	
-23.3/3	value	e3d85f6cbfdab560	gap:H8	value	
-23.3/4	value	22430141d840731c	gap:H8	value	
-23.3/5	refusable	02bbeb307e7e0382	gap:H8	gap:H8	
-23.3/6	value	79ee8e5c50c7d13b	gap:H8	value	
-23.3/4a	value	128168306712a574	gap:H8	value	
-23.3/4b	value	52f2522d80bd94eb	gap:H8	value	
-23.3/4c	value	c022c66aa1f0f906	gap:H8	value	
-23.3/4d	value	545c5742a410bc3a	gap:H8	value	
-23.3/4e	value	ab55507a8bfc24e7	gap:H8	value	
-23.3/4f	value	7c25f5daed8e48ab	gap:H8	value	
-23.3/4g	value	0fd41c7201ae12c1	gap:H8	value	
-23.3/4h	value	f766b0a8a50b6ad7	gap:H8	value	
-note 23.3/1	value	8165d1f0168c5fbb	gap:H8	value	
-note 23.3/2	value	8bddd2606a7b14c3	gap:H8	value	
+23.2/8	value	627daf18b26a8a87	test:piperine-api/host::batch_gradient_search::two_objectives_end_at_their_corner;test:piperine-api/host::batch_gradient_search::size_rc_in_at_most_forty_candidates;test:piperine-api/host::batch_gradient_search::a_request_that_keeps_other_streams_is_searched_alike;test:piperine-api/lib::batch::gradient_search::tests::a_missing_gradient_halves_the_region_at_the_last_point_that_had_one	value	
+23.2/9	value	57037a0501e82695	test:piperine-api/host::batch_gradient_search::a_hill_ends_at_its_top;test:piperine-api/lib::batch::gradient_search::tests::the_bound_on_the_candidates_counts_the_start	value	
+23.2/10	refusable	fb0c79090e499e89	test:piperine-api/host::batch_gradient_search::a_missing_gradient_halves_the_region	test:piperine-api/host::batch_gradient_search::a_vary_param_with_no_gradient_is_e0809;test:piperine-api/host::batch_gradient_search::a_yield_has_no_gradient;test:piperine-api/host::batch_gradient_search::an_analysis_whose_records_have_no_gradient_is_refused	
+note 23.2/1	definition	897cd2c5863c6e96	-	-	see 23.2/8, 23.2/10
+note 23.2/2	definition	9547386b5f3e176c	-	-	see 23.2/3, 23.2/4
+23.3/1	value	1dc4c38960e28756	test:piperine-solver/transient::gradients::an_rc_charge_follows_its_closed_form;test:piperine-parity/source_host::gradients::the_ratio_of_a_divider_by_the_chain_rule;test:piperine-analog-solver/assembly::stage_tangent::each_stage_is_differentiated_as_computed	value	
+23.3/2	value	ff58c57ac9f90c74	test:piperine-parity/source_host::gradient_events::the_edge_of_a_ramp_moves_by_one_over_its_slope;test:piperine-parity/source_host::gradient_events::two_events_of_one_instant_apply_in_microstep_order;test:piperine-solver/transient::gradients::a_source_dropped_at_the_crossing_carries_the_saltation;test:piperine-parity/source_host::gradient_events::a_crossing_that_is_not_located_has_the_slope_of_its_own_place	value	
+23.3/3	value	3ef2059f0a107a44	test:piperine-parity/source_host::gradient_events::a_timer_and_a_delay_move_by_their_own_derivative;test:piperine-parity/source_host::gradient_events::a_timer_at_a_fixed_time_right_after_a_jump	value	
+23.3/4	value	22430141d840731c	test:piperine-parity/source_host::gradient_events::a_sample_at_a_moving_instant;test:piperine-digital-solver/engine::tangents::a_delayed_commit_moves_in_value_and_in_time	value	the periodic small-signal response is 23.3/4h
+23.3/5	refusable	149f64619a24eeb0	test:piperine-parity/source_host::gradient_events::a_crossing_far_from_its_extremum_has_its_derivatives	test:piperine-parity/source_host::gradient_events::a_crossing_within_ttol_of_its_extremum_is_e0807;test:piperine-parity/source_host::gradient_events::an_event_about_to_appear_or_to_swap_is_e0808	
+23.3/6	value	7cc85fc00517aa6f	test:piperine-api/session::gradients::a_param_with_no_gradient_is_e0809_with_its_reason;test:piperine-api/session::gradients::an_excluded_param_has_no_gradient;test:piperine-api/session::gradients::an_exclusion_that_names_no_param_is_e0801	value	
+23.3/4a	value	9e3ba714eb9043fb	test:piperine-parity/source_host::gradient_events::a_sample_at_a_moving_instant;test:piperine-parity/source_host::gradient_events::a_source_that_reads_the_time_moves_with_the_instant	value	
+23.3/4b	value	52f2522d80bd94eb	test:piperine-parity/source_host::gradient_carriers::an_element_of_an_array_of_carriers_carries_its_own_slope;test:piperine-digital-solver/engine::tangents::the_previous_value_of_a_carrier_carries_the_tangent_it_had	value	
+23.3/4c	value	c022c66aa1f0f906	test:piperine-parity/source_host::gradient_carriers::an_integral_through_its_previous_value_has_the_slopes_of_the_integral;test:piperine-parity/source_host::gradient_carriers::what_the_other_drives_resolve_to_carries_their_slopes;test:piperine-digital-solver/engine::definition_tangents::the_sum_of_two_drives_moves_by_the_sum_of_their_tangents	value	
+23.3/4d	value	545c5742a410bc3a	test:piperine-parity/source_host::gradient_states::a_commit_due_later_carries_the_value_it_was_given;test:piperine-digital-solver/engine::tangents::a_delayed_commit_moves_in_value_and_in_time	value	
+23.3/4e	value	f6d68906b9032170	test:piperine-parity/source_host::gradient_reads::a_commit_of_the_settle_phase_carries_the_instant_it_is_made_in	value	
+23.3/4f	value	7c25f5daed8e48ab	test:piperine-digital-solver/engine::tangents::a_commit_that_is_not_real_sets_none;test:piperine-parity/source_host::gradient_events::a_comparator_on_a_ramp_keeps_every_derivative_over_many_periods	value	
+23.3/4g	value	e8ab147d19ade615	test:piperine-parity/source_host::gradient_reads::a_real_a_logic_chooses_keeps_its_derivative_and_one_in_an_option_is_refused;test:piperine-digital-solver/engine::definition_tangents::a_logic_carrier_gives_none_to_its_reader_and_a_real_in_an_option_is_refused	value	
+23.3/4h	value	f766b0a8a50b6ad7	gap:V16	value	the periodic small-signal response is not implemented
+note 23.3/1	value	75b3d2db4cc87883	test:piperine-parity/source_host::gradients::a_carrier_of_another_float_has_no_derivative_and_the_rest_keeps_its_own;test:piperine-api/session::gradients::a_part_of_a_field_has_its_own_entry_and_a_none_has_none	value	
+note 23.3/2	value	01734e155099581f	test:piperine-parity/source_host::gradient_events::a_step_that_reads_a_jump_and_ends_on_another_event;test:piperine-parity/source_host::gradient_events::a_sample_at_a_moving_instant	value	
+note 23.3/3	value	b505cd3c2679bfdc	test:piperine-parity/source_host::gradients::last_accepted_has_the_sensitivity_of_the_point_before	value	

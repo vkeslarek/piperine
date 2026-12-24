@@ -26,7 +26,7 @@ D.2/w9	value	b0392a6d2a3ad3ff	test:piperine-conformance/conformance::gallery_d::
 D.2/w10	value	587603ae6d1c278d	test:piperine-conformance/conformance::gallery_d::d2_dc_sweep_runs_the_reaction_at_the_first_point_alone	value	
 D.2/w11	value	fe1fad84c02421ee	test:piperine-conformance/conformance::gallery_d::d2_small_signal_and_noise_see_nothing_of_the_clock	value	
 D.2/w12	value	0cbf3ec8ac108af1	test:piperine-api/host::continuation::a_continued_clock_has_the_edges_of_one_run	value	
-D.2/w13	value	310264b8ec1d3374	gap:H8	value	the edge time's derivative is owned by the gradients feature
+D.2/w13	value	310264b8ec1d3374	test:piperine-parity/source_host::gradient_events::a_timer_and_a_delay_move_by_their_own_derivative	value	the rule the row names is shown by that test; the listing itself is not differentiated
 D.3/w1	structure	0308aad9ed8700cc	-	-	the instances `idtmod` and the crossings place
 D.3/w2	value	49039e7764a3e0d9	test:piperine-conformance/conformance::gallery_d::d3_the_control_input_draws_no_flow	value	`rising` and `falling` are explicit nodes, which no program sees from outside
 D.3/w3	value	4450e4362ffd7946	test:piperine-conformance/conformance::gallery_d::d3_operating_point_holds_the_phase_at_zero_and_the_clock_high; test:piperine-conformance/conformance::gallery_d::d3_edges_are_located_crossings_and_the_wrap_turns_no_edge	value	
@@ -45,7 +45,7 @@ D.3/w15	value	740031d7947164da	test:piperine-conformance/conformance::gallery_d:
 D.3/w16	value	03e452ee222e2fcf	test:piperine-conformance/conformance::gallery_d::d3_ac_makes_the_phase_the_integral_of_the_control	value	`ph` is private, so the test linearizes the same `idtmod` call in a module of its own
 D.3/w17	structure	f288d12beff0e38d	-	-	the model places no `noise` instance
 D.3/w18	explanation	b2e6cf0ea198aad8	-	-	that nothing reads an unestablished value of `base` or `seat`; section 22.2.9 holds their starts
-D.3/w19	value	a1d649539ea3b24f	gap:H8	value	the edge time's derivative is owned by the gradients feature
+D.3/w19	value	a1d649539ea3b24f	test:piperine-parity/source_host::gradient_events::the_edge_of_a_ramp_moves_by_one_over_its_slope	value	the rule the row names is shown by that test; the listing itself is not differentiated
 D.4/w1	structure	aad3e34089b069f5	-	-	the first argument of `transition` is an anonymous definition
 D.4/w2	structure	0f51d664ac0d4c22	-	-	how the arguments become `Option<f64>` operands
 D.4/w3	structure	5387274ee91fe923	-	-	the drives of the anonymous definition and of `transition`
@@ -76,7 +76,7 @@ D.5/w10	value	16ceebb0b3ef192d	test:piperine-digital-solver/engine::instant::a_c
 D.5/w11	value	a73e888c533d15a4	test:piperine-conformance/conformance::gallery_d::d5_a_falling_edge_is_no_time_point	value	
 D.5/w12	refusable	eb228bd01e56ac4e	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	test:piperine-conformance/conformance::gallery_d::d5_dc_ac_and_noise_are_singular_and_name_x	
 D.5/w13	refusable	206432ce268f9fdb	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump; test:piperine-conformance/conformance::gallery_d::d5_ac_and_noise_at_a_transients_last_instant_have_a_response	test:piperine-conformance/conformance::gallery_d::d5_dc_ac_and_noise_are_singular_and_name_x	
-D.5/w14	value	d280f13ccff4f933	gap:H8	value	`bit` carries no sensitivity: gradients are owned by the gradients feature
+D.5/w14	value	d280f13ccff4f933	test:piperine-digital-solver/engine::tangents::a_commit_that_is_not_real_sets_none	value	the rule the row names is shown by that test; the listing itself is not differentiated
 D.6/w1	structure	39e4651b78814f12	-	-	each `out` port has one drive, a delayed definition
 D.6/w2	value	c9470d029b4a2970	test:piperine-conformance/conformance::gallery_d::d6_the_phases_follow_the_clock_and_never_overlap	value	
 D.6/w3	value	c586f0282721d87b	test:piperine-conformance/conformance::gallery_d::d6_operating_point_has_every_switch_off; test:piperine-conformance/conformance::gallery_d::d6_the_phases_follow_the_clock_and_never_overlap	value	

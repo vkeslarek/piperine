@@ -78,7 +78,7 @@ note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
 6/16	value	9ab7d31860d0ab43	case:carriers/node_rules.msl	value	
 6/17	value	34b47cebdc096a02	case:carriers/node_rules.msl;test:piperine-api/session::multiplicity::inst01_ac3_host_reads_flow_port_instance_total	value	
 6/18	value	f0c99b8477f3ceb0	case:carriers/node_rules.msl	value	
-6/19	value	3070fce96f706842	case:carriers/node_rules.msl;test:piperine-language/elab_analog::explicit_nodes::a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression	value	
+6/19	value	4c53c0a13c2c91cb	case:carriers/node_rules.msl;test:piperine-language/elab_analog::explicit_nodes::a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression;test:piperine-api/analyses::printed_signals::a_print_changes_no_operating_point;test:piperine-api/analyses::printed_signals::a_print_changes_no_sweep;test:piperine-api/analyses::printed_signals::a_print_changes_no_transient_and_no_analysis_at_its_last_instant;test:piperine-api/analyses::printed_signals::a_print_changes_no_small_signal_analysis	value	
 6.1.1	refusable	99a74bbbd41c1560	case:carriers/node_rules.msl	case:carriers/discrete_carrier_on_a_node_port.msl	
 6.1.2	value	e8b5cd76851616a4	case:carriers/node_rules.msl	value	
 6.1.3	refusable	b7135b3652ca82c4	case:carriers/nature_rules.msl	case:carriers/node_on_a_discrete_port.msl;case:carriers/discrete_natures_differ_at_a_port.msl;case:carriers/discrete_carrier_on_a_node_port.msl	
@@ -91,7 +91,7 @@ note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
 7/5	refusable	8afaf083809b5ceb	case:carriers/bundle_rules.msl	case:carriers/direction_on_a_nested_bundle.msl	
 7/6	refusable	1d1ebd6d563413a9	case:carriers/bundle_rules.msl	case:carriers/out_on_a_bundle_port.msl;case:carriers/flip_of_a_bit.msl	
 7/7	value	6ddc1dcb5aa9f48e	case:carriers/bundle_rules.msl	value	
-7/8	refusable	0fd440e149691b38	case:carriers/bundle_rules.msl	case:carriers/literal_with_a_missing_field.msl;case:carriers/literal_field_of_another_nature.msl	
+7/8	refusable	0fd440e149691b38	case:carriers/bundle_rules.msl	case:carriers/literal_with_a_missing_field.msl;case:carriers/whole_array_of_a_literal_with_two_drivers.msl;case:carriers/literal_field_of_another_nature.msl	
 7/9	refusable	cc75fd3d257a833f	case:carriers/bundle_rules.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/bundle_as_a_param.msl;case:carriers/bundle_as_a_carried_type.msl;case:carriers/bundle_as_an_operand.msl	
 7/10	refusable	46290a20e9aa7b0c	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/initial_value_on_a_field_without_direction.msl	
 7/11	value	6dc1a67c94c9ec85	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	value	
@@ -99,4 +99,4 @@ note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
 7/13	refusable	7cd21135d4bbede6	case:carriers/bundle_rules.msl	case:carriers/write_through_a_bundle_in_a_function.msl	
 note 7/1	definition	9d6dc939bec1a36b	-	-	see 7/1, 7/5, 7/8, 7/10
 7/14	value	daf6165b820e5687	case:carriers/bundle_rules.msl	value	
-7/15	refusable	9e54a5a54e02b8df	case:carriers/bundle_rules.msl	case:carriers/two_producers_of_a_field.msl	
+7/15	refusable	9e54a5a54e02b8df	case:carriers/bundle_rules.msl	case:carriers/two_producers_of_a_field.msl;case:carriers/whole_array_of_a_literal_with_two_drivers.msl	

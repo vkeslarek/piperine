@@ -22,7 +22,7 @@ F.1/w19	value	5ce8f4c8dd46e944	test:piperine-conformance/conformance::gallery_f:
 F.1/w20	value	a1a6b07e011d2ec5	test:piperine-conformance/conformance::gallery_f::converter_dc_sweep_solves_each_point_and_runs_its_reactions	value	
 F.1/w21	value	a9d83ef18f045167	test:piperine-conformance/conformance::gallery_f::converter_no_small_signal_passes_the_held_sample	value	the row's last sentence, on the periodic analysis, is that of §16.3
 F.1/w22	value	318cd2d4d1c6fff8	test:piperine-conformance/conformance::gallery_f::converter_and_array_have_no_noise	value	
-F.1/w23	value	977a653c6f2897c7	gap:H8	value	the sensitivity of a record to a param
+F.1/w23	value	977a653c6f2897c7	test:piperine-parity/source_host::gradient_events::a_sample_at_a_moving_instant	value	the rule the row names is shown by that test; the listing itself is not differentiated
 F.2/w1	structure	2c4d3b819089661f	-	-	which module drives which carrier; the initial values are in the records of (0, 0)
 F.2/w2	value	02181ee5c586a5ee	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	`up` alone raises the node of the pump; `dn` alone discharges the filter
 F.2/w3	value	bbf8c553d4ae0882	test:piperine-conformance/conformance::gallery_f::loop_start;test:piperine-conformance/conformance::gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter	value	with the holds the transient starts at 0 V; without them the filter is singular
@@ -44,7 +44,7 @@ F.2/w18	value	a045f233d90fc8ef	test:piperine-conformance/conformance::gallery_f:
 F.2/w19	value	e5deaaed295e6cca	test:piperine-conformance/conformance::gallery_f::loop_time_points_and_frequency	value	
 F.2/w20	value	e1ff6fd07d56156b	test:piperine-conformance/conformance::gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter	value	
 F.2/w21	value	9ffabeaa8b7bf9db	test:piperine-conformance/conformance::gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter;test:piperine-conformance/conformance::gallery_f::loop_small_signal_at_a_transients_last_instant_has_a_solution	value	singular from the initial values; at the last instant of a transient it is §16.4 rule 2 (question 56); the last sentence, on the periodic analysis, is that of §16.3
-F.2/w22	value	9a5fb74269c80c6c	gap:H8	value	the sensitivity of a record to a param
+F.2/w22	value	9a5fb74269c80c6c	test:piperine-parity/source_host::gradient_events::a_comparator_on_a_ramp_keeps_every_derivative_over_many_periods	value	the rule the row names is shown by that test; the listing itself is not differentiated
 F.3/w1	structure	0b47286f4772a56c	-	-	what the bound of the template admits: the two cells of the gallery meet it, and §8.4 holds the refusal
 F.3/w2	value	2792576ced2096d4	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	the same `MemoryBank` with `BehavioralCell` in the place of `Dram1T1C`
 F.3/w3	structure	6f7565cbacf694bc	-	-	what the bundle literal binds: a node and a discrete input of each cell
@@ -82,4 +82,4 @@ F.5/w12	value	54a0070acf84780b	test:piperine-solver/transient::jump_step::a_jump
 F.5/w13	value	bcd31644b097f90f	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
 F.5/w14	value	976629e2360b76d3	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds;test:piperine-conformance/conformance::gallery_f::switch_open_leaves_the_second_node_with_no_dc_path_either	value	open and closed, `op` and `dc`
 F.5/w15	value	e52ada84631041eb	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds	value	
-F.5/w16	value	fb89d155b2739c4e	gap:H8	value	the sensitivity of a state across a jump
+F.5/w16	value	fb89d155b2739c4e	test:piperine-parity/source_host::gradient_states::a_charge_is_kept_across_a_jump_of_its_capacitance	value	the rule the row names is shown by that test; the listing itself is not differentiated

@@ -135,7 +135,7 @@ note 3.7/1	definition	882e7bec586c5ffd	-	-	see 3.7.6
 3.8.9	refusable	0fe6afc2cfbda435	case:values_2/items_and_generics.msl	case:values_2/s38_length_not_the_instance_one.msl	
 3.8.10	value	29b2d258ddc35e02	case:values_2/items_and_generics.msl	value	
 3.9.1	refusable	92efa995e5aced75	case:values_2/items_and_generics.msl	case:values_2/s39_const_without_a_value.msl	
-3.9.2	value	333744d28c863aae	case:values_2/items_and_generics.msl	value	
+3.9.2	value	7f97f6ef8bfd925a	case:values_2/items_and_generics.msl	value	
 3.9.3	refusable	887535221c61f674	case:values_2/items_and_generics.msl	case:values_2/s39_reads_the_environment.msl	
 3.9.4	refusable	beb7d0503119c317	case:values_2/items_and_generics.msl	case:values_2/s39_const_fn.msl	
 3.9.5	refusable	aa707250ddbea090	case:values_2/items_and_generics.msl	case:values_2/s39_depends_on_itself.msl	

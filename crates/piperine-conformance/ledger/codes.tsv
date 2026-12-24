@@ -193,6 +193,6 @@ P0010	code	1a8a87a8da285f5b	-	test:piperine-api/host::force::a_release_of_what_i
 P0012	code	25b13d1ca574d6a5	-	test:piperine-api/host::last_instant::an_action_due_at_the_instant_is_p0012	
 P0013	code	daf966560612a83a	-	test:piperine-api/host::force::a_node_not_named_is_p0013	
 P0014	code	7c36ae7c26d083f6	-	test:piperine-api/host::waits::a_carrier_wait_in_a_fused_run_is_p0014	
-E0807	code	f4a7b6b0e2189ba7	-	gap:H8	
-E0808	code	b2152850fc1ac15c	-	gap:H8	
-E0809	code	06ef607380f80f0f	-	gap:H8	
+E0807	code	e8f42af2aea02aab	-	test:piperine-cli/commands::gradients::a_grazing_crossing_prints_its_code_in_place_of_a_value;test:piperine-parity/source_host::gradient_events::a_crossing_within_ttol_of_its_extremum_is_e0807	
+E0808	code	2b35c7db4e077438	-	test:piperine-parity/source_host::gradient_events::an_event_about_to_appear_or_to_swap_is_e0808	
+E0809	code	06ef607380f80f0f	-	test:piperine-api/session::gradients::a_param_with_no_gradient_is_e0809_with_its_reason	

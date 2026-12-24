@@ -71,7 +71,7 @@ test named beside it is what shows the repair. The state of every row is of 2026
 
 ## 3. Defects that are open in this tree
 
-Each has an owner and none is repaired in the join. T61 to T63 hold these; no task has 15, so none is split. "`all-join`" is af54bd8f7, which this tree does not hold yet.
+Each has an owner; the last cell says what is repaired. T61 to T63 hold these; no task has 15, so none is split. "`all-join`" is 63da8bd43, which this tree holds.
 
 | # | Rule | What is wrong | Crate | Task | Owner and state |
 | --- | --- | --- | --- | --- | --- |
@@ -79,35 +79,37 @@ Each has an owner and none is repaired in the join. T61 to T63 hold these; no ta
 | 70 | §11 rule 12 | **silent**: a stimulus in a loop counts 6 for 3; loud beside it, `r.z.read.N` `E0242` | elaboration | T62 | repaired, `sc-nodes-late` b0f9e1c1e, in `all-join` |
 | 69 | C.2.1 | an instantiation chain that doubles takes 6 GB before its `E0106`; two tests of its family | elaboration | T62 | repaired, `sc-nodes-late` b0f9e1c1e, in `all-join` |
 | 71 | §21 | a `let` observed over time has two rows from a session | api | T63 | repaired, `sc-nodes-late` b0f9e1c1e, in `all-join` |
-| 63 | §21 | low: printing an explicit signal adds an iterate to the traces of its module | solver | T62 | under way, `sc-printed-node` |
-| 74 | §7 rule 10 | the default of a bundle field over a const generic: `P0004` | elaboration | T62 | written, `sc-bundle-literals-2` bb46ea42d |
-| 76, 77 | §3.8, §7 | wrong generic arguments of a bundle accepted in silence; a param as a bare const argument inside a type refused | types, pom | T61 | written, `sc-bundle-literals-2` a87663830 |
-| 79 | §3.8 | a width over a param is not equal to its number at a connection (`E0251`) | types | T61 | written, `sc-connected-widths` 826d70776 |
+| 63 | §21 | low: printing an explicit signal adds an iterate to the traces of its module | solver | T62 | repaired, 584c6c817, in `all-join` |
+| 74 | §7 rule 10 | the default of a bundle field over a const generic: `P0004` | elaboration | T62 | repaired, bb46ea42d, in `all-join` |
+| 76, 77 | §3.8, §7 | wrong generic arguments of a bundle accepted in silence; a param as a bare const argument inside a type refused | types, pom | T61 | repaired, a87663830, in `all-join` |
+| 79 | §3.8 | a width over a param is not equal to its number at a connection (`E0251`) | types | T61 | repaired, 826d70776, in `all-join` |
 | 75 | §1.6.11 | `let ((one, _) \| (_, one)) = (g, 7.0)`: a false `E0184` | types | T61 | repaired, 5fb4a9741, in `all-join`; seen on this tree: `let g = 2.0; let ((one, _) \| (_, one)) = (g, 7.0);` |
 | 78 | §8.1.2 | a length read through a body `let` of a template instance's param: `E0188` | types, elaboration | T61 | repaired, 6a66354b9, in `all-join`; on this tree `let c = cell(a); let count = c.n; signal bus: [Bit; count] = [false; count];` is accepted, and `for k in 0..count { bus[k] = true; }` beside it is `E0321` |
 | 57 | C.2.1 | low: a design of 4096 elements ends in `rustc` under a limit of 4 GB; to be measured | transpile | T62 | the coordinator |
 | 80 | C.2 | a missing proof and no defect: `sp` has no byte golden | (tests) | T63 | written, 0f8b7cbea, in `all-join` |
-| 81 | §21, A.4 rule 2 | the metadata names every `let` of the top as the top, and does not list the doc comment of an `analog` `let` | api | T63 | given to `all-join-host-round` |
-| 82 | none | a panic of the compiler while it copies what a closure captures; on `sc-fix-round` bac1ad416 | elaboration | T62 | repaired, `sc-bundle-literals-2` 8dedc5655 |
-| 83 | §3.8.7 | `w.zz()` through a bound that fixes the parameter is accepted; `E0181` is due | types | T61 | repaired, `sc-bundle-literals-2` 8dedc5655 |
-| 84 | §8.4 | `ones::<{ c.n }>()` over an `f64` or `bool` item of a template: `P0004` where a refusal is due | types | T61 | given to `sc-t58-types` |
-| 85 | §7 rule 10 | **silent**: the default of a bundle field loses to the port's in an array of bundles, 3 for 9 | elaboration | T62 | written, `sc-field-defaults` 684b299b2, one corrected test not run; the text is question 61 of the amendments page |
-| 86 | none | speed: `check` of `scale/compact.msl` takes 74 s of CPU time | types | T61 | given to `sc-check-speed` |
-| 87 | §14 | **silent**, for callers of the solver crate alone: a temperature the host sets before the first analysis is lost | solver | T62 | written, `sm-merge` 0ec401728 |
-| 88 | §23.1 | a sweep of one leaf of a composite param (`Top.m.p.1`) is `E0801` | api | T63 | given to `all-join-host-round` |
-| 89 | §14.2.3, §11 rule 12 | a `ddx` through a closure that wraps itself is `E0459`; a loop does not end at v = 0 | elaboration | T62 | given to `sc-behavior-reds` |
-| 90 | §7 rule 8 | perhaps **silent**: an `out` array field of a bundle literal that is given a whole array is not handed over | elaboration | T62 | given to `sc-bundle-literals-2` |
-| 91 | §3.8, §7 | the arguments of a named bundle are not compared through an `Fn` bound | types | T61 | given to `sc-bundle-literals-2` |
-| 92 | §3.8 | a width over a generation index at a connection is `E0251` | types | T61 | given to `sc-bundle-literals-2` |
-| 93 | §7 rule 8 | `Via(Pipe { q: row[0] })` is `E0188` | types | T61 | given to `sc-bundle-literals-2`, perhaps closed there |
-| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it is 3 when the block has `v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`, with `e` an explicit signal, and the run prints `e` (an `op` run with no `--print` prints it): what is printed changes the value. It is the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration (perhaps `analog/signal_values.rs`, not traced) | T62 | given to a0a1343f41db067b5 |
+| 81 | §21, A.4 rule 2 | the metadata names every `let` of the top as the top, and does not list the doc comment of an `analog` `let` | api | T63 | repaired, 1868cb892, in `all-join` |
+| 82 | none | a panic of the compiler while it copies what a closure captures; on `sc-fix-round` bac1ad416 | elaboration | T62 | repaired, 8dedc5655, in `all-join` |
+| 83 | §3.8.7 | `w.zz()` through a bound that fixes the parameter is accepted; `E0181` is due | types | T61 | repaired, 8dedc5655, in `all-join` |
+| 84 | §8.4 | `ones::<{ c.n }>()` over an `f64` or `bool` item of a template: `P0004` where a refusal is due | types | T61 | repaired, 84d7f3100, in `all-join` |
+| 85 | §7 rule 10 | **silent**: the default of a bundle field loses to the port's in an array of bundles, 3 for 9 | elaboration | T62 | repaired, 684b299b2, in `all-join`; the text is question 61 of the amendments page |
+| 86 | none | speed: `check` of `scale/compact.msl` takes 74 s of CPU time | types | T61 | written, e53a44111, in `all-join`; the time was not measured again on this tree |
+| 87 | §14 | **silent**, for callers of the solver crate alone: a temperature the host sets before the first analysis is lost | solver | T62 | repaired, 0ec401728, in `all-join` |
+| 88 | §23.1 | a sweep of one leaf of a composite param (`Top.m.p.1`) is `E0801` | api | T63 | repaired, 3bac034a8, in `all-join` |
+| 89 | §14.2.3, §11 rule 12 | a `ddx` through a closure that wraps itself is `E0459`; a loop does not end at v = 0 | elaboration | T62 | written, `sc-behavior-reds` a716f1869, in `all-join` |
+| 90 | §7 rule 8 | perhaps **silent**: an `out` array field of a bundle literal that is given a whole array is not handed over | elaboration | T62 | repaired, 022b3c5c7, in `all-join`; it is 96 |
+| 91 | §3.8, §7 | the arguments of a named bundle are not compared through an `Fn` bound | types | T61 | repaired, 022b3c5c7, in `all-join` |
+| 92 | §3.8 | a width over a generation index at a connection is `E0251` | types | T61 | repaired, 794bb779e, in `all-join` |
+| 93 | §7 rule 8 | `Via(Pipe { q: row[0] })` is `E0188` | types | T61 | repaired, 022b3c5c7, in `all-join` |
+| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it is 3 when the block has `v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`, with `e` an explicit signal, and the run prints `e` (an `op` run with no `--print` prints it): what is printed changes the value. It is the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration | T62 | under way, `sc-chosen-closures`: the table of the signals a copy may compute (`contributed_signals.rs`) is not filtered by nature |
+| 95 | §6 rule 19 | **silent omission**, `main` too: a node whose potential is the constant 0 cannot be printed (`E0801`), and the default table leaves it out | elaboration, api | T62 | written, `sc-open-ranges`, not in this tree |
+| 96 | §7 rule 8 | **silent**, `main` too: a whole array at an `out` field of a bundle literal is not handed over, and two drivers of it are accepted | elaboration | T62 | repaired, 022b3c5c7, in `all-join`; held by `carriers/whole_array_of_a_literal_with_two_drivers.msl` |
 
 ## 4. Forms a later feature owns
 
 | # | Form | `GAPS.md` | Owner |
 | --- | --- | --- | --- |
 | structure 8.5.13 | `extern "osdi"` | L33 | `foreign-models` |
-| structure 9/5, library 23.2/6, galleries D.2/w13, D.3/w19, D.5/w14 | gradients | H8 | `gradients` |
+| library 23.3/4h | the periodic small-signal response of a commit | V16 | `periodic-small-signal` |
 | 61 | a param read in the value of another placement's param counts as structural: a sweep or a `set` of it is `E0803` | L126 | `live-param-defaults` |
 
 L122, L123 and L125 are refusals the queue also met (39, 43, 48). Their rows name the user as owner, and their questions are 6 to 8 of `for-the-user.md`.

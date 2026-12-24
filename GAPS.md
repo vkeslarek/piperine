@@ -337,13 +337,13 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | Table | Items | By class | Behind a gap |
 | ----- | ----- | -------- | ------------ |
 | `appendices` | 243 | 31 definition, 114 refusable, 98 value | 1 |
-| `behavior` | 190 | 24 definition, 68 refusable, 98 value | 3 |
+| `behavior` | 191 | 24 definition, 68 refusable, 99 value | 1 |
 | `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
-| `codes` | 196 | 196 code | 5 |
-| `execution` | 170 | 2 code, 6 definition, 37 refusable, 125 value | 9 |
+| `codes` | 196 | 196 code | 2 |
+| `execution` | 170 | 2 code, 6 definition, 37 refusable, 125 value | 6 |
 | `library_1` | 171 | 25 definition, 30 refusable, 116 value | 1 |
-| `library_2` | 202 | 4 definition, 51 refusable, 147 value | 16 |
-| `structure` | 161 | 41 definition, 80 refusable, 40 value | 2 |
+| `library_2` | 207 | 5 definition, 52 refusable, 150 value | 1 |
+| `structure` | 161 | 41 definition, 80 refusable, 40 value | 1 |
 | `values_1` | 149 | 7 definition, 79 refusable, 63 value | 0 |
 | `values_2` | 141 | 15 definition, 88 refusable, 38 value | 4 |
 
