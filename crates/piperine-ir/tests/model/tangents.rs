@@ -119,7 +119,7 @@ impl<'b> Writer<'b> {
         let mut all = params.clone();
         all.extend(locals.iter().map(|(name, value_type, mutable)| Local { name: (*name).into(), value_type: value_type.clone(), mutable: *mutable }));
         self.made = Some((all.clone(), body));
-        let body = if self.bodies_only { self.add(Expression::Default(return_type.clone()), return_type.clone()) } else { body };
+        let body = if self.bodies_only { self.add(Expression::Loop { body: Vec::new() }, return_type.clone()) } else { body };
         self.builder.function(BuildFunctionSpec { name: name.into(), origin: Operators::at(), params, return_type, locals: all, body })
     }
 }

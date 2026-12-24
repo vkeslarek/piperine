@@ -388,55 +388,19 @@ impl IdCheck<'_> {
     /// The ids an expression of the arena names: its operands, the statements of its blocks, and
     /// the functions it calls or names.
     fn expression_children(&mut self, item: &str, origin: &IrOrigin, kind: &Expression) {
-        let mut expressions: Vec<ExpressionId> = Vec::new();
         match kind {
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) => {}
-            Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) => {}
             Expression::Resolve { by_count, .. } => {
                 for function in by_count {
                     self.function_id(item, origin, *function);
                 }
             }
-            Expression::Same { first: a, second: b } => expressions.extend([*a, *b]),
-            Expression::LevelCast { expression, .. } => expressions.push(*expression),
-            Expression::Cast { expression, .. } => expressions.push(*expression),
-            Expression::Method { receiver, arguments: args, .. } => {
-                expressions.push(*receiver);
-                expressions.extend(args);
-            }
-            Expression::Unary { expression, .. } => expressions.push(*expression),
-            Expression::Binary { left: lhs, right: rhs, .. } => expressions.extend([*lhs, *rhs]),
-            Expression::If { condition: cond, then, otherwise } => expressions.extend([*cond, *then, *otherwise]),
-            Expression::Block { statements, value } => {
-                for &s in statements {
-                    self.statement_id(item, origin, s);
-                }
-                expressions.extend(value);
-            }
-            Expression::Call { function, arguments: args } => {
-                self.function_id(item, origin, *function);
-                expressions.extend(args);
-            }
-            Expression::Math { arguments: args, .. } => expressions.extend(args),
-            Expression::Closure { body, .. } => expressions.push(*body),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
-                for &s in kind.statements() {
-                    self.statement_id(item, origin, s);
-                }
-                expressions.extend(kind.operands());
-            }
-            Expression::FunctionRef(function) => self.function_id(item, origin, *function),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
-                expressions.extend([*x, *f]);
-                expressions.extend(seed);
-            }
-            Expression::Stimulus { magnitude: mag, phase, .. } => {
-                expressions.push(*mag);
-                expressions.extend(phase);
-            }
-            Expression::SessionParameter { .. } => {}
+            Expression::Call { function, .. } | Expression::FunctionRef(function) => self.function_id(item, origin, *function),
+            _ => {}
         }
-        for e in expressions {
+        for &s in kind.statements() {
+            self.statement_id(item, origin, s);
+        }
+        for e in kind.operands() {
             self.expression_id(item, origin, e);
         }
     }

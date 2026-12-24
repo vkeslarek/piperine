@@ -84,27 +84,15 @@ impl Statements {
                 StatementStep::Expression(id) => {
                     let Some(data) = ir.expressions.get(id.index()) else { continue };
                     match &data.kind {
-                        Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => {}
-                        Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
-                        Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => next.push(StatementStep::Expression(*expression)),
-                        Expression::Binary { left: lhs, right: rhs, .. } => next.extend([StatementStep::Expression(*lhs), StatementStep::Expression(*rhs)]),
-                        Expression::Same { first: a, second: b } => next.extend([StatementStep::Expression(*a), StatementStep::Expression(*b)]),
-                        Expression::LevelCast { expression, .. } => next.push(StatementStep::Expression(*expression)),
-                        Expression::If { condition: cond, then, otherwise } => next.extend([StatementStep::Expression(*cond), StatementStep::Expression(*then), StatementStep::Expression(*otherwise)]),
-                        Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => next.extend(args.iter().map(|a| StatementStep::Expression(*a))),
-                        Expression::Closure { body, .. } => next.push(StatementStep::Expression(*body)),
-                        // A loop body is walked once: a commit in a loop is one statement (§12.1.14).
-                        Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
-                            next.extend(data.kind.operands().into_iter().map(StatementStep::Expression));
-                            next.extend(data.kind.statements().iter().map(|s| StatementStep::Statement(*s)));
-                        }
-                        Expression::Limit { unlimited: x, limiter: f, seed, .. } => next.extend([*x, *f].into_iter().chain(*seed).map(StatementStep::Expression)),
-                        Expression::Stimulus { magnitude: mag, phase, .. } => next.extend([*mag].into_iter().chain(*phase).map(StatementStep::Expression)),
-                        Expression::SessionParameter { .. } => {}
-                        Expression::Method { receiver, arguments: args, .. } => next.extend([*receiver].into_iter().chain(args.iter().copied()).map(StatementStep::Expression)),
+                        // the statements of a block run before its value
                         Expression::Block { statements, value } => {
                             next.extend(statements.iter().map(|s| StatementStep::Statement(*s)));
                             next.extend(value.iter().map(|v| StatementStep::Expression(*v)));
+                        }
+                        // A loop body is walked once: a commit in a loop is one statement (§12.1.14).
+                        form => {
+                            next.extend(form.operands().into_iter().map(StatementStep::Expression));
+                            next.extend(form.statements().iter().map(|s| StatementStep::Statement(*s)));
                         }
                     }
                 }
