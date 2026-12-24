@@ -5,18 +5,23 @@
 //! of this file keeps only what they read: the changes of the supervisor's and the ramp's nets,
 //! and the records of the DPWM's `Never` monitor. Expected values come from SPEC §2 (the
 //! regulation bound), §7 and §8, never from a run.
+//!
+//! The last test runs the package's own `startup` for 50 us with and without `gradients` and holds the two to the same bytes (GRD-11).
 #![cfg(unix)]
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use piperine_api::{JsonRecord, Progress, Project, Record, RequestOverrides, RunSink, Session, Table};
 use piperine_solver::prelude::{NodeIdentifier, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use piperine_ir_fixtures::mixed_design::TopDesign;
 
 use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};
+use piperine_parity::host::HostRun;
 use piperine_parity::mixed_design::BuiltDesign;
 
 /// The run: 600 us.
@@ -199,4 +204,70 @@ fn no_shoot_through_during_the_start() {
     assert!(o.checks.iter().all(|(_, _, t)| *t == never), "every record is the `never` check");
     let failed: Vec<_> = o.checks.iter().filter(|(_, b, _)| b[0] != 1).take(5).collect();
     assert!(failed.is_empty(), "a check failed: {failed:?}");
+}
+
+/// The first 50 us of the run `startup` of `examples/buck`, as the bytes a host reads.
+#[derive(Default)]
+struct StartupBytes {
+    /// The header and the rows of the table, without the columns `gradients` adds.
+    rows: Vec<String>,
+    /// Each record as its line of JSON, with its time in bits and its microstep: the instants of the events.
+    records: Vec<(Option<u64>, u32, String)>,
+    /// The time of each accepted step, in bits.
+    accepted: Vec<u64>,
+}
+
+impl RunSink for StartupBytes {
+    fn record(&mut self, record: &Record) {
+        let mut line = Vec::new();
+        JsonRecord::write(record, &mut line).expect("a record written to memory");
+        self.records.push((record.time.map(f64::to_bits), record.microstep, String::from_utf8(line).expect("JSON is UTF-8")));
+    }
+
+    fn progress(&mut self, progress: &Progress) {
+        self.accepted.push(progress.at.time.to_bits());
+    }
+}
+
+impl StartupBytes {
+    /// The run with the derivatives by `gradients`, none for a run that asks for none. A run asked for them has to have given them.
+    fn of(gradients: &[&str]) -> StartupBytes {
+        let project = Project::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck")).unwrap_or_else(|failure| panic!("{failure}"));
+        let overrides = RequestOverrides { stop: Some(50e-6), gradients: gradients.iter().map(|param| param.to_string()).collect(), ..RequestOverrides::default() };
+        let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut bytes = StartupBytes::default();
+        let table = session.run(&mut bytes).unwrap_or_else(|failure| panic!("{failure}"));
+        let columns = session.outcome().gradients.as_ref().map(|given| given.signal_columns.clone()).unwrap_or_default();
+        assert_eq!(columns.is_empty(), gradients.is_empty(), "the columns of the derivatives asked for: {columns:?}");
+        bytes.rows = StartupBytes::lines(&table, &columns);
+        bytes
+    }
+
+    /// The header and the rows of `table` without the columns `left_out`, each number in the shortest form that reads back as the same `f64`: a
+    /// file rounds to seven digits, which would hide a value that moved.
+    fn lines(table: &Table, left_out: &[String]) -> Vec<String> {
+        let kept: Vec<usize> = (0..table.columns.len()).filter(|at| !left_out.contains(&table.columns[*at])).collect();
+        let header = kept.iter().map(|at| table.columns[*at].as_str()).collect::<Vec<_>>().join(",");
+        let rows = table.rows.iter().map(|row| kept.iter().map(|at| format!("{:?}", row[*at])).collect::<Vec<_>>().join(","));
+        std::iter::once(header).chain(rows).collect()
+    }
+
+    /// Holds `given` to `plain`, naming the first place they differ and not printing the rest.
+    fn same<T: PartialEq + std::fmt::Debug>(what: &str, plain: &[T], given: &[T]) {
+        assert!(!plain.is_empty(), "the run gives {what}");
+        let differs = plain.iter().zip(given).position(|(one, other)| one != other);
+        assert!(differs.is_none(), "{what} differ first at {differs:?}: {:?} and {:?}", differs.map(|at| &plain[at]), differs.map(|at| &given[at]));
+        assert_eq!(plain.len(), given.len(), "the count of {what}");
+    }
+}
+
+#[test]
+fn the_buck_with_gradients_prints_the_same_bytes() {
+    // C29, GRD-11: rows, records and event times of 50 us, by a param of the filter and by the load
+    let plain = StartupBytes::of(&[]);
+    let given = StartupBytes::of(&["Startup.buck.cout", "Startup.buck.r_load"]);
+    StartupBytes::same("rows", &plain.rows, &given.rows);
+    StartupBytes::same("records", &plain.records, &given.records);
+    StartupBytes::same("accepted times", &plain.accepted, &given.accepted);
 }
