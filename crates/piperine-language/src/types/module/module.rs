@@ -217,10 +217,10 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The initial value `init` of an array of carriers or of nodes, of the type `value` (§5.1.5). A length of it that a param gives is
-    /// compared where the array has its elements, and one that differs is `E0210` there (`digital/carrier_arrays.rs`).
+    /// compared where the param has its value, and one that differs is `E0210` there as here.
     fn array_initial_value(&mut self, init: BodyExpressionId, value: &CheckedType) {
         self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, value, "E0210"));
-        self.generics().leave_length_to_the_elements(init);
+        self.generics().meet_as_initial_value(init);
     }
 
     /// Types the `let` item `decl` of a module body once: in the body's order, or earlier where a read of its name needs its

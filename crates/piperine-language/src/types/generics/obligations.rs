@@ -39,6 +39,8 @@ pub enum Obligation {
         /// What the callee's const params stand for in the definition, when `expected` is a length of the module a generic module
         /// places (`Tri::<M>`): the callee's own params are not the definition's (`GenericsTables::length_under`).
         under: Vec<(DeclarationId, ConstTerm)>,
+        /// Which rule compares them.
+        meeting: LengthMeeting,
     },
     /// A const expression over const parameters (an array length `N + 1`), which must fold for the
     /// instantiation.
@@ -53,6 +55,15 @@ pub enum Obligation {
         /// places (`Tri::<M>`).
         under: Vec<(DeclarationId, ConstTerm)>,
     },
+}
+
+/// The rule that compares two array lengths once they have their values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthMeeting {
+    /// A value where a type is wanted: two that differ are `E0180`.
+    Value,
+    /// The initial value of an array of carriers or of nodes: two that differ are `E0210` (§5.1.5).
+    InitialValue,
 }
 
 impl Obligation {
@@ -102,12 +113,18 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
-    /// Drops the comparison of the length of `value` itself in each body of the module being checked: another rule compares it there.
-    pub(in crate::types) fn leave_length_to_the_elements(&mut self, value: BodyExpressionId) {
+    /// Marks the lengths of `value` that a param gives as those of an initial value: one that differs is `E0210` (§5.1.5).
+    pub(in crate::types) fn meet_as_initial_value(&mut self, value: BodyExpressionId) {
         let at = (self.file_of_expression(value), self.state.design.expression_node(value).span);
-        let Some(module) = self.state.generics.module() else { return };
-        if let Some(owed) = self.state.result.body_obligations.get_mut(&module) {
-            owed.retain(|obligation| !matches!(obligation, Obligation::SameLength { file, span, .. } if (*file, *span) == at));
+        let (module, item) = (self.state.generics.module(), self.state.generics.generic_item());
+        let of_the_bodies = module.and_then(|module| self.state.result.body_obligations.get_mut(&module));
+        let of_the_instances = item.and_then(|item| self.state.result.obligations.get_mut(&item));
+        for obligation in of_the_bodies.into_iter().chain(of_the_instances).flatten() {
+            if let Obligation::SameLength { file, span, meeting, .. } = obligation
+                && (*file, *span) == at
+            {
+                *meeting = LengthMeeting::InitialValue;
+            }
         }
     }
 
@@ -129,7 +146,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (found, expected) in deferred {
             let under = self.state.generics.length_under.clone();
-            self.defer(Obligation::SameLength { file, span, expected, found, under });
+            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value });
         }
         true
     }
