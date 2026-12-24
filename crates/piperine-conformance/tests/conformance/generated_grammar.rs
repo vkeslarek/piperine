@@ -37,7 +37,8 @@ impl GeneratedPrograms {
         for failure in &failures {
             let Failure::Diagnostics { design, found, .. } = failure else { return Err(failure.to_string()) };
             for found in found {
-                let file = design.files().get(found.file.index()).ok_or_else(|| format!("{} in no file", found.diagnostic.code))?;
+                let files = design.files();
+                let file = files.get(found.file.index()).ok_or_else(|| format!("{} in no file", found.diagnostic.code))?;
                 let own = Path::new(file.name()).file_name() == path.file_name();
                 let before = &file.text().as_bytes()[..found.diagnostic.span().start.min(file.text().len())];
                 // line 0 is no line of the program: the diagnostic is in another file

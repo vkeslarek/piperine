@@ -3,7 +3,7 @@
 
 use piperine_api::{CompositeCell, Failure, RequestOverrides, TableCell};
 
-use crate::gallery_d::{GalleryBench, GalleryReading};
+use crate::gallery_bench::{GalleryBench, GalleryReading};
 
 /// The `Driven` value of an operating-point cell: the level as the host writes it and the name of its strength.
 struct DrivenCell;

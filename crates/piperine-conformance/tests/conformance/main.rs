@@ -3,6 +3,7 @@
 mod abi_ledger;
 mod cases;
 mod expressions;
+mod gallery_bench;
 mod gallery_d;
 mod gallery_e;
 mod gallery_f;
