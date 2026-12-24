@@ -122,7 +122,7 @@ pub enum PlanMode {
     Stimulus(u32),
     /// Every term of the body.
     Terms,
-    /// Every operating-point variable of the body (§21 rule 5, ABI §6.5): the value of each observable `let`, which the
+    /// The operating-point variables of the body that panic together (§21 rules 5 and 6, ABI §6.5): the value of each observable `let`, which the
     /// solver evaluates at an accepted solution only (ABI Annex D), never in a Newton iteration.
     OperatingPoint,
     /// The readout of every explicit node the host reads (`PlanTerm::Signal`), with the partials a small-signal analysis takes its

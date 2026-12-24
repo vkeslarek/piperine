@@ -229,8 +229,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether the engine runs `operator` on two operands of the type `ty` (H.10 rule 3): an `impl` of its trait for `ty` leaves its body to
-    /// the engine, or `ty` has the trait by its derive or its parts. The negation of an integer is `0 - x` (§1.5.20), so a type whose
-    /// subtraction the engine runs has it with no `impl` of `Neg`. A library that declares no such trait has no `impl` to ask, and the
+    /// the engine, or `ty` has the trait by its derive or its parts. A library that declares no such trait has no `impl` to ask, and the
     /// engine's operator is the only one.
     fn engine_runs(&mut self, operator: OperatorTrait, ty: &CheckedType) -> bool {
         if self.state.design.language_items().declaration(operator.function_item()).is_none() {
@@ -239,7 +238,6 @@ impl ExpressionTyping<'_, '_> {
         let functions = self.operator_functions(operator, ty);
         functions.into_iter().any(|function| self.is_run_by_the_engine(function))
             || DerivedTrait::of_item(operator.trait_item()).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
-            || (operator == OperatorTrait::Neg && self.engine_runs(OperatorTrait::Sub, ty))
     }
 
     /// Whether the engine gives the body of `function` (`extern "intrinsic"`).

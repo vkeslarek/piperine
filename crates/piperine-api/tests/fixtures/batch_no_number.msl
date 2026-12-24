@@ -1,5 +1,5 @@
 //! A target that is no number: `peak` is `x` up to 1.2 and 0/0 above it, so the largest `peak` is just below that edge;
-//! `none` is 0/0 everywhere.
+//! `none` is 0/0 everywhere. `ratio` is `x` up to 1.2 and 1/0 above it, `endless` is 1/0 everywhere and `lost` is -1/0.
 
 module NoNumber() {
     x: f64 = 1.0 where x >= 0.0 && x <= 2.0;
@@ -9,5 +9,8 @@ digital for NoNumber {
         let zero = x - x;
         target("peak", if x > 1.2 { zero / zero } else { x });
         target("none", zero / zero);
+        target("ratio", if x > 1.2 { 1.0 / zero } else { x });
+        target("endless", 1.0 / zero);
+        target("lost", -1.0 / zero);
     }
 }

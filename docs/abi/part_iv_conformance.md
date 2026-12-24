@@ -17,12 +17,12 @@ before it is known. Each rule is one sort of defect, and the right column lists 
 | V5 | `LinkageNotAllowed` | a linkage kind is used in a table that the table of section 5 does not give it |
 | V6 | `LinkageRepeated` | (a) the port positions are not the integers from 0, each once; (b) two parameters have one name |
 | V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term (its state tolerance, maximum delay or two compaction tolerances) or of a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an initial value is not the length of one element, or, on an array pin, of every element; (e) an element count is 0 |
-| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the five conditions of 7.3, which include the one writer of each kernel aspect of a `CONVOLUTION` term (condition 5); or a function writes both a pin and an analog table (7.2) |
+| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the five conditions of 7.3, which include the one writer of each kernel aspect of a `CONVOLUTION` term (condition 5); or a function writes both a pin and an analog table (7.2); or a function write or a commit site targets a pin of linkage `PARAMETER` (5.2) |
 | V9 | `LimitCorrection` | a function writes a limit and a term (a) without `OWNS_LIMIT_CORRECTION`, or (b) with it and a partial against that limit |
 
 That is nine rules. Eight of them have twenty-four cases between them, counting the three of V1 and the
-three of V2; the ninth, V8, is the table of 7.3, of fifteen rows and five conditions, and one
-sentence of 7.2.
+three of V2; the ninth, V8, is the table of 7.3, of fifteen rows and five conditions, one
+sentence of 7.2 and one of 5.2.
 
 Before V1, a shape whose `size` is under the size of the `Shape` the reader knows is refused as V1 (there is no
 table to walk), and a function or reaction frame whose `size` is under the frame the device reads is answered
@@ -125,7 +125,7 @@ solver (12.3), and `destroy` MUST leave none that still reads the instance.
 | A shape refused by validation | the rule, the entry (table and name), its origin, and a detail |
 | A shape refused against the default shape | the instance path, the parameter's name and what differs |
 | `FAULT` from `create` | the build of the circuit fails with the device type, the code and the text of the message |
-| `FAULT` from `evaluate`, on an analog function | the analysis fails with the instance path, the function's name and origin, the code and the text |
+| `FAULT` from `evaluate`, on an analog function | the analysis fails with the instance path, the function's name and origin, the code and the text. A panic (below) of a function that writes operating-point variables and nothing else fails no analysis: those variables have no value at that solution, and the host's read of one fails with the text (6.5) |
 | `FAULT` from `evaluate` on a digital function, or from `react` | the analysis fails with the tick, the instance path, the code and the text |
 | A status that the entry or the context does not allow | a fault that names the instance, the entry and the status |
 | A refused commit | the reaction fails with the instance path, the commit site and the reason |

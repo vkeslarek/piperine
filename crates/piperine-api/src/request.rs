@@ -303,7 +303,7 @@ struct Keys {
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).
-const OPTION_NAMES: [&str; 7] = ["reltol", "abstol", "vntol", "trtol", "temp", "ttol", "dt_min"];
+const OPTION_NAMES: [&str; 8] = ["reltol", "abstol", "vntol", "trtol", "temp", "resolution", "ttol", "dt_min"];
 
 /// The lowest temperature, degrees Celsius: `temp` must be above it.
 const ABSOLUTE_ZERO: f64 = -273.15;

@@ -4,6 +4,7 @@
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
+use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::error::Result;
 
 use super::cancel::CancelFlags;
@@ -764,9 +765,9 @@ pub trait AnalogSide {
     fn solution(&self) -> &[f64] {
         &[]
     }
-    /// The bytes of operating-point variable `name` of instance `instance` at the last accepted solution (ABI §6.5),
+    /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5),
     /// which the host's step observer reads by path; `None`: the side keeps no such variable.
-    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<&[u8]> {
+    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<&VariableValue> {
         None
     }
     /// The flow of term `term` of instance `instance` at the last accepted solution, which the host's step observer

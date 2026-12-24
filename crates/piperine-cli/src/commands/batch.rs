@@ -53,7 +53,7 @@ impl BatchCommand<'_> {
                 if self.judge {
                     let why = match &failure {
                         Failure::Infeasible { .. } => "no feasible candidate".to_string(),
-                        Failure::NanMargin { .. } => failure.to_string(),
+                        Failure::MarginNotFinite { .. } => failure.to_string(),
                         _ => "did not run".to_string(),
                     };
                     let _ = Self::print(out, &format!("FAIL {} ({why})\n", self.spec.name));

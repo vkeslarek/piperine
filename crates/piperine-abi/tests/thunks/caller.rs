@@ -405,3 +405,18 @@ fn a_status_the_entry_does_not_allow_is_a_fault_naming_instance_entry_and_status
     assert_eq!(handle.react(0, &[&x], &mut |_| status::OK), Ok(ReactionOutcome::Finish), "a reaction may finish");
     RETURNED.with(|cell| cell.set(status::OK));
 }
+
+#[test]
+fn a_value_of_a_size_the_parameter_does_not_accept_is_refused_before_create() {
+    // ABI §2.5, §8.2: the caller checks the size, so a device written against the raw contract never receives such a value;
+    // this one answers FINISH to every call, which would be the error if it were called
+    RETURNED.with(|cell| cell.set(status::FINISH));
+    let refused = |bytes: &[u8]| DeviceHandle::create(StatusDevice::device_type(), &[(0, bytes)]).err().expect("refused");
+    for length in [0, 4, 9, 16] {
+        let error = refused(&vec![0u8; length]);
+        assert_eq!(error.status, status::FAULT, "{length} bytes");
+        let wanted = format!("`status_device`: value for discrete pin 0 (g) has {length} bytes, its layout 8");
+        assert!(error.message.contains(&wanted), "{}", error.message);
+    }
+    assert!(refused(&[0u8; 8]).message.contains("FINISH"), "a value of the size of the layout reaches the device");
+}

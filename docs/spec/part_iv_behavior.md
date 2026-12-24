@@ -1113,7 +1113,8 @@ with `mag` and `phase` evaluated at the operating point.
   They are allowed everywhere but definitions, anonymous definitions and the argument of `at`.
 - **§14.4.3** All are plain values. All are constant during a solve, so any of them **MAY** appear in a
   selector (§11 rule 3).
-- **§14.4.6** This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2);
+- **§14.4.6** This specification names two session parameters of `simparam`: `multiplicity` (§8.5.2) and `resolution`, the seconds of a
+  tick (§15 T1), which every host gives (§22.1.7);
   the other names are the host's (G.66). The result is an `Option<f64>` with no default argument: a model writes
   `simparam("x").unwrap_or(1.0)` or a `match`. `E0456` is retired with the default (user decision
   2026-11-23: "É, melhor voltar Option"). `tnom` is no session parameter: it is a per-instance model

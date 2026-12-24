@@ -61,7 +61,7 @@ impl<'s> DcSweepRunner<'s> {
             let net = |path: &str, range| Session::point_bytes(circuit, &held, path, range);
             // what a term adds to its branch at an equilibrium: its flow, and 0 for a charge, whose time derivative is zero there
             let term = |instance: &str, name: &str| circuit.bound().analog.accepted_flow(instance, name, true);
-            let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+            let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
             let cells = Table::point(&session.probes, &result, &flows, &net, &term, &variable)?;
             if let Some(columns) = &gradients {
                 derivatives.push(columns.beside(&cells, &PointGradients::solved(view)?));

@@ -15,9 +15,12 @@ digital for Timer { on every(1u, 2u) { hit <- !hit; } }
 module ZeroPeriod(out hits: Bit<u8> = 0) {}
 digital for ZeroPeriod { on every(4n, 0.0) { hits <- hits + 1; } }
 
-/// `every` with a period of a hundredth of a tick: the second firing would fall on the tick of the first.
-module ShortPeriod(out hits: Bit<u8> = 0) {}
-digital for ShortPeriod { on every(4n, 1e-17) { hits <- hits + 1; } }
+/// `every` with a first time before the run and a period that no float holds: 0.3 / 0.1 is just under 3, and 1.1 / 0.1 just over 11.
+module EarlyStart(out hits: Bit<u8> = 0) {
+    t0: f64 = -0.5u;
+    period: f64 = 1u;
+}
+digital for EarlyStart { on every(t0, period) { hits <- hits + 1; } }
 
 /// `every(4n, 4n)` whose period becomes 0 at the firing that finds `last` hits.
 module ZeroedPeriod(out hits: Bit<u8> = 0) {
@@ -60,12 +63,18 @@ module TimerBench() {
     let timer = Timer(hit);
 }
 module StillTimerBench() {
-    signal zero: Bit<u8>; signal short: Bit<u8>; signal zeroed: Bit<u8>; signal later: Bit<u8>; signal moved: Bit<u8>;
+    signal zero: Bit<u8>; signal zeroed: Bit<u8>; signal later: Bit<u8>; signal moved: Bit<u8>;
     let zero_period = ZeroPeriod(zero);
-    let short_period = ShortPeriod(short);
     let zeroed_at_first = ZeroedPeriod(zeroed);
     let zeroed_later = ZeroedPeriod(later) { last: 1 };
     let to_now = MovedToNow(moved);
+}
+module EarlyTimerBench() {
+    signal half: Bit<u8>; signal under: Bit<u8>; signal over: Bit<u8>; signal still: Bit<u8>;
+    let from_half = EarlyStart(half);
+    let from_under = EarlyStart(under) { t0: -0.3u, period: 0.1u };
+    let from_over = EarlyStart(over) { t0: -1.1u, period: 0.1u };
+    let never = EarlyStart(still) { period: 0.0 };
 }
 module StampBench() {
     signal clk: Bit; signal t: Bit<f64>; signal s: Bit;

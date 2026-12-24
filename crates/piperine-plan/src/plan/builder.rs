@@ -430,7 +430,7 @@ impl<'a> BodyPlanBuilder<'a> {
         self.stimulus_functions(pins, terms, &mut functions);
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &self.gradient, &mut functions);
-        BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::operating_point_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::signals_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);

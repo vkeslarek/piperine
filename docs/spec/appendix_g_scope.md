@@ -319,7 +319,7 @@ In force: the contract of §8.5, and §8.5.16 (a step receives and commits the b
 ### G.66 Session parameter names of `simparam`
 
 **Status: Open.**
-`simparam(name)` (§14.4) reads a session parameter as an `Option<f64>`. This specification names none, so no name is portable between hosts.
+`simparam(name)` (§14.4) reads a session parameter as an `Option<f64>`. This specification names two, `multiplicity` (§8.5.2) and `resolution` (§22.1.7); no other name is portable between hosts.
 
 ### G.69 Implementation-defined float results
 

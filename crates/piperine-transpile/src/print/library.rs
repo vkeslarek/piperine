@@ -252,7 +252,7 @@ impl LibraryPrinter {
             let (text, call) = match f.mode {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
                 PlanMode::Prepared => (PreparedPrinter::new(&analog).function(k)?, digital.function_name(f)),
-                PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, "operating_point".to_string()),
+                PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, OperatingPointPrinter::new(&analog).name(k)),
                 PlanMode::Signals => (analog.signals(k)?, digital.function_name(f)),
                 PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
                 PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),

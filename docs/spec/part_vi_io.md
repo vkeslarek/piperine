@@ -333,7 +333,9 @@ A **path** is the hierarchical name of an item of the elaborated design:
 
 6. The host reads an operating-point variable (§11 rule 6) by path after an analysis. Its
    value is the named `let` evaluated at the last accepted solution: of each sweep point in
-   `Dc`, of the operating point in `Ac` and `Noise`.
+   `Dc`, of the operating point in `Ac` and `Noise`. A `let` that panics when it is evaluated for the host does not fail the run:
+   that read fails with `E0105`, naming the `let`, the instance and the time, and every other value of the run stands. Its cell of
+   a table is absent, and the panic is a warning on `sim`.
 7. A **gradient param** is an `f64` param that reaches a contribution, a probe-reading
    expression or an event time. The set is found by dependency analysis at elaboration.
 8. The settings of a run (`temperature`, `multiplicity`) are no params of any instance and are not listed with them: a
@@ -359,6 +361,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
     with none.
 
 > **Amendment.** (question 82, decided 2026-12-24 by delegation) §21: the output a host selects when none is named leaves out an array of more than 1 024 elements, with a warning that names it; `print` names it or an element of it. *(PARA REVISÃO)*
+
+> **Amendment.** (question 44, decided 2026-12-24 by delegation) §21 rule 6: the panic of a body `let` that only the host reads fails that read, not the run. *(PARA REVISÃO)*
 
 > **Amendment.** (question 76, decided 2026-12-24 by delegation) §21 rule 6: a `let` of the body read at the instant of a host `set` is computed with the new param; a signal read there keeps the value it held. *(PARA REVISÃO)*
 

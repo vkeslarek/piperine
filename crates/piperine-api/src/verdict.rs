@@ -31,11 +31,20 @@ impl TargetMargin {
     }
 
     /// The margin of the target a host asks as `asked`: a path, from the top or in full, names the target of one instance; a
-    /// bare name is that of every instance that writes it, and the margin is the worst of theirs, one that is no number being
+    /// bare name is that of every instance that writes it, and the margin is the worst of theirs, one that is not finite being
     /// worse than any. `None` when no target is meant.
     pub fn worst(targets: &[TargetMargin], asked: &str) -> Option<f64> {
-        let worse = |one: f64, other: f64| if one.is_nan() || other.is_nan() { f64::NAN } else { one.min(other) };
+        let worse = |one: f64, other: f64| match (one.is_finite(), other.is_finite()) {
+            (true, true) => one.min(other),
+            (true, false) => other,
+            (false, _) => one,
+        };
         targets.iter().filter(|target| target.is_asked_as(asked)).map(|target| target.margin).reduce(worse)
+    }
+
+    /// Whether `margin` meets its target: finite, and at or above zero (§22.6.3 rule 7).
+    pub fn is_met(margin: f64) -> bool {
+        margin.is_finite() && margin >= 0.0
     }
 
     /// Whether `asked` names this target, by its name, its full path or its path below the top.
@@ -336,6 +345,15 @@ mod tests {
         assert_eq!((asked("mon.gain"), asked("Top.b.mon"), asked("power")), (None, None, None));
         let unread = [VerdictRecord::margin("Top.a", "gain", f64::NAN), VerdictRecord::margin("Top.b", "gain", -9.0)];
         assert!(TargetMargin::worst(&unread, "gain").is_some_and(f64::is_nan), "a margin that is no number is the worst");
+        // §22.6.3 rule 7: an infinite margin meets nothing, so it is the worst too, and no finite one hides it
+        for endless in [f64::INFINITY, f64::NEG_INFINITY] {
+            for pair in [[endless, 1.0], [1.0, endless]] {
+                let written = pair.map(|margin| VerdictRecord::margin("Top.a", "gain", margin));
+                assert_eq!(TargetMargin::worst(&written, "gain"), Some(endless), "{pair:?}");
+            }
+            assert!(!TargetMargin::is_met(endless), "{endless}");
+        }
+        assert_eq!([0.0, 1.0, -1e-300, f64::NAN].map(TargetMargin::is_met), [true, true, false, false]);
     }
 
     #[test]

@@ -616,7 +616,7 @@ impl Tap {
             // a term the step holds no flow for leaves the column without a value, never a partial sum
             Column::Term { instance, terms } => Ok(terms.iter().map(|term| step.term_value(instance, term)).sum::<Option<f64>>().map(TableCell::Real)),
             Column::Variable { instance, name, value_type, shape } => {
-                step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(&format!("{instance}.{name}"), value_type, shape.as_ref(), bytes)).transpose()
+                step.variable_value(instance, name).map(|value| ObservablePath::cell(&format!("{instance}.{name}"), value_type, shape.as_ref(), value)).transpose()
             }
         }
     }

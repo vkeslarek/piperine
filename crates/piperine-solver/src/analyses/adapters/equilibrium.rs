@@ -1,6 +1,6 @@
 //! The analog side of an operating point, over the DC driver and the device assembly.
 
-use piperine_analog_solver::device::AssemblySnapshot;
+use piperine_analog_solver::device::{AssemblySnapshot, VariableValue};
 use piperine_analog_solver::error::Result;
 
 use crate::analyses::dc::DcSolver;
@@ -114,8 +114,8 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.solution.as_ref().and_then(|solution| solution.as_slice()).unwrap_or_default()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
-        self.dc.system.circuit.abi.analog.var(instance, name)
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+        self.dc.system.circuit.abi.analog.variable(instance, name)
     }
 
     fn term_value(&self, instance: &str, term: &str) -> Option<f64> {

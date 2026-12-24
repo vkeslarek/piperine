@@ -1,6 +1,7 @@
 //! `OperatingPointPrinter`: the function `operating_point` of a body (§21 rule 5, ABI §6.5).
 //!
-//! The function writes the operating-point variable of every observable `let` the plan carries, and nothing else.
+//! The function writes the operating-point variables of one group of the observable `let`s the plan carries, and nothing else: a
+//! `let` that can panic apart from the others has a function of its own, `operating_point1` and on.
 //! The solver evaluates it at an accepted solution only (ABI Annex D), so no Newton iteration pays for the `let`s it
 //! reaches. It is two Rust functions. `operating_point_block<R: RuntimeReal>` is the backward slice of the `analog`
 //! block from its end over the values of the observables: the top-level `let`s and assignments they reach, in source
@@ -11,7 +12,7 @@
 //! recorded by a function that writes no trace (ABI §6.6 rule 4).
 
 use piperine_ir::{ExpressionId, ValueType};
-use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
@@ -30,24 +31,29 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         OperatingPointPrinter { printer }
     }
 
+    /// The name of the Rust function that runs function `k` of the plan, one of `PlanMode::OperatingPoint`.
+    pub fn name(&self, k: usize) -> String {
+        BodyPlan::operating_point_name(self.printer.plan.functions().iter().take(k).filter(|f| f.mode == PlanMode::OperatingPoint).count())
+    }
+
     /// `operating_point_block` and `operating_point`, for function `k` of the plan, which runs `PlanMode::OperatingPoint`.
     pub fn function(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some(f) = printer.plan.functions().get(k).filter(|f| f.mode == PlanMode::OperatingPoint) else {
             return Err(printer.unsupported(&format!("function {k} as the operating-point function")));
         };
-        let values = self.values(&f.writes)?;
+        let (values, name) = (self.values(&f.writes)?, self.name(k));
         let slice = printer.input_slice(PlanMode::OperatingPoint, &values);
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         let mut t = Text::new();
         t.comment(&format!("{}: its operating-point variables", printer.body.name()), printer.body.origin());
-        self.block(&mut t, &reads, &values, &slice)?;
+        self.block(&mut t, &name, &reads, &values, &slice)?;
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `operating_point`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line("fn operating_point(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
-        let body = self.writer_lines(f, &reads, &values, &writes)?;
+        t.line(&format!("// function {k} `{name}`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
+        let body = self.writer_lines(f, &name, &reads, &values, &writes)?;
         t.indented(|t| {
             for line in &body {
                 t.line(line);
@@ -59,9 +65,9 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         Ok(text)
     }
 
-    /// `operating_point_block`, generic over the real: the statements of
+    /// The block of the function `name`, generic over the real: the statements of
     /// `slice`, then the `values` as a tuple.
-    fn block(&self, t: &mut Text, reads: &[(usize, PlanSource)], values: &[ExpressionId], slice: &Slice) -> Result<(), TranspileError> {
+    fn block(&self, t: &mut Text, name: &str, reads: &[(usize, PlanSource)], values: &[ExpressionId], slice: &Slice) -> Result<(), TranspileError> {
         let printer = self.printer;
         let mut types = Vec::with_capacity(values.len());
         let mut outputs = Vec::with_capacity(values.len());
@@ -71,7 +77,7 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         }
         let mut lines = printer.slice_lines(PlanMode::OperatingPoint, slice)?;
         lines.push(format!("({},)", outputs.join(", ")));
-        t.line(&format!("fn operating_point_block<R: RuntimeReal>({}) -> ({},) {{", printer.block_params(reads)?, types.join(", ")));
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> ({},) {{", printer.block_params(reads)?, types.join(", ")));
         t.indented(|t| {
             for line in &lines {
                 t.line(line);
@@ -81,12 +87,12 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         Ok(())
     }
 
-    /// The body of `operating_point`: the reads bound, the block run over `f64`, and each value written: an `f64` as a real,
+    /// The body of the function `name`: the reads bound, the block run over `f64`, and each value written: an `f64` as a real,
     /// any other value as its pin bytes, which `runtime::Carried` lays out.
-    fn writer_lines(&self, f: &FunctionPlan, reads: &[(usize, PlanSource)], values: &[ExpressionId], writes: &[String]) -> Result<Vec<String>, TranspileError> {
+    fn writer_lines(&self, f: &FunctionPlan, name: &str, reads: &[(usize, PlanSource)], values: &[ExpressionId], writes: &[String]) -> Result<Vec<String>, TranspileError> {
         let printer = self.printer;
         let mut body = printer.bind_reads(f, reads)?;
-        body.push(format!("let values_ = Self::operating_point_block::<f64>({});", printer.block_arguments(reads)));
+        body.push(format!("let values_ = Self::{name}_block::<f64>({});", printer.block_arguments(reads)));
         for (j, value) in values.iter().enumerate() {
             body.push(format!("// write {j} `{}`: the value of its `let` at the accepted solution", writes[j]));
             if *printer.ir.expression_type(*value) == ValueType::F64 {

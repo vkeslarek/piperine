@@ -1,10 +1,11 @@
-//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its five conditions, and the
-//! sentence of §7.2 that a function writes pins or analog tables and not both.
+//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its five conditions, the
+//! sentence of §7.2 that a function writes pins or analog tables and not both, and that of §5.2 that nothing but the host
+//! writes a parameter.
 
 use super::aspect_facts::{AspectFacts, AspectTable};
 use super::entries::{AspectUse, Entry};
 use super::{ValidationRefusal, Rule, Validator};
-use crate::raw::{RawFunction, RawShape, aspect, discrete_pin_flag, term_operator};
+use crate::raw::{RawFunction, RawShape, aspect, discrete_pin_flag, linkage_kind, term_operator};
 
 /// Who uses an aspect: the three columns of the table of ABI §7.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,8 +170,8 @@ impl<'s> AccessCheck<'s> {
         AccessCheck { shape }
     }
 
-    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its five conditions, and no
-    /// function writes both a pin and an analog table.
+    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its five conditions, no
+    /// function writes both a pin and an analog table, and none writes or commits to a parameter.
     pub(super) fn run(&self) -> Result<(), ValidationRefusal> {
         for entry in Entry::all(self.shape) {
             let detail = match entry {
@@ -195,6 +196,7 @@ impl<'s> AccessCheck<'s> {
         };
         let uses = entry.uses();
         Self::cell_refused(user, &uses)
+            .or_else(|| self.parameter_written(&uses))
             .or_else(|| Self::condition_one(user, function, &uses))
             .or_else(|| self.untracked_read(user, &uses))
             .or_else(|| self.array_read_by_analog(user, &uses))
@@ -213,6 +215,14 @@ impl<'s> AccessCheck<'s> {
     /// The first use that the table gives `user` no cell for.
     fn cell_refused(user: AccessUser, uses: &[AspectUse]) -> Option<String> {
         uses.iter().find(|used| !AccessTable::allows(user, used.aspect, used.mode)).map(|used| format!("{} of aspect {} is not allowed to {user:?}", used.what, used.aspect))
+    }
+
+    /// The write or the commit target that is a parameter, which only the host writes (ABI §5.2).
+    fn parameter_written(&self, uses: &[AspectUse]) -> Option<String> {
+        uses.iter().filter(|used| used.mode != AccessMode::Read && AspectFacts::table(used.aspect) == Some(AspectTable::DiscretePins)).find_map(|used| {
+            let pin = self.shape.discrete_pins.get(used.index as usize)?;
+            (pin.linkage.linkage_kind == linkage_kind::PARAMETER).then(|| format!("{} is the parameter {}, which only the host writes (5.2)", used.what, pin.name.as_str()))
+        })
     }
 
     /// Condition 1: a digital function that reads a change or a firing writes nothing but firings.
@@ -287,7 +297,7 @@ impl<'s> AccessCheck<'s> {
     /// The first way `reaction` uses what it may not.
     fn reaction_access_wrong(&self, entry: &Entry<'s>) -> Option<String> {
         let uses = entry.uses();
-        Self::cell_refused(AccessUser::Reaction, &uses).or_else(|| self.untracked_read(AccessUser::Reaction, &uses))
+        Self::cell_refused(AccessUser::Reaction, &uses).or_else(|| self.parameter_written(&uses)).or_else(|| self.untracked_read(AccessUser::Reaction, &uses))
     }
 }
 

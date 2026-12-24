@@ -49,13 +49,26 @@ fn a_timer_fires_once_for_each_time() {
     let hits = |net: &str| NetChanges::transient(&seen, &format!("StillTimerBench.{net}"));
     // §22.1.7: with a period of 0 the next time is that of the instant, which is not armed again: one firing, no E0501
     assert_eq!(hits("zero"), [(4 * NS, vec![1])]);
-    // a time is a tick (§15 T2): a next one that rounds to the tick of the instant is the time it fired for
-    assert_eq!(hits("short"), [(4 * NS, vec![1])]);
     // the period becomes 0 at the first firing, and at the second: 4 ns is then the time of the instant, and a past one
     assert_eq!(hits("zeroed"), [(4 * NS, vec![1])]);
     assert_eq!(hits("later"), [(4 * NS, vec![1]), (8 * NS, vec![2])]);
     // §13 rule 4: a time moved to that of the instant, which the timer did not fire for, fires at the next microstep
     assert_eq!(hits("moved"), [(6 * NS, vec![1])]);
+}
+
+#[test]
+fn every_with_a_first_time_before_the_run_fires_at_each_time_not_past() {
+    let seen = BuiltDesign::of(&TimeModels::project(), "EarlyTimerBench").run(1.55e-6, 1e-7);
+    let hits = |net: &str| NetChanges::transient(&seen, &format!("EarlyTimerBench.{net}"));
+    // §22.1.7 rule 1: -0.5 us is past; 0.5 and 1.5 us are not
+    assert_eq!(hits("half"), [(US / 2, vec![1]), (3 * US / 2, vec![2])]);
+    // a time that is 0 but for the rounding of the quotient is the start of the run, whichever side it rounds to: that firing is
+    // part of the start, no change of the transient, so the change at 0.1 us is the second
+    let tenths: Vec<(i64, Vec<u8>)> = (1..=15_u8).map(|n| (i64::from(n) * US / 10, vec![n + 1])).collect();
+    assert_eq!(hits("under"), tenths);
+    assert_eq!(hits("over"), tenths);
+    // with a period of 0 every time is the past one
+    assert_eq!(hits("still"), []);
 }
 
 #[test]
