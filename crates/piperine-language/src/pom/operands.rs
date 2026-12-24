@@ -14,6 +14,11 @@ impl Design {
         self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
     }
 
+    /// Whether a definition or a commit of the design writes a place rooted at `declaration`.
+    pub(crate) fn is_written(&self, declaration: DeclarationId) -> bool {
+        !self.index.writers(declaration).is_empty()
+    }
+
     /// The declaration the path `expression` itself is, `None` for any other expression, a name in parentheses among them: what a
     /// walk over every expression asks, so a name in parentheses is read once.
     pub(crate) fn path_declaration(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
