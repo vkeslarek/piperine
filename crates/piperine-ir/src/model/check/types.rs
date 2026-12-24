@@ -92,6 +92,21 @@ impl TypeCheck<'_> {
             self.carrier_type(&item, c);
             found.push((format!("{item} carrier {}", c.name), c.origin.clone(), c.value_type.clone()));
         }
+        self.kept_initial_values(&item, body);
+    }
+
+    /// Each carrier of `body` whose initial value holds whoever drives it is one of its carriers, has one, and has one drive: a
+    /// resolved carrier has a first commit for each of its drives (part II §5.2.12).
+    fn kept_initial_values(&mut self, item: &str, body: &BodyData) {
+        for &index in &body.kept_initial_values {
+            let Some(carrier) = body.carriers.get(index as usize) else {
+                self.findings.report(item.to_string(), body.origin.clone(), format!("the kept initial value of carrier {index}, out of range ({} carriers)", body.carriers.len()));
+                continue;
+            };
+            if carrier.initial_value.is_none() || matches!(carrier.role, CarrierRole::Resolved { .. }) {
+                self.findings.report(format!("{item} carrier {}", carrier.name), carrier.origin.clone(), format!("carrier {} keeps an initial value it does not have, or combines its drives", carrier.name));
+            }
+        }
     }
 
     /// A carrier of the body named `item` holds a type a pin can hold, and its initial value is a

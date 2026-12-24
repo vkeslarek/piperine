@@ -1,7 +1,7 @@
 //! `IrBuilder`: the only writer of an [`Ir`]. Ids are handed out in call order, which makes
 //! equal call sequences give equal IRs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod error;
 
@@ -239,6 +239,7 @@ impl IrBuilder {
             carriers: Vec::new(),
             node_arrays: Vec::new(),
             empty_arrays: Vec::new(),
+            kept_initial_values: BTreeSet::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
             events: Vec::new(),
@@ -330,6 +331,12 @@ impl IrBuilder {
     /// Records the array `array` of `body` declared with no element: no carrier and no node stand for it.
     pub fn empty_array(&mut self, body: BodyId, array: EmptyArray) -> Result<(), BuildError> {
         self.body_data(body)?.empty_arrays.push(array);
+        Ok(())
+    }
+
+    /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).
+    pub fn keep_initial_value(&mut self, body: BodyId, carrier: u32) -> Result<(), BuildError> {
+        self.body_data(body)?.kept_initial_values.insert(carrier);
         Ok(())
     }
 

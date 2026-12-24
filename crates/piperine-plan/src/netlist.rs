@@ -152,6 +152,7 @@ impl<'a> PlanNetlist<'a> {
             builder.time_point_rule(rule);
         }
         self.declare_array_nets(&mut builder);
+        self.keep_element_values(&index, &mut builder);
         for (name, value) in &self.session_parameters {
             builder.session_param(name, ParamValue::Real(*value));
         }
@@ -299,6 +300,22 @@ impl<'a> PlanNetlist<'a> {
                 let Some(net) = instance.net(c).filter(|n| n.declared_by().id() == instance.id()) else { continue };
                 let init = carrier.initial_value.and_then(|value| ArrayPin::initial_value(self.ir, carrier, value)).unwrap_or_default();
                 builder.array_net(net.path(), count, &init);
+            }
+        }
+    }
+
+    /// Declares what the elements of an array net start at whoever drives them: those of each carrier, in instance order, whose
+    /// initial value a bundle's field writes (`Body::keeps_initial_value`, part II §7 rule 10). The net of a scalar starts at the
+    /// value of the carrier that declares it, and is none of the array nets the builder keeps values for.
+    fn keep_element_values(&self, index: &BindIndex, builder: &mut CircuitBuilder) {
+        for instance in self.ir.instances() {
+            let body = instance.body();
+            for (c, carrier) in body.carriers().iter().enumerate().filter(|(c, _)| body.keeps_initial_value(*c as u32)) {
+                let Some(net) = instance.net(c) else { continue };
+                let Some(value) = carrier.initial_value else { continue };
+                let bytes = ArrayPin::initial_value(self.ir, carrier, value).or_else(|| PinLayout::bytes_in(self.ir, &carrier.value_type, value));
+                let run = Self::window_of(instance, c, index).map(|window| (window.first, window.length.unwrap_or(1)));
+                builder.kept_elements(net.path(), run, &bytes.unwrap_or_default());
             }
         }
     }

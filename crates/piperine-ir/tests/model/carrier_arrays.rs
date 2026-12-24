@@ -215,6 +215,26 @@ fn an_array_of_nodes_names_consecutive_body_nodes_and_round_trips() {
     assert!(broken.iter().any(|e| e.what.contains("array of nodes bl holds nodes 0..4, out of range (0 nodes)")), "{broken:#?}");
 }
 
+#[test]
+fn a_kept_initial_value_is_that_of_a_carrier_that_has_one() {
+    // §7 rule 10: `mem` (carrier 0) starts at 0, `en` (carrier 1) at nothing, and the body has no carrier 2
+    let kept = |carrier: u32| {
+        let mut b = IrBuilder::new();
+        let body = CarrierArrayDesign::memory(&mut b);
+        b.keep_initial_value(body, carrier).expect("a body this builder handed out");
+        CarrierArrayDesign::design(b, body, &[("mem", ValueType::UnsignedInteger(8)), ("en", ValueType::Bool)])
+    };
+    let ir = kept(0);
+    assert_eq!(ir.check(), vec![]);
+    let body = ir.instances().next().expect("the top").body();
+    assert_eq!([0, 1].map(|carrier| body.keeps_initial_value(carrier)), [true, false]);
+    assert!(ir.print_structural().contains("init 0 kept"), "{}", ir.print_structural());
+    for (carrier, told) in [(1, "carrier en keeps an initial value it does not have"), (2, "the kept initial value of carrier 2, out of range (2 carriers)")] {
+        let broken = kept(carrier).check();
+        assert!(broken.iter().any(|one| one.what.contains(told)), "{broken:?}");
+    }
+}
+
 /// The body `Regs`: `mem: [Bit<u8>; 8]` (carrier 0), `st: Bit<(u8, bool)>` (carrier 1), `en: Bit` (carrier 2).
 struct Registers;
 
