@@ -8,6 +8,7 @@ use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
 use crate::pom::{AttributeInputNode, BodyExpressionKind, CallClass, Declaration, DeclarationId, DeclarationKind, Design, Reflect};
+use crate::types::AttributeCatalogue;
 
 /// A declaration with doc comments.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,7 +69,7 @@ impl Elaborator<'_> {
         let assigned = meta.attributes.iter().zip(attributes).filter_map(|(node, attribute)| {
             let AttributeInputNode::Eq(value) = &node.input else { return None };
             let BodyExpressionKind::Literal(literal) = &design.expression_node(*value).kind else { return None };
-            (attribute.name() == "doc").then(|| literal.str_value()).flatten().map(|text| (node.span.start, text))
+            AttributeCatalogue::is_documentation(attribute.name()).then(|| literal.str_value()).flatten().map(|text| (node.span.start, text))
         });
         let mut docs: Vec<(usize, String)> = written.chain(assigned).collect();
         docs.sort_by_key(|(start, _)| *start);

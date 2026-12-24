@@ -111,7 +111,7 @@ impl AttributeForm {
 
 /// Appendix A.1's table of recognized attributes, as data: each attribute name with the one kind of
 /// item it may sit on and the form of its input.
-pub(super) struct AttributeCatalogue;
+pub(crate) struct AttributeCatalogue;
 
 impl AttributeCatalogue {
     /// The rows of A.1's table.
@@ -128,6 +128,11 @@ impl AttributeCatalogue {
     /// The kind of item the attribute `name` may sit on, or `None` when A.1 does not list it.
     fn site(name: &str) -> Option<AttributeSite> {
         Self::ROWS.iter().find(|(row, _, _)| *row == name).map(|(_, site, _)| *site)
+    }
+
+    /// Whether the attribute `name` holds the text of a doc comment.
+    pub(crate) fn is_documentation(name: &str) -> bool {
+        matches!(Self::site(name), Some(AttributeSite::DocComment))
     }
 
     /// The fault of the input of the attribute `name`, when its row states another form.

@@ -149,7 +149,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let owner = self.design.declaration_data(self.design.expression_node(expr).owner);
         let name = owner.name.as_ref().map_or_else(String::new, |written| written.text.clone());
         let message = format!("the required evaluation in `{name}` passes the step limit of {} steps (Appendix C.2)", self.limits.steps);
-        Err(ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the step limit" })
+        Err(ConstFault::Coded { expression: expr, code: ConstFault::PAST_A_LIMIT, message, label: "past the step limit" })
     }
 
     /// Reads the module params of the frame being lowered as `params` from here on; the previous ones come back.
