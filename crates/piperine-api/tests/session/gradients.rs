@@ -151,6 +151,22 @@ digital for Top {
 }
 ";
 
+/// Two params derived by functions that refuse a value a fifth over the one the param has.
+const REFUSES_FAR_VALUES: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+fn near(x: f64) -> f64 { if x > 2.4 { panic(\"too far\") } else { 3.0 * x } }
+fn still(x: f64) -> f64 { if x > 2.4 { panic(\"too far\") } else { 1.5 } }
+module Top() {
+    load: f64 = 2.0;
+    signal a: Electrical;
+    signal b: Electrical;
+    let moves = Vdc(a) { dc: near(load) };
+    let stands = Vdc(b) { dc: still(load) };
+}
+digital for Top { on settle() { emit(\"moves\", value: v(a)); emit(\"stands\", value: v(b)); } }
+";
+
 /// A design written to a directory of its own, and a request of it.
 struct WrittenDesign {
     /// The directory, removed when the test ends.
@@ -638,4 +654,14 @@ fn a_net_whose_commits_are_never_delayed_has_a_derivative_again_once_it_is_writt
     let [doubted, written] = run.entries() else { panic!("one entry of each record: {:?}", run.entries()) };
     assert_eq!(doubted.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{doubted:?}");
     GradientRun::entry_holds(written, 5.0);
+}
+
+#[test]
+fn a_derived_param_whose_function_refuses_far_values_keeps_its_derivative() {
+    // `load` is 2 and both functions panic over 2.4: d(3 load) = 3, and the other stands still, 0, which a step to 2.52 would confirm
+    let design = WrittenDesign::of(REFUSES_FAR_VALUES);
+    let run = GradientRun::of(Session::open(&design.project, &design.point(&["load"], &[]), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let [moves, stands] = run.entries() else { panic!("one entry of each record: {:?}", run.entries()) };
+    GradientRun::entry_holds(moves, 3.0);
+    GradientRun::entry_holds(stands, 0.0);
 }

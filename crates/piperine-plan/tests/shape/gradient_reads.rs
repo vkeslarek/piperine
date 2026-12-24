@@ -433,3 +433,16 @@ digital for Top {
     let told: Vec<(u32, u32)> = ImmediateCommit::of(body).iter().map(|commit| (commit.reaction, commit.write)).collect();
     assert_eq!(told, [(0, 1), (0, 2), (0, 4), (1, 0)]);
 }
+
+#[test]
+fn a_narrower_float_rebuilt_from_its_bits_is_still_rounded() {
+    // the difference of the code reads steps of the `f16`, 0 for a small move of the potential, whose true derivative is 1
+    let there_and_back = |float: &str, bits: &str| format!("cast::<{bits}, {float}>(cast::<{float}, {bits}>(v(p) as {float}).unwrap_or(0_{bits})).unwrap_or(0.0 as {float}) as f64");
+    let casts = |value: String| RoundedModule::casts(&format!("signal wide: Bit<f64> = 0.0; }}\nanalog for M {{ i(p) +> v(p) / r; }}\ndigital for M {{ on at(1u) {{ wide <- {value}; }} }}"));
+    for (float, bits) in [("f16", "u16"), ("f32", "u32")] {
+        let found = casts(there_and_back(float, bits));
+        let [cast] = found.as_slice() else { panic!("one cast through {bits}: {found:?}") };
+        assert_eq!(cast.written, "the commit to `wide`");
+    }
+    assert!(casts(there_and_back("f64", "u64")).is_empty(), "the bits of an `f64` keep every digit");
+}

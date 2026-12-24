@@ -179,13 +179,18 @@ impl RealSlope {
     const SHORTER: [f64; 8] = [1.0, 1e-2, 1e-4, 1e-6, 1e-8, 1e-10, 1e-12, 1e-14];
 
     /// The derivative of the real `real_at` gives for a value of the param; `None` where it has none. Around a value of 0 it is that of
-    /// the longest step that shows one, and 0 only when every step does.
+    /// the longest step that shows one, and 0 only when every step does. A scale whose first step already leaves the values the code takes
+    /// is passed over there, but for the shortest.
     fn solve<E>(&self, real_at: impl Fn(f64) -> Result<f64, E>) -> Result<Option<f64>, E> {
         if self.value != 0.0 {
             return self.over(self.value.abs(), &real_at);
         }
         let mut rests = true;
-        for scale in Self::SHORTER {
+        for (position, scale) in Self::SHORTER.into_iter().enumerate() {
+            let step = CentralDifference::RELATIVE_STEP * scale;
+            if position + 1 < Self::SHORTER.len() && (real_at(step).is_err() || real_at(-step).is_err()) {
+                continue;
+            }
             match self.over(scale, &real_at)? {
                 Some(slope) if slope != 0.0 => return Ok(Some(slope)),
                 found => rests &= found.is_some(),
@@ -269,5 +274,21 @@ mod tests {
         assert_eq!(Written::slope(|x| 1.0 + x.max(1e-9), 1e-9), None, "the offset hides the corner at the first step");
         assert_eq!(Written::slope(f64::floor, 4.0), None);
         assert_eq!(Written::slope(f64::sqrt, 0.0), None, "no value under 0");
+    }
+
+    #[test]
+    fn a_function_that_refuses_a_value_far_from_the_param_keeps_its_slope() {
+        // taken up to `limit` alone: the longest step around 2 reaches 2.52, and around 0 the first ones leave it
+        let within = |function: fn(f64) -> f64, value: f64, limit: f64| {
+            let real_at = move |x: f64| if x.abs() > limit { Err("too far") } else { Ok(function(x)) };
+            RealSlope { value, middle: function(value) }.solve(real_at)
+        };
+        assert_eq!(within(|_| 1.5, 2.0, 2.4), Ok(Some(0.0)));
+        assert_eq!(within(|_| 1.5, 0.0, 1e-9), Ok(Some(0.0)));
+        for (value, limit) in [(2.0, 2.4), (0.0, 1e-9)] {
+            let slope = within(|x| 3.0 * x, value, limit).expect("no step near the value is refused").expect("a line");
+            assert!(ToleranceContract::GRADIENT.holds(3.0, slope), "{slope:e} at {value}");
+        }
+        assert_eq!(within(|x| 3.0 * x, 2.0, 2.0), Err("too far"), "the first step itself is refused");
     }
 }

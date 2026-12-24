@@ -524,7 +524,9 @@ diagnostic stands in the place of the number, and it is never 0.
 **What the run cannot see.** A device written by hand against the ABI says nothing of its own casts. One
 that rounds a real to `f16` or `f128` inside its code has the derivative 0 there, with no diagnostic:
 the ABI holds these two as unsigned integers, which have none (ABI §7.2). An `f32` that such a device
-writes to a net is seen, by the type of the net.
+writes to a net is seen, by the type of the net. The same holds for the bits of an `f16`, or of another
+float narrower than the value it rounds, sent over a net of an integer type: the net carries an integer,
+and what is made of it on the other side has the derivative 0.
 
 A run that suspends and goes on (W1) keeps its sensitivities: the pause changes them no more
 than it changes the values.

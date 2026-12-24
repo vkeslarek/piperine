@@ -154,6 +154,10 @@ impl ReadFlow {
             CarriedKind::Real | CarriedKind::OtherFloat => {
                 self.lost = self.reaching();
                 (self.carried, self.discrete) = (SourceBits::default(), SourceBits::default());
+                if kind == CarriedKind::OtherFloat {
+                    // the integer between forgot that its levels were those of a rounded value; an `f64` keeps every digit
+                    self.rounded.join(&self.lost);
+                }
                 self
             }
         }
