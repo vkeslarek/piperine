@@ -76,7 +76,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     /// they reach reads. A module's own template written as the head is placed as its block says, so nothing is folded.
     pub(in crate::types) fn of_template_heads(&self, heads: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
         let placed_as_written = |head: &BodyExpressionId| {
-            let head = BodyWalk::new(self.design).inside_parentheses(*head);
+            let head = self.design.inside_parentheses(*head);
             matches!(self.design.expression_node(head).kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) && self.design.template_base(head).is_none()
         };
         self.walk(heads.iter().copied().filter(|head| !placed_as_written(head)).collect(), TemplateBlocks::Read).params

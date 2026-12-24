@@ -208,7 +208,7 @@ impl ValueLowering<'_, '_, '_> {
     /// either, a `let`-bound name standing for what it was bound to; any other range or iterator is
     /// the value the expression gives. `None` after a diagnostic.
     pub(in crate::elaboration) fn sequence(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Sequence> {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         if matches!(self.typed(expr), Some(CheckedType::Array(..))) {
             return Some(Sequence { source: IteratorSource::Array(expr), adaptors: Vec::new() });
         }
@@ -913,7 +913,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a name that stands for one. `None` for
     /// a range that is a value.
     fn range_parts(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BodyExpressionId>, bool)> {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         match self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Range { low, high, inclusive } => Some((low, high, inclusive)),
             _ => self.written_source(scope, expr).and_then(|source| self.range_parts(scope, source)),

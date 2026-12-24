@@ -22,7 +22,7 @@ impl<'d> ProbeChoices<'d> {
         let mut named = BTreeSet::new();
         for index in 0..design.statement_count() as u32 {
             if let BodyStatementKind::Contribution { left, .. } = &design.statement_node(BodyStatementId(index)).kind {
-                named.insert(choices.peeled(*left));
+                named.insert(design.inside_parentheses(*left));
             }
         }
         for index in 0..design.expression_count() as u32 {
@@ -31,7 +31,7 @@ impl<'d> ProbeChoices<'d> {
                 && is_derivative(call)
                 && let Some(unknown) = arguments.get(1)
             {
-                named.insert(choices.peeled(unknown.value));
+                named.insert(design.inside_parentheses(unknown.value));
             }
         }
         for index in 0..design.expression_count() as u32 {
@@ -58,22 +58,14 @@ impl<'d> ProbeChoices<'d> {
         self.design.probe_role(resolution) == Some(ProbeRole::Potential)
     }
 
-    /// `expression` with the parentheses around it removed.
-    fn peeled(&self, expression: BodyExpressionId) -> BodyExpressionId {
-        match &self.design.expression_node(expression).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.peeled(*inner),
-            _ => expression,
-        }
-    }
-
     /// Adds the choices `operand` is made of that dispatch: itself, and those its arms result in. One that does not
     /// dispatch is left, with what its arms hold, to fold at elaboration.
     fn collect(&mut self, operand: BodyExpressionId) {
-        let operand = self.peeled(operand);
+        let operand = self.design.inside_parentheses(operand);
         match &self.design.expression_node(operand).kind {
             BodyExpressionKind::If { then, else_, .. } if self.dispatches(operand) => {
                 self.found.insert(operand);
-                let results: Vec<BodyExpressionId> = self.result_of(&then.statements).into_iter().chain(*else_).collect();
+                let results: Vec<BodyExpressionId> = self.design.block_tail(then).into_iter().chain(*else_).collect();
                 for result in results {
                     self.collect(result);
                 }
@@ -85,8 +77,8 @@ impl<'d> ProbeChoices<'d> {
                 }
             }
             BodyExpressionKind::Block(block) => {
-                if let [only] = block.statements.as_slice()
-                    && let Some(result) = self.result_of(std::slice::from_ref(only))
+                if block.statements.len() == 1
+                    && let Some(result) = self.design.block_tail(block)
                 {
                     self.collect(result);
                 }
@@ -100,7 +92,7 @@ impl<'d> ProbeChoices<'d> {
     /// `let`, a generation index or a function folds at elaboration instead (§1.4.7).
     fn dispatches(&self, choice: BodyExpressionId) -> bool {
         match &self.design.expression_node(choice).kind {
-            BodyExpressionKind::If { condition, then, else_: Some(_) } => self.reads_only_values(*condition) && then.statements.len() == 1 && self.result_of(&then.statements).is_some(),
+            BodyExpressionKind::If { condition, then, else_: Some(_) } => self.reads_only_values(*condition) && then.statements.len() == 1 && self.design.block_tail(then).is_some(),
             BodyExpressionKind::Match { scrutinee, arms } => self.reads_only_values(*scrutinee) && !arms.is_empty() && arms.iter().all(|arm| arm.guard.is_none()),
             _ => false,
         }
@@ -132,14 +124,6 @@ impl<'d> ProbeChoices<'d> {
                 }
             }
             _ => false,
-        }
-    }
-
-    /// The expression a block of `statements` results in.
-    fn result_of(&self, statements: &[BodyStatementId]) -> Option<BodyExpressionId> {
-        match &self.design.statement_node(*statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
-            _ => None,
         }
     }
 }

@@ -69,10 +69,7 @@ impl ModuleTyping<'_, '_> {
         }
         let Some(parent) = declared.parent else { return false };
         let DeclarationKind::Let(data) = &self.state.design.declaration_data(parent).kind else { return false };
-        let mut value = data.value;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = self.state.design.inside_parentheses(data.value);
         matches!(self.state.result.callees.get(&value), Some(Callee::Module(_)))
     }
 
@@ -204,10 +201,7 @@ impl ModuleTyping<'_, '_> {
     /// the placement that is the whole of its value (parentheses aside). `None` for a value that only
     /// contains the placement, or a core module, whose result type waits for its arguments.
     fn feedback_type(&mut self, binding: DeclarationId) -> Option<CheckedType> {
-        let mut value = self.state.modules.lets_open.get(&binding).copied()?;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = self.state.design.inside_parentheses(self.state.modules.lets_open.get(&binding).copied()?);
         let module = match self.state.result.callees.get(&value) {
             Some(Callee::Module(module)) => *module,
             _ => return None,

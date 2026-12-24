@@ -546,10 +546,7 @@ impl ExpressionTyping<'_, '_> {
     fn full_range_receiver(&mut self, node: &ExpressionNode) -> Option<Option<CheckedType>> {
         let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
         let [sought] = arguments.as_slice() else { return None };
-        let mut range = *receiver;
-        while let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(range).kind {
-            range = inner;
-        }
+        let range = self.state.design.inside_parentheses(*receiver);
         let contains = self.state.design.language_items().declaration(LanguageItem::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
         if contains.is_none_or(|contains| contains.text != method.text) || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
             return None;

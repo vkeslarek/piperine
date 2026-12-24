@@ -150,7 +150,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The module the placement `binding` places, when the text names it.
     fn placed_by_root(&self, binding: DeclarationId) -> Option<DeclarationId> {
-        let call = self.peel_parentheses(self.body_let_value(binding)?);
+        let call = self.state.design.inside_parentheses(self.body_let_value(binding)?);
         self.placed_module(call, &Bindings::new())
     }
 

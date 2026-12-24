@@ -191,7 +191,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The place an assignment's target names: a local and the fields and elements below it. `None`
     /// after a diagnostic.
     pub(super) fn place_of(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId) -> Option<Place> {
-        let peeled = self.peel_parentheses(target);
+        let peeled = self.state.design.inside_parentheses(target);
         let node = self.state.design.expression_node(peeled).clone();
         match &node.kind {
             BodyExpressionKind::Field { expression: expr, name, .. } => {

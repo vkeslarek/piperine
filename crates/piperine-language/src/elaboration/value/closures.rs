@@ -221,7 +221,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The local a call `callee(args)` names when it is a local of function type.
     pub(super) fn called_local(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { return None };
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(*callee)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(*callee)).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(decl)) if scope.values.local_index.contains_key(&decl) => Some(decl),
             _ => None,
@@ -258,7 +258,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `None` for a call that is no such call; `Some(None)` after a diagnostic.
     pub(super) fn expand_closure_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
-        let callee = self.peel_parentheses(*callee);
+        let callee = self.state.design.inside_parentheses(*callee);
         // the closure is written where it is called, or the `let` the name stands for bound it
         let mut bound_as = None;
         let source = match &self.state.design.expression_node(callee).kind {
@@ -277,7 +277,7 @@ impl ValueLowering<'_, '_, '_> {
     /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
     /// takes another number of parameters; `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
-        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.state.design.inside_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {
             return None;
@@ -392,7 +392,7 @@ impl ValueLowering<'_, '_, '_> {
         if matches!(self.typed(callee), Some(crate::types::CheckedType::Fn(..))) {
             return true;
         }
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(callee)).kind else { return false };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(callee)).kind else { return false };
         matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::CheckedType::Fn(..))))
     }
 

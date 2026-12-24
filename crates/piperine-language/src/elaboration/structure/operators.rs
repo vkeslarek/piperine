@@ -73,7 +73,7 @@ impl StructureLowering<'_, '_, '_> {
         let held = &self.state.structure.frames[frame];
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let given = self.placement_fields(call, held.module).into_iter().find(|field| field.resolution == PomResolution::Declaration(param)).map(|field| field.value);
-        let origin = self.value_origin(self.state.design.alias_named_by(self.peel_parentheses(*callee)), given);
+        let origin = self.value_origin(self.state.design.alias_named_by(self.state.design.inside_parentheses(*callee)), given);
         Some(HoistedParam { name: self.written_name(param), value_type, value: held.params.get(&param).copied(), origin })
     }
 

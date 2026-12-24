@@ -238,8 +238,8 @@ impl<'design> IndexBuilder<'design> {
 
     /// [`Self::referred`] of the final expression of `block`.
     fn referred_by_block(&self, block: &BlockNode, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
-        if let Some(BodyStatementKind::Expression { expression, semi: false }) = block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
-            self.referred(*expression, walk, out);
+        if let Some(expression) = self.design.block_tail(block) {
+            self.referred(expression, walk, out);
         }
     }
 

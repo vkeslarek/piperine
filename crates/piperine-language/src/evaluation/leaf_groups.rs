@@ -221,10 +221,7 @@ impl LeafQualification<'_, '_> {
 
     /// Whether the value of `block`, when it ends with one, is a value of the group.
     fn is_block_fed(&self, block: &BlockNode) -> bool {
-        match block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
-            Some(BodyStatementKind::Expression { expression, semi: false }) => self.yields_member(*expression),
-            _ => true,
-        }
+        self.design.block_tail(block).is_none_or(|value| self.yields_member(value))
     }
 
     /// Whether every aggregate that holds a value of the group is a tuple the lowering can type by its parts: one written as

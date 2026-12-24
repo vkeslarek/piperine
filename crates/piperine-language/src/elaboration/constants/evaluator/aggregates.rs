@@ -95,10 +95,7 @@ impl ConstEval<'_, '_> {
 
     /// The declaration a callee names when the call builds a struct or a variant.
     pub(super) fn constructed(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
-        let mut callee = callee;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(callee).kind {
-            callee = *inner;
-        }
+        let callee = self.design.inside_parentheses(callee);
         let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
         match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),

@@ -409,10 +409,7 @@ impl Design {
     /// The bundle port, signal, nested group or element of an array of bundles `expr` names (`s`, `o.inner`, `lanes[1]`), through
     /// parentheses: what a connection passes.
     pub(crate) fn bundle_named(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let mut expr = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.expression_node(expr).kind {
-            expr = *inner;
-        }
+        let expr = self.inside_parentheses(expr);
         match &self.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { declaration: decl, elements: Vec::new() }),

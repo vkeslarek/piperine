@@ -359,8 +359,8 @@ impl ExpressionTyping<'_, '_> {
     /// each arm, the value of each `break` of a `loop`, the parts of a tuple and an array, the aggregate a part is taken from, the arguments of a call.
     fn event_position_parts(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
-            BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
+            BodyExpressionKind::Block(block) => self.state.design.block_tail(block).into_iter().collect(),
+            BodyExpressionKind::If { then, else_: Some(else_), .. } => self.state.design.block_tail(then).into_iter().chain([*else_]).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
             BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
@@ -369,14 +369,6 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Field { expression, .. } | BodyExpressionKind::Index { expression, .. } => vec![*expression],
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
             _ => Vec::new(),
-        }
-    }
-
-    /// The last expression of `block`, written with no `;`: the one that gives the block its value.
-    pub(super) fn block_value(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
         }
     }
 
@@ -974,11 +966,7 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the value of `block` takes its type from another arm: an integer literal with no
     /// suffix, or `None`.
     fn block_waits(&mut self, block: &BlockNode) -> bool {
-        let Some(last) = block.statements.last() else { return false };
-        match &self.state.design.statement_node(*last).kind {
-            BodyStatementKind::Expression { expression: expr, semi: false } => self.integer_literal_waits(*expr) || self.is_open_unit_variant(*expr),
-            _ => false,
-        }
+        self.state.design.block_tail(block).is_some_and(|value| self.integer_literal_waits(value) || self.is_open_unit_variant(value))
     }
 
     /// Whether `expr` is an integer literal with no suffix, through parentheses: its type is the one its position gives.

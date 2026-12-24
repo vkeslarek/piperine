@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, Design};
 
 use super::Stage;
 use super::inference::{EmitCause, StageCause};
@@ -163,8 +163,8 @@ impl FunctionFlow {
             BodyExpressionKind::Field { expression, name, .. } if *expression == part => FunctionFlow::Taken(PartStep::Field(name.text.clone())),
             BodyExpressionKind::Index { expression, .. } if *expression == part => FunctionFlow::Taken(PartStep::Element),
             BodyExpressionKind::Parenthesized(inner) if *inner == part => FunctionFlow::Kept(None),
-            BodyExpressionKind::Block(block) if Self::tail(design, block) == Some(part) => FunctionFlow::Kept(None),
-            BodyExpressionKind::If { then, else_, .. } if Self::tail(design, then) == Some(part) || *else_ == Some(part) => FunctionFlow::Kept(None),
+            BodyExpressionKind::Block(block) if design.block_tail(block) == Some(part) => FunctionFlow::Kept(None),
+            BodyExpressionKind::If { then, else_, .. } if design.block_tail(then) == Some(part) || *else_ == Some(part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Match { arms, .. } if arms.iter().any(|arm| arm.body == part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Call { callee, .. } if *callee == part => FunctionFlow::Called,
             // a variant constructor builds a value that holds each argument at the variant's field, as a tuple does: it is no call
@@ -189,19 +189,11 @@ impl FunctionFlow {
         step.map_or(FunctionFlow::Dropped, |step| FunctionFlow::Kept(Some(step)))
     }
 
-    /// The value of `block`: the expression of its last statement when no semicolon follows it.
-    pub(in crate::types) fn tail(design: &Design, block: &BlockNode) -> Option<BodyExpressionId> {
-        match &design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
-            _ => None,
-        }
-    }
-
     /// What a function body `block` yields: its tail and the value of each `return` written in it, outside the closures
     /// it writes (a `return` in a closure returns from the closure).
     pub(in crate::types) fn yields_of_block(design: &Design, block: &BlockNode) -> Vec<BodyExpressionId> {
         let returns = Self::returns_in(design, crate::pom::BodyWalk::new(design).block_expressions(block));
-        Self::tail(design, block).into_iter().chain(returns).collect()
+        design.block_tail(block).into_iter().chain(returns).collect()
     }
 
     /// What the closure whose body is `body` yields: the body itself and the value of each `return` written in it, outside

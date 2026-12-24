@@ -424,14 +424,14 @@ impl StructureLowering<'_, '_, '_> {
     /// The `let` written in generation whose array the chain of indexes `expr` reads, with the frame that holds it (the reader's, or
     /// that of a placed child) and the indexes from the outermost in.
     fn indexed_let(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(usize, DeclarationId, Vec<BodyExpressionId>)> {
-        let mut at = self.peel_parentheses(expr);
+        let mut at = self.state.design.inside_parentheses(expr);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind {
             if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
                 return None;
             }
             indexes.push(index);
-            at = self.peel_parentheses(expression);
+            at = self.state.design.inside_parentheses(expression);
         }
         indexes.reverse();
         let (frame, binding) = match &self.state.design.expression_node(at).kind {

@@ -477,11 +477,11 @@ impl Elaboration<'_, '_> {
 
     /// The path under the indexes written on `expression`, and the indexes, outermost first.
     fn array_path(&self, expression: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
-        let mut at = self.peel_parentheses(expression);
+        let mut at = self.state.design.inside_parentheses(expression);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = &self.state.design.expression_node(at).kind {
             indexes.push(*index);
-            at = self.peel_parentheses(*expression);
+            at = self.state.design.inside_parentheses(*expression);
         }
         indexes.reverse();
         (at, indexes)
@@ -511,7 +511,7 @@ impl Elaboration<'_, '_> {
 
     /// The statements of the body of `expression` when it is a `for` over a range that nothing leaves early.
     fn statements_of_each_iteration(&self, expression: BodyExpressionId) -> Vec<BodyStatementId> {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         let BodyExpressionKind::For { body, .. } = &self.state.design.expression_node(expression).kind else { return Vec::new() };
         let leaves = |expression: &BodyExpressionId| matches!(self.state.design.expression_node(*expression).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_));
         if self.for_range(expression).is_none() || self.body_expressions(body).iter().any(leaves) {

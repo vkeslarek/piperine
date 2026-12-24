@@ -81,7 +81,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// statements appended to `out`, and `Some(false)` after a diagnostic. `None` for any other
     /// expression.
     pub(in crate::elaboration) fn lower_record_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let writer = self.reserved_writer(expr);
         match &node.kind {

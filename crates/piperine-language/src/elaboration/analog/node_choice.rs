@@ -282,7 +282,7 @@ impl AnalogLowering<'_, '_, '_> {
         match &self.state.design.expression_node(at).kind {
             BodyExpressionKind::Parenthesized(inner) => self.walk_node_choice(scope, *inner, call, walk),
             BodyExpressionKind::If { then, else_, .. } => {
-                for arm in self.tail_of(then).into_iter().chain(*else_) {
+                for arm in self.state.design.block_tail(then).into_iter().chain(*else_) {
                     self.walk_node_choice(scope, arm, call, walk);
                 }
             }
@@ -292,7 +292,7 @@ impl AnalogLowering<'_, '_, '_> {
                 }
             }
             BodyExpressionKind::Block(block) => {
-                if let Some(tail) = self.tail_of(block) {
+                if let Some(tail) = self.state.design.block_tail(block) {
                     self.walk_node_choice(scope, tail, call, walk);
                 }
             }
@@ -317,7 +317,7 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::Return(Some(value)) if self.names_hardware(self.typed(value).as_ref()) => Some(value),
             _ => None,
         });
-        for value in self.tail_of(body).into_iter().chain(returned) {
+        for value in self.state.design.block_tail(body).into_iter().chain(returned) {
             self.walk_node_choice(scope, value, &inside, walk);
         }
     }
@@ -366,14 +366,6 @@ impl AnalogLowering<'_, '_, '_> {
         folded
     }
 
-    /// The value `block` ends with.
-    fn tail_of(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
-        }
-    }
-
     /// [`Self::chosen_node`] with no diagnostic: `Some(None)` for a choice that does not fold.
     pub(in crate::elaboration) fn folded_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
         let chooses = matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. });
@@ -414,7 +406,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// What `expr` gives once every choice in it is folded: a node, itself when it is no choice, or the leaving of its function.
     fn fold_flow(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) -> NodeFlow {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         if self.reads_an_optional(expr) {
             return self.fold_held(within, expr).and_then(|held| held.as_node()).map_or(NodeFlow::Undecided, |node| NodeFlow::Gives(FoldedNode::named(node)));
         }

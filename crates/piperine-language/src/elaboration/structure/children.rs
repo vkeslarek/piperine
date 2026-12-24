@@ -194,7 +194,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Whether `expression`, a statement of an `analog` block or the value a `let` of one binds, places a module with no result
     /// (§8.3.4, §10 rule 9): an instance, not a value.
     pub(in crate::elaboration) fn places_in_block(&self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
-        let peeled = self.peel_parentheses(expression);
+        let peeled = self.state.design.inside_parentheses(expression);
         scope.analog.in_analog_block
             && matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. })
             && self.placed_module(peeled, self.state.constants.frame_params()).is_some()
@@ -205,7 +205,7 @@ impl StructureLowering<'_, '_, '_> {
     /// each iteration of the loops unrolled around it, however many times its statement is lowered in one. An `analog` block a
     /// parent reads a `let` of (`reach/analog_reads.rs`) places nothing there: the child's own body did. `false` after a diagnostic.
     pub(in crate::elaboration) fn place_in_block(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
-        let call = self.peel_parentheses(expression);
+        let call = self.state.design.inside_parentheses(expression);
         let frame = scope.values.frame;
         if self.state.structure.frames[frame].is_reached() || !self.state.structure.frames[frame].block_placements.insert(call) {
             return true;
@@ -335,7 +335,7 @@ impl StructureLowering<'_, '_, '_> {
     /// templates, whose head folds at elaboration (§8.4.6).
     pub(super) fn has_an_expression_head(&self, call: BodyExpressionId) -> bool {
         let BodyExpressionKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expression_node(call).kind else { return false };
-        matches!(self.state.design.expression_node(self.peel_parentheses(*callee)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. })
+        matches!(self.state.design.expression_node(self.state.design.inside_parentheses(*callee)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. })
     }
 
     /// The template a placement through a template value places (§8.4.4, §8.4.9): the value the param of module type holds in the
@@ -379,7 +379,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The head of the placement `call` when it applies a template value again (P5.5), with the declaration of that value.
     fn applied_head(&self, call: BodyExpressionId) -> Option<(BodyExpressionId, DeclarationId)> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
-        let head = self.peel_parentheses(*callee);
+        let head = self.state.design.inside_parentheses(*callee);
         self.state.design.template_base(head).map(|base| (head, base))
     }
 
@@ -499,7 +499,7 @@ impl StructureLowering<'_, '_, '_> {
     /// or a sub-array of one gives its nodes in order. Read in the frame of `scope`, the placer's. `None` after a diagnostic, every
     /// element reported.
     pub(in crate::elaboration) fn array_port_terminals(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<Terminal>> {
-        let peeled = self.peel_parentheses(arg);
+        let peeled = self.state.design.inside_parentheses(arg);
         if let Some(chosen) = self.analog().chosen_node(scope, peeled) {
             let (chosen, span) = (chosen?, self.state.design.expression_node(peeled).span);
             return match chosen.place {

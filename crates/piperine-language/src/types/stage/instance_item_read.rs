@@ -73,10 +73,7 @@ impl InstanceItemRead {
     /// The module the placement the `let` `binding` is places, `Some(None)` for one placed through a template; `None` for a `let` that
     /// names no instance.
     fn placed_module(design: &Design, binding: DeclarationId) -> Option<Option<DeclarationId>> {
-        let mut value = ConstEval::body_let_value(design, binding)?;
-        while let BodyExpressionKind::Parenthesized(inner) = &design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = design.inside_parentheses(ConstEval::body_let_value(design, binding)?);
         match &design.expression_node(value).kind {
             BodyExpressionKind::Call { class: CallClass::Instance { module, .. }, .. } => Some(*module),
             _ => None,

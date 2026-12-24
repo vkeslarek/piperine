@@ -217,7 +217,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Judges the event `placed`, which no reaction watches, as a watched one is judged (§13 rule 10): the tolerances of a `cross`
     /// (`E0510`), and what a `fn` that places one computes. It leaves nothing in the IR; whether it stands.
     pub(in crate::elaboration) fn judge_unwatched_event(&mut self, scope: &mut ElaboratorScope, placed: BodyExpressionId) -> bool {
-        let placed = self.peel_parentheses(placed);
+        let placed = self.state.design.inside_parentheses(placed);
         match self.state.types.core_item(placed) {
             Some(LanguageItem::Cross) => {
                 let reported = self.state.diagnostics.len();
@@ -241,7 +241,7 @@ impl DigitalLowering<'_, '_, '_> {
         for child in self.state.design.declaration_data(module).children.clone() {
             let DeclarationKind::Let(declared) = &self.state.design.declaration_data(child).kind else { continue };
             let value = declared.value;
-            if self.state.types.core_item(self.peel_parentheses(value)) == Some(LanguageItem::Cross) {
+            if self.state.types.core_item(self.state.design.inside_parentheses(value)) == Some(LanguageItem::Cross) {
                 self.judge_unwatched_event(scope, value);
             }
         }

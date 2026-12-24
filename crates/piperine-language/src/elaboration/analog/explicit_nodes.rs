@@ -317,7 +317,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     /// Whether the node argument `argument` is the reference, `gnd`.
     pub(super) fn is_ground(&self, argument: BodyExpressionId) -> bool {
         let design = self.elaboration.state.design;
-        let argument = self.elaboration.peel_parentheses(argument);
+        let argument = self.elaboration.state.design.inside_parentheses(argument);
         matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
     }
 
@@ -463,7 +463,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         if !matches!(self.elaboration.typed_local(name), Some(CheckedType::Fn(..))) {
             return false;
         }
-        let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.peel_parentheses(value)) else { return false };
+        let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.state.design.inside_parentheses(value)) else { return false };
         matches!(self.elaboration.state.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) && self.elaboration.expression_reach(value).limits
     }
 
@@ -598,10 +598,10 @@ impl NodeUses {
                     ProbeRole::Potential => NodeUse::Read,
                     ProbeRole::Flow => NodeUse::Node,
                 };
-                roles.extend(elaboration.call_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), named)));
+                roles.extend(elaboration.call_arguments(*expression).into_iter().map(|argument| (elaboration.state.design.inside_parentheses(argument), named)));
             } else if elaboration.state.types.core_item(*expression).is_some_and(LanguageItem::reads_a_carrier) {
                 // the past of a potential is that of its value (§6 rule 19)
-                roles.extend(design.carrier_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), NodeUse::Read)));
+                roles.extend(design.carrier_arguments(*expression).into_iter().map(|argument| (elaboration.state.design.inside_parentheses(argument), NodeUse::Read)));
             } else if elaboration.state.types.core_item(*expression) == Some(LanguageItem::Ddx) {
                 // a derivative against a potential needs the potential as a quantity of its own
                 against.extend(elaboration.call_arguments(*expression).get(1).copied());
@@ -646,7 +646,7 @@ impl NodeUses {
         let design = elaboration.state.design;
         let (Some(_), Some(slots)) = (Self::function_body(design, function), elaboration.state.types.binding(call)) else { return Vec::new() };
         let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
-        parameters.zip(slots).filter_map(|(parameter, slot)| Some((elaboration.peel_parentheses((*slot)?), NodeUse::Given { function, parameter }))).collect()
+        parameters.zip(slots).filter_map(|(parameter, slot)| Some((elaboration.state.design.inside_parentheses((*slot)?), NodeUse::Given { function, parameter }))).collect()
     }
 
     /// The arguments the placement `call` of `module` binds to its node ports.
@@ -658,7 +658,7 @@ impl NodeUses {
         };
         let ports = design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Port(_)));
         let is_node = |port: &DeclarationId| (elaboration.state.types.carrier(*port).is_none() || elaboration.state.types.node_array(*port).is_some()) && !elaboration.is_operand(*port) && !design.is_bundle_owner(*port);
-        ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.peel_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
+        ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.state.design.inside_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
     }
 }
 
@@ -674,7 +674,7 @@ impl Elaboration<'_, '_> {
 
     /// The declaration the name `expression`, in parentheses or not, stands for.
     pub(super) fn declaration_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        self.declaration_of_path(self.peel_parentheses(expression))
+        self.declaration_of_path(self.state.design.inside_parentheses(expression))
     }
 
     /// The declaration the path `expression` stands for; `None` for any other expression.

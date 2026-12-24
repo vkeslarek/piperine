@@ -124,15 +124,7 @@ impl ModuleTyping<'_, '_> {
 
     /// The handle a block's tail expression yields, if it has a tail.
     fn handle_in_block(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        self.handle_held(self.block_tail(block)?)
-    }
-
-    /// The expression `block` gives as its value, if it has one.
-    fn block_tail(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
-        }
+        self.handle_held(self.state.design.block_tail(block)?)
     }
 
     /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the array of the values of an array of them
@@ -243,7 +235,7 @@ impl ModuleTyping<'_, '_> {
     /// handle in it.
     fn returned_captures(&self, function: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
         let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &self.state.design.declaration_data(function).kind else { return Vec::new() };
-        let mut open: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.block_tail(body)).collect();
+        let mut open: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.state.design.block_tail(body)).collect();
         let mut found = Vec::new();
         while let Some(value) = open.pop() {
             match self.handle_captured(value, 0) {
@@ -260,8 +252,8 @@ impl ModuleTyping<'_, '_> {
         let design = self.state.design;
         match &design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => vec![*inner],
-            BodyExpressionKind::Block(block) => self.block_tail(block).into_iter().collect(),
-            BodyExpressionKind::If { then, else_, .. } => self.block_tail(then).into_iter().chain(*else_).collect(),
+            BodyExpressionKind::Block(block) => self.state.design.block_tail(block).into_iter().collect(),
+            BodyExpressionKind::If { then, else_, .. } => self.state.design.block_tail(then).into_iter().chain(*else_).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
             BodyExpressionKind::Loop { body } => crate::pom::BodyWalk::new(design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
