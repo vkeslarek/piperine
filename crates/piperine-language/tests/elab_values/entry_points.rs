@@ -247,6 +247,18 @@ fn a_top_value_input_is_e0811() {
 }
 
 #[test]
+fn a_top_with_a_result_and_no_value_input_is_e0811() {
+    // §8.1.14, §23.1 rule 1: a module with a result is an operator, no top, whatever its operands are: with only nodes or with none
+    // `E0811` stands at its name, and no internal error (`P0004`) follows
+    for src in ["module Peak(a: Electrical) -> f64 { v(a) }", "module Peak() -> f64 { 1.0 }"] {
+        let err = SourceElaboration::run(src, "Peak").expect_err("an operator as the top");
+        assert_eq!(SourceElaboration::codes(&err), ["E0811"], "{src}");
+        assert!(err[0].diagnostic.message.contains("`Peak` has a result"), "{}", err[0].diagnostic.message);
+        assert_eq!(&src[err[0].diagnostic.span().range()], "Peak", "{src}");
+    }
+}
+
+#[test]
 fn the_pom_keeps_a_top_with_node_ports_as_written() {
     // MD-25, PI-07: the source instance is IR only; the POM is the declarations as written
     let design = RcTop::design();
