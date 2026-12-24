@@ -654,6 +654,47 @@ fn a_port_handed_down_stands_for_its_part_of_the_array() {
 }
 
 #[test]
+fn an_array_expression_at_an_in_port_defines_each_element_of_a_carrier_of_the_parent() {
+    // §8.1.12, §1.5.9: a range of elements is the array of their values, an expression: the port is given an array of carriers of the
+    // parent, one definition for each element, each reading the element it is
+    let parts = "module Pair(in r: [Bit; 2], out q: Bit) { q = r[0]; }\n";
+    for given in ["x[1..3]", "[x[1], x[2]]"] {
+        let ir = SourceElaboration::ir(&format!("{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; let pair = Pair({given}, u); }}"), "Top");
+        let printed = ir.print_structural();
+        let drives: Vec<&str> = printed.lines().map(str::trim).filter(|line| line.starts_with("drive pair.r")).collect();
+        assert_eq!(drives, ["drive pair.r[0] = x[1u64]", "drive pair.r[1] = x[2u64]"], "{given}\n{printed}");
+    }
+    // an array no form takes apart is computed for each element, in a definition and at a port, and so is what an `if` or `match` asks
+    let pick = "fn pair(a: bool) -> [bool; 2] { [a, !a] }\n";
+    for given in ["pair(x[0])", "match x[0] { true => [x[1], x[2]], _ => pair(x[3]) }", "{ let w = [x[0], !x[1], x[2]]; w[1..3] }"] {
+        let ir = SourceElaboration::ir(&format!("{pick}{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = {given}; let pair = Pair({given}, u); }}"), "Top");
+        let printed = ir.print_structural();
+        for place in ["y[0]", "y[1]", "pair.r[0]", "pair.r[1]"] {
+            assert_eq!(printed.lines().filter(|line| line.trim_start().starts_with(&format!("drive {place} = "))).count(), 1, "{place} of {given}\n{printed}");
+        }
+    }
+    // an `out` port takes a carrier, and a range of them is none (§8.1.11); a range of another length does not fit the port
+    let fill = "module Fill(out r: [Bit; 2]) { r[0] = true; r[1] = false; }\n";
+    let codes = |src: &str| ElaborationRefusals::of(src).into_iter().map(|(code, _)| code).collect::<Vec<_>>();
+    assert_eq!(codes(&format!("{fill}module Top() {{ signal x: [Bit; 4] = [false; 4]; let fill = Fill(x[1..3]); }}")), ["E0314"]);
+    assert_eq!(codes(&format!("{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; let pair = Pair(x[0..3], u); }}")), ["E0337"]);
+    // a node port and a port of a resolved nature take no expression (§8.1.12)
+    let wire = "nature AndWire;\nimpl Discrete<bool> for AndWire {}\nimpl Resolve<bool, bool> for AndWire { fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) } }\n";
+    let refused = [
+        "module Two(b: [AndWire; 2]) { }\nmodule Top() { signal b: [AndWire; 4]; let two = Two(b[1..3]); }",
+        "module One(b: AndWire) { }\nmodule Top() { signal x: Bit = true; let one = One(!x); }",
+    ];
+    for text in refused {
+        assert_eq!(codes(&format!("{wire}{text}")), ["E0315"], "{text}");
+    }
+    // a range of resolved carriers is read as values where values go
+    let read = SourceElaboration::ir(&format!("{wire}{parts}module Top(b: [AndWire; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = b[1..3]; let pair = Pair(b[1..3], u); }}"), "Top").print_structural();
+    for drive in ["drive y[0] = b[1]", "drive y[1] = b[2]", "drive pair.r[0] = b[1]", "drive pair.r[1] = b[2]"] {
+        assert!(read.lines().any(|line| line.trim() == drive), "{drive}\n{read}");
+    }
+}
+
+#[test]
 fn an_analog_function_reads_the_carrier_an_element_of_an_array_is_given_to() {
     // §5.1.8, §3.3.6: a cell whose `analog` behavior reads its gate, given `gates[1]` of an array of carriers, elaborates: the
     // gate is a read of the cell's pin, which the placement binds to element 1 of the one carrier `gates` (no diagnostic, one

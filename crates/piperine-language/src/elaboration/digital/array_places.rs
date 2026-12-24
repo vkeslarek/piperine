@@ -119,15 +119,16 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The element `at` of the array `array`, taken where it is written: the item of an array literal, the element of an array of
     /// carriers read whole, that of each arm of an `if`; else an index into the array. A definition of one element then reads
-    /// what that element's value reads and no more.
-    pub(super) fn array_part(&mut self, array: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
+    /// what that element's value reads and no more. What each part reads whole, an array no form takes apart or the condition of
+    /// an `if`, is computed for each: an expression has one parent.
+    pub(in crate::elaboration) fn array_part(&mut self, array: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
         let ValueType::Array(element, _) = self.type_of(array) else {
             self.internal_error("an element of a value that is no array, which the checker typed as one");
             return array;
         };
         match self.state.builder.expression_kind(array).cloned() {
             Some(Expression::Array(items)) if (at as usize) < items.len() => items[at as usize],
-            Some(Expression::ArrayRepeat { element, .. }) => element,
+            Some(Expression::ArrayRepeat { element, .. }) => self.own_copy(element),
             Some(Expression::Carrier(carrier)) if self.state.digital.structure.carriers[carrier as usize].count.is_some() => {
                 let index = self.wide_integer(at, origin);
                 self.emit(Expression::CarrierElement { carrier, index }, *element, origin.clone())
@@ -135,10 +136,12 @@ impl DigitalLowering<'_, '_, '_> {
             Some(Expression::If { condition, then, otherwise }) => {
                 let then = self.array_part(then, at, origin);
                 let otherwise = self.array_part(otherwise, at, origin);
+                let condition = self.own_copy(condition);
                 self.emit(Expression::If { condition, then, otherwise }, *element, origin.clone())
             }
             _ => {
                 let index = self.wide_integer(at, origin);
+                let array = self.own_copy(array);
                 self.emit(Expression::Index { expression: array, index }, *element, origin.clone())
             }
         }

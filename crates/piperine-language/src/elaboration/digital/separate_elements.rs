@@ -207,6 +207,9 @@ impl DigitalLowering<'_, '_, '_> {
             indexes.push(index);
             at = self.state.design.inside_parentheses(inner);
         }
+        if self.names_a_range(&indexes) {
+            return None;
+        }
         indexes.reverse();
         if let Some(place) = self.structure().bundle_leaf(scope, at) {
             indexes.splice(0..0, place.elements);

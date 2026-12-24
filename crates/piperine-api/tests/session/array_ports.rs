@@ -232,6 +232,30 @@ module Top() {
 }
 
 #[test]
+fn an_array_expression_at_an_in_port_is_defined_element_by_element() {
+    // §1.5.9, §8.1.12: `x[1..3]` is the array of the values of `x[1]` and `x[2]`, true and false, and an array written in place, one
+    // of rows included, is an expression too; each gives the port its elements, and follows them when they move
+    let text = "fn both(a: bool) -> [bool; 2] { [a, !a] }
+module Pair(in r: [Bit; 2], out low: Bit, out high: Bit) { low = r[0]; high = r[1]; }
+module Hand(in r: [Bit; 2], out low: Bit, out high: Bit) { let pair = Pair(r, low, high); }
+module Corner(in r: [[Bit; 2]; 2], out q: Bit) { q = r[1][0]; }
+module Top() {
+    signal x: [Bit; 4] = [false; 4];
+    signal seen: [Bit; 9];
+    signal one: Bit = true;
+    let first = Follow(one, x[1]);
+    let undo = Not(one, x[2]);
+    let slice = Hand(x[1..3], seen[0], seen[1]);
+    let tail = Pair(x[2..], seen[2], seen[3]);
+    let written = Hand([x[2], !x[3]], seen[4], seen[5]);
+    let rows = Corner([[x[0], x[0]], [x[1], x[0]]], seen[6]);
+    let called = Hand(both(x[1]), seen[7], seen[8]);
+}
+";
+    assert_eq!(ArrayPorts::flags(text, "seen", 9), [true, false, false, false, false, true, true, true, false]);
+}
+
+#[test]
 fn a_chain_of_definitions_along_one_array_settles() {
     // each inverter reads the element the one before defines: true, false, true, false, true, whatever the order they stand in
     let forward = "module Top() { signal x: [Bit; 5]; x[0] = true; for k in 0..4 { let n = Not(x[k], x[k + 1]); } }\n";
