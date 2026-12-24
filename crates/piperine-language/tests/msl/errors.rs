@@ -883,6 +883,9 @@ fn fields_in_the_head_of_a_body_are_one_e0900_at_the_colon() {
         "fn f(a: A) { while a == A { x@ 1 } { g(); } }",
         "fn f(a: A) { for k in A { x@ 1 } { g(k); } }",
         "fn f(a: A) -> u8 { match A { x@ 1 } { _ => 1 } }",
+        "module M() { if n == A { x@ 1 } { signal s: Bit; } else { signal t: Bit; } }",
+        "module M() { for k in A { x@ 1 } { signal s: Bit; } }",
+        "digital for M { if n == A { x@ 1 } { on e { } } }",
         "digital for M { on changed(A { x: 1 }) { q <- 1; } on rise(c) == A { x@ 1 } { q <- 1; } }",
     ] {
         let colon = marked.find('@').expect("the mark");
@@ -892,6 +895,8 @@ fn fields_in_the_head_of_a_body_are_one_e0900_at_the_colon() {
     // in parentheses it is a value, and a fault inside the body is still that fault alone
     assert!(ParsedFaults::codes("fn f(a: A) -> u8 { if (a == A { x: 1 }) { 1 } else { 0 } }").is_empty());
     assert_eq!(ParsedFaults::codes("fn f(a: bool) { if a { x: 1 } }").len(), 1);
+    // a param in a generation is a body that begins the same way: the checker refuses it (`E0322`, §8.1.20), not the parser
+    assert!(ParsedFaults::codes("module M() { if n == 2 { x: f64 = 1.0; } else { y: f64 = 1.0; } }").is_empty());
 }
 
 #[test]
