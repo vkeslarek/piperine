@@ -5,7 +5,7 @@
 
 use super::ModuleTyping;
 use crate::types::carrier::nature_identity::NatureIdentity;
-use crate::types::CheckedType;
+use crate::types::{CheckedType, Nominal};
 use crate::msl::ast::Direction;
 use crate::msl::Span;
 use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyTypeKind, FileId, PomResolution, StructClass};
@@ -56,7 +56,8 @@ impl ModuleTyping<'_, '_> {
 
     /// The argument `arg` of a placement through a template at a bundle input `ty` of its `Fn` bound (§8.4.5): a bundle carrier of
     /// that `struct` in the bound's view `view`, or a literal of it whose fields are carriers or nodes of the fields' natures; a field the
-    /// template drives is handed over by the view, not by the direction the `struct` writes.
+    /// template drives is handed over by the view, not by the direction the `struct` writes. A named bundle has the arguments of the
+    /// bound's (`Q<u8>`), as one at a port has (§7 rule 14).
     pub(in crate::types) fn connect_bundle_input(&mut self, arg: BodyExpressionId, ty: &CheckedType, view: BundleView, position: usize) {
         let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
         let CheckedType::Struct(nominal) = ty else { return };
@@ -71,7 +72,7 @@ impl ModuleTyping<'_, '_> {
                 return;
             }
             for field in &fields {
-                self.connect_input_field(nominal.declaration, view, field, file);
+                self.connect_input_field(nominal, view, field, file);
             }
             return;
         }
@@ -83,6 +84,12 @@ impl ModuleTyping<'_, '_> {
         for source in sources {
             if self.bundle_struct_of(source.declaration) != wanted || self.state.design.open_levels(&source) != 0 {
                 let message = format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted));
+                self.coded(file, "E0251", span, message, "bundle of another type");
+                return;
+            }
+            let given = self.declared_bundle_type(source.declaration).map(|given| given.innermost().clone());
+            if let Some(given) = given.filter(|given| !given.fits(ty)) {
+                let message = format!("a bundle `{}` is connected to the input {} of `{}` (§7 rule 14)", given.name(self.state.design), position + 1, ty.name(self.state.design));
                 self.coded(file, "E0251", span, message, "bundle of another type");
                 return;
             }
@@ -118,12 +125,11 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// One field of a literal given to the input of an `Fn` bound: a carrier or a node of the field's nature, else `E0263`.
-    fn connect_input_field(&mut self, owner: DeclarationId, view: BundleView, field: &BodyFieldInitializer, file: FileId) {
-        let declared = self.state.design.declaration_data(owner).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|name| name.text == field.name.text));
-        let Some(declared) = declared else { return };
+    /// One field of a literal given to the input `bundle` of an `Fn` bound: a carrier or a node of the field's nature, under the
+    /// arguments of the bundle, else `E0263`.
+    fn connect_input_field(&mut self, bundle: &Nominal, view: BundleView, field: &BodyFieldInitializer, file: FileId) {
+        let Some((declared, expected)) = self.bundle_field(bundle, &field.name.text) else { return };
         let DeclarationKind::Field(data) = self.state.design.declaration_data(declared).kind.clone() else { return };
-        let Some(expected) = self.carriers().port_type(data.value_type) else { return };
         let given = self.carriers().declared_port(field.value);
         if given.is_none() && self.connects_written_array(field.value, &expected, view.field_direction(data.direction)) {
             return;
@@ -133,11 +139,7 @@ impl ModuleTyping<'_, '_> {
             self.expressions().infer(field.value);
             return;
         }
-        if let Some((decl, CheckedType::Carrier { .. })) = given
-            && view.field_direction(data.direction) == Some(Direction::Out)
-        {
-            self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
-        }
+        self.hand_over_given_field(given, field.value, view.field_direction(data.direction), file);
     }
 
     /// Every field of the bundle `port` at `prefix` joined to the field of the same name of the bundle (or element of an array of
@@ -247,10 +249,17 @@ impl ModuleTyping<'_, '_> {
             self.expressions().infer(field.value);
             return;
         }
-        if let Some((decl, CheckedType::Carrier { .. })) = given
+        self.hand_over_given_field(given, field.value, direction, file);
+    }
+
+    /// Hands `given`, the carrier or the whole array of carriers that `value` names for a field of a literal, to the module placed when
+    /// that field is one it drives (§8.1.11).
+    fn hand_over_given_field(&mut self, given: Option<(DeclarationId, CheckedType)>, value: BodyExpressionId, direction: Option<Direction>, file: FileId) {
+        if let Some((decl, held)) = given
             && direction == Some(Direction::Out)
+            && matches!(held.innermost(), CheckedType::Carrier { .. })
         {
-            self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
+            self.hand_over(decl, value, self.state.design.expression_node(value).span, file);
         }
     }
 

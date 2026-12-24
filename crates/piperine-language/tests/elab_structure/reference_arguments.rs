@@ -412,6 +412,35 @@ fn a_field_of_a_bundle_literal_takes_an_array_of_carriers_written_in_place() {
 }
 
 #[test]
+fn a_whole_array_at_an_out_field_of_a_bundle_literal_is_handed_over() {
+    // §7 rule 8 with §8.1.11: the module placed drives every element, as at an array port
+    let items = "struct P { out a: [Bit<u8>; 2] = [0, 0] }\nmodule M(p: P) { }\nmodule In(in x: [Bit<u8>; 2]) { let k = M(P { a: x }); }";
+    assert_eq!(ReferenceArguments::found(items, "signal x: [Bit<u8>; 2]; let k = M(P { a: x });"), [], "the array needs no initial value of its own");
+    for (body, code) in [
+        ("signal x: [Bit<u8>; 2]; let k = M(P { a: x }); let l = M(P { a: x });", "E0220"),
+        ("signal x: [Bit<u8>; 2]; let k = M(P { a: x }); x[1] = b;", "E0220"),
+        ("signal x: [Bit<u8>; 2] = [0, 0]; let k = In(x);", "E0314"),
+    ] {
+        let found = ReferenceArguments::found(items, body);
+        assert!(!found.is_empty() && found.iter().all(|(found, _)| found == code), "{body}: {found:?}");
+    }
+}
+
+#[test]
+fn a_bundle_at_the_input_of_an_fn_bound_has_the_arguments_the_bound_writes() {
+    // §7 rule 14 with §8.4.5, of a named bundle, of an element of an array of them and of a literal
+    let items = |body: &str| format!("struct Q<T: Repr> {{ out a: Bit<Option<T>>, in b: Bit<Option<T>> }}\nmodule S(p: Q<u8>) {{ }}\nmodule W<K: Fn(Q<u8>)>(in e: Bit) {{ k: K; {body} }}");
+    let placed = "let w = W::<_>(clk) { k: S { } };";
+    for body in ["signal q: Q<u8>; let s = k(q);", "signal q: [Q<u8>; 2]; let s = k(q[1]);", "signal q: Q<u8>; let s = k(Q { a: q.a, b: q.b });"] {
+        assert_eq!(ReferenceArguments::found(&items(body), placed), [], "{body}");
+    }
+    for (body, code) in [("signal q: Q<u16>; let s = k(q);", "E0251"), ("signal q: [Q<u16>; 2]; let s = k(q[1]);", "E0251"), ("signal q: Q<u8>; signal r: Bit<Option<u16>>; let s = k(Q { a: r, b: q.b });", "E0263")] {
+        let found = ReferenceArguments::found(&items(body), placed);
+        assert!(!found.is_empty() && found.iter().all(|(found, _)| found == code), "{body}: {found:?}");
+    }
+}
+
+#[test]
 fn a_bundle_literal_is_written_only_as_a_connection() {
     // §7 rule 8: neither the element of an array nor the value of an arm is one
     for (items, placed) in [
