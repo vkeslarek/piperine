@@ -74,9 +74,9 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// `E0802` for a leaf the host gave of the param `param` of the child of the reach frame `frame` that the frame cannot hold. One of a
-    /// key param is refused where the child is placed (`with_host_leaves`).
+    /// `E0802` for a leaf the host gave of the param `param` of the child of the reach frame `frame` that the frame cannot hold.
     fn refuse_unread_leaves(&mut self, frame: usize, param: DeclarationId) {
+        // a leaf of a key param is refused where the child is placed (`with_host_leaves`)
         if self.state.structure.keys.is_key(self.state.structure.frames[frame].module, param) {
             return;
         }
