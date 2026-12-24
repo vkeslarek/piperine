@@ -668,7 +668,7 @@ one consistent story.
 | DOC-02 | P3: The documents | Design | Pending |
 | DOC-03 | P3: The documents | Design | Pending |
 
-**Coverage:** 89 total, 0 mapped to tasks (no `tasks.md` until the user approves this spec).
+**Coverage:** 119 total, 119 mapped to tasks (`tasks.md`, one check each).
 
 ---
 

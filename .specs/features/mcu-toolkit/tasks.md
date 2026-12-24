@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/mcu-toolkit/design.md`. Its **§13 PARA REVISÃO** (R1 to R22) corrects the text above it for the trunk; where they differ, §13 wins.
 **Spec**: `.specs/features/mcu-toolkit/spec.md`, approved by the user on 2026-12-23
 **MSL**: `.specs/features/mcu-toolkit/msl-check-trunk/`, the corrected listings; they check and run on the trunk. `msl-check/` is the approved text and no longer checks.
-**Status**: Draft - the breakdown of 2026-12-24 waits for the user, with the questions U1 to U4 at its end; the plan runs on their defaults.
+**Status**: In progress. The coordinator accepted R1 to R22 and the defaults of U1 to U4 on 2026-12-24, under the delegation the user gave that day; all of them stay PARA REVISÃO until the user reads them. Phase 1 is being written.
 **Base**: `all-join` af54bd8f7, the branch that becomes `main`
 **Worktree**: `/home/keslarek/Git/piperine-plan-mcu`, branch `feature/mcu-toolkit`; a lane's is `/home/keslarek/Git/piperine-mcu-<lane>`, branch `mcu-toolkit/<lane>`. The machine's rules are in `/var/tmp/lanes/mcu-brief.md`.
 
