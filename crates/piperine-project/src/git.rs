@@ -94,6 +94,16 @@ impl GitCheckout {
         }
     }
 
+    /// A source text as identity: its URL normalized, its reference as it is. The lockfile holds the URL as the
+    /// manifest writes it, so two texts of one identity are one source, and a lockfile that holds the normalized URL
+    /// reads as before.
+    pub fn source_identity(source: &str) -> String {
+        let Some(rest) = source.strip_prefix("git+") else { return source.to_string() };
+        let reference = ["?branch=", "?tag=", "?rev="].iter().filter_map(|mark| rest.rfind(mark)).max().unwrap_or(rest.len());
+        let (url, reference) = rest.split_at(reference);
+        format!("git+{}{reference}", GitCheckout::normalize_url(url))
+    }
+
     /// Whether the repository at `repository` exists and holds the commit `commit`, read without any remote.
     pub fn holds(repository: &Path, commit: &str) -> bool {
         // Shorter text would be read as an id that ends in zeros.

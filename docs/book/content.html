@@ -7168,7 +7168,7 @@ analog for Buffer { v(y) +> v(a); }</pre>
 [[package]]
 name = "amps"
 version = "1.0.0"
-source = "git+https://example.com/acme/amps?branch=main"
+source = "git+https://example.com/acme/amps.git?branch=main"
 commit = "b30f97ce81d7dd4224c5e8a1c9f035da743ca92b"</pre>
 
 <p>The path dependency is not in the lockfile: its place on disk pins it. The fetched repository is kept inside the project, under <code>target/deps</code>, one directory for each repository with one checkout for each commit in use. Nothing is kept anywhere else, so <code>piperine clean</code>, which removes <code>target</code>, removes the fetched packages too, and the next command that needs them fetches them again.</p>

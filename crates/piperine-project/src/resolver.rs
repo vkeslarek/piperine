@@ -2,7 +2,7 @@
 //! returns the crate graph. A package is identified by where it is, so a package reached twice
 //! is one crate.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::{Diagnostic, Span};
@@ -119,16 +119,16 @@ impl CheckoutFault {
 
 /// State of a depth-first package walk and the lockfile entries it collects.
 struct ResolverWalk {
-    /// The commit the lockfile records for each git source.
+    /// The commit the lockfile records for each git source, by identity.
     lock: HashMap<String, String>,
     /// `--locked`: a source without a recorded commit is refused.
     locked: bool,
     /// `--offline`: no repository but a cached one is read.
     offline: bool,
-    /// The git sources whose recorded commit an update ignores.
+    /// The git sources whose recorded commit an update ignores, by identity.
     updated: BTreeSet<String>,
-    /// The git packages of this run: what the lockfile will say.
-    recorded: BTreeSet<LockedPackage>,
+    /// The git packages of this run, by their keys: what the lockfile will say.
+    recorded: BTreeMap<(String, String), LockedPackage>,
     /// `<root package>/target/deps`: the repositories and checkouts of git dependencies.
     dependencies: PathBuf,
     /// The commit each git source resolved to in this run.
@@ -145,11 +145,11 @@ impl ResolverWalk {
     fn new(root: &Path, lock: &Lockfile, options: &ResolverOptions) -> ResolverWalk {
         let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|p| options.update.covers(p));
         ResolverWalk {
-            lock: kept.into_iter().map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            lock: kept.into_iter().map(|p| (GitCheckout::source_identity(&p.source), p.commit.clone())).collect(),
             locked: options.locked,
             offline: options.offline,
-            updated: updated.into_iter().map(|p| p.source.clone()).collect(),
-            recorded: BTreeSet::new(),
+            updated: updated.into_iter().map(|p| GitCheckout::source_identity(&p.source)).collect(),
+            recorded: BTreeMap::new(),
             dependencies: root.join("target").join("deps"),
             graph: CrateGraph::new(),
             packages: Vec::new(),
@@ -172,6 +172,17 @@ impl ResolverWalk {
         }
         self.stack.pop();
         Ok(id)
+    }
+
+    /// Takes `entry` into the lockfile of this run. Of two spellings of one source, the one the root package writes is
+    /// kept, else the first met.
+    fn record(&mut self, entry: LockedPackage) {
+        // the stack holds the root alone while its own dependencies are located
+        if self.stack.len() == 1 {
+            self.recorded.insert(entry.key(), entry);
+        } else {
+            self.recorded.entry(entry.key()).or_insert(entry);
+        }
     }
 
     /// The directory holding the commit of `url` that `reference` names: the repository is
@@ -265,7 +276,7 @@ impl ResolverWalk {
         }
         if let (ManifestSource::Git { url, reference }, Some(commit)) = (&dependency.source, &commit) {
             let (name, version) = (manifest.package.name.clone(), manifest.package.version);
-            self.recorded.insert(LockedPackage { name, version, source: GitCheckout::source_text(&GitCheckout::normalize_url(url), reference), commit: commit.clone() });
+            self.record(LockedPackage { name, version, source: GitCheckout::source_text(url, reference), commit: commit.clone() });
         }
         if let Some(at) = self.stack.iter().position(|(on_stack, _)| *on_stack == identity) {
             let mut chain: Vec<&str> = self.stack[at..].iter().map(|(_, name)| name.as_str()).collect();
@@ -308,7 +319,7 @@ impl Resolver {
             return Err(vec![Resolver::fault(&root, Span::new(0, 0), "E0175", message, "the crate root is `src/lib.msl`", None)]);
         }
         walk.enter(&root, Identity::Path(root.clone()), manifest, None)?;
-        let resolved = Lockfile { packages: walk.recorded.into_iter().collect() };
+        let resolved = Lockfile { packages: walk.recorded.into_values().collect() };
         if options.locked {
             Resolver::require_exact_lockfile(&root, &lock, &resolved)?;
         } else {
