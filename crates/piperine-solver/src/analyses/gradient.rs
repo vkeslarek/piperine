@@ -1212,7 +1212,7 @@ impl ForwardSensitivity {
     ) -> Result<Motion> {
         let starts_past = path.is_some_and(CrossedPath::starts_past);
         match path.filter(|_| within.0.jump == JumpPosition::Reads && !starts_past) {
-            Some(path) => self.unlocated_time(of, (path, known), within, analog),
+            Some(path) => self.time_within_the_step(of, (path, known), within, analog),
             None => self.crossing_time(of, motion, (within.0, within.2, starts_past), analog),
         }
     }
@@ -1220,7 +1220,7 @@ impl ForwardSensitivity {
     /// `dt/dp` of a crossing that rose in a step that reads a jump, whose crossings are not located: its event is at the end of the step, and the
     /// crossing where the interpolant `path` rises. The slope at the end is another one. `known` is the expression at the point before the step, and
     /// `within` the step and the time tolerance.
-    fn unlocated_time(&self, of: (&CrossingPlace, usize), (path, known): (&CrossedPath, Option<&CrossedPoint>), within: (&SolvedStep, &StepWalk, f64), analog: &mut Assembly) -> Result<Motion> {
+    fn time_within_the_step(&self, of: (&CrossingPlace, usize), (path, known): (&CrossedPath, Option<&CrossedPoint>), within: (&SolvedStep, &StepWalk, f64), analog: &mut Assembly) -> Result<Motion> {
         let (place, (step, walk, ttol)) = (of.0, within);
         if let Some(reason) = self.lost_crossing(of, analog)? {
             return Ok(Err(reason));

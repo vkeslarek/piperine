@@ -399,30 +399,35 @@ mod tests {
     /// Where its first stage is, in lengths of it.
     const FIRST: f64 = 0.585_786_437_626_904_9;
 
-    /// A path from what the expression and its slope are at a time, with nothing left out of its stages.
-    fn path(value: impl Fn(f64) -> f64, slope: impl Fn(f64) -> f64, before: f64) -> CrossedPath {
-        let stage = |elapsed: f64| StageValue { elapsed, value: value(elapsed), left_out: 0.0, slope: slope(elapsed) };
-        let origin = StepOrigin { before: Some((before, 0.0)), after_jump: true };
-        CrossedPath::new([stage(FIRST * LENGTH), stage(LENGTH)], origin).from_start(OriginValue { value: value(0.0), jumped: true })
-    }
+    /// The paths the tests look at.
+    struct Paths;
 
-    /// A path that goes on through the start of the step, where a jump elsewhere left it.
-    fn going_on(value: impl Fn(f64) -> f64, slope: impl Fn(f64) -> f64) -> CrossedPath {
-        let mut path = path(&value, &slope, value(0.0));
-        path.origin.before = Some((value(0.0), slope(0.0)));
-        path.start = Some(OriginValue { value: value(0.0), jumped: false });
-        path
-    }
+    impl Paths {
+        /// A path from what the expression and its slope are at a time, with nothing left out of its stages.
+        fn path(value: impl Fn(f64) -> f64, slope: impl Fn(f64) -> f64, before: f64) -> CrossedPath {
+            let stage = |elapsed: f64| StageValue { elapsed, value: value(elapsed), left_out: 0.0, slope: slope(elapsed) };
+            let origin = StepOrigin { before: Some((before, 0.0)), after_jump: true };
+            CrossedPath::new([stage(FIRST * LENGTH), stage(LENGTH)], origin).from_start(OriginValue { value: value(0.0), jumped: true })
+        }
 
-    /// The parabola of 1e12 V/s2 whose peak, `peak` volts over the level, is `at` seconds after the jump.
-    fn parabola(peak: f64, at: f64) -> CrossedPath {
-        path(|time| peak - 1e12 * (time - at).powi(2), |time| -2e12 * (time - at), -1.0)
+        /// A path that goes on through the start of the step, where a jump elsewhere left it.
+        fn going_on(value: impl Fn(f64) -> f64, slope: impl Fn(f64) -> f64) -> CrossedPath {
+            let mut path = Paths::path(&value, &slope, value(0.0));
+            path.origin.before = Some((value(0.0), slope(0.0)));
+            path.start = Some(OriginValue { value: value(0.0), jumped: false });
+            path
+        }
+
+        /// The parabola of 1e12 V/s2 whose peak, `peak` volts over the level, is `at` seconds after the jump.
+        fn parabola(peak: f64, at: f64) -> CrossedPath {
+            Paths::path(|time| peak - 1e12 * (time - at).powi(2), |time| -2e12 * (time - at), -1.0)
+        }
     }
 
     #[test]
     fn a_peak_anywhere_in_the_step_is_found_where_it_is() {
         for at in [0.02e-6, 0.1e-6, 0.15e-6, 0.22e-6] {
-            let path = parabola(-5e-7, at);
+            let path = Paths::parabola(-5e-7, at);
             let turns = path.turns(false);
             assert_eq!(turns.len(), 1, "a peak at {at}: {turns:?}");
             assert!((turns[0].at * LENGTH - at).abs() < 1e-12, "{turns:?}");
@@ -434,7 +439,7 @@ mod tests {
 
     #[test]
     fn a_peak_clearly_under_the_level_crosses_nothing() {
-        let turns = parabola(-1e-3, 0.15e-6).turns(false);
+        let turns = Paths::parabola(-1e-3, 0.15e-6).turns(false);
         assert!(!turns.is_empty() && turns.iter().all(|turn| !turn.may_cross(1e-6)), "{turns:?}");
     }
 
@@ -442,19 +447,19 @@ mod tests {
     fn a_rise_has_the_slope_of_its_own_place_and_not_of_the_end() {
         // 2.5e-3 V over the level at the peak: the rise is 50 ns before it, with the slope 2 a d = 1e5 V/s wherever the peak is
         for peak in [0.15e-6, 0.25e-6, 0.26e-6, 0.27e-6, 0.299e-6] {
-            let rise = parabola(2.5e-3, peak).rise().expect("it rises in the step");
+            let rise = Paths::parabola(2.5e-3, peak).rise().expect("it rises in the step");
             assert!((rise.at * LENGTH - (peak - 50e-9)).abs() < 1e-14, "a peak at {peak}: {rise:?}");
             assert!((rise.slope - 1e5).abs() < 1e-3 && rise.time_motion((-1.0, 0.0)).is_some_and(|time| (time - 1e-5).abs() < 1e-12), "a peak at {peak}: {rise:?}");
             assert!(rise.grazes(51e-9) && !rise.grazes(49e-9), "a peak at {peak}: {rise:?}");
         }
-        assert_eq!(parabola(-1e-3, 0.15e-6).rise(), None);
+        assert_eq!(Paths::parabola(-1e-3, 0.15e-6).rise(), None);
     }
 
     #[test]
     fn a_rise_the_step_does_not_resolve_has_no_sound_slope() {
         // five radians of a sine in one step
         let rate = 5.0 / LENGTH;
-        let coarse = path(|time| (rate * time).sin() - 0.9, |time| rate * (rate * time).cos(), -1.0);
+        let coarse = Paths::path(|time| (rate * time).sin() - 0.9, |time| rate * (rate * time).cos(), -1.0);
         assert!(coarse.rise().is_none_or(|rise| rise.time_motion((-1.0, 0.0)).is_none()), "{coarse:?}");
     }
 
@@ -464,7 +469,7 @@ mod tests {
         let given = |turned: f64, from_start: bool| {
             let (rate, sine) = (turned / LENGTH, |time: f64| (turned * time / LENGTH + 0.5).sin());
             let level = sine(0.1 * LENGTH);
-            let path = path(|time| sine(time) - level, |time| rate * (rate * time + 0.5).cos(), -1.0);
+            let path = Paths::path(|time| sine(time) - level, |time| rate * (rate * time + 0.5).cos(), -1.0);
             let right = -level / (rate * (0.1 * turned + 0.5).cos());
             let fixed = path.fixed_with_error(path.rise().expect("it rises").at, [sine(FIRST * LENGTH), sine(LENGTH)], from_start.then(|| sine(0.0)));
             path.rise().and_then(|rise| rise.time_motion(fixed)).map(|time| time / right - 1.0)
@@ -483,14 +488,14 @@ mod tests {
         let slope = |time: f64| scale * (time - peak) * (time - valley);
         let value = |time: f64| scale * (time.powi(3) / 3.0 - (peak + valley) * time.powi(2) / 2.0 + peak * valley * time);
         for (touched, position) in [(peak, 0), (valley, 1)] {
-            let path = path(|time| value(time) - value(touched), slope, -1.0);
+            let path = Paths::path(|time| value(time) - value(touched), slope, -1.0);
             let turns = path.extrema();
             assert_eq!(turns.len(), 2, "{turns:?}");
             assert!((turns[position].at * LENGTH - touched).abs() < 1e-12, "{turns:?}");
             assert!(turns[position].may_cross(1e-9), "{turns:?}");
         }
         // the fifth value tells a cubic from a wave of a higher order, so a level 1 mV over the peak is clear of it
-        let apart = path(|time| value(time) - value(peak) - 1e-3, slope, -1.0);
+        let apart = Paths::path(|time| value(time) - value(peak) - 1e-3, slope, -1.0);
         assert!(apart.turns(false).iter().all(|turn| !turn.may_cross(1e-6)), "{apart:?}");
     }
 
@@ -499,14 +504,14 @@ mod tests {
         // a sine of 1 kHz landed 1 ps after its zero, whose reaction starts the step
         let rate = 2e3 * std::f64::consts::PI;
         for sign in [1.0, -1.0] {
-            let path = going_on(|time| sign * (rate * (time + 1e-12)).sin(), |time| sign * rate * (rate * (time + 1e-12)).cos());
+            let path = Paths::going_on(|time| sign * (rate * (time + 1e-12)).sin(), |time| sign * rate * (rate * (time + 1e-12)).cos());
             assert!(path.turns(false).is_empty() && !path.hides_a_crossing(false), "{path:?}");
         }
     }
 
     #[test]
     fn a_value_that_turns_round_or_jumps_back_at_the_start_is_a_turn() {
-        let mut corner = going_on(|time| -1e-9 - 1e3 * time, |_| -1e3);
+        let mut corner = Paths::going_on(|time| -1e-9 - 1e3 * time, |_| -1e3);
         corner.origin.before = Some((-1e-9, 1e3));
         assert_eq!(corner.turns(false).len(), 1, "it rose to there and falls from there");
     }
@@ -514,11 +519,11 @@ mod tests {
     #[test]
     fn a_value_thrown_back_hides_a_crossing_only_from_an_end_under_the_level() {
         // it had crossed, the jump took it 1 mV back, and it is over the level again before the end: the run sees no second crossing
-        let thrown_back = path(|time| 1e5 * time - 1e-3, |_| 1e5, 1e-9);
+        let thrown_back = Paths::path(|time| 1e5 * time - 1e-3, |_| 1e5, 1e-9);
         assert!(!thrown_back.hides_a_crossing(false));
         assert!(thrown_back.turns(false).iter().all(|turn| !turn.may_cross(1e-6)), "{thrown_back:?}");
         // the same with an end under the level: over it at 0.1 us, and back under it at 0.2 us
-        let back_under = path(|time| 1e12 * (time - 1e-7) * (2e-7 - time), |time| 1e12 * (3e-7 - 2.0 * time), 1e-9);
+        let back_under = Paths::path(|time| 1e12 * (time - 1e-7) * (2e-7 - time), |time| 1e12 * (3e-7 - 2.0 * time), 1e-9);
         assert!(back_under.hides_a_crossing(false));
     }
 
@@ -526,7 +531,7 @@ mod tests {
     fn the_error_is_told_where_the_cubic_has_no_highest_term() {
         // a cosine of 10 V that peaks half way between the stages, 0.3 radians in the step
         let (peak, rate) = (0.5 * (1.0 + FIRST) * LENGTH, 0.3 / LENGTH);
-        let path = path(|time| 10.0 * (rate * (time - peak)).cos() - 10.0, |time| -10.0 * rate * (rate * (time - peak)).sin(), -1.0);
+        let path = Paths::path(|time| 10.0 * (rate * (time - peak)).cos() - 10.0, |time| -10.0 * rate * (rate * (time - peak)).sin(), -1.0);
         let turns = path.extrema();
         assert_eq!(turns.len(), 1, "{turns:?}");
         assert!(turns[0].value.abs() < turns[0].error, "{turns:?}");
@@ -535,11 +540,11 @@ mod tests {
     #[test]
     fn a_crossing_the_ends_do_not_show_is_told() {
         // over the level between two ends under it, and at the jump alone
-        assert!(parabola(1e-3, 0.15e-6).hides_a_crossing(false));
-        assert!(path(|time| 0.01 - 1e6 * time, |_| -1e6, -1.0).hides_a_crossing(false));
-        assert!(path(|_| -1.0, |_| 0.0, -1.0).stays_apart());
+        assert!(Paths::parabola(1e-3, 0.15e-6).hides_a_crossing(false));
+        assert!(Paths::path(|time| 0.01 - 1e6 * time, |_| -1e6, -1.0).hides_a_crossing(false));
+        assert!(Paths::path(|_| -1.0, |_| 0.0, -1.0).stays_apart());
         // the jump took it over the level, where it stays: the crossing the run has
-        let jumped = path(|_| 1.0, |_| 0.0, -1.0);
+        let jumped = Paths::path(|_| 1.0, |_| 0.0, -1.0);
         assert!(!jumped.hides_a_crossing(true) && jumped.starts_past() && jumped.turns(true).is_empty());
     }
 

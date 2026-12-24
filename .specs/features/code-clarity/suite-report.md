@@ -50,7 +50,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 517 | 0 | 1 | 18964 | 135 |
+| `piperine` | 4 | 514 | 0 | 1 | 18964 | 135 |
 | `piperine-abi` | 2 | 101 | 113 | 0 | 4884 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 113 | 62 | 0 | 3545 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 467 | 60 | 1 | 15523 | 1 |
 | `piperine-transpile` | 6 | 252 | 93 | 1 | 14467 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **7015** | **935** | **5** | **217189** | **1377** |
+| **total** | **84** | **7012** | **935** | **5** | **217189** | **1377** |
 
 ## Difference
 
@@ -83,7 +83,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 
 | Crate | Integration targets | Tests in them | Run s |
 |---|---|---|---|
-| `piperine` | -22 | +95 | -136 |
+| `piperine` | -22 | +92 | -136 |
 | `piperine-abi` | -9 | +49 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +47 | +0 |
@@ -108,9 +108,9 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | +123 | -2 |
 | `piperine-transpile` | -23 | +135 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+2956** | **-825** |
+| **total** | **-290** | **+2953** | **-825** |
 
-The suite is 84 targets, not 374, with 7 015 integration tests, not 4 059, the unit tests rising from 306 to 935 (tests that
+The suite is 84 targets, not 374, with 7 012 integration tests, not 4 059, the unit tests rising from 306 to 935 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
 The seconds were re-measured after the verifier (V24-1) found the first after value (2 467 s, taken on a machine shared with
 a second worker) not comparable. The re-measure was made on 2026-12-05 from 08:56 to 09:19 (-03:00) on an idle machine (load

@@ -31,7 +31,7 @@ fn a_delay_of_a_moving_potential_moves_by_the_slope_it_had() {
 }
 
 #[test]
-fn a_slewed_potential_is_right_or_refused_after_it_leaves_the_other() {
+fn a_potential_of_limited_slope_is_right_or_refused_after_it_leaves_its_input() {
     // y(T) = r T - r^2/(2 a), a = 1e6 V/s^2 and r = 400.3 V/s: it leaves the parabola at 0.4003 ms, between two points of the grid
     let (rise, square) = ("GradientSlewed.follower.rise", "GradientSlewed.source.a");
     let result = GradientRun::new("slewed").by(&[rise, square]).finish();
