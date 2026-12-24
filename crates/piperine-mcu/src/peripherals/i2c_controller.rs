@@ -1,10 +1,15 @@
 //! The I2C controller: one transaction at a time on two open-drain pads, bit by bit.
 //!
 //! A transaction is a script of slots, made when it starts: a start condition, one slot per bit (the address, the data and
-//! the acknowledges) and a stop. A bit slot of a period `low + high` pulls SCL low at its start, sets SDA half way through
-//! the low time, releases SCL after it and, at the slot's end, reads the lines and pulls SCL low for the next one. A
-//! start holds SDA low for the high time before SCL falls; a repeated start releases SDA in the low time and waits a low
-//! time with SCL high before SDA falls; a stop releases SDA a high time after SCL, and the bus is free a low time later.
+//! the acknowledges) and a stop. Every slot but the start pulls SCL low at its start, sets SDA half way through the low time
+//! and releases SCL after it. What follows counts from the instant SCL reads high, which a target, or another controller,
+//! may put off. A bit reads the lines a high time later and gives the next slot SCL to pull low; a repeated start lets SDA
+//! fall a low time later and holds it for the high time; a stop releases SDA a high time later, and the bus is free a low time
+//! after that. A start holds SDA low for the high time before SCL falls.
+//!
+//! Others may drive the bus. SCL that falls before the high time is over is another controller's, and ends the high time (the
+//! clocks run together, at the pace of the fastest high and the slowest low). SDA that reads low where this controller
+//! released it is a lost arbitration: nothing is driven from that instant on.
 
 use std::collections::VecDeque;
 
@@ -13,7 +18,7 @@ use piperine_embedded::description::BusId;
 use piperine_embedded::hal::i2c::{ErrorKind, NoAcknowledgeSource};
 use piperine_embedded::interrupt::InterruptSource;
 
-use crate::peripheral::{Attention, DriveCode, PadIndex, PadLevel, Peripheral, PeripheralBus};
+use crate::peripheral::{Attention, DriveCode, PadIndex, PadLevel, PadMask, Peripheral, PeripheralBus};
 use crate::tick::{Tick, TickLength, TimeUnit};
 
 /// The address of a target.
@@ -237,6 +242,44 @@ impl I2cScript {
     }
 }
 
+/// Where the controller is in its transaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum I2cPhase {
+    /// No transaction.
+    Idle,
+    /// A transaction was given; it starts once the bus is free. `None` until the first run after it.
+    Begin(Option<Tick>),
+    /// Another has the bus: both lines must be high for a period before the start.
+    Waiting {
+        /// The instant from which both were high; `None` while one is low.
+        quiet: Option<Tick>,
+        /// Whether SDA and SCL were low at the last run.
+        low: [bool; 2],
+        /// The last instant a line may stay as it is while one is low.
+        limit: Tick,
+    },
+    /// SCL is low until this controller releases it.
+    Low {
+        /// The instant it does.
+        until: Tick,
+    },
+    /// SCL is released and has not read high.
+    Rising {
+        /// The last instant it may be low.
+        limit: Tick,
+    },
+    /// SCL is high in a repeated start, before SDA falls.
+    Setup {
+        /// The instant it does.
+        until: Tick,
+    },
+    /// SCL is high to the end of the slot.
+    High {
+        /// The end.
+        until: Tick,
+    },
+}
+
 /// The controller of one bus.
 pub struct I2cController {
     /// The data pad.
@@ -251,10 +294,12 @@ pub struct I2cController {
     script: I2cScript,
     /// The slot under way; `None` before the first.
     current: Option<I2cSlot>,
-    /// Whether a transaction is under way.
-    running: bool,
-    /// The end of the slot under way, or the start of the first; `None` until the first run after `start`.
-    boundary: Option<Tick>,
+    /// Where the transaction is.
+    phase: I2cPhase,
+    /// How long a line may be held low.
+    timeout: Tick,
+    /// Whether another controller has won the bus and was not seen to leave it.
+    is_contested: bool,
     /// The drives of the slot under way.
     schedule: PadSchedule,
     /// Whether both lines must be released now.
@@ -281,8 +326,9 @@ impl I2cController {
             period: BusPeriod::of("the I2C controller of bus", bus.index(), config.frequency.0, resolution),
             script: I2cScript::default(),
             current: None,
-            running: false,
-            boundary: None,
+            phase: I2cPhase::Idle,
+            timeout: resolution.units_up(u64::from(config.timeout_us), TimeUnit::Microsecond).unwrap_or(Tick(u64::MAX)),
+            is_contested: false,
             schedule: PadSchedule::default(),
             release: false,
             free_at: Tick::ZERO,
@@ -295,20 +341,19 @@ impl I2cController {
 
     /// Starts a transaction, by the contract of `embedded_hal::i2c::I2c::transaction`. One under way is a panic.
     pub fn start(&mut self, address: I2cAddress, operations: Vec<I2cOperation>) {
-        assert!(!self.running, "an I2C transaction was started while one is under way");
+        assert!(self.is_done(), "an I2C transaction was started while one is under way");
         self.script = I2cScript::of(address, &operations);
         self.reads = operations.iter().filter_map(|operation| if let I2cOperation::Read(length) = operation { Some(*length) } else { None }).collect();
         self.bytes.clear();
         self.failure = None;
         self.current = None;
-        self.boundary = None;
         self.shift = (0, 0);
-        self.running = !self.script.slots.is_empty();
+        self.phase = if self.script.slots.is_empty() { I2cPhase::Idle } else { I2cPhase::Begin(None) };
     }
 
     /// Whether no transaction is under way.
     pub fn is_done(&self) -> bool {
-        !self.running
+        self.phase == I2cPhase::Idle
     }
 
     /// Takes the result of the last transaction: the bytes of each read, in order, or why it failed.
@@ -337,42 +382,37 @@ impl I2cController {
         self.script.slots.clear();
         self.schedule.clear();
         self.current = None;
-        self.boundary = None;
-        self.running = false;
+        self.phase = I2cPhase::Idle;
     }
 
-    /// Ends the transaction at once on a bus that cannot be read: both lines are released, with no stop.
+    /// Ends the transaction at once, with no stop: both lines are released.
     fn give_up(&mut self, bus: &mut PeripheralBus<'_>, failure: ErrorKind) {
         self.end();
+        self.is_contested = failure == ErrorKind::ArbitrationLoss;
         self.failure = Some(failure);
         bus.drive(self.sda, DriveCode::Released, bus.now());
         bus.drive(self.scl, DriveCode::Released, bus.now());
         bus.raise(self.source);
     }
 
-    /// Reads what the slot that ends now reads. `false` when the transaction ended with it.
-    fn sample(&mut self, bus: &mut PeripheralBus<'_>) -> bool {
-        let Some(I2cSlot::Bit { read, .. }) = self.current else { return true };
-        match bus.level(self.scl) {
-            PadLevel::High => {}
-            PadLevel::Low => panic!("not built yet (mcu-toolkit T36): an I2C clock held low by a target"),
-            PadLevel::Unknown => {
-                self.give_up(bus, ErrorKind::Bus);
-                return false;
-            }
-        }
-        if read == BitRead::Nothing {
-            return true;
+    /// The last instant a line low since `from` may stay so.
+    fn limit(&self, from: Tick) -> Tick {
+        Tick(from.0.saturating_add(self.timeout.0))
+    }
+
+    /// Reads what the bit that ends now reads: `None` when the transaction goes on, or why it cannot. A bit this controller
+    /// left high must read high.
+    fn sample(&mut self, bus: &PeripheralBus<'_>, drive: DriveCode, read: BitRead) -> Option<ErrorKind> {
+        if read == BitRead::Nothing && drive == DriveCode::Low {
+            return None;
         }
         let level = match bus.level(self.sda) {
             PadLevel::High => true,
             PadLevel::Low => false,
-            PadLevel::Unknown => {
-                self.give_up(bus, ErrorKind::Bus);
-                return false;
-            }
+            PadLevel::Unknown => return Some(ErrorKind::Bus),
         };
         match read {
+            BitRead::Nothing if !level => return Some(ErrorKind::ArbitrationLoss),
             BitRead::Acknowledge(source) if level => {
                 self.failure = Some(ErrorKind::NoAcknowledge(source));
                 self.script.slots.clear();
@@ -388,60 +428,161 @@ impl I2cController {
             }
             BitRead::Acknowledge(_) | BitRead::Nothing => {}
         }
+        None
+    }
+
+    /// Begins the start condition of the transaction.
+    fn begin_start(&mut self, bus: &mut PeripheralBus<'_>) {
+        self.is_contested = false;
+        self.current = self.script.slots.pop_front();
+        self.schedule.push(bus.now(), self.sda, DriveCode::Low);
+        self.phase = I2cPhase::High { until: bus.now().after(self.period.first_half()) };
+    }
+
+    /// Begins the slot after the one that ends now: the low time of SCL, and SDA half way into it. The script of a transaction
+    /// ends with a stop, which has none after it.
+    fn begin_next(&mut self, bus: &mut PeripheralBus<'_>) {
+        let Some(slot) = self.script.slots.pop_front() else { panic!("an I2C transaction has no slot after {:?}", self.current) };
+        let sda = match slot {
+            I2cSlot::Bit { drive, .. } => drive,
+            I2cSlot::Stop => DriveCode::Low,
+            I2cSlot::Start | I2cSlot::Restart => DriveCode::Released,
+        };
+        let low = self.period.second_half();
+        let until = bus.now().after(low);
+        self.current = Some(slot);
+        self.schedule.push(bus.now(), self.scl, DriveCode::Low);
+        self.schedule.push(bus.now().after(Tick(low.0 / 2)), self.sda, sda);
+        self.schedule.push(until, self.scl, DriveCode::Released);
+        self.phase = I2cPhase::Low { until };
+    }
+
+    /// Starts when the bus is free: at once when its lines are high now, once both were high for a period when another
+    /// controller won it before or one is low.
+    fn try_start(&mut self, bus: &mut PeripheralBus<'_>) -> bool {
+        let low = [self.sda, self.scl].map(|pad| bus.level(pad) == PadLevel::Low);
+        if !self.is_contested && low == [false, false] {
+            self.begin_start(bus);
+        } else {
+            self.phase = I2cPhase::Waiting { quiet: None, low, limit: self.limit(bus.now()) };
+        }
         true
     }
 
-    /// Schedules the drives of `slot`, which starts now, and gives its end.
-    fn begin(&mut self, slot: I2cSlot, now: Tick) -> Tick {
-        let low = self.period.second_half();
-        let high = self.period.first_half();
-        let half_low = Tick(low.0 / 2);
-        match slot {
-            I2cSlot::Start => {
-                self.schedule.push(now, self.sda, DriveCode::Low);
-                now.after(high)
+    /// Waits for the lines to be high for a period; whether they were, or one was low past the timeout.
+    fn wait_for_quiet(&mut self, bus: &mut PeripheralBus<'_>, quiet: Option<Tick>, before: [bool; 2], limit: Tick) -> bool {
+        let now = bus.now();
+        let low = [self.sda, self.scl].map(|pad| bus.level(pad) == PadLevel::Low);
+        if low == [false, false] {
+            let from = quiet.unwrap_or(now);
+            if now >= from.after(self.period.whole()) {
+                self.begin_start(bus);
+                return true;
             }
-            I2cSlot::Restart => {
-                self.schedule.push(now, self.scl, DriveCode::Low);
-                self.schedule.push(now.after(half_low), self.sda, DriveCode::Released);
-                self.schedule.push(now.after(low), self.scl, DriveCode::Released);
-                self.schedule.push(now.after(low).after(low), self.sda, DriveCode::Low);
-                now.after(low).after(low).after(high)
-            }
-            I2cSlot::Bit { drive, .. } => {
-                self.schedule.push(now, self.scl, DriveCode::Low);
-                self.schedule.push(now.after(half_low), self.sda, drive);
-                self.schedule.push(now.after(low), self.scl, DriveCode::Released);
-                now.after(low).after(high)
-            }
-            I2cSlot::Stop => {
-                self.schedule.push(now, self.scl, DriveCode::Low);
-                self.schedule.push(now.after(half_low), self.sda, DriveCode::Low);
-                self.schedule.push(now.after(low), self.scl, DriveCode::Released);
-                self.schedule.push(now.after(low).after(high), self.sda, DriveCode::Released);
-                now.after(low).after(high)
-            }
+            self.phase = I2cPhase::Waiting { quiet: Some(from), low, limit };
+            return false;
         }
+        let limit = if low == before { limit } else { self.limit(now) };
+        if now > limit {
+            self.give_up(bus, ErrorKind::Bus);
+            return true;
+        }
+        self.phase = I2cPhase::Waiting { quiet: None, low, limit };
+        false
     }
 
-    /// Ends the slot under way and begins the next; with none left, the transaction is done.
-    fn turn(&mut self, bus: &mut PeripheralBus<'_>) {
-        if !self.sample(bus) {
-            return;
-        }
-        let now = bus.now();
-        match self.script.slots.pop_front() {
-            Some(slot) => {
-                self.current = Some(slot);
-                self.boundary = Some(self.begin(slot, now));
-            }
-            None => {
-                self.schedule.commit(bus);
-                self.free_at = now.after(self.period.second_half());
+    /// Ends the slot under way, whose SCL was high for its time or was pulled low by another (`fell`).
+    fn end_slot(&mut self, bus: &mut PeripheralBus<'_>, fell: bool) {
+        match self.current {
+            Some(I2cSlot::Stop) if fell => self.give_up(bus, ErrorKind::ArbitrationLoss),
+            Some(I2cSlot::Stop) => {
+                bus.drive(self.sda, DriveCode::Released, bus.now());
+                self.free_at = bus.now().after(self.period.second_half());
                 self.end();
                 bus.raise(self.source);
             }
+            Some(I2cSlot::Bit { drive, read }) => match self.sample(bus, drive, read) {
+                Some(failure) => self.give_up(bus, failure),
+                None => self.begin_next(bus),
+            },
+            _ => self.begin_next(bus),
         }
+    }
+
+    /// Lets SDA fall in a repeated start, unless another holds a line.
+    fn fall(&mut self, bus: &mut PeripheralBus<'_>, fell: bool) {
+        match bus.level(self.sda) {
+            PadLevel::High if !fell => {
+                self.schedule.push(bus.now(), self.sda, DriveCode::Low);
+                self.phase = I2cPhase::High { until: bus.now().after(self.period.first_half()) };
+            }
+            PadLevel::Unknown => self.give_up(bus, ErrorKind::Bus),
+            _ => self.give_up(bus, ErrorKind::ArbitrationLoss),
+        }
+    }
+
+    /// Does what is due now; whether something was, and so the next thing may be due too.
+    fn step(&mut self, bus: &mut PeripheralBus<'_>) -> bool {
+        let now = bus.now();
+        let scl = bus.level(self.scl);
+        let fell = scl == PadLevel::Low;
+        match self.phase {
+            I2cPhase::Idle => false,
+            I2cPhase::Begin(None) => {
+                self.phase = I2cPhase::Begin(Some(self.free_at.max(now)));
+                true
+            }
+            I2cPhase::Begin(Some(from)) => now >= from && self.try_start(bus),
+            I2cPhase::Waiting { quiet, low, limit } => self.wait_for_quiet(bus, quiet, low, limit),
+            I2cPhase::Low { until } if now >= until => {
+                self.phase = I2cPhase::Rising { limit: self.limit(until) };
+                true
+            }
+            I2cPhase::Rising { limit } if fell => {
+                if now > limit {
+                    self.give_up(bus, ErrorKind::Bus);
+                }
+                now > limit
+            }
+            // A clock line that never had a level is a bus with no pull-up.
+            I2cPhase::Rising { .. } if scl == PadLevel::Unknown => {
+                self.give_up(bus, ErrorKind::Bus);
+                true
+            }
+            I2cPhase::Rising { .. } => {
+                self.phase = if self.current == Some(I2cSlot::Restart) {
+                    I2cPhase::Setup { until: now.after(self.period.second_half()) }
+                } else {
+                    I2cPhase::High { until: now.after(self.period.first_half()) }
+                };
+                true
+            }
+            I2cPhase::Setup { until } if fell || now >= until => {
+                self.fall(bus, fell);
+                true
+            }
+            I2cPhase::High { until } if fell || now >= until => {
+                self.end_slot(bus, fell);
+                true
+            }
+            I2cPhase::Low { .. } | I2cPhase::Setup { .. } | I2cPhase::High { .. } => false,
+        }
+    }
+
+    /// When the phase goes on: at an instant, and at the crossings of the lines another may move.
+    fn attention(&self) -> Attention {
+        let (at, pads) = match self.phase {
+            I2cPhase::Idle | I2cPhase::Begin(None) => (None, PadMask::NONE),
+            I2cPhase::Begin(Some(from)) => (Some(from), PadMask::NONE),
+            I2cPhase::Low { until } => (Some(until), PadMask::NONE),
+            I2cPhase::Waiting { quiet, limit, .. } => {
+                let both = PadMask::of(self.sda).union(PadMask::of(self.scl));
+                (Some(quiet.map_or_else(|| Tick(limit.0.saturating_add(1)), |from| from.after(self.period.whole()))), both)
+            }
+            I2cPhase::Rising { limit } => (Some(Tick(limit.0.saturating_add(1))), PadMask::of(self.scl)),
+            I2cPhase::Setup { until } | I2cPhase::High { until } => (Some(until), PadMask::of(self.scl)),
+        };
+        Attention { at, pads, conversions: false }
     }
 }
 
@@ -452,18 +593,9 @@ impl Peripheral for I2cController {
             bus.drive(self.sda, DriveCode::Released, bus.now());
             bus.drive(self.scl, DriveCode::Released, bus.now());
         }
-        if self.running && self.boundary.is_none() {
-            self.boundary = Some(self.free_at.max(bus.now()));
-        }
-        if self.boundary.is_some_and(|boundary| bus.now() >= boundary) {
-            self.turn(bus);
-        }
+        while self.step(bus) {}
         self.schedule.commit(bus);
-        let next = self.schedule.next();
-        let at = match (next, self.boundary) {
-            (Some(drive), Some(boundary)) => Some(drive.min(boundary)),
-            (one, other) => one.or(other),
-        };
-        Attention { at, ..Attention::IDLE }
+        let drives = self.schedule.next().map_or(Attention::IDLE, Attention::at);
+        drives.union(self.attention())
     }
 }
