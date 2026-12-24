@@ -176,8 +176,8 @@ impl TraitTyping<'_, '_> {
 
     /// Judges every derive of the struct or enum `decl` whose fields are `fields` (H.8 rules 4 and
     /// 6): a required trait left out, a field without the trait and `Default` on an enum are
-    /// `E0180` naming the trait, and a field without `Default` is `E0187` naming the field and its
-    /// type. `false` when one is refused.
+    /// `E0187` naming the trait, as a written `impl` that does not hold is (§3.7.3), and a field without
+    /// `Default` names the field and its type. `false` when one is refused.
     pub(in crate::types) fn judge_derives(&mut self, decl: DeclarationId, file: FileId, span: Span, fields: &[FieldType]) -> bool {
         let is_enum = matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_));
         let name = if is_enum { CheckedType::enumeration(decl) } else { CheckedType::structure(decl) }.name(self.state.design);
@@ -243,9 +243,9 @@ impl TraitTyping<'_, '_> {
         }
     }
 
-    /// A derive that does not hold: `E0180`, the type the position needs lacks the trait.
+    /// A derive that does not hold: `E0187`, as a written `impl` of the trait for the type gives (§3.7.3, H.8 rule 6).
     fn derive_refused(&mut self, file: FileId, span: Span, message: String) {
-        self.coded(file, "E0180", span, message, "a derive that does not hold");
+        self.coded(file, "E0187", span, message, "a derive that does not hold");
     }
 
     /// `==` or `!=` on a value of `ty` needs `PartialEq`; an ordering operator needs `PartialOrd`

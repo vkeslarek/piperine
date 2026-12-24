@@ -239,7 +239,7 @@ fn derived_traits_give_comparison_and_default() {
     CheckedSource::assert_clean(&CheckedSource::source("", defaults));
     // H.8 rule 7: `bool` has `PartialEq` and `Eq` by the impls of `std`, and no `PartialOrd`
     CheckedSource::assert_clean(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct Flag { b: bool }", "let f = Flag { b: true } == Flag { b: false };"));
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, PartialOrd)]\nstruct Flag { b: bool }", "let f = Flag { b: true };"), "E0180", "a field of type `bool` does not implement `PartialOrd`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, PartialOrd)]\nstruct Flag { b: bool }", "let f = Flag { b: true };"), "E0187", "a field of type `bool` does not implement `PartialOrd`");
 }
 
 #[test]
@@ -255,10 +255,24 @@ fn comparing_without_the_trait_is_refused_naming_it() {
     CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = (1.0, P { x: 1.0 }) == (1.0, P { x: 1.0 });"), "E0180", "a type that derives `PartialEq`");
     CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = [P { x: 1.0 }] == [P { x: 1.0 }];"), "E0180", "a type that derives `PartialEq`");
     // H.8 rule 6: a derive needs the trait on every field; a float has no `Eq` (H.8 resolution)
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct P { x: f64 }", "let h = P { x: 1.0 };"), "E0180", "`Eq`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct P { x: f64 }", "let h = P { x: 1.0 };"), "E0187", "`Eq`");
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq)]\nstruct Q { x: u8 }\n#[derive(PartialEq)]\nstruct P { q: Q, n: f64 }\n#[derive(Default)]\nstruct D { q: Q }", "let h = D::default();"), "E0187", "`Default`");
     // H.8 rule 3: `Ord` requires `Eq` and `PartialOrd`
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Ord)]\nstruct P { x: u8 }", "let h = P { x: 1 };"), "E0180", "`#[derive(Ord)]` on struct `P` needs `#[derive(Eq)]`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Ord)]\nstruct P { x: u8 }", "let h = P { x: 1 };"), "E0187", "`#[derive(Ord)]` on struct `P` needs `#[derive(Eq)]`");
+}
+
+#[test]
+fn a_derive_and_a_written_impl_that_do_not_hold_have_one_code() {
+    // H.8 rules 2 and 3, §3.7.3: `Eq` and `PartialOrd` require `PartialEq`, `Ord` requires `Eq` and `PartialOrd`; a type that
+    // leaves the required trait out is `E0187`, whether it derives the trait or writes the `impl`.
+    for (name, functions) in [("Eq", ""), ("PartialOrd", "fn lt(self, other: Self) -> bool { false } fn le(self, other: Self) -> bool { false } fn gt(self, other: Self) -> bool { false } fn ge(self, other: Self) -> bool { false }"), ("Ord", "")] {
+        let (_, derived) = CheckedSource::standard_body_diagnostics(&format!("#[derive({name})]\nstruct Cell {{ x: u8 }}"), "let c = Cell { x: 1 };");
+        let derived = CheckedSource::codes(&derived);
+        assert!(!derived.is_empty() && derived.iter().all(|code| *code == "E0187"), "derive {name}: {derived:?}");
+        let (_, written) = CheckedSource::standard_body_diagnostics(&format!("struct Cell {{ x: u8 }}\nimpl {name} for Cell {{ {functions} }}"), "let c = Cell { x: 1 };");
+        let written = CheckedSource::codes(&written);
+        assert!(!written.is_empty() && written.iter().all(|code| *code == "E0187"), "impl {name}: {written:?}");
+    }
 }
 
 #[test]
@@ -268,7 +282,7 @@ fn debug_and_hash_derives_are_accepted() {
     let items = "#[derive(Debug, Hash, PartialEq, Eq)]\nstruct Id { n: u8, up: bool }\n#[derive(Repr, Debug, Hash)]\nenum Edge { Rise, Fall }";
     CheckedSource::assert_clean(&CheckedSource::source(items, "let a = Id { n: 1, up: true }; let e = Edge::Rise;"));
     CheckedSource::assert_clean(&CheckedSource::source("#[derive(Debug)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"));
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Hash)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"), "E0180", "`Hash`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Hash)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"), "E0187", "`Hash`");
     // an unknown derive name is E0161 at the name, and `Clone` and `Copy` are unknown names
     for name in ["Clone", "Copy", "Frobnicate"] {
         let design = PomSource::with_traits(&CheckedSource::source(&format!("#[derive({name})]\nstruct Pt {{ x: f64 }}"), "let p = Pt { x: 1.0 };"));
@@ -280,7 +294,7 @@ fn debug_and_hash_derives_are_accepted() {
 fn an_enum_deriving_default_is_refused() {
     // CV-12 AC 1, D4, H.8 rule 4: "An enum does not derive `Default`", refused naming `Default`.
     let src = CheckedSource::source("#[derive(Repr, Default)]\nenum Mode { Off, On }", "let m = Mode::Off;");
-    CheckedSource::assert_refused(&src, "E0180", "`Default`");
+    CheckedSource::assert_refused(&src, "E0187", "`Default`");
 }
 
 #[test]
