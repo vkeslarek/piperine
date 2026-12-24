@@ -8,7 +8,7 @@ mod documentation;
 mod items;
 mod netlist;
 
-use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, ObservableScope, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
 use piperine_plan::{BodyPlan, PinLayout};
 
@@ -160,7 +160,7 @@ pub struct OperatingPointVariableInfo {
     pub path: String,
     /// The type as the language writes it.
     pub value_type: String,
-    /// The doc comments of the `let`, or of the signal that is an explicit node, as written.
+    /// The doc comments of the `let`, as written.
     pub docs: Vec<String>,
 }
 
@@ -355,11 +355,12 @@ impl Metadata {
         for instance in ir.instances() {
             let body = instance.body();
             for (k, observable) in body.observables().iter().enumerate() {
-                if !BodyPlan::can_carry_observable(body, k) {
+                // an explicit node is read by its path as a node is (§6 rule 19): it is no named `let` (§11 rule 6)
+                if observable.scope == ObservableScope::Signal || !BodyPlan::can_carry_observable(body, k) {
                     continue;
                 }
                 let path = format!("{}.{}", instance.path(), observable.host_name());
-                let docs = docs.at(&observable.origin, &["Let", "Signal", "Port"]);
+                let docs = docs.at(&observable.origin, &["Let"]);
                 variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)), docs });
             }
         }
