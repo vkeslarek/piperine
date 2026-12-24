@@ -11,8 +11,8 @@ use crate::ids::{ExpressionId, IrTypeId};
 use crate::model::{BodyData, Carrier, CarrierRole, Expression, FunctionData, IrOrigin, LiveStart, ReprForm, StartItem, TypeData, ModelTypeKind, ValueType};
 use crate::typing::Typing;
 
-/// A type written in the IR, with the item that wrote it and where.
-type WrittenType = (String, IrOrigin, ValueType);
+/// A type written in the IR that is not well formed: the item that wrote it, where, and what is wrong with it.
+type MalformedType = (String, IrOrigin, String);
 
 impl TypeCheck<'_> {
     /// Runs the type passes in their order.
@@ -29,30 +29,28 @@ impl TypeCheck<'_> {
     /// Every type written in the IR is well formed: an integer width in 1..=2^32 - 1 (Q4 of the number widths, which supersedes the earlier 1..=64: a width past 64 is a `U64` field of `ceil(N/64)` elements).
     fn declared_types(&mut self) {
         let ir = self.reader.ir;
-        let mut found: Vec<WrittenType> = Vec::new();
+        let mut found: Vec<MalformedType> = Vec::new();
         for body in &ir.bodies {
             self.body_types(body, &mut found);
         }
         for net in &ir.nets {
-            found.push((format!("net {}", net.path), net.origin.clone(), net.value_type.clone()));
+            self.collect_malformed(&mut found, || format!("net {}", net.path), &net.origin, &net.value_type);
         }
         for function in &ir.functions {
             let item = format!("function {}", function.name);
             for l in &function.locals {
-                found.push((format!("{item} local {}", l.name), function.origin.clone(), l.value_type.clone()));
+                self.collect_malformed(&mut found, || format!("{item} local {}", l.name), &function.origin, &l.value_type);
             }
-            found.push((format!("{item} result"), function.origin.clone(), function.return_type.clone()));
+            self.collect_malformed(&mut found, || format!("{item} result"), &function.origin, &function.return_type);
         }
         for (i, data) in ir.expressions.iter().enumerate() {
-            found.push((format!("expr {i}"), data.origin.clone(), data.value_type.clone()));
+            self.collect_malformed(&mut found, || format!("expr {i}"), &data.origin, &data.value_type);
             if let Expression::Cast { to, .. } = &data.kind {
-                found.push((format!("expr {i}"), data.origin.clone(), to.clone()));
+                self.collect_malformed(&mut found, || format!("expr {i}"), &data.origin, to);
             }
         }
-        for (item, origin, value_type) in found {
-            if let Some(what) = self.malformed(&value_type) {
-                self.findings.report(item, origin, what);
-            }
+        for (item, origin, what) in found {
+            self.findings.report(item, origin, what);
         }
         for (index, data) in ir.types.iter().enumerate() {
             self.type_instance(data);
@@ -60,19 +58,27 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// The types `body` writes (its params, locals, stream fields and carriers) into `found`; a
+    /// Adds `value_type`, written at `origin` by the item `item` names, to `found` when it is not well formed. The item is named only
+    /// then: the name of a body lists its key params, and one text for each of its params would be the square of them.
+    fn collect_malformed(&self, found: &mut Vec<MalformedType>, item: impl FnOnce() -> String, origin: &IrOrigin, value_type: &ValueType) {
+        if let Some(what) = self.malformed(value_type) {
+            found.push((item(), origin.clone(), what));
+        }
+    }
+
+    /// The types `body` writes (its params, locals, stream fields and carriers) that are not well formed, into `found`; a
     /// stream field or a carrier a pin cannot hold, and a carrier's initial value, are checked here.
-    fn body_types(&mut self, body: &BodyData, found: &mut Vec<WrittenType>) {
+    fn body_types(&mut self, body: &BodyData, found: &mut Vec<MalformedType>) {
         let item = format!("body {}", body.name);
         for p in &body.params {
-            found.push((format!("{item} param {}", p.name), p.origin.clone(), p.value_type.clone()));
+            self.collect_malformed(found, || format!("{item} param {}", p.name), &p.origin, &p.value_type);
         }
         for l in body.locals.iter().chain(&body.drive_locals) {
-            found.push((format!("{item} local {}", l.name), body.origin.clone(), l.value_type.clone()));
+            self.collect_malformed(found, || format!("{item} local {}", l.name), &body.origin, &l.value_type);
         }
         for r in &body.reactions {
             for l in &r.locals {
-                found.push((format!("{item} reaction local {}", l.name), r.origin.clone(), l.value_type.clone()));
+                self.collect_malformed(found, || format!("{item} reaction local {}", l.name), &r.origin, &l.value_type);
             }
         }
         for stream in &body.streams {
@@ -85,12 +91,12 @@ impl TypeCheck<'_> {
                 if !names.insert(f.name.as_str()) {
                     self.findings.report(at.clone(), body.origin.clone(), format!("stream {} has two fields named {}", stream.name, f.name));
                 }
-                found.push((at, body.origin.clone(), f.value_type.clone()));
+                self.collect_malformed(found, || at, &body.origin, &f.value_type);
             }
         }
         for c in &body.carriers {
             self.carrier_type(&item, c);
-            found.push((format!("{item} carrier {}", c.name), c.origin.clone(), c.value_type.clone()));
+            self.collect_malformed(found, || format!("{item} carrier {}", c.name), &c.origin, &c.value_type);
         }
         self.kept_initial_values(&item, body);
         for start in &body.live_starts {

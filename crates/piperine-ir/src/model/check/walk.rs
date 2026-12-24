@@ -1,8 +1,9 @@
 //! The state of the type check's code walk: the owner whose code is walked, the walk's memo and
 //! scope, where in the code an expression sits, and the steps of the iterative walk.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
+use super::bound_locals::{BoundLocals, BoundSet};
 use crate::contributions::Contributions;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, Ir, IrOrigin, QuantityRole, ValueType};
@@ -157,19 +158,15 @@ pub(super) struct CodeWalk {
     /// The distinct expressions that claim each `limit` / `ac_stim` site.
     pub(super) limit_users: Vec<BTreeSet<ExpressionId>>,
     pub(super) stimulus_users: Vec<BTreeSet<ExpressionId>>,
-    /// Locals bound in the scope being walked (a `let` after its init until its block ends,
-    /// closure parameters in the closure's body, function parameters throughout).
-    pub(super) bound: Vec<bool>,
-    /// The id of the current `bound` set, interned: part of a visit's key.
-    pub(super) scope: u32,
-    scopes: HashMap<Vec<bool>, u32>,
+    /// The locals bound in the scope being walked; their set is part of a visit's key.
+    pub(super) bound: BoundLocals,
     /// Local reads already reported as unbound.
     pub(super) unbound: HashSet<ExpressionId>,
     /// Expressions whose own checks ran.
     pub(super) seen: HashSet<ExpressionId>,
     /// Expression and statement visits already made, per placement and scope.
-    pub(super) done: HashSet<(ExpressionId, WalkPosition, u32)>,
-    pub(super) statements_done: HashSet<(StatementId, WalkPosition, bool, u32)>,
+    pub(super) done: HashSet<(ExpressionId, WalkPosition, BoundSet)>,
+    pub(super) statements_done: HashSet<(StatementId, WalkPosition, bool, BoundSet)>,
     /// Expressions being walked: meeting one again is a cycle.
     pub(super) on_stack: HashSet<ExpressionId>,
     /// The follow-up steps of the step being taken, in evaluation order.
@@ -183,38 +180,24 @@ impl CodeWalk {
         for slot in slots.iter_mut().take(bound) {
             *slot = true;
         }
-        let mut walk = CodeWalk {
+        CodeWalk {
             owner,
             limit_users: Vec::new(),
             stimulus_users: Vec::new(),
-            bound: slots,
-            scope: 0,
-            scopes: HashMap::new(),
+            bound: BoundLocals::new(&slots),
             unbound: HashSet::new(),
             seen: HashSet::new(),
             done: HashSet::new(),
             statements_done: HashSet::new(),
             on_stack: HashSet::new(),
             pending: Vec::new(),
-        };
-        walk.intern_scope();
-        walk
+        }
     }
 
     /// A walk of `owner`'s code where the `analog` block of its body ends, with the locals `bound` marks bound.
     pub(super) fn at_block_end(owner: Owner, bound: &[bool]) -> Self {
-        let mut walk = CodeWalk::new(owner, 0);
-        for (slot, held) in walk.bound.iter_mut().zip(bound) {
-            *slot = *held;
-        }
-        walk.intern_scope();
-        walk
-    }
-
-    /// Interns the current `bound` set as the scope id of the visits that follow.
-    pub(super) fn intern_scope(&mut self) {
-        let next = self.scopes.len() as u32;
-        self.scope = *self.scopes.entry(self.bound.clone()).or_insert(next);
+        let slots: Vec<bool> = (0..owner.locals.len()).map(|local| bound.get(local).copied().unwrap_or(false)).collect();
+        CodeWalk { bound: BoundLocals::new(&slots), ..CodeWalk::new(owner, 0) }
     }
 }
 
@@ -247,7 +230,7 @@ pub(super) enum WalkStep {
     /// A `let` has evaluated its init: its local is bound.
     Bind(u32),
     /// A block or a closure ends: the locals it bound go out of scope.
-    Restore(Vec<bool>),
+    Restore(BoundSet),
 }
 
 /// One visit of an expression by the walk: which it is, where it was written, the type it records,

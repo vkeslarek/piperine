@@ -37,6 +37,7 @@ mod capabilities;
 mod check;
 mod crates;
 mod declaration;
+mod declaration_order;
 mod declared_stage;
 mod design;
 mod ids;
@@ -59,6 +60,7 @@ pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternI
 pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};
 pub use reflect::{Crate, ReflectedAlias, ReflectedArgument, ReflectedAttribute, ReflectedBlock, FieldBinding, Behavior, ReflectedBinding, ReflectedCommit, Const, ReflectedContribution, Definition, GenerationArm, Generation, ReflectedInstance, Let, ReflectedReference, ReflectedWriter, ReflectedModule, ReflectedNature, ReflectedParam, ReflectedPort, ReflectedReaction, Signal, Declaration, Enum, ReflectedExpression, ReflectedField, ReflectedFnParam, ReflectedFunction, ReflectedGenericParam, Impl, ImportRef, Namespace, ReflectedPath, ReflectedPattern, Reflect, SourceFile, ReflectedStatement, Struct, ReflectedTrait, ReflectedType, Use, ReflectedVariant};
 pub(crate) use body_walk::BodyWalk;
+pub(crate) use declaration_order::DeclarationOrder;
 pub use resolution::*;
 pub use source::{DiskSources, MemorySources, SourceProvider};
 

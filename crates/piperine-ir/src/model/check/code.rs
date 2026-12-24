@@ -49,7 +49,7 @@ impl TypeCheck<'_> {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
             }
             self.site_claims(&walk);
-            block_locals = walk.bound;
+            block_locals = walk.bound.slots();
         }
         self.observables(body, &block_locals);
         self.drives(body);
@@ -296,15 +296,9 @@ impl TypeCheck<'_> {
                     walk.on_stack.remove(&id);
                 }
                 WalkStep::Bind(local) => {
-                    if let Some(slot) = walk.bound.get_mut(local as usize) {
-                        *slot = true;
-                    }
-                    walk.intern_scope();
+                    walk.bound.bind(local);
                 }
-                WalkStep::Restore(bound) => {
-                    walk.bound = bound;
-                    walk.intern_scope();
-                }
+                WalkStep::Restore(bound) => walk.bound.restore(bound),
                 WalkStep::Statement(id, position, top) => self.statement(walk, id, position, top),
                 WalkStep::Expression(id, position) => self.expression(walk, id, position),
             }

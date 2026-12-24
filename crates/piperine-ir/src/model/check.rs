@@ -36,6 +36,7 @@ use crate::ids::ExpressionId;
 use crate::model::{TypeConstant, EmitField, Ir, IrOrigin, ReprForm, Statement, ValueType};
 
 mod aggregates;
+mod bound_locals;
 mod carrier_array;
 mod classes;
 mod code;

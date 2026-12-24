@@ -30,6 +30,7 @@ mod bindings;
 mod evaluator;
 mod faults;
 mod instance_items;
+mod shared_table;
 
 pub use bindings::Bindings;
 pub(in crate::elaboration) use bindings::{HeldConstant, PlacedLength, PlacedLengths};

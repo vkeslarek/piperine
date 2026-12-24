@@ -8,11 +8,12 @@
 //! top.
 
 use super::StructureLowering;
+use std::collections::BTreeMap;
 use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSpec, IrNetId, BuildNetSpec, NodeRef, NodeSpec, IrOrigin, ParamOrigin, StartItem, Terminal};
 
 use super::body::{ModulePlan, ParamPlan};
 use super::live_starts::InstanceStarts;
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::multipliers::Multiplier;
 use super::structural::BodyKey;
@@ -95,6 +96,11 @@ impl Placing {
         captured.sort_by_key(|(index, _)| *index);
         captured.into_iter().map(|(_, value)| value).collect()
     }
+
+    /// The first value the placement writes for each param, with its expression, by the index of the param.
+    fn given_by_param(&self) -> BTreeMap<usize, (TypeConstant, BodyExpressionId)> {
+        self.given.iter().rev().map(|(index, value, expr)| (*index as usize, (*value, *expr))).collect()
+    }
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -123,7 +129,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// [`StructureLowering::place`] on the stack it runs on.
     fn place_instance(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
-        let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.clone();
+        let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.ordered().to_vec();
         let BoundParams { values: mut params, bindings, defaulted } = self.bind_params(&placing, &param_plans)?;
         // the params of the body: its own, those of the instances above it, then what its function values captured
         let first_captured = param_plans.len() + placing.inherited.len();
@@ -404,7 +410,8 @@ impl StructureLowering<'_, '_, '_> {
     /// chain (when the placement is written through one) that wrote the value given, the placement's block, else the default. A value the host bound before
     /// the run is the host's, which the host records; here it is the placement's or the default.
     fn param_origins(&self, placing: &Placing, count: usize) -> Vec<ParamOrigin> {
-        (0..count).map(|index| self.value_origin(placing.alias, placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| *expr))).collect()
+        let given = placing.given_by_param();
+        (0..count).map(|index| self.value_origin(placing.alias, given.get(&index).map(|(_, expr)| *expr))).collect()
     }
 
     /// Where the value `given` of a param came from, for a placement written through `alias` when it is through one: the block of the
@@ -419,19 +426,29 @@ impl StructureLowering<'_, '_, '_> {
         ParamOrigin::Placement
     }
 
+    /// The default `plan` gives a param of an instance whose earlier params hold `bound`. It reads those and no other: the params of
+    /// the body lowered last are not its own.
+    fn default_of_placed(&mut self, plan: &ParamPlan, bound: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+        let outer = self.state.constants.set_frame_params(Bindings::new());
+        let default = self.default_at(plan, bound);
+        self.state.constants.set_frame_params(outer);
+        default
+    }
+
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else
     /// the default (one that reads earlier params folded over their values here, §8.1.16), the bindings its children's param
     /// values read, and which params took their default. A required param left out, by the placement or, for the top, by the host, is `E0319`; a false `where` is `E0317`, naming the param's path.
     fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<BoundParams> {
+        let given = placing.given_by_param();
         let mut values = Vec::new();
         let mut bindings = Bindings::new();
         let mut defaulted = Vec::new();
         let mut ok = true;
         for (index, param) in plans.iter().enumerate() {
-            let given = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, value, _)| *value);
-            let bound = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
+            let written = given.get(&index).map(|(value, _)| *value);
+            let bound = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(written) {
                 Some(value) => Some(value),
-                None => match self.default_at(param, &bindings) {
+                None => match self.default_of_placed(param, &bindings) {
                     Ok(value) => {
                         defaulted.push(index as u32);
                         value
@@ -473,7 +490,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         for (index, param) in plans.iter().enumerate() {
             let Some(cond) = param.where_ else { continue };
-            let at = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| self.state.design.expression_node(*expr).span).unwrap_or(placing.span);
+            let at = given.get(&index).map(|(_, expr)| self.state.design.expression_node(*expr).span).unwrap_or(placing.span);
             match self.state.constants.value(cond, &bindings) {
                 Ok(TypeConstant::Bool(true)) => {}
                 Ok(TypeConstant::Bool(false)) => {

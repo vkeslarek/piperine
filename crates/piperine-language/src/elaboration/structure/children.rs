@@ -269,9 +269,14 @@ impl StructureLowering<'_, '_, '_> {
         let mut values = Bindings::new();
         let substitution = self.placed_substitution(instance);
         self.hold_wanted_lengths((fields, &[]), None, &substitution, &scope.values.keys.overlaid(&scope.values.unrolled));
+        let mut given = BTreeMap::new();
+        for field in fields {
+            if let PomResolution::Declaration(param) = field.resolution {
+                given.entry(param).or_insert(field.value);
+            }
+        }
         for key in self.state.structure.keys.of(module).to_vec() {
-            let given = fields.iter().find(|f| f.resolution == PomResolution::Declaration(key)).map(|field| field.value);
-            let written = match given {
+            let written = match given.get(&key).copied() {
                 Some(value) => match self.fold_param_value(value, &self.key_bindings(scope, key)) {
                     Ok(value) => Some(value),
                     Err(fault) => {
@@ -300,7 +305,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(instance) = instance {
             self.plan_instance_params(module, instance);
         }
-        let plan = self.plans_of(module, instance).and_then(|plans| plans.iter().find(|p| p.declaration == key)).cloned();
+        let plan = self.plans_of(module, instance).and_then(|plans| plans.of(key)).cloned();
         let default = match (written, plan) {
             (None, Some(plan)) => match self.default_of_instance(instance, &plan, &self.default_bindings_of_key(key, earlier)) {
                 Ok(default) => default,

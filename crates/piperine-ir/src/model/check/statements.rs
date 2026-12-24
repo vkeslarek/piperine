@@ -14,7 +14,7 @@ impl TypeCheck<'_> {
     /// checks, then the steps of its expressions.
     pub(super) fn statement(&mut self, walk: &mut CodeWalk, id: StatementId, position: WalkPosition, top: bool) {
         let Some(statement) = self.reader.ir.statements.get(id.index()) else { return };
-        if !walk.statements_done.insert((id, position, top, walk.scope)) {
+        if !walk.statements_done.insert((id, position, top, walk.bound.current())) {
             return;
         }
         let origin = self.reader.statement_origin(statement);

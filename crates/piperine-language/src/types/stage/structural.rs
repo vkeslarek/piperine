@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, StructClass};
+use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, DeclarationOrder, Design, StructClass};
 
 use super::bindings::BindingValues;
 use super::inference::{StageTable, TemplateItems};
@@ -93,17 +93,22 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     /// fixed at elaboration is folded then, so the params declared before it that it reads are fixed too, and what their defaults
     /// read in turn. A param is fixed when `types` holds it structural or when its type is of an elaboration value.
     pub(in crate::types) fn of_fixed_defaults(&self, types: &Types<'d>, defaults: &BTreeMap<BodyExpressionId, DeclarationId>) -> BTreeSet<DeclarationId> {
-        let mut fixed = BTreeSet::new();
-        let (mut waiting, mut settled) = (defaults.iter().map(|(default, owner)| (*default, *owner)).collect::<Vec<_>>(), false);
-        while !settled {
-            let (folded, live): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|(_, owner)| fixed.contains(owner) || types.is_structural_param(*owner) || self.holds_an_elaboration_value(types, *owner));
-            for (default, owner) in &folded {
-                // the block of a template is folded with the default that writes it
-                let read = self.walk(vec![*default], TemplateBlocks::Read).params;
-                fixed.extend(read.into_iter().filter(|read| self.design.declared_before(*read, *owner)));
+        let by_owner: BTreeMap<DeclarationId, BodyExpressionId> = defaults.iter().map(|(default, owner)| (*owner, *default)).collect();
+        let mut pending: Vec<DeclarationId> = by_owner.keys().copied().filter(|owner| types.is_structural_param(*owner) || self.holds_an_elaboration_value(types, *owner)).collect();
+        let mut folded: BTreeSet<DeclarationId> = pending.iter().copied().collect();
+        let (mut fixed, mut order) = (BTreeSet::new(), DeclarationOrder::default());
+        // each default is folded once, however long the chain of params is
+        while let Some(owner) = pending.pop() {
+            let Some(default) = by_owner.get(&owner) else { continue };
+            // the block of a template is folded with the default that writes it
+            for read in self.walk(vec![*default], TemplateBlocks::Read).params {
+                if order.declared_before(self.design, read, owner) {
+                    fixed.insert(read);
+                    if folded.insert(read) {
+                        pending.push(read);
+                    }
+                }
             }
-            settled = folded.is_empty();
-            waiting = live;
         }
         fixed
     }
