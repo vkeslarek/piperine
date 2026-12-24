@@ -1,0 +1,9 @@
+//! items: note D.1/1, note E.3/1
+//! expect: refuse E0304 at 8:13
+
+module Delay<const N: usize>(in clk: Bit) where N >= 1 { }
+
+module Top() {
+    signal clk: Bit = false;
+    let d = Delay::<0>(clk);
+}

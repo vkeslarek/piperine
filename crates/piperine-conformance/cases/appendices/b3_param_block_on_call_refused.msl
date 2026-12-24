@@ -1,0 +1,7 @@
+//! items: B.3.3/9
+//! expect: refuse E0180 at 6:13
+
+fn f(a: u8) -> u8 { a }
+module Top() {
+    let z = f(1u8) { k: 1u8 };
+}

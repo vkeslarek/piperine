@@ -1,0 +1,12 @@
+//! items: B.3.7/11
+//! expect: accept
+
+module Top() {
+    signal q: Bit = false;
+    signal seen: Bit = false;
+}
+digital for Top {
+    on q.changed() {
+        seen <- q;
+    }
+}

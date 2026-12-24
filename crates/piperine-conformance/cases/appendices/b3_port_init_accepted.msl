@@ -1,0 +1,5 @@
+//! items: B.3.3/12
+//! expect: accept
+
+module M(out a: Bit = false) { }
+module Top() { }

@@ -1,0 +1,9 @@
+//! items: A.2/4, A.2/5, A.2/8, note A.2/4
+//! expect: accept
+
+const R: f64 = 100.0;
+const C: f64 = 1k;
+const H: u8 = 0xf;
+const M: u8 = 255;
+const N: i8 = 127i8;
+module Top() { }

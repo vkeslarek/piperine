@@ -1,0 +1,13 @@
+//! items: B.3.3/3, note B.3.5/4, B.3.7/4
+//! expect: accept
+
+struct P { x: u8 }
+fn f(p: P) -> u8 where (P { x: 1u8 }).x == 1u8 { p.x }
+fn g(a: bool) -> u8 { if a { 1 } else { 2 } }
+module Top() {
+    signal s: Bit = false;
+}
+digital for Top {
+    on s.changed() {
+    }
+}

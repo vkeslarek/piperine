@@ -1,0 +1,14 @@
+//! items: H.4/2
+//! expect: fail op E0105
+
+module Top() {
+    signal two: Bit<u8> = 2;
+}
+
+digital for Top {
+    on init() {
+        let none: Option<u8> = None;
+        require("H.4/2", two == 2u8 || none.unwrap() == 0u8);
+        require("H.4/2", two != 2u8 || none.unwrap() == 0u8);
+    }
+}

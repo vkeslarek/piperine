@@ -1,0 +1,19 @@
+//! items: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2
+//! expect: run op
+//! checks: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2
+
+module Top() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Top {
+    on init() {
+        let thousand: f64 = 1k;
+        require("A.2/1", thousand == 1000.0);
+        require("A.2/2", 1m == 0.001 && 1M == 1000000.0);
+        require("A.2/3", 1u8 == 1u8 && 1u == 0.000001 && 1f64 == 1.0 && 1f == 1.0e-15);
+        require("A.2/6", 2.2u == 2.2e-6);
+        require("A.2/7", -1k == 0.0 - 1000.0);
+        require("note A.2/2", -128i8 < 0i8 && -128i8 - 1i8 == 127i8);
+    }
+}

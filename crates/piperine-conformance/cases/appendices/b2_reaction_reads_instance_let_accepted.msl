@@ -1,0 +1,13 @@
+//! items: B.2.3/2
+//! expect: accept
+
+module Inverter(x: bool) -> bool { !x }
+module Top() {
+    signal s: Bit = false;
+    let held = Inverter(s);
+}
+digital for Top {
+    on s.changed() {
+        let read = held;
+    }
+}

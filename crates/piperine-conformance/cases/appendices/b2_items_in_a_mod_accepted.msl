@@ -1,0 +1,13 @@
+//! items: B.2.3/3
+//! expect: accept
+
+mod parts {
+    pub nature Line;
+    impl Discrete<bool> for Line {}
+    pub module Source(out q: Line = false) { }
+    digital for Source {
+        on init() { q <- true; }
+    }
+    pub alias Other = Source;
+}
+module Top() { }

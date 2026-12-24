@@ -1,0 +1,6 @@
+//! items: B.3.3/14
+//! expect: accept
+
+module M<const N: usize>(a: Electrical) { }
+analog<N> for M<N> { }
+module Top() { }

@@ -1,0 +1,5 @@
+//! items: note B.3.6/2
+//! expect: accept
+
+const K: u8 = 1;
+module Top() { }

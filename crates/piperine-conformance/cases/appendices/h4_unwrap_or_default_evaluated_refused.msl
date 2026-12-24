@@ -1,0 +1,6 @@
+//! items: H.4/3
+//! expect: refuse E0104 at 5:33
+
+module Top() {
+    k: u8 = Some(1u8).unwrap_or(1u8 / 0u8);
+}

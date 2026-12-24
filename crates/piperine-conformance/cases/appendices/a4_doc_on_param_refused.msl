@@ -1,0 +1,6 @@
+//! items: A.4/1
+//! expect: refuse E0900 at 4:6
+
+fn f(/// doc
+    x: u8) -> u8 { x }
+module Top() { }
