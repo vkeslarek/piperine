@@ -353,11 +353,11 @@ fn the_cli_chapter_closes_the_fundamentals_before_the_cheat_sheet() {
     // `errors` and before `cheatsheet`, which closes the part; Part 2 follows with `pom`, `abi`,
     // `device-authoring`, `solver`, `compiler`, `structure` and `host` (the Book's order: reading errors 14, the
     // command line 15, the cheat sheet 16, then the object model 17 to how Piperine is organized 22 and
-    // the host library 23, the reference chapter of PYH-15.2); Part 3, the SPICE model library, closes the Book with `bipolar` 24 and `spice-bsim` 25; the chapter numbers are consecutive from 1
+    // the host library 23, the reference chapter of PYH-15.2); Part 3, the SPICE model library, closes the Book, from `spice` 24 to `sizing` 35; the chapter numbers are consecutive from 1
     let html = BookHtml::content();
     let ids = BookHtml::chapter_ids(&html);
-    let tail: Vec<&str> = ids.iter().rev().take(12).rev().map(String::as_str).collect();
-    assert_eq!(tail, ["errors", "cli", "cheatsheet", "pom", "abi", "device-authoring", "solver", "compiler", "structure", "host", "bipolar", "spice-bsim"], "{ids:?}");
+    let tail: Vec<&str> = ids.iter().rev().take(22).rev().map(String::as_str).collect();
+    assert_eq!(tail, ["errors", "cli", "cheatsheet", "pom", "abi", "device-authoring", "solver", "compiler", "structure", "host", "spice", "spice-passive", "spice-sources", "spice-diode", "bipolar", "spice-jfet", "spice-mos", "spice-bsim", "spice-soi", "spice-lines", "spice-reference", "sizing"], "{ids:?}");
     assert!(BookHtml::chapter(&html, "cli").contains("<h2>The command line</h2>"), "the title");
     let numbers: Vec<usize> = html
         .split("<p class=\"ch-num\">Chapter ")
@@ -365,7 +365,7 @@ fn the_cli_chapter_closes_the_fundamentals_before_the_cheat_sheet() {
         .map(|s| s.split_once('<').expect("the label closes").0.parse().expect("a chapter number"))
         .collect();
     assert_eq!(numbers, (1..=ids.len()).collect::<Vec<_>>(), "chapter numbers are consecutive from 1");
-    assert_eq!(ids.len(), 25, "{ids:?}");
+    assert_eq!(ids.len(), 35, "{ids:?}");
 }
 
 #[test]
