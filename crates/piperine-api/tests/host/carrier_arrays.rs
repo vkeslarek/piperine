@@ -136,6 +136,22 @@ fn a_definition_runs_a_loop_and_a_closure() {
     assert_eq!(Run::last(&table)[1..], [10, 22, 11].map(TableCell::Integer), "after four edges");
 }
 
+/// An array of `2^32` slots beside one of 4.
+const HUGE: &str = "module Bench() { signal huge: [Bit<u8>; 1 << 32] = [7; 1 << 32]; signal four: [Bit<u8>; 4] = [1; 4]; }\n";
+
+#[test]
+fn the_default_table_leaves_out_an_array_too_long_to_print_and_says_so() {
+    // §5.1.8: nothing proportional to the declared length. The run names no probe: `four` is a column, `huge` is not, and the
+    // warning names it; its element is still read by name
+    let mut session = Run::session_over(HUGE, "Bench", &[]).unwrap_or_else(|f| panic!("{f}"));
+    let warnings = session.warnings().to_vec();
+    assert_eq!(warnings, ["warning: the default table leaves out `Bench.huge`, an array of 4294967296 elements (more than 1024): name it, or an element of it, with `print`".to_string()]);
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Bench.four".to_string()]);
+    let named = Run::session_over(HUGE, "Bench", &["Bench.huge[1000000]"]).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(named.rows[0][1], TableCell::Integer(7));
+}
+
 /// An array of three nets that sum their drives, driven whole by `Fixed`, at one element by `One` and by the host's module, at a
 /// run-time element by `Writer` (2 ns); `Reader` reads a run-time element and its own `others`.
 const RESOLVED_ARRAYS: &str = "nature Total; impl Discrete<f64> for Total {}\n\

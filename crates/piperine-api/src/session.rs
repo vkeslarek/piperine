@@ -1239,6 +1239,15 @@ impl Session {
         spec.print.iter().map(|entry| Probe::resolve_all(ir, top, entry)).collect::<Result<Vec<_>, Failure>>().map(|all| all.into_iter().flatten().collect())
     }
 
+    /// The warnings of the arrays the default table of this run leaves out; none when `print` names what to print, and none
+    /// for an `sp` run, whose table is the S-matrix.
+    pub(crate) fn probes_left_out(ir: &Ir, spec: &RunSpec) -> Vec<String> {
+        if !spec.print.is_empty() || matches!(spec.analysis, RequestAnalysis::Sp { .. }) {
+            return Vec::new();
+        }
+        Probe::defaults_left_out(ir, ir.top().path())
+    }
+
     /// Packages stage diagnostics with the design that owns their sources.
     fn diagnosed(stage: &'static str, design: Design, found: Vec<DesignDiagnostic>) -> Failure {
         Failure::Diagnostics { stage, design: Box::new(design), found }
