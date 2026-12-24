@@ -205,6 +205,16 @@ fn every_pattern_of_a_module_body_let_names_the_event_of_its_part() {
 }
 
 #[test]
+fn an_event_a_pattern_takes_in_generation_is_the_one_of_its_iteration() {
+    // §8.2.23: outside the loop `e[1]` is the event of iteration 1, as with a plain `let`
+    let source = |written: &str| format!("module Top() {{ signal n: Bit<u8> = 0; for i in 0..2 {{ let {written}; }} }}\ndigital for Top {{ on e[1] {{ n <- 1; }} }}\n");
+    let plain = EventValueSource::printed(&source("e = at(1n * (i as f64 + 1.0))"));
+    let taken = EventValueSource::printed(&source("(e, _) = (at(1n * (i as f64 + 1.0)), 0u8)"));
+    assert_eq!(EventValueSource::events(&plain).len(), 1, "{plain}");
+    assert_eq!(EventValueSource::events(&taken), EventValueSource::events(&plain));
+}
+
+#[test]
 fn an_event_held_in_a_reaction_is_whether_it_fired() {
     // §13 rule 2: in a reaction body an `Event` reads as a `bool`, so one stored in a struct there is that `bool`, read once
     let source = "struct Pair { a: Event, b: Event }\n\

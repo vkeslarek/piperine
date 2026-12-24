@@ -178,7 +178,7 @@ impl ConstEval<'_, '_> {
 
     /// Whether the `let` that binds `binding` is written in generation.
     fn is_generated_let(&self, binding: DeclarationId) -> bool {
-        Self::body_let_value(self.design, binding).is_some() && !self.generation_levels(binding).is_empty()
+        Self::body_let_source(self.design, binding).is_some() && !self.generation_levels(binding).is_empty()
     }
 
     /// What tells a read of the `let` `binding` at the elements `indexes` over `bindings` from another: the iteration the reader

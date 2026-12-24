@@ -215,6 +215,29 @@ digital for Top { on at(1n) { s6 <- half + r; } on at(2n) { t <- 60; } }",
 }
 
 #[test]
+fn a_name_a_pattern_takes_in_generation_is_the_array_of_its_iterations() {
+    // iteration g gives e = g, f = 10 g + 1, l = g + 20, last = f, w = (f, 2), o = g + 40 and pair = [g, 7]; n is 10 i + j; only the even
+    // iterations make p = g + 50; the child gives q = k + 60
+    OrPatterns::digital(
+        "for g in 0..3 {
+             let (e, f) = (g as u8, (10 * g + 1) as u8); let Pair { l, r } = Pair { l: e + 20, r: 3 }; let [h, .., last] = [e, 9, f];
+             let w @ (u, _) = (f, 2u8); let ((o, _) | (_, o)) = (e + 40, 9u8); let (pair, _) = ([e, 7u8], 0u8);
+             signal inside: Bit<u8>; inside = e + f + pair[1];
+         }
+         for i in 0..2 { for j in 0..3 { let (n, _) = ((10 * i + j) as u8, 0u8); } let (row, _) = (n[2], 0u8); }
+         for g in 0..4 { if g % 2 == 0 { let (p, _) = ((g + 50) as u8, 0u8); } }
+         let made = Made(); signal at: Bit<u8> = 1; signal kept: Bit<u8>; let keep = Keep { base: f[2] }(kept);
+         signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8>; signal s3: Bit<u8>; signal s4: Bit<u8>; signal s5: Bit<u8>; signal s6: Bit<u8>;
+         signal s7: Bit<u8>; signal s8: Bit<u8>; signal s9: Bit<u8>; signal s10: Bit<u8>; signal s11: Bit<u8>; signal s12: Bit<u8>; signal s13: Bit<u8>;
+         s0 = e[2]; s1 = f[1]; s2 = l[2] + r[0]; s3 = last[2] + h[1]; s4 = w[2].0 + u[0]; s5 = o[1]; s6 = n[1][2];
+         s7 = p[2]; s8 = made.q[1]; s9 = inside[2]; s10 = pair[2][0]; s11 = f[at as usize]; s12 = kept; s13 = row[1]; }
+module Made() { for k in 0..3 { pub let (q, _) = ((k + 60) as u8, 0u8); } }
+module Keep(out o: Bit<u8>) { base: u8; o = base; }",
+        &[2, 11, 25, 22, 22, 41, 12, 52, 61, 30, 2, 11, 21, 12],
+    );
+}
+
+#[test]
 fn a_constant_reads_the_name_that_matched() {
     OrPatterns::digital("signal s0: Bit<u8> = FIRST; signal s1: Bit<u8> = SECOND; signal s2: Bit<u8> = THIRD; signal s3: Bit<u8> = PAYLOAD; signal s4: Bit<u8> = pick((1, 5)); }", &[1, 5, 4, 6, 5]);
 }

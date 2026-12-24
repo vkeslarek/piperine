@@ -69,8 +69,7 @@ impl ModuleTyping<'_, '_> {
         while let Some(local) = self.template_local_of(named) {
             self.state.modules.template_locals.remove(&local);
             let held = match self.state.design.declaration_data(local).parent {
-                // a name a tuple pattern takes in generation is the element of its iteration
-                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) && !self.is_taken_from_a_tuple(local) => self.generated_type(item, expected.clone()),
+                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) => self.generated_type(item, expected.clone()),
                 _ => expected.clone(),
             };
             self.state.result.locals.insert(local, held);
