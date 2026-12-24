@@ -43,6 +43,12 @@ pub(in crate::types) trait RowRule {
     fn judges_written(&self) -> bool {
         false
     }
+
+    /// Whether what reads these positions calls the function values that stand there: a function that emits is then an `emit`
+    /// of the position, as it is where a call names it.
+    fn calls_content(&self) -> bool {
+        false
+    }
 }
 
 /// The rules of the rows, each row family one entry.

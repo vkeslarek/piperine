@@ -311,10 +311,28 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
-                EmissionJudge::new(self.checker, &table).judge_site(site.expression);
+                self.judge_emission(&table, site);
             }
         }
         self.judge_reaction_events(&reaction_events);
+    }
+
+    /// `E0601` for an `emit` the expression of `site` reaches, and, at a row whose reader calls what stands there, for one a function
+    /// value it holds reaches, unless the position around it said so.
+    fn judge_emission(&mut self, table: &StageTable, site: &PositionSite) {
+        let called = RowRules::of(site.row.number).any(|rule| rule.calls_content()) && !self.emission_said_around(site);
+        let mut judge = EmissionJudge::new(self.checker, table);
+        judge.judge_site(site.expression);
+        if called {
+            judge.judge_called_content(site.expression);
+        }
+    }
+
+    /// Whether an `E0601` already stands at an expression written around the one of `site`.
+    fn emission_said_around(&self, site: &PositionSite) -> bool {
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && found.diagnostic.code == "E0601" && found.diagnostic.primary.0.start <= span.start && span.end <= found.diagnostic.primary.0.end)
     }
 
     /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own

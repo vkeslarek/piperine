@@ -1634,3 +1634,34 @@ mod bundle_fields {
         }
     }
 }
+
+/// The "Emits" column where the position's reader calls what stands there: the closures of `convolve` (row 19).
+mod called_content {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn a_kernel_closure_that_emits_is_e0601() {
+        // Appendix B.2.1 row 19, §19 rule 10: the analysis calls `second_integral` and `response`, so an `emit` written in one,
+        // reached through a function, or in a function named there or held by a `let`, is an `emit` in the position (it was an
+        // internal error, `P0004`)
+        let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nmodule Top(a: Electrical, o: Electrical) { }\n";
+        let analog = |kernel: &str| format!("{items}analog for Top {{ {kernel} }}");
+        for (kernel, at) in [
+            ("v(o) +> convolve(a, |t: f64| { emit(\"trace\", v: t); t }, 1.0, |f: f64| (1.0, 0.0));", "emit(\"trace\", v: t)"),
+            ("v(o) +> convolve(a, |t: f64| t * note(1.0), 1.0, |f: f64| (1.0, 0.0));", "note(1.0)"),
+            ("v(o) +> convolve(a, |t: f64| t, 1.0, |f: f64| (note(f), 0.0));", "note(f)"),
+            ("v(o) +> convolve(a, note, 1.0, |f: f64| (1.0, 0.0));", "note"),
+            ("let k = |t: f64| note(t); v(o) +> convolve(a, k, 1.0, |f: f64| (1.0, 0.0));", "k"),
+        ] {
+            let src = analog(kernel);
+            let found = CheckedSource::standard_expected_diagnostics(&src);
+            assert_eq!(CheckedSource::codes(&found), ["E0601"], "{kernel}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{kernel}");
+        }
+        // in a module body the call that is given the closure says it, once
+        let body = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nmodule Top(a: Electrical) { let y = convolve(a, |t: f64| note(t), 1.0, |f: f64| (1.0, 0.0)); }";
+        assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(body)), ["E0601"]);
+        // a record beside the call is a trace of the block (row 23)
+        CheckedSource::assert_standard_top_clean(&analog("let x = note(v(a)); v(o) +> convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0));"), "Top");
+    }
+}
