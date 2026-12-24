@@ -734,7 +734,7 @@ host gives it a new value through the param of the placer its block reads *(PARA
 | `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`at`) included (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | §1.4.7 | a condition that selects which template is placed, or which node a placement connects, chosen by a value later than `const` (`E0133`, §8.3.4, P2.4) | elaboration |
-| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that reads the flow of the branch it contributes to when the branch has no potential contribution (§11 rule 1) | elaboration |
+| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that reads the flow of the branch it contributes to when the branch has no potential contribution (§11 rule 1), or a `ddx` through a signal whose value is made from a flow the statement of the `ddx` contributes to (§14.2.3) | elaboration |
 | `E0354` | an `Event` result read outside an event position (§8.3.10); a continuous result read where probes are refused is the code of that position's row | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |

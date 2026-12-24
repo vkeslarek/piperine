@@ -124,14 +124,6 @@ impl ConstEval<'_, '_> {
         HeldConstant::Composite(self.export(value))
     }
 
-    /// Whether `value` holds a `str`, itself or in a part: such a value is the evaluator's own, no constant of the IR.
-    pub(super) fn holds_text(&self, value: TypeConstant) -> bool {
-        match self.composite_of(value) {
-            Some(composite) => matches!(composite.kind, CompositeKind::Text(_)) || composite.parts.iter().any(|part| self.holds_text(*part)),
-            None => false,
-        }
-    }
-
     /// The value of the string literal `lit` at `expr`: its text, or the refusal of an undefined escape.
     pub(super) fn literal_text(&mut self, expr: BodyExpressionId, lit: &LiteralKind) -> Result<TypeConstant, ConstFault> {
         let LiteralKind::Str { text, .. } = lit else { return Err(ConstFault::without_row(expr, "this literal")) };

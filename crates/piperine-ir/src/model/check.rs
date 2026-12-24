@@ -125,7 +125,7 @@ impl<'a> IrReader<'a> {
     }
 
     /// Whether `value` is a value of the scalar type `value_type`: a `bool` for `bool`, a real for `f64`,
-    /// an integer within the `N`-bit range for `UnsignedInteger<N>`/`Integer<N>`.
+    /// an integer within the `N`-bit range for `UnsignedInteger<N>`/`Integer<N>`, an index of the table of texts for a text.
     fn holds(&self, value_type: &ValueType, value: TypeConstant) -> bool {
         match (value_type, value) {
             (_, TypeConstant::Aggregate(id)) => self.ir.aggregates.get(id.index()).is_some_and(|data| data.value_type == *value_type),
@@ -138,6 +138,8 @@ impl<'a> IrReader<'a> {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Integer(v)) => {
                 value_type.integer_range().is_some_and(|(lo, hi)| (lo..=hi).contains(&v))
             }
+            // a text in a constant is its index in the table, as `Literal::Text` names it
+            (ValueType::Text, TypeConstant::Integer(v)) => usize::try_from(v).is_ok_and(|index| index < self.ir.texts.len()),
             (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => self.float_bits_fit(value_type, bits),
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Wide(id)) => self.wide_fits(value_type, id),
             _ => false,

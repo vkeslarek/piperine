@@ -61,9 +61,16 @@ fn an_array_initial_value_of_another_type_is_e0210() {
 }
 
 #[test]
-fn an_array_of_carriers_as_a_function_parameter_is_refused_by_name() {
-    // QC3: §3 rule 7 makes a nature parameter a handle and is silent on an array of them: P0001 naming the form
-    StandardTopCheck::assert_one("fn f(a: [Bit; 8]) {}\nmodule Top() { }\nanalog for Top { let h = f; }", "P0001", "an array of carriers as a function parameter");
+fn an_array_of_carriers_as_a_function_parameter_is_a_reference() {
+    // §3 rule 7, §5.1.3: the parameter names the array it is given, as one of a carrier does: its elements are read, have the
+    // carrier methods and are passed on, its length is written or inferred, and no value is stored through it
+    let reacting = |functions: &str, value: &str| format!("{functions}\nmodule Top(in clk: Bit, in x: [Bit<u8>; 2], out y: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ y <- {value}; }} }}");
+    StandardTopCheck::assert_clean(&reacting("fn f(a: [Bit<u8>; 2]) -> u8 { a[0] + a[1].prev() }", "f(x)"));
+    StandardTopCheck::assert_clean(&reacting("fn g(a: [Bit<u8>; 2]) -> u8 { a[1] }\nfn f(a: [Bit<u8>; 2]) -> u8 { g(a) }", "f(x)"));
+    StandardTopCheck::assert_clean(&reacting("fn f<const N: usize>(a: [Bit<u8>; N]) -> usize { a.len() }", "f(x) as u8"));
+    // another length and an array of values name no such array
+    StandardTopCheck::assert_one(&reacting("fn f(a: [Bit<u8>; 3]) -> u8 { a[0] }", "f(x)"), "E0180", "");
+    StandardTopCheck::assert_one(&reacting("fn f(a: [Bit<u8>; 2]) -> u8 { a[0] }", "{ let v = [1u8, 2u8]; f(v) }"), "E0180", "");
 }
 
 #[test]

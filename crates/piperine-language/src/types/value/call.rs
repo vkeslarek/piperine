@@ -56,7 +56,7 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
         if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) {
-            self.refuse(file, node.span, ValueForm::ParamBlockOnCall);
+            self.mismatch_text(file, node.span, "a module or a template, whose params a block binds (§8.4.4)", "a call with a param block");
             return None;
         }
         if self.refuse_forward(file, *callee, args) { return None; }
@@ -81,7 +81,7 @@ impl ExpressionTyping<'_, '_> {
             // any other head is a value called by its type: a function, else `E0180` (§1.5)
             CallClass::Instance { module: None, .. } => return self.value_call(expr, *callee, args),
             CallClass::Unclassified => {
-                self.refuse(file, node.span, ValueForm::CallThatIsNotFunctionCall);
+                self.broken_invariant(file, node.span, "a call the resolver did not classify reached the checker");
                 return None;
             }
         }
@@ -771,7 +771,7 @@ impl ExpressionTyping<'_, '_> {
     /// typed from a signature or from the catalogue), or `Break` with the type of a call that is read or refused here.
     fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, carrier_method: Option<Builtin>) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
         let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
-        let (recv, span) = (*recv, node.span);
+        let recv = *recv;
         let builtin = match res {
             // a method of the carrier traits of `std::core`: its value is read from what the receiver is declared as
             _ if let Some(method) = carrier_method.filter(|_| self.modules().param_receiver(recv).is_none()) => match method {
@@ -782,13 +782,12 @@ impl ExpressionTyping<'_, '_> {
             },
             // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
             PomResolution::Declaration(f) if self.is_project_method(*f) => None,
-            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => {
-                self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
-                return ControlFlow::Break(None);
-            }
             PomResolution::Deferred(DeferReason::ReceiverTypeUnknown) | PomResolution::Unresolved => None,
-            PomResolution::Deferred(_) => {
-                self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
+            // what the name resolved to is no method
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground | PomResolution::Deferred(_) => {
+                if let Some(receiver) = self.infer(recv) {
+                    self.method_not_found(node, &receiver, file);
+                }
                 return ControlFlow::Break(None);
             }
         };
@@ -854,6 +853,12 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         for (param, ty) in params.iter().zip(declared) {
+            if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
+                && !self.state.literals.takes(&written, ty)
+            {
+                let span = self.state.design.type_node(annotation).span;
+                self.mismatch(file, span, ty, &written);
+            }
             let pat = self.state.design.pattern_node(param.pattern).clone();
             let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
                 // §1.6.11: a closure parameter takes an irrefutable pattern
@@ -861,12 +866,6 @@ impl ExpressionTyping<'_, '_> {
                 self.note_closure_handles(param.pattern);
                 continue;
             };
-            if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
-                && !self.state.literals.takes(&written, ty)
-            {
-                let span = self.state.design.type_node(annotation).span;
-                self.mismatch(file, span, ty, &written);
-            }
             let ty = self.resolved(ty);
             self.state.result.locals.insert(*binding, ty);
             self.note_closure_handles(param.pattern);

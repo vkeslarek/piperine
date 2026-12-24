@@ -2,7 +2,7 @@
 //! generic argument, a discriminant and a width each evaluate any form or Appendix H method legal in a reaction, through the
 //! one evaluator. Each test elaborates a small design and reads the value the position gave.
 
-use piperine_language::elaboration::{Elaborator, FamilyLowering, FamilyTable, PositionFamily};
+use piperine_language::elaboration::Elaborator;
 use piperine_language::evaluation::{ConstPosition, PositionClass};
 use piperine_ir::TypeConstant;
 use piperine_language::pom::DesignDiagnostic;
@@ -132,12 +132,9 @@ fn eval04_ac1_form_appendix_h_method_legal_reaction_written() {
     // methods of `f64` are evaluated wherever only `const` is admitted, with the value a run gives them. Before T253 an
     // untyped literal in the arm of an `if` was refused at a length, a const argument and a discriminant, and `checked_add`
     // and `bool::then` at every one of these positions (`P0001`).
-    // Each const position stands in a row that asks a known value, in the family that calls the evaluator (T253 flips it).
-    let family = FamilyTable::ROWS.iter().find(|row| row.family == PositionFamily::ConstContexts).expect("the const row");
-    assert_eq!(family.lowering, FamilyLowering::Evaluator);
+    // Each const position stands in a row that asks a known value.
     for position in ConstPosition::ALL {
         assert_eq!(PositionClass::of_row(position.row()), PositionClass::Required, "{}", position.described());
-        assert!(family.position_rows.contains(&position.row().number), "{} stands in the const family", position.described());
     }
     for form in Form::all() {
         for position in WrittenPosition::ALL {

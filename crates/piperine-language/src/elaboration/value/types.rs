@@ -14,7 +14,6 @@ use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
 use crate::types::{CheckedType, FieldType, GenericSignature, Length, Nominal, Substitution, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
-use crate::refusal::ValueForm;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]

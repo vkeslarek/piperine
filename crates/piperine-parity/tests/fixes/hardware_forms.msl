@@ -1,0 +1,48 @@
+// Arrays of carriers and of nodes given to a function (§3 rule 7, §5.1.3), `p.inflow()` of a module placed in an expression
+// (§6 rule 5) and the instant of an `at` computed over an assigned `let` (§13 rule 4).
+fn total(xs: [Bit<u8>; 3]) -> u8 { xs[0] + xs[1] + xs[2] }
+fn total_of<const N: usize>(xs: [Bit<u8>; N]) -> u8 { let sum: u8 = 0; for k in 0..N { sum += xs[k]; } sum }
+fn across(ps: [Electrical; 2]) -> f64 { v(ps[0], ps[1]) }
+// 1 + 2 + 3, and ten times the same sum
+module CarrierBench() { signal m: [Bit<u8>; 3] = [1, 2, 3]; signal a: Electrical; }
+analog for CarrierBench { v(a, gnd) +> total(m) as f64 + total_of(m) as f64 * 10.0; }
+// 5 - 2
+module NodeBench() { signal r: [Electrical; 2]; signal a: Electrical; }
+analog for NodeBench { v(r[0], gnd) +> 5.0; v(r[1], gnd) +> 2.0; v(a, gnd) +> across(r); }
+module Load(p: Electrical) -> f64 { r: f64 = 1.0; p.inflow() }
+analog for Load { i(p, gnd) +> v(p, gnd) / r; }
+// 6 V over 2 ohm, and 6 V over 3 ohm ten times
+module InflowBench() { signal s: Electrical; signal a: Electrical; }
+analog for InflowBench { v(s, gnd) +> 6.0; v(a, gnd) +> Load { r: 2.0 }(s) + Load { r: 3.0 }(s) * 10.0; }
+module Pair(ps: [Electrical; 2]) -> f64 { ps[1].inflow() - ps[0].inflow() }
+analog for Pair { i(ps[0], gnd) +> v(ps[0], gnd); i(ps[1], gnd) +> v(ps[1], gnd) / 2.0; }
+// 2 V over 2 ohm less 5 V over 1 ohm
+module InflowArrayBench() { signal r: [Electrical; 2]; signal a: Electrical; }
+analog for InflowArrayBench { v(r[0], gnd) +> 5.0; v(r[1], gnd) +> 2.0; v(a, gnd) +> Pair(r); }
+// 3 ns by a loop, and 2 ns by an assignment
+module TimeBench() { signal s: Bit<f64> = 0.0; signal t: Bit<f64> = 0.0; }
+digital for TimeBench {
+    on at({ let t = 0.0; for k in 0..3 { t += 1n; } t }) { s <- 1.0; }
+    on at({ let t = 1n; t = 2n; t }) { t <- 1.0; }
+}
+// A trait implemented for a bundle (§3.1.9): its function reads the fields through the handle
+struct Couple { p: Electrical, n: Electrical }
+trait Gap { fn gap(self) -> f64; }
+impl Gap for Couple { fn gap(self) -> f64 { v(self.p, self.n) } }
+module Hold(c: Couple) { }
+analog for Hold { v(c.p, c.n) +> 3.0; i(c.n, gnd) +> v(c.n); }
+module GapReader(c: Couple, o: Electrical) { }
+analog for GapReader { v(o, gnd) +> 2.0 * c.gap(); }
+module GapBench() { signal pair: Couple; signal a: Electrical; let h = Hold(pair); let g = GapReader(pair, a); }
+// The variable of an unrolled loop is a local of its pass (§1.5.12): 1 and 2 into 1 ohm
+module LoopBench() { signal a: Electrical; }
+analog for LoopBench { for k in 0..2 { k += 1; i(gnd, a) +> k as f64; } i(a, gnd) +> v(a); }
+// A `str` in a part of a constant is the index of its text where the code runs (§1.2.9, §22.9.1 rule 3)
+const CORNERS: [(str, f64); 2] = [("slow", 4.0), ("fast", 9.0)];
+fn corner(name: str) -> f64 { let found = 0.0; for row in CORNERS { if row.0 == name { found = row.1; } } found }
+module TextBench() { signal a: Electrical; }
+analog for TextBench { v(a, gnd) +> corner("fast") + corner("slow") * 10.0; }
+// A closure given to a param reads the `str` it captured
+module Tagged<W: Fn(f64) -> f64>(p: Electrical) { x: W; }
+analog<W> for Tagged<W> { v(p, gnd) +> x(1.0); }
+module CaptureBench() { signal a: Electrical; let tag = "cube"; let s = Tagged { x: |y: f64| if tag == "cube" { y * 8.0 } else { 0.0 } }(a); }

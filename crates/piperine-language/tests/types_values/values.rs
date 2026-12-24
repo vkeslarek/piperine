@@ -744,10 +744,10 @@ fn elab07_ac4_written_expression_type_range_full_t_expected_type() {
     // ELAB-07 AC 4 (§1.5.11): `..` is the range with neither bound; its element type is the type of the value `contains` seeks
     let asked = "module Top(in clk: Bit, in a: Bit<u8>, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- (..).contains(a); } }\n";
     assert_eq!(CheckedSource::standard_findings(asked), []);
-    // with no type given by anything it has none
+    // with no type given by anything it has none (§1.4.1)
     let alone = "module Top(in clk: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { let r = ..; d <- true; } }\n";
     let found = CheckedSource::standard_findings(alone);
-    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["P0001"], "{found:?}");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0181"], "{found:?}");
 }
 
 #[test]
@@ -763,8 +763,8 @@ fn an_array_holds_at_most_two_to_the_thirty_second_elements() {
     // checked here: no value of these arrays is made
     CheckedSource::assert_clean(&CheckedSource::source("fn first(a: [f64; 4294967296]) -> f64 { a[0] }\nfn made() -> f64 { let a = [0.0; 4294967296]; a[0] }", ""));
     for (length, count) in [("4294967297", "4294967297"), ("0usize - 1usize", "18446744073709551615")] {
-        for item in [format!("fn first(a: [f64; {length}]) -> f64 {{ 1.0 }}"), format!("fn made() -> f64 {{ let a = [0.0; {length}]; 1.0 }}")] {
-            CheckedSource::assert_refused(&CheckedSource::source(&item, ""), "E0104", &format!("an array of {count} elements"));
+        for (item, body) in [(format!("fn first(a: [f64; {length}]) -> f64 {{ 1.0 }}"), "let f = first;"), (format!("fn made() -> f64 {{ let a = [0.0; {length}]; 1.0 }}"), "let f = made;")] {
+            CheckedSource::assert_refused(&CheckedSource::source(&item, body), "E0104", &format!("an array of {count} elements"));
         }
     }
 }

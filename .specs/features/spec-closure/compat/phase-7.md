@@ -213,7 +213,7 @@ closure as the value of a param (T476 to T478, T481); the module form (`behavior
 
 **T501, sub-phase 7d closed.** Each row of `compat_ledger.tsv` marked `7d` names a test, but the row of an edge of a discrete carrier, which
 holds what does not change. No refusal row names `E0350` for one of the nine; the only row whose words moved is `SiteFunctionUsedAsValue`
-(`L113`), which now names a function over a carrier too. The number of `Unswept` rows stays 338: no form came or went. Of the nine,
+(`L113`), which then named a function over a carrier too (T923 emptied it). The number of `Unswept` rows stays 338: no form came or went. Of the nine,
 `LanguageItem::PATHS` holds the six that are core items (`ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `limit`) as functions;
 `above`, `absdelta` and `last_crossing` are modules of `std::analog` written in MSL, which no language item names. `at` and `noise` are the
 core modules left (`library::hist01_ac6_declare_cross_limit_functions_and_above_absdelta_last_crossing_modules`).
@@ -230,3 +230,9 @@ instance reads, keeps its unknowns.
 **T801, a flow read at a loop variable.** `for k in 0..N { s += i(near[k], end[k]); }` outside a contribution was `E0188` (the branches a
 module reads were gathered before the loop was unrolled); it is legal after, one branch for each iteration
 (`bound_locals::a_flow_read_at_a_loop_variable_is_that_of_each_iteration`). A program refused before is accepted; no accepted program moves.
+
+**T923, a function value whose body belongs to its caller.** *Legal after*: a closure or a function that holds `ac_stim`, `bound_step`,
+`limit`, a function over a carrier, a record written in `analog` or a `ddx` of what it captured, stored, chosen by the run, assigned,
+returned or handed on: `P0001` before (L113, L117). *Changed value*: `let f = if c { |x| ddx(x * x, v(a)) } else { |x| x };` with
+`f(v(a))` gave the derivative with `x` held constant, 0, and gives `2 v`, as the call written inline. *Refused after*: `E0416` and `E0126`
+of §14.2.1 (PARA REVISÃO). The IR holds such a value as a `u32`, the number of the function it is; a host reads no function value.

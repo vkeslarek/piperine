@@ -61,6 +61,8 @@ impl ValueLowering<'_, '_, '_> {
         }
         match &node.kind {
             BodyPatternKind::Wild | BodyPatternKind::Rest => Some(PatternTest::everything()),
+            // `()` has one value
+            BodyPatternKind::Tuple(parts) if parts.is_empty() => Some(PatternTest::everything()),
             // A name binds the subject; `name @ p` binds it when `p` matches.
             BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => {
                 let mut found = match sub {

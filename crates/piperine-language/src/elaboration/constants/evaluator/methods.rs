@@ -2,7 +2,6 @@
 
 use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
@@ -73,7 +72,7 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::without_row(expr, "this method in a const expression"));
         }
         let Some(method) = self.types.method(expr) else {
-            return Err(ConstFault::refused(expr, ValueForm::MethodOutsideCatalogue));
+            return Err(ConstFault::internal(expr, "a method outside the catalogue reached lowering"));
         };
         let (receiver, values) = (receiver?, values.into_iter().collect::<Result<Vec<_>, _>>()?);
         self.known_method(expr, recv, args, method, receiver, values)

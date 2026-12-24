@@ -7,7 +7,6 @@ use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
@@ -93,7 +92,7 @@ impl AnalogLowering<'_, '_, '_> {
             [plus, minus] => (plus, minus),
             _ => {
                 let span = self.state.design.expression_node(expr).span;
-                self.refuse(scope.values.file, span, AnalogForm::ProbeOfMoreThanTwoNodes);
+                self.broken_invariant(scope.values.file, span, "a probe of more than two nodes reached lowering");
                 return None;
             }
         };
@@ -104,7 +103,17 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(value) = self.lower_explicit_potential(scope, plus, minus, &origin) {
             return value;
         }
-        Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
+        Some(self.probe_from(scope, plus, minus, ty, origin))
+    }
+
+    /// A probe of the potential between `plus` and `minus`, neither an explicit node, read by the module of the frame `scope` stands in
+    /// (`instance_results.rs`).
+    pub(super) fn probe_from(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+        let probe = self.emit(Expression::Probe { plus, minus }, ty, origin);
+        if self.state.structure.frames.len() > 1 {
+            self.state.analog.probe_readers.insert(probe, scope.values.frame);
+        }
+        probe
     }
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential
@@ -185,7 +194,7 @@ impl AnalogLowering<'_, '_, '_> {
             LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
+                self.broken_invariant(scope.values.file, span, &format!("the core primitive `{name}` reached lowering"));
                 None
             }
         }
@@ -234,10 +243,6 @@ impl AnalogLowering<'_, '_, '_> {
                 let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
                 Some(self.emit(Expression::Environment(ValueEnvironment::Analysis(kind)), ty, origin))
             }
-            LanguageItem::AcStim if args.get(1).is_some_and(|phase| !self.state.types.implicit_some(*phase)) => {
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ac_stim` with a phase written as an `Option`".to_string()]);
-                None
-            }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
             LanguageItem::Ddx => self.lower_ddx(scope, expr, args, origin),
             LanguageItem::Simparam => self.lower_simparam(scope, args, ty, origin),
@@ -248,7 +253,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
+                self.broken_invariant(scope.values.file, span, &format!("the core primitive `{name}` reached lowering"));
                 None
             }
         }
@@ -320,13 +325,13 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// An `ac_stim` read as a value: its node where the call stands. It needs no enable, since a term in an arm not taken does
     /// not read the stimulus. Read outside an `analog` block, which is at the accepted solution, a stimulus is its large-signal
-    /// value, 0 (§14.3.1).
+    /// value, 0 (§14.3.1); so it is in a copy of the code of a signal (`reach/signal_copies.rs`).
     fn lower_stimulus(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
         }
-        if !scope.analog.in_analog_block {
+        if !scope.analog.in_analog_block || self.state.analog.copies_a_signal {
             return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin));
         }
         let [magnitude, rest @ ..] = args else { return None };
@@ -335,9 +340,9 @@ impl AnalogLowering<'_, '_, '_> {
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
         scope.analog.stimuli.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let magnitude = self.values().lower_expression(scope, *magnitude)?;
-        // the phase is the payload of the `Option` input it was given as
+        // the phase is the payload of the `Option` input it was given as; left out or `None`, it is 0 (§14.3.1)
         let phase = match rest {
-            [phase, ..] => Some(self.values().lower_payload(scope, *phase)?),
+            [phase, ..] => self.values().payload_or_zero(scope, *phase)?,
             [] => None,
         };
         let stimulus = self.emit(Expression::Stimulus { site, magnitude, phase }, ty, origin);
@@ -349,7 +354,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// (`P0001`; a closure is `E0350` from the type checker before this runs).
     fn core_site_allowed(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, name: &str) -> bool {
         if scope.analog.nesting > 0 {
-            self.refuse_with(scope.values.file, span, AnalogForm::InsideOptionMethod, [name.to_string()]);
+            self.broken_invariant(scope.values.file, span, &format!("a `{name}` inside an `Option` method reached lowering"));
             return false;
         }
         true
@@ -366,12 +371,12 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         if scope.analog.nesting > 0 {
-            self.refuse(scope.values.file, node.span, AnalogForm::BoundStepInsideClosureOrOptionMethod);
+            self.broken_invariant(scope.values.file, node.span, "a `bound_step` inside a closure or an `Option` method reached lowering");
             return Some(false);
         }
         let [arg] = &args[..] else { return Some(false) };
-        // the value the host reads caps no step
-        if !scope.analog.in_analog_block {
+        // the value the host reads caps no step, nor does a copy of the code of a signal
+        if !scope.analog.in_analog_block || self.state.analog.copies_a_signal {
             return Some(true);
         }
         let Some(value) = self.values().lower_expression(scope, arg.value) else { return Some(false) };
@@ -409,7 +414,7 @@ impl AnalogLowering<'_, '_, '_> {
             // a node field of an element of an array of bundles (`d[k].p`) is that node of its leaf (struct of arrays, `bundles.rs`)
             if self.structure().is_bundle_element_field(scope, arg) {
                 return self.digital().node_element(scope, arg)?.or_else(|| {
-                    self.refuse(file, node.span, AnalogForm::FieldOfElementOfArrayOfBundles);
+                    self.broken_invariant(file, node.span, "a field of an element of an array of bundles that is no node reached lowering");
                     None
                 });
             }
@@ -418,12 +423,12 @@ impl AnalogLowering<'_, '_, '_> {
         if let BodyExpressionKind::Index { .. } = &node.kind {
             // one node of an array of nodes: its index folds, per iteration of an unrolled loop (CV-26)
             return self.digital().node_element(scope, arg)?.or_else(|| {
-                self.refuse(file, node.span, AnalogForm::IndexOfValueThatIsNoArray);
+                self.broken_invariant(file, node.span, "an index of a value that is no array of nodes reached lowering");
                 None
             });
         }
         let BodyExpressionKind::Path(path) = &node.kind else {
-            self.refuse(file, node.span, AnalogForm::NodeArgumentThatIsNotName);
+            self.broken_invariant(file, node.span, "a node argument that is not a name reached lowering");
             return None;
         };
         self.lower_named_terminal(scope, arg, *path)
@@ -444,20 +449,20 @@ impl AnalogLowering<'_, '_, '_> {
                     return None;
                 }
                 self.digital().node_element(scope, arg)?.or_else(|| {
-                    self.refuse(file, node.span, AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt);
+                    self.broken_invariant(file, node.span, "a generated node outside the generation that declares it, without an index reached lowering");
                     None
                 })
             }
             PomResolution::Declaration(decl) => match self.structure().frame_node(scope.values.frame, decl) {
                 Some(terminal) => Some(terminal),
                 None => {
-                    self.refuse(file, node.span, AnalogForm::NameThatIsNotNodeOfThis);
+                    self.broken_invariant(file, node.span, "a name that is not a node of this module reached lowering");
                     None
                 }
             },
             PomResolution::Ground => Some(Terminal::Ground),
             _ => {
-                self.refuse(file, node.span, AnalogForm::NodeArgumentThatIsNotNode);
+                self.broken_invariant(file, node.span, "a node argument that is not a node reached lowering");
                 None
             }
         }

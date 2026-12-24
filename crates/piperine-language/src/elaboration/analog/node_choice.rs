@@ -372,7 +372,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// [`Self::chosen_node`] with no diagnostic: `Some(None)` for a choice that does not fold.
     pub(in crate::elaboration) fn folded_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
-        let chooses = matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_));
+        let chooses = matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. });
         if !chooses && self.node_function(expr).is_none() {
             return None;
         }

@@ -170,6 +170,8 @@ impl TypeCheck<'_> {
         for (k, event) in body.events.iter().enumerate() {
             let mut guarded = Owner::of_body(ir, body, false, format!("body {} event {k}", body.name));
             guarded.event = Some(k as u32);
+            guarded.locals = body.locals_of_drives().iter().map(|l| l.value_type.clone()).collect();
+            guarded.mutable = body.locals_of_drives().iter().map(|l| l.mutable).collect();
             let mut walk = CodeWalk::new(guarded, 0);
             match event.source {
                 EventSource::Cross { expression: e, ttol, etol } => {

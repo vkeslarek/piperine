@@ -15,7 +15,6 @@ use crate::elaboration::digital::event_values::{EventPart, EventSourceBinding};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PathId, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
-use crate::refusal::forms::AnalogForm;
 use crate::types::CheckedType;
 
 /// What takes the value of an expression of the body.
@@ -355,7 +354,8 @@ impl AnalogLowering<'_, '_, '_> {
         let written = self.state.constants.written_in(statement);
         if written.iter().any(|name| scope.digital.texts.contains_key(name) || scope.digital.event_sources.contains_key(name)) {
             let span = self.state.design.expression_node(statement).span;
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            let message = "a name that holds an event or a text is assigned in code only the run counts: an event is hardware, known before the run (§13 rule 8, §1.4.7)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0133", message, span, "an event chosen at run time"));
             return None;
         }
         for (name, value) in self.values().values_after(scope, statement)? {

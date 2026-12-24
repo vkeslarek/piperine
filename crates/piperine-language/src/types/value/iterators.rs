@@ -5,7 +5,6 @@
 //! [`CheckedType::Iterator`]. Every element is a value: a closure takes the element, never a reference.
 //! Every method of H.5 to H.7 is typed from the signature its `extern "intrinsic"` declaration in `std/sequences.msl` writes.
 
-use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
@@ -22,7 +21,7 @@ impl ExpressionTyping<'_, '_> {
             (Some(lo), Some(hi)) => self.literal_last(lo, hi),
             (Some(only), None) | (None, Some(only)) => (only, only),
             (None, None) => {
-                self.refuse(file, span, ValueForm::RangeWithoutBound);
+                self.coded(file, "E0181", span, "the range `..` has no bound to take the type of its elements from: write the type where it is used (§1.4.4)".to_string(), "element type unknown");
                 return None;
             }
         };
@@ -50,7 +49,7 @@ impl ExpressionTyping<'_, '_> {
         let element = match segment.and_then(|segment| segment.arguments) {
             Some(GenericArgumentsNode::Angle { ref arguments, .. }) if let [GenericArgumentNode::Type(element)] = arguments.as_slice() => self.lower_type(*element)?,
             _ => {
-                self.refuse_with(file, span, ValueForm::Type, [written]);
+                self.coded(file, "E0187", span, format!("`{written}` takes one generic argument, the type of its elements (H.9)"), "one type argument");
                 return None;
             }
         };

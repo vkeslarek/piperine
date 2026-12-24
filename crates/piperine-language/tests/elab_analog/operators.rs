@@ -320,3 +320,23 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
     assert_eq!(m.delays().len(), 1);
     assert!(SourceElaboration::run(&source("0.5"), "Top").is_err(), "the arm is not elaborated, so `held` does not exist");
 }
+
+#[test]
+fn a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value() {
+    // §14.2.1: the value is the number of the function it is, and a call runs the body where it stands, so its site is one of the block.
+    // A value one function reaches makes one site, a value two reach makes one for each, under the choice
+    let items = "fn driven(x: f64) -> f64 { ac_stim(x) }\nfn capped(x: f64) -> f64 { bound_step(1.0e-9); x }\nfn given() -> fn(f64) -> f64 { driven }\n";
+    for (statements, stimuli) in [
+        ("let held = (driven, 1.0); v(o, gnd) +> held.0(1.0);", 1),
+        ("let held = [driven, |x: f64| x]; v(o, gnd) +> held[0](1.0);", 1),
+        ("v(o, gnd) +> (given())(1.0);", 1),
+        ("let f = if v(a, gnd) > 0.0 { driven } else { |x: f64| ac_stim(2.0 * x) }; v(o, gnd) +> f(1.0);", 2),
+        ("let f = |x: f64| x; if v(a, gnd) > 0.0 { f = driven; } v(o, gnd) +> f(1.0);", 1),
+        ("let held = (capped, 1.0); v(o, gnd) +> held.0(1.0);", 0),
+    ] {
+        let ir = SourceElaboration::ir(&format!("{items}{}", Sources::design(statements)), "Top");
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+        assert_eq!(body.stimuli().len(), stimuli, "{statements}: {ir}");
+        assert_eq!(ir.to_string().contains("bound_step("), statements.contains("capped"), "{statements}: {ir}");
+    }
+}

@@ -445,6 +445,8 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
     // generic impl reaches through its own parameter (`Bx<Q>`, 0.75); in a body and in a param value
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BodyBench", "v(a)", Coordinate::OperatingPoint), 333.25, FixesReadings::source_op("trait_function_through_bound.msl", "BodyBench"));
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("ParamBench", "v(a)", Coordinate::OperatingPoint), 828.25, FixesReadings::source_op("trait_function_through_bound.msl", "ParamBench"));
+    // `opt(mk::<f64?>())` in a body: std's `None` (0.25), beside a `Some` of the model's own default (10 * 0.75): 7.75
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("OptionBodyBench", "v(a)", Coordinate::OperatingPoint), 7.75, FixesReadings::source_op("trait_function_through_bound.msl", "OptionBodyBench"));
     // H.8 rule 4: the default of a tuple, an array and a derived struct is the default of each part through its own impl, in a
     // body and in a param value: 1.0, 1.0, 1.0, 0.75 (it was the IR's zero, 0.25 and 0.0, or an internal error)
     for top in ["PartsBodyBench", "PartsParamBench"] {
@@ -694,6 +696,14 @@ fn a_closure_exit_runs_in_every_position() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchN", "v(a)", Coordinate::OperatingPoint), settled, FixesReadings::source_op(file, "BenchN"));
         let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
         assert_eq!(committed, vec![(NS, CarrierBytes::real(6_360.5))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}
+
+#[test]
+fn table_model_reads_the_table_a_param_of_its_instance_holds() {
+    // §22.2.15 (T303): the line of the default table gives 1 at 0.5 and that of the table one instance is given 2
+    for (node, value) in [("a", 1.0), ("b", 2.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchT", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("table_models.msl", "BenchT", node));
     }
 }
 
@@ -1274,6 +1284,22 @@ fn a_parser_through_a_generic_fn_runs_in_a_body() {
 }
 
 #[test]
+fn every_pattern_binds_in_a_closure_and_a_let() {
+    // §1.5.14, §1.6.11, §1.8.6 and H.6 rule 2 (T298, T302): a param value, an analog body and a reaction give one value.
+    // 17 + 120 + 4; 10 + 30 + 1 + 2 + 400 + 5 000 + 60 000; 8 + 2 * 10; 1 + 2 + 20
+    FixesReadings::assert_rows(&["pattern_forms.msl"], &[141.0, 65_443.0, 28.0, 23.0]);
+}
+
+#[test]
+fn a_function_takes_an_array_of_carriers_or_of_nodes() {
+    // §3 rule 7 and §5.1.3 (T300): an array of carriers is a handle, as each of its elements is, at a length written or
+    // generic: 6 + 6 * 10; and 5 - 2 over an array of nodes
+    for (top, value) in [("CarrierBench", 66.0), ("NodeBench", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
 fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
     // §1.8.10: the first pass `v(x)` does not skip gives 1 + k through 1 ohm and ends the loop: k = 0 at 0, k = 1 at 0.5, k = 2 at
     // 1.5; at 5 every pass is skipped
@@ -1283,10 +1309,42 @@ fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
 }
 
 #[test]
+fn an_assigned_loop_variable_and_a_text_in_a_constant_run() {
+    // §1.5.12: the variable of an unrolled loop is a local of its pass, 1 + 2 into 1 ohm; §1.2.9: a constant that holds a `str`
+    // read in a function, 9 + 4 * 10, and a closure that captured one, 8 (T298, T301)
+    for (top, value) in [("LoopBench", 3.0), ("TextBench", 49.0), ("CaptureBench", 8.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_trait_implemented_for_a_bundle_is_called_on_a_carrier_of_it() {
+    // §3.1.9 (T300): twice the 3 V the pair is held at
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("GapBench", "v(a)", Coordinate::OperatingPoint), 6.0, FixesReadings::source_op("hardware_forms.msl", "GapBench"));
+}
+
+#[test]
+fn a_module_placed_in_an_expression_reads_its_inflow() {
+    // §6 rule 5 (T300): the ammeter stands between the caller's node and the instance: 6 / 2 + 10 * 6 / 3, and per element of an
+    // array of ports 2 / 2 - 5
+    for (top, value) in [("InflowBench", 23.0), ("InflowArrayBench", -4.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
 fn a_generation_over_a_range_wider_than_64_bits_places_each_item() {
     // conductances 1 + 2 + 3 = 6 S and 1 + 2 = 3 S under 1 A; an empty range leaves the 2 ohm load alone
     for (node, value) in [("a1", 1.0 / 6.0), ("a2", 1.0 / 3.0), ("a3", 2.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_generation_range.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn an_event_waits_for_an_instant_computed_over_locals() {
+    // §13 rule 4 (T301): the argument of `at` is an expression like any other, a loop and an assignment included
+    for (path, instant) in [("TimeBench.s", 3 * NS), ("TimeBench.t", 2 * NS)] {
+        assert_eq!(FixesReadings::first_commit("hardware_forms.msl", "TimeBench", path), vec![(instant, CarrierBytes::real(1.0))], "{path}");
     }
 }
 

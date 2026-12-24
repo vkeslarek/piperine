@@ -23,7 +23,6 @@ use std::collections::BTreeSet;
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, NodeRole, IrOrigin, Terminal, ValueType};
 
-use crate::refusal::forms::ValueForm;
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CarrierFrame;
@@ -80,7 +79,7 @@ impl StructureLowering<'_, '_, '_> {
                 }
             },
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.reached_kind(item) == Some(ReachedKind::Node) => {
-                self.refuse(scope.values.file, span, ValueForm::NodeOfChildReadAsValue);
+                self.broken_invariant(scope.values.file, span, "a node of a child read as a value reached lowering");
                 None
             }
             // the child reads its own carrier or operand by the same rule (`lower_carrier_path`)
@@ -644,7 +643,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         };
         let Some(driven) = self.values().value_type(&chosen.driven) else {
-            self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
+            self.broken_invariant(data.file, data.span, "a resolved carrier whose drive type has no value in the IR reached lowering");
             return None;
         };
         self.state.digital.structure.carriers[index as usize].role = CarrierRole::Resolved { driven: Some(driven), port: false };

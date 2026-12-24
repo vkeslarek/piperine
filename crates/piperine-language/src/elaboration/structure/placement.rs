@@ -17,7 +17,6 @@ use super::multipliers::Multiplier;
 use super::structural::BodyKey;
 use crate::elaboration::analog::host_sources::{HostPort, HostSources};
 use crate::elaboration::digital::resolvers::{DeclaredNet, ResolvedUse};
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
 use crate::types::Substitution;
@@ -429,7 +428,7 @@ impl StructureLowering<'_, '_, '_> {
                     ok = false;
                 }
                 Ok(TypeConstant::Real(_) | TypeConstant::Integer(_) | TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => {
-                    self.refuse(placing.file, at, ValueForm::WhereThatIsNotBool);
+                    self.broken_invariant(placing.file, at, "a `where` that is not a `bool` reached lowering");
                     ok = false;
                 }
                 Err(fault) => {

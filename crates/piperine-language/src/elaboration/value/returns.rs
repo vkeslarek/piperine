@@ -13,7 +13,6 @@ use super::control::ValueLoopFrame;
 
 use crate::elaboration::digital::references::ReferenceSelection;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
 use crate::types::CheckedType;
@@ -94,7 +93,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.leave_inlined(scope, lowered, origin);
         }
         if scope.values.result.is_none() {
-            self.refuse(scope.values.file, span, ValueForm::ReturnOutsideFunctionThatReturnsEarly);
+            self.broken_invariant(scope.values.file, span, "a `return` outside a function that returns early reached lowering");
             return None;
         }
         Some(self.emit_exit(Expression::Return(lowered), origin))

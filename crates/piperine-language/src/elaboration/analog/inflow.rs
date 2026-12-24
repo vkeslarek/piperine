@@ -8,75 +8,134 @@
 //! flow of that branch: `Expr::Flow`, which differentiates like any probe. The branch is made here,
 //! not written in the source, so the merge of zero-potential branches (`structural.rs`) never
 //! sees it: its flow is read.
+//!
+//! The instance of a module with a result joins the body that places it (`hoist.rs`): its ammeter stands between the caller's
+//! terminal and an inside node of the instance's own. An array of ports has an ammeter per element.
 
 use super::AnalogLowering;
-use piperine_ir::{Addend, Branch, BranchKind, BodyNode, TypeConstant, ExpressionId as LoweredExpr, Inflow, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{Addend, Branch, BranchKind, TypeConstant, ExpressionId as LoweredExpr, Inflow, NodeRole, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
-use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::selectors::ContributionRecord;
-use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::Builtin;
 
+/// The ammeter of a node port, or of an element of an array port, whose `inflow()` the module reads.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct Ammeter {
+    /// The frame of the instance.
+    frame: usize,
+    /// The port.
+    port: DeclarationId,
+    /// What the port is connected to: a node of the body, or the caller's terminal.
+    outside: Terminal,
+    /// The node every end the module writes on the port is.
+    inside: Terminal,
+    /// The zero-potential branch from `outside` to `inside`; `None` until the `analog` code of the body opens it.
+    branch: Option<u32>,
+}
+
 impl AnalogLowering<'_, '_, '_> {
-    /// The ammeter of each port of `module` whose `inflow()` the module reads: its inside node and
-    /// its zero-potential branch, added to the body, and the statements that drive the branches.
-    /// Run right after the nodes are lowered, before any name is read.
-    pub(in crate::elaboration) fn lower_ammeters(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<LoweredStmt> {
-        self.state.analog.ammeters.clear();
-        let mut stmts = Vec::new();
-        for port in self.ports_read_by_inflow(module) {
-            let Some(Terminal::Node(port_node)) = self.state.structure.frames[0].nodes.get(&port).copied() else { continue };
-            let (spec, plan) = {
-                let outer = &self.state.digital.structure.nodes[port_node as usize];
-                let name = format!("{}.inflow", outer.0.name);
-                let origin = outer.0.origin.clone();
-                let nature = outer.0.nature;
-                (BodyNode { name: name.clone(), nature, role: piperine_ir::NodeRole::Signal, initial_value: None, origin: origin.clone() }, NodePlan { name, role: piperine_ir::NodeRole::Signal, nature, initial_value: None, origin })
-            };
-            let origin = spec.origin.clone();
-            self.state.digital.structure.nodes.push((spec, plan));
-            let inside = Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1);
-            let branch = scope.analog.branches.add(0, Branch { plus: Terminal::Node(port_node), minus: inside, kind: BranchKind::Potential });
+    /// Puts an ammeter on each port of `module`, the module of the frame `scope.frame`, whose `inflow()` it reads: from here on the
+    /// port names the inside node. Run right after the nodes are lowered, before any name is read.
+    pub(in crate::elaboration) fn place_ammeters(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
+        let frame = scope.values.frame;
+        for port in self.ports_read_by_inflow(scope, module) {
+            let shape = self.state.structure.frames[frame].node_shapes.get(&port).cloned();
+            let first = self.state.structure.frames[frame].nodes.get(&port).copied();
+            match (shape, first) {
+                (Some(shape), first) => {
+                    let connected = self.state.structure.frames[frame].node_elements.get(&port).cloned();
+                    let elements = connected.unwrap_or_else(|| match first {
+                        Some(Terminal::Node(first)) => (0..shape.count() as u32).map(|at| Terminal::Node(first + at)).collect(),
+                        _ => Vec::new(),
+                    });
+                    let inside: Option<Vec<Terminal>> = elements.into_iter().zip(0..).map(|(outside, at)| self.place_ammeter(frame, port, outside, &shape.subscripts(at))).collect();
+                    let Some(inside) = inside else { continue };
+                    self.state.structure.frames[frame].nodes.remove(&port);
+                    self.state.structure.frames[frame].node_elements.insert(port, inside);
+                }
+                (None, Some(outside)) => {
+                    let Some(inside) = self.place_ammeter(frame, port, outside, "") else { continue };
+                    self.state.structure.frames[frame].nodes.insert(port, inside);
+                }
+                (None, None) => {}
+            }
+        }
+    }
+
+    /// The ammeter of the port `port` of the frame `frame`, or of its element written `subscripts`, connected to `outside`: its inside
+    /// node, added to the body. `None` after a diagnostic.
+    fn place_ammeter(&mut self, frame: usize, port: DeclarationId, outside: Terminal, subscripts: &str) -> Option<Terminal> {
+        let written = self.state.design.declaration_data(port).name.as_ref().map_or("", |name| name.text.as_str());
+        let name = format!("{}{written}{subscripts}.inflow", self.state.structure.frames[frame].prefix);
+        let node = self.structure().lower_node_named(port, NodeRole::Signal, &name, frame)?;
+        self.state.digital.structure.nodes.push(node);
+        let inside = Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1);
+        self.state.analog.ammeters.push(Ammeter { frame, port, outside, inside, branch: None });
+        Some(inside)
+    }
+
+    /// Opens the branch of each ammeter placed so far that has none, in the `analog` code `scope` lowers: the statement that gives it
+    /// the potential 0 is kept for the head of that code (`take_ammeter_statements`).
+    pub(in crate::elaboration) fn open_ammeters(&mut self, scope: &mut ElaboratorScope) {
+        for at in 0..self.state.analog.ammeters.len() {
+            let Ammeter { frame, port, outside, inside, branch: None } = self.state.analog.ammeters[at] else { continue };
+            let branch = scope.analog.branches.add(frame, Branch { plus: outside, minus: inside, kind: BranchKind::Potential });
             let data = self.state.design.declaration_data(port);
             scope.analog.contributions.push(ContributionRecord { branch, quantity: QuantityRole::Potential, conditions: Vec::new(), file: data.file, span: data.span, called_from: None });
+            let origin = self.state.locator.declaration(port);
             let zero = self.values().constant_expression(TypeConstant::Real(IrReal::new(0.0)), ValueType::F64, origin);
-            stmts.push(self.statement(Statement::Contribute { branch, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value: zero }] }));
-            self.state.digital.structure.inflows.push(Inflow { port: port_node, branch });
-            self.state.structure.frames[0].nodes.insert(port, inside);
-            self.state.analog.ammeters.insert(port, branch);
+            let held = self.statement(Statement::Contribute { branch, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value: zero }] });
+            self.state.analog.ammeter_statements.push(held);
+            // the flow a host reads at a port is that of a port of the body itself
+            if let (0, Terminal::Node(port)) = (frame, outside) {
+                self.state.digital.structure.inflows.push(Inflow { port, branch });
+            }
+            self.state.analog.ammeters[at].branch = Some(branch);
         }
-        stmts
+    }
+
+    /// The statements that hold the ammeters of the body at the potential 0, for the head of its `analog` code; no ammeter is left for
+    /// the next body.
+    pub(in crate::elaboration) fn take_ammeter_statements(&mut self) -> Vec<LoweredStmt> {
+        std::mem::take(&mut self.state.analog.ammeter_statements)
     }
 
     /// `p.inflow()` as a value: the flow of the ammeter branch of `p`, into one copy of an instance that stands for several.
-    pub(in crate::elaboration) fn lower_inflow(&mut self, scope: &mut ElaboratorScope, receiver: crate::pom::BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(receiver).span;
-        let branch = match &self.state.design.expression_node(self.peel_parentheses(receiver)).kind {
-            BodyExpressionKind::Path(path) if scope.values.frame == 0 => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(port)) => self.state.analog.ammeters.get(&port).copied(),
-                _ => None,
-            },
-            _ => None,
-        };
-        let Some(branch) = branch else {
-            self.refuse(scope.values.file, span, ValueForm::InflowOfPortOfModuleThatIs);
+    pub(in crate::elaboration) fn lower_inflow(&mut self, scope: &mut ElaboratorScope, receiver: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let inside = self.lower_terminal(scope, receiver)?;
+        self.open_ammeters(scope);
+        let ammeter = self.state.analog.ammeters.iter().find(|ammeter| ammeter.inside == inside).copied();
+        let Some(Ammeter { frame, branch: Some(branch), .. }) = ammeter else {
+            let span = self.state.design.expression_node(receiver).span;
+            self.broken_invariant(scope.values.file, span, "`inflow()` of a port that has no ammeter reached lowering");
             return None;
         };
-        self.read_branch_flow(scope, 0, branch, origin)
+        self.read_branch_flow(scope, frame, branch, origin)
     }
 
-    /// The ports of `module` that an `inflow()` the module writes names, in first-read order.
-    fn ports_read_by_inflow(&self, module: DeclarationId) -> Vec<DeclarationId> {
+    /// The ports of `module` that an `inflow()` the module writes names, in first-read order: a port, the array of the element
+    /// read, or the leaf of a bundle port.
+    fn ports_read_by_inflow(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<DeclarationId> {
         let mut ports = Vec::new();
         for expr in self.module_expressions(module) {
-            let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(expr).kind else { continue };
+            let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(expr).kind else { continue };
             if self.state.types.builtin(expr) != Some(Builtin::Inflow) {
                 continue;
             }
-            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(*recv)).kind else { continue };
-            if let Some(PomResolution::Declaration(port)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+            let mut root = self.peel_parentheses(receiver);
+            while let BodyExpressionKind::Index { expression, .. } = self.state.design.expression_node(root).kind {
+                root = self.peel_parentheses(expression);
+            }
+            let named = match &self.state.design.expression_node(root).kind {
+                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                    Some(PomResolution::Declaration(port)) => Some(port),
+                    _ => None,
+                },
+                _ => self.structure().bundle_leaf(scope, root).map(|place| place.declaration),
+            };
+            if let Some(port) = named
                 && matches!(self.state.design.declaration_data(port).kind, DeclarationKind::Port(_))
                 && !ports.contains(&port)
             {

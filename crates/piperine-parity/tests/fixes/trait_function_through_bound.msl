@@ -101,3 +101,13 @@ module UnitParamBench() {
     let s = UnitParamSource(a);
     let r = Resistor { r: 1k }(a, gnd);
 }
+
+/// `Default` of an `Option` through a bound in a body: 0.25 + 10 * 0.75 = 7.75.
+module OptionBodySource(p: Electrical) {}
+analog for OptionBodySource { v(p, gnd) +> opt(mk::<f64?>()) + 10.0 * opt(Some(mk::<Q>().0)); }
+
+module OptionBodyBench() {
+    signal a: Electrical;
+    let s = OptionBodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
