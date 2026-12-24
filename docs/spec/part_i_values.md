@@ -510,6 +510,13 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   `impl Shl<i64> for G`, `g << 3` is `E0181`, while `1u8 << 9`, whose `Shl<UInt<M>>` and
   `Shl<Int<M>>` both take the `9`, takes `Shl<Int<M>>`, the one that takes `i32`.
 
+> **Amendment.** §1.4.7: naming a node the run chooses makes no structure. In
+> `let y = if v(x) > 4.0 { x } else { p };` the name `y` is read as the choice itself is: `v(y)` is `v(x)` or
+> `v(p)`, by the condition at each solve, and no hardware is made for it. `E0133` is for a use that asks one
+> leaf: `y` as the target of a contribution or in a connection. A bundle is still chosen at elaboration (§7
+> rule 9). Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
 > **Resolution.** The enum row of the table makes `Op::Sub as u8` the discriminant.
 > The float-to-integer row is total: no conversion panics.
 
@@ -1254,7 +1261,7 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
+| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node and that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
 
 **Examples**
 
