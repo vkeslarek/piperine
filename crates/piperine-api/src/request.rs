@@ -721,6 +721,27 @@ points = 5
     }
 
     #[test]
+    fn a_print_step_under_a_tick_or_over_the_row_limit_is_p0010() {
+        // §15 T2 and Part VIII §23.1: a grid of zero ticks, or of more than 10000000 rows held in memory, is refused before the run
+        let transient = "analysis = \"transient\"\nstop = 1e-6\n";
+        let periodic = "analysis = \"pss\"\nperiod = 1e-6\n";
+        for keys in [transient, periodic] {
+            for (value, why) in [("1e-30", "zero ticks"), ("1e-15", "more than 10000000 rows")] {
+                let f = RunManifest::fault(&format!("[run.a]\n{keys}print_step = {value}\n"));
+                let (code, message, at) = RunManifest::located(&f);
+                assert_eq!((code, at), ("P0010", value), "{keys}print_step = {value}: {message}");
+                assert!(message.contains("`print_step`") && message.contains(why), "{message}");
+            }
+            // 1e6 rows
+            RunManifest::one(&format!("[run.a]\n{keys}print_step = 1e-12\n"));
+        }
+        // the rows from `from` on are the ones held, and rows that leave for a table file are not
+        RunManifest::one(&format!("[run.a]\n{transient}from = 9.99e-7\nprint_step = 1e-15\n"));
+        let filed = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(1e-15), table_file: Some("rows.csv".into()), ..RequestOverrides::default() };
+        assert!(RunSpec::from_flags("a", &filed).is_ok());
+    }
+
+    #[test]
     fn temp_must_be_above_absolute_zero() {
         // HII-01 AC 4: -273.15 itself is refused, a value above it (negative included) is read
         for value in ["-273.15", "-300"] {
