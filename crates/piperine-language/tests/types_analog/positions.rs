@@ -1558,3 +1558,19 @@ mod input_positions {
     }
 }
 
+#[test]
+fn a_max_whose_presence_the_run_decides_is_e0452_at_the_td() {
+    // §8.1.2: whether the `max` of a `delay` is given is settled before the run, else `E0452` at the `td`; a `max` that is given
+    // and later than `analysis` stays `E0452` at the `max` (row 15, §14.6.2)
+    let top = |max: &str| format!("module Top(a: Electrical, b: Electrical) {{ k: bool = true; }}\nfn pick(x: f64) -> Option<f64> {{ if x > 0.0 {{ Some(2n) }} else {{ None }} }}\nanalog for Top {{ v(b) +> delay(a, 1n, max: {max}); }}");
+    for decided_late in [
+        "if v(a) > 0.0 { Some(2n) } else { None }",
+        "match v(a) > 0.0 { true => Some(2n), false => None }",
+        "if k { if v(a) > 0.0 { Some(2n) } else { None } } else { None }",
+        "pick(v(a))",
+    ] {
+        PositionSource::assert_refused(&top(decided_late), "E0452", "1n", &["v", "max"]);
+    }
+    PositionSource::assert_refused(&top("if k { Some(v(a)) } else { None }"), "E0452", "if k { Some(v(a)) } else { None }", &["v"]);
+    PositionSource::assert_refused(&top("if v(a) > 0.0 { Some(1n) } else { Some(2n) }"), "E0452", "if v(a) > 0.0 { Some(1n) } else { Some(2n) }", &["v"]);
+}
