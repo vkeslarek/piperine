@@ -15,6 +15,7 @@ use super::ExpressionTyping;
 use super::lengths::EvaluatedInteger;
 use crate::evaluation::ConstPosition;
 use super::call::{CallParameters, PositionalCallee};
+use crate::types::generics::tables::GenericsTables;
 use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
@@ -118,6 +119,16 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = self.state.result.layouts.get(&owner) {
             return Some(found.clone());
         }
+        // the lengths the fields write are over the parameters of `owner`, whichever item names it first
+        let scope = GenericsTables::scope_of(self.state.design, owner);
+        let outer = self.state.generics.replace_generic_item(scope);
+        let fields = self.typed_fields(owner);
+        self.state.generics.replace_generic_item(outer);
+        fields
+    }
+
+    /// The fields `owner` declares, typed and kept in the table of layouts; `None` after a diagnostic.
+    fn typed_fields(&mut self, owner: DeclarationId) -> Option<Vec<FieldType>> {
         let mut fields: Vec<FieldType> = Vec::new();
         let mut ok = true;
         for child in self.state.design.declaration_data(owner).children.clone() {
