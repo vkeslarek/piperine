@@ -368,7 +368,7 @@ impl LibraryPrinter {
                         for arm in &arms {
                             t.line(arm);
                         }
-                        t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: function {{k}} does not exist\"))),"));
+                        t.line(&format!("k => Err(Fault::new(2, format!(\"{}: function {{k}} does not exist\"))),", Text::in_format(name)));
                     });
                     t.line("}");
                 });
@@ -377,7 +377,7 @@ impl LibraryPrinter {
                 if reaction_arms.is_empty() {
                     t.comment(&format!("body {name}: it has no reaction"), at);
                     t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
-                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{}} does not exist\", reaction.position())))")));
+                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{}: reaction {{}} does not exist\", reaction.position())))", Text::in_format(name))));
                     t.line("}");
                 } else {
                     t.comment(&format!("body {name}: reaction `k` of the shape"), at);
@@ -388,7 +388,7 @@ impl LibraryPrinter {
                             for arm in &reaction_arms {
                                 t.line(arm);
                             }
-                            t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
+                            t.line(&format!("k => Err(Fault::new(2, format!(\"{}: reaction {{k}} does not exist\"))),", Text::in_format(name)));
                         });
                         t.line("}");
                     });

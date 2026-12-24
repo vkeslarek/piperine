@@ -215,6 +215,18 @@ impl Text {
         format!("{spelled}_k{}", capitals.join("_"))
     }
 
+    /// `name` written inside the string literal of a `format!` of the generated code, where it reads as it is: quotes and
+    /// backslashes are escaped and braces are doubled.
+    pub fn in_format(name: &str) -> String {
+        name.chars()
+            .map(|letter| match letter {
+                '{' => "{{".to_string(),
+                '}' => "}}".to_string(),
+                other => other.escape_debug().to_string(),
+            })
+            .collect()
+    }
+
     /// The Rust name of an instance of a generic type, `Pair<f64>`: spelled as a generic instance and in upper camel
     /// case (`PairGf64E`), as a type name must be.
     pub fn instance_type(name: &str) -> String {

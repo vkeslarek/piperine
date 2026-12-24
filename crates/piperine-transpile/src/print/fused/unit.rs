@@ -765,7 +765,7 @@ impl<'a> FusedUnitPrinter<'a> {
                 for arm in &parts.arms {
                     t.line(arm);
                 }
-                t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: function {{k}} does not exist\"))),"));
+                t.line(&format!("k => Err(Fault::new(2, format!(\"{}: function {{k}} does not exist\"))),", Text::in_format(&name)));
             });
             t.line("}");
         });
@@ -779,7 +779,7 @@ impl<'a> FusedUnitPrinter<'a> {
                 if parts.reacts {
                     t.line("0 => self.react_(cx),");
                 }
-                t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
+                t.line(&format!("k => Err(Fault::new(2, format!(\"{}: reaction {{k}} does not exist\"))),", Text::in_format(&name)));
             });
             t.line("}");
         });
