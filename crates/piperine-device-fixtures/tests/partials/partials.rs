@@ -277,6 +277,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::crossing_rules`.
     fn solver_devices_crossing_rules() -> Vec<ListedDevice> {
         vec![
+            ListedDevice::of_implemented::<solver_devices::crossing_rules::LogWatch>(solver_devices::crossing_rules::LogWatch::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::crossing_rules::Riser>(solver_devices::crossing_rules::Riser::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::crossing_rules::ToleranceWatch>(solver_devices::crossing_rules::ToleranceWatch::module(), Check::Generic),
         ]
@@ -316,6 +317,7 @@ impl EveryDevice {
     fn solver_devices_host_set() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::host_set::CheckedResistor>(solver_devices::host_set::CheckedResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::host_set::GatedInverter>(solver_devices::host_set::GatedInverter::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::host_set::Collapsible>(solver_devices::host_set::Collapsible::module(), Check::Holding(&[(0, 0, 1.0e3)])),
         ]
     }
@@ -443,6 +445,13 @@ impl EveryDevice {
         ]
     }
 
+    /// The devices of `solver_devices::term_rates`.
+    fn solver_devices_term_rates() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::term_rates::RateWatch>(solver_devices::term_rates::RateWatch::module(), Check::Generic),
+        ]
+    }
+
     /// The devices of `solver_devices::truncation`.
     fn solver_devices_truncation() -> Vec<ListedDevice> {
         vec![
@@ -492,6 +501,7 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_settled_value());
         every.extend(EveryDevice::solver_devices_solver_entry());
         every.extend(EveryDevice::solver_devices_temperature());
+        every.extend(EveryDevice::solver_devices_term_rates());
         every.extend(EveryDevice::solver_devices_truncation());
         every
     }
