@@ -228,6 +228,7 @@ impl Differentiation<'_> {
     fn flat_form(&mut self, expression: ExpressionId, wanted: bool) -> Result<(Flat, bool), NotDifferentiable> {
         let kind = self.builder.expression_kind(expression).cloned().unwrap_or(Expression::Unit);
         let (value_type, origin) = (self.type_of(expression), self.origin_of(expression));
+        self.note_function_read(expression);
         if matches!(kind, Expression::Break(_) | Expression::Continue | Expression::Return(_)) {
             return Ok((self.flat_exit(expression, &kind, &origin)?, false));
         }

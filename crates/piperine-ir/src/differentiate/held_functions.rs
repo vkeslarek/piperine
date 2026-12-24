@@ -54,9 +54,31 @@ impl Differentiation<'_> {
         }
     }
 
+    /// What `held`, a value [`Differentiation::frozen_function`] gave, was made as: where a local bound once holds it, what the `let` of
+    /// the local bound.
+    fn made_as(&self, held: ExpressionId) -> Option<ExpressionId> {
+        let mut at = held;
+        while let Expression::Local(local) = self.builder.expression_kind(at)? {
+            at = *self.frame.as_ref()?.function_values.get(local)?;
+        }
+        Some(at)
+    }
+
+    /// Notes what the read `read` of a held local of a function type gives, where the code runs straight on from what the local was
+    /// given: a value made there keeps it whatever the local is given after.
+    pub(crate) fn note_function_read(&mut self, read: ExpressionId) {
+        let Some(Expression::Local(local)) = self.builder.expression_kind(read) else { return };
+        let is_function = matches!(self.builder.expression_type(read), Some(ValueType::Fn(..)));
+        let Some(frame) = self.frame.as_mut().filter(|frame| is_function && frame.holds(*local)) else { return };
+        match frame.point.function_value(*local) {
+            Some(function) => frame.function_reads.insert(read, function),
+            None => frame.function_reads.remove(&read),
+        };
+    }
+
     /// The field `field` of the struct or the tuple `held` makes.
     fn held_part(&self, held: ExpressionId, field: u32) -> Option<ExpressionId> {
-        match self.builder.expression_kind(held)? {
+        match self.builder.expression_kind(self.made_as(held)?)? {
             Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. } => parts.get(field as usize).copied(),
             _ => None,
         }
@@ -77,6 +99,7 @@ impl Differentiation<'_> {
             let holds = self.builder.expression_type(value).is_some_and(|value_type| TangentShape::holds_function(self.builder, value_type));
             return if holds { self.frozen_function(value) } else { Some(value) };
         };
+        let held = self.made_as(held)?;
         let kind = self.builder.expression_kind(held)?.clone();
         let (mut parts, position) = match (&kind, step) {
             (Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. }, Projection::Field(field)) => (parts.clone(), *field as usize),
