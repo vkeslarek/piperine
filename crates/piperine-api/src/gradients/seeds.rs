@@ -189,14 +189,14 @@ struct RealPair {
 
 impl RealPair {
     /// The two values of the real at `at`.
-    fn of(&self, at: usize) -> Difference {
-        Difference { width: self.width, above: self.above[at], under: self.under[at] }
+    fn of(&self, at: usize) -> StepDifference {
+        StepDifference { width: self.width, above: self.above[at], under: self.under[at] }
     }
 }
 
 /// One real at two values of the param.
 #[derive(Clone, Copy)]
-struct Difference {
+struct StepDifference {
     /// The distance of the two values of the param.
     width: f64,
     /// The real at the higher value.
@@ -205,7 +205,7 @@ struct Difference {
     under: f64,
 }
 
-impl Difference {
+impl StepDifference {
     /// The rise from the lower value to the higher.
     fn rise(self) -> f64 {
         self.above - self.under
@@ -250,7 +250,7 @@ impl RealSlope {
 
     /// Takes the differences over `long` and over `short`, half as wide, around `centre`. `is_first` for the first try, whose
     /// rise alone may drown in the rounding: a shorter one may hide a corner there.
-    fn take(&mut self, centre: f64, long: Difference, short: Difference, is_first: bool) {
+    fn take(&mut self, centre: f64, long: StepDifference, short: StepDifference, is_first: bool) {
         self.last = None;
         let slope = short.slope();
         if !(long.slope().is_finite() && slope.is_finite() && centre.is_finite()) {
@@ -300,7 +300,7 @@ mod tests {
     impl Written {
         /// The slope of `function` at `value`, by the tries of [`DerivedSlopes::solve`]; `None` where it has none.
         fn slope(function: impl Fn(f64) -> f64, value: f64) -> Option<f64> {
-            let pair = |step: f64| Difference { width: (value + step) - (value - step), above: function(value + step), under: function(value - step) };
+            let pair = |step: f64| StepDifference { width: (value + step) - (value - step), above: function(value + step), under: function(value - step) };
             let mut slope = RealSlope::default();
             for (attempt, step) in DerivedSlopes::steps(value).into_iter().enumerate() {
                 slope.take(function(value), pair(step), pair(0.5 * step), attempt == 0);

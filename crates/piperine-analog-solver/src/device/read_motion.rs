@@ -73,7 +73,7 @@ impl DifferenceEnds {
 
 /// One central difference of a function.
 #[derive(Clone, Debug)]
-struct Difference {
+struct ReadDifference {
     /// The moving reals it moves, by position.
     moved: Vec<usize>,
     /// The function at its ends.
@@ -90,7 +90,7 @@ struct FunctionMotion {
     /// What the declared partials give, by write and byte.
     declared: HashMap<(usize, usize), DeclaredMotion>,
     /// The differences taken so far.
-    differences: Vec<Difference>,
+    differences: Vec<ReadDifference>,
 }
 
 /// One instance at a solution and along a motion.
@@ -272,11 +272,11 @@ impl<'a> InstanceMotion<'a> {
             None => {
                 let moving: Vec<MovingReal> = open.iter().map(|position| motion.moving[*position]).collect();
                 let ends = self.ends(plan, &self.reads.bytes_of(plan), &moving)?;
-                motion.differences.push(Difference { moved: open, ends });
+                motion.differences.push(ReadDifference { moved: open, ends });
                 motion.differences.len() - 1
             }
         };
-        let Difference { moved, ends } = &motion.differences[taken];
+        let ReadDifference { moved, ends } = &motion.differences[taken];
         let quotient = ends.quotient(write, byte);
         if quotient.is_finite() {
             return Ok(quotient);

@@ -52,6 +52,7 @@ addresses
 addressing
 adds
 adjacency
+admission
 admit
 admits
 admittance
@@ -141,10 +142,12 @@ anonymous
 another
 answer
 answered
+answering
 answers
 any
 anything
 apart
+appear
 appears
 append
 appended
@@ -271,6 +274,7 @@ belongs
 below
 bench
 benches
+bend
 beside
 best
 better
@@ -510,6 +514,7 @@ clean
 clear
 clears
 climb
+climbed
 climbs
 clip
 clipper
@@ -574,6 +579,7 @@ committed
 committer
 committing
 compact
+compacted
 compaction
 companion
 comparator
@@ -841,6 +847,7 @@ depleted
 depth
 depths
 derivable
+derivation
 derivative
 derivatives
 derive
@@ -891,6 +898,7 @@ dies
 diff
 differ
 difference
+differenced
 differences
 different
 differentiable
@@ -1121,6 +1129,7 @@ exception
 exceptions
 excerpt
 excerpts
+excess
 exchange
 excites
 exclude
@@ -1193,6 +1202,7 @@ failure
 failures
 fall
 fallback
+fallible
 falling
 falls
 fallthrough
@@ -1377,6 +1387,7 @@ gave
 generalized
 generate
 generated
+generates
 generation
 generations
 generator
@@ -1487,6 +1498,7 @@ hierarchy
 high
 higher
 highest
+hill
 hint
 hire
 hired
@@ -1893,6 +1905,7 @@ looper
 looping
 loops
 looser
+lose
 loss
 lossless
 lossy
@@ -1970,6 +1983,8 @@ member
 members
 memo
 memory
+mended
+mending
 mentions
 merge
 merged
@@ -2013,6 +2028,7 @@ misfit
 mismatch
 mismatched
 misplaced
+miss
 missed
 misses
 missing
@@ -2034,6 +2050,7 @@ module
 modules
 modulo
 modulus
+moment
 monitor
 monitors
 monodromy
@@ -2074,6 +2091,7 @@ nanosecond
 nanoseconds
 narrow
 narrowed
+narrower
 narrows
 native
 nature
@@ -2081,6 +2099,7 @@ natures
 navigate
 navigation
 near
+nearer
 nearest
 nearly
 need
@@ -2102,6 +2121,7 @@ network
 never
 new
 newer
+newest
 newton
 newtypes
 next
@@ -2277,6 +2297,7 @@ panels
 panic
 panicked
 panics
+paper
 parabola
 parabolas
 paragraph
@@ -2354,6 +2375,7 @@ pin
 pinned
 pins
 pipeline
+pivot
 place
 placed
 placeholder
@@ -2465,6 +2487,8 @@ progress
 project
 projected
 projection
+promise
+promised
 proof
 proofs
 propagates
@@ -2548,6 +2572,7 @@ raphson
 rate
 rates
 rather
+rating
 ratio
 rational
 rationale
@@ -2616,6 +2641,7 @@ recovery
 rectangle
 recurs
 recurse
+recursed
 recursing
 recursion
 recursions
@@ -2895,6 +2921,7 @@ seam
 search
 searched
 searches
+secant
 second
 secondary
 seconds
@@ -3052,6 +3079,7 @@ small
 smaller
 smallest
 smoke
+smooth
 snake
 snap
 snaps
@@ -3146,6 +3174,7 @@ status
 stay
 stays
 steady
+steepness
 steers
 stem
 stems
@@ -3202,6 +3231,7 @@ substituted
 substitution
 substrate
 subtract
+subtracts
 succeed
 succeeds
 success
@@ -3287,6 +3317,7 @@ task
 td
 teaches
 teardown
+tells
 temp
 temperature
 temperatures
@@ -3544,6 +3575,7 @@ unreachable
 unreached
 unread
 unreadable
+unrecorded
 unreferenced
 unregistered
 unrelated

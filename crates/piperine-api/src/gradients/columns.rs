@@ -108,7 +108,7 @@ struct SignalColumn {
     /// Where a point holds its derivative.
     read: SignalRead,
     /// Which point a row between two steps reads.
-    rule: RowRule,
+    rule: ColumnRule,
 }
 
 /// Where a point holds the derivative of a signal.
@@ -128,7 +128,7 @@ enum SignalRead {
 
 /// Which point a row between two accepted steps takes a derivative from: the ones its value is read from.
 #[derive(Clone, Copy, PartialEq)]
-enum RowRule {
+enum ColumnRule {
     /// Both, by the line the value is read on.
     Interpolated,
     /// The one after the last change of the net.
@@ -143,23 +143,23 @@ impl GradientColumns {
     /// Adds `signal`, whose value is at `column`.
     fn bind(&mut self, signal: PrintedReal, column: Column) -> Result<(), Failure> {
         let first = self.observed.len();
-        let mut rule = RowRule::Interpolated;
+        let mut rule = ColumnRule::Interpolated;
         let mut read = SignalRead::NotCarried;
         if let Some(leaf) = signal.offset {
             match column {
                 Column::Unknown { index } => read = SignalRead::Unknown(index),
                 Column::Term { instance, terms } => self.observed.extend(terms.into_iter().map(|term| ObservedReal::Flow(FlowTerm { instance: instance.clone(), term }))),
                 Column::Net { id, .. } | Column::Shaped { id, .. } => {
-                    rule = RowRule::Held;
+                    rule = ColumnRule::Held;
                     self.observed.push(ObservedReal::Net { net: NetId(id), leaf });
                 }
                 Column::Array { id, .. } => {
-                    rule = RowRule::Later;
+                    rule = ColumnRule::Later;
                     self.observed.push(ObservedReal::Net { net: NetId(id), leaf });
                 }
                 Column::Variable { instance, name, shape, .. } => {
                     if shape.is_some() {
-                        rule = RowRule::Earlier;
+                        rule = ColumnRule::Earlier;
                     }
                     self.observed.push(ObservedReal::Variable { instance, name, leaf });
                 }
@@ -326,12 +326,12 @@ impl GradientRows {
     fn between(&self, at: usize, part: f64, before: &TableCell, now: &TableCell, net: &dyn Fn(usize) -> NetTangent) -> TableCell {
         let signal = &self.columns.signals[at / self.columns.params.len()];
         match (signal.rule, before, now) {
-            (RowRule::Interpolated, TableCell::Real(before), TableCell::Real(now)) => TableCell::Real(before + (now - before) * part),
+            (ColumnRule::Interpolated, TableCell::Real(before), TableCell::Real(now)) => TableCell::Real(before + (now - before) * part),
             // the reason of either end is the reason of what lies between
-            (RowRule::Interpolated, TableCell::Real(_), now) => now.clone(),
-            (RowRule::Interpolated | RowRule::Earlier, before, _) => before.clone(),
-            (RowRule::Later, _, now) => now.clone(),
-            (RowRule::Held, before, now) => match net(signal.probe) {
+            (ColumnRule::Interpolated, TableCell::Real(_), now) => now.clone(),
+            (ColumnRule::Interpolated | ColumnRule::Earlier, before, _) => before.clone(),
+            (ColumnRule::Later, _, now) => now.clone(),
+            (ColumnRule::Held, before, now) => match net(signal.probe) {
                 NetTangent::Before => before.clone(),
                 NetTangent::After => now.clone(),
                 NetTangent::Lost => SignalRead::not_carried(),
@@ -368,7 +368,7 @@ impl GradientColumns {
     pub(crate) fn of_an_unknown_and_a_net() -> GradientColumns {
         let signal = |probe, read, rule| SignalColumn { probe, leaf: None, read, rule };
         GradientColumns {
-            signals: vec![signal(0, SignalRead::Unknown(0), RowRule::Interpolated), signal(1, SignalRead::Observed { first: 0, count: 1 }, RowRule::Held)],
+            signals: vec![signal(0, SignalRead::Unknown(0), ColumnRule::Interpolated), signal(1, SignalRead::Observed { first: 0, count: 1 }, ColumnRule::Held)],
             names: vec!["d(v)/d(Top.p)".into(), "d(T.q)/d(Top.p)".into()],
             params: vec!["Top.p".into()],
             observed: vec![ObservedReal::Net { net: NetId(0), leaf: 0 }],

@@ -62,7 +62,7 @@ pub(super) struct DelayMotion<'a> {
 
 /// One node of an interpolant and how it moves.
 #[derive(Clone, Copy, Debug)]
-struct Node {
+struct HistoryNode {
     /// Its time.
     time: f64,
     /// Its value.
@@ -71,9 +71,9 @@ struct Node {
     tangent: SampleTangent,
 }
 
-impl Node {
+impl HistoryNode {
     /// The motion at `s`, itself moving by `read`, of the polynomial through `nodes`: two or three, in time order.
-    fn interpolant_motion(nodes: &[Node], s: f64, read: f64) -> f64 {
+    fn interpolant_motion(nodes: &[HistoryNode], s: f64, read: f64) -> f64 {
         let carried = nodes.iter().enumerate().map(|(k, node)| {
             Self::weight(nodes, k, s) * (node.tangent.value - Self::slope(nodes, node.time) * node.tangent.time)
         });
@@ -81,14 +81,14 @@ impl Node {
     }
 
     /// The weight of node `k` in the value at `s` (Lagrange's form).
-    fn weight(nodes: &[Node], k: usize, s: f64) -> f64 {
+    fn weight(nodes: &[HistoryNode], k: usize, s: f64) -> f64 {
         let others = nodes.iter().enumerate().filter(|(other, _)| *other != k);
         others.map(|(_, other)| (s - other.time) / (nodes[k].time - other.time)).product()
     }
 
     /// The slope at `s` of the polynomial through `nodes` (Newton's form).
-    fn slope(nodes: &[Node], s: f64) -> f64 {
-        let secant = |a: &Node, b: &Node| (b.value - a.value) / (b.time - a.time);
+    fn slope(nodes: &[HistoryNode], s: f64) -> f64 {
+        let secant = |a: &HistoryNode, b: &HistoryNode| (b.value - a.value) / (b.time - a.time);
         match nodes {
             [a, b, c] => secant(a, b) + (secant(b, c) - secant(a, b)) / (c.time - a.time) * (2.0 * s - a.time - b.time),
             [a, b] => secant(a, b),
@@ -212,23 +212,23 @@ impl Delayed {
         if s >= now && motion.read == motion.now.time {
             return Some(motion.now.value);
         }
-        let node = |k: usize| Node { time: self.points[k].0, value: self.points[k].1, tangent: motion.samples[k] };
+        let node = |k: usize| HistoryNode { time: self.points[k].0, value: self.points[k].1, tangent: motion.samples[k] };
         let (before, earlier, newer, newer_value) = if s >= tl {
             if now <= tl {
                 return if s >= now { None } else { motion.samples.last().map(|sample| sample.value) };
             }
             let last = self.points.len() - 1;
-            (last.checked_sub(1).map(node), node(last), Node { time: now, value: current, tangent: motion.now }, None)
+            (last.checked_sub(1).map(node), node(last), HistoryNode { time: now, value: current, tangent: motion.now }, None)
         } else if s <= self.points[0].0 {
             return Some(motion.samples[0].value);
         } else {
             let i = self.points.partition_point(|(t, _)| *t <= s);
             (i.checked_sub(2).map(node), node(i - 1), node(i), Some(self.points[i].1))
         };
-        let place = |node: &Node| (node.time, node.value);
+        let place = |node: &HistoryNode| (node.time, node.value);
         let bracket = Bracket { before: before.as_ref().map(place), earlier: place(&earlier), newer: (newer.time, newer_value) };
-        let nodes: Vec<Node> = before.filter(|_| bracket.reads_quadratic(s, interpolation, current)).into_iter().chain([earlier, newer]).collect();
-        Some(Node::interpolant_motion(&nodes, s, motion.read))
+        let nodes: Vec<HistoryNode> = before.filter(|_| bracket.reads_quadratic(s, interpolation, current)).into_iter().chain([earlier, newer]).collect();
+        Some(HistoryNode::interpolant_motion(&nodes, s, motion.read))
     }
 
     /// The value at `s` as `(h, w)`: the history's part `h` and the weight
