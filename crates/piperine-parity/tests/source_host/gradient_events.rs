@@ -487,3 +487,53 @@ fn a_commit_exactly_on_a_jump_or_on_a_corner_has_no_derivative() {
         beside.holds(JumpAndCorner::field("corner"), JumpAndCorner::LEVEL, corner);
     }
 }
+
+/// `gradient_touches.msl`: `1 + k (t^3/3 - (a + b) t^2/2 + a b t)` from the jump at 500 us on, with a peak at `a` and a valley at `b`, both in the first step.
+struct TwoTouches;
+
+impl TwoTouches {
+    /// The time of the peak since the jump, seconds.
+    const A: f64 = 50e-9;
+    /// The time of the valley since the jump, seconds.
+    const B: f64 = 200e-9;
+    /// The coefficient, volts per cubic second.
+    const K: f64 = 1e21;
+    /// The threshold.
+    const THRESHOLD: &'static str = "GradientTouches.vth";
+    /// The record of the carrier the crossing writes.
+    const SEEN: RealField = RealField::new("GradientTouches", "seen", "value");
+
+    /// The peak, `1 + k (a^2 b/2 - a^3/6)`: 1.229166667 V.
+    fn peak() -> f64 {
+        1.0 + TwoTouches::K * TwoTouches::A.powi(2) * (TwoTouches::B / 2.0 - TwoTouches::A / 6.0)
+    }
+
+    /// The valley, `1 + k (a b^2/2 - b^3/6)`: 0.666666667 V.
+    fn lowest() -> f64 {
+        1.0 + TwoTouches::K * TwoTouches::B.powi(2) * (TwoTouches::A / 2.0 - TwoTouches::B / 6.0)
+    }
+
+    /// The run with the threshold at `vth` and the wave at `before` until the jump, in which nothing crosses.
+    fn at(vth: f64, before: f64) -> GradientResult {
+        let run = GradientRun::new("touches").with(TwoTouches::THRESHOLD, vth).with("GradientTouches.source.before", before);
+        let result = run.by(&[TwoTouches::THRESHOLD]).keys(|keys| keys.vntol = Some(1e-9)).finish();
+        assert_eq!(result.value(TwoTouches::SEEN), 0.0, "nothing crosses {vth}");
+        result
+    }
+}
+
+#[test]
+fn two_touches_in_the_step_that_reads_a_jump_are_each_e0808() {
+    // `miss` is how far the level is outside the wave, over the peak or under the valley. 5e-7 V is within the 1e-6 of it `vth` moves by (1.2e-6 and 6.7e-7 V),
+    // so a crossing would appear; 1 mV is not, and the carrier stays 0
+    let levels = |miss: f64| [(TwoTouches::peak() + miss, 0.0), (TwoTouches::lowest() - miss, 2.0)];
+    for (vth, before) in levels(5e-7) {
+        let near = TwoTouches::at(vth, before);
+        let reason = near.missing(TwoTouches::SEEN, TwoTouches::THRESHOLD);
+        assert_eq!(reason.code(), "E0808", "{vth}: {reason}");
+        assert!(reason.to_string().contains("GradientTouches"), "{vth}: it names the instance: {reason}");
+    }
+    for (vth, before) in levels(1e-3) {
+        assert_eq!(TwoTouches::at(vth, before).derivative(TwoTouches::SEEN, TwoTouches::THRESHOLD), 0.0, "{vth}");
+    }
+}

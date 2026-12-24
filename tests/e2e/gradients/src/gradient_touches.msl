@@ -1,0 +1,69 @@
+//! `gradient_touches`: a wave that jumps at `ts = 0.5 ms` and then has a peak and a valley, both inside the first step after the jump. With `t` since the jump:
+//!
+//! ```text
+//! w(t)  = 1 + k (t^3/3 - (a + b) t^2/2 + a b t)        w'(t) = k (t - a) (t - b)
+//! w(a)  = 1 + k (a^2 b/2 - a^3/6)                      the peak,   1.229166667 V
+//! w(b)  = 1 + k (a b^2/2 - b^3/6)                      the valley, 0.666666667 V
+//! ```
+//!
+//! at `a = 0.05 us`, `b = 0.2 us`, `k = 1e21 V/s^3`. The step ends 0.25 us after the jump, a tenth of the way to the next timer, and the wave stays from there on at
+//! the 0.896 V it has, so nothing crosses later. Before the jump it is `before`: 0 V to meet a level from below, 2 V to meet one from above.
+//!
+//! - `vth` 5e-7 V over the peak, `before = 0`: `E0808`.
+//! - `vth` 5e-7 V under the valley, `before = 2`: `E0808`.
+//! - `vth` 1 mV over the peak or under the valley: a true 0.
+//!
+//! The record `seen`, at 502.5 us, holds the carrier the crossing writes, which is 0 in each.
+
+/// `before` while `gate` is low, and the cubic while it is high.
+pub module GatedCubic(in gate: Bit, p: Electrical) {
+    /// The voltage before the jump, in volts.
+    before: f64 = 0.0;
+    /// The time of the peak since the jump, in seconds.
+    a: f64 = 50n;
+    /// The time of the valley since the jump, in seconds.
+    b: f64 = 200n;
+    /// Three times the coefficient of the cube, in volts per cubic second.
+    k: f64 = 1e21;
+    /// The time since the jump the wave stops at, in seconds.
+    span: f64 = 250n;
+}
+
+analog for GatedCubic {
+    let t = (now() - 500u).min(span);
+    v(p) +> if gate {
+        1.0 + k * (t * t * t / 3.0 - (a + b) * t * t / 2.0 + a * b * t)
+    } else {
+        before
+    };
+}
+
+/// The wave, the jump and the record of the crossing.
+pub module GradientTouches() {
+    /// Threshold, in volts.
+    vth: f64 = 1.5;
+    signal gate: Bit = false;
+    signal wave: Electrical;
+    signal over: Tracked;
+    signal stamp: Bit<f64> = 0.0;
+    pub let source = GatedCubic(gate, wave);
+}
+
+analog for GradientTouches {
+    potential(over) +> v(wave) - vth;
+}
+
+digital for GradientTouches {
+    on at(496u) {
+        emit("approach", t: now());
+    }
+    on at(500u) {
+        gate <- true;
+    }
+    on cross(over) {
+        stamp <- now();
+    }
+    on at(502.5u) {
+        emit("seen", value: stamp);
+    }
+}
