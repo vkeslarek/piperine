@@ -38,7 +38,8 @@ Session options this specification refers to:
 | nodesets, by path | §16 step 3, §18 | none |
 | analysis temperature | `temperature()` (§14) | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` |
 | the loops over runs: a sweep over several axes, a Monte Carlo run and the params it draws, an optimization, and how many points run at once (the run keys listed in Appendix C.2.1) | §23.1.5, §23.2 | none: one run |
-| which params are excluded from gradients | §23.2 | none |
+| which params a run is differentiated by | §23.3 | none: no derivative is computed |
+| which params are excluded from gradients | §23.3 | none |
 
 An option has a **run key**, the name it has in the `[run]` table of the manifest (Part I,
 §3.6), on the command line and in the host library's request: `reltol`, `abstol`, `vntol`,
@@ -58,6 +59,11 @@ a Fourier table of each analog signal it prints over the last period of the fund
 there is nothing to take it from: no fundamental, or no listed harmonic that it needs (`thd` and
 `hd2` need `harmonics` of 2 or more, `hd3` of 3 or more).
 Appendix C.2.1 lists the defaults.
+
+The run key `gradients` lists the params, by path, that a run differentiates by, and
+`exclude_gradients` those the session gives no gradient (§23.3). `gradients` belongs to the
+analyses `op`, `dc` and `transient`: any other refuses it with `P0010`, as it refuses every key
+it does not read. Every analysis takes `exclude_gradients`.
 
 These are not model text (§8.1.3).
 
@@ -341,7 +347,7 @@ The language already states an optimization problem; the host solves it.
 | variables and bounds | params with `where` (§8.1) |
 | objectives | `target` margins (§19), maximized |
 | constraints | `target` margins kept at or above zero; `require` as pass or fail |
-| gradients | `∂F/∂p` for every gradient param (§21), and the solver's adjoint sensitivity, across events as in §23.3 |
+| gradients | `∂(record)/∂p` and the sensitivities of the printed signals for every gradient param (§21), across events as in §23.3; a search follows them with `method = "gradient"` (rules 8 to 10) |
 | yield | Monte Carlo draws (§23.1.5) |
 
 1. An **objective** is a `target` the host maximizes. A **constraint** is a `target` the host
@@ -359,41 +365,127 @@ The language already states an optimization problem; the host solves it.
 6. Varying a structural param re-elaborates (§8.1.2); it has no gradient (§23.3.6).
 7. A candidate of a yield has its yield, the share of its draws that pass (§23.1.5), and is
    feasible when one of them does. A search whose best yield is 0 found no design, and fails.
+8. **`method = "gradient"`** searches along the gradients of the margins (§23.3). It searches
+   the box of `nelder-mead`, from the same start, and ranks candidates the same way: a feasible
+   one above an infeasible one, and any that ran above one that did not; among feasible ones by
+   the score `combine` gives, among infeasible ones by the sum of what their constraints miss.
+   Each candidate is one run, differentiated by every param of `vary` besides those the request
+   names, and it keeps the stream `checks` whatever the request keeps. At the best candidate so
+   far the margin of each instance that writes a target is taken as a line, and the next
+   candidate is the point of a region around it where the lines promise the highest score with
+   every constraint met, or, where no point of the region meets them all, the smallest sum of
+   what they miss. A constraint is held inside its line by a reserve learned from what the line
+   last promised too much. A better candidate becomes the place of the next lines: the region
+   doubles when it gained at least three quarters of what was promised, and halves otherwise. A
+   candidate that is no better halves the region. The first region is 0.25 of each coordinate.
+9. The search ends when the region is smaller than `1e-6` of each coordinate, or after
+   `max_iterations` candidates, the start among them. What it finds may be a local optimum, as
+   with `nelder-mead`. A start that does not run ends the search there.
+10. **What `method = "gradient"` refuses.** A param of `vary` that has no gradient is `E0809`
+    before any candidate runs. `objective = "yield"`, a count of draws with no derivative, an
+    analysis other than `op`, `dc` and `transient`, and a start whose margin or slope is no
+    finite number are each `P0010`. So is a margin whose derivative the run does not carry,
+    which ends the search at once. A candidate with no gradient (`E0807`, `E0808`) halves the
+    region at the last candidate that had one; when the region reaches its smallest size there,
+    or the start had none, the search ends with that diagnostic, even when an earlier candidate
+    met every constraint.
+
+> **Resolution** (PARA REVISAO). Rule 8's sum of what is missed, its reserve, its line per
+> instance, and its end with the diagnostic of rule 10 are choices of this specification.
 
 > **Resolution.** Rules 3–4 state how a host counts records: each `require` is counted as a
 > pass or a fail, and a `fatal` ends the run.
 
 ```python
 best = project.optimize("size", vary=["w", "l"], objectives=["gain_db"], constraints=["ipk_lim"])
-# derivative-free; `method = "gradient"` arrives with `gradients`
+# derivative-free (`nelder-mead`); `method="gradient"` follows the gradients of the margins
 ```
 
 ### 23.3 Gradients across events
 
 A mixed-signal trajectory is piecewise smooth in its params. A **sensitivity** is the
 derivative of a quantity of the trajectory with respect to one gradient param `p` (§21). A
-**gradient** is the sensitivity of a record's real field, `∂(record)/∂p`. Both are defined
-piece by piece:
+**gradient** is the sensitivity of a record's real field, `∂(record)/∂p`. A run computes them
+for the params its key `gradients` names (§23), after an `op`, at each point of a `dc` sweep
+and along a `transient`. Both are defined piece by piece:
 
 1. **Between events**, sensitivities are those of the solver's equations, forward or adjoint.
+   Along a transient they are forward: every accepted step is differentiated as it was
+   computed, with the run's own steps and integration method, along the motion of everything it
+   reads, the two ends of the step in time included.
 2. **A located event moves with the params.** For a crossing of `e` at `t*`,
    `dt*/dp = −(∂e/∂p) / (de/dt)`, where `∂e/∂p` includes the state's own sensitivity. At `t*`
    the state's sensitivity jumps by the change of the right-hand side across the event, times
    `dt*/dp`: the **saltation correction**. Across a jump (§15.2) the sensitivities of the
-   states are carried by the step that reads it, as the states are (§15.2.10).
+   states are carried by the step that reads it, as the states are (§15.2.10). The step after
+   an event starts at the moving time and takes the motion up whole: nothing of it is carried
+   past that step. Several events of one instant move together when one caused the other, and
+   their corrections apply in microstep order.
 3. **A scheduled time moves by its own derivative.** An `at` or `after` time computed from
-   params has `dt/dp` equal to the derivative of the expression that gives it.
+   params has `dt/dp` equal to the derivative of the expression that gives it. The end of the
+   analysis, a time the host names and a point that step control chooses do not move.
 4. **A commit of a real value carries the sensitivity of the expression committed, taken at
    the commit's instant.** Its slope times `dt*/dp` is added when that instant itself moves
    (rule 2). A value of any other type has none: it acts on a record only through the times
    of the events that change it. The same rule gives the periodic small-signal response of
    §16.3, with the perturbation in place of the param.
 5. **Where no gradient exists**, the host gets a diagnostic naming the event instead of a
-   number: a **grazing crossing** (`de/dt = 0` at `t*`), or an event that appears or
-   disappears as a param moves.
+   number: a **grazing crossing**, or an event that appears, disappears or changes its order as
+   a param moves.
 6. **A param that only selects** (`match`, `if`, generation), or only feeds discrete values
    that are not real, has no gradient. The dependency analysis of §21 finds these, and the
-   host is told which.
+   host is told which. Neither has a structural param, a param that is no `f64`, a param of an
+   `extern "osdi"` instance, or one the session excludes (`exclude_gradients`). A run that asks
+   for the derivative by such a param is refused before it starts (`E0809`, naming the param and
+   the reason); an entry of `exclude_gradients` that names no param is `E0801`.
+
+**What a run gives.** For each param of `gradients`: the gradient of every real field of every
+record, and the sensitivity of every printed signal, at each point of `op` and `dc` and on each
+row of a `transient`, where it is the derivative at the row's time, held fixed. In a composite
+value each float leaf is one field. A table adds, for a signal and a param, a column
+`d(<signal>)/d(<param>)`, both by their full names; the table of an `op`, whose rows are the
+signals, adds `d(value)/d(<param>)`. Each point of a `dc` sweep has its own entries. A run of a
+batch (`sweeps`, `mc`, `optimize`) takes `gradients` as a lone run does, and each of its points
+gives its own. A `dc` run may differentiate by the param it sweeps: the derivative at each point
+is that of a shift of the whole sweep, and a real carrier that keeps a value committed at an
+earlier point keeps its sensitivity too. A field that holds no value (a `None`) has no
+gradient, and that is not 0. A value that is not a float has none: it acts on a record through the times of
+the events it causes. A param that reaches a device only through a param another instance
+derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
+diagnostic stands in the place of the number, and it is never 0.
+
+**Where the diagnostics apply.**
+
+- **Grazing crossing** (`E0807`): a located `cross` of `e` whose `t*` lies within its `ttol` of
+  an extremum of `e`, that is, `|de/dt| <= |d²e/dt²| · ttol` at `t*`.
+- **Events** (`E0808`): an event that would appear or disappear, as when an extremum of the
+  expression of a `cross` lies within what a relative change of `1e-6` of `p` moves it; two
+  events that would change their order, as two commits due at one instant whose due times move
+  differently; and a reaction whose commits change, in number, statement or a value that is not
+  real, when its reads move with `p`.
+- A diagnostic replaces the number of every record and signal that depends on the named event,
+  through whatever reads it, and of no other: the rest of the design keeps its numbers. The
+  equations that a missing carrier or a missing event time reaches are those of its connected
+  block.
+- The `cross` or event a diagnostic names begins with the path of the instance whose body holds
+  it; what follows the path is not guaranteed.
+
+**What has no gradient yet.** Each is refused by name with `P0010`, and none is given as 0.
+
+- A reaction that carries `IRREVERSIBLE` (a firmware, ABI §8.5) and writes a real carrier that a
+  gradient would cross: it cannot be called again to be differenced.
+- A real carrier of type `f16`, `f32` or `f128` that a sensitivity reaches, and a moving read
+  that reaches a written value through a cast to one of them. A cast to an integer, a logic value
+  or a condition is a true 0.
+- A real field of a `trace`, which no reaction commits: the diagnostic stands in its place.
+- A `set` or a `replace` of a param, a `force`, a `release`, and an analysis at the transient's
+  last instant that asks for gradients (§23.1): a param with two values in one run has no single
+  derivative, and a force cuts what it holds from the params. A host source is changed by a `set`
+  of its param, so that is refused too. A drive of a port is not: what the host gives is a
+  constant, with derivative 0, at a time that does not move.
+
+A run that suspends and goes on (W1) keeps its sensitivities: the pause changes them no more
+than it changes the values.
 
 **Rule 4 in detail.** Let a reaction at instant `(t*, n)` execute `q <- x`, with `x` of type
 `f64` and `q` a discrete carrier of a real type.
@@ -405,7 +497,9 @@ piece by piece:
 | `dt*/dp` | how the instant moves: rule 2 for a located crossing, rule 3 for a scheduled time, 0 for a fixed time |
 | `s_q` | the sensitivity the carrier `q` holds |
 
-- **4a.** The commit sets `s_q = ∂x/∂p + ẋ · dt*/dp`.
+- **4a.** The commit sets `s_q = ∂x/∂p + ẋ · dt*/dp`. A reaction is a function of its reads
+  (ABI §8.5), so an implementation may take both terms at once, by a difference of the reaction along
+  the motion of what it reads; the commits of those calls reach nothing.
 - **4b.** `q` holds `s_q` with its value, from the instant the commit applies until the next
   commit to it applies. A discrete carrier is still constant during every solve and has no
   small-signal response around an operating point (§5.1.2).
@@ -417,7 +511,8 @@ piece by piece:
   commit was made. Its due time moves by `dt*/dp + ∂d/∂p` (rule 3).
 - **4e.** A settle commit (§15) carries `∂x/∂p` at its time point. The time point does not
   move with `p` unless it is an event time, so `dt*/dp` is 0 for a step chosen by step
-  control.
+  control. The step after an event takes its motion up whole (rule 2), so this holds at every
+  later point.
 - **4f.** A commit of a non-real value (`bool`, an integer, an `enum`) sets no sensitivity.
   Its effect on a record is the motion of the event times it causes, by rules 2 and 3.
   `bit <- v(x) > 0.0` carries none; the edges that `bit` later causes move.
@@ -430,24 +525,32 @@ piece by piece:
   response this way, with nothing written in the model.
 
 > **Resolution.** "Real type" in rule 4 is a float type (`Float<N>`). In a composite value,
-> each float-typed leaf carries its own sensitivity and every other leaf carries none.
+> each float-typed leaf carries its own sensitivity and every other leaf carries none. Only
+> `f64` carries one yet: the other float widths are refused above ("What has no gradient yet").
 
 > **Resolution.** The side of `ẋ` in 4a is the one the reaction reads: for `n = 0` the left
 > derivative at `t*`; after a jump, the derivative of the right value. Rules 4b–4g are stated
 > here as consequences of rule 4 and of differentiation through the readers.
 
+> **Resolution** (PARA REVISAO). `last_accepted(x)` carries along a trajectory the sensitivity
+> of `x` at the previous accepted point (§14.15.10). The refusals of "What has no gradient yet",
+> and the thresholds of `E0807` and `E0808`, are choices of this specification.
+
 **Dynamic semantics.** Computing sensitivities **MUST NOT** change the trajectory: values,
-event times and records are those of the run without gradients.
+event times and records are those of the run without gradients. A run that names no param in
+`gradients` computes none. What a run keeps for them grows with the number of params and the
+live state of the design, never with the number of steps.
 
 **Errors**
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0807` | No gradient: a grazing crossing. The diagnostic names the `cross` and `t*`. | host |
-| `E0808` | No gradient: an event appears or disappears as the param moves. The diagnostic names the event. | host |
+| `E0807` | No gradient: a grazing crossing, `t*` within `ttol` of an extremum of the crossed expression. The diagnostic names the `cross` and `t*`. | host |
+| `E0808` | No gradient: an event appears, disappears or changes its order as the param moves. The diagnostic names the event. | host |
 | `E0809` | A gradient is requested with respect to a param that has none (rule 6), or that the session excludes. | host |
 
 `E0807` and `E0808` replace the number for the records that depend on the named event.
+The implementation's own `P0010` covers what has no gradient yet.
 
 **Example.** For `Comparator` (§13) with `inn` at a threshold `vth`, the edge time solves
 `v(inp)(t*) = vth`. So `dt*/dvth = 1 / v'(inp)(t*)`: the edge moves by the threshold change
