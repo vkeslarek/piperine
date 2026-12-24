@@ -576,3 +576,25 @@ watcher	a firmware that watches a pad
 watching	of a firmware that waits for a pad
 withdraw	to take back a frame not sent yet
 woken	of a task told to be polled again
+calibrated	of an estimate with a factor for the processor
+calibration	the factor from the machine of the run to the processor
+duplex	of a line that carries both ways at once
+excess	how far something is over its limit
+hatch	a way out of an interface to what is behind it
+jumper	a wire between two pins of a board
+jumpers	the wires between the pins of a board
+listen	to let an event of a peripheral raise its interrupt
+loopback	of an output wired to an input of the same chip
+mcpwm	the motor-control PWM of the ESP32
+mebibyte	1048576 bytes
+originals	the crates an item is re-exported from
+permille	a thousandth part
+prescaler	the divider before a counter
+pulls	the resistors that hold a line at a level
+re	again, before a verb
+retime	to give a counter a new period
+shifter	a peripheral that shifts bits out
+stateful	of an output that knows what it last wrote
+symbols	the names in a program's file
+timebase	the counter behind a PWM
+took	claimed, of a pin or a peripheral

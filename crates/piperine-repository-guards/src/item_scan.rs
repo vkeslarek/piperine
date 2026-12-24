@@ -191,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn a_panic_handler_is_permitted_and_its_neighbour_is_not() {
+    fn a_panic_handler_is_permitted_and_a_plain_function_is_not() {
         let scan = Scenario::scan("#[panic_handler]\nfn panicked(_info: &PanicInfo) -> ! { loop {} }\nfn beside() {}\n");
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "panicked").permit, Some(FreeFunctionPermit::PanicHandler));
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "beside").permit, None);
