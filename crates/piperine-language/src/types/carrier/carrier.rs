@@ -126,7 +126,7 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn port_type_of(&mut self, ty: BodyTypeId, lowered: CheckedType) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        match lowered {
+        match self.carrier_of_parameter(lowered)? {
             CheckedType::Node(nature) => {
                 let rules = NatureRules::of(self.state.design, nature);
                 if rules.flow || rules.signal_flow {
@@ -139,12 +139,6 @@ impl CarrierTyping<'_, '_> {
             }
             carrier @ CheckedType::Carrier { .. } => Some(carrier),
             // a nature parameter of a generic module (`a: S`, `S: Nature`): a node of the nature the placement gives (GN-13)
-            CheckedType::Param(param) if GenericSignature::resolve_bound(self.state.design, param).is_some() => self.resolved_parameter_carrier(param),
-            // a nature parameter bounded by `Discrete<V>` (`w: W`, `W: Discrete<u8>`): a carrier of a `V` (§4 rule 11)
-            CheckedType::Param(param) if let Some(value) = GenericSignature::discrete_bound(self.state.design, param) => {
-                let value = self.expressions().lower_type(value)?;
-                Some(CheckedType::Carrier { nature: param, value: Box::new(value) })
-            }
             nature @ CheckedType::Param(_) if self.modules().is_nature_parameter(&nature) => Some(nature),
             // an array of carriers, or of conservative nodes (CV-23)
             array @ CheckedType::Array(..) if array.is_carrier_element() => Some(array),
@@ -178,6 +172,21 @@ impl CarrierTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// `ty` with the nature parameter it is, or is an array of at any depth, read as the carrier its bounds make it: a parameter
+    /// bounded by `Resolve<X, V>` or `Discrete<V>` (`w: W`, `W: Discrete<u8>`) is a carrier that holds a `V` (§4 rule 11). Any other
+    /// type is itself. `None` for a bound whose types are refused.
+    pub(in crate::types) fn carrier_of_parameter(&mut self, ty: CheckedType) -> Option<CheckedType> {
+        let CheckedType::Param(param) = *ty.innermost() else { return Some(ty) };
+        let carrier = if GenericSignature::resolve_bound(self.state.design, param).is_some() {
+            self.resolved_parameter_carrier(param)?
+        } else if let Some(value) = GenericSignature::discrete_bound(self.state.design, param) {
+            CheckedType::Carrier { nature: param, value: Box::new(self.expressions().lower_type(value)?) }
+        } else {
+            return Some(ty);
+        };
+        Some(ty.with_element(ty.array_levels(), &carrier))
     }
 
     /// Reports `E0324` and returns `true` when `ty` is the type of a port in the port list of a module with no result, which lists

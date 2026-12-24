@@ -28,6 +28,13 @@ impl ExpressionTyping<'_, '_> {
         self.lower_type(ty)
     }
 
+    /// [`ExpressionTyping::lower_reference_type`] for a parameter or a result of a function: a nature parameter bounded by
+    /// `Discrete<V>` or `Resolve<X, V>` there is a carrier that holds a `V`, as at a port of a module (§4 rule 11).
+    pub(super) fn lower_signature_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        let lowered = self.lower_reference_type(ty)?;
+        self.carriers().carrier_of_parameter(lowered)
+    }
+
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
     /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `E0187` (§3.8.5). A generic declaration is read by `generic_nominal`.
     fn writes_no_arguments_to_a_plain_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> bool {

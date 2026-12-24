@@ -579,7 +579,7 @@ impl ExpressionTyping<'_, '_> {
     /// never vetoes it.
     pub(super) fn accepting_arguments(&mut self, receiving: &[ImplCandidate], args: &[BodyExpressionId]) -> Vec<ImplCandidate> {
         let (positions, given) = self.typed_arguments(args);
-        self.fitting(&given, receiving, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions))
+        self.candidates_taking(receiving, &given, &positions)
     }
 
     /// The arguments `args` a choice among impls weighs, each with its position: those with a type of their own. A closure

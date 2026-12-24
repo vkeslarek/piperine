@@ -798,7 +798,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let mut inference = Inference::new(&signature);
         for (parameter, argument) in params.iter().zip(args) {
-            if let Some(given) = self.infer(argument.value) {
+            if let Some(given) = self.generics().argument_type(parameter, argument.value) {
                 inference.unify(parameter, &given);
             }
         }
