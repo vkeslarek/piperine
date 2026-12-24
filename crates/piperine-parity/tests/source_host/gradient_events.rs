@@ -250,6 +250,63 @@ fn a_param_whose_value_is_zero() {
     assert_eq!(result.derivative(field("late", "t"), stray), 0.0);
 }
 
+/// The ramp of `gradient_transition.msl`: from 0 at `START` to `LEVEL` in `RISE`, through `rout + r = 1k` into `1u`.
+struct ConverterRamp;
+
+impl ConverterRamp {
+    /// The instant of the edge, seconds.
+    const START: f64 = 0.3e-3;
+    /// The rise time, seconds.
+    const RISE: f64 = 0.4e-3;
+    /// The level the ramp ends at, volts.
+    const LEVEL: f64 = 2.0;
+    /// The params, in the order of the derivatives below: the instant, the level and the rise time.
+    const PARAMS: [&'static str; 3] = ["GradientTransition.start", "GradientTransition.supply.dc", "GradientTransition.converter.tr"];
+
+    /// The derivatives of the capacitor's voltage on the ramp, `x = s (u - tau (1 - exp(-u/tau)))` with `s = LEVEL/RISE` and `u` since the edge: the
+    /// voltage is a function of `u`, times `LEVEL`, over `RISE`.
+    fn capacitor_on_the_ramp(since: f64) -> [f64; 3] {
+        let slope = ConverterRamp::LEVEL / ConverterRamp::RISE;
+        let filled = 1.0 - (-since / TIME_CONSTANT).exp();
+        let voltage = slope * (since - TIME_CONSTANT * filled);
+        [-slope * filled, voltage / ConverterRamp::LEVEL, -voltage / ConverterRamp::RISE]
+    }
+
+    /// The derivatives of the source behind `rout` on the ramp, `e = s u`.
+    fn source_on_the_ramp(since: f64) -> [f64; 3] {
+        let slope = ConverterRamp::LEVEL / ConverterRamp::RISE;
+        [-slope, since / ConverterRamp::RISE, -slope * since / ConverterRamp::RISE]
+    }
+
+    /// The derivatives of the capacitor's voltage after the ramp, `x = LEVEL - s tau (E1 - E0)`, `E1 = exp(-(u - RISE)/tau)`, `E0 = exp(-u/tau)`.
+    fn capacitor_after_the_ramp(since: f64) -> [f64; 3] {
+        let slope = ConverterRamp::LEVEL / ConverterRamp::RISE;
+        let from_the_corner = (-(since - ConverterRamp::RISE) / TIME_CONSTANT).exp();
+        let left = from_the_corner - (-since / TIME_CONSTANT).exp();
+        let voltage = ConverterRamp::LEVEL - slope * TIME_CONSTANT * left;
+        [-slope * left, voltage / ConverterRamp::LEVEL, slope * TIME_CONSTANT * left / ConverterRamp::RISE - slope * from_the_corner]
+    }
+}
+
+#[test]
+fn an_edge_through_a_converter_moves_with_its_instant_its_level_and_its_rise_time() {
+    // on the ramp, 0.2 ms after the edge: -9.0634623e2 V/s, 4.6826883e-2 V/V and -2.3413441e2 V/s for the capacitor, and for the output of the `D2A`, which is
+    // (r e + rout x)/(rout + r) = 0.9 e + 0.1 x: -4.5906346e3, 4.5468269e-1 and -2.2734134e3. After it, 1.2 ms after the edge: -7.4067376e2,
+    // 6.2966312e-1 and -3.9496042e2. The rise time reaches the ramp through a param of type `Option<f64>` of the `transition` and the carrier `dt`,
+    // and moves the far corner. Every one is a number: nothing in the contract refuses it
+    let result = GradientRun::new("transition").by(&ConverterRamp::PARAMS).finish();
+    let (on, after) = (0.5e-3 - ConverterRamp::START, 1.5e-3 - ConverterRamp::START);
+    let capacitor = ConverterRamp::capacitor_on_the_ramp(on);
+    let source = ConverterRamp::source_on_the_ramp(on);
+    let settled = ConverterRamp::capacitor_after_the_ramp(after);
+    for (index, param) in ConverterRamp::PARAMS.into_iter().enumerate() {
+        let field = |stream, name| RealField::new("GradientTransition", stream, name);
+        result.holds(field("on_ramp", "cap"), param, capacitor[index]);
+        result.holds(field("on_ramp", "drive"), param, 0.9 * source[index] + 0.1 * capacitor[index]);
+        result.holds(field("after_ramp", "cap"), param, settled[index]);
+    }
+}
+
 /// The names a missing gradient gives: the path of the instance whose body holds the event, and what follows it is no guarantee (D42).
 struct EventNames;
 

@@ -344,7 +344,11 @@ fn a_cast_to_an_integer_adds_a_true_zero() {
 fn a_closed_loop_buck_agrees_with_the_finite_difference() {
     // C21: the output at 50 us by the output capacitance, the inductance, the supply and the proportional gain, which reaches it through the
     // edge of each period and the carrier `integral` alone. An independent simulation of the same equations on the same grid gives
-    // -2.3634e4 V/F, -4.1884e4 V/H, 0.37411 and 3.2410 V, and a truncation bound of at most 5.0e-6 of each (at 2 ns).
+    // -2.3634e4 V/F, -4.1884e4 V/H, 0.37411 and 3.2410 V, and `4/3 |g(S) - g(S/2)|` of at most 5.0e-6 of each at 2 ns, where an oracle has to be under 1e-5.
+    // The switch is a level because of that limit. With the ramp of a `D2A` of `tr = 20 ns` in its place the same simulation gives, for the four in this
+    // order, 1.4e-4, 3.4e-4, 8.3e-5 and 1.1e-3 at 2 ns, and 2.4e-4, 4.3e-4, 4.7e-7 and 9.2e-5 at 1 ns: the first step on a ramp is of first order in a
+    // source that has just begun to rise, and its length moves with the edge. The derivative through a `D2A` has a closed form instead:
+    // `gradient_events::an_edge_through_a_converter_moves_with_its_instant_its_level_and_its_rise_time`.
     const OUTPUT: RealField = RealField::new("GradientBuck", "output", "value");
     const PARAMS: [(&str, f64); 4] = [("GradientBuck.storage.c", 22e-6), ("GradientBuck.filter.l", 22e-6), ("GradientBuck.supply.dc", 5.0), ("GradientBuck.regulator.kp", 50e-3)];
     // the output moves at most i/C = (5 V / 2 ohm) / 22 uF = 1.2e5 V/s, and an edge lands within a tick
