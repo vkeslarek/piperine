@@ -202,7 +202,8 @@ impl ExpressionTyping<'_, '_> {
         if operator.trait_item() == LanguageItem::PartialEq {
             self.trait_typing().reach_part_equal_functions(&left);
         }
-        let operands = if waits { left } else { self.operands_chosen_by_trait(operator, &left) };
+        // beside an item read through a template the literal has the type of the item, which its module gives (§8.4.8): no default chooses it
+        let operands = if waits || self.modules().is_open_type_of_an_item(&left) { left } else { self.operands_chosen_by_trait(operator, &left) };
         Some(if operator.is_comparison() { CheckedType::Bool } else { operands })
     }
 

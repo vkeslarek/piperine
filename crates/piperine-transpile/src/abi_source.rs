@@ -19,6 +19,7 @@ impl AbiSource {
         ("caller/failure_message.rs", include_str!("../../piperine-abi/src/caller/failure_message.rs")),
         ("caller/status_rule.rs", include_str!("../../piperine-abi/src/caller/status_rule.rs")),
         ("device.rs", include_str!("../../piperine-abi/src/device.rs")),
+        ("difference.rs", include_str!("../../piperine-abi/src/difference.rs")),
         ("function_kind.rs", include_str!("../../piperine-abi/src/function_kind.rs")),
         ("layout.rs", include_str!("../../piperine-abi/src/layout.rs")),
         ("lens.rs", include_str!("../../piperine-abi/src/lens.rs")),

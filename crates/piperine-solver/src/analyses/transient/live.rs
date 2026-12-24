@@ -15,6 +15,7 @@ use super::record_waits::{RecordWaits, WaitingSink};
 use super::solver_parts::SolverParts;
 use super::{DeviceMark, DeviceRun, HostCommits, PreparedRun, RunEnd, RunStart, TransientAnalysisOptions, TransientProtocol, TransientRun, TransientSolver};
 use crate::analyses::AnalysisContext;
+use crate::analyses::gradient::ForwardSensitivity;
 use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
 use crate::circuit::bind::{BindBound, ParamValue};
 use crate::circuit::forceable::ForceableNode;
@@ -400,7 +401,8 @@ impl LiveTransient {
     pub fn view(&self) -> StepView<'_> {
         let guess = self.parts.as_ref().and_then(|parts| parts.solver.solver.current_guess());
         let solution = guess.and_then(|guess| guess.to_slice()).unwrap_or(&[]);
-        StepView::new(self.at().time, solution, self).with_microstep(self.at().microstep).with_variables(self).with_terms(self)
+        let gradients = self.parts.as_ref().and_then(|parts| parts.protocol.gradients());
+        StepView::new(self.at().time, solution, self).with_microstep(self.at().microstep).with_variables(self).with_terms(self).with_gradients(gradients)
     }
 
     /// The circuit the run is over.
@@ -415,9 +417,10 @@ impl LiveTransient {
             return Err(LiveTransient::refused("the run has not begun, so it has no result"));
         };
         let RunParts { solver, protocol, mut digital, device, settled: _ } = parts;
+        let (time, _) = protocol.instant();
         let statistics = protocol.close(&mut digital);
         self.circuit.abi.digital = digital.into_digital();
-        TransientSolver::from_parts(&mut self.circuit, solver).finish_solve(RunEnd { outcome: Ok(Ended::StopTime), statistics, run: device })
+        TransientSolver::from_parts(&mut self.circuit, solver).finish_solve(RunEnd { outcome: Ok(Ended::StopTime), statistics, time, run: device })
     }
 }
 
@@ -518,7 +521,8 @@ impl LiveTransient {
         tran.policy = self.policy.clone();
         let PreparedRun { side, analog: TransientRun { run, settled }, start, commits } = tran.prepare()?;
         let begin = tran.options.start_time;
-        let protocol = ProtocolParts::new(tran.protocol_options(&run));
+        let run_gradients = tran.gradients.as_ref().map(ForwardSensitivity::run_gradients);
+        let protocol = ProtocolParts::new(tran.protocol_options(&run)).with_gradients(run_gradients);
         let parts = RunParts { solver: tran.into_parts(), protocol, digital: side, device: run, settled };
         Ok((parts, LiveStart { begin, start, commits, given, timed }))
     }

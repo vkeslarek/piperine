@@ -1,0 +1,79 @@
+//! `gradient_others`: a real net with three drives, and an `analog` body that reads what the other two resolve to, `net.others()`, while it holds a drive
+//! of its own. The net adds its drives up. `steady` drives `level` always; `late` drives 0 and, from `start` on, `level^2`; `reader` drives `own`.
+//!
+//! ```text
+//! rest  = level_s + level_l^2                     after start
+//! drest/dlevel_s = 1    drest/dlevel_l = 2 level_l    drest/down = 0    drest/dstart = 0
+//! whole = rest + own                              so its derivative by own is 1
+//! cap   = rest0 + (rest - rest0) (1 - E),   rest0 = level_s,   E = exp(-(t - start)/tau)
+//!       = level_s + level_l^2 (1 - E)             the RC starts settled at rest0
+//! dcap/dlevel_s = 1    dcap/dlevel_l = 2 level_l (1 - E)    dcap/down = 0    dcap/dstart = -level_l^2 E / tau
+//! ```
+//!
+//! at `level_s = 0.5`, `level_l = 1.5`, `own = 4`, `start = 0.3 ms`, `tau = 1 ms`. The derivative by `own` is 0 because `others()` leaves the reader's
+//! drive out (part II §5.2.11). The record `end` is at 1.2 ms.
+
+use crate::{Capacitor, Resistor};
+
+/// A net of numbers that add up.
+pub nature Total;
+
+impl Discrete<f64> for Total {}
+
+impl Resolve<f64> for Total {
+    fn resolve<const N: usize>(drives: [f64; N]) -> f64 {
+        drives.iter().sum()
+    }
+}
+
+/// Drives `level`.
+pub module SteadyDrive(net: Total) {
+    /// The level.
+    level: f64 = 0.5;
+    net = level;
+}
+
+/// Drives 0, and the square of `level` from `start` on.
+pub module LateDrive(net: Total = 0.0) {
+    /// The root of the level.
+    level: f64 = 1.5;
+    /// The instant of the change, in seconds.
+    start: f64 = 300u where start > 0.0;
+}
+
+digital for LateDrive {
+    on at(start) {
+        net <- level * level;
+    }
+}
+
+/// Drives `own` and gives the sum of the other drives at `rest` and of all of them at `whole`.
+pub module OthersReader(net: Total, rest: Electrical, whole: Electrical) {
+    /// The drive of the reader itself.
+    own: f64 = 4.0;
+    net = own;
+}
+
+analog for OthersReader {
+    v(rest) +> net.others();
+    v(whole) +> net;
+}
+
+/// The net, its drives and an RC behind the reader.
+pub module GradientOthers() {
+    signal net: Total;
+    signal rest: Electrical;
+    signal whole: Electrical;
+    signal cap: Electrical;
+    pub let steady = SteadyDrive(net);
+    pub let late = LateDrive(net);
+    pub let reader = OthersReader(net, rest, whole);
+    pub let series = Resistor(rest, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientOthers {
+    on at(1200u) {
+        emit("end", rest: v(rest), whole: v(whole), cap: v(cap));
+    }
+}

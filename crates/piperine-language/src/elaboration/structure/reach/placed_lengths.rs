@@ -204,6 +204,7 @@ impl StructureLowering<'_, '_, '_> {
         let module = self.placed_module(call, &keys)?;
         let mut scope = ElaboratorScope::new(self.state.design.declaration_data(self.state.design.expression_node(call).owner).file);
         scope.values.keys = keys;
+        self.bind_iteration(&mut scope.values.unrolled, iteration);
         let substitution = if self.is_generic_module(module) {
             let instance = self.placement_instance(&scope, call, module)?;
             self.instance_substitution(instance.item, &instance.arguments)

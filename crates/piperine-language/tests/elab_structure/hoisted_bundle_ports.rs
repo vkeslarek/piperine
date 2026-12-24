@@ -44,7 +44,9 @@ fn a_bundle_port_of_an_operator_is_a_port_for_each_field() {
     HoistedBundles::same((COPY, "s"), (COPY_APART, "s.a, s.b"), named, &COPY_NAMES);
     let literal = "module Top() { signal x: Bit<u8> = 3; signal y: Bit<u8>; let k = R(ARGUMENTS); signal q: Bit<u8>; q = k; }";
     HoistedBundles::same((COPY, "P { a: x, b: y }"), (COPY_APART, "x, y"), literal, &COPY_NAMES);
-    HoistedBundles::same((COPY, "P { b: y, a: x + 1 }"), (COPY_APART, "x + 1, y"), literal, &COPY_NAMES);
+    HoistedBundles::same((COPY, "P { b: y, a: (x) }"), (COPY_APART, "x, y"), literal, &COPY_NAMES);
+    // a field is given a carrier and no expression (§7 rule 8)
+    assert_eq!(HoistedBundles::refused(&format!("{COPY}\n{}", literal.replace("ARGUMENTS", "P { a: x + 1, b: y }"))), ["E0263"]);
     let element = "module Top() { signal l: [P; 2]; l[0].a = 3; l[1].a = 4; l[0].b = 5; let k = R(ARGUMENTS); signal q: Bit<u8>; q = k; }";
     HoistedBundles::same((COPY, "l[1]"), (COPY_APART, "l[1].a, l[1].b"), element, &COPY_NAMES);
 }
@@ -81,6 +83,7 @@ fn the_nodes_of_a_bundle_port_of_an_operator_are_the_caller_s() {
     let top = "module Top() { signal n: N; n.g = 2.0; signal o: Electrical; let k = R(ARGUMENTS); }\nanalog for Top { i(o, gnd) +> k; }";
     HoistedBundles::same((bundled, "n"), (apart, "n.a, n.b, n.g"), top, &names);
     HoistedBundles::same((bundled, "N { a: o, b: [n.a, gnd], g: n.g }"), (apart, "o, [n.a, gnd], n.g"), top, &names);
+    HoistedBundles::same((bundled, "N { a: gnd, b: n.b, g: n.g }"), (apart, "gnd, n.b, n.g"), top, &names);
 }
 
 #[test]

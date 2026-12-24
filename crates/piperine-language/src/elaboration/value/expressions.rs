@@ -264,6 +264,9 @@ impl ValueLowering<'_, '_, '_> {
                 self.computed_value_type(&t).filter(|_| t.array_past_limit().is_none())
             }),
         };
+        // an exit has no value where it stands, whatever its position holds: a node a pattern names, too
+        let leaves = matches!(node.kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Break(_) | BodyExpressionKind::Continue);
+        let ty = ty.or_else(|| leaves.then_some(ValueType::Unit));
         let Some(ty) = ty else {
             let checked = self.typed(expr);
             self.refuse_type_with_no_value(file, node.span, checked.as_ref());

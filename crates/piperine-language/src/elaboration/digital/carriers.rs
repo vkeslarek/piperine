@@ -41,6 +41,8 @@ pub(in crate::elaboration) struct Structure {
     /// The carriers that start at the `Default` of their type, for no declaration writes a value: the value of whoever holds
     /// the drive comes before it (`element_coverage.rs`).
     pub(in crate::elaboration) defaulted: BTreeSet<u32>,
+    /// The carriers that start at the value a bundle's field writes, whoever drives them (`kept_initial_values.rs`).
+    pub(in crate::elaboration) kept_initial_values: BTreeSet<u32>,
     /// The `where` of each signal that starts at a value, which each instance judges (`signal_where.rs`).
     pub(in crate::elaboration) initial_conditions: Vec<super::signal_where::InitialCondition>,
     /// How many of the leading `carriers` are ports of the body's own module (they come first): a resolved
@@ -293,6 +295,7 @@ impl DigitalLowering<'_, '_, '_> {
                 let index = self.add_carrier(carrier);
                 self.keep_initial_condition(frame, decl, index, initial);
                 self.note_default(decl, index);
+                self.note_kept_initial_value(decl, index);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
                 self.record_element_names(frame, decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
@@ -324,11 +327,12 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(carrier) = self.lower_carrier(frame, decl) {
             self.state.digital.structure.carriers[held as usize].initial_value = carrier.initial_value;
             self.note_default(decl, held);
+            self.note_kept_initial_value(decl, held);
         }
     }
 
     /// Whether the port or signal `decl` writes an initial value: `= value`, or the default of the bundle field it stands for.
-    fn writes_initial_value(&self, decl: DeclarationId) -> bool {
+    pub(super) fn writes_initial_value(&self, decl: DeclarationId) -> bool {
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Port(port) => port.default.is_some(),
             DeclarationKind::Signal(signal) => signal.initial_value.is_some(),
@@ -358,10 +362,10 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { value, .. }) => self.values().value_type(value),
+            Some(CheckedType::Carrier { value, .. }) => self.values().held_value_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
-                CheckedType::Carrier { value, .. } => self.values().value_type(value),
+                CheckedType::Carrier { value, .. } => self.values().held_value_type(value),
                 _ => None,
             },
             _ => None,
@@ -379,8 +383,22 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Lowers a port or signal in its frame to a carrier, including its initial value and shape.
+    /// The initial value of a field of a bundle reads the parameters of its `struct` as the type of the bundle gives them (§7 rule 10).
     /// Returns `None` when the declaration cannot be lowered.
     fn lower_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<Carrier> {
+        let arguments = self.state.design.leaf_arguments(decl).to_vec();
+        if arguments.is_empty() {
+            return self.lower_declared_carrier(frame, decl);
+        }
+        let params = self.frame_bindings(frame);
+        let outer = self.state.constants.read_arguments(&arguments, &params);
+        let lowered = self.lower_declared_carrier(frame, decl);
+        self.state.constants.set_substitution(outer);
+        lowered
+    }
+
+    /// [`Self::lower_carrier`] under the generic arguments in force.
+    fn lower_declared_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<Carrier> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (role, init) = match &data.kind {
@@ -545,6 +563,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for carrier in std::mem::take(&mut structure.carriers) {
             let built = self.state.builder.carrier(body, carrier);
+            self.built(built);
+        }
+        for carrier in std::mem::take(&mut structure.kept_initial_values) {
+            let built = self.state.builder.keep_initial_value(body, carrier);
             self.built(built);
         }
         for array in std::mem::take(&mut structure.node_arrays) {

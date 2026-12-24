@@ -263,6 +263,18 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// Records `value`, an array written in place of the names of params, and the arrays in it, as ones of references (§3.1.6).
+    pub(in crate::types) fn note_param_arrays(&mut self, value: BodyExpressionId) {
+        let written = self.state.design.inside_parentheses(value);
+        let elements = match &self.state.design.expression_node(written).kind {
+            BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
+            _ => return,
+        };
+        self.state.result.handles.insert_param_array(written);
+        elements.into_iter().for_each(|element| self.note_param_arrays(element));
+    }
+
     /// `r.changed()` (an `Event`: the param changed by a host `set`) or `r.prev()` (the param's value
     /// before its latest `set`, its own value before any) on the param `recv` (§5.3.1). A param is
     /// known, so `prev()` has the param's type and is not flagged.

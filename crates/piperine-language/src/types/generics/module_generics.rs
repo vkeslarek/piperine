@@ -338,14 +338,17 @@ impl GenericsSolver<'_, '_> {
         self.port_type_given(ty, None)
     }
 
-    /// The bundle type `ty` of a port as a placement sees it, under the arguments the placement gives.
+    /// The bundle type `ty` of a port as a placement sees it, under the arguments the placement gives: a term over the params of the
+    /// placed module is read through the value being given.
     pub(in crate::types) fn bundle_type_under_placement(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
-        let Some(substitution) = self.state.generics.placement_substitution.clone() else { return self.modules().bundle_type(ty) };
+        let (design, given) = (self.state.design, self.state.generics.given());
+        let read = |declared: CheckedType| given.map_or(declared.clone(), |value| declared.wanted_of(design, value));
+        let Some(substitution) = self.state.generics.placement_substitution.clone() else { return self.modules().bundle_type(ty).map(read) };
         let placed = self.state.modules.innermost_placement();
         let outer = std::mem::replace(&mut self.state.generics.generic_item, placed);
         let declared = self.modules().bundle_type(ty);
         self.state.generics.generic_item = outer;
-        declared.map(|declared| substitution.apply(&declared))
+        declared.map(|declared| substitution.apply(&read(declared)))
     }
 
     /// The type `value` is to have where the placement gives it to a port of type `ty`: a length over the params of the placed

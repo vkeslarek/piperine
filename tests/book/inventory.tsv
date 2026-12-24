@@ -1083,7 +1083,7 @@ claim	simulation~e3b7cc18	e3b7cc1873333cc9	prose	-	-	A lower corner needs a larg
 claim	cheatsheet~0c4c4497	0c4c4497d624d65d	holds	piperine/book::cheat_sheet::a_name_of_yours_hides_the_library_but_not_the_core	-	Yours hides both; nothing of yours takes gnd (E0457).
 claim	host~2c50fa3c	2c50fa3c506c46a5	prose	-	-	By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and how a program stops a transient in the middle, acts on it and goes on.
 claim	simulation~ecfcd3ac	ecfcd3ac16f92381	prose	-	-	A reaction on settle() could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.
-claim	simulation~0b406a76	0b406a766468c8ee	prose	-	-	Chapter 35 sizes real circuits with it: how to write the margins, how to read what the search prints and why it stopped, and how to know whether to trust what it found.
+claim	simulation~2c8529bb	2c8529bbe6a6dde0	prose	-	-	Chapter 37 sizes real circuits with it: how to write the margins, how to read what the search prints and why it stopped, and how to know whether to trust what it found.
 claim	welcome~37aa8247	37aa824721bf86c4	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	At rest no current flows, so the output sits at the source's 1 V.
 claim	welcome~937d7801	937d7801efa02527	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The second run is a transient of 5 µs, printed every microsecond:
 claim	welcome~566f4f37	566f4f373e49124b	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	That is a capacitor charging through a resistor: 63 % after one time constant r · c = 1 µs, 86 % after two.
@@ -1631,80 +1631,121 @@ block	spice-bsim#27	beaf024d41676236	shown	-	-	-
 block	spice-bsim#28	2d283b6300abceee	run	piperine/book::spice_bsim_family::a_bsim2_card_gives_its_transfer_curve	-	-
 block	spice-bsim#29	f7492e29321fd61e	shown	-	-	-
 block	spice-bsim#30	afb4daaef9f66c89	shown	-	-	-
-block	sizing#1	a16a123b77aecfe2	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
-block	sizing#2	a856e13ae3250d47	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
-block	sizing#3	968df3b7a32ff551	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
-block	sizing#4	ed0fff762e30df24	shown	-	-	-
-block	sizing#5	900c650190c8370a	shown	-	-	-
-block	sizing#6	c55e626ff6ab17af	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test look
-block	sizing#7	4d61a84ed4a6b06b	shown	-	-	-
-block	sizing#8	adac17518403bed6	fragment	sizing#2	-	-
-block	sizing#9	557a1e5375c117db	shown	-	-	-
-block	sizing#10	ad4ff5aa7e597129	shown	-	-	-
-block	sizing#11	503a7e9f7839eaf3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run size
-block	sizing#12	a752bda619e2b1a5	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	sizing#13	d19166ab7775b3f6	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#14	f63c6d2b67ed5070	shown	-	-	-
-block	sizing#15	55a87dcb2a170dc1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size
-block	sizing#16	1e39c89a1f464fe4	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#17	1bf607c2e44d8b02	shown	-	-	-
-block	sizing#18	8d6200a9044cde25	shown	-	-	-
-block	sizing#19	22135e681b838b22	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
-block	sizing#20	cf21498c62bd7918	shown	-	-	-
-block	sizing#21	59ca77ff6f4ab15b	shown	-	-	-
-block	sizing#22	f14bc8f477fbb4ac	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
-block	sizing#23	10ed5c86a0bfbbd1	shown	-	-	-
-block	sizing#24	36d07ab370df22e0	shown	-	-	-
-block	sizing#25	aee7a8d9ee424d71	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
-block	sizing#26	7a88980c48938c12	shown	-	-	-
-block	sizing#27	a54e4e1d25f81906	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run frugal --param goal=15
-block	sizing#28	111ba554335d4fcc	shown	-	-	-
-block	sizing#29	80ce73bbf159b042	shown	-	-	-
-block	sizing#30	079ad2e6a462f8b3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test forgot
-block	sizing#31	35f26fc77a74e0c0	shown	-	-	-
-block	sizing#32	2d095dae1e92485e	shown	-	-	-
-block	sizing#33	733301aa394b4917	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test both
-block	sizing#34	ca5d2e6fea249d7c	shown	-	-	-
-block	sizing#35	2e2000a5324748d5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
-block	sizing#36	9cf27b5983b3058a	shown	-	-	-
-block	sizing#37	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	sizing#38	af6064a77bb739a5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#39	fb042c74220f7a0c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#40	f535fe015b90ccc8	shown	-	-	-
-block	sizing#41	9faf29fade2d4c26	shown	-	-	-
-block	sizing#42	cf9e8bb529c07677	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run spread --mc draws=4,seed=1 --jobs 4
-block	sizing#43	f8b7b4e63afce03a	shown	-	-	-
-block	sizing#44	b1b3d06374f24ae0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test spread
-block	sizing#45	9058f42a3e8912b7	shown	-	-	-
-block	sizing#46	d503a0d666a56670	shown	-	-	-
-block	sizing#47	3ec22997659006a0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test center
-block	sizing#48	3913d76d3085da42	shown	-	-	-
-block	sizing#49	34ff9ed518a67a95	shown	-	-	-
-block	sizing#50	f86cfaffd06a75e6	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test proof
-block	sizing#51	e5daf83ff1de2c2b	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
-block	sizing#52	9a5cf17d52079a40	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
-block	sizing#53	de1fefcaae726275	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
-block	sizing#54	6383ec771b29c7c2	shown	-	-	-
-block	sizing#55	9359d6cd338ae1b3	shown	-	-	-
-block	sizing#56	867bc5f161fb0aa7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test start
-block	sizing#57	50ffe11bf5bebab3	shown	-	-	-
-block	sizing#58	ca9e922b4f2270ac	shown	-	-	-
-block	sizing#59	e5ce3a1c1ffe1d33	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test slow
-block	sizing#60	b9cdc70a6f4fe58e	shown	-	-	-
-block	sizing#61	bf5ee826e2c52783	shown	-	-	-
-block	sizing#62	8a49f612e4ad4a65	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test check
-block	sizing#63	2288265631cf6fc1	shown	-	-	-
-block	sizing#64	bbf56143396066df	shown	-	-	-
-block	sizing#65	f79f1e0f8c79fc52	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test tune
-block	sizing#66	09fe89f9abf2a14d	shown	-	-	-
-block	sizing#67	3c3f23f1c94abd33	shown	-	-	-
-block	sizing#68	903f0dab962ff5ba	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test final
-block	sizing#69	b58c299ce519c6f9	shown	-	-	-
-block	sizing#70	99cd058320cfc994	shown	-	-	-
-block	sizing#71	2570a1f293d811fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test boards
-block	sizing#72	7f0ed7c1df2b3ab5	shown	-	-	-
-block	sizing#73	08e99f050e043321	shown	-	-	-
-block	sizing#74	6f0eb3415be1d6ea	shown	-	-	-
+block	exploring#1	a16a123b77aecfe2	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
+block	exploring#2	a856e13ae3250d47	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
+block	exploring#3	968df3b7a32ff551	run	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	-
+block	exploring#4	ed0fff762e30df24	shown	-	-	-
+block	exploring#5	900c650190c8370a	shown	-	-	-
+block	exploring#6	c55e626ff6ab17af	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test look
+block	exploring#7	4d61a84ed4a6b06b	shown	-	-	-
+block	exploring#8	c89fa6c1ba375b57	shown	-	-	-
+block	exploring#9	d3d6cd80d1f8070b	shown	-	-	-
+block	exploring#10	8a8d83981c273ecc	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4
+block	exploring#11	d5fae6da9110c2d8	shown	-	-	-
+block	exploring#12	7fa6faca1ad9ab50	shown	-	-	-
+block	exploring#13	bd84770281eee11b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run corners --jobs 4
+block	exploring#14	6b2fec650fe8ea64	shown	-	-	-
+block	slopes#1	08e99f050e043321	shown	-	-	-
+block	slopes#2	6f0eb3415be1d6ea	shown	-	-	-
+block	slopes#3	b5c6f22b4bf848ef	shown	-	-	-
+block	slopes#4	d83461412c9935d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9
+block	slopes#5	31a1a935072853d1	run	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	-
+block	slopes#6	11fdae8b20498bf1	run	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	-
+block	slopes#7	ecf642d25d5adaa0	shown	-	-	-
+block	slopes#8	846caa1ae0786745	shown	-	-	-
+block	slopes#9	57a0506cc1796d72	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients vth.dc --gradients r
+block	slopes#10	d9a5f0a0b886cf28	shown	-	-	-
+block	slopes#11	2ff8f2d92a3626e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients cmp.ttol
+block	slopes#12	f7723336fb3a1485	shown	-	-	-
+block	slopes#13	57b20fbc6c6c7a7a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info fire
+block	sizing#1	adac17518403bed6	fragment	exploring#2	-	-
+block	sizing#2	557a1e5375c117db	shown	-	-	-
+block	sizing#3	ad4ff5aa7e597129	shown	-	-	-
+block	sizing#4	503a7e9f7839eaf3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run size
+block	sizing#5	a752bda619e2b1a5	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	sizing#6	d19166ab7775b3f6	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#7	f63c6d2b67ed5070	shown	-	-	-
+block	sizing#8	55a87dcb2a170dc1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size
+block	sizing#9	1e39c89a1f464fe4	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#10	1bf607c2e44d8b02	shown	-	-	-
+block	sizing#11	8d6200a9044cde25	shown	-	-	-
+block	sizing#12	22135e681b838b22	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
+block	sizing#13	cf21498c62bd7918	shown	-	-	-
+block	sizing#14	59ca77ff6f4ab15b	shown	-	-	-
+block	sizing#15	f1a76de2a41339d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
+block	sizing#16	10ed5c86a0bfbbd1	shown	-	-	-
+block	sizing#17	36d07ab370df22e0	shown	-	-	-
+block	sizing#18	aee7a8d9ee424d71	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
+block	sizing#19	7a88980c48938c12	shown	-	-	-
+block	sizing#20	a54e4e1d25f81906	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run frugal --param goal=15
+block	sizing#21	111ba554335d4fcc	shown	-	-	-
+block	sizing#22	80ce73bbf159b042	shown	-	-	-
+block	sizing#23	079ad2e6a462f8b3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test forgot
+block	sizing#24	35f26fc77a74e0c0	shown	-	-	-
+block	sizing#25	2d095dae1e92485e	shown	-	-	-
+block	sizing#26	733301aa394b4917	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test both
+block	sizing#27	ca5d2e6fea249d7c	shown	-	-	-
+block	sizing#28	aeafc9abe2d7006e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
+block	sizing#29	9cf27b5983b3058a	shown	-	-	-
+block	sizing#30	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	sizing#31	af6064a77bb739a5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#32	fb042c74220f7a0c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#33	7f0ed7c1df2b3ab5	shown	-	-	-
+block	sizing#34	6fa834cd1f081a6c	shown	-	-	-
+block	sizing#35	100010079a9110cb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test steep
+block	sizing#36	3846687b2c986029	shown	-	-	-
+block	sizing#37	b0c64a35f6667b14	shown	-	-	-
+block	sizing#38	3e295fc38ffc6d7f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test delay
+block	tolerances#1	f535fe015b90ccc8	shown	-	-	-
+block	tolerances#2	9faf29fade2d4c26	shown	-	-	-
+block	tolerances#3	cf9e8bb529c07677	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run spread --mc draws=4,seed=1 --jobs 4
+block	tolerances#4	f8b7b4e63afce03a	shown	-	-	-
+block	tolerances#5	b1b3d06374f24ae0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test spread
+block	tolerances#6	9058f42a3e8912b7	shown	-	-	-
+block	tolerances#7	d503a0d666a56670	shown	-	-	-
+block	tolerances#8	7e826c12ffa06cb9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test center
+block	tolerances#9	3913d76d3085da42	shown	-	-	-
+block	tolerances#10	34ff9ed518a67a95	shown	-	-	-
+block	tolerances#11	f86cfaffd06a75e6	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test proof
+block	tolerances#12	1a44ad54dff71fae	shown	-	-	-
+block	tolerances#13	f6f4c420fa3e3e45	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run proof --mc draws=100,seed=14 --jobs 4
+block	tolerances#14	2f3ca822483429bd	shown	-	-	-
+block	tolerances#15	13c3eed8208810f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9
+block	tolerances#16	203b569c0b8e2578	shown	-	-	-
+block	converter#1	e5daf83ff1de2c2b	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
+block	converter#2	9a5cf17d52079a40	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
+block	converter#3	de1fefcaae726275	run	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	-
+block	converter#4	6383ec771b29c7c2	shown	-	-	-
+block	converter#5	9359d6cd338ae1b3	shown	-	-	-
+block	converter#6	867bc5f161fb0aa7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test start
+block	converter#7	50ffe11bf5bebab3	shown	-	-	-
+block	converter#8	ca9e922b4f2270ac	shown	-	-	-
+block	converter#9	c287208384b72653	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test slow
+block	converter#10	b9cdc70a6f4fe58e	shown	-	-	-
+block	converter#11	bf5ee826e2c52783	shown	-	-	-
+block	converter#12	8a49f612e4ad4a65	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test check
+block	converter#13	2288265631cf6fc1	shown	-	-	-
+block	converter#14	bbf56143396066df	shown	-	-	-
+block	converter#15	f79f1e0f8c79fc52	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test tune
+block	converter#16	09fe89f9abf2a14d	shown	-	-	-
+block	converter#17	3c3f23f1c94abd33	shown	-	-	-
+block	converter#18	903f0dab962ff5ba	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test final
+block	converter#19	b58c299ce519c6f9	shown	-	-	-
+block	converter#20	99cd058320cfc994	shown	-	-	-
+block	converter#21	2570a1f293d811fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test boards
+block	converter#22	40d7093ef2a58238	shown	-	-	-
+block	converter#23	ab4f4605b22b8a7a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6
+block	converter#24	1e4c7acc595bd1a8	shown	-	-	-
+block	converter#25	990a13ac47624a08	shown	-	-	-
+block	converter#26	89b8c81cc66479a9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test quick
+block	converter#27	e3bd74b4a105cb67	shown	-	-	-
+block	converter#28	40b8805f86c40fd8	shown	-	-	-
+block	converter#29	5b5c6039d178b3b1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test quick_boards
+block	converter#30	d3d7d62c669ce38e	shown	-	-	-
+block	converter#31	1c20309b3d7ed127	shown	-	-	-
+block	converter#32	8ac5d9191032009f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test wide wide_boards
+block	converter#33	cebd7549d01b6781	shown	-	-	-
+block	converter#34	bb1ff7a8a07289b2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run quick --param ipeak=2.8
 claim	spice-bsim~719c0f54	719c0f547311aef1	prose	-	-	A foundry describes its transistors to designers with a model card, a list of a few hundred numbers extracted from measured silicon, and for the processes from the mid-1990s on that card is almost always a BSIM card.
 claim	spice-bsim~86757625	86757625a8d0cfc7	prose	-	-	The library has the releases ngspice carries, and each is ngspice's C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.
 claim	spice-bsim~19b3da58	19b3da5807f46524	prose	-	-	Below it a small current still flows, by diffusion, and it grows exponentially with the gate voltage; above it the current grows roughly with the square of the gate overdrive while the drain voltage is small, then stops growing with the drain voltage once the channel pinches off at the drain end, in saturation.
@@ -2968,27 +3009,90 @@ claim	spice-reference~eafb816b	eafb816b8be03278	prose	-	-	A card that gives k va
 claim	spice-reference~fd96574f	fd96574f36ca5641	prose	-	-	A card giving one, two or three values gives the first one, two or three elements (b3v1par.c 88-106).
 claim	spice-reference~11c8792a	11c8792a7b00cd34	prose	-	-	Length dependence of etab [1/V µm, or 1/V m when binunit is not 1].
 claim	spice-reference~4a20ca45	4a20ca45c126f140	prose	-	-	Length dependence of etab [1/V·µm; m in place of µm with binunit other than 1].
-claim	sizing~bd005f81	bd005f819799401a	prose	-	-	You can write what "good" means as margins, choose the params to free and their ranges, read every line the search prints, tell why it stopped, notice a search that ended in the wrong place, size for several operating conditions at once, and check the winner against parts that are not exact.
-claim	sizing~679e6812	679e681210658832	prose	-	-	The bench places the stage and gives the gate a step of 1 mV, so that there is something to amplify:
-claim	sizing~d87f30d5	d87f30d549b6c129	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The values vg = 0.9 V and rd = 5 kΩ are a first guess, the kind you make to see the circuit work.
-claim	sizing~742fe8e5	742fe8e56f340a4e	prose	-	-	50 ns after the step, the drain has done all but a twentieth of its move.
-claim	sizing~f74e91f5	f74e91f51f00c3d8	prose	-	-	5 % left
-claim	sizing~46d748a8	46d748a8f268f5b6	prose	-	-	1.2 V
-claim	sizing~ebf23174	ebf2317460a128c3	prose	-	-	A larger rd gives more gain, a slower drain and a lower resting voltage.
-claim	sizing~5a896e82	5a896e82e9763c61	prose	-	-	A higher vg gives more gain too, and more current.
-claim	sizing~a7ddfe3a	a7ddfe3a117e6c30	prose	-	-	At 200 ns the circuit is at rest.
-claim	sizing~5fe710ee	5fe710ee6f29323a	prose	-	-	The reaction keeps the drain voltage in rest and raises stepped, which adds 1 mV to the gate.
-claim	sizing~c0d2e876	c0d2e876dac03b27	prose	-	-	At 250 ns, 50 ns after the step, it keeps the drain voltage again, in early.
-claim	sizing~5ae6fac9	5ae6fac93fc597f6	prose	-	-	At 900 ns the drain has settled. moved is how far it went, and current is the resting current through the resistor.
-claim	sizing~f78c3525	f78c3525578610bd	prose	-	-	Read each margin against the three rules. gain is the gain over the goal, less one: zero at a gain of 10, and 0.2 at a gain of 12. speed compares the share of the move still missing at 250 ns with the 5 % allowed: zero when exactly 5 % is missing, close to one when nothing is. bias is zero when the drain rests at 1.2 V. power is zero at 200 µA and one at no current at all.
-claim	sizing~58ff26bf	58ff26bfd0596ef4	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The other three have room: the drain moves fast, it rests at 2.5 V, and the stage draws 160 µA of the 200 µA allowed.
-claim	sizing~61e2792c	61e2792cd0be2153	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The run passes, with a wish missed by 60 %.
-claim	sizing~637114ec	637114ecbed31084	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	A target only reports.
-claim	sizing~978e66af	978e66afec5829ac	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	It never fails a run; what a margin means is decided by whoever reads it, and in a moment that reader is the search.
-claim	sizing~80803cd6	80803cd64a0eff81	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	This is a sweep of chapter 11, with rd from 2 kΩ to 18 kΩ and vg left at 0.9 V.
-claim	sizing~bb22b95d	bb22b95d59a42c3c	prose	-	-	The figure draws what it printed:
-claim	sizing~10ff5622	10ff5622f32d9b0d	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	Each curve crosses zero where its wish is met exactly.
-claim	sizing~7018f1a7	7018f1a7fae42b1d	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	With vg held at 0.9 V the window is narrow and the gain in it barely passes 10.
+claim	exploring~2fbf59b5	2fbf59b558bc5f01	prose	-	-	You know what a grid costs, and when it stops being the right tool.
+claim	exploring~679e6812	679e681210658832	prose	-	-	The bench places the stage and gives the gate a step of 1 mV, so that there is something to amplify:
+claim	exploring~d87f30d5	d87f30d549b6c129	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The values vg = 0.9 V and rd = 5 kΩ are a first guess, the kind you make to see the circuit work.
+claim	exploring~742fe8e5	742fe8e56f340a4e	prose	-	-	50 ns after the step, the drain has done all but a twentieth of its move.
+claim	exploring~f74e91f5	f74e91f51f00c3d8	prose	-	-	5 % left
+claim	exploring~46d748a8	46d748a8f268f5b6	prose	-	-	1.2 V
+claim	exploring~ebf23174	ebf2317460a128c3	prose	-	-	A larger rd gives more gain, a slower drain and a lower resting voltage.
+claim	exploring~5a896e82	5a896e82e9763c61	prose	-	-	A higher vg gives more gain too, and more current.
+claim	exploring~a7ddfe3a	a7ddfe3a117e6c30	prose	-	-	At 200 ns the circuit is at rest.
+claim	exploring~5fe710ee	5fe710ee6f29323a	prose	-	-	The reaction keeps the drain voltage in rest and raises stepped, which adds 1 mV to the gate.
+claim	exploring~c0d2e876	c0d2e876dac03b27	prose	-	-	At 250 ns, 50 ns after the step, it keeps the drain voltage again, in early.
+claim	exploring~5ae6fac9	5ae6fac93fc597f6	prose	-	-	At 900 ns the drain has settled. moved is how far it went, and current is the resting current through the resistor.
+claim	exploring~f78c3525	f78c3525578610bd	prose	-	-	Read each margin against the three rules. gain is the gain over the goal, less one: zero at a gain of 10, and 0.2 at a gain of 12. speed compares the share of the move still missing at 250 ns with the 5 % allowed: zero when exactly 5 % is missing, close to one when nothing is. bias is zero when the drain rests at 1.2 V. power is zero at 200 µA and one at no current at all.
+claim	exploring~58ff26bf	58ff26bfd0596ef4	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The other three have room: the drain moves fast, it rests at 2.5 V, and the stage draws 160 µA of the 200 µA allowed.
+claim	exploring~61e2792c	61e2792cd0be2153	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The run passes, with a wish missed by 60 %.
+claim	exploring~637114ec	637114ecbed31084	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	A target only reports.
+claim	exploring~f0d352f0	f0d352f0a9006a24	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	It never fails a run; what a margin means is decided by whoever reads it, and in chapter 37 that reader is the search.
+claim	exploring~80803cd6	80803cd64a0eff81	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	This is a sweep of chapter 11, with rd from 2 kΩ to 18 kΩ and vg left at 0.9 V.
+claim	exploring~bb22b95d	bb22b95d59a42c3c	prose	-	-	The figure draws what it printed:
+claim	exploring~10ff5622	10ff5622f32d9b0d	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	Each curve crosses zero where its wish is met exactly.
+claim	exploring~7018f1a7	7018f1a7fae42b1d	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	With vg held at 0.9 V the window is narrow and the gain in it barely passes 10.
+claim	exploring~25915351	25915351f7b6d1f1	prose	-	-	Sweep the bias from 0.6 V to 1.1 V in steps of 20 mV, and the resistor from 2 kΩ to 30 kΩ in steps of 1 kΩ:
+claim	exploring~b29a119c	b29a119ccb3b0627	prose	-	-	The best of them is vg = 0.86 V and rd = 16 kΩ, with a gain margin of 0.15, a gain of 11.5.
+claim	exploring~ce8d5793	ce8d579343395686	prose	-	-	The good cells lie along one edge, near 0.86 V and 16 kΩ.
+claim	exploring~45b57065	45b57065cc177133	prose	-	-	Go back to one param and take a coarse step, 4 kΩ, with vg at 0.9 V:
+claim	exploring~01b03ce3	01b03ce31da8f9e1	prose	-	-	Each point prints its records under a line that names it, and one table at the end holds the rows of every point, with a column for each axis in front.
+claim	exploring~a064bc2c	a064bc2c74e86084	prose	-	-	A sweep answers for the points it ran.
+claim	exploring~ad43534b	ad43534b8c860966	prose	-	-	Take a design from the middle of the window, vg = 0.9 V and rd = 12.8 kΩ, and give the transistor three values of each of its two params: the threshold 30 mV down, as modeled and 30 mV up, and the current factor 15 % down, as modeled and 15 % up.
+claim	exploring~a3d547b9	a3d547b9982490bc	prose	-	-	0.47 V
+claim	exploring~f77f496b	f77f496bc52a388e	prose	-	-	1.7 mA/V²
+claim	exploring~1545da14	1545da1413442ad1	prose	-	-	1.29 V
+claim	exploring~bc739bed	bc739bed2c91351e	prose	-	-	2.0 mA/V²
+claim	exploring~7fe8bdd2	7fe8bdd20795b139	prose	-	-	0.93 V
+claim	exploring~c1bc85d4	c1bc85d42258ce65	prose	-	-	2.3 mA/V²
+claim	exploring~4d19e4b0	4d19e4b0da2def84	prose	-	-	0.58 V
+claim	exploring~07cd8cb0	07cd8cb0b2ed20ac	prose	-	-	0.50 V
+claim	exploring~d0b7290b	d0b7290b5fd6b723	prose	-	-	1.56 V
+claim	exploring~37eb6e14	37eb6e1426e38ff5	prose	-	-	1.25 V
+claim	exploring~651250d1	651250d1f8241844	prose	-	-	0.94 V
+claim	exploring~ff2435b0	ff2435b0ae055f2d	prose	-	-	0.53 V
+claim	exploring~9a5c6e67	9a5c6e67989d849f	prose	-	-	1.81 V
+claim	exploring~b6babc0b	b6babc0b511ec1ee	prose	-	-	1.55 V
+claim	exploring~0c9c5f14	0c9c5f140e5c2c26	prose	-	-	1.28 V
+claim	exploring~c193fb85	c193fb85400869dc	holds	piperine/book::sizing::the_corners_of_the_transistor_pass_the_stage_only_twice	-	A transistor with a low threshold or a high current factor draws more current, and the drain sinks under 1.2 V: at the strongest corner it rests at 0.58 V and the stage draws more than its 200 µA.
+claim	exploring~a8a3b1ce	a8a3b1ce78ff679c	prose	-	-	It names a param by its path below the top and gives its values in one of three ways:
+claim	exploring~374482a8	374482a8d6f4561a	prose	-	-	And it does not choose anything: it reports.
+claim	exploring~0fa8cce4	0fa8cce423c30f5d	prose	-	-	Sweep again around the best cell only, vg from 0.84 V to 0.88 V in steps of 5 mV and rd from 15 kΩ to 17 kΩ in steps of 250 Ω.
+claim	slopes~7609fc64	7609fc64812d5152	prose	-	-	You know that an event has a slope too, which results have none, and what the tool prints in their place.
+claim	slopes~975106e3	975106e32e571f89	prose	-	-	It answers a question a designer asks all day: if I change this part a little, what moves, and by how much?
+claim	slopes~196ee337	196ee3373e652cfb	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	This is the divider of chapter 11: 5 V into 1 kΩ over 4 kΩ.
+claim	slopes~a10c6501	a10c6501fed8d76e	prose	-	-	The divider rule gives what stands in it.
+claim	slopes~e38a3da6	e38a3da68d6bf378	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	The node b is at 5 V · r2 / (r1 + r2), and the slope of that along r2 is 5 V · r1 / (r1 + r2)²:
+claim	slopes~22f97118	22f9711804ab4252	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	5 V
+claim	slopes~2ba26c18	2ba26c180992677d	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	4 V
+claim	slopes~f95c13d4	f95c13d4c7be4545	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	2 · 10−4 V/Ω
+claim	slopes~fd8e82b7	fd8e82b73534231c	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	One more ohm in r2 raises b by 0.2 mV.
+claim	slopes~7d91c274	7d91c2744f668a04	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	Ten ohms more give 2 mV more, closely.
+claim	slopes~242a7677	242a767745bed0e8	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	Four times the resistance does not give four times anything: the sweep of chapter 11 went from 4 kΩ to 16 kΩ and gained 0.7 V, not 2.4 V.
+claim	slopes~8119d5ec	8119d5eced02b25a	prose	-	-	A transient adds a column d(<signal>)/d(<param>) for each printed signal and each param, with one slope on every row: how the waveform at that time would move.
+claim	slopes~61b4bc66	61b4bc660345f94b	holds	piperine/book::sizing::the_slopes_of_the_margins_at_the_first_guess_are_the_ones_the_pencil_gives	-	The formulas of the stage, in the second column, give what to expect at the first guess, vg = 0.9 V and rd = 5 kΩ, where the overdrive is 0.4 V:
+claim	slopes~b7a41e2c	b7a41e2cb27b7a03	prose	-	-	A run that asks for them gives the same values, the same event times and the same records as the run without; the slopes are added, and nothing is disturbed.
+claim	slopes~d4a08ee4	d4a08ee42ce947e2	prose	-	-	Three things are printed.
+claim	slopes~0e57b025	0e57b02519bb7deb	prose	-	-	The second pair is the one the hand table left out: the speed margin barely moves along either param here, because at 5 kΩ the drain settles long before it is measured.
+claim	slopes~672a2fd5	672a2fd5952a41a8	holds	piperine/book::sizing::the_slopes_a_run_prints_predict_the_next_run	-	The slope of the power margin is −4.0 per volt, and the margin is 0.20, so the straight line says that the stage reaches its current limit 50 mV higher, at 0.95 V.
+claim	slopes~350f83bc	350f83bcd16ac008	prose	-	-	The formula says 0.947 V: close, and not equal, because the current grows with the square of the overdrive.
+claim	slopes~88d92718	88d92718001cda54	holds	piperine/book::sizing::the_slopes_a_run_prints_predict_the_next_run	-	To raise the gain margin from −0.60 to zero by vg alone would take 0.6 V at this slope, and the power margin, at −4.0 per volt, is gone after 0.05 V.
+claim	slopes~83314f5e	83314f5e3a035f4b	holds	piperine/book::sizing::the_slopes_a_run_prints_predict_the_next_run	-	One percent of vg is 9 mV and moves the gain margin by 0.009; one percent of rd is 50 Ω and moves it by 0.004.
+claim	slopes~80a6500d	80a6500d89aafd95	prose	-	-	A capacitor charges through a resistor towards 1 V, and the comparator of chapter 10 fires when it passes a threshold of 0.5 V.
+claim	slopes~60470a4d	60470a4daa0b96e8	holds	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	The capacitor follows 1 V · (1 − e−t/RC), with RC = 1 kΩ · 1 µF = 1 ms, and it passes half of its final value at RC · ln 2: 693 µs.
+claim	slopes~50dffae4	50dffae44ca19f8c	holds	piperine/book::host::the_gradient_of_an_edge_is_listed_and_runs	-	A higher threshold is reached later, by RC / (1 V − threshold), or 2 ms for each volt.
+claim	slopes~5728d82c	5728d82c11258cf4	prose	-	-	The comparator fires when a waveform crosses a level.
+claim	slopes~56ebe468	56ebe46876d61cc6	prose	-	-	A waveform that rises fast gives a time that hardly moves; one that creeps up to its level gives a time that moves a lot.
+claim	slopes~537bd68e	537bd68ec7dfc083	prose	-	-	The slope of cap along vth.dc should be zero, since no threshold moves the charging of a capacitor, and the run prints −4.9 · 10−7.
+claim	slopes~3b6a1429	3b6a1429f072cd2a	prose	-	-	Where that fails, the tool does not print a zero or a guess.
+claim	slopes~f2707904	f2707904ae5935ce	prose	-	-	It refuses by name, or puts a diagnostic in the place of the number.
+claim	slopes~771adb1d	771adb1ddf0baf73	prose	-	-	E0809
+claim	slopes~771ae91d	771ae91ddf0bc73d	prose	-	-	E0807
+claim	slopes~771ada1d	771ada1ddf0badc0	prose	-	-	E0808
+claim	slopes~79f0c8b1	79f0c8b1635f1296	prose	-	-	P0010
+claim	slopes~a0b28344	a0b28344849c8d82	prose	-	-	In a search that follows the slopes (chapter 37, method = "gradient"), a candidate that meets E0807 or E0808 makes the search shrink its region and try nearer; if it cannot get away from the event, the search ends with that diagnostic and not with a made-up answer.
+claim	slopes~bf807e00	bf807e001aacbb1b	prose	-	-	Then raise the threshold to 0.9 V with --param vth.dc=0.9 and ask for the slope along vth.dc again.
+claim	slopes~2745810f	2745810ffab9b389	prose	-	-	It was 2 ms per volt at 0.5 V.
+claim	slopes~668e32cb	668e32cb4d8f63f8	prose	-	-	Why is it five times larger now, and what happens to it as the threshold nears 1 V?
+claim	sizing~70a5730f	70a5730f86c7a95a	prose	-	-	You can choose the params to free and their ranges, read every line the search prints, tell why it stopped, and notice a search that ended in the wrong place.
 claim	sizing~e91c25e5	e91c25e5845707ff	prose	-	-	The supply is 3.3 V because the board says so, and the load is 1 pF because the next stage says so: they are part of the question, so they stay fixed.
 claim	sizing~150ae464	150ae464391a5572	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	Its first moves are a twentieth of each range, here 0.06 V and 2450 Ω, and it stops when its candidates agree to a millionth of each range.
 claim	sizing~e3537b2e	e3537b2e99314401	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	Naming a param of another type, or the same param twice, is refused before anything runs (P0010).
@@ -3009,63 +3113,116 @@ claim	sizing~0ebf628f	0ebf628fba740887	prose	-	-	The step moves the drain by 12 
 claim	sizing~21ea1ea3	21ea1ea3c16c0ff1	prose	-	-	A search that ends this way gives the best candidate it has.
 claim	sizing~eb589c65	eb589c6508e2d251	prose	-	-	Not every candidate gives margins.
 claim	sizing~79d607a7	79d607a7b2b5eb44	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	Starve the solver to see one fail: this run has a budget of 150 steps per transient, which some candidates need more than, and a search budget of six moves to keep the list short.
-claim	sizing~f228c3df	f228c3dfb59894a1	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The last line counts 12 candidates and the list has 15 lines: the count is of the runs that finished.
 claim	sizing~9d1ae8f3	9d1ae8f30fb505b5	prose	-	-	A candidate stopped by a where has a line of the same shape, ending in not simulated: E0802.
 claim	sizing~50e38c28	50e38c286920f15d	prose	-	-	A search cannot see through a region where every run fails; it walks along the edge of it and stops there.
 claim	sizing~00c1a879	00c1a8791a6127cf	prose	-	-	Suppose the gain of 10 is enough, and what you want is the least current that still gives it.
-claim	sizing~1815d636	1815d63658edbb72	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command exits with status 1, and a Python or Rust host gets the failure Infeasible.
+claim	sizing~986e5e8c	986e5e8cae301a98	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command exits with status 1, and a host in Python or in Rust gets the failure Infeasible.
 claim	sizing~869ca6be	869ca6be44512fa6	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	With sum the search gives up 0.07 of gain margin and takes 0.07 of power margin: near the top the two trade almost one for one, the sum barely changes, and the search wanders along that flat ridge until its budget ends.
 claim	sizing~47ccabe6	47ccabe6b7465fa9	prose	-	-	The search starts from the values the design has, or from the ones the run or a --param gives them.
 claim	sizing~60b81ce6	60b81ce6de4a9834	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	From vg = 1.4 V and rd = 45 kΩ the search ends with a gain margin of −1: no gain at all.
 claim	sizing~3c08f329	3c08f32986afc515	prose	-	-	There the drain rests at 3.3 V, no current flows, every constraint is met, and the gain margin is −1 at every candidate around.
-claim	sizing~e5c9e368	e5c9e3680ffb0a25	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	The resistor is drawn at rd, the param of the bench, and not at load.r: a param that an instance gets from another param is set through that one, and a draw of it is refused (E0802).
-claim	sizing~0b3bf756	0b3bf75610fd0e7f	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	From 25 % to 80 %, by moving rd down to 15.4 kΩ and vg down by 5 mV: away from both edges.
-claim	sizing~a00cad6e	a00cad6eff799e83	prose	-	-	The 80 % was counted on the hundred draws the search itself tuned for, and a search will fit whatever it is shown.
-claim	sizing~1a344cf5	1a344cf5acc7aaa2	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	78.5 % on two thousand fresh units.
-claim	sizing~41b253bb	41b253bb37e7e913	prose	-	-	A little under the 80 % the search reported, as expected, and a number you can put in a design review.
-claim	sizing~5481731c	5481731ceeca7020	prose	-	-	The figure shows why it is not 100 %:
-claim	sizing~bf7f934d	bf7f934dfbfbdd1c	prose	-	-	It switches at 500 kHz, makes 3.3 V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (kp), from the sum of the errors so far (ki) and from how fast the output is rising (kd).
-claim	sizing~4d725da4	4d725da4bb0c6b39	prose	-	-	The test is the start-up: the output begins at 0 V and has to reach 3.3 V.
-claim	sizing~3af3df7d	3af3df7d3611001e	prose	-	-	Every 2 µs the reaction on sample updates three memories. ise adds up the square of the error times the period: a start that reaches 3.3 V sooner collects less of it. peak keeps the highest output seen, and surge the highest inductor current, read from the flux of the inductor.
-claim	sizing~da31466c	da31466caa1fb487	prose	-	-	Never rise above vpeak, 3.4 V.
-claim	sizing~03327dc0	03327dc0dda6fb08	prose	-	-	the peak touched 3.4 V
-claim	sizing~72f5a0e6	72f5a0e66f05b3a7	prose	-	-	Never push more than ipeak, 6 A, through the inductor, which saturates above it.
-claim	sizing~6fd8ccdc	6fd8ccdc85ab2aca	prose	-	-	the current touched 6 A
-claim	sizing~74a0486b	74a0486b6c5e6683	prose	-	-	Be within 1 % of 3.3 V at the end.
-claim	sizing~f067487f	f067487fb70131a7	prose	-	-	33 mV off at 199 µs
-claim	sizing~4f8e69f1	4f8e69f1edcfa419	prose	-	-	The input may be anywhere from 9 V to 15 V, and the load anywhere from 1 A to 3 A.
-claim	sizing~1a18374c	1a18374ca1da184c	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	That is not what you want, and a run with both optimize and sweeps is refused (P0010): it would give one set of gains for each corner, and the board has one controller.
-claim	sizing~f1e1cab7	f1e1cab72264f192	prose	-	-	low is the weak corner: the least input voltage and the heaviest load, 3 A. high is the lively one: the most input voltage and the lightest load, 1 A.
-claim	sizing~c120756f	c120756fdb1bd5fb	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	With the integrator alone, neither corner is anywhere near 3.3 V after 200 µs: settled is missed by twenty and forty times its limit.
-claim	sizing~2254b9ad	2254b9ad74cc63c0	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	A run with params and no search prints all eight margins:
-claim	sizing~04c4eef8	04c4eef86df74efb	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	At the lively corner the same gains push 7.7 A through a 6 A inductor and overshoot to 3.49 V.
-claim	sizing~763afb74	763afb74e4d45c54	prose	-	-	The loop gain of a buck converter grows with its input voltage, so gains that are brisk at 9 V are violent at 15 V.
-claim	sizing~c491fecf	c491fecf851ad5ae	prose	-	-	The search is asked to stay under 3.36 V and 5 A, where the board allows 3.4 V and 6 A.
-claim	sizing~684d4c10	684d4c1060763a2f	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	The tightest are at the lively corner: 1.2 % under the voltage limit and 17 % under the current limit.
 claim	sizing~b3627e8a	b3627e8a708fc2b6	prose	-	-	Everything else is the same: the same box, the same start, the same order of candidates, the same lines printed, the same report.
+claim	sizing~6445b626	6445b626d73acba8	prose	-	-	The same corner: vg = 0.8547 V, rd = 16.69 kΩ, a gain margin of 0.186, with speed and bias at zero.
+claim	sizing~d93f25ce	d93f25ced880e1c0	prose	-	-	Its bench writes two margins at the edge: late is zero when the edge comes at 1 ms and positive after it, and soon grows as the edge comes earlier.
+claim	sizing~95709dc4	95709dc42662a67f	prose	-	-	Ask for the earliest edge that is not before 1 ms, with the charging resistor free:
+claim	sizing~c7afa407	c7afa407bd0d9abc	prose	-	-	The time of the edge is a straight line in r, the search has the slope of that line from the first run, and one step along it lands on 1442.7 Ω, where the edge comes at 1 ms to a millionth.
+claim	sizing~5f82b670	5f82b6703ce19e77	prose	-	-	The pencil agrees: 1 ms / (1 µF · ln 2) is 1442.7 Ω.
 claim	sizing~8877ba6a	8877ba6accd96852	prose	-	-	op, dc and transient; another is refused (P0010)
 claim	sizing~9af647a7	9af647a7274cb76e	prose	-	-	no: a count of draws has no slope (P0010)
 claim	sizing~20181578	201815780e26ccb7	prose	-	-	an f64 that has a gradient; another is refused before any candidate runs (E0809)
-claim	sizing~975106e3	975106e32e571f89	prose	-	-	It answers a question a designer asks all day: if I change this part a little, what moves, and by how much?
-claim	sizing~196ee337	196ee3373e652cfb	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	This is the divider of chapter 11: 5 V into 1 kΩ over 4 kΩ.
-claim	sizing~a10c6501	a10c6501fed8d76e	prose	-	-	The divider rule gives what stands in it.
-claim	sizing~e38a3da6	e38a3da68d6bf378	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	The node b is at 5 V · r2 / (r1 + r2), and the slope of that along r2 is 5 V · r1 / (r1 + r2)²:
-claim	sizing~22f97118	22f9711804ab4252	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	5 V
-claim	sizing~2ba26c18	2ba26c180992677d	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	4 V
-claim	sizing~f95c13d4	f95c13d4c7be4545	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	2 · 10−4 V/Ω
-claim	sizing~fd8e82b7	fd8e82b73534231c	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	One more ohm in r2 raises b by 0.2 mV.
-claim	sizing~7d91c274	7d91c2744f668a04	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	Ten ohms more give 2 mV more, closely.
-claim	sizing~242a7677	242a767745bed0e8	holds	piperine/book::sizing::the_divider_gains_less_over_a_large_change_than_its_slope_would_give	-	Four times the resistance does not give four times anything: the sweep of chapter 11 went from 4 kΩ to 16 kΩ and gained 0.7 V, not 2.4 V.
-claim	sizing~8119d5ec	8119d5eced02b25a	prose	-	-	A transient adds a column d(<signal>)/d(<param>) for each printed signal and each param, with one slope on every row: how the waveform at that time would move.
-claim	sizing~e1cb880c	e1cb880c883403d4	holds	piperine/book::sizing::the_slopes_of_the_margins_at_the_first_guess_are_the_ones_the_pencil_gives	-	The formulas of the hand check give what to expect at the first guess, vg = 0.9 V and rd = 5 kΩ, where the overdrive is 0.4 V:
-claim	sizing~b7a41e2c	b7a41e2cb27b7a03	prose	-	-	A run that asks for them gives the same values, the same event times and the same records as the run without; the slopes are added, and nothing is disturbed.
-claim	sizing~3b6a1429	3b6a1429f072cd2a	prose	-	-	Where that fails, the tool does not print a zero or a guess.
-claim	sizing~f2707904	f2707904ae5935ce	prose	-	-	It refuses by name, or puts a diagnostic in the place of the number.
-claim	sizing~771adb1d	771adb1ddf0baf73	prose	-	-	E0809
-claim	sizing~771ae91d	771ae91ddf0bc73d	prose	-	-	E0807
-claim	sizing~771ada1d	771ada1ddf0badc0	prose	-	-	E0808
-claim	sizing~79f0c8b1	79f0c8b1635f1296	prose	-	-	P0010
-claim	sizing~ae787e5a	ae787e5aeea95b8e	prose	-	-	In a search with method = "gradient", a candidate that meets E0807 or E0808 makes the search shrink its region and try nearer; if it cannot get away from the event, the search ends with that diagnostic and not with a made-up answer.
 claim	sizing~deed43c7	deed43c713d0d8af	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	A name in objectives or constraints that no target of the design writes is refused (E0801).
 claim	sizing~010248c8	010248c8312210c5	prose	-	-	The stage has a wish nobody wrote down: the transistor should stay a current source, which it is only while the drain rests above the overdrive, vg less 0.5 V.
 claim	sizing~53b6c6a3	53b6c6a327cc510c	prose	-	-	Then start the search from vg = 1.4 V and rd = 45 kΩ again, where the new margin is deeply negative, and read the first twenty candidates: what is the search working on?
+claim	tolerances~01544185	0154418563755583	prose	-	-	By the end of this chapter you can check a sized design against parts that are not exact, say what share of the units will work and how far that number can be trusted, find which limit fails and which part makes it fail, and let the search look for the values that pass the most units.
+claim	tolerances~e5c9e368	e5c9e3680ffb0a25	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	The resistor is drawn at rd, the param of the bench, and not at load.r: a param that an instance gets from another param is set through that one, and a draw of it is refused (E0802).
+claim	tolerances~0b3bf756	0b3bf75610fd0e7f	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	From 25 % to 80 %, by moving rd down to 15.4 kΩ and vg down by 5 mV: away from both edges.
+claim	tolerances~a00cad6e	a00cad6eff799e83	prose	-	-	The 80 % was counted on the hundred draws the search itself tuned for, and a search will fit whatever it is shown.
+claim	tolerances~1a344cf5	1a344cf5acc7aaa2	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	78.5 % on two thousand fresh units.
+claim	tolerances~41b253bb	41b253bb37e7e913	prose	-	-	A little under the 80 % the search reported, as expected, and a number you can put in a design review.
+claim	tolerances~5481731c	5481731ceeca7020	prose	-	-	The figure shows why it is not 100 %:
+claim	tolerances~e4da883d	e4da883dd3148739	prose	-	-	81 %
+claim	tolerances~3d0156e1	3d0156e1ad3454a1	prose	-	-	78 %
+claim	tolerances~ecaa413d	ecaa413dd7434b7e	prose	-	-	80 %
+claim	tolerances~efe5c1e1	efe5c1e181c59438	prose	-	-	73 %
+claim	tolerances~46844fe1	46844fe1b2d51a26	prose	-	-	79 %
+claim	tolerances~ca049d3d	ca049d3dc3a3cb2a	prose	-	-	84 %
+claim	tolerances~d44ea924	d44ea92458afd983	prose	-	-	One design, six answers, from 73 % to 84 %.
+claim	tolerances~34f0f1e7	34f0f1e71f6deb60	prose	-	-	If the true yield is p and you draw N units, the yield you count is off by about the square root of p · (1 − p) / N, and by twice that now and then:
+claim	tolerances~d9bbddb4	d9bbddb43ea77972	prose	-	-	4 points
+claim	tolerances~15fa4fe5	15fa4fe5930e26f9	prose	-	-	1.8 points
+claim	tolerances~e7c73d42	e7c73d42ff59810e	prose	-	-	80 % from 70 %
+claim	tolerances~75f934a1	75f934a1e298588d	prose	-	-	0.9 points
+claim	tolerances~aa4b6a42	aa4b6a42dc48d11f	prose	-	-	80 % from 77 %
+claim	tolerances~c26881d8	c26881d82a769d2c	prose	-	-	0.4 points
+claim	tolerances~3cf4d0da	3cf4d0da0d5fd65b	prose	-	-	80 % from 78.5 %
+claim	tolerances~eac2f1e4	eac2f1e4b0e06fc8	prose	-	-	It is also why a yield of 100 % from a hundred draws is no promise.
+claim	tolerances~aa4f56df	aa4f56df108c5363	prose	-	-	It says the yield is probably above 97 %, and nothing finer.
+claim	tolerances~c640669d	c640669d50aafab9	prose	-	-	If design A gets 81 % on seed 11 and design B gets 78 % on seed 12, you have learned nothing: the table above shows that one design does that to itself.
+claim	tolerances~6e4329bd	6e4329bd285fbc30	prose	-	-	78.5 % is a verdict.
+claim	tolerances~ade7bcdc	ade7bcdc393ce37b	prose	-	-	To improve it you need to know what the other 21.5 % die of.
+claim	tolerances~d777e6c7	d777e6c721a1dbb2	prose	-	-	10.5 %
+claim	tolerances~cb8765cd	cb8765cd10e6b59b	prose	-	-	7.4 %
+claim	tolerances~a9e299d0	a9e299d03c4d7ac9	prose	-	-	4.1 %
+claim	tolerances~4e487d18	4e487d181d32a108	prose	-	-	0 %
+claim	tolerances~383eb935	383eb93543257284	holds	piperine/book::sizing::the_slopes_times_the_spreads_give_the_spread_of_a_margin	-	The spreads are the ones of vary: 1 % of 15.4 kΩ is 154 Ω, 5 % of 1 pF is 0.05 pF, 5 % of k is 0.1 mA/V², and vt spreads by 10 mV.
+claim	tolerances~27b968e4	27b968e471d91b2e	prose	-	-	The estimate even gives the count.
+claim	tolerances~86232cdf	86232cdf1e4101f8	holds	piperine/book::sizing::the_slopes_times_the_spreads_give_the_spread_of_a_margin	-	The gain margin of the centered design is 0.080 and its spread is 0.063, so the limit is 1.3 spreads away, and a normal error is beyond 1.3 spreads on one side in 10 % of the draws.
+claim	tolerances~b7dcdc8a	b7dcdc8ac917f7a0	prose	-	-	The run counted 10.5 %.
+claim	tolerances~c167c034	c167c034f5fd36d0	prose	-	-	rd alone, 1 %
+claim	tolerances~831aa576	831aa57659f65f03	prose	-	-	100 %
+claim	tolerances~3eb4e5d9	3eb4e5d997b64d0a	prose	-	-	m1.vt alone, 10 mV
+claim	tolerances~31e76e92	31e76e92094e24ce	prose	-	-	97.2 %
+claim	tolerances~20715fc9	20715fc9b6fe44a2	prose	-	-	cl.c alone, 5 %
+claim	tolerances~b4e4bcb6	b4e4bcb6265aa376	prose	-	-	95.8 %
+claim	tolerances~6342c915	6342c915c37e8c35	prose	-	-	m1.k alone, 5 %
+claim	tolerances~13587099	1358709941472202	prose	-	-	91.8 %
+claim	tolerances~7022d1f2	7022d1f251481b6c	prose	-	-	78.5 %
+claim	tolerances~2347f93e	2347f93e8005c722	prose	-	-	all four, with k at 2.5 %
+claim	tolerances~913ade5c	913ade5cc5284e66	prose	-	-	89.3 %
+claim	tolerances~84a4d371	84a4d3710aedb669	prose	-	-	all four, with rd at 0.1 %
+claim	tolerances~24cb294f	24cb294f1d907129	prose	-	-	A transistor with half the spread in k takes the yield from 78.5 % to 89.3 %.
+claim	tolerances~8b2c4b48	8b2c4b48758ebee7	prose	-	-	A bell curve around the value, with a standard deviation of 5 % of it.
+claim	tolerances~ce1a56e6	ce1a56e67a42538c	prose	-	-	Any value within 20 % of the value, each as likely as the next.
+claim	tolerances~f4f7a241	f4f7a24166b3c693	prose	-	-	A part sold with a tolerance, such as an inductor of ±20 %: all you know is the band.
+claim	tolerances~6803bd7b	6803bd7b1e3b7ac4	prose	-	-	A seed fixes every draw: the same seed gives the same units, whatever the number of jobs.
+claim	tolerances~0659ac5f	0659ac5fc587d2dd	prose	-	-	Suppose the next stage can promise 2 % instead of 5 %.
+claim	converter~a1ebfea6	a1ebfea68a9012c9	prose	-	-	You can also read a search that answers "no", and tell which requirement to talk about.
+claim	converter~dfe679bb	dfe679bb18d8fa60	prose	-	-	3.3 V, within 1 % once started
+claim	converter~b94811a4	b94811a4026a8a52	prose	-	-	3.4 V
+claim	converter~3dceeb18	3dceeb18141b3e5e	prose	-	-	6 A
+claim	converter~1dd69737	1dd69737c84a386d	prose	-	-	9 V to 15 V
+claim	converter~bd3c7ac1	bd3c7ac1fb1dbbca	prose	-	-	1 A to 3 A
+claim	converter~b322d8b6	b322d8b695a0305d	prose	-	-	±20 %
+claim	converter~bf7f934d	bf7f934dfbfbdd1c	prose	-	-	It switches at 500 kHz, makes 3.3 V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (kp), from the sum of the errors so far (ki) and from how fast the output is rising (kd).
+claim	converter~4d725da4	4d725da4bb0c6b39	prose	-	-	The test is the start-up: the output begins at 0 V and has to reach 3.3 V.
+claim	converter~3af3df7d	3af3df7d3611001e	prose	-	-	Every 2 µs the reaction on sample updates three memories. ise adds up the square of the error times the period: a start that reaches 3.3 V sooner collects less of it. peak keeps the highest output seen, and surge the highest inductor current, read from the flux of the inductor.
+claim	converter~da31466c	da31466caa1fb487	prose	-	-	Never rise above vpeak, 3.4 V.
+claim	converter~03327dc0	03327dc0dda6fb08	prose	-	-	the peak touched 3.4 V
+claim	converter~72f5a0e6	72f5a0e66f05b3a7	prose	-	-	Never push more than ipeak, 6 A, through the inductor, which saturates above it.
+claim	converter~6fd8ccdc	6fd8ccdc85ab2aca	prose	-	-	the current touched 6 A
+claim	converter~74a0486b	74a0486b6c5e6683	prose	-	-	Be within 1 % of 3.3 V at the end.
+claim	converter~f067487f	f067487fb70131a7	prose	-	-	33 mV off at 199 µs
+claim	converter~4f8e69f1	4f8e69f1edcfa419	prose	-	-	The input may be anywhere from 9 V to 15 V, and the load anywhere from 1 A to 3 A.
+claim	converter~1a18374c	1a18374ca1da184c	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	That is not what you want, and a run with both optimize and sweeps is refused (P0010): it would give one set of gains for each corner, and the board has one controller.
+claim	converter~f1e1cab7	f1e1cab72264f192	prose	-	-	low is the weak corner: the least input voltage and the heaviest load, 3 A. high is the lively one: the most input voltage and the lightest load, 1 A.
+claim	converter~c120756f	c120756fdb1bd5fb	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	With the integrator alone, neither corner is anywhere near 3.3 V after 200 µs: settled is missed by twenty and forty times its limit.
+claim	converter~2254b9ad	2254b9ad74cc63c0	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	A run with params and no search prints all eight margins:
+claim	converter~04c4eef8	04c4eef86df74efb	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	At the lively corner the same gains push 7.7 A through a 6 A inductor and overshoot to 3.49 V.
+claim	converter~763afb74	763afb74e4d45c54	prose	-	-	The loop gain of a buck converter grows with its input voltage, so gains that are brisk at 9 V are violent at 15 V.
+claim	converter~c491fecf	c491fecf851ad5ae	prose	-	-	The search is asked to stay under 3.36 V and 5 A, where the board allows 3.4 V and 6 A.
+claim	converter~684d4c10	684d4c1060763a2f	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	The tightest are at the lively corner: 1.2 % under the voltage limit and 17 % under the current limit.
+claim	converter~54ca3f7d	54ca3f7d3aa06024	prose	-	-	92 %, where the slower design had 99 % on the same two hundred boards.
+claim	converter~4daf2809	4daf2809fe12ae16	prose	-	-	Chapter 38 showed how to find out what fails: the table of the run has a column for each margin of each corner.
+claim	converter~6f2a3654	6f2a3654977d91b1	prose	-	-	Widen the one that failed, from 5 A to 4.7 A, and search again.
+claim	converter~33e4f501	33e4f50100ebf8d2	prose	-	-	simplex, limit at 5 A (tune)
+claim	converter~5c6806fd	5c6806fd27b24a63	prose	-	-	gradient, limit at 5 A (quick)
+claim	converter~642e73d5	642e73d548edea35	prose	-	-	gradient, limit at 4.7 A (wide)
+claim	converter~95c87225	95c872250b4d82c6	prose	-	-	A search gives the best answer to the question in the run.
+claim	converter~9fe5527d	9fe5527d76009bba	prose	-	-	Whether that was the right question is found out by a check the search never saw, and when the check fails you change the question, not the answer.
+claim	converter~b9533f73	b9533f732c92ad46	prose	-	-	One day somebody asks for a smaller inductor, one that saturates at 3.3 A.
+claim	converter~ad7cfb17	ad7cfb178eff96e6	prose	-	-	With the same share of room as before, the search is to stay under 2.8 A:
+claim	converter~de31d761	de31d761c1d22d20	prose	-	-	The closest the three gains can get breaks overshoot by 0.4 % of the tightened limit of 3.36 V: 13 mV.
+claim	converter~64d95847	64d95847bc065a1a	prose	-	-	The likely reason: a start gentle enough for this inductor is slow, a slow start gives the integrator time to run ahead, and the output then swings past its limit.
+claim	converter~95822e47	95822e470cf3ccf4	prose	-	-	Give the voltage limit back its 13 mV, if the load can take it.
+claim	converter~59af4870	59af48704741d1b8	prose	-	-	The supply has only been judged at two corners, and a real one has four: add the two missing instances to Startup, 9 V with 1 A and 15 V with 3 A, and run wide again.
+claim	converter~03722da1	03722da1d384fee3	prose	-	-	Then give the boards a third part that is not exact, the load of each corner within 10 %, and decide: does it take per = "global" or per = "instance", and why?

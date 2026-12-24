@@ -106,6 +106,7 @@ impl ReactionBodies {
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
         let same = x.same(a, bb);
         stmts.push(x.commit(4, same, None));
+        let a = x.carrier(1, ValueAliases::unsigned(8));
         let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
@@ -529,6 +530,7 @@ impl SourceOrderDesign {
         let mut x = DigitalExpressionBuilder::new(&mut w.builder, F, 3, 9);
         let one = x.integer(1, ValueAliases::unsigned(8));
         let other = x.commit(1, one, None);
+        let one = x.integer(1, ValueAliases::unsigned(8));
         let first = x.commit(2, one, None);
         x.at(4, 9);
         let two = x.integer(2, ValueAliases::unsigned(8));

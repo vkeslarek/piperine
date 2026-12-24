@@ -1006,3 +1006,18 @@ fn a_generic_function_with_no_receiver_finds_the_parameters_of_its_impl_and_its_
     let printed = SourceElaboration::ir(&ElaborationForms::reacting(PATHS, "let n = 5u8; q <- G::make(n, n).b + G::make(1u16, n).b;"), "Top").print_structural();
     assert_eq!(printed.lines().filter(|line| line.starts_with("fn ") && line.contains("make")).count(), 2, "{printed}");
 }
+
+#[test]
+fn the_arguments_of_a_bundle_are_judged_at_the_port_and_the_signal_that_write_them() {
+    // §3.8.7: a wrong number of arguments and an argument of the wrong kind are `E0187`, whether or not a field has an initial value
+    for initial in ["", " = 1"] {
+        for written in ["P", "P<2, 3>", "P<u8>", "[P<u8>; 2]"] {
+            for module in [format!("module Top() {{ signal p: {written}; }}"), format!("module Top(p: {written}) {{ }}")] {
+                let found = CheckedSource::standard_outcome(&format!("struct P<const N: usize> {{ in a: Bit<u8>{initial} }}\n{module}\n"));
+                assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{module}: {found:?}");
+            }
+        }
+    }
+    let typed = CheckedSource::standard_outcome("struct P<T: Repr> { in a: Bit<T> }\nmodule Top() { n: usize = 2; signal p: P<n>; }\n");
+    assert!(matches!(typed.as_slice(), [(code, message)] if code == "E0187" && message.contains("`T` takes a type here, found the constant `n`")), "{typed:?}");
+}

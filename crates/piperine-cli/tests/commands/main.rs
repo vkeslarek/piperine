@@ -5,6 +5,7 @@ mod analyses;
 mod batches;
 mod commands;
 mod cosim;
+mod gradients;
 mod info;
 mod integrated;
 mod options;

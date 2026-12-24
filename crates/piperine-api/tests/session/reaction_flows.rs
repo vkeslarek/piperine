@@ -12,12 +12,18 @@ use piperine_parity::sinks::Kept;
 struct ReadFlow;
 
 impl ReadFlow {
-    /// The field `c` of each record of the stream `read` over 1 ms, with the contribution of `(q, gnd)` and the reactions given.
+    /// [`Self::watched`] with nothing to watch.
     fn records(contribution: &str, reactions: &str) -> Vec<f64> {
+        Self::watched(contribution, "0.0", reactions)
+    }
+
+    /// The field `c` of each record of the stream `read` over 1 ms, with the contribution of `(q, gnd)`, what the carrier `watched` holds
+    /// and the reactions given.
+    fn watched(contribution: &str, watched: &str, reactions: &str) -> Vec<f64> {
         let source = format!(
             "module Load(r: Electrical) {{}}\nanalog for Load {{ i(r) +> v(r); }}\n\
-             module Divider(p: Electrical) {{ ic: f64? = None; signal q: Electrical; signal r: Electrical; let load = Load(r); }}\n\
-             analog for Divider {{ i(p, q) +> v(p, q); v(r) +> 3.0; {contribution} }}\n\
+             module Divider(p: Electrical) {{ ic: f64? = None; signal q: Electrical; signal r: Electrical; signal watched: Tracked; let load = Load(r); }}\n\
+             analog for Divider {{ i(p, q) +> v(p, q); v(r) +> 3.0; {contribution} potential(watched) +> {watched}; }}\n\
              digital for Divider {{ {reactions} }}\n\
              module Top() {{ signal p: Electrical; let d = Divider(p); }}\nanalog for Top {{ v(p) +> 2000.0 * now(); }}\n"
         );
@@ -59,8 +65,9 @@ fn a_reaction_reads_the_flow_of_a_potential_branch() {
 #[test]
 fn a_guard_reads_the_flow_of_a_branch() {
     // `i(q) = v(p) / 2` passes 0.5 at 0.5 ms; into a source of 500 t at `q` flow `v(p) - v(q)`, 1500 t, which passes 0.75 there
+    // a watch takes a carrier (§13), so the flow is what one is defined by
     for (contribution, guard) in [("i(q) +> v(q);", "i(q) - 0.5"), ("v(q) +> 500.0 * now();", "i(q) - 0.75")] {
-        let found = ReadFlow::records(contribution, &format!("on above({guard}) {{ emit(\"read\", c: now()); }}"));
+        let found = ReadFlow::watched(contribution, guard, "on above(watched) { emit(\"read\", c: now()); }");
         assert!(matches!(found[..], [at] if (at - 0.5e-3).abs() < 1e-6), "{contribution} {guard}: {found:?}");
     }
 }

@@ -39,14 +39,10 @@ fn smo16_ac3_appendix_c_lists_the_five_run_keys() {
 }
 
 #[test]
-fn smo16_ac2_gaps_lists_the_gradient_method_and_no_h7() {
+fn smo16_ac2_gaps_lists_no_h7() {
     let gaps = Document::read("GAPS.md");
-    for closed in ["H2", "H7", "L61"] {
+    for closed in ["H2", "H7", "H21", "L61"] {
         assert_eq!(gaps.row(closed), None, "`{closed}` is closed");
-    }
-    let gradient = gaps.row("H21").expect("the row of the gradient method");
-    for said in ["method = \"gradient\"", "P0010", "`gradients`"] {
-        assert!(gradient.contains(said), "H21 says {said}: {gradient}");
     }
     // the decision log: a value never recompiles, and each structure compiles once
     let decisions = Document::read(".specs/STATE.md");

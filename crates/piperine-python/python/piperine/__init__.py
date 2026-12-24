@@ -24,6 +24,7 @@ from .errors import (
     StructureError,
 )
 from .fourier import Fourier, FourierTable, Harmonic
+from .gradients import Gradient, Gradients, NoGradient
 from .metadata import AliasInfo, BranchInfo, CarrierInfo, DocumentationInfo, DriveInfo, InstanceInfo, ItemInfo, Metadata, NodeInfo, OperatingPointVariableInfo, ParamInfo, PortInfo, SiteInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
@@ -52,6 +53,8 @@ __all__ = [
     "Failure",
     "Fourier",
     "FourierTable",
+    "Gradient",
+    "Gradients",
     "Harmonic",
     "HostError",
     "InfeasibleError",
@@ -70,6 +73,7 @@ __all__ = [
     "NOW",
     "OperatingPointVariableInfo",
     "NodeSource",
+    "NoGradient",
     "NoiseReport",
     "OptimizeReport",
     "Outcome",
