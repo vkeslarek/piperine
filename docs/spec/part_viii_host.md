@@ -489,17 +489,21 @@ diagnostic stands in the place of the number, and it is never 0.
   that reaches a written value through a cast to one of them: the cast rounds, and its derivative, 0
   (§14.2.3), would stand for one that is not. What is written there loses its derivative by each
   param that moves what is read, naming both, and by no other param: a cast nothing moves costs
-  nothing (**PARA REVISAO**). A reaction or a definition that reads a value with no derivative loses all
-  it writes by that param, since the value may choose what it does. This holds in a reaction, a definition, a `resolve` and a delay; in an
-  `analog` block for a potential, a flow, the time, the lag of a kernel, a carrier, an element of an
-  array and `others()`; and for an operating-point variable. A carrier that holds a real beside a
-  float of another width moves as a whole. Where an `analog` block rounds a potential, a flow, the
-  output of a site or the time, all the instance writes loses its derivative, and by every param that
-  may move what the instance reads, told from the reads and not from their size at one point. A
-  crossing that such an instance feeds has no derivative of its time by any param that moves the
-  crossing: the rounding hides the slope the time is found from (**PARA REVISAO**). A param of `gradients` that reaches a contribution, a
-  crossing or the input of a site through such a cast, and a param derived from it through one, are
-  refused before the first solve. A cast to an integer, a logic value or a condition is a true 0.
+  nothing (**PARA REVISAO**).
+  - This holds in a reaction, a definition, a `resolve` and a delay; in an `analog` block for a
+    potential, a flow, the time, the lag of a kernel, a carrier, an element of an array and
+    `others()`; and for an operating-point variable. A carrier that holds a real beside a float of
+    another width moves as a whole.
+  - A reaction or a definition that reads a value with no derivative loses all it writes by that
+    param, since the value may choose what it does. A PWM controller that sets its gate from the
+    output, and also checks an `f32` copy of the output, loses the derivative of the gate.
+  - Where an `analog` block rounds a potential, a flow, the output of a site or the time, all the
+    instance writes loses its derivative, by every param that may move what the instance reads,
+    whatever the size of that motion is. A crossing that such an instance feeds has no derivative
+    of its time by any param that moves the crossing: the rounding hides the slope.
+  - A param of `gradients` that reaches a contribution, a crossing or the input of a site through
+    such a cast, and a param derived from it through one, are refused before the first solve.
+  - A cast to an integer, a logic value or a condition is a true 0.
 - `prev()` of a real carrier, or of one element of an array of them, in an `analog` block, once the
   carrier has moved with the param; and a param of `gradients` that reaches an `analog` block by
   its bits or by `prev()`.
