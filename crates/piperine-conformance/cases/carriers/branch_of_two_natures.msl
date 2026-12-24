@@ -1,0 +1,10 @@
+//! items: 6/8
+//! expect: refuse E0240 at 9:13
+
+module Top() {
+    signal e: Electrical;
+    signal t: Thermal;
+}
+analog for Top {
+    i(e) +> v(e, t);
+}

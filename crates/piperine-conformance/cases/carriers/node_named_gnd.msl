@@ -1,0 +1,6 @@
+//! items: 6/1
+//! expect: refuse E0457 at 5:12
+
+module Top() {
+    signal gnd: Electrical;
+}

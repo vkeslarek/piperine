@@ -1,0 +1,19 @@
+//! items: 5.2.12
+//! expect: refuse E0187 at 11:15
+
+#[derive(Repr)]
+enum Mode { Idle, Busy }
+nature Shared0;
+impl Discrete<Mode> for Shared0 {}
+impl Resolve<Mode> for Shared0 {
+    fn resolve<const N: usize>(drives: [Mode; N]) -> Mode { Mode::Idle }
+}
+module Driver(w: Shared0) { }
+digital for Driver {
+    on init() { w <- Mode::Busy; }
+}
+
+module Top() {
+    signal w: Shared0;
+    let d = Driver(w);
+}

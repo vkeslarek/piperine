@@ -1,0 +1,12 @@
+//! items: 5.1.11
+//! expect: fail transient stop=10n max_step=1n E0231
+
+module Top() {
+    signal code: Bit<u8> = 0 where code <= 168;
+}
+
+digital for Top {
+    on at(2n) {
+        code <- 200;
+    }
+}

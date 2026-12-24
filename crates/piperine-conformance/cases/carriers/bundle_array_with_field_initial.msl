@@ -1,0 +1,12 @@
+//! items: 7/10, 7/11
+//! expect: accept
+
+struct Strobe { out valid: Bit = false }
+
+module Producer(tx: Strobe) { }
+
+module Top() {
+    signal lanes: [Strobe; 2];
+    let a = Producer(lanes[0]);
+    let b = Producer(lanes[1]);
+}

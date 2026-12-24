@@ -1,0 +1,7 @@
+//! items: 5.1.5
+//! expect: refuse E0210 at 6:21
+
+module Top() {
+    signal a: Bit = true;
+    signal b: Bit = a;
+}

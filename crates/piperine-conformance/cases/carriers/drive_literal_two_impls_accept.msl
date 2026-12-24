@@ -1,0 +1,19 @@
+//! items: 5.2.15
+//! expect: refuse E0181 at 13:9
+
+nature Nums;
+impl Discrete<u8> for Nums {}
+impl Resolve<u8> for Nums {
+    fn resolve<const N: usize>(drives: [u8; N]) -> u8 { 0 }
+}
+impl Resolve<u16, u8> for Nums {
+    fn resolve<const N: usize>(drives: [u16; N]) -> u8 { 0 }
+}
+module Driver(w: Nums) {
+    w = 1;
+}
+
+module Top() {
+    signal n: Nums;
+    let a = Driver(n);
+}

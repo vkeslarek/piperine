@@ -1,0 +1,17 @@
+//! items: 5.2.15
+//! expect: refuse E0180 at 11:9
+
+nature Flags;
+impl Discrete<bool> for Flags {}
+impl Resolve<bool> for Flags {
+    fn resolve<const N: usize>(drives: [bool; N]) -> bool { true }
+}
+module Count(w: Flags) {
+    count: u8 = 1;
+    w = count;
+}
+
+module Top() {
+    signal n: Flags;
+    let a = Count(n);
+}

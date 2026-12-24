@@ -1,0 +1,10 @@
+//! items: 7/5
+//! expect: refuse E0262 at 6:20
+
+struct Link { out valid: Bit = false, in ready: Bit = false }
+
+struct Outer { out inner: Link }
+
+module Top() {
+    signal s: Outer;
+}

@@ -1,0 +1,7 @@
+//! items: 4/1
+//! expect: refuse E0201 at 4:8
+
+nature OnlyFlow;
+impl Flow<Current> for OnlyFlow {}
+
+module Top() { signal a: OnlyFlow; }
