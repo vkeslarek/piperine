@@ -18,6 +18,23 @@ use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use crate::circuit::bind::{BindBound, BoundNet};
 use crate::circuit::result::Result;
 
+/// A read of a function that takes the value of a net of the reach.
+struct ReachedRead {
+    /// The position of the read.
+    position: usize,
+    /// The net.
+    net: ReachedNet,
+}
+
+/// A net a pin is bound to.
+struct ReachedNet {
+    /// The net.
+    net: DigitalNetId,
+    /// Whether the pin holds the whole net: the chain of the declared partials goes from net to net, and passes by a pin on
+    /// elements of an array net.
+    whole: bool,
+}
+
 /// The nets a param reaches, and those among them a function computes from it with no partial that says how.
 #[derive(Debug)]
 pub(super) struct ParameterReach {
@@ -47,16 +64,24 @@ impl ParameterReach {
         }
     }
 
-    /// Whether the declared partials say all of the derivative of every term by the param: no function that writes a term
-    /// reads a net of the reach that a silent function computed, or reads one without a partial by it.
+    /// Whether the declared partials say all of the derivative of every term by the param: no function that writes a term, or
+    /// the unlimited input of a limit a term reads, takes a net of the reach that a silent function computed, or takes one without
+    /// a partial by it; and no steady gain of a convolution, whose function never declares one (ABI §7.3, condition 4) and is
+    /// differenced along the nets whose derivative is known, takes a net that a silent function computed.
     pub(super) fn is_declared(&self, bound: &BindBound) -> Result<bool> {
         for (instance, sites) in bound.names.pins.iter().enumerate() {
             let view = Self::view(bound.analog.plan().shape(instance), &bound.names.instances[instance])?;
             let silent = view
                 .functions()
                 .map(|(_, function)| function)
-                .filter(|function| function.writes.iter().any(|typed| typed.write.aspect() == Aspect::TermValue))
-                .any(|function| self.reached_reads(sites, function).any(|(read, net)| self.undeclared.contains(&net) || !Self::declares(function, read)));
+                .any(|function| {
+                    let differentiated = Self::writes(function, &[Aspect::TermValue, Aspect::LimitProposed]);
+                    let differenced = Self::writes(function, &[Aspect::TermSteadyGain]);
+                    self.reached_reads(sites, function).any(|read| {
+                        let unknown = self.is_unknown(&read.net);
+                        (differentiated && (unknown || !Self::declares(function, read.position))) || (differenced && unknown)
+                    })
+                });
             if silent {
                 return Ok(false);
             }
@@ -71,27 +96,37 @@ impl ParameterReach {
 
     /// Adds what `function`, whose pins are bound to `sites`, writes from a net of the reach.
     fn pass(&mut self, sites: &PinTables<BoundNet>, function: &FunctionSpecification<'_>) {
-        let reads: Vec<(usize, DigitalNetId)> = self.reached_reads(sites, function).collect();
+        let reads: Vec<ReachedRead> = self.reached_reads(sites, function).collect();
         if reads.is_empty() {
             return;
         }
-        let silent = reads.iter().any(|(read, net)| self.undeclared.contains(net) || !Self::declares(function, *read));
-        for net in function.writes.iter().filter_map(|typed| Self::net_of(sites, typed.write.aspect(), typed.write.index())) {
-            self.reached.insert(net);
-            if silent {
-                self.undeclared.insert(net);
+        let silent = reads.iter().any(|read| self.is_unknown(&read.net) || !Self::declares(function, read.position));
+        for written in function.writes.iter().filter_map(|typed| Self::net_of(sites, typed.write.aspect(), typed.write.index())) {
+            self.reached.insert(written.net);
+            if silent || !written.whole {
+                self.undeclared.insert(written.net);
             }
         }
     }
 
-    /// The reads of `function` that take the value of a net of the reach, each with its position and the net.
-    fn reached_reads<'r>(&'r self, sites: &'r PinTables<BoundNet>, function: &'r FunctionSpecification<'_>) -> impl Iterator<Item = (usize, DigitalNetId)> {
+    /// Whether the declared partials do not say how what a pin on `net` holds moves with the param.
+    fn is_unknown(&self, net: &ReachedNet) -> bool {
+        !net.whole || self.undeclared.contains(&net.net)
+    }
+
+    /// Whether `function` writes one of `aspects`.
+    fn writes(function: &FunctionSpecification<'_>, aspects: &[Aspect]) -> bool {
+        function.writes.iter().any(|typed| aspects.contains(&typed.write.aspect()))
+    }
+
+    /// The reads of `function` that take the value of a net of the reach.
+    fn reached_reads<'r>(&'r self, sites: &'r PinTables<BoundNet>, function: &'r FunctionSpecification<'_>) -> impl Iterator<Item = ReachedRead> {
         function
             .reads
             .iter()
             .enumerate()
-            .filter_map(move |(position, typed)| Some((position, Self::net_of(sites, typed.read.aspect(), typed.read.index())?)))
-            .filter(move |(_, net)| self.reached.contains(net))
+            .filter_map(move |(position, typed)| Some(ReachedRead { position, net: Self::net_of(sites, typed.read.aspect(), typed.read.index())? }))
+            .filter(move |read| self.reached.contains(&read.net.net))
     }
 
     /// Whether `function` declares a partial by its read at `position`.
@@ -100,12 +135,13 @@ impl ParameterReach {
     }
 
     /// The net behind the discrete pin at table row `index`, when `aspect` is its value.
-    fn net_of(sites: &PinTables<BoundNet>, aspect: Aspect, index: u32) -> Option<DigitalNetId> {
+    fn net_of(sites: &PinTables<BoundNet>, aspect: Aspect, index: u32) -> Option<ReachedNet> {
         if aspect != Aspect::DiscretePinValue {
             return None;
         }
         match sites.get(PinPlace::Discrete(DiscretePinIndex::at(index)))? {
-            BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => Some(*net),
+            BoundNet::Net(net) => Some(ReachedNet { net: *net, whole: true }),
+            BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => Some(ReachedNet { net: *net, whole: false }),
             _ => None,
         }
     }
