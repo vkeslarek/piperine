@@ -117,11 +117,6 @@ impl PadSchedule {
         self.drives.front().map(|(at, _, _)| *at)
     }
 
-    /// The instant of the last drive not committed.
-    pub(crate) fn last(&self) -> Option<Tick> {
-        self.drives.back().map(|(at, _, _)| *at)
-    }
-
     /// Drops what was not committed.
     pub(crate) fn clear(&mut self) {
         self.drives.clear();
@@ -141,7 +136,7 @@ enum BitRead {
 
 /// One slot of a transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Slot {
+enum I2cSlot {
     /// The start condition, from a bus that is free.
     Start,
     /// A repeated start condition.
@@ -159,16 +154,16 @@ enum Slot {
 
 /// The slots of one transaction, in order.
 #[derive(Debug, Default)]
-struct Script {
+struct I2cScript {
     /// The slots not yet begun.
-    slots: VecDeque<Slot>,
+    slots: VecDeque<I2cSlot>,
 }
 
-impl Script {
+impl I2cScript {
     /// The script of `operations` with the target at `address`: adjacent operations of one direction share one address,
     /// and the last byte read before a change of direction or the stop is not acknowledged.
-    fn of(address: I2cAddress, operations: &[I2cOperation]) -> Script {
-        let mut script = Script::default();
+    fn of(address: I2cAddress, operations: &[I2cOperation]) -> I2cScript {
+        let mut script = I2cScript::default();
         let (first, second) = address.bytes();
         let mut previous_was_write = None;
         let mut at = 0;
@@ -176,7 +171,7 @@ impl Script {
             let write = matches!(operations[at], I2cOperation::Write(_));
             let run = operations[at..].iter().take_while(|operation| matches!(operation, I2cOperation::Write(_)) == write).count();
             let group = &operations[at..at + run];
-            script.slots.push_back(if at == 0 { Slot::Start } else { Slot::Restart });
+            script.slots.push_back(if at == 0 { I2cSlot::Start } else { I2cSlot::Restart });
             match (write, second) {
                 (true, _) => script.address(first, second),
                 (false, None) => script.address(first | 1, None),
@@ -184,7 +179,7 @@ impl Script {
                 (false, Some(_)) => {
                     if previous_was_write != Some(true) {
                         script.address(first, second);
-                        script.slots.push_back(Slot::Restart);
+                        script.slots.push_back(I2cSlot::Restart);
                     }
                     script.address(first | 1, None);
                 }
@@ -210,7 +205,7 @@ impl Script {
             at += run;
         }
         if !operations.is_empty() {
-            script.slots.push_back(Slot::Stop);
+            script.slots.push_back(I2cSlot::Stop);
         }
         script
     }
@@ -227,18 +222,18 @@ impl Script {
     fn write(&mut self, byte: u8, source: NoAcknowledgeSource) {
         for bit in (0..8).rev() {
             let drive = if byte >> bit & 1 == 1 { DriveCode::Released } else { DriveCode::Low };
-            self.slots.push_back(Slot::Bit { drive, read: BitRead::Nothing });
+            self.slots.push_back(I2cSlot::Bit { drive, read: BitRead::Nothing });
         }
-        self.slots.push_back(Slot::Bit { drive: DriveCode::Released, read: BitRead::Acknowledge(source) });
+        self.slots.push_back(I2cSlot::Bit { drive: DriveCode::Released, read: BitRead::Acknowledge(source) });
     }
 
     /// Eight bits read, and this controller's acknowledge when `acknowledge`.
     fn read(&mut self, acknowledge: bool) {
         for _ in 0..8 {
-            self.slots.push_back(Slot::Bit { drive: DriveCode::Released, read: BitRead::Data });
+            self.slots.push_back(I2cSlot::Bit { drive: DriveCode::Released, read: BitRead::Data });
         }
         let drive = if acknowledge { DriveCode::Low } else { DriveCode::Released };
-        self.slots.push_back(Slot::Bit { drive, read: BitRead::Nothing });
+        self.slots.push_back(I2cSlot::Bit { drive, read: BitRead::Nothing });
     }
 }
 
@@ -253,9 +248,9 @@ pub struct I2cController {
     /// The clock's period.
     period: BusPeriod,
     /// What is left of the transaction.
-    script: Script,
+    script: I2cScript,
     /// The slot under way; `None` before the first.
-    current: Option<Slot>,
+    current: Option<I2cSlot>,
     /// Whether a transaction is under way.
     running: bool,
     /// The end of the slot under way, or the start of the first; `None` until the first run after `start`.
@@ -284,7 +279,7 @@ impl I2cController {
             scl,
             source: InterruptSource::Bus(bus),
             period: BusPeriod::of("the I2C controller of bus", bus.index(), config.frequency.0, resolution),
-            script: Script::default(),
+            script: I2cScript::default(),
             current: None,
             running: false,
             boundary: None,
@@ -301,7 +296,7 @@ impl I2cController {
     /// Starts a transaction, by the contract of `embedded_hal::i2c::I2c::transaction`. One under way is a panic.
     pub fn start(&mut self, address: I2cAddress, operations: Vec<I2cOperation>) {
         assert!(!self.running, "an I2C transaction was started while one is under way");
-        self.script = Script::of(address, &operations);
+        self.script = I2cScript::of(address, &operations);
         self.reads = operations.iter().filter_map(|operation| if let I2cOperation::Read(length) = operation { Some(*length) } else { None }).collect();
         self.bytes.clear();
         self.failure = None;
@@ -357,7 +352,7 @@ impl I2cController {
 
     /// Reads what the slot that ends now reads. `false` when the transaction ended with it.
     fn sample(&mut self, bus: &mut PeripheralBus<'_>) -> bool {
-        let Some(Slot::Bit { read, .. }) = self.current else { return true };
+        let Some(I2cSlot::Bit { read, .. }) = self.current else { return true };
         match bus.level(self.scl) {
             PadLevel::High => {}
             PadLevel::Low => panic!("not built yet (mcu-toolkit T36): an I2C clock held low by a target"),
@@ -381,7 +376,7 @@ impl I2cController {
             BitRead::Acknowledge(source) if level => {
                 self.failure = Some(ErrorKind::NoAcknowledge(source));
                 self.script.slots.clear();
-                self.script.slots.push_back(Slot::Stop);
+                self.script.slots.push_back(I2cSlot::Stop);
             }
             BitRead::Data => {
                 let (byte, count) = self.shift;
@@ -397,29 +392,29 @@ impl I2cController {
     }
 
     /// Schedules the drives of `slot`, which starts now, and gives its end.
-    fn begin(&mut self, slot: Slot, now: Tick) -> Tick {
+    fn begin(&mut self, slot: I2cSlot, now: Tick) -> Tick {
         let low = self.period.second_half();
         let high = self.period.first_half();
         let half_low = Tick(low.0 / 2);
         match slot {
-            Slot::Start => {
+            I2cSlot::Start => {
                 self.schedule.push(now, self.sda, DriveCode::Low);
                 now.after(high)
             }
-            Slot::Restart => {
+            I2cSlot::Restart => {
                 self.schedule.push(now, self.scl, DriveCode::Low);
                 self.schedule.push(now.after(half_low), self.sda, DriveCode::Released);
                 self.schedule.push(now.after(low), self.scl, DriveCode::Released);
                 self.schedule.push(now.after(low).after(low), self.sda, DriveCode::Low);
                 now.after(low).after(low).after(high)
             }
-            Slot::Bit { drive, .. } => {
+            I2cSlot::Bit { drive, .. } => {
                 self.schedule.push(now, self.scl, DriveCode::Low);
                 self.schedule.push(now.after(half_low), self.sda, drive);
                 self.schedule.push(now.after(low), self.scl, DriveCode::Released);
                 now.after(low).after(high)
             }
-            Slot::Stop => {
+            I2cSlot::Stop => {
                 self.schedule.push(now, self.scl, DriveCode::Low);
                 self.schedule.push(now.after(half_low), self.sda, DriveCode::Low);
                 self.schedule.push(now.after(low), self.scl, DriveCode::Released);

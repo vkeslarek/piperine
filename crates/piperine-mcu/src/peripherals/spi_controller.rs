@@ -71,7 +71,7 @@ impl SpiShape {
 
 /// The transfer under way.
 #[derive(Debug)]
-struct Running {
+struct SpiRunning {
     /// What was asked.
     transfer: SpiTransfer,
     /// The instant of bit 0; `None` until the first run after the start.
@@ -86,7 +86,7 @@ struct Running {
     ask_end: bool,
 }
 
-impl Running {
+impl SpiRunning {
     /// The bits of the whole transfer.
     fn count(&self) -> usize {
         self.transfer.words.len() * usize::from(self.transfer.bits)
@@ -111,7 +111,7 @@ pub struct SpiController {
     /// Whether the idle levels are still to be driven.
     set_up: bool,
     /// The transfer under way.
-    running: Option<Running>,
+    running: Option<SpiRunning>,
     /// The edges not yet committed.
     schedule: PadSchedule,
     /// The words received in the last transfer.
@@ -189,7 +189,7 @@ impl SpiController {
         assert!(self.pads.mosi.is_some() || transfer.words.iter().all(|word| *word == 0), "an SPI bus with no MOSI pin cannot send");
         self.received.clear();
         self.failure = None;
-        self.running = Some(Running { transfer, origin: None, scheduled: 0, sampled: 0, word: 0, ask_end });
+        self.running = Some(SpiRunning { transfer, origin: None, scheduled: 0, sampled: 0, word: 0, ask_end });
     }
 
     /// Drives the clock to its idle level and MOSI low, now.

@@ -193,7 +193,7 @@ struct Passage {
 
 /// What the controller does with the bus.
 #[derive(Debug)]
-enum Bus {
+enum CanBusState {
     /// Free from `from`; a start of frame may come.
     Free {
         /// The first instant this controller may start one.
@@ -225,7 +225,7 @@ pub struct CanController {
     /// Whether TXD is still to be driven recessive.
     set_up: bool,
     /// The bus.
-    bus: Bus,
+    bus: CanBusState,
     /// The frame waiting to be sent, or on the bus.
     pending: Option<CanFrame>,
     /// The fault of the last attempt to send it.
@@ -248,7 +248,7 @@ impl CanController {
             period,
             sample: Tick(sample.clamp(1, period.whole().0 - 1)),
             set_up: true,
-            bus: Bus::Free { from: Tick::ZERO },
+            bus: CanBusState::Free { from: Tick::ZERO },
             pending: None,
             send_fault: None,
             received: VecDeque::new(),
@@ -258,7 +258,7 @@ impl CanController {
 
     /// Whether `frame` can be given now: no frame waits, or the one that waits is not on the bus and has a lower priority.
     pub fn accepts(&self, frame: &CanFrame) -> bool {
-        let on_bus = matches!(&self.bus, Bus::Frame(passage) if passage.sending.is_some());
+        let on_bus = matches!(&self.bus, CanBusState::Frame(passage) if passage.sending.is_some());
         self.pending.as_ref().is_none_or(|pending| !on_bus && FrameLayout::priority(frame) < FrameLayout::priority(pending))
     }
 
@@ -331,7 +331,7 @@ impl CanController {
         if sending.is_some() {
             self.schedule.push(now, self.tx, DriveCode::Low);
         }
-        self.bus = Bus::Frame(Box::new(Passage { origin: now, bit: 0, sending, read: Destuffer::default(), tail: None, sound: false }));
+        self.bus = CanBusState::Frame(Box::new(Passage { origin: now, bit: 0, sending, read: Destuffer::default(), tail: None, sound: false }));
     }
 
     /// The fault a passage meets when it samples `bit`, and whether it carries on as a receiver.
@@ -380,7 +380,7 @@ impl CanController {
                 self.send_fault = Some(fault);
             }
             self.report(bus, fault);
-            self.bus = Bus::Recovering { recessive: 0, sample: next.after(self.sample) };
+            self.bus = CanBusState::Recovering { recessive: 0, sample: next.after(self.sample) };
             return;
         }
         if crc_was_due && passage.tail.is_some() && !passage.sound {
@@ -402,7 +402,7 @@ impl CanController {
                 (None, false) => {}
             }
             let from = next.after(Tick(FrameLayout::INTERMISSION * self.period.whole().0));
-            self.bus = Bus::Free { from };
+            self.bus = CanBusState::Free { from };
             return;
         }
         let code = match &passage.sending {
@@ -410,47 +410,47 @@ impl CanController {
             None => SpiShape::code(!(passage.sound && passage.tail == Some(FrameLayout::ACKNOWLEDGE))),
         };
         self.schedule.push(next, self.tx, code);
-        self.bus = Bus::Frame(passage);
+        self.bus = CanBusState::Frame(passage);
     }
 
     /// Runs the bus at `bus.now()`.
     fn run(&mut self, bus: &mut PeripheralBus<'_>) {
         let now = bus.now();
         let level = bus.level(self.rx);
-        match std::mem::replace(&mut self.bus, Bus::Free { from: Tick::ZERO }) {
-            Bus::Free { from } => {
+        match std::mem::replace(&mut self.bus, CanBusState::Free { from: Tick::ZERO }) {
+            CanBusState::Free { from } => {
                 if level == PadLevel::Low {
                     self.begin(now);
                 } else if self.pending.is_some() && now >= from {
                     self.begin(now);
                 } else {
-                    self.bus = Bus::Free { from };
+                    self.bus = CanBusState::Free { from };
                 }
             }
-            Bus::Frame(passage) => {
+            CanBusState::Frame(passage) => {
                 if now < self.bit_start(passage.origin, passage.bit).after(self.sample) {
-                    self.bus = Bus::Frame(passage);
+                    self.bus = CanBusState::Frame(passage);
                     return;
                 }
                 match level {
                     PadLevel::Unknown => {
                         self.report(bus, ErrorKind::Other);
-                        self.bus = Bus::Free { from: now };
+                        self.bus = CanBusState::Free { from: now };
                     }
                     level => self.sample_passage(bus, passage, level == PadLevel::High),
                 }
             }
-            Bus::Recovering { recessive, sample } => {
+            CanBusState::Recovering { recessive, sample } => {
                 if now < sample {
-                    self.bus = Bus::Recovering { recessive, sample };
+                    self.bus = CanBusState::Recovering { recessive, sample };
                     return;
                 }
                 let recessive = if level == PadLevel::Low { 0 } else { recessive + 1 };
                 let next = sample.after(self.period.whole());
                 self.bus = if recessive >= FrameLayout::RECOVERY {
-                    Bus::Free { from: next.since(self.sample) }
+                    CanBusState::Free { from: next.since(self.sample) }
                 } else {
-                    Bus::Recovering { recessive, sample: next }
+                    CanBusState::Recovering { recessive, sample: next }
                 };
             }
         }
@@ -467,15 +467,15 @@ impl Peripheral for CanController {
         self.schedule.commit(bus);
         let next = self.schedule.next();
         match &self.bus {
-            Bus::Free { from } => {
+            CanBusState::Free { from } => {
                 let start = (self.pending.is_some() && *from > bus.now()).then_some(*from);
                 Attention { at: start.into_iter().chain(next).min(), pads: PadMask::of(self.rx), conversions: false }
             }
-            Bus::Frame(passage) => {
+            CanBusState::Frame(passage) => {
                 let sample = self.bit_start(passage.origin, passage.bit).after(self.sample);
                 Attention { at: next.into_iter().chain([sample]).min(), ..Attention::IDLE }
             }
-            Bus::Recovering { sample, .. } => Attention { at: next.into_iter().chain([*sample]).min(), ..Attention::IDLE },
+            CanBusState::Recovering { sample, .. } => Attention { at: next.into_iter().chain([*sample]).min(), ..Attention::IDLE },
         }
     }
 }

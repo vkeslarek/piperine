@@ -1,0 +1,55 @@
+# Lane `buses`: findings
+
+Written: T35, T37, T38, T39, T40. Not written: **T36** (Opus). Nothing was run: no test, no guard, no `piperine` run.
+
+## For T36 (and what is wrong until it lands)
+
+- `I2cController` does not read SDA back on the bits it sends and does not read `I2cConfig::timeout_us`: **a lost
+  arbitration goes unnoticed**. A SCL that reads low at the end of a bit slot panics, naming T36.
+- A bit slot is in `I2cController::begin` (SCL low, SDA at half the low time, SCL released) and `sample` (the end of
+  the slot). The wait for SCL high goes between the release and the high time.
+
+## PARA REVISÃO
+
+1. **A period under two ticks is a panic** naming the peripheral, the value and the resolution (`BusPeriod::of`), not a
+   `ConfigError`: `OutOfRange` cannot name the resolution (HAL-02). A rate of 0 is `OutOfRange`.
+2. **Bus timing** not fixed by the design. I2C: low time is the period's second half, SDA changes half way into it, a
+   start holds for the high time, a repeated start sets up for a low time, the bus is free a low time after a stop. SPI:
+   leading edge half a period into a bit, trailing edge at its end, done half a period after the last bit.
+3. **A blocking SPI write returns when the transfer ended.** It waits by the clock (`SpiController::start_timed`,
+   `ends_at`), so a write inside the window wakes for nothing. `start` (polled and async forms) also wakes once at the
+   end, at the instant of the last edge or half a period after it.
+4. **An unread pad is an error, not a 0.** SPI MISO that never decided: `ErrorKind::Other`. I2C: `ErrorKind::Bus`. CAN
+   RXD: `Other`. SPI target MOSI: panic.
+5. **Methods added** to the skeletons (none changed): `SpiController::{start_timed, ends_at}`,
+   `CanController::{accepts, send_fault, withdraw, has_received}`.
+6. **I2C target**: lets SCL go half of the last low time after it sets SDA; an empty reply and a reply with no read
+   waiting panic; a reply used up asks for another (`Read` again) and stretches.
+7. **SPI target**: words of 8 bits; a byte unfinished at the deselect is dropped.
+8. **CAN**: no error frame, no resynchronisation inside a frame, no joining a frame half way, an unbounded receive queue
+   (never `Overrun`), a data length code over 8 is 8 bytes. A blocking `transmit` gives the frame up at its first fault;
+   through `nb` it is sent again for ever, the fault kept once while it is the last thing received.
+9. **Addresses** over 7 or 10 bits panic.
+
+## Open: the pull-up criterion of T47 (raised by `wires`)
+
+A controller that waits for SCL high (I2C-05) runs slower on a 100 kOhm pull-up at 400 kHz and, as SDA is released half
+a low time before SCL, still reads right. Nothing fails but a `timeout_us` under the rise time (about 12 us). The success
+criterion "the I2C pull-up test fails the driver at 100 kOhm" needs a mechanism the design does not give. Not tried.
+
+## Assumed of the other lanes
+
+- `FirmwareClock` runs a peripheral at each instant its `Attention` names, with the levels of that instant, and
+  `touch` runs the peripherals (kernel T11).
+- `SimulatedOutput::set_low`/`set_high` drive the pad with codes 0 and 1 (pins T22).
+- The session tests need the core (T12, T14, T16) and the pins; they use `std::bus::{CanTransceiver, LineReceiver}`.
+- The bit strings and CRCs of the CAN tests were worked with a script apart from the code, written from the standard's
+  rules, not checked against a third implementation or a capture.
+
+## Words the naming guard will ask for
+
+`acknowledged`, `acknowledges`, `arbitration`, `crc`, `deselects`, `destuffer`, `ide`, `intermission`, `lsb`,
+`neighbour`, `park`, `passage`, `priority`, `recessive`, `rxd`, `sending`, `serve`, `strap`, `transceiver`, `txd`,
+`unscheduled`, `unstuffed`, `wakes`, `withdraw` (`crc`, `ide`, `lsb`, `rxd` and `txd` are glossary terms of CAN and SPI).
+
+The list comes from a script over the lane's diff against `data/dictionary.txt` and `data/glossary.tsv`, not from the guard.
