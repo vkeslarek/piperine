@@ -680,8 +680,9 @@ impl ExpressionGrammar {
         handles.expression_namespace.clone().then_ignore(refused.or_not()).boxed()
     }
 
-    /// Looks ahead, without consuming, for the fields `{ name: ..` of a literal, which no body begins with, and a `{` after
-    /// their group in the same statement; the span of the `:`. It reads tokens only, so a failure is positioned at the brace.
+    /// Looks ahead, without consuming, for the fields `{ name: ..` of a literal and a `{` after their group in the same statement; the
+    /// span of the `:`. A group with a `;` of its own is a body, a param of a generation in it (`{ x: f64 = 1.0; }`, §8.1.20), and so is
+    /// one an `else` follows. It reads tokens only, so a failure is positioned at the brace.
     fn fields_before_a_body<'a, I: In<'a>>() -> impl Parser<'a, I, Span, Extra<'a>> + Clone {
         custom(|inp| {
             let marker = inp.save();
@@ -695,6 +696,8 @@ impl ExpressionGrammar {
             // the group of the fields is open
             let mut depth = 1usize;
             let mut body = false;
+            // the token read is the first after a group that closed
+            let mut follows = false;
             while fields && !body {
                 let Some(token) = inp.next() else { break };
                 if TokenInput::is_opener(&token) {
@@ -703,9 +706,14 @@ impl ExpressionGrammar {
                 } else if TokenInput::is_closer(&token) {
                     let Some(outer) = depth.checked_sub(1) else { break };
                     depth = outer;
-                } else if depth == 0 && matches!(token, Token::Punctuation(Punctuation::Semi)) {
+                    follows = depth == 0;
+                    continue;
+                } else if depth <= 1 && matches!(token, Token::Punctuation(Punctuation::Semi)) {
+                    break;
+                } else if follows && matches!(token, Token::Keyword(Keyword::Else)) {
                     break;
                 }
+                follows = false;
             }
             inp.rewind(marker);
             if body { Ok(colon) } else { Err(ParseDiagnostics::nothing_expected::<I>(first)) }

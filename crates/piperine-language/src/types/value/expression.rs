@@ -184,7 +184,7 @@ impl ExpressionTyping<'_, '_> {
                 if let Some(own) = self.operand_of_an_impl(operator, *lhs, Some(*rhs), expected, code) {
                     return self.operator_call(expr, operator, *lhs, &own, Some(*rhs));
                 }
-                self.check_as(*rhs, expected, code);
+                self.check_right_operand(expr, *lhs, *rhs, expected, code);
                 Some(expected.clone())
             }
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Shl | BinaryOperator::Shr), left: lhs, right: rhs } if expected.is_integer() && let Some(operator) = OperatorTrait::of_binary(*op) => {
@@ -207,6 +207,21 @@ impl ExpressionTyping<'_, '_> {
             }
             _ => self.infer(expr),
         }
+    }
+
+    /// Checks `rhs`, the right operand of `whole`, where a number of the type `expected` is wanted of the operator. When `lhs` was refused
+    /// and `rhs` has the type `lhs` has, the operation is of that type and its place wants another: one mistake, said at `lhs`.
+    fn check_right_operand(&mut self, whole: BodyExpressionId, lhs: BodyExpressionId, rhs: BodyExpressionId, expected: &CheckedType, code: &'static str) {
+        self.state.values.refused_operands.remove(&whole);
+        let refused = self.state.values.refused_operands.get(&self.state.design.same_value(lhs)).cloned();
+        if let Some(own) = refused {
+            self.state.values.refused_operands.insert(whole, own.clone());
+            let says_its_type = matches!(self.operand_type(rhs), OperandType::Own | OperandType::FloatLiteral);
+            if says_its_type && self.infer(rhs).is_none_or(|found| found.fits(&own)) {
+                return;
+            }
+        }
+        self.check_as(rhs, expected, code);
     }
 
     /// An `if` with an `else` where `expected` is the type of both branches: the condition, then each branch against `expected`.
@@ -247,15 +262,15 @@ impl ExpressionTyping<'_, '_> {
     const COMMITTED_VALUE_CODE: &'static str = "E0432";
 
     /// `found`, the type `expr` was found to have where `expected` was wanted, is a mismatch of `expr` unless the two are
-    /// compatible; an event read is the carrier concern's to report.
-    pub(super) fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
+    /// compatible; an event read is the carrier concern's to report. Whether it is a mismatch.
+    pub(super) fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) -> bool {
         if let Some(found) = found
             && !self.generics().compatible(expr, &found, expected)
             && found != CheckedType::Never
         {
             if self.state.result.event_reads.contains(&expr) || found == CheckedType::Event {
                 if found == CheckedType::Event && self.modules().event_result_out_of_place(expr) {
-                    return;
+                    return true;
                 }
                 self.carriers().event_where_another_type_is_expected(expr, expected);
             } else if code == Self::COMMITTED_VALUE_CODE && found.is_elaboration_value() {
@@ -266,7 +281,9 @@ impl ExpressionTyping<'_, '_> {
                 let (expected_name, found_name) = (expected.name(self.state.design), found.name(self.state.design));
                 self.mismatch_coded(file, span, code, &expected_name, &found_name);
             }
+            return true;
         }
+        false
     }
 
     /// The function a plain path names, if it names one.
