@@ -153,19 +153,41 @@ impl Rules<'_> {
         }
     }
 
+    /// The tick of the run: its `resolution`, else the smallest.
+    fn tick(&self) -> f64 {
+        self.keys.resolution.as_ref().map_or(TransientAnalysisOptions::SMALLEST_STEP, |given| given.value)
+    }
+
+    /// `key`, when written, may not round to zero ticks of the resolution (§15 T2).
+    fn a_tick_or_more(&self, key: &str, given: &Option<RequestGiven<f64>>) -> Result<(), Failure> {
+        let tick = self.tick();
+        if let Some(step) = given
+            && (TickResolution { seconds_per_tick: tick }).tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1)
+        {
+            let message = format!("run `{}`: `{key}` is {:e} s, zero ticks of {tick:e} s", self.name, step.value);
+            return Err(self.fault(step.at, message, "zero ticks"));
+        }
+        Ok(())
+    }
+
+    /// A print grid over `span` seconds may not have more rows than the limit.
+    fn rows_within_limit(&self, span: f64) -> Result<(), Failure> {
+        let Some(step) = &self.keys.print_step else { return Ok(()) };
+        if span / step.value < PointLimit::MOST as f64 {
+            return Ok(());
+        }
+        let message = format!("run `{}`: `print_step` {:e} s over {span:e} s gives more than {} rows", self.name, step.value, PointLimit::MOST);
+        Err(self.fault(step.at, message, "too many rows"))
+    }
+
     /// A written `max_step` may not round to zero ticks of the resolution (§15 T2), and the smallest step, `dt_min`,
     /// may not lie above the largest: `max_step`, else the stop time over 100, on the tick grid and never under one
     /// tick (Appendix C.2.1).
     fn floor_under_ceiling(&self) -> Result<(), Failure> {
         let keys = self.keys;
         self.positive("max_step", &keys.max_step)?;
-        let tick = keys.resolution.as_ref().map_or(TransientAnalysisOptions::SMALLEST_STEP, |given| given.value);
-        if let Some(step) = &keys.max_step
-            && (TickResolution { seconds_per_tick: tick }).tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1)
-        {
-            let message = format!("run `{}`: `max_step` is {:e} s, zero ticks of {tick:e} s", self.name, step.value);
-            return Err(self.fault(step.at, message, "zero ticks"));
-        }
+        self.a_tick_or_more("max_step", &keys.max_step)?;
+        let tick = self.tick();
         let (Some(floor), Some(stop)) = (&keys.dt_min, &keys.stop) else { return Ok(()) };
         let largest = keys.max_step.as_ref().map_or(stop.value / 100.0, |step| step.value);
         let ceiling = TransientAnalysisOptions::grid_time(largest, tick).max(tick);
@@ -463,6 +485,8 @@ impl Rules<'_> {
         self.positive("period", &keys.period)?;
         self.positive("max_step", &keys.max_step)?;
         self.positive("print_step", &keys.print_step)?;
+        self.a_tick_or_more("print_step", &keys.print_step)?;
+        self.rows_within_limit(period.value)?;
         if let Some(RequestGiven { value, at }) = &keys.tstab {
             if !(value.is_finite() && *value >= 0.0) {
                 return Err(self.fault(*at, format!("run `{}`: `tstab` must be at least 0, found {value}", self.name), "negative"));
@@ -483,11 +507,16 @@ impl Rules<'_> {
         self.positive("stop", &keys.stop)?;
         self.positive("max_step", &keys.max_step)?;
         self.positive("print_step", &keys.print_step)?;
+        self.a_tick_or_more("print_step", &keys.print_step)?;
         if let Some(from) = &keys.from {
             if !(from.value >= 0.0 && from.value < stop.value) {
                 let message = format!("run `{}`: `from` must be at least 0 and less than `stop` ({}), found {}", self.name, stop.value, from.value);
                 return Err(self.fault(from.at, message, "outside [0, stop)"));
             }
+        }
+        // with a table file the rows leave as they settle
+        if keys.table_file.is_none() {
+            self.rows_within_limit(stop.value - keys.from.as_ref().map_or(0.0, |from| from.value))?;
         }
         Ok(RequestAnalysis::Transient {
             stop: stop.value,

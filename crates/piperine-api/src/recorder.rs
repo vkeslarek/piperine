@@ -267,7 +267,7 @@ impl Recorder {
         self.stop = Some(stop);
         if let (Some(grid), Some(end)) = (self.grid.as_mut(), finished) {
             // the last multiple the end has got to: the one after the last not past `end` may lie on its tick
-            let after = (end / grid.step + 1e-9).floor() as u64 + 1;
+            let after = ((end / grid.step + 1e-9).floor() as u64).saturating_add(1);
             let last = if stop.reaches(end, after as f64 * grid.step) { after } else { after - 1 };
             grid.step_limit = grid.step_limit.min(last);
         }
