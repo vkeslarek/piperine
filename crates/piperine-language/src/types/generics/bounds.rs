@@ -23,6 +23,9 @@ pub(in crate::types) struct BoundCheck<'c, 'd> {
     /// What the parameters a bound's arguments name stand for at the check (the `T` of `U: Conv<T>` in a method of
     /// `impl<T> W<T>`, given by the receiver); empty where they stand for themselves.
     under: Substitution,
+    /// The type of the param whose name is what the check is of: the name has the `Changes<V>` of that type, which the engine gives
+    /// (§3.7.7), and the type has not.
+    param_name: Option<CheckedType>,
 }
 
 /// A comparison of arguments made while the design is checked: a parameter admits what the bounds it is declared with accept.
@@ -48,13 +51,43 @@ impl MatchContext for CheckedMatch<'_, '_> {
 impl<'c, 'd> BoundCheck<'c, 'd> {
     /// A check of bounds with the checker's tables.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        BoundCheck { checker, under: Substitution::new() }
+        BoundCheck { checker, under: Substitution::new(), param_name: None }
     }
 
     /// A check of bounds whose arguments are read under `under`: the arguments of the item the bounds are written on, and of
     /// the `impl` around it.
     pub(in crate::types) fn under(checker: &'c mut Checker<'d>, under: Substitution) -> Self {
-        BoundCheck { checker, under }
+        BoundCheck { checker, under, param_name: None }
+    }
+
+    /// A check of what the name of a param of the type `held` satisfies, as a reference and not as the value it reads.
+    fn of_param_name(checker: &'c mut Checker<'d>, held: CheckedType) -> Self {
+        BoundCheck { checker, under: Substitution::new(), param_name: Some(held) }
+    }
+
+    /// The methods `name` that the traits implemented for a reference with a history, `impl<N: Changes<V>> Tr for N`, give the name of a param
+    /// of the type `held` in a call from the crate `calling_crate`: the ranks of the reference, before those of its value (§3.7.8).
+    /// Each comes with its `impl`.
+    pub(in crate::types) fn param_name_entries(checker: &'c mut Checker<'d>, held: &CheckedType, name: &str, calling_crate: CrateId) -> Vec<(DeclarationId, DeclarationId)> {
+        let lookup = std::rc::Rc::clone(&checker.state.lookup);
+        let entries = lookup.rank_entries(MethodRank::Trait, held, AssociatedName::function(name), calling_crate, &mut |ty, bound| BoundCheck::of_param_name(&mut *checker, held.clone()).satisfies(ty, bound));
+        entries.into_iter().filter(|(entry, _)| BoundCheck::new(&mut *checker).is_for_a_history(*entry)).collect()
+    }
+
+    /// Whether the `impl` `entry` is written for a type parameter bounded by `Changes<V>`.
+    fn is_for_a_history(&mut self, entry: DeclarationId) -> bool {
+        let DeclarationKind::Impl(data) = &self.checker.state.design.declaration_data(entry).kind else { return false };
+        let declared = self.checker.expressions().lower_type_quietly(data.self_value_type);
+        declared.is_some_and(|declared| self.checker.carriers().history_of_parameter(&declared).is_some())
+    }
+
+    /// Whether `ty` is the type of the param the check is of the name of, and the trait `declaration` with the arguments `wanted` the
+    /// `Changes<V>` the engine gives that name.
+    fn is_history_of_the_param(&mut self, ty: &CheckedType, declaration: DeclarationId, wanted: &[GenericValue]) -> bool {
+        if self.param_name.as_ref() != Some(ty) || self.checker.carriers().trait_of_method(LanguageItem::ChangesChanged) != Some(declaration) {
+            return false;
+        }
+        self.arguments_fit(Vec::new(), None, &[GenericValue::Type(ty.clone())], wanted)
     }
 
     /// Whether `ty` satisfies `bound`: an H.8 trait through the derive table, `Repr` through the
@@ -126,7 +159,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         }
         let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
         let Some(wanted) = wanted else { return false };
-        self.implements_trait(ty, decl, wanted)
+        self.is_history_of_the_param(ty, decl, &wanted) || self.implements_trait(ty, decl, wanted)
     }
 
     /// Whether `ty` has the trait `decl` with the arguments `wanted`, read: a type parameter by its bounds and the traits they

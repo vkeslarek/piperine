@@ -42,12 +42,22 @@ enum PlaceElement {
 }
 
 /// One place a reference the run chooses may stand for.
-#[derive(Clone, Copy)]
-struct ReferencePlace {
-    /// The carrier.
-    carrier: u32,
-    /// The element of it, when it is an array of carriers.
-    element: Option<PlaceElement>,
+#[derive(Clone)]
+enum ReferencePlace {
+    /// A carrier.
+    Carrier {
+        /// The carrier.
+        carrier: u32,
+        /// The element of it, when it is an array of carriers.
+        element: Option<PlaceElement>,
+    },
+    /// A param of the body, whose history alone is read (§5.3.1).
+    Param {
+        /// The index among the params of the body.
+        param: u32,
+        /// The type of its value.
+        value_type: ValueType,
+    },
 }
 
 /// What names a carrier the run chose.
@@ -451,14 +461,18 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn lower_looked_up_place(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, named: ElementLookup, origin: &IrOrigin) -> Option<LoweredExpr> {
         let (place, element) = match named {
             // an element of an array of resolved carriers is a carrier of its own; the run chooses it among them all
-            ElementLookup::Found(ElementRef { carrier, constant: Some(at), separate: Some(_), .. }) => (ReferencePlace { carrier: carrier + at as u32, element: None }, None),
+            ElementLookup::Found(ElementRef { carrier, constant: Some(at), separate: Some(_), .. }) => (ReferencePlace::Carrier { carrier: carrier + at as u32, element: None }, None),
             ElementLookup::Found(ElementRef { carrier, index, separate: Some(count), .. }) => return self.selected_carrier(scope, (carrier, count), index, origin),
-            ElementLookup::Found(ElementRef { carrier, constant: Some(at), .. }) => (ReferencePlace { carrier, element: Some(PlaceElement::Fixed(at)) }, None),
-            ElementLookup::Found(ElementRef { carrier, index, .. }) => (ReferencePlace { carrier, element: Some(PlaceElement::Selected) }, Some(index)),
+            ElementLookup::Found(ElementRef { carrier, constant: Some(at), .. }) => (ReferencePlace::Carrier { carrier, element: Some(PlaceElement::Fixed(at)) }, None),
+            ElementLookup::Found(ElementRef { carrier, index, .. }) => (ReferencePlace::Carrier { carrier, element: Some(PlaceElement::Selected) }, Some(index)),
             ElementLookup::Failed => return None,
             ElementLookup::Part(_) => {
                 self.unknown_reference(scope, expr);
                 return None;
+            }
+            ElementLookup::No if let Some(param) = self.param_of(scope, expr) => {
+                let value_type = self.typed(expr).and_then(|held| self.value_type(&held))?;
+                (ReferencePlace::Param { param, value_type }, None)
             }
             ElementLookup::No => {
                 let carrier = self.carrier_of(scope, expr)?;
@@ -466,7 +480,7 @@ impl DigitalLowering<'_, '_, '_> {
                     self.unknown_reference(scope, expr);
                     return None;
                 }
-                (ReferencePlace { carrier, element: None }, None)
+                (ReferencePlace::Carrier { carrier, element: None }, None)
             }
         };
         let selection = scope.values.reference_selection.as_mut()?;
@@ -484,7 +498,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn selected_carrier(&mut self, scope: &mut ElaboratorScope, (first, count): (u32, u64), index: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
         let selection = scope.values.reference_selection.as_mut()?;
         let met = selection.places.len() as u64;
-        selection.places.extend((0..count).map(|at| ReferencePlace { carrier: first + at as u32, element: None }));
+        selection.places.extend((0..count).map(|at| ReferencePlace::Carrier { carrier: first + at as u32, element: None }));
         let (position, met, element) = (self.checked_position(index, count, origin), self.wide_integer(met, origin), self.wide_integer(0, origin));
         let which = self.emit(Expression::Binary { operator: BinaryOp::Add, left: position, right: met }, ValueType::UnsignedInteger(64), origin.clone());
         Some(self.emit(Expression::Tuple(vec![which, element]), ReferenceSelection::value_type(), origin.clone()))
@@ -494,7 +508,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn selected_again(&mut self, scope: &mut ElaboratorScope, reference: &BoundReference, origin: &IrOrigin) -> Option<LoweredExpr> {
         let selection = scope.values.reference_selection.as_mut()?;
         let first = selection.places.len() as u64;
-        selection.places.extend(reference.places.iter().copied());
+        selection.places.extend(reference.places.iter().cloned());
         let (which, element) = (self.selected_part(reference, 0, origin), self.selected_part(reference, 1, origin));
         let first = self.wide_integer(first, origin);
         let which = self.emit(Expression::Binary { operator: BinaryOp::Add, left: which, right: first }, ValueType::UnsignedInteger(64), origin.clone());
@@ -527,20 +541,20 @@ impl DigitalLowering<'_, '_, '_> {
         self.emit(Expression::Binary { operator: BinaryOp::Eq, left: chosen, right: wanted }, ValueType::Bool, origin.clone())
     }
 
-    /// The element of an array of carriers `place` is; `None` for a carrier that is no array.
-    fn element_of_place(&mut self, reference: &BoundReference, place: ReferencePlace, origin: &IrOrigin) -> Option<ElementRef> {
-        let (index, constant) = match place.element? {
+    /// The element of the array of carriers `carrier` that `element` is; `None` for a carrier that is no array.
+    fn element_of_place(&mut self, reference: &BoundReference, (carrier, element): (u32, Option<PlaceElement>), origin: &IrOrigin) -> Option<ElementRef> {
+        let (index, constant) = match element? {
             PlaceElement::Fixed(at) => (self.wide_integer(at, origin), Some(at)),
             PlaceElement::Selected => (self.selected_part(reference, 1, origin), None),
         };
-        Some(ArrayBase::of_carrier(place.carrier).element(index, constant))
+        Some(ArrayBase::of_carrier(carrier).element(index, constant))
     }
 
     /// The value `read` gives for the place `reference` chose: a chain of tests of the places before the last.
-    fn dispatched(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: &IrOrigin, mut read: impl FnMut(&mut Self, &ElaboratorScope, ReferencePlace) -> LoweredExpr) -> Option<LoweredExpr> {
+    fn dispatched(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: &IrOrigin, mut read: impl FnMut(&mut Self, &ElaboratorScope, &ReferencePlace) -> LoweredExpr) -> Option<LoweredExpr> {
         let mut chosen: Option<LoweredExpr> = None;
         for (which, place) in reference.places.iter().enumerate().rev() {
-            let value = read(self, scope, *place);
+            let value = read(self, scope, place);
             chosen = Some(match chosen {
                 None => value,
                 Some(otherwise) => {
@@ -563,9 +577,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// A read of the reference `reference`: the value of the carrier it stands for. `None` for one that names no place, which
     /// every path that would bind it left before.
     pub(in crate::elaboration) fn read_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> Option<LoweredExpr> {
-        self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
-            Some(element) => this.carrier_element_read(scope, element, origin.clone()),
-            None => this.carrier_read(place.carrier, origin.clone()),
+        self.dispatched(scope, reference, &origin, |this, scope, place| match place {
+            ReferencePlace::Param { param, value_type } => this.emit(Expression::Param(*param), value_type.clone(), origin.clone()),
+            ReferencePlace::Carrier { carrier, element } => match this.element_of_place(reference, (*carrier, *element), &origin) {
+                Some(element) => this.carrier_element_read(scope, element, origin.clone()),
+                None => this.carrier_read(*carrier, origin.clone()),
+            },
         })
     }
 
@@ -586,21 +603,28 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `prev()` through the reference `reference`: that of the carrier it stands for.
     pub(super) fn previous_of_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> Option<LoweredExpr> {
-        self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
-            Some(element) => this.element_previous(scope, element, origin.clone()),
-            None => this.previous(place.carrier, origin.clone()),
+        self.dispatched(scope, reference, &origin, |this, scope, place| match place {
+            ReferencePlace::Param { param, value_type } => this.emit(Expression::ParamPrevious(*param), value_type.clone(), origin.clone()),
+            ReferencePlace::Carrier { carrier, element } => match this.element_of_place(reference, (*carrier, *element), &origin) {
+                Some(element) => this.element_previous(scope, element, origin.clone()),
+                None => this.previous(*carrier, origin.clone()),
+            },
         })
     }
 
     /// `changed()` through the reference `reference`, read in a reaction body: whether the carrier it stands for changed in this
     /// microstep (§13 rule 2). A choice the run makes there has no place in a guard, so each carrier's own event is read.
     pub(super) fn change_of_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> Option<LoweredExpr> {
-        self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
-            Some(element) => this.element_changed(scope, element, origin.clone()),
-            None => {
-                let event = this.read_event(&EventSource::Changed(place.carrier), &[], &origin);
-                this.emit(Expression::Fired(event), ValueType::Bool, origin.clone())
-            }
+        self.dispatched(scope, reference, &origin, |this, scope, place| {
+            let source = match place {
+                ReferencePlace::Param { param, .. } => EventSource::ParamChanged(*param),
+                ReferencePlace::Carrier { carrier, element } => match this.element_of_place(reference, (*carrier, *element), &origin) {
+                    Some(element) => return this.element_changed(scope, element, origin.clone()),
+                    None => EventSource::Changed(*carrier),
+                },
+            };
+            let event = this.read_event(&source, &[], &origin);
+            this.emit(Expression::Fired(event), ValueType::Bool, origin.clone())
         })
     }
 
@@ -620,9 +644,13 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn commit_statement(&mut self, scope: &mut ElaboratorScope, reference: &BoundReference, (span, origin): (crate::msl::Span, &IrOrigin), below: &[ElementCommitStep], (value, after): (LoweredExpr, Option<LoweredExpr>)) -> Option<LoweredStmt> {
         let mut chosen: Option<LoweredStmt> = None;
         for (which, place) in reference.places.iter().enumerate().rev() {
-            let element = self.element_of_place(reference, *place, origin);
-            let path = self.path_into(scope, place.carrier, below)?;
-            let target = PlaceTarget { path, element: element.as_ref().map(|element| element.index), constant: element.and_then(|element| element.constant), ..PlaceTarget::of_carrier(place.carrier) };
+            let ReferencePlace::Carrier { carrier, element } = place else {
+                self.internal_error("a commit to a param, which the checker refuses");
+                return None;
+            };
+            let element = self.element_of_place(reference, (*carrier, *element), origin);
+            let path = self.path_into(scope, *carrier, below)?;
+            let target = PlaceTarget { path, element: element.as_ref().map(|element| element.index), constant: element.and_then(|element| element.constant), ..PlaceTarget::of_carrier(*carrier) };
             self.record_drive_site(&target, DriveWay::Commit, scope.values.file, span);
             self.state.digital.structure.committed.insert(target.carrier);
             let commit = self.guarded_commit(scope, SignalCommit { carrier: target.carrier, value, after, target: target.commit_target() }, (span, origin))?;

@@ -195,8 +195,13 @@ impl TraitTyping<'_, '_> {
             (DeclarationKind::Fn(_), DeclarationKind::Fn(_)) => {
                 let (Some((wanted_params, wanted_ret)), Some((found_params, found_ret))) = (self.expressions().declared_signature(required), self.expressions().declared_signature(defined)) else { return };
                 let substitution = &self.method_generics(required, defined, substitution);
-                let wanted = CheckedType::Fn(wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect(), Box::new(self.generics().substitute(substitution, &wanted_ret)), crate::types::Capture::nothing());
-                (wanted, CheckedType::Fn(found_params, Box::new(found_ret), crate::types::Capture::nothing()))
+                let wanted_params: Vec<CheckedType> = wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect();
+                let wanted_ret = self.generics().substitute(substitution, &wanted_ret);
+                // `Self` of an `impl` for `N: Discrete<T>` and an `N` it writes are one carrier
+                let wanted_params: Vec<CheckedType> = wanted_params.into_iter().enumerate().map(|(index, wanted)| self.as_the_carrier(wanted, found_params.get(index))).collect();
+                let wanted_ret = self.as_the_carrier(wanted_ret, Some(&found_ret));
+                let function = |params: Vec<CheckedType>, ret: CheckedType| CheckedType::Fn(params, Box::new(ret), crate::types::Capture::nothing());
+                (function(wanted_params, wanted_ret), function(found_params, found_ret))
             }
             (DeclarationKind::Const(wanted), DeclarationKind::Const(found)) => {
                 let (wanted, found) = (wanted.value_type, found.value_type);
@@ -210,6 +215,14 @@ impl TraitTyping<'_, '_> {
         };
         if !found.fits(&wanted) {
             self.checker.coded(file, "E0187", span, format!("{head}: `{name}` has the type `{}`, the trait gives it `{}` (§3.7.4)", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature the trait does not give");
+        }
+    }
+
+    /// `wanted`, read as the carrier its bounds make it when it is a nature parameter and `found` is written as that carrier.
+    fn as_the_carrier(&mut self, wanted: CheckedType, found: Option<&CheckedType>) -> CheckedType {
+        match (wanted.innermost(), found.map(CheckedType::innermost)) {
+            (CheckedType::Param(parameter), Some(CheckedType::Carrier { nature, .. })) if parameter == nature => self.carriers().carrier_of_parameter(wanted.clone()).unwrap_or(wanted),
+            _ => wanted,
         }
     }
 
