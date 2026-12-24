@@ -20,6 +20,8 @@ use crate::interrupts::SimulatedInterrupts;
 use crate::peripheral::{PadMask, Peripheral};
 use crate::tick::{CallKind, Tick, TimeUnit};
 
+mod simulator_only;
+
 /// What a driver takes for itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Claim {

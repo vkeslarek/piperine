@@ -64,24 +64,24 @@ impl RunnerProgram {
     }
 }
 
-/// The device's end of the link.
-#[cfg(target_os = "linux")]
+/// The device's end of the link; off Linux it holds nothing and is never made.
 pub struct IsolatedLink {
     /// The firmware's process.
+    #[cfg(target_os = "linux")]
     child: Child,
     /// The device's socket.
+    #[cfg(target_os = "linux")]
     stream: UnixStream,
     /// The longest real time between a resume and the yield that answers it.
+    #[cfg(target_os = "linux")]
     watchdog: Duration,
     /// The firmware time of the last resume.
+    #[cfg(target_os = "linux")]
     at: Tick,
     /// Whether the process was waited for.
+    #[cfg(target_os = "linux")]
     ended: bool,
 }
-
-/// The device's end of the link, which this system has not.
-#[cfg(not(target_os = "linux"))]
-pub struct IsolatedLink;
 
 impl IsolatedLink {
     /// Refuses `isolated` by name where the system cannot do it.

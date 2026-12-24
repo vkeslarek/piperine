@@ -88,6 +88,18 @@ pub struct I2cTargetPort {
 }
 
 impl I2cTargetPort {
+    /// Takes, of `chip`, the bus and the two open-drain pins of `pins` as the target of the seven-bit `address`.
+    pub(crate) fn taken(chip: &mut Simulated, pins: I2cPins, address: u8) -> Result<DriverHandle<I2cTargetPort>, ConfigError> {
+        chip.claim(Claim::Bus(pins.bus), "an I2C target")?;
+        chip.claim(Claim::Pin(pins.sda, PinFunction::OpenDrain), "the data line of an I2C target")?;
+        chip.claim(Claim::Pin(pins.scl, PinFunction::OpenDrain), "the clock line of an I2C target")?;
+        let target = I2cTargetPort::new(pins.bus, PadIndex::of(pins.sda), PadIndex::of(pins.scl), address);
+        let peripheral = chip.clock().attach(target);
+        let handle = DriverHandle::new(chip.clock(), peripheral);
+        handle.change(|_| ());
+        Ok(handle)
+    }
+
     /// The target of `address` on the pads `sda` and `scl`.
     pub fn new(bus: BusId, sda: PadIndex, scl: PadIndex, address: u8) -> I2cTargetPort {
         assert!(address <= 0x7F, "an I2C address of seven bits is at most 0x7F, not {address:#X}");
@@ -261,19 +273,5 @@ impl Peripheral for I2cTargetPort {
         }
         self.schedule.commit(bus);
         Attention { at: self.schedule.next(), pads: PadMask::of(self.sda).union(PadMask::of(self.scl)), ..Attention::IDLE }
-    }
-}
-
-impl Simulated {
-    /// Takes the bus and the two open-drain pins of `pins` as the target of the seven-bit `address`.
-    pub fn i2c_target(&mut self, pins: I2cPins, address: u8) -> Result<DriverHandle<I2cTargetPort>, ConfigError> {
-        self.claim(Claim::Bus(pins.bus), "an I2C target")?;
-        self.claim(Claim::Pin(pins.sda, PinFunction::OpenDrain), "the data line of an I2C target")?;
-        self.claim(Claim::Pin(pins.scl, PinFunction::OpenDrain), "the clock line of an I2C target")?;
-        let target = I2cTargetPort::new(pins.bus, PadIndex::of(pins.sda), PadIndex::of(pins.scl), address);
-        let peripheral = self.clock().attach(target);
-        let handle = DriverHandle::new(self.clock(), peripheral);
-        handle.change(|_| ());
-        Ok(handle)
     }
 }

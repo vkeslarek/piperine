@@ -51,6 +51,24 @@ pub struct SpiTargetPort {
 }
 
 impl SpiTargetPort {
+    /// Takes, of `chip`, the bus and the pins of `pins` as a target that `select`, low, selects.
+    pub(crate) fn taken(chip: &mut Simulated, pins: SpiPins, select: PinId, config: &SpiConfig) -> Result<DriverHandle<SpiTargetPort>, ConfigError> {
+        chip.claim(Claim::Bus(pins.bus), "an SPI target")?;
+        chip.claim(Claim::Pin(pins.sck, PinFunction::Input), "the clock of an SPI target")?;
+        if let Some(mosi) = pins.mosi {
+            chip.claim(Claim::Pin(mosi, PinFunction::Input), "the MOSI of an SPI target")?;
+        }
+        if let Some(miso) = pins.miso {
+            chip.claim(Claim::Pin(miso, PinFunction::Output), "the MISO of an SPI target")?;
+        }
+        chip.claim(Claim::Pin(select, PinFunction::Input), "the select of an SPI target")?;
+        let pads = SpiPads { sck: PadIndex::of(pins.sck), mosi: pins.mosi.map(PadIndex::of), miso: pins.miso.map(PadIndex::of) };
+        let peripheral = chip.clock().attach(SpiTargetPort::new(pins.bus, pads, PadIndex::of(select), config));
+        let handle = DriverHandle::new(chip.clock(), peripheral);
+        handle.change(|_| ());
+        Ok(handle)
+    }
+
     /// The target on `pads`, selected while `select` is low; the mode and the bit order are those of `config`.
     pub fn new(bus: BusId, pads: SpiPads, select: PadIndex, config: &SpiConfig) -> SpiTargetPort {
         SpiTargetPort {
@@ -162,25 +180,5 @@ impl Peripheral for SpiTargetPort {
             self.follow(bus, last, lines);
         }
         Attention::pads(PadMask::of(self.select).union(PadMask::of(self.pads.sck)))
-    }
-}
-
-impl Simulated {
-    /// Takes the bus and the pins of `pins` as a target that `select`, low, selects.
-    pub fn spi_target(&mut self, pins: SpiPins, select: PinId, config: &SpiConfig) -> Result<DriverHandle<SpiTargetPort>, ConfigError> {
-        self.claim(Claim::Bus(pins.bus), "an SPI target")?;
-        self.claim(Claim::Pin(pins.sck, PinFunction::Input), "the clock of an SPI target")?;
-        if let Some(mosi) = pins.mosi {
-            self.claim(Claim::Pin(mosi, PinFunction::Input), "the MOSI of an SPI target")?;
-        }
-        if let Some(miso) = pins.miso {
-            self.claim(Claim::Pin(miso, PinFunction::Output), "the MISO of an SPI target")?;
-        }
-        self.claim(Claim::Pin(select, PinFunction::Input), "the select of an SPI target")?;
-        let pads = SpiPads { sck: PadIndex::of(pins.sck), mosi: pins.mosi.map(PadIndex::of), miso: pins.miso.map(PadIndex::of) };
-        let peripheral = self.clock().attach(SpiTargetPort::new(pins.bus, pads, PadIndex::of(select), config));
-        let handle = DriverHandle::new(self.clock(), peripheral);
-        handle.change(|_| ());
-        Ok(handle)
     }
 }

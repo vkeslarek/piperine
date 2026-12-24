@@ -27,7 +27,7 @@ impl FirmwareTimeDriver {
 /// The simulated microseconds since the firmware started, rounded down. The question is a call of the kind register, so a loop
 /// that asks for the time and nothing else still advances it.
 #[unsafe(no_mangle)]
-fn _embassy_time_now() -> u64 {
+extern "Rust" fn _embassy_time_now() -> u64 {
     let clock = FirmwareTimeDriver::clock();
     let at = clock.call(CallKind::Register);
     clock.timing().resolution.whole_units(at, TimeUnit::Microsecond)
@@ -35,7 +35,7 @@ fn _embassy_time_now() -> u64 {
 
 /// Wakes `waker` at the microsecond `at`. One past the last tick of the resolution never comes, in a run either.
 #[unsafe(no_mangle)]
-fn _embassy_time_schedule_wake(at: u64, waker: &Waker) {
+extern "Rust" fn _embassy_time_schedule_wake(at: u64, waker: &Waker) {
     let clock = FirmwareTimeDriver::clock();
     if let Some(instant) = clock.timing().resolution.units_up(at, TimeUnit::Microsecond) {
         clock.wake_at(instant, waker.clone());

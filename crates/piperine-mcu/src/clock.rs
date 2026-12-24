@@ -352,6 +352,19 @@ impl FirmwareClock {
         }
     }
 
+    /// Waits for the circuit to reach the firmware time, with no cost: on return the inputs are those of this instant. A
+    /// handler served in the meantime may take the firmware time further, and then the circuit is waited for again.
+    pub(crate) fn catch_up(&self) {
+        loop {
+            let instant = self.now();
+            let mut met = false;
+            self.block_until(Some(instant), PadMask::NONE, &mut |_| std::mem::replace(&mut met, true));
+            if self.now() == instant {
+                return;
+            }
+        }
+    }
+
     /// The one place the firmware's thread yields: hands `answer` to the device and blocks, the lock of the critical sections
     /// lent, until it is resumed; `None` when the port is released.
     fn hand_over(&self, answer: Yield) -> Option<Resume> {

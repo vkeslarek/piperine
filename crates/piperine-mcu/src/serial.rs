@@ -30,15 +30,13 @@ pub struct Console {
     line: Rc<RefCell<ConsoleLine>>,
 }
 
-impl Simulated {
-    /// The console; every one writes to the same line.
-    pub fn console(&mut self) -> Console {
-        let line = self.shared(0, |_| Rc::new(RefCell::new(ConsoleLine::default())));
-        Console { clock: Rc::clone(self.clock()), line }
-    }
-}
-
 impl Console {
+    /// The console of `chip`; every one writes to the same line.
+    pub(crate) fn of(chip: &mut Simulated) -> Console {
+        let line = chip.shared(0, |_| Rc::new(RefCell::new(ConsoleLine::default())));
+        Console { clock: Rc::clone(chip.clock()), line }
+    }
+
     /// Writes the finished `line` as records of at most `SERIAL_RECORD_BYTES` bytes, at one instant (one call).
     fn emit(&self, line: String) {
         self.clock.on_bus(|bus| {

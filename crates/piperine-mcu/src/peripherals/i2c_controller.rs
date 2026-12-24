@@ -66,7 +66,7 @@ pub(crate) struct BusPeriod {
 
 impl BusPeriod {
     /// The period of `hertz` in ticks of `resolution`, rounded up, so the bus is never faster than asked. A period under
-    /// two ticks is a panic of the firmware naming `peripheral`, the value and the resolution (HAL-02).
+    /// two ticks is a panic of the firmware naming `peripheral`, the value and the resolution.
     pub(crate) fn of(peripheral: &str, index: u8, hertz: u32, resolution: TickLength) -> BusPeriod {
         let second = resolution.units_up(1_000, TimeUnit::Millisecond).map_or(u64::MAX, |ticks| ticks.0);
         assert!(

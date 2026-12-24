@@ -13,17 +13,20 @@ use crate::drivers::gpio::{SimulatedInput, SimulatedOutput};
 use crate::peripherals::edge_detector::EdgeDetector;
 use crate::simulated::Simulated;
 
-impl SimulatedInput {
+/// An input a task waits on.
+struct AwaitedInput<'a>(&'a mut SimulatedInput);
+
+impl AwaitedInput<'_> {
     /// Waits, as a task, until the pad reads `level`. The detector watches both edges from before the level is read, so
     /// that an edge during the read is seen; each one asks for the level again.
-    async fn wait_for_level(&mut self, level: Level) -> Result<(), ErrorKind> {
-        let handle = self.handle().clone();
+    async fn reads(self, level: Level) -> Result<(), ErrorKind> {
+        let handle = self.0.handle().clone();
         handle.clock().catch_up();
         handle.change(|detector| detector.start(Edge::Any));
         let _watch = UnfinishedWork::on(&handle, EdgeDetector::stop);
         loop {
             handle.ask(|detector| while detector.take().is_some() {});
-            if self.is_high()? == (level == Level::High) {
+            if self.0.is_high()? == (level == Level::High) {
                 return Ok(());
             }
             if !handle.end_of_work(handle.ask(|detector| detector.source()), EdgeDetector::is_done).await {
@@ -34,8 +37,8 @@ impl SimulatedInput {
 
     /// Waits, as a task, for the next `edge`. The firmware may be ahead of the circuit, which first catches up: an edge
     /// before the first poll is not the one awaited.
-    async fn wait_for_edge(&mut self, edge: Edge) -> Result<(), ErrorKind> {
-        let handle = self.handle();
+    async fn crosses(self, edge: Edge) -> Result<(), ErrorKind> {
+        let handle = self.0.handle();
         handle.clock().catch_up();
         handle.change(|detector| detector.start(edge));
         let _watch = UnfinishedWork::on(handle, EdgeDetector::stop);
@@ -46,27 +49,27 @@ impl SimulatedInput {
 impl Wait for SimulatedInput {
     /// Ends when the pad reads high, at once if it does; `ErrorKind::Other` when it never decided.
     async fn wait_for_high(&mut self) -> Result<(), ErrorKind> {
-        self.wait_for_level(Level::High).await
+        AwaitedInput(self).reads(Level::High).await
     }
 
     /// Ends when the pad reads low, at once if it does; `ErrorKind::Other` when it never decided.
     async fn wait_for_low(&mut self) -> Result<(), ErrorKind> {
-        self.wait_for_level(Level::Low).await
+        AwaitedInput(self).reads(Level::Low).await
     }
 
     /// Ends at the next rising edge.
     async fn wait_for_rising_edge(&mut self) -> Result<(), ErrorKind> {
-        self.wait_for_edge(Edge::Rising).await
+        AwaitedInput(self).crosses(Edge::Rising).await
     }
 
     /// Ends at the next falling edge.
     async fn wait_for_falling_edge(&mut self) -> Result<(), ErrorKind> {
-        self.wait_for_edge(Edge::Falling).await
+        AwaitedInput(self).crosses(Edge::Falling).await
     }
 
     /// Ends at the next edge.
     async fn wait_for_any_edge(&mut self) -> Result<(), ErrorKind> {
-        self.wait_for_edge(Edge::Any).await
+        AwaitedInput(self).crosses(Edge::Any).await
     }
 }
 

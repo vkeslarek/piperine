@@ -266,21 +266,6 @@ impl SimulatedInterrupts {
     }
 }
 
-impl FirmwareClock {
-    /// Waits for the circuit to reach the firmware time, with no cost: on return the inputs are those of this instant. A
-    /// handler served in the meantime may take the firmware time further, and then the circuit is waited for again.
-    pub(crate) fn catch_up(&self) {
-        loop {
-            let instant = self.now();
-            let mut met = false;
-            self.block_until(Some(instant), PadMask::NONE, &mut |_| std::mem::replace(&mut met, true));
-            if self.now() == instant {
-                return;
-            }
-        }
-    }
-}
-
 impl InterruptTable for SimulatedInterrupts {
     /// Sets the function as the handler of `source`.
     fn on(&mut self, source: InterruptSource, handler: fn(InterruptSource)) {

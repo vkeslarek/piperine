@@ -24,32 +24,31 @@ use crate::drivers::spi_device::SimulatedSpiDevice;
 use crate::peripherals::spi_controller::{SpiController, SpiTransfer};
 use crate::simulated::Simulated;
 
-impl SimulatedSpi {
+impl DriverHandle<SpiController> {
     /// Sends `words` and gives what came back, empty unless `receive`. Dropped half way, the clock is left idle.
-    async fn awaited(&mut self, words: Vec<u16>, bits: u8, receive: bool) -> Result<Vec<u16>, ErrorKind> {
+    async fn awaited(&self, words: Vec<u16>, bits: u8, receive: bool) -> Result<Vec<u16>, ErrorKind> {
         self.idle().await?;
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let handle = self.handle();
-        handle.change(|controller| controller.start(SpiTransfer { words, bits, receive }));
-        let work = UnfinishedWork::on(handle, SpiController::abort);
+        self.change(|controller| controller.start(SpiTransfer { words, bits, receive }));
+        let work = UnfinishedWork::on(self, SpiController::abort);
         self.idle().await?;
         work.finish();
-        handle.ask(SpiController::take)
+        self.ask(SpiController::take)
     }
 
     /// Waits, as a task, until no transfer is under way.
     async fn idle(&self) -> Result<(), ErrorKind> {
-        let source = self.handle().ask(|controller| controller.source());
-        if self.handle().end_of_work(source, SpiController::is_done).await { Ok(()) } else { Err(ErrorKind::Other) }
+        let source = self.ask(|controller| controller.source());
+        if self.end_of_work(source, SpiController::is_done).await { Ok(()) } else { Err(ErrorKind::Other) }
     }
 }
 
 impl<W: SpiWord> SpiBus<W> for SimulatedSpi {
     /// Reads into `words`, sending zeros.
     async fn read(&mut self, words: &mut [W]) -> Result<(), ErrorKind> {
-        let received = self.awaited(vec![0; words.len()], W::BITS, true).await?;
+        let received = self.handle().awaited(vec![0; words.len()], W::BITS, true).await?;
         for (word, wire) in words.iter_mut().zip(received) {
             *word = W::from_wire(wire);
         }
@@ -58,14 +57,14 @@ impl<W: SpiWord> SpiBus<W> for SimulatedSpi {
 
     /// Sends `words`; what comes back is dropped.
     async fn write(&mut self, words: &[W]) -> Result<(), ErrorKind> {
-        self.awaited(words.iter().map(|word| word.to_wire()).collect(), W::BITS, false).await.map(drop)
+        self.handle().awaited(words.iter().map(|word| word.to_wire()).collect(), W::BITS, false).await.map(drop)
     }
 
     /// Sends `write` while it reads into `read`; the shorter is extended.
     async fn transfer(&mut self, read: &mut [W], write: &[W]) -> Result<(), ErrorKind> {
         let mut words: Vec<u16> = write.iter().map(|word| word.to_wire()).collect();
         words.resize(write.len().max(read.len()), 0);
-        let received = self.awaited(words, W::BITS, !read.is_empty()).await?;
+        let received = self.handle().awaited(words, W::BITS, !read.is_empty()).await?;
         for (word, wire) in read.iter_mut().zip(received) {
             *word = W::from_wire(wire);
         }
@@ -74,7 +73,7 @@ impl<W: SpiWord> SpiBus<W> for SimulatedSpi {
 
     /// Sends `words` and replaces them by what comes back.
     async fn transfer_in_place(&mut self, words: &mut [W]) -> Result<(), ErrorKind> {
-        let received = self.awaited(words.iter().map(|word| word.to_wire()).collect(), W::BITS, true).await?;
+        let received = self.handle().awaited(words.iter().map(|word| word.to_wire()).collect(), W::BITS, true).await?;
         for (word, wire) in words.iter_mut().zip(received) {
             *word = W::from_wire(wire);
         }
@@ -83,7 +82,7 @@ impl<W: SpiWord> SpiBus<W> for SimulatedSpi {
 
     /// Waits until the bus is idle.
     async fn flush(&mut self) -> Result<(), ErrorKind> {
-        self.idle().await
+        self.handle().idle().await
     }
 }
 

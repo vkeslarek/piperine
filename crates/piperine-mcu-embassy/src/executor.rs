@@ -56,7 +56,7 @@ impl Executor {
 
 /// What the raw executor calls when a task is ready.
 #[unsafe(export_name = "__pender")]
-fn pender(context: *mut ()) {
+extern "Rust" fn pender(context: *mut ()) {
     // SAFETY: `context` is the one `Executor::run` gave its raw executor, the only one of a program of this crate: a flag
     // that is never freed and is only used by atomic operations.
     let ready = unsafe { &*context.cast_const().cast::<AtomicBool>() };

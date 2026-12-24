@@ -12,9 +12,9 @@ use crate::drivers::i2c::SimulatedI2c;
 use crate::peripherals::i2c_controller::{I2cAddress, I2cController, I2cOperation};
 use crate::simulated::Simulated;
 
-impl SimulatedI2c {
+impl DriverHandle<I2cController> {
     /// Runs `operations` as one transaction with the target at `address`. Dropped half way, the bus is released.
-    async fn awaited(&mut self, address: I2cAddress, operations: &mut [Operation<'_>]) -> Result<(), ErrorKind> {
+    async fn awaited(&self, address: I2cAddress, operations: &mut [Operation<'_>]) -> Result<(), ErrorKind> {
         let asked = operations
             .iter()
             .map(|operation| match operation {
@@ -22,15 +22,14 @@ impl SimulatedI2c {
                 Operation::Write(bytes) => I2cOperation::Write(bytes.to_vec()),
             })
             .collect();
-        let handle = self.handle();
-        let source = handle.ask(|controller| controller.source());
-        handle.change(|controller| controller.start(address, asked));
-        let work = UnfinishedWork::on(handle, I2cController::abort);
-        if !handle.end_of_work(source, I2cController::is_done).await {
+        let source = self.ask(|controller| controller.source());
+        self.change(|controller| controller.start(address, asked));
+        let work = UnfinishedWork::on(self, I2cController::abort);
+        if !self.end_of_work(source, I2cController::is_done).await {
             return Err(ErrorKind::Other);
         }
         work.finish();
-        let read = handle.ask(I2cController::take)?;
+        let read = self.ask(I2cController::take)?;
         let buffers = operations.iter_mut().filter_map(|operation| match operation {
             Operation::Read(buffer) => Some(buffer),
             Operation::Write(_) => None,
@@ -45,14 +44,14 @@ impl SimulatedI2c {
 impl I2c<SevenBitAddress> for SimulatedI2c {
     /// Runs `operations` as one transaction.
     async fn transaction(&mut self, address: SevenBitAddress, operations: &mut [Operation<'_>]) -> Result<(), ErrorKind> {
-        self.awaited(I2cAddress::SevenBit(address), operations).await
+        self.handle().awaited(I2cAddress::SevenBit(address), operations).await
     }
 }
 
 impl I2c<TenBitAddress> for SimulatedI2c {
     /// Runs `operations` as one transaction.
     async fn transaction(&mut self, address: TenBitAddress, operations: &mut [Operation<'_>]) -> Result<(), ErrorKind> {
-        self.awaited(I2cAddress::TenBit(address), operations).await
+        self.handle().awaited(I2cAddress::TenBit(address), operations).await
     }
 }
 

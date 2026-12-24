@@ -15,7 +15,6 @@ use std::task::{Context, Poll, Wake, Waker};
 use crate::clock::FirmwareClock;
 use crate::link::Stopped;
 use crate::peripheral::PadMask;
-use crate::simulated::Simulated;
 use crate::tick::CallKind;
 
 /// The flag of one task: up from a wake to the poll that follows it.
@@ -94,12 +93,15 @@ impl<'a> TaskSet<'a> {
     }
 }
 
-impl Simulated {
+/// The executor over the clock of the firmware's thread.
+pub(crate) struct FirmwareExecutor<'a>(pub(crate) &'a FirmwareClock);
+
+impl FirmwareExecutor<'_> {
     /// Runs `future` to its end and gives its value; each poll costs a call of the kind poll.
-    pub fn block_on<F: Future>(&self, future: F) -> F::Output {
+    pub(crate) fn block_on<F: Future>(&self, future: F) -> F::Output {
         let mut task = FlaggedTask::new(future);
         loop {
-            if let Poll::Ready(value) = task.poll(self.clock()) {
+            if let Poll::Ready(value) = task.poll(self.0) {
                 return value;
             }
             self.sleep_until(&|| task.is_woken());
@@ -107,9 +109,9 @@ impl Simulated {
     }
 
     /// Runs the tasks of `set` for ever; a task that ends is not polled again, and when all have ended the firmware idles.
-    pub fn run_tasks(&self, mut set: TaskSet<'_>) -> ! {
+    pub(crate) fn run_tasks(&self, mut set: TaskSet<'_>) -> ! {
         loop {
-            set.round(self.clock());
+            set.round(self.0);
             self.sleep_until(&|| set.is_woken());
         }
     }
@@ -117,9 +119,9 @@ impl Simulated {
     /// Waits until `woken`, asked first. A wait that the end of the run cuts short gives no wake, and none will ever come:
     /// the firmware goes no further.
     fn sleep_until(&self, woken: &dyn Fn() -> bool) {
-        self.clock().block_until(None, PadMask::NONE, &mut |_| woken());
+        self.0.block_until(None, PadMask::NONE, &mut |_| woken());
         if !woken() {
-            Simulated::abandon();
+            FirmwareExecutor::abandon();
         }
     }
 

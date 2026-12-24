@@ -35,27 +35,27 @@ impl Future for InstantReached<'_> {
     }
 }
 
-impl SimulatedDelay {
-    /// Waits, as a task, `count` `unit`s from now.
-    async fn awaited(&self, count: u32, unit: TimeUnit) {
-        InstantReached { clock: &self.clock, end: self.end(count, unit), left: None }.await;
+impl<'a> InstantReached<'a> {
+    /// The instant `count` `unit`s from now, on the clock of `delay`.
+    fn after(delay: &'a SimulatedDelay, count: u32, unit: TimeUnit) -> InstantReached<'a> {
+        InstantReached { clock: &delay.clock, end: delay.end(count, unit), left: None }
     }
 }
 
 impl DelayNs for SimulatedDelay {
     /// Ends `ns` nanoseconds after its first poll.
     async fn delay_ns(&mut self, ns: u32) {
-        self.awaited(ns, TimeUnit::Nanosecond).await;
+        InstantReached::after(self, ns, TimeUnit::Nanosecond).await;
     }
 
     /// Ends `us` microseconds after its first poll, rounded up once.
     async fn delay_us(&mut self, us: u32) {
-        self.awaited(us, TimeUnit::Microsecond).await;
+        InstantReached::after(self, us, TimeUnit::Microsecond).await;
     }
 
     /// Ends `ms` milliseconds after its first poll, rounded up once.
     async fn delay_ms(&mut self, ms: u32) {
-        self.awaited(ms, TimeUnit::Millisecond).await;
+        InstantReached::after(self, ms, TimeUnit::Millisecond).await;
     }
 }
 

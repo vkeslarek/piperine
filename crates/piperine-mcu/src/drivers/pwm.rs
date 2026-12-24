@@ -93,26 +93,12 @@ struct ChannelTimer {
     is_taken: bool,
 }
 
-impl Simulated {
-    /// The counter behind the PWM of `timer`, made at the first call and stopped until it is configured. The converter that a
-    /// PWM triggers finds it here too. Its place among the shared peripherals is `k` for timer `k`, and the chip's number of
-    /// timers plus `k` for power timer `k`.
-    pub fn pwm_timer(&mut self, timer: TimerId) -> DriverHandle<PwmTimer> {
-        let description = self.description();
-        let (counter, place) = match timer.kind() {
-            PeripheralKind::PowerTimer => (description.clocks.power_timer, description.peripherals.timers + timer.index()),
-            _ => (description.clocks.timer, timer.index()),
-        };
-        let resolution = self.clock().timing().resolution;
-        let peripheral = self.shared_peripheral(place, || PwmTimer::new(timer, counter, resolution));
-        DriverHandle::new(self.clock(), peripheral)
-    }
-
-    /// Takes `timer` for the PWM channels, unless a channel before has.
-    fn claim_channel_timer(&mut self, timer: TimerId) -> Result<(), ConfigError> {
-        let channels = self.shared(timer.index(), |_| Rc::new(RefCell::new(ChannelTimer::default())));
+impl ChannelTimer {
+    /// Takes `timer` of `chip` for the PWM channels, unless a channel before has.
+    fn claim(chip: &mut Simulated, timer: TimerId) -> Result<(), ConfigError> {
+        let channels = chip.shared(timer.index(), |_| Rc::new(RefCell::new(ChannelTimer::default())));
         if !channels.borrow().is_taken {
-            self.claim(Claim::Timer(timer), "the PWM channels")?;
+            chip.claim(Claim::Timer(timer), "the PWM channels")?;
             channels.borrow_mut().is_taken = true;
         }
         Ok(())
@@ -139,7 +125,7 @@ impl ProvidesPwm for Simulated {
         if running.is_some_and(|running| running != timing) {
             return Err(ConfigError::AlreadyTaken { kind, index: timer.index() });
         }
-        self.claim_channel_timer(timer)?;
+        ChannelTimer::claim(self, timer)?;
         self.claim(Claim::Pin(pin, PinFunction::Output), "a PWM channel")?;
         let output = handle.change(|counter| {
             if running.is_none() {

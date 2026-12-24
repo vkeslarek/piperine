@@ -126,6 +126,13 @@ impl SimulatedInput {
 }
 
 impl FlexPin {
+    /// Takes `pin` of `chip` as an input with no pull at first.
+    pub(crate) fn of(chip: &mut Simulated, pin: PinId) -> Result<FlexPin, ConfigError> {
+        let pad = DigitalPad::claimed(chip, pin, PinFunction::Input, "a pin that changes its mode")?;
+        pad.write(DriveCode::Released, Some(Pull::None), CallKind::Register);
+        Ok(FlexPin { pad, description: chip.description(), pin, mode: FlexMode::Input, level: Level::Low })
+    }
+
     /// Releases the pin, with `pull`.
     pub fn set_as_input(&mut self, pull: Pull) {
         self.require(PinFunction::Input);
@@ -336,14 +343,5 @@ impl ProvidesGpio for Simulated {
         let pad = DigitalPad::claimed(self, pin, PinFunction::OpenDrain, "an open-drain pin")?;
         pad.write(DriveCode::Released, Some(pull), CallKind::Register);
         Ok(SimulatedOpenDrain { pad, level: Level::High })
-    }
-}
-
-impl Simulated {
-    /// Takes `pin` as a pin that changes its mode, an input with no pull at first.
-    pub fn flex(&mut self, pin: PinId) -> Result<FlexPin, ConfigError> {
-        let pad = DigitalPad::claimed(self, pin, PinFunction::Input, "a pin that changes its mode")?;
-        pad.write(DriveCode::Released, Some(Pull::None), CallKind::Register);
-        Ok(FlexPin { pad, description: self.description(), pin, mode: FlexMode::Input, level: Level::Low })
     }
 }

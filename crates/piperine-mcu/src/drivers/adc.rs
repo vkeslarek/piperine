@@ -230,11 +230,14 @@ impl SampleStream for SimulatedAdcStream {
     }
 }
 
-impl Simulated {
+/// The chip, as the four forms of the ADC take its inputs, its converters and its timers.
+struct AdcClaims<'a>(&'a mut Simulated);
+
+impl AdcClaims<'_> {
     /// What `config` is on this chip: a resolution the converter has, the reference the package wires and a sample time
     /// the converter accepts; anything else is the error.
-    fn adc_setting(&self, config: &AdcConfig) -> Result<AdcSetting, ConfigError> {
-        let limits = self.description().adc;
+    fn setting(&self, config: &AdcConfig) -> Result<AdcSetting, ConfigError> {
+        let limits = self.0.description().adc;
         let bits = config.resolution_bits.unwrap_or(limits.bits);
         if bits == 0 || bits > limits.bits {
             let limit = if bits == 0 { 1 } else { u64::from(limits.bits) };
@@ -247,62 +250,62 @@ impl Simulated {
             let (asked, limit) = (u64::from(config.sample_time_ns), u64::from(limits.minimum_sample_time_ns));
             return Err(ConfigError::OutOfRange { what: ConfigQuantity::SampleTime, asked, limit });
         }
-        let ticks = |nanoseconds: u32| self.clock().ticks(Duration::nanoseconds(u64::from(nanoseconds)));
+        let ticks = |nanoseconds: u32| self.0.clock().ticks(Duration::nanoseconds(u64::from(nanoseconds)));
         let times = AdcTimes { sample: ticks(config.sample_time_ns), conversion: ticks(limits.conversion_time_ns) };
         Ok(AdcSetting { resolution: AdcResolution { converter_bits: limits.bits, bits }, times })
     }
 
     /// Claims `pin` for `user` and turns its pad's digital input off: the input as the sequencer takes it.
-    fn adc_take(&mut self, pin: AdcPin, times: AdcTimes, user: &'static str) -> Result<SampledInput, ConfigError> {
-        self.claim(Claim::AdcInput(pin), user)?;
+    fn take(&mut self, pin: AdcPin, times: AdcTimes, user: &'static str) -> Result<SampledInput, ConfigError> {
+        self.0.claim(Claim::AdcInput(pin), user)?;
         let pad = PadIndex::of(pin.pin());
-        self.clock().on_bus(|bus| bus.sense(pad, false, bus.now()));
-        Ok(SampledInput { pin, channel: self.description().adc_input(pin), sample: times.sample, conversion: times.conversion })
+        self.0.clock().on_bus(|bus| bus.sense(pad, false, bus.now()));
+        Ok(SampledInput { pin, channel: self.0.description().adc_input(pin), sample: times.sample, conversion: times.conversion })
     }
 
     /// Takes every one of `pins`, which are of one converter and at least one.
-    fn adc_take_all(&mut self, pins: &[AdcPin], times: AdcTimes, user: &'static str) -> Result<Vec<SampledInput>, ConfigError> {
-        let first = Simulated::adc_converter(pins)?;
+    fn take_all(&mut self, pins: &[AdcPin], times: AdcTimes, user: &'static str) -> Result<Vec<SampledInput>, ConfigError> {
+        let first = AdcClaims::converter(pins)?;
         if let Some(other) = pins.iter().find(|pin| pin.converter() != first) {
             return Err(ConfigError::PinCannot { pin: other.pin(), function: PinFunction::Adc { converter: first, channel: other.channel() } });
         }
-        pins.iter().map(|pin| self.adc_take(*pin, times, user)).collect()
+        pins.iter().map(|pin| self.take(*pin, times, user)).collect()
     }
 
     /// The converter of the first of `pins`; no pin is a request of no channel.
-    fn adc_converter(pins: &[AdcPin]) -> Result<u8, ConfigError> {
+    fn converter(pins: &[AdcPin]) -> Result<u8, ConfigError> {
         pins.first().map(AdcPin::converter).ok_or(ConfigError::OutOfRange { what: ConfigQuantity::ChannelCount, asked: 0, limit: 1 })
     }
 
     /// The sequencer of `converter`, made at its first use.
-    fn adc_sequencer(&mut self, converter: u8) -> Rc<RefCell<AdcSequencer>> {
-        self.shared_peripheral(converter, || AdcSequencer::new(converter))
+    fn sequencer(&mut self, converter: u8) -> Rc<RefCell<AdcSequencer>> {
+        self.0.shared_peripheral(converter, || AdcSequencer::new(converter))
     }
 
     /// The hold on the sequencer of `converter`.
-    fn adc_handle(&mut self, converter: u8) -> DriverHandle<AdcSequencer> {
-        let sequencer = self.adc_sequencer(converter);
-        DriverHandle::new(self.clock(), sequencer)
+    fn handle(&mut self, converter: u8) -> DriverHandle<AdcSequencer> {
+        let sequencer = self.sequencer(converter);
+        DriverHandle::new(self.0.clock(), sequencer)
     }
 
     /// The hold on the timer of `timer`, which a PWM made: the plain timers are the instances from 0, the power timers
     /// follow them.
-    fn adc_trigger_timer(&mut self, timer: TimerId) -> Result<DriverHandle<PwmTimer>, ConfigError> {
-        self.description().check_instance(timer.kind(), timer.index())?;
-        let first = if timer.kind() == PeripheralKind::PowerTimer { self.description().peripherals.timers } else { 0 };
-        let peripheral = self.shared_peripheral::<PwmTimer>(first + timer.index(), || {
+    fn trigger_timer(&mut self, timer: TimerId) -> Result<DriverHandle<PwmTimer>, ConfigError> {
+        self.0.description().check_instance(timer.kind(), timer.index())?;
+        let first = if timer.kind() == PeripheralKind::PowerTimer { self.0.description().peripherals.timers } else { 0 };
+        let peripheral = self.0.shared_peripheral::<PwmTimer>(first + timer.index(), || {
             panic!("no PWM was made on {} {}: make the PWM before the ADC it triggers", timer.kind().name(), timer.index())
         });
-        Ok(DriverHandle::new(self.clock(), peripheral))
+        Ok(DriverHandle::new(self.0.clock(), peripheral))
     }
 
     /// The period of a stream of `channels` inputs at `rate` rounds a second, rounded up to a tick. A rate of 0, one over
     /// the converter's conversions a second, or one whose round does not fit in its period is the error.
-    fn adc_period(&self, channels: usize, rate: Hertz, times: AdcTimes) -> Result<Tick, ConfigError> {
+    fn period(&self, channels: usize, rate: Hertz, times: AdcTimes) -> Result<Tick, ConfigError> {
         let channels = channels as u64;
-        let second = self.clock().ticks(Duration::nanoseconds(1_000_000_000)).0;
+        let second = self.0.clock().ticks(Duration::nanoseconds(1_000_000_000)).0;
         let round = channels.saturating_mul(times.sample.after(times.conversion).0).max(1);
-        let limit = (u64::from(self.description().adc.maximum_rate.0) / channels).min(second / round);
+        let limit = (u64::from(self.0.description().adc.maximum_rate.0) / channels).min(second / round);
         let asked = u64::from(rate.0);
         if asked == 0 || asked > limit {
             let limit = if asked == 0 { 1 } else { limit };
@@ -317,9 +320,10 @@ impl ProvidesAdc for Simulated {
 
     /// Takes the channel of `pin`.
     fn adc(&mut self, pin: AdcPin, config: &AdcConfig) -> Result<SimulatedAdc, ConfigError> {
-        let setting = self.adc_setting(config)?;
-        let input = self.adc_take(pin, setting.times, "the ADC")?;
-        Ok(SimulatedAdc { handle: self.adc_handle(pin.converter()), input, resolution: setting.resolution })
+        let mut claims = AdcClaims(self);
+        let setting = claims.setting(config)?;
+        let input = claims.take(pin, setting.times, "the ADC")?;
+        Ok(SimulatedAdc { handle: claims.handle(pin.converter()), input, resolution: setting.resolution })
     }
 }
 
@@ -328,10 +332,11 @@ impl ProvidesAdcSequence for Simulated {
 
     /// Takes the channels of `pins`.
     fn adc_sequence(&mut self, pins: &[AdcPin], config: &AdcConfig) -> Result<SimulatedAdcSequence, ConfigError> {
-        let setting = self.adc_setting(config)?;
-        let converter = Simulated::adc_converter(pins)?;
-        let inputs = self.adc_take_all(pins, setting.times, "an ADC sequence")?;
-        Ok(SimulatedAdcSequence { handle: self.adc_handle(converter), inputs, resolution: setting.resolution })
+        let mut claims = AdcClaims(self);
+        let setting = claims.setting(config)?;
+        let converter = AdcClaims::converter(pins)?;
+        let inputs = claims.take_all(pins, setting.times, "an ADC sequence")?;
+        Ok(SimulatedAdcSequence { handle: claims.handle(converter), inputs, resolution: setting.resolution })
     }
 }
 
@@ -340,11 +345,12 @@ impl ProvidesTriggeredAdc for Simulated {
 
     /// Takes the channel of `pin`; each event of `source` starts a conversion.
     fn triggered_adc(&mut self, pin: AdcPin, source: TriggerSource, config: &AdcConfig) -> Result<SimulatedTriggeredAdc, ConfigError> {
-        let setting = self.adc_setting(config)?;
-        let timer = self.adc_trigger_timer(source.timer())?;
-        let input = self.adc_take(pin, setting.times, "a triggered ADC")?;
-        let sequencer = self.adc_sequencer(pin.converter());
-        let handle = DriverHandle::new(self.clock(), Rc::clone(&sequencer));
+        let mut claims = AdcClaims(self);
+        let setting = claims.setting(config)?;
+        let timer = claims.trigger_timer(source.timer())?;
+        let input = claims.take(pin, setting.times, "a triggered ADC")?;
+        let sequencer = claims.sequencer(pin.converter());
+        let handle = DriverHandle::new(claims.0.clock(), Rc::clone(&sequencer));
         let request = handle.change(|sequencer| sequencer.arm(input));
         timer.change(|timer| timer.subscribe(source.event(), Box::new(AdcTrigger { sequencer, request })));
         Ok(SimulatedTriggeredAdc { handle, request, resolution: setting.resolution })
@@ -356,11 +362,12 @@ impl ProvidesAdcStream for Simulated {
 
     /// Takes the channels of `pins`, each converted `rate` times a second.
     fn adc_stream(&mut self, pins: &[AdcPin], rate: Hertz, config: &AdcConfig) -> Result<SimulatedAdcStream, ConfigError> {
-        let setting = self.adc_setting(config)?;
-        let converter = Simulated::adc_converter(pins)?;
-        let period = self.adc_period(pins.len(), rate, setting.times)?;
-        let inputs = self.adc_take_all(pins, setting.times, "an ADC stream")?;
-        let handle = self.adc_handle(converter);
+        let mut claims = AdcClaims(self);
+        let setting = claims.setting(config)?;
+        let converter = AdcClaims::converter(pins)?;
+        let period = claims.period(pins.len(), rate, setting.times)?;
+        let inputs = claims.take_all(pins, setting.times, "an ADC stream")?;
+        let handle = claims.handle(converter);
         let request = handle.change(|sequencer| sequencer.stream(&inputs, period, STREAM_BUFFER_CODES));
         Ok(SimulatedAdcStream { handle, request, unread: VecDeque::new(), resolution: setting.resolution })
     }
