@@ -271,8 +271,16 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
     // and whether a transient is running: an `at` is armed in one alone (§16.1 rule 3)
     let timed = value(ShapeEntry::discrete_pin(shape, "analysis:tran"));
-    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time, timed], vec![rearm(event0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time, timed], vec![rearm(timer1)]));
+    // a carrier moves both times, so each keeps the one its timer fired for, a second commit site due with the firing, and reads
+    // it back with the resolution: a time is armed once (§13 rule 4)
+    let (reached0, reached1) = (ShapeEntry::discrete_pin(shape, "at:0:reached"), ShapeEntry::discrete_pin(shape, "at:1:reached"));
+    let resolution = value(ShapeEntry::discrete_pin(shape, "at:resolution"));
+    let keep = |pin: u32| (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, pin), 0, 8, commit_site_flag::REPLACES_PENDING, 0.0);
+    assert_eq!(
+        ShapeEntry::reaction(shape, "at:0"),
+        (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), value(reached0), time, resolution, timed], vec![rearm(event0), keep(reached0)])
+    );
+    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), value(reached1), time, resolution, timed], vec![rearm(timer1), keep(reached1)]));
     // the body's own reactions listen to the event pins and commit `fired`
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));

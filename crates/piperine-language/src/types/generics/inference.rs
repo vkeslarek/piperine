@@ -317,9 +317,18 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn generic_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        let signature = self.generic_signature(function);
+        let own = self.generic_signature(function);
+        // an associated function of a generic `impl`: the parameters of the `impl`, then its own, found together (§3.8.5)
+        let owner = self.expressions().generic_impl_of(function);
+        let around = owner.map_or_else(GenericSignature::default, |owner| self.generic_signature(owner));
+        let signature = around.followed_by(&own);
         let (mut params, ret) = self.expressions().declared_signature(function)?;
-        let mut inference = Inference::new(&signature);
+        // the arguments the call writes after the function's name are placed in its own list, which is first here
+        let learnt = own.followed_by(&around);
+        let mut inference = Inference::new(&learnt);
+        if let Some(owner) = owner {
+            self.expressions().learn_from_type_segment(&mut inference, callee, owner);
+        }
         // §3.2.12: the fields of a named variadic form the record type its parameter takes; the other arguments bind the
         // other parameters
         let record_call = match self.state.design.named_variadic(function) {
@@ -333,7 +342,7 @@ impl GenericsSolver<'_, '_> {
             None => None,
         };
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
-        self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
+        self.explicit_arguments(&mut inference, &own, callee, function, file, span)?;
         let written = inference.found().clone();
         self.learn_from_expected(&mut inference, expr, &ret);
         self.refuse_expected_off_bound(&inference, &written, &signature, (expr, function))?;
@@ -344,11 +353,14 @@ impl GenericsSolver<'_, '_> {
         self.learn_from_literal_pattern(&mut inference, &signature, function, args);
         self.learn_through_bounds(&mut inference, &signature);
         self.refuse_misfit_argument(&inference, &aligned, &given)?;
-        let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
-        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
+        let substitution = self.complete_arguments(&mut inference, &signature, owner.unwrap_or(function), function, file, span)?;
+        let mut arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         let no_impl = Substitution::new();
         self.call_bounds_hold(&BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: None, params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) }, &arguments)?;
-        self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
+        if owner.is_some() {
+            self.state.result.method_arguments.insert(expr, arguments.split_off(around.parameters().len().min(arguments.len())));
+        }
+        self.state.result.instantiations.insert(expr, Instantiation { item: owner.unwrap_or(function), arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
         let ret = self.substitute(&substitution, &ret);
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
@@ -419,6 +431,10 @@ impl GenericsSolver<'_, '_> {
         if let BodyExpressionKind::MethodCall { generics, .. } = &self.state.design.expression_node(expr).kind {
             let nodes = Self::angle_arguments(generics.clone());
             self.give_written_arguments(&mut inference, &signature, &nodes, function, (&Substitution::new(), file, span))?;
+        }
+        // and those of the path of the same call, `W::m::<N>(x, ..)`
+        if let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind {
+            self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
         }
         self.learn_from_expected(&mut inference, expr, ret);
         // the arguments after `self` teach the parameters the one binder gives them (§3.2)

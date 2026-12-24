@@ -301,6 +301,20 @@ fn sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier() {
 }
 
 #[test]
+fn a_probe_given_an_expression_is_e0187_at_the_expression() {
+    // §5.3.12: the value of an expression has no carrier; in the place of `b` it is no node, a mismatch
+    for (body, code, at) in [
+        ("let x = potential(v(a) * 2.0);", "E0187", "v(a) * 2.0"),
+        ("let x = v(1.0);", "E0187", "1.0"),
+        ("let x = v(a, 1.0);", "E0180", "1.0"),
+    ] {
+        let (src, found) = ElectricalSource::diagnostics("", body);
+        assert_eq!(CheckedSource::codes(&found), [code], "{body}: {found:?}");
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{body}");
+    }
+}
+
+#[test]
 fn a_probe_of_a_value_is_e0187_and_names_the_signal_that_replaces_it() {
     // §5.3.12: a value stands where a probe reads a carrier, as where `ddt` does; the second node of a branch is no carrier of its
     // own bound, and a value there is the mismatch it was

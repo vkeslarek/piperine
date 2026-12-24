@@ -50,6 +50,10 @@ impl AnalogLowering<'_, '_, '_> {
             all.extend(lowered);
             all.extend(self.contribute_published_lets(scope, block));
         }
+        if let Some(all) = &mut stmts {
+            self.bind_unread_explicit_nodes(scope);
+            all.extend(scope.values.named.take_statements());
+        }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
         // The statements that add to a flow sum run ahead of those that read it (`flow_order.rs`).

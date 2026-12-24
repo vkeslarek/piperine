@@ -143,7 +143,10 @@ impl AnalogTyping<'_, '_> {
                 Some(optional) if self.is_optional_node(&optional) => {}
                 Some(other) => {
                     fits = false;
-                    self.refuse_probed_value(function.filter(|_| slot == 0), *value, &other, file);
+                    // a value in the place of the carrier, the first node, does not satisfy the bound that says what is read
+                    // (§5.3.12); an array is a mistake of shape, and a value in the place of `b` is no node: both are mismatches
+                    let reader = function.filter(|_| slot == 0 && !matches!(other, CheckedType::Array(..)));
+                    self.refuse_probed_value(reader, *value, &other, file);
                 }
                 None => {}
             }

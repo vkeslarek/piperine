@@ -6,7 +6,7 @@
 //! one staged pass `GenericsSolver::learn_in_stages` (§1.4.4).
 //! Two natures for one nature parameter are `E0180` naming both (DC4); a parameter nothing gives is `E0181`.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, PomResolution, BodyTypeId};
 
 use super::GenericsSolver;
 use super::inference::{BoundedCall, Inference};

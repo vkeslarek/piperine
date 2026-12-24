@@ -742,6 +742,58 @@ of landing P1 before it.
 About 40 to 65 tasks in all: 25 to 40 in phases 1 to 3, 10 to 15 in phase 4, 5 to 10 for the reader of phase 5, the
 family table of phase 6 and the re-pins.
 
+### T559. Every operator is the call of its impl: the plan
+
+Written 2026-12-24 from the source at `28a5b0613`, before any code. **The task is not started: as written it makes the code larger**
+(finding 1). What follows is what was found, the smaller form that is worth doing, and the two questions that decide it.
+
+**What an operator is today.** `binary` and `infer_kind` (`types/value/expression.rs`) and `operator_by_trait` (`types/value/operators.rs`)
+choose by the category of the left type. A struct, an enum or a type parameter is typed by `operator_call`, the call of the `impl`, and
+the callee is recorded. Any other type is typed by the built-in rule (`operands_of`, `shift_amount`), and no callee is recorded. The
+choice among `impl`s already reads the table for a primitive, once for each operator (`has_composite_right_operand`).
+
+**Findings.**
+
+1. *Recording a callee for a primitive adds code.* "This operator has no callee" is how the readers know that the engine runs it. At
+   least four act wrongly on a recorded engine function: `lower_expression` and `compound_value` lower a call of a function with no body,
+   `has_effect` (`argument_order.rs`) holds every arithmetic argument in a local, and the compound assignment of `symbolic.rs` leaves
+   the tangent pass. Each would need the test "and the engine does not run it", which `None` states today. The traversals that follow
+   callees (`call_graph.rs`, `intrinsic_reach.rs`, `stage/inference.rs`) would visit one more function for each operator.
+2. *An open literal has no `impl` where it is typed.* `let n = 1 + 2;` waits for a use (§1.4.9), and `UInt<N>` and `Int<N>` both take it.
+   A recorded callee needs a second pass once the literals settle, which the recorded type does not.
+3. *The built-in rule is not only a category test.* `1 + x` and `x + 1` give one type because the operands meet in either order
+   (`in_typing_order`), and an expected type reaches both operands (`operand_of_an_impl`, `E0432` in a commit). For an `impl` whose
+   `Rhs` is `Self` that is the inference of the call (§1.4.4), so it stays whatever the entry is.
+4. *The messages for a missing `impl` do not follow H.10 rule 1 for a type that is no struct and no enum.* `true + false` says "expected
+   `f64`, found `bool`" twice, `"a" + "b"` and `(1u8, 2u8) + (1u8, 2u8)` too, `-true` and `!1.5` name `f64` and `bool`, and `1.0 & 2.0`
+   names no trait. The rule, and NAME-07 AC 3, ask for the missing `impl`, as `Some(1u8) + Some(2u8)` says it. This is a divergence.
+
+**What goes away, in the smaller form.** `takes_operator_traits` and `OperatorTyping`; the two cases of `==` that ask for the category; the
+arms of `-`, `!`, `<<` and `>>` that ask for it. One entry takes the operator, the operands and the type expected, asks the table for the
+`impl`s of the left type (its derive among them) and has three ends: the `impl` runs a body, and it is `operator_call`; the engine or a
+derive runs it, and the operands meet by the rule of finding 3; there is none, and it is the one refusal, `operator_refused`.
+
+**What stays, and why.** `operands_of` and `shift_amount`, as the inference of an engine `impl` (finding 3). `None` in `Types::callee` for an
+operator the engine runs (findings 1 and 2): its meaning becomes the rule "the `impl` has no body", not "the type is a number". `Event`,
+carriers, natures and values read through a template keep their own entry before this one.
+
+**Codes.** Every refusal stays `E0180`, `E0181` for two `impl`s and `E0432` in a commit. `1u8 + 2u16` keeps its message and its place: the
+operand is refused by the `Rhs` of the one `impl`. The six forms of finding 4 change their message, and those of `+`, `-` and `!` move
+from the operand to the operator, two diagnostics becoming one.
+
+**Cost.** Measured with the lane binary of `main` before this branch, on a loaded machine, 20 functions of 100 `f64` operators each: the
+check goes from 0.38 s to 0.57 s, near 0.1 ms for each operator, and 1000 more `impl`s in the project do not change that difference
+(0.76 s to 0.92 s). The walk over the table is not what an operator costs, so the plan asks for no new index. A body is checked once,
+not once per instance, so the cost follows the source and not the size of the design. Recording a callee would add an entry of a
+`BTreeMap` for each operator and buy nothing.
+
+**Questions.**
+
+1. The criterion says "an operator on `f64`, `u8`, a struct and a type parameter is recorded as the call of its impl". Proposed instead: no
+   test of the category of a type chooses how an operator is typed; an operator whose `impl` has a body, or that goes through a bound,
+   is recorded as the call; one the engine runs has no callee.
+2. The task keeps codes and places, and finding 4 asks to move six places to follow H.10 rule 1. Proposed: follow the rule.
+
 ---
 
 ## Spec amendment plan

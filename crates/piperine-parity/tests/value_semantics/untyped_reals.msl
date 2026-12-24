@@ -1,0 +1,29 @@
+//! A method on a real made of literals, alone or through a local, a choice or an aggregate, in a reaction: the float type the
+//! check settled is one the generated code says too. No param here has a `where`, which would bring the runtime's real trait into
+//! the generated file, where rustc finds the method without a type.
+
+pub module Osc(out clk: Bit = false) { f: f64 = 200M; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Rows(in clk: Bit, out divided: Bit<f64> = 0.0, out local: Bit<f64> = 0.0, out chosen: Bit<f64> = 0.0, out element: Bit<f64> = 0.0, out part: Bit<f64> = 0.0) {
+    signal n: Bit<u8> = 0;
+}
+
+digital for Rows {
+    on clk.rise() {
+        n <- n + 1;
+        divided <- (-(-1.5) / 1.0).ceil();
+        let x = 2.25;
+        local <- x.ceil();
+        chosen <- (if n == 200 { 1.5 } else { 2.5 }).ceil();
+        element <- [6.25, 1.0][0].ceil();
+        part <- (6.25, 1u8).0.ceil();
+    }
+}
+
+module Bench() {
+    signal clk: Bit;
+    signal divided: Bit<f64>; signal local: Bit<f64>; signal chosen: Bit<f64>; signal element: Bit<f64>; signal part: Bit<f64>;
+    let osc = Osc(clk) { f: 200M };
+    let rows = Rows(clk, divided, local, chosen, element, part);
+}

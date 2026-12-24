@@ -45,7 +45,7 @@ impl ModuleTyping<'_, '_> {
             (Some(resolved), None) if self.is_resolved(resolved) => self.analog().resolved_initial(decl, resolved, default),
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
-                let value = array.read_value();
+                let value = self.initial_value_type(decl, array.read_value());
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.array_initial_value(default, &value);
             }
@@ -216,11 +216,23 @@ impl ModuleTyping<'_, '_> {
             array @ CheckedType::Array(..) => Self::potentials_of(array),
             _ => CheckedType::F64,
         };
+        let value = self.initial_value_type(decl, value);
         self.state.positions.note(init, 10, "the initial value of a signal");
         if matches!(ty, CheckedType::Array(..)) {
             return self.array_initial_value(init, &value);
         }
         self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, &value, "E0210"));
+    }
+
+    /// The type the written initial value of `decl`, whose values are of the type `value`, has: `value` itself, and for a field of
+    /// an array of bundles the field's own type, the array without its element levels. The value is the field declaration's
+    /// (§7 rule 10), so every element starts at it.
+    fn initial_value_type(&self, decl: DeclarationId, mut value: CheckedType) -> CheckedType {
+        for _ in 0..self.state.design.element_levels(decl) {
+            let CheckedType::Array(element, _) = value else { break };
+            value = *element;
+        }
+        value
     }
 
     /// The initial value `init` of an array of carriers or of nodes, of the type `value` (§5.1.5). A length of it that a param gives is
@@ -656,6 +668,8 @@ impl ModuleTyping<'_, '_> {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
                 self.coded(file, "E0314", span, message, "expression at an `out` port");
             }
+            // the port joins what drives it with the others' drives, and an expression is no drive
+            (None, _) if self.is_resolved(port) => self.expression_at_a_combined_port(file, span),
             (None, _) => {
                 let CheckedType::Carrier { value, .. } = port else { return };
                 self.state.positions.note(arg, 13, "an argument of an `in` port");
@@ -713,6 +727,11 @@ impl ModuleTyping<'_, '_> {
             self.expressions().check(arg, port);
             return;
         }
+        if matches!(port.innermost(), CheckedType::Node(_)) && self.state.design.goes_through_a_range(arg) {
+            let message = "a range of elements is connected to a port of nodes: a range index is an array of values (§1.5.9), and a node port takes nodes, by name or in `[a, b]` (§8.1.11)".to_string();
+            self.coded(file, "E0315", span, message, "names no nodes");
+            return;
+        }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         if carrier.is_some() {
@@ -743,11 +762,20 @@ impl ModuleTyping<'_, '_> {
                         let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
                         self.coded(file, "E0251", span, message, "array of another type");
                     }
+                } else if self.is_resolved(port) {
+                    self.expression_at_a_combined_port(file, span);
                 } else {
                     self.expressions().check_as(arg, &port.read_value(), "E0337");
                 }
             }
         }
+    }
+
+    /// `E0315`: an expression at a port of a resolved nature, which takes no direction: it joins a carrier whose drives combine
+    /// (§8.1.5), and an expression is none.
+    fn expression_at_a_combined_port(&mut self, file: FileId, span: Span) {
+        let message = "an expression is connected to a port of a resolved nature: only an `in` port takes an expression (§8.1.12)".to_string();
+        self.coded(file, "E0315", span, message, "expression at a port that is no `in` port");
     }
 
     /// Whether `found` and `port` are arrays of the same lengths at every level (a generic length agrees until the
@@ -868,11 +896,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            // the `out` port the carrier may not be handed to was to give the value: the refusal is the one diagnostic
-            if self.state.carriers.has_refused_hand_over(decl) {
-                continue;
-            }
-            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)
@@ -947,10 +971,10 @@ impl ModuleTyping<'_, '_> {
 
 impl ModuleTyping<'_, '_> {
     /// Brings every hand-written `impl Default` the default of `ty` reads into the check: the `default` function of a struct
-    /// that writes one, and of the structs, tuples and arrays holding such a struct.
+    /// or an enum that writes one, and of the structs, tuples and arrays holding such a type.
     pub(in crate::types) fn reach_written_defaults(&mut self, ty: &CheckedType) {
         match ty {
-            CheckedType::Struct(nominal) => {
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 // the impl whose self type takes `ty` (`impl Default for G<f32>` and one for `G<f64>`: a `G<f64>` reaches the second),
                 // never the first of the head; a carrier's type is written, so at most one takes it
                 let table = std::rc::Rc::clone(&self.state.traits);

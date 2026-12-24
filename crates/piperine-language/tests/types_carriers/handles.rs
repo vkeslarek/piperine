@@ -82,7 +82,7 @@ fn a_handle_returned_stored_or_written_is_e0133() {
     ] {
         let found = CheckedSource::standard_findings(&format!("{function}\nfn call(x: Electrical) -> f64 {{ pick(x) }}\n{tail}"));
         let e0133: Vec<&String> = found.iter().filter(|(code, _)| code == "E0133").map(|(_, message)| message).collect();
-        assert!(!e0133.is_empty() && e0133.iter().any(|message| message.contains(how)), "{function}: {found:?}");
+        assert!(e0133.iter().any(|message| message.contains(&format!("the handle `a` is {how}"))), "{function}: {found:?}");
     }
     // a discrete handle used as a value is its read (§3.1.6): every form of it is clean, and a node kept is not
     for function in [

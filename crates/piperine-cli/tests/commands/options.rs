@@ -305,6 +305,19 @@ fn a_simparam_entry_naming_an_option_is_p0010() {
 }
 
 #[test]
+fn an_infinite_tolerance_flag_is_p0010() {
+    // Part VIII §23.1: `--reltol inf` is refused with the message of `--reltol 0`, exit 1, and nothing runs
+    let dir = tempfile::tempdir().expect("tmp");
+    for value in ["0", "inf"] {
+        let out = PiperineProcess::piperine_in(dir.path(), &["run", ProjectDirectory::twin("divider.msl").to_str().expect("path"), "--analysis", "op", "--reltol", value]);
+        let stderr = PiperineProcess::text(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{value}: {stderr}");
+        assert!(stderr.contains("P0010") && stderr.contains(&format!("`reltol` must be greater than 0, found {value}")), "{value}: {stderr}");
+        assert_eq!(PiperineProcess::text(&out.stdout), "", "{value}");
+    }
+}
+
+#[test]
 fn a_tnom_flag_is_refused() {
     // AO-08 AC 1 (withdrawn flag `--tnom`): the command line has no such flag, so it is a usage
     // error naming it, exit 2 (clap's), and nothing runs.

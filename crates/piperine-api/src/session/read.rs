@@ -2,10 +2,13 @@
 //! is suspended or finished, a value is read by the reader a printed column has (`Probe`, `Column`, `Tap::cell`) over
 //! `LiveTransient::view`, so a read and a cell are the same value; before the run only the params and the carriers have one.
 
+use std::ops::Range;
+
 use piperine_solver::prelude::{CircuitInstance, LiveTransient};
 
 use super::Session;
 use super::live::RunStage;
+use crate::composite::ArrayPart;
 use crate::failure::Failure;
 use crate::held::Held;
 use crate::params::Params;
@@ -86,24 +89,30 @@ impl Session {
         };
         let circuit = self.circuit.as_ref().ok_or_else(unknown)?;
         match probe {
-            Probe::Net { path, value_type } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
-            Probe::Shaped { path, shape, leaf, .. } => Probe::shown(shape, leaf.as_deref(), &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
+            Probe::Net { path, value_type, .. } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path, None).ok_or_else(unknown)?),
+            Probe::Shaped { path, shape, leaf, .. } => {
+                let part = ArrayPart::of(shape, leaf.as_deref());
+                let bytes = Session::bytes_before_run(circuit, path, Some(part.range())).ok_or_else(unknown)?;
+                Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)
+            }
             _ => Err(unknown()),
         }
     }
 
-    /// The bytes the carrier at `path` starts the run with: what the host wrote, else its initial value; `None` when it has
-    /// neither.
-    fn bytes_before_run(circuit: &CircuitInstance, path: &str) -> Option<Vec<u8>> {
+    /// The bytes `range` (all for none) the carrier at `path` starts the run with: what the host wrote, else its initial
+    /// value; `None` when it has neither.
+    fn bytes_before_run(circuit: &CircuitInstance, path: &str, range: Option<Range<u64>>) -> Option<Vec<u8>> {
         let bound = circuit.bound();
         let id = bound.digital.plan().net_by_name(path)?;
         if let Some((_, bytes)) = bound.host_writes.iter().find(|(net, _)| *net == id) {
-            return Some(bytes.clone());
+            return Session::part_of(bytes.clone(), range);
         }
-        if bound.digital.plan().nets[id.0 as usize].initial_value.is_empty() {
+        let net = &bound.digital.plan().nets[id.0 as usize];
+        // the elements of an array may start at bytes of their own alone, each given by the `out` port that holds it
+        if net.initial_value.is_empty() && net.element_runs.is_empty() {
             return None;
         }
-        Session::discrete(circuit, path)
+        Session::discrete(circuit, path, range)
     }
 
     /// The value `table` gives `probe` when it is a param or part of one, and the value of one fixed at elaboration; `None` for anything else.

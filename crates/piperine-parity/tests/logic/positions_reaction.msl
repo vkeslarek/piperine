@@ -1,0 +1,31 @@
+//! A `matches_bits` and a `logic` call inside a function, called from a reaction: the values are written in
+//! `source_stdlib/logic.rs`. Each output starts at the value it must not end with.
+
+pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+fn tail(x: Logic<8>) -> bool { matches_bits(x, "0000001x") }
+fn arm(x: Logic<8>) -> bool { if x.is_x() { matches_bits(x, "0000001x") } else { false } }
+fn block(x: Logic<8>) -> bool { { matches_bits(x, "0000001x") } }
+fn matched(x: Logic<8>) -> bool { match x.is_x() { true => false, false => matches_bits(x, "0000001x") } }
+fn bound(x: Logic<8>) -> bool { let y = matches_bits(x, "0000001x"); y }
+fn made() -> Logic<8> { logic("0000001x") }
+
+module Rows(in clk: Bit, out d0: Bit = false, out d1: Bit = true, out d2: Bit = false, out d3: Bit = false, out d4: Bit = false, out w: Bit<Logic<8>>) {}
+digital for Rows {
+    on clk.rise() {
+        d0 <- tail(Logic::from(3u8));
+        d1 <- arm(Logic::from(3u8));
+        d2 <- block(Logic::from(3u8));
+        d3 <- matched(Logic::from(3u8));
+        d4 <- bound(Logic::from(3u8));
+        w <- made();
+    }
+}
+
+module Bench() {
+    signal clk: Bit;
+    signal d0: Bit; signal d1: Bit; signal d2: Bit; signal d3: Bit; signal d4: Bit; signal w: Bit<Logic<8>>;
+    let osc = Osc(clk) { f: 200M };
+    let rows = Rows(clk, d0, d1, d2, d3, d4, w);
+}

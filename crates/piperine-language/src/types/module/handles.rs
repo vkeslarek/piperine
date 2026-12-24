@@ -132,7 +132,8 @@ impl ModuleTyping<'_, '_> {
         for expr in held {
             let name = self.handle_named(expr).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref().map(|name| name.text.clone())).unwrap_or_default();
             let message = format!("the reference `{name}` is handed back as a value of `{}`: a reference is read, probed and passed on, never carried (§3 rule 7)", ret.source_name(self.state.design));
-            self.coded(file, "E0112", self.state.design.expression_node(expr).span, message, "a reference where a value is");
+            let span = self.state.design.expression_node(expr).span;
+            self.coded(file, "E0112", span, message, "a reference where a value is");
         }
         true
     }

@@ -4,6 +4,7 @@
 //! files below `elaborator/`.
 
 mod diagnose;
+mod documented_items;
 mod emitted;
 mod imports;
 mod intrinsic_reach;
@@ -18,6 +19,7 @@ mod state;
 mod typing;
 
 pub(super) use intrinsic_reach::IntrinsicReach;
+pub use documented_items::DocumentedItem;
 pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 

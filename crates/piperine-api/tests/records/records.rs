@@ -696,3 +696,17 @@ fn a_pss_run_delivers_the_records_of_its_operating_point_and_of_its_period() {
     assert!(records.iter().all(|r| GuardedRun::time(r) == 0.0 || (GuardedRun::time(r) > 8e-6 && GuardedRun::time(r) <= 12.5e-6)), "{records:?}");
     assert!(records.iter().any(|r| GuardedRun::time(r) > 8e-6), "{records:?}");
 }
+
+#[test]
+fn an_emitted_struct_and_enum_with_derive_repr_are_the_record() {
+    // COMPAT-02: an emitted struct and an emitted enum with `#[derive(Repr)]` are the fields of the record, the struct a
+    // composite of its fields and the enum, which holds nothing, the name of its variant
+    let text = "#[derive(Repr)]\nstruct Pair { a: u8, b: bool }\n#[derive(Repr)]\nenum Mode { Off, On }\n\
+                module Top() {}\ndigital for Top { on at(1u) { emit(\"s\", p: Pair { a: 3, b: true }, m: Mode::On); } }\n";
+    let records = RecordRun::records(text);
+    let [record] = records.as_slice() else { panic!("one record: {records:?}") };
+    let [(p, RecordField::Composite(pair)), (m, mode)] = record.fields.as_slice() else { panic!("a composite and a variant: {record:?}") };
+    assert_eq!((p.as_str(), m.as_str()), ("p", "m"));
+    assert_eq!(pair.leaves(), [("a".to_string(), TableCell::Integer(3)), ("b".to_string(), TableCell::Bool(true))]);
+    assert_eq!(mode, &RecordField::Variant("On".to_string()));
+}

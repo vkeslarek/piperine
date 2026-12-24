@@ -869,6 +869,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         let Some(instantiation) = self.types.instantiation(expr).cloned() else { return Ok(None) };
         // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
         let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation))?;
+        // an associated function of a generic `impl` with parameters of its own reads both (§3.8.5)
+        let substitution = match self.types.callee(expr) {
+            Some(Callee::Function(function)) => self.method_own_substitution(expr, function, Some(substitution.clone())).unwrap_or(substitution),
+            _ => substitution,
+        };
         Ok(Some(self.set_substitution(substitution)))
     }
 
@@ -890,9 +895,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(slots) => slots.to_vec(),
             None => written.iter().copied().map(Some).collect(),
         };
+        // the arguments run in the order written (§3.2.17), and are given in the order of the parameters
         let mut arguments = Vec::with_capacity(slots.len());
-        for (index, slot) in slots.into_iter().enumerate() {
-            arguments.push(match slot {
+        for index in self.design.evaluation_order(expr, &slots) {
+            let argument = match slots[index] {
                 // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
                 None => match self.types.omitted(expr, index).map(|omission| omission.item) {
                     Some(omitted) => ControlArgument { value: self.apply_function(expr, omitted, Vec::new())? },
@@ -905,9 +911,11 @@ impl<'d, 't> ConstEval<'d, 't> {
                     let value = if self.types.implicit_some(arg) { self.optional(Some(value)) } else { value };
                     ControlArgument { value }
                 }
-            });
+            };
+            arguments.push((index, argument));
         }
-        Ok(arguments)
+        arguments.sort_by_key(|(index, _)| *index);
+        Ok(arguments.into_iter().map(|(_, argument)| argument).collect())
     }
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of

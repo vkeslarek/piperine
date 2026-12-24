@@ -8,7 +8,7 @@ use piperine_language::evaluation::{EvaluationEnvironment, EvaluationLimits, Eva
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::{Stage, Types, POSITIONS};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_language_fixtures::elaboration_forms::ElaborationForms;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
 /// A checked source whose `Top` holds the params each test evaluates the defaults of.
 struct EvaluatedSource {
@@ -361,5 +361,5 @@ fn arrays_and_tuples_have_the_repr_of_their_parts() {
                   nested: usize = levels([(1u2, [true, false]), (2u2, [false, true])]) + levels([Pair { a: 1, b: true }]) + levels((Some(1u2), 1.0f32));\n\
                   same: bool = read_back([(1u2, true), (3u2, false)]) && read_back((Pair { a: 2, b: true }, [5u7; 3]));";
     // 2 * (2 + 2) + 3 + (3 + 32)
-    assert_eq!(ElaborationForms::param_values(&format!("{items}\nmodule Top() {{ {params} }}")), ["true", "true", "46", "true"]);
+    assert_eq!(IrReading::param_values(&format!("{items}\nmodule Top() {{ {params} }}")), ["true", "true", "46", "true"]);
 }

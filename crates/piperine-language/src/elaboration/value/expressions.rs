@@ -199,6 +199,9 @@ impl ValueLowering<'_, '_, '_> {
         if !leaving.is_empty() {
             return self.lower_unless_an_operand_ends(scope, expr, &leaving);
         }
+        if self.reorders_arguments(scope, expr) {
+            return self.lower_in_written_order(scope, expr);
+        }
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
@@ -567,7 +570,8 @@ impl ValueLowering<'_, '_, '_> {
             return levels;
         }
         let node = self.state.design.expression_node(expr);
-        self.broken_invariant(self.state.design.declaration_data(node.owner).file, node.span, "a method outside the catalogue reached lowering");
+        let file = self.state.design.declaration_data(node.owner).file;
+        self.broken_invariant(file, node.span, "a method outside the catalogue reached lowering");
         None
     }
 
@@ -813,6 +817,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)
             && self.state.design.declaration_data(function).generics_span.is_some()
+            && !self.is_generic_impl_item(function)
         {
             // a generic `extern` function types like any generic function but has no body to instantiate: its call is
             // refused by name until the feature that runs it (`params-and-io`: `parse_table`, `parse_hex`, `table_model`)
@@ -840,7 +845,9 @@ impl ValueLowering<'_, '_, '_> {
             && self.is_generic_impl_item(function)
             && let Some(recorded) = self.state.types.instantiation(expr).cloned()
         {
-            let values = recorded.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+            // its own parameters after those of the `impl`, as for a generic method (§3.8.5)
+            let own = self.state.types.method_arguments(expr).map(<[_]>::to_vec).unwrap_or_default();
+            let values = recorded.arguments.iter().chain(&own).map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
             let slots = self.call_slots(expr);
             if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &values, &origin) {
                 return inlined;
@@ -989,8 +996,31 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The statements of a block in order and its value (the last expression without `;`).
-    /// `None` after the diagnostics of every statement that could not be lowered.
+    /// `None` after the diagnostics of every statement that could not be lowered. A block that runs a loop or assigns runs over its
+    /// locals in every code it is lowered in: where a `let` stands for its source (a drive, an event), the source of a `let` that is
+    /// assigned is not its value, and a read before an assignment is not one after it.
     pub(in crate::elaboration) fn lower_statements(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+        if !(scope.values.inline_lets || scope.digital.no_locals) || !self.runs_in_order(scope, stmts) {
+            return self.lower_block_statements(scope, stmts);
+        }
+        let rules = (std::mem::replace(&mut scope.values.inline_lets, false), std::mem::replace(&mut scope.digital.no_locals, false));
+        let lowered = self.lower_block_statements(scope, stmts);
+        (scope.values.inline_lets, scope.digital.no_locals) = rules;
+        lowered
+    }
+
+    /// Whether a statement among `stmts` that is lowered here holds a loop or an assignment, at any depth.
+    fn runs_in_order(&self, scope: &ElaboratorScope, stmts: &[BodyStatementId]) -> bool {
+        let design = self.state.design;
+        let lowered = stmts.iter().filter(|stmt| !scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(**stmt)));
+        let walk = crate::pom::BodyWalk::new(design);
+        let mut inside = Vec::new();
+        lowered.flat_map(|stmt| walk.statement_children(*stmt)).for_each(|root| walk.descendants_depth_first(root, &mut inside));
+        inside.into_iter().any(|at| design.expression_node(at).kind.is_loop_or_assignment())
+    }
+
+    /// The statements of [`Self::lower_statements`], under the rules `scope` has for its `let`s.
+    fn lower_block_statements(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let mut out = Vec::new();
         let mut value = None;
         let mut ok = true;
