@@ -685,18 +685,10 @@ impl ForwardSensitivity {
             };
             for param in 0..self.params() {
                 let motion = self.crossing_at((&place, param), (solution, ambient), (&walk.params[param].unknowns, &end.unknowns), before, analog)?;
-                let small = Self::REACH * self.scale(param);
-                let point = self.state.crossed.entry(place.watch).or_insert_with(|| CrossedPoint {
-                    slope: CrossingSlope { time: ambient.time, slope: motion.slope },
-                    value: motion.value,
-                    replaced: false,
-                    fixed: vec![0.0; self.request.params.len()],
-                });
-                point.fixed[param] = motion.fixed;
-                let rises_to_it = motion.value <= 0.0 && motion.slope >= 0.0;
+                let rises_to_it = self.keep_crossed(param, ambient.time, &motion);
                 let hidden = match &path {
                     Some(path) => {
-                        let cornered = path.falls() && known.is_some_and(|known| known.is_near(param, self.state.motion.times()[param], small));
+                        let cornered = path.falls() && known.is_some_and(|known| known.is_near(param, self.state.motion.times()[param], Self::REACH * self.scale(param)));
                         self.hidden_event((&place, param), (path, rose.is_some(), cornered), (step, walk), analog)?
                     }
                     None => None,
@@ -710,8 +702,7 @@ impl ForwardSensitivity {
                 }
                 // an extremum lies between two points whose slopes point apart: only there is one looked for
                 let turns = path.is_none() && before.is_some_and(|before| before.slope * motion.slope <= 0.0);
-                let near = turns && self.lost_crossing((&place, param), analog)?.is_none() && motion.extremum_within(small) && self.moves_crossing((&place, param), analog)?;
-                let hidden = hidden.or_else(|| near.then(|| self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() })));
+                let hidden = if turns { self.near_miss((&place, param), &motion, analog)? } else { hidden };
                 uncertain.extend(hidden.map(|reason| UncertainEvent { event, param, reason }));
                 if path.is_none() && !turns && !rises_to_it {
                     break;
@@ -719,6 +710,23 @@ impl ForwardSensitivity {
             }
         }
         Ok((causes.into_times(), uncertain))
+    }
+
+    /// Keeps the crossed expression that moves by `motion` with the param `param` at the time `time`, the end of a step, for the step after it.
+    /// Whether it rose to there and stands under its level.
+    fn keep_crossed(&mut self, param: usize, time: f64, motion: &CrossingMotion) -> bool {
+        let params = self.params();
+        let slope = CrossingSlope { time, slope: motion.slope };
+        let point = self.state.crossed.entry(motion.watch).or_insert_with(|| CrossedPoint { slope, value: motion.value, replaced: false, fixed: vec![0.0; params] });
+        point.fixed[param] = motion.fixed;
+        motion.value <= 0.0 && motion.slope >= 0.0
+    }
+
+    /// Why a crossing that did not rise in a step may do so for a small move of a param, from an extremum between the point `motion` is of and
+    /// the one before it; `None` when it may not.
+    fn near_miss(&self, of: (&CrossingPlace, usize), motion: &CrossingMotion, analog: &Assembly) -> Result<Option<u32>> {
+        let near = motion.extremum_within(Self::REACH * self.scale(of.1)) && self.lost_crossing(of, analog)?.is_none() && self.moves_crossing(of, analog)?;
+        Ok(near.then(|| self.reasons.number(MissingGradient::EventAppears { event: of.0.path.clone() })))
     }
 
     /// The expression of a crossing over the whole of a step no accepted slope leads to, `before` its value at the point before it; `None` in
