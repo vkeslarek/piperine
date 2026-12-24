@@ -1,5 +1,5 @@
 //! The small-signal values of the library where a recorded deviation of ngspice-47 leaves its twin without a reference
-//! (`.specs/features/spice-models/deviations.md`, HFET-1 and MESA-3): held to a value derived without ngspice's small-signal
+//! (`.specs/features/spice-models/deviations.md`, HFET-1, MESA-3 and NOISE-1): held to a value derived without ngspice's small-signal
 //! load, and shown to be apart from the number ngspice prints.
 
 use std::cell::RefCell;
@@ -57,4 +57,28 @@ fn the_gain_of_mesa_takes_every_term_at_the_lambda_of_the_frequency() {
     RecordedTwin { file: "mesa/ac_level2.msl", top: "AcLevel2" }.assert_response("d", 1e3, 1.662177, 1.655162);
     // the same at 3.16227766 MHz, in the move from `lambda` to `lambdahf`: lambda 0.0910147
     RecordedTwin { file: "mesa/ac_level3.msl", top: "AcLevel3" }.assert_response("d", 3.16227766e6, 0.27779486, 0.27733143);
+}
+
+#[test]
+fn the_input_noise_total_refers_each_density_by_its_own_gain() {
+    // NOISE-1: the power-law integral of ngspice-47's own 13 per-source densities of `deck_noise_scale`, each divided by the gain
+    // of its frequency; ngspice prints 5.398254e-5, the previous density divided by the gain of the present frequency
+    let project = ApiProject::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/bipolar/vbic/deck_noise_scale.msl")).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides {
+        analysis: Some("noise".into()),
+        top: Some("DeckNoiseScale".into()),
+        output: Some("vout".into()),
+        input: Some("v2".into()),
+        from: Some(1e3),
+        to: Some(1e8),
+        per_decade: Some(25),
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let found = session.noise_report().and_then(|report| report.input_total).expect("a noise run with an input has its total");
+    let point = Point::new("deck_noise_scale", "inoise_total", Coordinate::Band(1e3, 1e8));
+    ToleranceContract::NOISE.assert(&point, 5.2472653e-5, found);
+    assert!(!ToleranceContract::NOISE.holds(5.398254e-5, found), "ngspice's total holds: the deviation is gone");
 }

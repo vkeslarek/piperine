@@ -64,16 +64,21 @@ quantities = ["i(vc)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/vbic/noise_scale_test.cir: the output density of a stage of two parallel transistors (m = 2) against the sum of the 13 per-source densities of q1 ngspice prints, and the output and input band totals, the resistors noiseless"
+condition = "ngspice's tests/vbic/noise_scale_test.cir: the output density of a stage of two parallel transistors (m = 2) against the sum of the 13 per-source densities of q1 ngspice prints, and the output band total, the resistors noiseless"
 analysis = "noise"
 case = "deck_noise_scale"
-quantities = ["onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total", "inoise_total"]
+quantities = ["onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
 condition = "ngspice's tests/vbic/noise_scale_test.cir: ngspice's own output and input densities, onoise_spectrum and inoise_spectrum"
 analysis = "noise"
 reason = "deviations.md VBIC-1: vbicnoise.c 168-178 sums 11 of the 13 sources into the density, leaving out rs and iccp, which the card sets (rs=20, isp=1e-15); the library's density has all 13 and is held to their sum by the cell deck_noise_scale"
+
+[[cell]]
+condition = "ngspice's tests/vbic/noise_scale_test.cir: the input-referred band total, inoise_total"
+analysis = "noise"
+reason = "deviations.md NOISE-1: ngspice refers the density of the previous frequency to the input by the gain of the present one, so the exponent of the band integral lacks the slope of the gain; the library's total is held to the integral of ngspice's own per-source densities, each at its own gain, by recorded_deviations of source_behavior"
 
 [[cell]]
 condition = "ngspice's tests/vbic/temp.cir: the Gummel plot of an npn at 150 degrees Celsius"
