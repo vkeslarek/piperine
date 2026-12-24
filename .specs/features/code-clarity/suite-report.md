@@ -68,14 +68,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1142 | 89 | 0 | 29192 | 472 |
+| `piperine-parity` | 12 | 1143 | 89 | 0 | 29200 | 472 |
 | `piperine-plan` | 2 | 147 | 7 | 0 | 5941 | 0 |
 | `piperine-project` | 1 | 55 | 0 | 0 | 1381 | 0 |
 | `piperine-repository-guards` | 9 | 143 | 93 | 1 | 4473 | 27 |
 | `piperine-solver` | 7 | 441 | 43 | 1 | 14461 | 1 |
 | `piperine-transpile` | 6 | 242 | 93 | 1 | 14059 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6911** | **872** | **5** | **213220** | **1377** |
+| **total** | **84** | **6912** | **872** | **5** | **213228** | **1377** |
 
 ## Difference
 
@@ -101,14 +101,14 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-mcu-fixtures` | +0 | +0 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +546 | -152 |
+| `piperine-parity` | -50 | +547 | -152 |
 | `piperine-plan` | -7 | +86 | +0 |
 | `piperine-project` | -4 | +2 | +0 |
 | `piperine-repository-guards` | +9 | +143 | +27 |
 | `piperine-solver` | -49 | +97 | -2 |
 | `piperine-transpile` | -23 | +125 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+2852** | **-825** |
+| **total** | **-290** | **+2853** | **-825** |
 
 The suite is 84 targets, not 374, with 6 752 integration tests, not 4 059, the unit tests rising from 306 to 861 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
