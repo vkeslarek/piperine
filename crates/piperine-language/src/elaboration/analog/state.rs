@@ -8,7 +8,7 @@ use piperine_ir::{Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, 
 use super::branches::BranchTable;
 use super::inflow::Ammeter;
 use super::selectors::ContributionRecord;
-use super::site_shadow::MarkedSite;
+use super::site_shadow::SiteCall;
 use super::unroll::Expansion;
 use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
@@ -28,7 +28,7 @@ pub(in crate::elaboration) struct AnalogSites {
     /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
     pub(in crate::elaboration) reaches: std::cell::RefCell<BTreeMap<DeclarationId, crate::elaboration::elaborator::IntrinsicReach>>,
     /// The calls of the sites lowered where they stand and not hoisted yet, each with the site it is (`site_shadow.rs`).
-    pub(in crate::elaboration) marked_sites: BTreeMap<LoweredExpr, MarkedSite>,
+    pub(in crate::elaboration) marked_sites: BTreeMap<LoweredExpr, SiteCall>,
     /// The `ddx` calls the code being lowered holds, which no pass has differentiated yet (`partial.rs`).
     pub(in crate::elaboration) undifferentiated: Vec<UndifferentiatedCall>,
     /// Every `ddx` lowered. The pass puts the derivative at the id of the call, so each is still a result of stage `linearized` after it,
@@ -77,9 +77,6 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) stimuli: Vec<AnalogSite>,
     /// The branches the contributions name, in order of first contribution, each with the instance that owns it (`branches.rs`).
     pub(in crate::elaboration) branches: BranchTable,
-    /// How many closure bodies and `Option` method bodies the code being lowered sits in: a
-    /// `limit`, `ac_stim` or `bound_step` there is refused.
-    pub(in crate::elaboration) nesting: u32,
     /// The name the `let` being lowered gives the `limit` call that is its whole initializer.
     pub(in crate::elaboration) limit_name: Option<(BodyExpressionId, String)>,
     /// The named `let`s at the top level of the `analog` blocks met so far, for the host (`observables.rs`).

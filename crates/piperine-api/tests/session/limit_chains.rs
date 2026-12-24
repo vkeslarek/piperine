@@ -105,6 +105,23 @@ fn a_limit_that_reads_another_keeps_the_slope_through_both() {
 }
 
 #[test]
+fn a_limiter_steps_by_what_a_body_let_with_a_site_holds() {
+    // §14 rule 5: the limiter reads the `let` as the block does; whatever it moves by, the limit converges to v(x) = 3
+    for step in ["delay(x, 1n)", "noise(4.0e-18)", "ac_stim(1.0)", "limit(x, half, 1.0)"] {
+        let source = format!(
+            "fn half(new: f64, old: f64) -> f64 {{ if new > old + 0.5 {{ old + 0.5 }} else {{ new }} }}
+module Stage(o: Electrical, x: Electrical) {{ let step = {step}; }}
+analog for Stage {{ i(o) +> v(o); i(gnd, o) +> limit(x, |new, old| if new > old + 0.25 + step {{ old + 0.25 + step }} else {{ new }}, 0.0); }}
+module Top() {{ signal x: Electrical; signal o: Electrical; let t = Stage(o, x); }}
+analog for Top {{ v(x) +> 3.0; }}
+"
+        );
+        let value = LimitChains::first_value(&source, &RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["o".into()], ..RequestOverrides::default() });
+        assert!((value - 3.0).abs() < 1e-9, "{step}: {value}");
+    }
+}
+
+#[test]
 fn a_stimulus_in_the_input_of_a_limit_reaches_the_output() {
     // §18 rule 7: the limit is its input in the sweep, so the phasor 1 is multiplied by what the output does with it
     LimitedSources::assert_output("potential(first) +> v(x) + ac_stim(1.0); let level = limit(first, half, 1.0);", "ac", 1.0);

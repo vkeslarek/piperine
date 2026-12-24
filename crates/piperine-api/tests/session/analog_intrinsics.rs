@@ -276,6 +276,21 @@ fn sm23_bound_step_caps_the_step_from_a_function_a_method_and_a_closure() {
 }
 
 #[test]
+fn each_pass_of_a_counted_loop_adds_its_stimulus_and_caps_the_step() {
+    // §14.2.1: 1 + 2 + 3 is the phasor of the sum; `Top` drives the node with it
+    let design = "module D(o: Electrical) { count: i32 = 3; }
+analog for D { let s = 0.0; for k in 0..count { s = s + ac_stim(1.0 + (k as f64)); } v(o) +> s; }
+module Top() { signal o: Electrical; let d = D(o); }
+";
+    let overrides = RequestOverrides { analysis: Some("ac".into()), print: vec!["o".into()], from: Some(1.0), to: Some(1.0), per_decade: Some(1), ..RequestOverrides::default() };
+    let table = CalleeRun::run(design, overrides).unwrap_or_else(|f| panic!("{f}"));
+    assert!((CalleeRun::real(&table.rows[0][1]) - 6.0).abs() < 1e-12, "{:?}", table.rows);
+    // the smallest of the three steps is 100 ns
+    let capped = CalleeRun::steps("", "for k in 0..3 { bound_step(1.0e-7 * (1.0 + (k as f64))); }");
+    assert!(capped >= 1000, "{capped}");
+}
+
+#[test]
 fn a_step_bound_reads_every_value_of_the_environment_and_of_the_sources() {
     // §14.10: the step and the condition it stands under are computed by a function of their own, so each read stands in a site by itself.
     // Each step is 100 ns or less over the run of the test above; a noise source and a stimulus are 0 in a transient (§14.8, §14.3.1)

@@ -8,7 +8,8 @@
 //!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
 //!   instance, hoisted by the existing rule and numbered in unrolled order (D16). A trip count that
 //!   does not fold is `E0416`, the one code of §11 rule 12, whatever the loop holds. A loop that holds
-//!   none of them stays a loop in the IR, but one of known count that makes function values each pass has its own of (§14.2.1).
+//!   none of them stays a loop in the IR, but one of known count that makes function values each pass has its own of (§14.2.1) or calls
+//!   `ac_stim` or `bound_step`.
 //! * A recursion that makes no structure is a residual recursive function in `analog` as anywhere else: the IR holds a
 //!   function that calls itself, and a run bounds its depth.
 //! * A call from an `analog` block of a function that reaches a recursion that makes structure (a site of `core_sites.rs`, an
@@ -79,7 +80,7 @@ impl AnalogLowering<'_, '_, '_> {
             _ => return None,
         };
         let counted = matches!(&node.kind, BodyExpressionKind::For { iter, .. } if matches!(self.state.design.expression_node(self.state.design.inside_parentheses(*iter)).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }));
-        if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body)) || self.makes_functions_in_known_passes(scope, &node.kind)) {
+        if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body)) || self.makes_functions_in_known_passes(scope, &node.kind) || self.calls_the_solver_in_known_passes(scope, &node.kind)) {
             return None;
         }
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
@@ -124,9 +125,26 @@ impl AnalogLowering<'_, '_, '_> {
     fn makes_functions_in_known_passes(&mut self, scope: &ElaboratorScope, kind: &BodyExpressionKind) -> bool {
         let BodyExpressionKind::For { iter, body, .. } = kind else { return false };
         let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.state.design.inside_parentheses(*iter)).kind else { return false };
-        if !self.makes_functions_by_pass(body) {
-            return false;
-        }
+        self.makes_functions_by_pass(body) && self.is_known(scope, (low, high))
+    }
+
+    /// Whether the loop `kind` counts between bounds known at elaboration and its body calls `ac_stim` or `bound_step`, each call of a
+    /// pass one of its own. §11 rule 12 asks no constant count for them: one whose count is not known stays a loop of the run, where
+    /// the call is refused by name (`site_shadow.rs`).
+    fn calls_the_solver_in_known_passes(&mut self, scope: &ElaboratorScope, kind: &BodyExpressionKind) -> bool {
+        let BodyExpressionKind::For { iter, body, .. } = kind else { return false };
+        let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.state.design.inside_parentheses(*iter)).kind else { return false };
+        self.calls_the_solver(body) && self.is_known(scope, (low, high))
+    }
+
+    /// Whether `body` calls `ac_stim` or `bound_step`, itself or in a function it calls.
+    fn calls_the_solver(&self, body: &BlockNode) -> bool {
+        let reach = self.code_reach(&self.body_expressions(body));
+        reach.holds_stimulus || reach.bounds
+    }
+
+    /// Whether elaboration knows the bounds `(low, high)` of a loop `scope` stands in.
+    fn is_known(&mut self, scope: &ElaboratorScope, (low, high): (BodyExpressionId, BodyExpressionId)) -> bool {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         [low, high].into_iter().all(|bound| self.state.constants.value(bound, &bindings).is_ok())
     }
@@ -148,7 +166,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`, `raises_an_order`,
-    /// `makes_functions_by_pass`): the bounds of each.
+    /// `makes_functions_by_pass`, `calls_the_solver`): the bounds of each.
     pub(in crate::elaboration) fn unrolled_loop_ranges(&mut self, module: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
         let design = self.state.design;
         let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return Vec::new() };
@@ -162,7 +180,7 @@ impl AnalogLowering<'_, '_, '_> {
                 for expr in crate::pom::BodyWalk::new(design).statement_own_expressions(statement) {
                     let BodyExpressionKind::For { iter, body, .. } = &design.expression_node(self.state.design.inside_parentheses(expr)).kind else { continue };
                     let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = design.expression_node(self.state.design.inside_parentheses(*iter)).kind else { continue };
-                    if self.adds_structure(body) || self.raises_an_order(body) || self.makes_functions_by_pass(body) || self.may_give_events(body) {
+                    if self.adds_structure(body) || self.raises_an_order(body) || self.makes_functions_by_pass(body) || self.calls_the_solver(body) || self.may_give_events(body) {
                         ranges.push((low, high));
                     }
                 }

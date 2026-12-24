@@ -571,10 +571,7 @@ impl ValueLowering<'_, '_, '_> {
         for (param, value) in params.iter().zip(values) {
             self.bind_pattern(scope, param.pattern, *value, &mut body.statements)?;
         }
-        scope.analog.nesting += 1;
-        let lowered = self.lower_expression(scope, closure_body);
-        scope.analog.nesting -= 1;
-        lowered
+        self.lower_expression(scope, closure_body)
     }
 
     /// The irrefutable pattern `pat` bound to `value` (§1.6.11, checked by `irrefutable_pattern`),
