@@ -219,6 +219,7 @@ streams = ["held"]
 top = "GradientCastProbe"
 analysis = "op"
 print = ["GradientCastProbe.plain"]
+streams = ["point"]
 
 [run.cast_carrier]
 top = "GradientCastCarrier"

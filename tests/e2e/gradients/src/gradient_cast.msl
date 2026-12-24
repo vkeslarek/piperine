@@ -4,7 +4,7 @@
 //! - `GradientCastBlock`: the resistance is read as `(r as f32) as f64` inside `analog`. A request for `rounded.r` is refused; the true
 //!   derivative, `dv/dr = 1k / (1k + r)^2 = 2.5e-4 V/ohm`, is not 0.
 //! - `GradientCastProbe`: a source follows a divider through `(v(mid) as f32) as f64`. The resistance asked is not cast, and moves the potential that is:
-//!   refused too. The true derivative is that of the divider, `-1k / (1k + r)^2 = -2.5e-4 V/ohm`. A param that moves no cast keeps its own.
+//!   what follows it has no derivative (`P0010`), the true one being that of the divider, `-1k / (1k + r)^2 = -2.5e-4 V/ohm`. The divider keeps its own.
 //! - `GradientCastCarrier`: the output of a divider is committed to `narrow`, a carrier of `f32`. The record that holds it has no derivative by
 //!   `upper.r` (`P0010`, naming `narrow`), and the divider itself, which the carrier does not reach, keeps -2.5e-4 V/ohm.
 //! - `GradientCastCallable`: the same cast inside a closure that is called, inside one that is passed as a value and inside a named function passed
@@ -54,6 +54,12 @@ pub module GradientCastProbe() {
     pub let lower = Resistor(mid, gnd) { r: 1k };
     pub let follower = RoundedFollower(mid, followed);
     pub let beside = Vdc(plain) { dc: 1.5 };
+}
+
+digital for GradientCastProbe {
+    on settle() {
+        emit("point", mid: v(mid), followed: v(followed), plain: v(plain));
+    }
 }
 
 /// A divider whose output passes through a carrier of single precision.

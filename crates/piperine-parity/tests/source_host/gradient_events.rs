@@ -474,7 +474,11 @@ fn a_commit_exactly_on_a_jump_or_on_a_corner_has_no_derivative() {
     let on_it = JumpAndCorner::at(0.5);
     for (name, value) in [("side", 0.0), ("corner", 0.5)] {
         assert_eq!(on_it.value(JumpAndCorner::field(name)), value, "{name}");
-        EventNames::appears(on_it.missing(JumpAndCorner::field(name), JumpAndCorner::LEVEL), "GradientJump");
+        // no event appears or vanishes, so it is not `E0808`
+        let reason = on_it.missing(JumpAndCorner::field(name), JumpAndCorner::LEVEL);
+        assert_eq!(reason.code(), "P0010", "{name}: {reason}");
+        let text = reason.to_string();
+        assert!(text.contains("GradientJump") && text.contains("jumps or turns a corner"), "{name}: it names the instance and why: {text}");
     }
     // away from it both have the slope of their side
     for (level, side, corner) in [(0.25, 0.0, 0.0), (0.75, 0.0, 1.0)] {

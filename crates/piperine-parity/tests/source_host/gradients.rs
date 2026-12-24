@@ -359,16 +359,21 @@ fn a_cast_behind_a_callable_in_a_contribution_is_refused_by_name() {
 }
 
 #[test]
-fn a_potential_through_a_cast_in_a_contribution_is_refused_by_name() {
-    // the resistance asked is not cast, and moves the potential that is. The number, should the slope of a cast be given one day, is that of the divider,
-    // -1k/(1k + r)^2 = -2.5e-4 V/ohm at r = 1k: one computed as if the cast were a constant is 0
-    GradientRun::new("cast_probe").finish();
-    let (code, message) = GradientRun::new("cast_probe").by(&["GradientCastProbe.upper.r"]).refusal();
-    assert_eq!(code, "P0010", "{message}");
-    // the source beside the divider moves no potential that is cast
-    let result = GradientRun::new("cast_probe").by(&["GradientCastProbe.beside.dc"]).finish();
-    let column = result.column("d(value)/d(GradientCastProbe.beside.dc)");
-    ToleranceContract::GRADIENT.assert(&Point::new("cast_probe", "dv(plain)/d(dc)", Coordinate::OperatingPoint), 1.0, column[0]);
+fn a_potential_through_a_cast_in_a_contribution_has_no_derivative_and_the_rest_keeps_its_own() {
+    // the resistance asked is not cast, and moves the potential that is: the run goes on, and what follows the cast has no derivative. The number, should the
+    // slope of a cast be given one day, is that of the divider, -1k/(1k + r)^2 = -2.5e-4 V/ohm at r = 1k: one computed as if the cast were a constant is 0
+    let [upper, beside] = ["GradientCastProbe.upper.r", "GradientCastProbe.beside.dc"];
+    let result = GradientRun::new("cast_probe").by(&[upper, beside]).finish();
+    let field = |name| RealField::new("GradientCastProbe", "point", name);
+    let reason = result.missing(field("followed"), upper);
+    assert_eq!(reason.code(), "P0010", "{reason}");
+    assert!(reason.to_string().contains("potential"), "it names the read: {reason}");
+    // the divider keeps its own, and the source beside it moves no potential that is cast: its numbers are all there
+    for (name, by_upper, by_beside) in [("mid", -2.5e-4, 0.0), ("plain", 0.0, 1.0)] {
+        result.holds(field(name), upper, by_upper);
+        result.holds(field(name), beside, by_beside);
+    }
+    result.holds(field("followed"), beside, 0.0);
 }
 
 #[test]
