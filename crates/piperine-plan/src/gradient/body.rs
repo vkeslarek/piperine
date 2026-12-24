@@ -35,14 +35,14 @@ pub(super) struct BodyFlow {
     pub(super) written: ReadFlow,
     /// Each value a run differences, for want of a partial, that some read reaches through a cast to a float of another width, with those
     /// reads.
-    pub(super) rounded: BTreeMap<RoundedWrite, SourceBits>,
+    pub(super) rounded: BTreeMap<RoundedValue, SourceBits>,
     /// The reads that stand in one expression with a probe, whatever becomes of its value.
     pub(super) beside_a_probe: SourceBits,
 }
 
 /// A value of a body whose derivative a run takes from a difference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum RoundedWrite {
+pub(super) enum RoundedValue {
     /// A commit or a record of a reaction.
     Commit {
         /// The reaction's index in the body.

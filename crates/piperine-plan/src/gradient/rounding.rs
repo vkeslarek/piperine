@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{Body, Ir, Statement};
 
-use super::body::{BodyFlow, MovingRead, RoundedWrite};
+use super::body::{BodyFlow, MovingRead, RoundedValue};
 use super::flow::SourceBits;
 use super::partials::GradientPartials;
 use super::walk::{FlowWalk, SourceTable};
@@ -82,23 +82,23 @@ impl BodyFlow {
     /// rounds on their way to it.
     pub(super) fn rounded_in_analog(&self, body: Body<'_>) -> Vec<(String, &SourceBits)> {
         let targets = GradientPartials::targets(body).into_iter().filter_map(|(name, target)| Some((name, &self.value(target)?.rounded)));
-        let kernels = self.rounded.iter().filter(|(write, _)| matches!(write, RoundedWrite::Kernel(_))).map(|(write, reads)| (write.words(body), reads));
+        let kernels = self.rounded.iter().filter(|(write, _)| matches!(write, RoundedValue::Kernel(_))).map(|(write, reads)| (write.words(body), reads));
         targets.chain(kernels).collect()
     }
 }
 
-impl RoundedWrite {
+impl RoundedValue {
     /// The value in words, `body` being the body that writes it.
     fn words(self, body: Body<'_>) -> String {
         let defined = |index: u32| body.drives().get(index as usize).map_or_else(String::new, |drive| Self::carrier(body, drive.carrier));
         match self {
-            RoundedWrite::Commit { reaction, statement, delay: false } => Self::commit(body, reaction, statement),
-            RoundedWrite::Commit { reaction, statement, delay: true } => format!("the delay of {}", Self::commit(body, reaction, statement)),
-            RoundedWrite::Drive(index) => format!("the definition of `{}`", defined(index)),
-            RoundedWrite::DriveAfter(index) => format!("the delay of the definition of `{}`", defined(index)),
-            RoundedWrite::At(index) => format!("the time of event {index}"),
-            RoundedWrite::Kernel(index) => format!("the kernel of convolution {index}"),
-            RoundedWrite::Observable(index) => format!("the value `{}`", Self::observable(body, index)),
+            RoundedValue::Commit { reaction, statement, delay: false } => Self::commit(body, reaction, statement),
+            RoundedValue::Commit { reaction, statement, delay: true } => format!("the delay of {}", Self::commit(body, reaction, statement)),
+            RoundedValue::Drive(index) => format!("the definition of `{}`", defined(index)),
+            RoundedValue::DriveAfter(index) => format!("the delay of the definition of `{}`", defined(index)),
+            RoundedValue::At(index) => format!("the time of event {index}"),
+            RoundedValue::Kernel(index) => format!("the kernel of convolution {index}"),
+            RoundedValue::Observable(index) => format!("the value `{}`", Self::observable(body, index)),
         }
     }
 
@@ -155,16 +155,16 @@ struct CastCall<'p> {
 
 impl<'p> CastCall<'p> {
     /// What computes `write` in the shape of `plan`; `None` for a value of the analog side.
-    fn of(write: RoundedWrite, plan: &'p BodyPlan) -> Option<CastCall<'p>> {
+    fn of(write: RoundedValue, plan: &'p BodyPlan) -> Option<CastCall<'p>> {
         match write {
-            RoundedWrite::Commit { reaction, statement, delay } => Self::reaction(plan, ReactionMode::Reaction(reaction), statement, delay),
-            RoundedWrite::DriveAfter(index) => Self::reaction(plan, ReactionMode::Delayed(index), 0, true),
-            RoundedWrite::At(index) => Self::reaction(plan, ReactionMode::Arm(index), 0, true),
-            RoundedWrite::Drive(index) => {
+            RoundedValue::Commit { reaction, statement, delay } => Self::reaction(plan, ReactionMode::Reaction(reaction), statement, delay),
+            RoundedValue::DriveAfter(index) => Self::reaction(plan, ReactionMode::Delayed(index), 0, true),
+            RoundedValue::At(index) => Self::reaction(plan, ReactionMode::Arm(index), 0, true),
+            RoundedValue::Drive(index) => {
                 let index = plan.functions().iter().position(|function| function.mode == PlanMode::Drive(index))?;
                 Some(CastCall { is_reaction: false, index: index as u32, reads: &plan.functions()[index].reads, write: 0, delay: false })
             }
-            RoundedWrite::Kernel(_) | RoundedWrite::Observable(_) => None,
+            RoundedValue::Kernel(_) | RoundedValue::Observable(_) => None,
         }
     }
 
@@ -192,10 +192,10 @@ struct ReadWords<'a> {
 
 impl ReadWords<'_> {
     /// The reads `rounded` on their way to `write`, a value that no analog function computes.
-    fn digital(self, write: RoundedWrite, rounded: &SourceBits, plan: &BodyPlan) -> Vec<RoundedCast> {
+    fn digital(self, write: RoundedValue, rounded: &SourceBits, plan: &BodyPlan) -> Vec<RoundedCast> {
         let written = write.words(self.body);
-        if let RoundedWrite::Observable(index) = write {
-            return vec![RoundedCast { place: CastPlace::Variable(RoundedWrite::observable(self.body, index)), read: "a value it reads".to_string(), written }];
+        if let RoundedValue::Observable(index) = write {
+            return vec![RoundedCast { place: CastPlace::Variable(RoundedValue::observable(self.body, index)), read: "a value it reads".to_string(), written }];
         }
         let Some(call) = CastCall::of(write, plan) else { return Vec::new() };
         let follows = |source: &PlanSource| self.number(*source).is_some_and(|number| rounded.contains(number));
@@ -239,9 +239,9 @@ impl ReadWords<'_> {
     fn words(self, source: PlanSource) -> String {
         match source {
             PlanSource::Param(param) | PlanSource::ParamPrevious(param) => format!("param `{}`", self.body.params().get(param as usize).map_or("", |param| param.name.as_str())),
-            PlanSource::Carrier(carrier) | PlanSource::CarrierPrevious(carrier) | PlanSource::Whole(carrier) => format!("carrier `{}`", RoundedWrite::carrier(self.body, carrier)),
-            PlanSource::Element(carrier, ..) => format!("an element of `{}`", RoundedWrite::carrier(self.body, carrier)),
-            PlanSource::Others(carrier) => format!("what others drive of `{}`", RoundedWrite::carrier(self.body, carrier)),
+            PlanSource::Carrier(carrier) | PlanSource::CarrierPrevious(carrier) | PlanSource::Whole(carrier) => format!("carrier `{}`", RoundedValue::carrier(self.body, carrier)),
+            PlanSource::Element(carrier, ..) => format!("an element of `{}`", RoundedValue::carrier(self.body, carrier)),
+            PlanSource::Others(carrier) => format!("what others drive of `{}`", RoundedValue::carrier(self.body, carrier)),
             PlanSource::Time => "the time".to_string(),
             _ => "a potential, a flow or the output of a site".to_string(),
         }

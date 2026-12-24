@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, Terminal, ValueEnvironment, ValueType};
 
-use super::body::{BodyFlow, MovingRead, RoundedWrite};
+use super::body::{BodyFlow, MovingRead, RoundedValue};
 use super::callables::{Callable, CallableTable};
 use super::flow::{CarriedKind, ReadFlow, SourceBits};
 use super::kinds::{HeldFloats, TypeKinds};
@@ -176,7 +176,7 @@ impl<'ir> FlowWalk<'ir> {
         self.statements(body.observation());
         for (index, observable) in (0u32..).zip(body.observables()).filter(|(_, observable)| observable.observed) {
             let value = self.value(observable.expression);
-            self.note_rounded(RoundedWrite::Observable(index), &value);
+            self.note_rounded(RoundedValue::Observable(index), &value);
         }
         (self.found.written, self.found.beside_a_probe) = kept;
     }
@@ -213,7 +213,7 @@ impl<'ir> FlowWalk<'ir> {
         let lag = ReadFlow::read(self.found.sources.index(MovingRead::Time));
         for (root, argument) in [(site.second_integral, lag), (site.steady, ReadFlow::default()), (site.response, ReadFlow::default())] {
             let kernel = self.site_call(root, site.locals.len(), &argument);
-            self.note_rounded(RoundedWrite::Kernel(index), &kernel);
+            self.note_rounded(RoundedValue::Kernel(index), &kernel);
         }
         self.site_value(site.input, site.locals.len())
     }
@@ -221,7 +221,7 @@ impl<'ir> FlowWalk<'ir> {
     /// The definitions, the events and the reactions, each in a scope of its own.
     fn digital(&mut self, body: Body<'ir>) {
         for (index, drive) in (0u32..).zip(body.drives()) {
-            for (root, write) in [(Some(drive.value), RoundedWrite::Drive(index)), (drive.after, RoundedWrite::DriveAfter(index))] {
+            for (root, write) in [(Some(drive.value), RoundedValue::Drive(index)), (drive.after, RoundedValue::DriveAfter(index))] {
                 let Some(root) = root else { continue };
                 self.scope = FlowScope::new(body.drive_locals().len());
                 self.differenced(root, write);
@@ -231,7 +231,7 @@ impl<'ir> FlowWalk<'ir> {
             self.scope = FlowScope::new(body.locals().len());
             match event.source {
                 EventSource::Cross { expression, .. } => self.found.crossings[index as usize] = self.written(expression),
-                EventSource::At(time) => self.differenced(time, RoundedWrite::At(index)),
+                EventSource::At(time) => self.differenced(time, RoundedValue::At(index)),
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
             }
             self.scope = FlowScope::new(body.locals().len());
@@ -269,23 +269,23 @@ impl<'ir> FlowWalk<'ir> {
 
     /// [`written`](Self::written) of a value of `write`, on the digital side: its derivative is the difference of the code that computes
     /// it, so a read it rounds is noted.
-    fn differenced(&mut self, root: ExpressionId, write: RoundedWrite) {
+    fn differenced(&mut self, root: ExpressionId, write: RoundedValue) {
         let value = self.written(root);
         self.note_rounded(write, &value);
     }
 
     /// Notes the reads `value`, part of `write`, follows through a cast to a float of another width.
-    fn note_rounded(&mut self, write: RoundedWrite, value: &ReadFlow) {
+    fn note_rounded(&mut self, write: RoundedValue, value: &ReadFlow) {
         if value.rounded != SourceBits::default() {
             self.found.rounded.entry(write).or_default().join(&value.rounded);
         }
     }
 
     /// The commit or the record `statement` of the reaction being walked: what it writes, or its `delay`.
-    fn commit(&self, statement: StatementId, delay: bool) -> RoundedWrite {
+    fn commit(&self, statement: StatementId, delay: bool) -> RoundedValue {
         let (reaction, statements) = &self.reaction;
         let position = statements.iter().position(|known| *known == statement).unwrap_or(statements.len());
-        RoundedWrite::Commit { reaction: *reaction, statement: position as u32, delay }
+        RoundedValue::Commit { reaction: *reaction, statement: position as u32, delay }
     }
 
     /// Adds to what the body writes a choice `index` makes: an element, a field of an array.
@@ -345,7 +345,7 @@ impl<'ir> FlowWalk<'ir> {
 
     /// The fields of a record, that of the reaction being walked when `write` names it. A field that is itself a float of another width
     /// has no derivative to be wrong.
-    fn record(&mut self, write: Option<RoundedWrite>, fields: &[EmitField]) {
+    fn record(&mut self, write: Option<RoundedValue>, fields: &[EmitField]) {
         for field in fields {
             let EmitField::Value { value, .. } = field else { continue };
             let flow = self.written(*value);
