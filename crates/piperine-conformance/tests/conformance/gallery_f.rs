@@ -528,18 +528,26 @@ fn loop_time_points_and_frequency() {
 
 #[test]
 fn loop_every_analysis_without_holds_is_singular_at_the_filter() {
-    // The four analyses from the initial values, and those with a small signal at the last instant of a transient, which releases the holds (§16.4.2).
-    let program = GalleryBench::harnessed("F.2", "f2");
-    let mut texts = WalkthroughRun::singular_outside_a_transient(&program, "pll.c2", "pll.vc");
+    // the four analyses from the initial values
+    for text in WalkthroughRun::singular_outside_a_transient(&GalleryBench::harnessed("F.2", "f2"), "pll.c2", "pll.vc") {
+        assert!(text.contains("Gallery.pll.vc") && text.contains("Gallery.pll.mid"), "the failure names `vc` and `mid`: {text}");
+    }
+}
+
+#[test]
+fn loop_small_signal_at_a_transients_last_instant_has_a_solution() {
+    // §16.4 rule 2: `ac` and `noise` solve no point there, and are linearized around the transient's final solution. No model of the loop has a
+    // stimulus or a noise source, so the response and the density are 0
     let request = RequestOverrides { stop: Some(1e-9), ..RequestOverrides::default() };
+    let program = GalleryBench::harnessed("F.2", "f2");
     let mut session = program.open(WalkthroughRun::request("transient", &["pll.vc"], request)).unwrap_or_else(|failure| panic!("{failure}"));
     session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
-    let there = [("ac", RequestAnalysis::Ac { from: 1.0, to: 1e3, grid: RequestGrid::Points(2) }), ("noise", RequestAnalysis::Noise { output: "pll.vc".into(), input: None, from: 1.0, to: 1e3, grid: RequestGrid::Points(2) })];
-    for (analysis, request) in there {
-        texts.push(WalkthroughRun::singular_text(analysis, session.analyze_here(request, &["pll.vc".to_string()], &mut Ignore).err()));
-    }
-    for text in texts {
-        assert!(text.contains("Gallery.pll.vc") && text.contains("Gallery.pll.mid"), "the failure names `vc` and `mid`: {text}");
+    let ac = RequestAnalysis::Ac { from: 1.0, to: 1e3, grid: RequestGrid::Points(2) };
+    let noise = RequestAnalysis::Noise { output: "pll.vc".into(), input: None, from: 1.0, to: 1e3, grid: RequestGrid::Points(2) };
+    for (name, analysis) in [("ac", ac), ("noise", noise)] {
+        let table = session.analyze_here(analysis, &[], &mut Ignore).unwrap_or_else(|failure| panic!("`{name}`: {failure}"));
+        let given: Vec<f64> = table.rows.iter().map(|row| WalkthroughRun::real(&row[1])).collect();
+        assert_eq!(given, [0.0, 0.0], "`{name}`");
     }
 }
 

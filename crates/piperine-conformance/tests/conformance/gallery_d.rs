@@ -417,6 +417,14 @@ impl Modulator {
     fn run() -> GalleryReading {
         GalleryBench::harnessed("D.5", "d5").transient(3e-8, None, &["q", "modulator.x"])
     }
+
+    /// The modulator with 0.5 V and a stimulus of 1 V behind 1 kohm at its input.
+    fn driven() -> GalleryBench {
+        let root = "module Oscillator(out clk: Bit = false) {}\ndigital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }\n\
+                    module Behind(p: Electrical) {}\nanalog for Behind { i(p) +> (v(p) - 0.5) / 1000.0 - ac_stim(1m); }\n\
+                    module Gallery() {\n    signal clk: Bit;\n    signal q: Bit;\n    signal vin: Electrical;\n    let oscillator = Oscillator(clk);\n    let behind = Behind(vin);\n    let modulator = DeltaSigma1(vin, clk, q);\n}\n";
+        GalleryBench::placed("D.5", root)
+    }
 }
 
 #[test]
@@ -432,10 +440,7 @@ fn d5_transient_starts_held_and_releases_with_no_jump() {
 #[test]
 fn d5_the_input_is_probed_and_carries_no_flow() {
     // 0.5 V behind 1 kohm: it stays 0.5 V while the integrator runs
-    let root = "module Oscillator(out clk: Bit = false) {}\ndigital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }\n\
-                module Behind(p: Electrical) {}\nanalog for Behind { i(p) +> (v(p) - 0.5) / 1000.0; }\n\
-                module Gallery() {\n    signal clk: Bit;\n    signal q: Bit;\n    signal vin: Electrical;\n    let oscillator = Oscillator(clk);\n    let behind = Behind(vin);\n    let modulator = DeltaSigma1(vin, clk, q);\n}\n";
-    let run = GalleryBench::placed("D.5", root).transient(12e-9, Some(3e-9), &["vin"]);
+    let run = Modulator::driven().transient(12e-9, Some(3e-9), &["vin"]);
     for row in 0..run.len() {
         GalleryReading::assert_voltage(run.number(row, 1), 0.5, "`vin`");
     }
@@ -478,22 +483,22 @@ fn d5_a_commit_of_the_bit_already_held_makes_no_jump_and_stays_a_time_point() {
 }
 
 #[test]
-fn d5_ac_and_noise_at_a_transients_last_instant_are_singular() {
-    // §16.4.2: their operating point there is an equilibrium solve with nothing held, as when run alone
+fn d5_ac_and_noise_at_a_transients_last_instant_have_a_response() {
+    // §16.4 rule 2: they solve no point there, and are linearized around the transient's final solution. `x` integrates the input's 1 V
+    // through `r`: |x| = 1 / (w r c), a quarter turn behind; no model of the design has a noise source
     let overrides = RequestOverrides { stop: Some(8e-9), ..GalleryBench::request("transient", &["modulator.x"]) };
-    let mut session = GalleryBench::harnessed("D.5", "d5").open(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let mut session = Modulator::driven().open(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
     let ac = RequestAnalysis::Ac { from: 1e6, to: 1e6, grid: RequestGrid::Points(1) };
     let noise = RequestAnalysis::Noise { output: "modulator.x".into(), input: None, from: 1e6, to: 1e6, grid: RequestGrid::Points(1) };
-    for analysis in [ac, noise] {
-        match session.analyze_here(analysis, &[], &mut Ignore) {
-            Ok(table) => panic!("a singular solve, found {table:?}"),
-            Err(failure) => {
-                assert_eq!(failure.code().map(|code| code.as_str().to_string()), Some("E0503".to_string()), "{failure}");
-                assert!(failure.to_string().contains("modulator.x"), "{failure}");
-            }
-        }
-    }
+    let mut there = |analysis| GalleryReading { table: session.analyze_here(analysis, &[], &mut Ignore).unwrap_or_else(|failure| panic!("{failure}")) };
+    let (response, density) = (there(ac), there(noise));
+    let expected = 1.0 / (std::f64::consts::TAU * 1e6 * 100e3 * 1e-12);
+    assert_eq!((response.len(), density.len()), (1, 1));
+    assert!(ToleranceContract::AC_MAGNITUDE.holds(expected, response.number(0, 1)), "|x| = {}, expected {expected}", response.number(0, 1));
+    let phase = response.number(0, 2).to_radians();
+    assert!(ToleranceContract::AC_PHASE.holds(-std::f64::consts::FRAC_PI_2, phase), "arg x = {phase}");
+    assert_eq!(density.number(0, 1), 0.0, "onoise");
 }
 
 #[test]
