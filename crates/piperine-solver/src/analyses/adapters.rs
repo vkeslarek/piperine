@@ -132,7 +132,7 @@ impl DigitalSolverAdapter {
             .enumerate()
             .map(|(slot, n)| {
                 let spec = &digital.plan().nets[n.0 as usize];
-                let whole = written(*n).unwrap_or_else(|| spec.initial_value.clone());
+                let whole = written(*n).or_else(|| bound.analysis_value(*n, &spec.initial_value, analyses)).unwrap_or_else(|| spec.initial_value.clone());
                 NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size)
             })
             .collect::<Result<Vec<_>>>()?;

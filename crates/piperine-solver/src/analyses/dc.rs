@@ -359,6 +359,8 @@ impl<'a> DcSolver<'a> {
         let more_points = self.more_points;
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
+        let analyses: &[LinkageKind] = if self.sweep_point { &[self.analysis, LinkageKind::AnalysisDcSweep] } else { &[self.analysis] };
+        bound.enter_analyses(analyses);
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
@@ -366,7 +368,6 @@ impl<'a> DcSolver<'a> {
         let changes = std::mem::take(&mut bound.host_changes);
         self.previous_point = bound.sweep_solution.take().filter(|_| self.after_point);
         let after_point = self.after_point;
-        let analyses: &[LinkageKind] = if self.sweep_point { &[self.analysis, LinkageKind::AnalysisDcSweep] } else { &[self.analysis] };
         let mut side = DigitalSolverAdapter::new(digital, bound, analyses)?;
         if after_point {
             side = side.continuing(changes)?;
