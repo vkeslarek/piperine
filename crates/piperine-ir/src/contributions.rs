@@ -111,9 +111,12 @@ impl<'a> Contributions<'a> {
                             next.extend(statements.iter().map(|s| ContributionStep::Statement(*s)));
                             next.extend(value.iter().map(|v| ContributionStep::Expression(*v)));
                         }
-                        // A loop's statements are its own (`Ir::check` refuses a contribution
-                        // in one); only its operands are walked here.
-                        other => next.extend(Contributions::operands(other).into_iter().map(ContributionStep::Expression)),
+                        // A closure's body and a dispatch's arms are not the analog block's own statements: a
+                        // contribution there is refused by `Ir::check`, so the walk does not enter them.
+                        Expression::Closure { .. } | Expression::Dispatch { .. } => {}
+                        // A loop's statements are its own (`Ir::check` refuses a contribution in one); only its
+                        // operands are walked here.
+                        form => next.extend(form.operands().into_iter().map(ContributionStep::Expression)),
                     }
                 }
             }
@@ -121,26 +124,5 @@ impl<'a> Contributions<'a> {
             stack.extend(next.into_iter().rev());
         }
         out
-    }
-
-    /// The operand expressions of a form other than an `if` or a block. A closure's body and a
-    /// callee's body are not the analog block's own statements: a contribution there is refused
-    /// by `Ir::check`, so the walk does not enter them.
-    fn operands(kind: &Expression) -> Vec<ExpressionId> {
-        match kind {
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => Vec::new(),
-            Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
-            Expression::Closure { .. } | Expression::Dispatch { .. } | Expression::If { .. } | Expression::Block { .. } => Vec::new(),
-            Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => vec![*expression],
-            Expression::LevelCast { expression, .. } => vec![*expression],
-            Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
-            Expression::Same { first: a, second: b } => vec![*a, *b],
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
-            Expression::Stimulus { magnitude: mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
-            Expression::SessionParameter { .. } => Vec::new(),
-            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => kind.operands(),
-        }
     }
 }

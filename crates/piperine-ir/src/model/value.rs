@@ -475,7 +475,8 @@ impl TableControl {
 
 impl Expression {
     /// The expressions the form evaluates directly, in evaluation order: not the statements of a
-    /// block or a loop body (`Expression::statements`).
+    /// block or a loop body (`Expression::statements`). The passes that only walk a form ask this and
+    /// `statements`, so both name every variant: a new one does not compile until it says what it holds.
     pub fn operands(&self) -> Vec<ExpressionId> {
         match self {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
@@ -512,7 +513,12 @@ impl Expression {
     pub fn statements(&self) -> &[StatementId] {
         match self {
             Expression::Block { statements: body, .. } | Expression::Loop { body } | Expression::While { body, .. } | Expression::ForRange { body, .. } => body,
-            _ => &[],
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => &[],
+            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::SessionParameter { .. } | Expression::Others(_) | Expression::Resolve { .. } => &[],
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Math { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
+            Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => &[],
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => &[],
+            Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => &[],
         }
     }
 

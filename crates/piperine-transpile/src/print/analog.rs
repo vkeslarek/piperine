@@ -437,24 +437,10 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 // a function used as a value reads the environment its closure passes on
                 Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
-                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
-                Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
-                Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
-                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. }) => stack.extend(aggregate.operands()),
-                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     block = Some(blocks.enter(block, self.ir, stmts));
                     stack.extend(self.operands_run(prepared, stmts, sources));
                     stack.extend(value);
-                }
-                Expression::Math { arguments: args, .. } => stack.extend(args),
-                Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => stack.push(*x),
-                Expression::Closure { body, .. } => stack.push(*body),
-                control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Dispatch { .. }) => {
-                    stack.extend(control.operands());
-                    stack.extend(self.operands_run(prepared, control.statements(), sources));
                 }
                 Expression::Carrier(c) => {
                     sources.insert(PlanSource::Carrier(*c));
@@ -487,7 +473,6 @@ impl<'a> AnalogPrinter<'a> {
                     sources.insert(PlanSource::CarrierPrevious(*carrier));
                     stack.push(*index);
                 }
-                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Fired(_) => {}
                 Expression::Derivative(k) => {
                     sources.insert(PlanSource::Derivative(*k));
                 }
@@ -499,6 +484,11 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 Expression::Previous(c) => {
                     sources.insert(PlanSource::CarrierPrevious(*c));
+                }
+                // every other form reads what its operands and its statements read
+                form => {
+                    stack.extend(form.operands());
+                    stack.extend(self.operands_run(prepared, form.statements(), sources));
                 }
             }
             open.extend(stack.into_iter().map(|under| (under, block)));

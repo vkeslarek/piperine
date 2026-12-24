@@ -124,23 +124,9 @@ impl<'d, 't> Elaboration<'d, 't> {
         let any = |es: &[LoweredExpr]| es.iter().any(|e| self.continuous(*e));
         match kind {
             Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Environment(ValueEnvironment::Time | ValueEnvironment::Static | ValueEnvironment::Gmin | ValueEnvironment::SourceScale | ValueEnvironment::Frequency) => true,
-            Expression::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) | Expression::SessionParameter { .. } | Expression::Fired(_) | Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Previous(_) => false,
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => self.continuous(*expr),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => self.continuous(*index),
-            Expression::Binary { left: lhs, right: rhs, .. } => any(&[*lhs, *rhs]),
-            Expression::Same { first: a, second: b } => any(&[*a, *b]),
-            Expression::LevelCast { expression: expr, .. } => self.continuous(*expr),
-            Expression::If { condition: cond, then, otherwise } => any(&[*cond, *then, *otherwise]),
-            Expression::Block { statements: stmts, value } => stmts.iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false)) || value.is_some_and(|v| self.continuous(v)),
             Expression::Call { function, arguments: args } => self.state.functions.variants.continuous(*function) || any(args),
-            Expression::Math { arguments: args, .. } => any(args),
-            Expression::Method { receiver, arguments: args, .. } => self.continuous(*receiver) || any(args),
-            Expression::Closure { body, .. } => self.continuous(*body),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => any(&[*x, *f]) || seed.is_some_and(|s| self.continuous(s)),
-            Expression::Stimulus { magnitude: mag, phase, .. } => self.continuous(*mag) || phase.is_some_and(|p| self.continuous(p)),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => {
-                any(&kind.operands()) || kind.statements().iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false))
-            }
+            // every other form is continuous when what it evaluates is; a leaf not named above is not
+            form => any(&form.operands()) || form.statements().iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false)),
         }
     }
 }

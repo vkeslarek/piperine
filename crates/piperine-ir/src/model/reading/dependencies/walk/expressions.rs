@@ -41,14 +41,6 @@ impl<'a> DependencyWalk<'a> {
     fn schedule_operands(&mut self, id: ExpressionId, in_body: bool, next: &mut Vec<Task>) {
         let ir = self.ir;
         match &ir.expressions[id.index()].kind {
-            Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => next.push(Task::Expression(*expression)),
-            Expression::Same { first: a, second: b } => next.extend([Task::Expression(*a), Task::Expression(*b)]),
-            Expression::LevelCast { expression, .. } => next.push(Task::Expression(*expression)),
-            Expression::Method { receiver, arguments: args, .. } => {
-                next.push(Task::Expression(*receiver));
-                next.extend(args.iter().map(|&a| Task::Expression(a)));
-            }
-            Expression::Binary { left: lhs, right: rhs, .. } => next.extend([Task::Expression(*lhs), Task::Expression(*rhs)]),
             Expression::If { condition: cond, then, otherwise } => {
                 // Each arm is walked inside its condition, which a contribution there reads.
                 next.extend([Task::Expression(*cond), Task::Hold(id)]);
@@ -65,12 +57,6 @@ impl<'a> DependencyWalk<'a> {
                 let outside = self.scope().locals.clone();
                 next.push(Task::Restore(outside));
             }
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => next.extend(args.iter().map(|&a| Task::Expression(a))),
-            // An aggregate is one abstract value: what its parts read (`finish`).
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
-                next.extend(ir.expressions[id.index()].kind.operands().into_iter().map(Task::Expression));
-            }
-            Expression::CallValue { callee, arguments: args } => next.extend([Task::Expression(*callee)].into_iter().chain(args.iter().map(|&a| Task::Expression(a)))),
             Expression::Dispatch { value, arms } => self.schedule_dispatch(id, *value, arms, next),
             Expression::Closure { body, .. } => {
                 // The parameters end with the closure.
@@ -94,7 +80,8 @@ impl<'a> DependencyWalk<'a> {
                 next.push(Task::Expression(*mag));
                 next.extend(phase.iter().map(|&p| Task::Expression(p)));
             }
-            _ => self.refuse(id, "a form with no operands to schedule"),
+            // every other form is its operands, walked in evaluation order
+            form => next.extend(form.operands().into_iter().map(Task::Expression)),
         }
     }
 
