@@ -33,3 +33,4 @@ pub mod solver_entry;
 pub mod temperature;
 pub mod term_rates;
 pub mod truncation;
+pub mod undeclared_slope;

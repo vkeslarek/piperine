@@ -956,7 +956,7 @@ impl Assembly {
 
     /// The relative step of every central difference a parameter's derivative takes: the steady gain of a
     /// `CONVOLUTION` term here, and the sensitivity's fallback over a param (`.sens`'s step). A step, not a tolerance.
-    pub const RELATIVE_DIFFERENCE_STEP: f64 = 1e-6;
+    pub const RELATIVE_DIFFERENCE_STEP: f64 = piperine_abi::difference::CentralDifference::RELATIVE_STEP;
 
     /// Whether `param_stamps` of instance `instance` against the pins `wrt` takes a central difference: the instance has
     /// a `CONVOLUTION` term whose steady-gain function reads a listed pin that moves with the param. Its kernel
