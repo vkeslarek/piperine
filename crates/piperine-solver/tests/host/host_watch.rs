@@ -51,7 +51,8 @@ impl WatchedClock {
         let clock = circuit.bound().names.nets["net:clk"];
         let waits = if watches { vec![HostWait::Rise(HostPlace { net: NetId(clock.0), element: None })] } else { Vec::new() };
         let until = Until { waits, stop: None };
-        let options = TransientAnalysisOptions::new(3.5e-6, 0.3e-6);
+        // a first step of 290 ns, then 35 ns at most: no step of the controller's own ends on an edge
+        let options = TransientAnalysisOptions::new(3.5e-6, 0.29e-6);
         let mut live = LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default(), policy: Policy::default() }).expect("a transient");
         let mut stops = Vec::new();
         loop {
