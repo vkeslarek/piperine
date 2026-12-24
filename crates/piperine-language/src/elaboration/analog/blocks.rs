@@ -48,6 +48,7 @@ impl AnalogLowering<'_, '_, '_> {
             let all = stmts.get_or_insert_with(Vec::new);
             all.extend(scope.values.named.take_statements());
             all.extend(lowered);
+            all.extend(self.contribute_published_lets(scope, block));
         }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
@@ -109,7 +110,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A probe of the potential between `plus` and `minus`, neither an explicit node, read by the module of the frame `scope` stands in
     /// (`instance_results.rs`).
-    pub(super) fn probe_from(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn probe_from(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
         let probe = self.emit(Expression::Probe { plus, minus }, ty, origin);
         if self.state.structure.frames.len() > 1 {
             self.state.analog.probe_readers.insert(probe, scope.values.frame);

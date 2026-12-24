@@ -1,7 +1,8 @@
 //! A parent reads a child's `analog` `let` at the host's path, `inst.analog.name` (§8.2.8, §21 rule 5): the value is the child's
 //! at the iterate of the solve, with its derivatives, so a current drawn through it converges and linearizes as if the child had
-//! drawn it. `Load` computes `twice` from `v(a)` through a `let` assigned under an `if`; every number here has a closed form. A
-//! write of a child's param the read took at elaboration is refused, and a run param reaches the read.
+//! drawn it. A value the child alone has, its branch flows and its sources among them, comes from a potential it gives. `Load`
+//! computes `twice` from `v(a)` through a `let` assigned under an `if`; every number here has a closed form. A write of a child's
+//! param the read took at elaboration is refused, and a run param reaches the read.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -244,13 +245,105 @@ fn sm29_ac4_host_and_parent_name_one_path() {
     let refusal = Bench::loaded("    i(s, gnd) +> load.analog.nothing;\n").refusal();
     assert!(refusal.contains("no `analog` `let` `nothing`"), "{refusal}");
 
-    // what a reader cannot compute is refused by name: the flow of a branch, a source
-    let items = "pub module Sense(a: Electrical) {}\nanalog for Sense {\n    let flowing = 2.0 * i(a, gnd);\n    let driven = 1.0e-3 * ac_stim(1.0);\n}\n";
-    let body = "    let load = Sense(s);\n";
-    let refusal = Bench::new(items, body, "    i(s, gnd) +> load.analog.flowing;\n").refusal();
-    assert!(refusal.contains("`flowing`, whose value reads a branch flow"), "{refusal}");
-    let refusal = Bench::new(items, body, "    i(s, gnd) +> load.analog.driven;\n").refusal();
-    assert!(refusal.contains("`driven`, whose value places a module, a noise source or an `ac_stim`"), "{refusal}");
+    // a value the child alone computes comes through potentials, and one that is no `f64` has none
+    let refusal = Resistive::bench("i(a, gnd) > 1.0e-3", "    i(s, gnd) +> if load.analog.g { 1.0e-3 } else { 0.0 };\n").refusal();
+    assert!(refusal.contains("E0460") && refusal.contains("`g`"), "{refusal}");
+}
+
+/// `Resistive` draws `1m·v(a)`; its `let` `g` reads what the module alone has.
+struct Resistive;
+
+impl Resistive {
+    /// The bench of the module with `value` as `g` and `block` as the `analog` block of its reader.
+    fn bench(value: &str, block: &str) -> Bench {
+        let items = format!("module Half(x: f64) -> f64 {{ 0.5 * x }}\npub module Resistive(a: Electrical) {{}}\nanalog for Resistive {{\n    i(a, gnd) +> 1.0e-3 * v(a);\n    let g = {value};\n}}\n");
+        Bench::new(&items, "    let load = Resistive(s);\n", block)
+    }
+
+    /// The magnitude of `v(s)` over an `ac` run of `bench`, one for each frequency.
+    fn magnitudes(bench: &Bench) -> Vec<f64> {
+        let ac = RequestOverrides { analysis: Some("ac".into()), from: Some(1.0), to: Some(10.0), points: Some(2), ..RequestOverrides::default() };
+        Bench::column(&bench.table(ac, &["s"]), "mag(Top.s)")
+    }
+}
+
+#[test]
+fn sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow() {
+    // the reader draws twice the child's current beside it: `(10 - s)/1k = 1m·s + 2m·s`, so `s = 2.5`, and `v(n)` reaches it by 1/4
+    for value in ["2.0 * i(a, gnd)", "2.0 * a.inflow()"] {
+        let bench = Resistive::bench(value, "    i(s, gnd) +> load.analog.g;\n");
+        let read = bench.operating_point(&["s", "Top.load.analog.g"]);
+        Bench::assert_close(value, 2.5, read[0]);
+        Bench::assert_close(value, 5.0e-3, read[1]);
+        for magnitude in Resistive::magnitudes(&bench) {
+            Bench::assert_close(value, 0.25, magnitude);
+        }
+    }
+    // each `f64` of a value with several
+    let bench = Resistive::bench("(i(a, gnd), [v(a), 2.0 * i(a, gnd)])", "    let (one, both) = load.analog.g;\n    i(s, gnd) +> both[1];\n    let seen = both[0] + 1.0e3 * one;\n");
+    let read = bench.operating_point(&["s", "Top.seen"]);
+    Bench::assert_close("parts", 2.5, read[0]);
+    Bench::assert_close("parts", 5.0, read[1]);
+    // what no one but the child computes has no derivative in the reader
+    let refusal = Resistive::bench("i(a, gnd)", "    let slope = ddx(load.analog.g, v(s));\n    i(s, gnd) +> 0.0 * slope;\n").refusal();
+    assert!(refusal.contains("E0459") && refusal.contains("a value of an instance"), "{refusal}");
+}
+
+#[test]
+fn sm29_ac10_a_value_that_places_a_module_or_a_source_is_read() {
+    // the module gives `0.5·s`: `(10 - s)/1k = 1m·s + 0.5m·s`, so `s = 4`
+    let placed = Resistive::bench("1.0e-3 * Half(v(a))", "    i(s, gnd) +> load.analog.g;\n");
+    Bench::assert_close("a module", 4.0, placed.operating_point(&["s"])[0]);
+    // the source is 0 in the operating point: `s = 5`; in `ac` the reader draws 0.5 mA: `1 - s = s + 0.5`
+    let driven = Resistive::bench("0.5e-3 * ac_stim(1.0)", "    i(s, gnd) +> load.analog.g;\n");
+    Bench::assert_close("a stimulus", 5.0, driven.operating_point(&["s"])[0]);
+    for magnitude in Resistive::magnitudes(&driven) {
+        Bench::assert_close("a stimulus", 0.25, magnitude);
+    }
+    // the reader differentiates the value itself, the source 0 in it: `d(s² + ac_stim)/ds = 2s`
+    let slope = Resistive::bench("v(a) * v(a) + ac_stim(1.0)", "    let slope = ddx(load.analog.g, v(s));\n    i(s, gnd) +> 0.0 * slope;\n");
+    Bench::assert_close("a derivative", 10.0, slope.operating_point(&["Top.slope"])[0]);
+}
+
+#[test]
+fn sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs() {
+    // `twice` is computed through a `let` an `if` assigns; `s = 2` as ever, so it is 8 mA and its derivative `4m·s`. Read by a body
+    // `let`, by a derivative there and by the input of a placement
+    let items = format!("{LOAD}module Hold(x: f64) -> f64 {{ 0.0 }}\nanalog for Hold {{ let seen = 2.0 * x; }}\n");
+    let body = "    let load = Load(s);\n    let drawn = 1.0e3 * load.analog.twice;\n    let slope = ddx(load.analog.twice, v(s));\n    let hold = Hold(1.0e3 * load.analog.twice);\n";
+    let bench = Bench::new(&items, body, "    i(s, gnd) +> load.analog.twice;\n");
+    let read = bench.operating_point(&["s", "Top.drawn", "Top.slope", "Top.hold.analog.seen"]);
+    for (value, expected) in read.iter().zip([2.0, 8.0, 8.0e-3, 16.0]) {
+        Bench::assert_close("alone", expected, *value);
+    }
+}
+
+#[test]
+fn sm29_ac12_a_child_placed_through_a_callable_param_is_read() {
+    // the module that places it and the one above read `g = 4m·s`: `s = 2`
+    let bank = |block: &str| format!("{GAIN}module Bank<C: Fn(Electrical)>(a: Electrical) {{ cell: C; pub let load = cell(a); }}\nanalog<C> for Bank<C> {{ {block} }}\n");
+    let body = "    let bank = Bank::<_>(s) { cell: Gain { k: 4.0e-3 } };\n";
+    let bench = Bench::new(&bank("i(a, gnd) +> load.analog.g;"), body, "");
+    Bench::assert_close("its placer", 2.0, bench.operating_point(&["s"])[0]);
+    let bench = Bench::new(&bank(""), body, "    i(s, gnd) +> bank.load.analog.g;\n");
+    Bench::assert_close("the one above", 2.0, bench.operating_point(&["s"])[0]);
+    let refusal = Bench::new(&bank(""), body, "    i(s, gnd) +> bank.load.analog.nothing;\n").refusal();
+    assert!(refusal.contains("E0161") && refusal.contains("no `analog` `let` `nothing` in module `Gain`"), "{refusal}");
+}
+
+#[test]
+fn sm29_ac13_a_run_param_reaches_a_read_below_the_top() {
+    // `mid` reads `g` of its own child: 5 V as written, 2 V under the run param
+    let nested = Bench::new(&format!("{GAIN}{MID}"), "    let mid = Mid(s);\n", "");
+    Bench::assert_close("as written", 5.0, nested.operating_point(&["s"])[0]);
+    Bench::assert_close("run param", 2.0, nested.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+    // one of two instances of the reader: the other keeps what is written, `(10 - s)/1k = 1m·s + 4m·s`
+    let pair = Bench::new(&format!("{GAIN}{MID}"), "    let mid = Mid(s);\n    let other = Mid(s);\n", "");
+    Bench::assert_close("one of two", 10.0 / 6.0, pair.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+    // one leaf of a composite param of a child of the top
+    let items = "struct Law { k: f64, scale: f64 }\nmodule Pair(a: Electrical) { law: Law = Law { k: 1.0e-3, scale: 1.0 }; }\nanalog for Pair { let g = law.k * law.scale * v(a); }\n";
+    let leaf = Bench::new(items, "    let load = Pair(s);\n", "    i(s, gnd) +> load.analog.g;\n");
+    Bench::assert_close("a leaf", 2.0, leaf.with_a_run_param("load.law.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
 }
 
 #[test]
@@ -320,10 +413,6 @@ fn sm29_ac8_a_run_param_reaches_the_read() {
     }
     let passed = Bench::new(GAIN, "    let load = Gain(s) { k: scale };\n", "    i(s, gnd) +> load.analog.g;\n").with_param("scale: f64 = 1.0e-3;");
     Bench::assert_close("passed on", 2.0, passed.with_a_run_param("Top.scale", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
-    // a reader below the top shares its body with its instances: refused, never read stale
-    let nested = Bench::new(&format!("{GAIN}{MID}"), "    let mid = Mid(s);\n", "");
-    let refusal = nested.with_a_run_param("mid.load.k", 4.0e-3).expect_err("refused");
-    assert!(refusal.contains("read by `Top.mid`") && refusal.contains("in the source"), "{refusal}");
 }
 
 /// `Load` draws nothing; its `let` is `value`, after the functions `functions`.
@@ -371,8 +460,12 @@ fn sm29_a_read_stands_in_the_arguments_of_the_reader_s_function_call() {
 
 #[test]
 fn sm29_a_function_the_read_let_calls_is_walked_for_a_source() {
-    let refusal = Called::bench("fn excited(x: f64) -> f64 { x + ac_stim(1.0) }\n", "excited(1.0e-3 * v(a))").refusal();
-    assert!(refusal.contains("places a module, a noise source or an `ac_stim`"), "{refusal}");
+    // the child computes it: 5 V at the operating point, and `1 - s = s + 0.5` in `ac`
+    let bench = Called::bench("fn excited(x: f64) -> f64 { x + ac_stim(0.5e-3) }\n", "excited(1.0e-3 * v(a))");
+    Bench::assert_close("operating point", 5.0, bench.operating_point(&["s"])[0]);
+    for magnitude in Resistive::magnitudes(&bench) {
+        Bench::assert_close("ac", 0.25, magnitude);
+    }
 }
 
 /// `Cell` is 1 kOhm and two signals: `v(w) = 1m·v(x)` over `v(x) = v(a)²`, so `gm = 2m·v(a)` and `second = 2m`.
@@ -432,7 +525,7 @@ fn a_derivative_of_a_read_follows_the_signals_of_the_child() {
     Bench::assert_close("a stimulus", 10.0, slope);
     // a flow of the child is the child's: no value of it in the reader
     let refusal = Shared::bench("1.0e3 * i(a, gnd)").refusal();
-    assert!(refusal.contains("E0459") && refusal.contains("a signal of an instance"), "{refusal}");
+    assert!(refusal.contains("E0459") && refusal.contains("a value of an instance"), "{refusal}");
 }
 
 /// `Shared` is 1 kOhm and a signal `w` whose value its `let` `seen` reads.

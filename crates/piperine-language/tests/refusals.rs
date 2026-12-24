@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::Span;
-use piperine_language::refusal::forms::{AnalogForm, ItemForm, StructureForm, ValueForm};
+use piperine_language::refusal::forms::{AnalogForm, ItemForm, ValueForm};
 use piperine_language::refusal::{Refusal, RefusalOwner, RefusalRow, RefusedForm};
 
 /// The sources of this crate, read as text.
@@ -66,7 +66,6 @@ impl RefusalTable {
         let mut entries = Vec::new();
         entries.extend(ValueForm::ALL.iter().map(|form| (RefusedForm::Value(*form), form.row())));
         entries.extend(AnalogForm::ALL.iter().map(|form| (RefusedForm::Analog(*form), form.row())));
-        entries.extend(StructureForm::ALL.iter().map(|form| (RefusedForm::Structure(*form), form.row())));
         entries.extend(ItemForm::ALL.iter().map(|form| (RefusedForm::Item(*form), form.row())));
         entries
     }
@@ -301,8 +300,8 @@ impl RefusalLedger {
     /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
-    /// Plus the four a parent's read of a child's
-    /// `analog` `let` is refused by (GAPS L116), which their owners empty.
+    /// The four a parent's read of a child's `analog` `let` was refused by went when the child came to give the value as a potential, and
+    /// the `Structure` family with the last of them (T737).
     /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
     /// holds the placement, which is legal (§8.3.5), and an expression at an `out` port, which the checker refuses first (`E0314`).
     /// Less 49: the array with gaps, the reaches by name and the forms of structure.
@@ -315,7 +314,7 @@ impl RefusalLedger {
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
     /// expression like any other.
     fn family_sums() -> [(&'static str, usize); 4] {
-        [("Value", 148), ("Analog", 38), ("Structure", 1), ("Item", 23)]
+        [("Value", 148), ("Analog", 35), ("Item", 23)]
     }
 }
 
@@ -332,7 +331,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 210, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 206, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -344,7 +343,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 210, "the four sums add up to 210 = 148 + 38 + 1 + 23; the table had 510 rows");
+    assert_eq!(total, 206, "the three sums add up to 206 = 148 + 35 + 23; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,

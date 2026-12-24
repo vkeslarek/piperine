@@ -38,16 +38,28 @@ impl AnalogLowering<'_, '_, '_> {
             let origin = spec.origin.clone();
             self.state.digital.structure.nodes.push((spec, plan));
             let inside = Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1);
-            let branch = scope.analog.branches.add(0, Branch { plus: Terminal::Node(port_node), minus: inside, kind: BranchKind::Potential });
-            let data = self.state.design.declaration_data(port);
-            scope.analog.contributions.push(ContributionRecord { branch, quantity: QuantityRole::Potential, conditions: Vec::new(), file: data.file, span: data.span, called_from: None });
             let zero = self.values().constant_expression(TypeConstant::Real(IrReal::new(0.0)), ValueType::F64, origin);
-            stmts.push(self.statement(Statement::Contribute { branch, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value: zero }] }));
+            let (branch, contribution) = self.contribute_across(scope, port, (Terminal::Node(port_node), inside), zero);
+            stmts.push(contribution);
             self.state.digital.structure.inflows.push(Inflow { port: port_node, branch });
             self.state.structure.frames[0].nodes.insert(port, inside);
             self.state.analog.ammeters.insert(port, branch);
         }
         stmts
+    }
+
+    /// The contribution of `value` to the potential of `node` against the reference, for the declaration `from`.
+    pub(in crate::elaboration) fn contribute_potential(&mut self, scope: &mut ElaboratorScope, from: DeclarationId, node: Terminal, value: LoweredExpr) -> LoweredStmt {
+        self.contribute_across(scope, from, (node, Terminal::Ground), value).1
+    }
+
+    /// A branch from `plus` to `minus` the source does not write, made for the declaration `from`, and the contribution that gives it the
+    /// potential `value` in every solve.
+    fn contribute_across(&mut self, scope: &mut ElaboratorScope, from: DeclarationId, (plus, minus): (Terminal, Terminal), value: LoweredExpr) -> (u32, LoweredStmt) {
+        let branch = scope.analog.branches.add(scope.values.frame, Branch { plus, minus, kind: BranchKind::Potential });
+        let data = self.state.design.declaration_data(from);
+        scope.analog.contributions.push(ContributionRecord { branch, quantity: QuantityRole::Potential, conditions: Vec::new(), file: data.file, span: data.span, called_from: None });
+        (branch, self.statement(Statement::Contribute { branch, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] }))
     }
 
     /// `p.inflow()` as a value: the flow of the ammeter branch of `p`, into one copy of an instance that stands for several.

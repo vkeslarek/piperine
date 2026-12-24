@@ -158,7 +158,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
-    pub(super) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
+    pub(in crate::elaboration) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
         match ty {
             ValueType::Tuple(parts) => parts.clone(),
             ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),

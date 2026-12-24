@@ -187,6 +187,7 @@ impl StructureLowering<'_, '_, '_> {
         param_specs.extend(self.inherited_params());
         param_specs.extend(self.lower_environment_params(&mut scope, module));
         self.lower_nodes(module);
+        self.open_published_lets(0);
         self.lower_nested_demands(module, &[ReachedKind::Node], false);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
         scope.analog.merged = self.merged_branches(&scope, module);
