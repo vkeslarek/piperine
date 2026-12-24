@@ -62,6 +62,7 @@ impl Optimize {
         let spec = space.differentiated(call.design.ir(), call.spec)?;
         let design = call.design.variant(&spec)?;
         let mut candidates = Candidates::new(BatchCall { design: &design, spec: &spec, options: call.options }, space, sink);
+        candidates.shown = &call.spec.streams;
         let limits = space.limits();
         let search = GradientSearch { combine: self.combine, max_iterations: self.iterations(limits.len()), limits };
         let end = search.run(&space.start(), &mut |point| candidates.judge_slopes(self, point))?;
@@ -196,7 +197,7 @@ impl SearchSpace {
 
     /// `spec` as each candidate of the gradient search runs it: no batch key, and every varied param among its `gradients`, by full
     /// path, after the ones it asks itself. The stream `checks` is among the ones it keeps, whatever it asks: the margins are read
-    /// from its records, and a candidate's sink sees them too. `P0010` for an analysis whose records have no gradient.
+    /// from its records. A candidate's sink sees them only when `spec` keeps them, as with every other search. `P0010` for an analysis whose records have no gradient.
     fn differentiated(&self, ir: &Ir, spec: &RunSpec) -> Result<RunSpec, Failure> {
         if !matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
             let name = spec.analysis.name();
@@ -392,6 +393,8 @@ struct Candidates<'a> {
     call: BatchCall<'a>,
     /// The params and their coordinates.
     space: &'a SearchSpace,
+    /// The streams the host's request keeps, all of them when it names none: `call` may run with `checks` beside them.
+    shown: &'a [String],
     /// The host's sink.
     sink: &'a mut dyn BatchSink,
     /// Every candidate so far, in order.
@@ -409,7 +412,7 @@ struct Candidates<'a> {
 impl<'a> Candidates<'a> {
     /// No candidate yet.
     fn new(call: BatchCall<'a>, space: &'a SearchSpace, sink: &'a mut dyn BatchSink) -> Candidates<'a> {
-        Candidates { call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, names_checked: false, first_failure: None }
+        Candidates { shown: &call.spec.streams, call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, names_checked: false, first_failure: None }
     }
 
     /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
@@ -419,17 +422,17 @@ impl<'a> Candidates<'a> {
 
     /// Runs the candidate at `point` and gives its rank with the slope of each margin of `optimize`, or why one of them has none.
     fn judge_slopes(&mut self, optimize: &Optimize, point: &[f64]) -> Result<Result<Slopes, NoGradient>, Failure> {
-        let mut ran = None;
-        let ranks = self.run_targets(optimize, &[point.to_vec()], &mut |result| ran = Some(result))?;
+        let (space, mut ran) = (self.space, None);
+        let ranks = self.run_targets(optimize, &[point.to_vec()], &mut |result| ran = Some(TargetSlopes::of_run(result, space)))?;
         let rank = ranks.first().copied().ok_or_else(|| Failure::Backend("a candidate of the gradient search was not ranked".into()))?;
-        let Some(result) = ran else { return Ok(Ok(Slopes { rank, objectives: Vec::new(), constraints: Vec::new() })) };
-        let given = result.outcome.gradients.as_ref().ok_or_else(|| Failure::Backend("a candidate of the gradient search ran with no gradients".into()))?;
-        Ok(TargetSlopes::of(&result.records, given, self.space)?.asked(optimize, rank))
+        // one whose margin is no number has failed, and nothing is asked of it
+        let Some(slopes) = ran.filter(|_| rank != CandidateRank::failed()) else { return Ok(Ok(Slopes { rank, objectives: Vec::new(), constraints: Vec::new() })) };
+        Ok(slopes?.asked(optimize, rank))
     }
 
     /// Runs the candidates at `points` as one batch, ranks each by the targets of `optimize` and hands what each that ran gave to
-    /// `ran`, in order, once the sink had it.
-    fn run_targets(&mut self, optimize: &Optimize, points: &[Vec<f64>], ran: &mut dyn FnMut(PointResult)) -> Result<Vec<CandidateRank>, Failure> {
+    /// `ran`, in order, before the sink has what the host's request keeps of it.
+    fn run_targets(&mut self, optimize: &Optimize, points: &[Vec<f64>], ran: &mut dyn FnMut(&PointResult)) -> Result<Vec<CandidateRank>, Failure> {
         let first = self.judged.len();
         let values: Vec<Vec<(String, f64)>> = points.iter().map(|point| self.space.values(point)).collect();
         // the engine counts the points of one batch from 0; the sink sees one count over the whole search
@@ -439,11 +442,10 @@ impl<'a> Candidates<'a> {
         let ended = runner.run(&mut batch, &mut |outcome| {
             if unknown.is_none() {
                 let values = values[outcome.index as usize].clone();
-                match self.take(optimize, values, outcome) {
-                    Ok(Some(result)) => ran(result),
-                    Ok(None) => {}
-                    Err(failure) => unknown = Some(failure),
+                if let Ok(result) = &outcome.result {
+                    ran(result);
                 }
+                unknown = self.take(optimize, values, outcome).err();
             }
         });
         match unknown {
@@ -452,10 +454,10 @@ impl<'a> Candidates<'a> {
         }
     }
 
-    /// Hands one outcome to the sink, keeps what it was judged and gives back what its run gave, if it ran. `E0801` when it is the first that ran
+    /// Hands one outcome to the sink, and keeps what it was judged. `E0801` when it is the first that ran
     /// and writes no target of a name `optimize` gives. A run with a margin that is no number reaches the sink as a failed candidate,
     /// `Failure::NanMargin` naming it.
-    fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<Option<PointResult>, Failure> {
+    fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<(), Failure> {
         let mut names = Ok(());
         let (result, judged) = match outcome.result {
             Ok(point) => {
@@ -472,10 +474,10 @@ impl<'a> Candidates<'a> {
             }
             Err(failure) => (Err(failure), None),
         };
-        let handed = self.hand_over(&outcome.values, result);
+        self.hand_over(&outcome.values, result);
         names?;
         self.judged.push(judged.unwrap_or_else(|| JudgedCandidate::failed(values)));
-        Ok(handed)
+        Ok(())
     }
 
     /// Takes the Monte Carlo run of each candidate at `points`, one after the other, and ranks each by its yield.
@@ -511,22 +513,35 @@ impl<'a> Candidates<'a> {
         Ok((share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new(), yield_share: Some(share) }))
     }
 
-    /// Hands the next candidate to the sink, counts it when it ran and gives its point back.
-    fn hand_over(&mut self, given: &[(String, HostValue)], result: Result<PointResult, Failure>) -> Option<PointResult> {
+    /// Hands the next candidate to the sink, with what the host's request keeps of its records, and counts it when it ran.
+    fn hand_over(&mut self, given: &[(String, HostValue)], result: Result<PointResult, Failure>) {
+        let result = result.map(|point| self.shown_of(point));
         self.sink.point(self.judged.len() as u32, given, &result);
         match result {
-            Ok(point) => {
-                self.ran += 1;
-                Some(point)
-            }
+            Ok(_) => self.ran += 1,
             Err(failure) => {
                 self.not_simulated += u32::from(failure.is_refused_by_where());
                 if self.first_failure.is_none() {
                     self.first_failure = Some(failure);
                 }
-                None
             }
         }
+    }
+
+    /// `point` without the records of `checks` the host's request does not keep, nor their gradients.
+    fn shown_of(&self, mut point: PointResult) -> PointResult {
+        point.records.retain(|record| self.shows(&record.instance, &record.stream));
+        if let Some(gradients) = &mut point.outcome.gradients {
+            gradients.entries.retain(|entry| self.shows(&entry.instance, &entry.stream));
+        }
+        point
+    }
+
+    /// Whether the host's request keeps the stream `stream` of `instance`, which the run of a candidate kept: only one of `checks` may be
+    /// there for the search alone.
+    fn shows(&self, instance: &str, stream: &str) -> bool {
+        let is_kept = |entry: &String| entry == stream || entry.strip_suffix(stream).and_then(|path| path.strip_suffix('.')) == Some(instance);
+        !ReservedStream::Checks.is(stream) || self.shown.is_empty() || self.shown.iter().any(is_kept)
     }
 
     /// `E0801` for a name or path of `objectives` or `constraints` that is none of `targets`, the targets of the `whole` named.
@@ -600,6 +615,12 @@ struct TargetSlopes {
 }
 
 impl TargetSlopes {
+    /// The targets of what the run of a candidate of the gradient search gave.
+    fn of_run(result: &PointResult, space: &SearchSpace) -> Result<TargetSlopes, Failure> {
+        let given = result.outcome.gradients.as_ref().ok_or_else(|| Failure::Backend("a candidate of the gradient search ran with no gradients".into()))?;
+        TargetSlopes::of(&result.records, given, space)
+    }
+
     /// The targets among `records`, what the run of a candidate gave, with `given`, its gradients with respect to every param of
     /// `space`.
     ///
