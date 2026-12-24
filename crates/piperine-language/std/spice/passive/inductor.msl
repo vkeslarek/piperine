@@ -100,7 +100,8 @@ analog for Inductor {
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        v(p, n) +> ddt(inductance * i(p, n)) / multiplier + ddt(root * flow(link, gnd));
+        // one state, the whole flux, as ngspice's `INDflux`: its truncation error is measured against that flux
+        v(p, n) +> ddt(inductance * i(p, n) / multiplier + root * flow(link, gnd));
     }
 }
 
@@ -157,7 +158,8 @@ analog for GeometricInductor {
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        v(p, n) +> ddt(inductance * i(p, n)) / multiplier + ddt(root * flow(link, gnd));
+        // one state, the whole flux, as ngspice's `INDflux`: its truncation error is measured against that flux
+        v(p, n) +> ddt(inductance * i(p, n) / multiplier + root * flow(link, gnd));
     }
 }
 
