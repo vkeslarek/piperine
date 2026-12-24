@@ -1,5 +1,6 @@
 //! What the host prints never changes what the model computes (docs/spec §15, §17.2 rule 2): the same design run with and without a
-//! printed `let` has the same records at the same times, in the order they were made.
+//! printed `let` has the same records at the same times, in the order they were made. Beside it, a
+//! `cross` no node moves is compiled as any other and fires in a design with nothing continuous.
 //!
 //! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns.
 
@@ -33,6 +34,16 @@ digital for Top {
 const WRITTEN_AT_SETTLE: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
 analog for Top { i(a, gnd) +> 1n * ddt(v(a)) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
 digital for Top { on settle() { n <- 1; emit(\"point\", t: now(), n: n); } }
+";
+
+/// Nothing continuous, and two crossings: of a value a carrier alone moves, from −0.5 to 0.5 at 10 ns, and of one the time alone
+/// moves, through zero at 23.45 ns.
+const CROSSED_WITHOUT_A_NODE: &str = "module Top() { signal n: Bit<u8> = 0; }
+digital for Top {
+    on at(10n) { n <- 1; }
+    on cross(n as f64 - 0.5) { emit(\"carrier\", t: now()); }
+    on cross(1e7 * now() - 0.2345) { emit(\"time\", t: now()); }
+}
 ";
 
 /// A 30 ns transient of one design.
@@ -125,4 +136,14 @@ fn a_printed_let_reads_a_settle_commit_at_the_next_time_point() {
     let values: Vec<&TableCell> = printed.table.rows.iter().map(|row| &row[1]).collect();
     assert_eq!(values[0], &TableCell::Real(0.0));
     assert!(values[1..].iter().all(|value| **value == TableCell::Real(2.0)), "{values:?}");
+}
+
+#[test]
+fn a_crossing_no_node_moves_is_compiled_and_fires() {
+    let run = Observation::of(CROSSED_WITHOUT_A_NODE, &[]);
+    // the solve at 10 ns reads the carrier before its change; the step after it, the shorter one of a jump, reads 0.5
+    let crossed = run.field("carrier", "t");
+    assert!(crossed.len() == 1 && crossed[0] > 10e-9 && crossed[0] < 12e-9, "{crossed:?}");
+    let timed = run.field("time", "t");
+    assert!(timed.len() == 1 && (timed[0] - 23.45e-9).abs() < 1e-12, "{timed:?}");
 }
