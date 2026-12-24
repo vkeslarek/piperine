@@ -11,7 +11,7 @@ use piperine_language::types::LogicPattern;
 use crate::composite::{CellShape, OptionType};
 use crate::failure::Failure;
 use crate::leaf_input::LeafInput;
-use crate::number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
+use crate::number_cell::NumberCell;
 use crate::session::ParamPath;
 
 /// One value a text gives: a real, or an integer held exactly (never through an `f64`).
@@ -123,22 +123,9 @@ impl ParamTextReading<'_> {
         Ok(ParamText::Pattern { bytes: pattern.bytes(plane) })
     }
 
-    /// The pin bytes of the text as a value of the number-width type `ty`, read in its own format (A.8 rule 8; an integer by
-    /// its digits, `0x`, `0o` or `0b`), never through an `f64`.
+    /// The pin bytes of the text as a value of the number-width type `ty` ([`NumberCell::bytes_of_text`]).
     fn exact(&self, ty: &ValueType) -> Result<Vec<u8>, Failure> {
-        if let Some(format) = FloatFormat::of(ty) {
-            let cell = FloatCell::parse(format, self.text).ok_or_else(|| self.refused(format!("it is not a number of type {ty}")))?;
-            if LiteralText::is_out_of_range(format.binary(), cell.bits, self.text) {
-                return Err(self.refused(format!("it is outside the range of {ty}")));
-            }
-            return Ok(cell.to_bytes());
-        }
-        let (signed, width) = match ty {
-            ValueType::UnsignedInteger(width) => (false, *width),
-            ValueType::Integer(width) => (true, *width),
-            other => return Err(self.refused(format!("a value of type {other} cannot be given as text"))),
-        };
-        WideCell::parse(signed, width, self.text).map(|cell| cell.to_bytes()).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty} in its range")))
+        NumberCell::bytes_of_text(ty, self.text).map_err(|why| self.refused(why))
     }
 
     /// The refusal of this text, `E0802` naming the param and the value.
@@ -206,6 +193,11 @@ impl ParamTextReading<'_> {
         }
         if self.ir.hand_written_levels(&variants.payload).is_none() && self.ir.is_composite_value(&variants.payload) {
             return Err(self.refused(format!("the payload is a composite: set `{prefix}tag` and the leaves of `{leaf}`")));
+        }
+        if NumberCell::is_number_width(&variants.payload) {
+            reading.exact(&variants.payload)?;
+            leaves.push((leaf, LeafInput::Text(reading.text.to_string())));
+            return Ok(leaves);
         }
         let payload = match reading.scalar(&variants.payload)? {
             ParamTextScalar::Real(real) => LeafInput::Number(real),

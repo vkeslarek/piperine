@@ -2690,3 +2690,13 @@ piperine-ir	(unit tests) differentiate/float_literal.rs	a_pattern_gives_the_valu
 piperine-transpile	(unit tests) runtime/float_width.rs	a_conversion_carries_the_tangent_rounded_to_the_width	kept: asserts the tangent on both sides of a conversion, where its neighbours stay in one width
 piperine-transpile	(unit tests) runtime/float_width.rs	a_step_and_a_held_value_have_the_tangent_of_what_they_are	kept: asserts the zero tangent of a step and that of the bound a clamp takes, where its neighbour asserts smooth functions
 piperine-transpile	(unit tests) runtime/float_width.rs	every_width_has_the_derivatives_of_its_functions	kept: asserts each function of each width against its closed form, where its neighbours assert conversions and steps
+piperine-api	params	a_dc_sweep_steps_one_leaf	kept: a `dc` run steps one leaf of a composite param
+piperine-api	params	a_dc_sweep_of_a_leaf_at_the_last_instant	kept: the same at the last instant of a transient
+piperine-api	params	a_dc_sweep_refuses_a_leaf_that_selects_structure_and_a_leaf_that_is_none	kept: the codes of a leaf that cannot be stepped
+piperine-api	params	a_batch_may_not_write_over_the_swept_leaf	kept: an axis over the swept leaf is refused and over another leaf is not
+piperine-api	params	a_number_set_on_a_float_width_is_what_the_host_reads_back	kept: an `f32` given a number reads it back
+piperine-api	params	a_set_gives_every_width_what_is_read_and_computed	kept: every width by `set`, number and text
+piperine-api	params	a_request_gives_every_width_what_is_read_and_computed	kept: every width by a request
+piperine-api	params	a_dc_sweep_gives_every_width_what_is_read_and_computed	kept: every width by a `dc` sweep
+piperine-api	params	a_number_halfway_between_two_values_goes_to_the_even_one	kept: ties go to even
+piperine-api	params	a_number_a_width_does_not_hold_is_e0802_at_every_door	kept: the code of a number a width does not hold

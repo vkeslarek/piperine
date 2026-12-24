@@ -10,8 +10,9 @@ use std::sync::Arc;
 use piperine_solver::prelude::{CircuitInstance, FlowTerm, HostHands, InstantAnalysis, InstantResult, LiveTransient, ParamWrite, StepObserver, StepView, WriteRefusal};
 
 use super::live::RunStage;
-use super::{HostWrite, ParamPath, Session};
+use super::{HostWrite, ParamTarget, Session};
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 use crate::noise::{NoiseOutput, NoiseProbe, NoiseReport};
 use crate::params::Params;
 use crate::pins::PinPins;
@@ -288,8 +289,8 @@ impl Session {
             return Err(Failure::Host { code: "P0010", message });
         }
         let ir = self.design.ir().clone();
-        let path = ParamPath::resolve(&ir, ir.top().path(), sweep)?;
-        path.refuse_structural(&ir, self.design.compiled().external_structure())?;
+        let target = ParamTarget::resolve(&ir, ir.top().path(), sweep)?;
+        target.param.refuse_structural(&ir, self.design.compiled().external_structure())?;
         // the points of a `dc` run (`DcSweepRunner`), counted the same way
         let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
             code: "P0010",
@@ -300,11 +301,11 @@ impl Session {
         let mut points = Vec::with_capacity(count);
         for value in &values {
             let mut pins = SweepPins { transient: self.suspended()?, writes: Vec::new() };
-            HostWrite::one(&mut table, self.design.compiled(), &mut pins, |write| Session::give_number(write, &ir, &path, *value))?;
+            HostWrite::one(&mut table, self.design.compiled(), &mut pins, |write| Session::give_value(write, &ir, &target, &HostValue::Real(*value)))?;
             writes.push(pins.writes);
             points.push(self.instant_columns(&probes, &table)?);
         }
-        Ok(InstantJob { analysis: InstantAnalysis::Sweep { points: writes }, shape: InstantShape::Sweep { label: path.label(), values }, probes, points })
+        Ok(InstantJob { analysis: InstantAnalysis::Sweep { points: writes }, shape: InstantShape::Sweep { label: target.label(), values }, probes, points })
     }
 
     /// The table of `result`, whose solved points were read into `points`.
