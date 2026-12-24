@@ -15,6 +15,7 @@
 //! - `operators`: the body `Op(a)` of the analog-operator tests (`Operators`); `structure`: the bodies of the
 //!   analog-structure tests (`Switching`, `ParamEvents`).
 //! - `live_defaults`: the bodies whose defaults read params no elaboration fixes (`LiveDefaults`).
+//! - `live_starts`: a body whose carriers start at values its params hold (`LiveStarts`).
 //!
 //! Data path: `IrBuilder` (the body written with its types) → `Alone` (placed under an empty top and checked) → `Ir`.
 
@@ -25,6 +26,7 @@ pub mod circuits;
 pub mod devices;
 pub mod digital;
 pub mod live_defaults;
+pub mod live_starts;
 pub mod mixed_design;
 pub mod operators;
 pub mod sources;

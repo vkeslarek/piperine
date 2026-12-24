@@ -258,9 +258,12 @@ argument, a generation range or condition, an array length, a param default and 
 > **Amendment.** §8.1.2: an initial value is no position that makes a param structural. A param that only an
 > initial value reads may be swept by a `Dc` analysis and `set` during a run; neither commits the initial
 > value again (§9 rule 4, §16.1 rule 2). The initial value is the one of the params the analysis starts with
-> (§5.1.9), which in a sweep are those of its first point. An implementation computes it at elaboration, so a
-> `set` made between the elaboration and the start of the run would not reach it and is refused with `E0803`;
-> the value is given before the elaboration. Decided under the user's delegation, 2026-12-24;
+> (§5.1.9), which in a sweep are those of its first point. A `set` made before
+> the start of the run moves the initial value of a node, and of a discrete carrier of one driver that holds a
+> `bool`, an integer or a float, declared in the body of a module with no result (**PARA REVISÃO**, live-param-defaults,
+> 2026-12-24). An implementation computes any other at elaboration (an array, a value with parts, a resolved
+> carrier, a carrier declared in generation, one of an operator), so such a `set` would not reach it and is
+> refused with `E0803`; the value is given before the elaboration. Decided under the user's delegation, 2026-12-24;
 > pending user review.
 
 > **Resolution.** §8.1.2 adds array lengths and instance-placing trip counts to the structural

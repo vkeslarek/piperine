@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{CarrierRole, InstanceId, Ir, TypeConstant, ValueType};
+use piperine_ir::{CarrierRole, InstanceId, Ir, StartItem, TypeConstant, ValueType};
 
 use crate::fusion::grouping::FusedDomain;
 use crate::fusion::nets::{FusedNet, FusionInputs};
@@ -103,12 +103,16 @@ struct MemberReads {
 }
 
 impl MemberReads {
-    /// Every read of a digital function or a reaction of the members of `domain`.
+    /// Every read of a digital function or a reaction of the members of `domain`, and each param a carrier of a member starts at,
+    /// which no function reads: the solver does when an analysis starts, from the net of the unit's port.
     fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain) -> MemberReads {
         let mut reads = MemberReads::default();
         for member in &domain.members {
             let instance = inputs.ir.instance(*member);
             let Some(plan) = inputs.plan_of(*member) else { continue };
+            for start in instance.body().live_starts() {
+                reads.params.entry((*member, start.param)).or_default();
+            }
             for read in plan.digital_reads().chain(plan.reactions().iter().flat_map(|r| r.reads.iter())) {
                 reads.add(instance, *read);
             }
@@ -169,8 +173,9 @@ impl FusedBoundary {
         FusedBoundary { internal, inputs: nets.chain(params).collect(), outputs }
     }
 
-    /// The nets something outside the domain reads or writes, and the ports of the design (an `in` or `out` carrier of
-    /// the top), which the host reaches.
+    /// The nets something outside the domain reads or writes, the ports of the design (an `in` or `out` carrier of the top),
+    /// which the host reaches, and the nets that start at a param, which the solver starts by name: a slot of the unit's state
+    /// starts at bytes of its shape.
     fn used_outside(ir: &Ir, usage: &crate::fusion::nets::NetUsage, domain: &FusedDomain) -> BTreeSet<FusedNet> {
         let mut used: BTreeSet<FusedNet> = BTreeSet::new();
         for instance in ir.instances().filter(|i| !domain.holds(i.id())) {
@@ -180,7 +185,16 @@ impl FusedBoundary {
         let top = ir.top();
         let ports = top.body().carriers().iter().enumerate().filter(|(_, c)| matches!(c.role, CarrierRole::In | CarrierRole::Out));
         used.extend(ports.map(|(c, _)| FusedNet::of(top, c as u32)));
+        used.extend(domain.members.iter().flat_map(|member| Self::started_at_params(ir.instance(*member))));
         used
+    }
+
+    /// The nets of `instance` that start at a param of its.
+    fn started_at_params(instance: piperine_ir::InstanceHandle<'_>) -> impl Iterator<Item = FusedNet> {
+        instance.body().live_starts().iter().filter_map(move |start| match start.item {
+            StartItem::Carrier(carrier) => Some(FusedNet::of(instance, carrier)),
+            StartItem::Node(_) => None,
+        })
     }
 
     /// Whether `net` is internal to the domain.
@@ -311,7 +325,7 @@ impl FusedState {
     }
 
     /// A slot per net of `nets`, laid by `cursor`.
-    fn slots(ir: &Ir, seeds: &BTreeMap<FusedNet, TypeConstant>, nets: &[FusedNet], writer: SlotWriter, cursor: &mut SlotCursor) -> Vec<FusedSlot> {
+    fn slots(ir: &Ir, seeds: &BTreeMap<FusedNet, Option<TypeConstant>>, nets: &[FusedNet], writer: SlotWriter, cursor: &mut SlotCursor) -> Vec<FusedSlot> {
         nets.iter()
             .map(|net| {
                 let (value_type, initial) = Self::type_and_initial(ir, seeds, net);
@@ -323,13 +337,12 @@ impl FusedState {
             .collect()
     }
 
-    /// The value type of `net` and its initial value: the first seed `seeds` holds for a design net, the private
-    /// carrier's own.
-    pub(crate) fn type_and_initial(ir: &Ir, seeds: &BTreeMap<FusedNet, TypeConstant>, net: &FusedNet) -> (ValueType, Option<TypeConstant>) {
+    /// The value type of `net` and its initial value: what `seeds` says of a design net, the private carrier's own.
+    pub(crate) fn type_and_initial(ir: &Ir, seeds: &BTreeMap<FusedNet, Option<TypeConstant>>, net: &FusedNet) -> (ValueType, Option<TypeConstant>) {
         match net {
             FusedNet::Design(id) => {
                 let held = ir.net(*id);
-                (held.value_type().clone(), seeds.get(net).copied().or(held.initial_value()))
+                (held.value_type().clone(), seeds.get(net).copied().unwrap_or(held.initial_value()))
             }
             FusedNet::Private { instance, carrier } => {
                 let body = ir.instance(*instance).body();
@@ -339,13 +352,15 @@ impl FusedState {
     }
 
     /// The initial value each design net starts with: that of the first carrier bound to it, in instance and carrier
-    /// order, that holds one (the bind's rule: the first pin with `HAS_INIT` seeds the net).
-    pub(crate) fn seeds(inputs: &FusionInputs<'_>) -> BTreeMap<FusedNet, TypeConstant> {
+    /// order, that holds one (the bind's rule: the first pin with `HAS_INIT` seeds the net); `None` for a net that starts at a
+    /// param, which no pin seeds.
+    pub(crate) fn seeds(inputs: &FusionInputs<'_>) -> BTreeMap<FusedNet, Option<TypeConstant>> {
         let mut seeds = BTreeMap::new();
         for instance in inputs.ir.instances().filter(|i| inputs.plan_of(i.id()).is_some()) {
             for (c, carrier) in instance.body().carriers().iter().enumerate() {
-                if let (FusedNet::Design(_), Some(value)) = (FusedNet::of(instance, c as u32), carrier.initial_value) {
-                    seeds.entry(FusedNet::of(instance, c as u32)).or_insert(value);
+                let net = FusedNet::of(instance, c as u32);
+                if matches!(net, FusedNet::Design(_)) && instance.body().has_initial_value(StartItem::Carrier(c as u32)) {
+                    seeds.entry(net).or_insert(carrier.initial_value);
                 }
             }
         }

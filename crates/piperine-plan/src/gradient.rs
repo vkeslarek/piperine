@@ -87,7 +87,7 @@ struct ParamWay {
     reaches: bool,
     /// By choosing one.
     selects: bool,
-    /// By an initial value, which the elaboration folds: the design holds its value and not what it is made from.
+    /// By an initial value, folded by the elaboration or taken when an analysis starts: the run does not carry its derivative.
     starts: bool,
 }
 
@@ -134,7 +134,7 @@ impl ParamWays {
             return vec![ParamWay { reaches: true, ..ParamWay::default() }; body.params().len()];
         }
         let flow = BodyFlow::of(body);
-        (0u32..).zip(body.params()).map(|(index, param)| ParamWay { starts: body.initial_params().contains(&param.name), ..flow.way(index) }).collect()
+        (0u32..body.params().len() as u32).map(|index| ParamWay { starts: body.starts_an_item(index), ..flow.way(index) }).collect()
     }
 
     /// Adds to the params of `parent` the ways of the param `derivation` gives, which `flow` says how it follows.

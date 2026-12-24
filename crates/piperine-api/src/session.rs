@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, InstanceHandle, Ir};
+use piperine_ir::{BodyId, ChildValue, InstanceHandle, Ir, StartItem};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -213,7 +213,7 @@ impl ParamPath {
             let operator = instances.iter().find_map(|p| ir.operator_at(p)).ok_or_else(missing)?;
             return Err(ParamPath::refuse_operator(&operator, param));
         };
-        if !instance.body().params().iter().any(|p| p.name == param && !p.is_inherited()) {
+        if !instance.body().params().iter().any(|p| p.name == param && p.is_declared()) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
         Ok(ParamPath { instance: instance.path().to_string(), param: param.to_string() })
@@ -321,19 +321,20 @@ impl ParamPath {
         }
     }
 
-    /// Whether another value of this param before a run is another design: it selects the body at elaboration, an initial value reads it,
-    /// or a read took it there (§8.2.8).
+    /// Whether another value of this param before a run is another design: it selects the body at elaboration, an initial value the body
+    /// folds reads it, or a read took it there (§8.2.8).
     pub(crate) fn fixes_design(&self, ir: &Ir) -> bool {
         self.selects_body(ir) || self.gives_an_initial_value(ir) || self.reader(ir).is_some()
     }
 
-    /// Whether an initial value reads this param, which is not structural (§8.1.2): the design holds the initial value of the param's
-    /// value at elaboration, and the param is written during a run as any other.
+    /// Whether an initial value the body folds reads this param, which is not structural (§8.1.2): the design holds the initial value of
+    /// the param's value at elaboration, and the param is written during a run as any other. A carrier or a node that starts at a param
+    /// (`Body::live_starts`) follows a write before the run and is none of these.
     pub(crate) fn gives_an_initial_value(&self, ir: &Ir) -> bool {
         ir.instance_at(&self.instance).is_some_and(|instance| instance.body().initial_params().contains(&self.param))
     }
 
-    /// `E0803` for a write of a param an initial value reads made between the open of a session and the start of its run: the analysis
+    /// `E0803` for a write of a param an initial value the body folds reads made between the open of a session and the start of its run: the analysis
     /// starts from the initial value of the params in force then (§5.1.9), and the design holds the one of the open.
     pub(crate) fn refuse_before_the_start(&self, ir: &Ir) -> Result<(), Failure> {
         if !self.gives_an_initial_value(ir) {
@@ -369,7 +370,8 @@ impl ParamPath {
 
     /// The params that move when this one does: the params of the children of its instance whose placement derives them from it
     /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`, or as the number of copies of the child it counts in,
-    /// then the params of its own instance that hold a default reading it, each as `<param> (its default)`; empty when none does.
+    /// then the params of its own instance that hold a default reading it, each as `<param> (its default)`, and the carriers and nodes
+    /// that start at it or at one of those, each as `the initial value of <name>`; empty when none does.
     pub fn derived(&self, ir: &Ir) -> Vec<String> {
         let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
         let body = instance.body();
@@ -392,22 +394,44 @@ impl ParamPath {
         derived
     }
 
-    /// The params of `instance` that hold a default reading the param at `index`, through other such defaults too, each as
-    /// `<param> (its default)`, in declaration order. A default reads only earlier params and the instance lists them
-    /// ascending, so one pass closes the chain.
-    fn defaulted(&self, ir: &Ir, instance: InstanceHandle<'_>, index: u32) -> Vec<String> {
+    /// What of its own instance starts at this param or at a default that reads it, each as `the initial value of <name>`.
+    fn started(&self, ir: &Ir) -> Vec<String> {
+        let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
+        let Some(index) = instance.body().params().iter().position(|param| param.name == self.param) else { return Vec::new() };
+        Self::starts_at(instance, &Self::defaults_moved(ir, instance, index as u32))
+    }
+
+    /// The carriers and the nodes of `instance` that start at one of the params `moved`, each as `the initial value of <name>`.
+    fn starts_at(instance: InstanceHandle<'_>, moved: &[u32]) -> Vec<String> {
         let body = instance.body();
-        let mut moved = vec![index];
-        let mut named = Vec::new();
-        for &held in instance.live_defaults() {
-            let Some(default) = body.live_default(held) else { continue };
-            if !DeriveParamReads::of(ir, default.expression).iter().any(|read| moved.contains(read)) {
-                continue;
-            }
-            moved.push(held);
-            named.extend(body.params().get(held as usize).map(|param| format!("{} (its default)", param.name)));
-        }
+        let name = |item: StartItem| match item {
+            StartItem::Carrier(carrier) => &body.carriers()[carrier as usize].name,
+            StartItem::Node(node) => &body.nodes()[node as usize].name,
+        };
+        body.live_starts().iter().filter(|start| moved.contains(&start.param)).map(|start| format!("the initial value of `{}`", name(start.item))).collect()
+    }
+
+    /// The params of `instance` that hold a default reading the param at `index`, through other such defaults too, each as
+    /// `<param> (its default)`, in declaration order, then what starts at one of them or at the param itself. A default reads
+    /// only earlier params and the instance lists them ascending, so one pass closes the chain.
+    fn defaulted(&self, ir: &Ir, instance: InstanceHandle<'_>, index: u32) -> Vec<String> {
+        let moved = Self::defaults_moved(ir, instance, index);
+        let held = moved[1..].iter().filter_map(|held| instance.body().params().get(*held as usize)).filter(|param| param.is_declared());
+        let mut named: Vec<String> = held.map(|param| format!("{} (its default)", param.name)).collect();
+        named.extend(Self::starts_at(instance, &moved));
         named
+    }
+
+    /// The param at `index` of `instance`, then those that hold a default reading it, through other such defaults too, ascending.
+    fn defaults_moved(ir: &Ir, instance: InstanceHandle<'_>, index: u32) -> Vec<u32> {
+        let mut moved = vec![index];
+        for &held in instance.live_defaults() {
+            let Some(default) = instance.body().live_default(held) else { continue };
+            if DeriveParamReads::of(ir, default.expression).iter().any(|read| moved.contains(read)) {
+                moved.push(held);
+            }
+        }
+        moved
     }
 }
 
@@ -828,8 +852,10 @@ impl Session {
                         return Err(Params::fixed_text(&param.label()));
                     }
                     param.refuse_read_at_elaboration(ir)?;
-                    if param.gives_an_initial_value(ir) {
-                        let message = format!("`wrt` names `{}`, which an initial value reads: the solver's difference keeps the initial value the design was elaborated with, so the derivative would leave out its share", param.label());
+                    let started = param.started(ir);
+                    if param.gives_an_initial_value(ir) || !started.is_empty() {
+                        let items = if started.is_empty() { String::new() } else { format!(" ({})", started.join(", ")) };
+                        let message = format!("`wrt` names `{}`, which an initial value reads{items}: the solver's difference is not taken through an initial value, so the derivative would leave out its share", param.label());
                         return Err(Failure::Host { code: "P0010", message });
                     }
                     let derived = param.derived(ir);

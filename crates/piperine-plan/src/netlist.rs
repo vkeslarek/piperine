@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NetWindows, NodeRef, ValueType};
+use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, IrNetId, TypeConstant, Holder, Ir, NetWindows, NodeRef, StartItem, ValueType};
 use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
-use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
+use piperine_solver::prelude::{StartItem as SolverStart, AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
 use crate::bind_index::BindIndex;
 use crate::array::ArrayPin;
+use crate::fusion::FusedNet;
 use crate::fusion::{FusedUnitPlan, FusionMode, FusionModeRequest, FusionPlan};
 use crate::pin::PinLayout;
 use crate::placement::FusedPlacement;
@@ -47,6 +48,20 @@ pub trait Modules {
     /// supplier fuses nothing.
     fn fused_unit(&self, _domain: usize) -> Option<&FusedUnitPlan> {
         None
+    }
+}
+
+/// The elements of array nets that start at what a bundle's field writes, whoever drives them (part II §7 rule 10).
+#[derive(Default)]
+struct KeptRuns {
+    /// By net, each run as its first element and its length.
+    runs: BTreeMap<IrNetId, Vec<(u64, u64)>>,
+}
+
+impl KeptRuns {
+    /// Whether the element `element` of `net` is one of them.
+    fn holds(&self, net: IrNetId, element: u64) -> bool {
+        self.runs.get(&net).into_iter().flatten().any(|(first, length)| (*first..first.saturating_add(*length)).contains(&element))
     }
 }
 
@@ -129,7 +144,8 @@ impl<'a> PlanNetlist<'a> {
     /// children (part II §5; `ir-rust` F-B1). A carrier's initial value is its pin's
     /// `HAS_INIT`, in the shape: it reaches the solver with the pin, and a net's own `init` is
     /// the initial value of the carrier that declares it, so it reaches the
-    /// solver the same way (F-B2).
+    /// solver the same way (F-B2). One that starts at a param has none: the circuit starts its net at the param of the instance
+    /// (`declare_starts`).
     ///
     /// Refused by name, as an IR the elaborator never gives: a net whose `init` no carrier of
     /// its declaring instance bound to it holds (dropping it would start the net unknown), and
@@ -153,7 +169,7 @@ impl<'a> PlanNetlist<'a> {
             builder.time_point_rule(rule);
         }
         self.declare_array_nets(&mut builder);
-        self.keep_element_values(&windows, &mut builder);
+        let kept = self.keep_element_values(&windows, &mut builder);
         for (name, value) in &self.session_parameters {
             builder.session_param(name, ParamValue::Real(*value));
         }
@@ -181,7 +197,34 @@ impl<'a> PlanNetlist<'a> {
             let values = self.instance_values(instance)?;
             builder.device(module, instance.path(), &values, &ports);
         }
+        for instance in ir.instances().filter(|instance| unit_of.contains_key(&instance.id()) || modules.module(instance.body().id()).is_some()) {
+            self.declare_starts(&mut builder, instance, &nodes, (&windows, &kept));
+        }
         builder.build()
+    }
+
+    /// Starts each carrier and node of `instance` whose initial value a param of it holds at that param (`CircuitBuilder::start`):
+    /// the net it is bound to, the elements of the array net its parent gives it, or its design node among `nodes`. A node bound to
+    /// ground starts nothing, nor does a carrier on an element that starts at what a bundle's field writes, whoever drives it (`kept`).
+    fn declare_starts(&self, builder: &mut CircuitBuilder, instance: InstanceHandle<'_>, nodes: &[AnalogReference], (windows, kept): (&NetWindows, &KeptRuns)) {
+        let body = instance.body();
+        for start in body.live_starts() {
+            let item = match start.item {
+                StartItem::Carrier(carrier) => {
+                    let net = FusedNet::of(instance, carrier).path(self.ir);
+                    match windows.window(instance, carrier as usize) {
+                        Some(window) if instance.net(carrier as usize).is_some_and(|held| kept.holds(held.id(), window.first)) => continue,
+                        Some(window) => SolverStart::Elements { net, first: window.first, length: window.length.unwrap_or(1) },
+                        None => SolverStart::Net(net),
+                    }
+                }
+                StartItem::Node(node) => match instance.bindings().get(node as usize) {
+                    Some(NodeRef::Node(id)) => SolverStart::Node(nodes[id.index()].clone()),
+                    Some(NodeRef::Ground) | None => continue,
+                },
+            };
+            builder.start(item, instance.path(), &body.params()[start.param as usize].name);
+        }
     }
 
     /// Where each member of the `units` placed units stands among the devices when nothing is fused: the netlist
@@ -311,8 +354,9 @@ impl<'a> PlanNetlist<'a> {
     }
 
     /// Declares what the elements of an array net start at whoever drives them: those of each carrier, in instance order, whose
-    /// initial value a bundle's field writes (`Body::keeps_initial_value`, part II §7 rule 10).
-    fn keep_element_values(&self, windows: &NetWindows, builder: &mut CircuitBuilder) {
+    /// initial value a bundle's field writes (`Body::keeps_initial_value`, part II §7 rule 10). Gives the runs.
+    fn keep_element_values(&self, windows: &NetWindows, builder: &mut CircuitBuilder) -> KeptRuns {
+        let mut kept = KeptRuns::default();
         for instance in self.ir.instances() {
             let body = instance.body();
             for (c, carrier) in body.carriers().iter().enumerate().filter(|(c, _)| body.keeps_initial_value(*c as u32)) {
@@ -320,9 +364,11 @@ impl<'a> PlanNetlist<'a> {
                 let Some(value) = carrier.initial_value else { continue };
                 let bytes = ArrayPin::initial_value(self.ir, carrier, value).or_else(|| PinLayout::bytes_in(self.ir, &carrier.value_type, value));
                 let run = windows.window(instance, c).map(|window| (window.first, window.length.unwrap_or(1)));
+                kept.runs.entry(net.id()).or_default().push(run.unwrap_or((0, u64::MAX)));
                 builder.kept_elements(net.path(), run, &bytes.unwrap_or_default());
             }
         }
+        kept
     }
 
     /// The ports of the pins of resolved carrier `c` of `instance` besides its value pin (`PlanPins::resolved`): the drive pin

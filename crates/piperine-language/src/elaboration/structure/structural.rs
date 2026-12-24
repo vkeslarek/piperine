@@ -613,7 +613,7 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         self.add_keys_that_feed_keys(with_generic);
-        // A param read by the initial value of a node or a carrier is a key and is not structural (§8.1.2): the body folds it there. What
+        // A param read by an initial value the body folds is a key and is not structural (§8.1.2). What
         // was found so far is structural, whatever initial value reads it too. A function value is fixed at elaboration (§8.1.19).
         self.state.structure.keys.reads_initial_values = true;
         for module in with_generic {
@@ -787,8 +787,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The params of `module` that the initial value of one of its nodes or carriers reads (`signal a:
-    /// Electrical = v0`, a port's default).
+    /// Electrical = v0`, a port's default) and the body folds: one the body holds as a param's fixes nothing (`live_starts.rs`).
     fn params_read_by_initial_values(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        self.initial_values(module).into_iter().filter(|(item, _)| !self.may_start_at_a_param(module, *item)).flat_map(|(_, value)| self.params_a_fold_reads(value)).collect()
+    }
+
+    /// The initial value of each node and carrier of `module` that has one, as written.
+    fn initial_values(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         let mut found = Vec::new();
         // the items of the body, and the ones its generation declares (SM-09: `signal s = k * base` inside a `for`)
         let mut pending: Vec<DeclarationId> = self.state.design.declaration_data(module).children.clone();
@@ -803,9 +808,7 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 _ => None,
             };
-            if let Some(value) = init {
-                found.extend(self.params_a_fold_reads(value));
-            }
+            found.extend(init.map(|value| (child, value)));
         }
         found
     }

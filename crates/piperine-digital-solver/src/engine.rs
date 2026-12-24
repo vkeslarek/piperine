@@ -13,6 +13,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::array::ElementRunInitialValue;
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::engine::observed::ObservedNets;
 use crate::fused::FusedPasses;
@@ -478,6 +479,21 @@ impl EngineDigital {
     /// param net, before the first instant.
     pub fn seed_param(&mut self, net: DigitalNetId, bytes: &[u8]) {
         self.store.seed(net, bytes);
+    }
+
+    /// Makes `bytes` what `net` starts the next analysis at (`start`), in place of the initial value it was bound with: that of a
+    /// carrier that starts at a param's value (§5.1.5). An analysis that runs is not touched.
+    pub fn set_initial_value(&mut self, net: DigitalNetId, bytes: &[u8]) {
+        let held = &mut self.plan.nets[net.0 as usize].initial_value;
+        held.clear();
+        held.extend_from_slice(bytes);
+    }
+
+    /// Makes the elements of the array net `net` that `run` holds, from `first` on, start the next analysis at its bytes, in place of
+    /// what they started at. An analysis that runs is not touched.
+    pub fn set_initial_elements(&mut self, net: DigitalNetId, first: u64, run: ElementRunInitialValue) {
+        let held = &mut self.plan.nets[net.0 as usize];
+        held.element_runs.give(first, run, held.size);
     }
 
     /// Marks the carrier `net` as holding no value yet, so the host's write that starts the run is

@@ -4,11 +4,12 @@
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::live_defaults::LiveDefaults;
+use piperine_ir_fixtures::live_starts::LiveStarts;
 
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyData, BodyId, BodyNode, Branch, BranchKind, QuantityRole, Child, TypeConstant, ValueEnvironment, Expression, ExpressionData,
-    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, LiveDefault, Local, MathFn,
+    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, LiveDefault, LiveStart, Local, StartItem, MathFn,
     IrNatureData, NatureId, NodeData, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, IrQuantity,
     IrReal, AnalogSite, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
@@ -38,6 +39,8 @@ impl Bounds {
             SerdeBound::<AnalogSite>(std::marker::PhantomData),
             SerdeBound::<Local>(std::marker::PhantomData),
             SerdeBound::<LiveDefault>(std::marker::PhantomData),
+            SerdeBound::<LiveStart>(std::marker::PhantomData),
+            SerdeBound::<StartItem>(std::marker::PhantomData),
             SerdeBound::<Child>(std::marker::PhantomData),
             SerdeBound::<FunctionData>(std::marker::PhantomData),
             SerdeBound::<ExpressionData>(std::marker::PhantomData),
@@ -207,4 +210,16 @@ fn a_live_default_round_trips_and_a_design_without_one_writes_no_key() {
     assert_eq!(body.live_default(0), None, "`r` reads no param");
     assert_eq!(back.top().live_defaults(), [1, 2]);
     assert!(!serde_json::to_string(&Corpus::ir()).expect("serialize").contains("live_defaults"), "a design without one writes no key");
+}
+
+#[test]
+fn a_live_start_round_trips_and_a_design_without_one_writes_no_key() {
+    // §5.1.5: the body keeps the param each carrier starts at, and no constant
+    let ir = LiveStarts::ir();
+    let back: Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serialize")).expect("deserialize");
+    assert_eq!(back, ir);
+    let body = back.bodies().find(|body| body.name() == "Holder").expect("Holder");
+    assert_eq!([0, 1, 2].map(|carrier| body.start_param(StartItem::Carrier(carrier))), [Some(0), Some(1), None]);
+    assert_eq!([0, 1, 2].map(|carrier| body.has_initial_value(StartItem::Carrier(carrier))), [true, true, false]);
+    assert!(!serde_json::to_string(&Corpus::ir()).expect("serialize").contains("live_starts"), "a design without one writes no key");
 }

@@ -238,7 +238,7 @@ impl Metadata {
         let mut params = Vec::new();
         let reach = GradientReach::of(ir);
         for instance in ir.instances() {
-            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
+            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| param.is_declared()) {
                 let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
                 let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
                 let info = Self::param_info(ir, held, &instance, i, param);

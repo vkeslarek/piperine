@@ -259,7 +259,7 @@ fn a_binding_before_the_run_fires_no_changed() {
 #[test]
 fn an_initial_value_over_a_param_follows_its_binding() {
     // AS-15 AC 1: `signal s: Bit<f64> = k0;` holds `k0` from (0, 0): 2.5 by default, and 4.0 after
-    // `--param Top.k0=4.0` (the param is structural: the binding selects the variant that folds it).
+    // `--param Top.k0=4.0` (`s` starts at the param, whose value the binding gives).
     let top = "module Top() {\n    k0: f64 = 2.5;\n    signal s: Bit<f64> = k0;\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(0.5m) { emit(\"s\", v: s); } }\n";
     let value = |records: &[(String, Vec<(String, piperine_api::RecordField)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
     assert_eq!(value(&BoundSession::emitted(top, vec![])), 2.5, "the default");

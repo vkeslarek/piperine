@@ -1,6 +1,7 @@
 //! A param an initial value reads (Part III §8.1.2, Part II §5.1.9, Part V §16.1): the initial value is the one of the params the
 //! analysis starts with, a write during the run changes every other read of the param and commits no initial value again, and the param
-//! is not structural. A write between the open and the start is refused, since the design holds the initial value.
+//! is not structural. A write between the open and the start moves the initial value of a carrier or a node that starts at a param, and
+//! is refused for one the design holds folded.
 
 use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
@@ -68,6 +69,24 @@ impl InitialParam {
         }
     }
 
+    /// Asserts that the last three columns of `row` are `expected`: `n`, `o` and `k`.
+    fn assert_row(row: &[TableCell], expected: [f64; 3]) {
+        let found = Self::reals(row);
+        for (value, wanted) in found[found.len() - 3..].iter().zip(expected) {
+            assert!((value - wanted).abs() < 1e-9, "{expected:?}, found {found:?}");
+        }
+    }
+
+    /// The request of a transient to 1 us.
+    fn transient() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-7), ..RequestOverrides::default() }
+    }
+
+    /// `TOP` with the signal as the one element of an array, whose initial value the body folds.
+    fn array() -> String {
+        TOP.replace("signal a: Bit<f64> = p + 10.0;", "signal a: [Bit<f64>; 1] = [p + 10.0];").replace("- a", "- a[0]").replace("a.changed()", "a[0].changed()")
+    }
+
     /// The code and the message of the refusal `failure` is.
     fn refusal(failure: Failure) -> (String, String) {
         match failure {
@@ -116,20 +135,44 @@ fn an_operator_reads_its_param_in_place_beside_the_initial_value_it_gives() {
 }
 
 #[test]
-fn a_set_during_the_run_keeps_the_initial_value_and_one_before_the_start_is_refused() {
-    // at 0.5 us p goes from 1 to 3: at the stop n = 3 and o = 11 + 100, `a` having changed once
-    let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-7), ..RequestOverrides::default() };
+fn a_set_before_the_start_moves_the_initial_value_and_one_during_the_run_does_not() {
+    // §5.1.9: with p = 2 set before the run, `a` starts at 12 and n = 2; at 0.5 us p goes to 3, which commits no initial value again:
+    // at the stop n = 3 and o = 12 + 100, `a` having changed once
     for source in [TOP, CHILD] {
-        let mut session = InitialParam::open(source, transient()).unwrap_or_else(|f| panic!("{f}"));
-        let (code, message) = InitialParam::refusal(session.set("p", HostValue::Real(3.0), At::Start).expect_err("a write the initial value would miss"));
-        assert_eq!(code, "E0803", "{message}");
-        assert!(message.contains("an initial value reads `Top.p`"), "{message}");
+        let mut session = InitialParam::open(source, InitialParam::transient()).unwrap_or_else(|f| panic!("{f}"));
+        session.set("p", HostValue::Real(2.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
         session.set("p", HostValue::Real(3.0), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-        let last = InitialParam::reals(table.rows.iter().last().expect("a row"));
-        for (value, wanted) in last[1..].iter().zip([3.0, 111.0, 1.0]) {
-            assert!((value - wanted).abs() < 1e-9, "n = 3, o = 111, k = 1 at the stop, found {last:?}");
-        }
+        InitialParam::assert_row(table.rows.iter().next().expect("a row"), [2.0, 12.0, 1.0]);
+        InitialParam::assert_row(table.rows.iter().last().expect("a row"), [3.0, 112.0, 1.0]);
+    }
+}
+
+#[test]
+fn a_set_before_the_start_of_a_param_a_folded_initial_value_reads_is_refused() {
+    // the elements of an array start at values the body folds: a write before the start would leave them; one during the run is that of
+    // any param. At 0.5 us p goes from 1 to 3: at the stop n = 3 and o = 11 + 100
+    let source = InitialParam::array();
+    let mut session = InitialParam::open(&source, InitialParam::transient()).unwrap_or_else(|f| panic!("{f}"));
+    let (code, message) = InitialParam::refusal(session.set("p", HostValue::Real(3.0), At::Start).expect_err("a write the initial value would miss"));
+    assert_eq!(code, "E0803", "{message}");
+    assert!(message.contains("an initial value reads `Top.p`"), "{message}");
+    session.set("p", HostValue::Real(3.0), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    InitialParam::assert_row(table.rows.iter().last().expect("a row"), [3.0, 111.0, 1.0]);
+    // the same param in a sweep: the first point's value starts the elements, whether the param or its default reaches them
+    let points = [[2.0, 12.0, 1.0], [3.0, 112.0, 1.0]];
+    InitialParam::assert_points(&InitialParam::run(&source, InitialParam::sweep(2.0, 3.0)), &points);
+}
+
+#[test]
+fn a_default_follows_each_point_and_the_initial_value_that_reads_it_the_first() {
+    // §8.1.16, §5.1.9: `q` = 2 p follows p; the carrier starts at q + 10 = 14 with the first point p = 2 and stays. o = a + q: 14 + 4, 14 + 6
+    let live = "module Top() { p: f64 = 1.0; q: f64 = 2.0 * p; signal a: Bit<f64> = q + 10.0; signal n: Electrical; signal o: Electrical; signal k: Electrical; }\n\
+                analog for Top { v(n) +> p; v(k) +> 1.0; v(o) +> a + q; }\n";
+    let folded = live.replace("signal a: Bit<f64> = q + 10.0;", "signal a: [Bit<f64>; 1] = [q + 10.0];").replace("a + q;", "a[0] + q;");
+    for source in [live, folded.as_str()] {
+        InitialParam::assert_points(&InitialParam::run(source, InitialParam::sweep(2.0, 3.0)), &[[2.0, 18.0, 1.0], [3.0, 20.0, 1.0]]);
     }
 }
 
@@ -160,7 +203,7 @@ fn a_derivative_by_a_param_an_initial_value_reads_is_refused_and_never_given_wit
         assert!(message.contains("`wrt` names `Top.v0`, which an initial value reads"), "{message}");
     }
     // through a param a child or an operator derives from it
-    for source in [CHILD, OPERATOR] {
+    for source in [CHILD, OPERATOR, &InitialParam::array()] {
         let session = InitialParam::open(source, analysis("op")).unwrap_or_else(|f| panic!("{f}"));
         let params = session.metadata().params;
         assert!(params.iter().any(|param| param.path == "Top.p"), "{source}");

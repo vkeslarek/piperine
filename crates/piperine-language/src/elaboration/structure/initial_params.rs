@@ -1,5 +1,6 @@
-//! The params that an initial value reads and nothing of the structure does (§8.1.2, §5.1.9). An initial value is folded into the body,
-//! so such a param is a key of its module: a value given before the run is a body of its own. It is not structural: every other read of
+//! The params that an initial value the body folds reads and nothing of the structure does (§8.1.2, §5.1.9): that of an array, of a value
+//! with parts, of a carrier that combines its drives and of an operator; any other starts at a param (`live_starts.rs`). The value is in
+//! the body, so such a param is a key of its module: a value given before the run is a body of its own. It is not structural: every other read of
 //! it reads the param in place, and a host writes it during a run, which commits no initial value again.
 //!
 //! `KeyParams` tells these keys from the structural ones. The bindings of a body and the frames of its operators hold them apart

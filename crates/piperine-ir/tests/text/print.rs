@@ -9,6 +9,7 @@ use piperine_ir_fixtures::devices;
 
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir_fixtures::live_defaults::LiveDefaults;
+use piperine_ir_fixtures::live_starts::LiveStarts;
 use piperine_ir_fixtures::sources::RustSources;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, ExpressionId, InstanceId, Ir, IrBuilder,
@@ -554,5 +555,17 @@ fn a_live_default_prints_in_its_body_and_beside_the_params_that_hold_it() {
     assert!(text.contains("body 0: where (-, -, -)  live (p1=e2, p2=e5)  natures ()"), "{text}");
     for case in Cases::all() {
         assert!(!case.ir.to_string().contains("live "), "{}: a design without a live default prints none", case.name);
+    }
+}
+
+#[test]
+fn a_carrier_that_starts_at_a_param_names_it_and_each_net_its_own_value() {
+    // §5.1.5: the body names the param, each instance's net the value it starts at
+    let text = LiveStarts::ir().print_structural();
+    assert!(text.contains("carrier held: f64 signal init param seed"), "{text}");
+    assert!(text.contains("carrier tripled: f64 signal init param start$tripled"), "{text}");
+    for (net, start) in [("Top.a.held", "1.0"), ("Top.a.tripled", "3.0"), ("Top.b.held", "2.0"), ("Top.b.tripled", "6.0")] {
+        let line = text.lines().find(|line| line.starts_with(&format!("net {net}:"))).unwrap_or_else(|| panic!("no net {net}: {text}"));
+        assert!(line.contains(&format!("init {start}")), "{line}");
     }
 }
