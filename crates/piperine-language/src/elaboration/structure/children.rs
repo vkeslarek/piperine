@@ -466,7 +466,7 @@ impl StructureLowering<'_, '_, '_> {
         let multipliers = self.child_multipliers(scope)?;
         let passed = self.lower_given_environment(scope, (module, index), &multipliers, &key_values, &mut given)?;
         let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();
-        let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above)?;
+        let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above, None)?;
         let mut params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
         self.give_multipliers(scope, (index, self.params_of(module).len()), &multipliers, &mut params)?;
         let origin = self.state.locator.origin(file, node.span);

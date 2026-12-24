@@ -314,11 +314,11 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         })
     }
 
-    /// Whether the node argument `argument` is the reference: `gnd`, or `None` in the place of a second node.
+    /// Whether the node argument `argument` is the reference, `gnd`.
     pub(super) fn is_ground(&self, argument: BodyExpressionId) -> bool {
         let design = self.elaboration.state.design;
         let argument = self.elaboration.peel_parentheses(argument);
-        design.names_none(argument) || matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
+        matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
     }
 
     /// Whether `owner` reads the potential of its node `node`, the port of a module or the parameter of a function, and does nothing

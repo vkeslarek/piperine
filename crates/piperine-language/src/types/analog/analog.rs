@@ -83,8 +83,7 @@ impl AnalogTyping<'_, '_> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let role = self.probe_access(*callee, node.span, file)?;
         let slots = self.probe_slots(expr, *callee, args)?;
-        // `None` in the place of the second node is the branch to the reference (§14.1)
-        let nodes: Vec<BodyExpressionId> = slots.iter().enumerate().filter_map(|(at, slot)| slot.filter(|value| at == 0 || !self.state.design.names_none(*value))).collect();
+        let nodes: Vec<BodyExpressionId> = slots.into_iter().flatten().collect();
         // a function body admits what its call site admits (Appendix B.2.1, row 24): a probe there is no fault in itself, and
         // a call that reads it where a position admits less is that position's code, at the call
         let typed = self.probe_natures(&nodes, file);
@@ -116,7 +115,8 @@ impl AnalogTyping<'_, '_> {
         let (params, _) = self.expressions().declared_signature(function)?;
         let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
         let binding = self.expressions().bind_arguments(expr, &parameters, args);
-        self.expressions().record_binding(expr, binding, None)
+        let slots = self.expressions().record_binding(expr, binding, None)?;
+        (!self.expressions().refuse_optional_nodes(slots.iter().copied().flatten())).then_some(slots)
     }
 
     /// The function a probe's callee `callee` names: `potential`, `flow` or a probe function written in MSL.

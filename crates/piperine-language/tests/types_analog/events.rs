@@ -88,7 +88,7 @@ fn event_expressions_are_typed() {
     // (A tolerance given to `cross` types since `msl-fixes` T7, see
     // `cross_takes_ttol_and_etol_by_position_and_by_name`.)
     // No tolerance, or tolerances that are `None`, is the event the `Cross` node has.
-    let src = ReactionSource::with_heads(&["cross(p)", "cross(p, None, None, None)"]);
+    let src = ReactionSource::with_heads(&["cross(p)", "cross(p, gnd, None, None)"]);
     CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
 }
 
@@ -544,9 +544,9 @@ fn cross_takes_ttol_and_etol_by_position_and_by_name() {
     let heads = [
         ("cross(p, ttol: 1p)", [Some("p"), None, Some("1p"), None]),
         ("cross(p, etol: 1u)", [Some("p"), None, None, Some("1u")]),
-        ("cross(p, None, 1p, 1u)", [Some("p"), Some("None"), Some("1p"), Some("1u")]),
+        ("cross(p, gnd, 1p, 1u)", [Some("p"), Some("gnd"), Some("1p"), Some("1u")]),
         ("cross(p, etol: 1u, ttol: 1p)", [Some("p"), None, Some("1p"), Some("1u")]),
-        ("cross(p, None, None, Some(1u))", [Some("p"), Some("None"), Some("None"), Some("Some(1u)")]),
+        ("cross(p, gnd, None, Some(1u))", [Some("p"), Some("gnd"), Some("None"), Some("Some(1u)")]),
     ];
     for (head, wanted) in heads {
         let src = ReactionSource::with_heads(&[head]);
@@ -560,7 +560,7 @@ fn cross_takes_ttol_and_etol_by_position_and_by_name() {
     // A name that is no parameter, one bound twice, `e` by name, and a count the declaration cannot take. The
     // names are `cross`'s declared parameters, so a name is judged where any function's named argument is, at resolution (`E0140` there), the count by the checker of a design
     // that resolves.
-    for (head, code) in [("cross(p, atol: 1u)", "E0140"), ("cross(p, None, 1p, ttol: 2p)", "E0140"), ("cross(p, e: 1.0)", "E0140"), ("cross(p, None, 1p, 1u, 2u)", "E0141"), ("cross()", "E0141")] {
+    for (head, code) in [("cross(p, atol: 1u)", "E0140"), ("cross(p, gnd, 1p, ttol: 2p)", "E0140"), ("cross(p, e: 1.0)", "E0140"), ("cross(p, gnd, 1p, 1u, 2u)", "E0141"), ("cross()", "E0141")] {
         let src = ReactionSource::with_heads(&[head]);
         let design = Design::builder().source("top.msl", &src).build();
         let codes: Vec<String> = match design.diagnostics() {
