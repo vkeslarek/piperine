@@ -8,6 +8,7 @@ use super::{HostWrite, Session};
 use super::gradients::PointGradients;
 use super::run::AnalysisRun;
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 use crate::record::SweptPoint;
 use crate::request::PointLimit;
 use crate::table::Table;
@@ -48,7 +49,7 @@ impl<'s> DcSweepRunner<'s> {
         for k in 0..count {
             let value = from + k as f64 * step;
             *at.borrow_mut() = Some(SweptPoint { name: label.clone(), value });
-            HostWrite::one(&mut session.params, session.design.compiled(), solver.circuit_mut(), |write| Session::give_number(write, &design, &swept, value))?;
+            HostWrite::one(&mut session.params, session.design.compiled(), solver.circuit_mut(), |write| Session::give_value(write, &design, &swept, &HostValue::Real(value)))?;
             // the values of this point, the swept one among them, are in the table by now
             let request = gradients.as_ref().map(|columns| session.gradient_request(columns)).transpose()?;
             let (result, view) = solver

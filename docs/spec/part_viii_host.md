@@ -280,7 +280,9 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
-> after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`.
+> after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`. A `Dc`
+> analysis may step one leaf (`--sweep Top.m.p.0`) by the rule of a param of one value, and a leaf of
+> a param that selects structure is refused as the whole param is *(PARA REVISÃO, pending user review)*.
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,

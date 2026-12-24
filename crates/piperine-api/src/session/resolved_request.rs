@@ -21,7 +21,7 @@ pub(crate) struct ResolvedRequest<'r> {
     /// The record streams the request keeps; every stream still, when the design links an extern device.
     pub(super) streams: Streams,
     /// The param a `dc` run sweeps.
-    pub(super) swept: Option<ParamPath>,
+    pub(super) swept: Option<ParamTarget>,
     /// The params given as numbers, in the order given.
     pub(super) params: Vec<(ParamTarget, f64)>,
     /// The params given as text, in the order given.
