@@ -836,6 +836,10 @@ impl GenericsSolver<'_, '_> {
             }
             // a result that cannot be the expected type is the mismatch of the position, not a parameter left open
             if !inference.agrees(result, &expected) && !expected.has_param() {
+                // the operator the call is an operand of says whether it takes what the call gives
+                if self.state.values.is_offered_its_type(expr) {
+                    return;
+                }
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.expressions().mismatch(file, span, &expected, result);
                 return;

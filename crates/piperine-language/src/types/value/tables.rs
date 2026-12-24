@@ -59,6 +59,9 @@ pub(in crate::types) struct ValueTables {
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
+    /// The operand of an operator being typed with the type expected of the operator. The `Out` of an `impl` meets that type, and the
+    /// operand need not (H.10 rule 5), so a call there may take its arguments from the type and is not refused for having another.
+    pub(super) offered_operand: Option<BodyExpressionId>,
     /// The arithmetic expressions whose value a `let` with no type binds, with the operands that are arithmetic themselves: a
     /// binding does not settle an open integer literal (§1.4.9), so the operator's choice of `Int<_>` waits for a use.
     pub(super) binding_results: BTreeSet<BodyExpressionId>,
@@ -201,6 +204,7 @@ impl Default for ValueTables {
             pending_closures: BTreeMap::new(),
             pending_functions: BTreeMap::new(),
             call_expected: BTreeMap::new(),
+            offered_operand: None,
             binding_results: BTreeSet::new(),
             refused_positions: BTreeSet::new(),
             refused_operands: BTreeMap::new(),
@@ -349,6 +353,11 @@ impl ValueTables {
     /// it (the receiver of a method call) leaves it for the call it was handed down for.
     pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.call_expected.remove(&expr)
+    }
+
+    /// Whether the type expected of the call `expr` is the one of the operator it is an operand of.
+    pub(in crate::types) fn is_offered_its_type(&self, expr: BodyExpressionId) -> bool {
+        self.offered_operand == Some(expr)
     }
 
     /// The types the call `expr`, an argument at a `Lift` position, may take, when it is one; taken once with the type it is

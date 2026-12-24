@@ -269,6 +269,9 @@ fn an_operator_no_impl_gives_is_one_e0180_at_the_operation() {
             assert!(message.contains(&format!("{found} has no {lacks}")), "{body}: {message}");
         }
     }
+    // a generic call on the left gives its own type to the operator, whose `Out` is what meets the type wanted (rule 5)
+    let wrapped = "struct W<T> { v: T }\nimpl Add<W<u8>, u8> for W<u8> { fn add(self, r: W<u8>) -> u8 { self.v + r.v } }\nfn wrap<T>(v: T) -> W<T> { W::<T> { v: v } }";
+    assert_eq!(CheckedSource::outcome(&CheckedSource::source(wrapped, "let x: u8 = wrap(1u8) + wrap(2u8);")), []);
     // the operator has an `impl` and the right operand is of another type: that operand is the mistake
     for (operation, at) in [("1u8 + 2u16", "2u16"), ("1u8 & true", "true"), ("\"a\" < 1u8", "1u8"), ("1u8 << 1.0", "1.0")] {
         let (src, given) = CheckedSource::body_diagnostics("", &format!("let x = {operation};"));

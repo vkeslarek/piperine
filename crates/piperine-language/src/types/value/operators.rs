@@ -331,7 +331,9 @@ impl ExpressionTyping<'_, '_> {
         }
         let file = self.file_of_expression(operand);
         self.state.values.refused_operands.remove(&operand);
+        let outer = self.state.values.offered_operand.replace(operand);
         let found = self.expected_flow(operand, &node, file, expected, code);
+        self.state.values.offered_operand = outer;
         // an event read is a `bool` only where one is wanted, which its own diagnostic says (§13 rules 2 and 8)
         let reads_an_event = self.state.result.event_reads.contains(&operand);
         if let Some(own) = found.as_ref().filter(|own| !reads_an_event && !self.engine_takes(operator, own, rhs)) {
