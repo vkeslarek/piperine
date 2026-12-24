@@ -395,6 +395,11 @@ impl DigitalLowering<'_, '_, '_> {
             true => Some(self.carrier_array_shape(decl, frame)?.0),
             false => None,
         };
+        // an `in` port of a hoisted module is the caller's expression, and starts at what that gives
+        let holds_its_start = match &data.kind {
+            DeclarationKind::Port(port) => frame == 0 || port.direction == Some(Direction::Out),
+            _ => true,
+        };
         let init = match init {
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
@@ -415,14 +420,14 @@ impl DigitalLowering<'_, '_, '_> {
             // a type with a hand-written `Repr` and a `Default` starts at the levels `encode` gives for its default (GN-32 AC 2); a
             // type with no `Default` has none to start at: the carrier takes its value from what drives it
             None if let Some((encode, arguments)) = self.values().hand_written_encode(decl)
-                && (frame == 0 || matches!(data.kind, DeclarationKind::Signal(_))) =>
+                && holds_its_start =>
             {
                 match self.default_initial_value(decl, &ty) {
                     Some(default) => Some(self.values().encoded_default(encode, &arguments, default)?),
                     None => None,
                 }
             }
-            None if frame == 0 || matches!(data.kind, DeclarationKind::Signal(_)) => self.default_initial_value(decl, &ty),
+            None if holds_its_start => self.default_initial_value(decl, &ty),
             None => None,
         };
         // the connection of an `in` port gives its value and discards what the port declares: the top alone has none (§8.1.7)
@@ -459,7 +464,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
     fn default_initial_value(&mut self, decl: DeclarationId, stored: &ValueType) -> Option<TypeConstant> {
-        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else { return None };
         self.default_constant(&value, stored)
     }
 
