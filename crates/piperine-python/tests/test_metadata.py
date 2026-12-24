@@ -130,7 +130,7 @@ def test_metadata_keeps_parameter_order_where_text_and_structural_flags(meta_pac
     ]
     r1 = metadata.params[1]
     assert isinstance(r1, piperine.ParamInfo)
-    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "(r > 0.0)", False)
+    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "r > 0.0", False)
     assert metadata.params[0].check is None, "a param with no `where` has none"
     assert metadata.params[3].value == 7.0, "the placement's value, not the declaration's default"
     assert metadata.params[4].value is True
@@ -276,3 +276,89 @@ def test_metadata_keeps_doc_comments_and_lists_the_netlist(tmp_path: Path) -> No
     assert metadata.carriers == ()
     assert metadata.drives == ()
     assert next(item for item in metadata.documentation if item.kind == "Module").docs == (" The resistor.",)
+
+
+#: The design of the Rust host's metadata documentation test (`tests/session/metadata.rs`).
+NETLIST_SOURCE = """
+/// The resistor.
+module Res(
+/// First end.
+a: Electrical,
+b: Electrical,
+) {
+/// Resistance in ohms.
+r: f64 = 1.0 where r > 0.0;
+}
+analog for Res {
+/// The current through it.
+let through = v(a, b) / r;
+i(a, b) +> through;
+}
+module Src(a: Electrical) { dc: f64 = 1.0; }
+analog for Src { v(a) +> dc; }
+/// A copy of the input.
+module Copy(in x: Bit, out y: Bit) {
+/// Follows the input.
+y = x;
+}
+/// What watches the copy.
+digital for Copy {
+/// Each rise.
+on x.rise() { }
+}
+/// The load.
+alias Load = Res { r: 2.0 };
+module Top() {
+/// The output node.
+signal mid: Electrical;
+/// The clock.
+signal clk: Bit = false;
+signal copied: Bit;
+/// The source,
+#[doc = "of one volt."]
+let s = Src(mid);
+/// The load resistor.
+pub let load = Load(mid, gnd);
+/// Twice the node.
+pub let twice = 2.0 * v(mid);
+let c = Copy(clk, copied);
+}
+"""
+
+
+def test_metadata_carries_the_docs_and_paths_of_every_netlist_item(tmp_path: Path) -> None:
+    """§21, A.4 rule 2: nodes, carriers, definitions, aliases, variables and documented items by their paths."""
+    package = write_project(tmp_path, "netlist", DOCUMENTED_RUN, {"src/lib.msl": NETLIST_SOURCE})
+    metadata = piperine.Project.open(package).session("main").metadata()
+    param = next(param for param in metadata.params if param.path == "Top.load.r")
+    assert (param.default, param.settable) == ("1.0", True)
+    assert [(node.path, node.nature, node.docs) for node in metadata.nodes] == [("Top.mid", "Electrical", (" The output node.",))]
+    carrier = next(carrier for carrier in metadata.carriers if carrier.path == "Top.clk")
+    assert (carrier.value_type, carrier.docs) == ("bool", (" The clock.",))
+    drive = next(drive for drive in metadata.drives if drive.path == "Top.c.y")
+    assert drive.docs == (" Follows the input.",)
+    assert next(variable for variable in metadata.operating_point_variables if variable.path == "Top.twice").docs == (" Twice the node.",)
+    assert next(item for item in metadata.items if item.path == "Top.twice").docs == (" Twice the node.",)
+    assert next(alias for alias in metadata.aliases if alias.path == "Load").docs == (" The load.",)
+    assert sorted((branch.instance, branch.plus, branch.minus, branch.kind) for branch in metadata.branches) == [
+        ("Top.load", "Top.mid", "gnd", "flow"),
+        ("Top.s", "Top.mid", "gnd", "potential"),
+    ]
+    assert [(instance.path, instance.module) for instance in metadata.instances] == [("Top", "Top"), ("Top.s", "Src"), ("Top.load", "Res"), ("Top.c", "Copy")]
+    behavior = next(item for item in metadata.documentation if item.kind == "Behavior")
+    assert (behavior.name, behavior.file, behavior.line, behavior.docs) == ("digital for Copy", "lib.msl", 23, (" What watches the copy.",))
+    assert [doc for item in metadata.documentation if item.kind == "Port" for doc in item.docs] == [" First end."]
+
+
+def test_each_let_is_documented_under_its_own_name(tmp_path: Path) -> None:
+    """§21 rule 5, A.4 rule 2: a named `let` is listed under the name it binds, one of an `analog` block included."""
+    package = write_project(tmp_path, "lets", DOCUMENTED_RUN, {"src/lib.msl": NETLIST_SOURCE})
+    metadata = piperine.Project.open(package).session("main").metadata()
+    assert [(item.name, item.docs[0]) for item in metadata.documentation if item.kind == "Let"] == [
+        ("analog for Res.through", " The current through it."),
+        ("Top.s", " The source,"),
+        ("Top.load", " The load resistor."),
+        ("Top.twice", " Twice the node."),
+    ]
+    through = next(variable for variable in metadata.operating_point_variables if variable.path == "Top.load.through")
+    assert through.docs == (" The current through it.",)

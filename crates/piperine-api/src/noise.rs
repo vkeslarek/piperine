@@ -2,6 +2,7 @@
 //! a name that matches nothing is `E0801`, never a solver fault.
 
 use piperine_ir::Ir;
+use piperine_plan::BodyPlan;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
@@ -19,6 +20,13 @@ pub enum NoiseOutput {
     },
     /// A flow: the current of an instance's branch, or of its one flow term.
     Flow(FlowOutput),
+    /// The potential of an explicit node against ground, one the solver holds no unknown for.
+    Signal {
+        /// Full path of the instance.
+        instance: String,
+        /// The name of the signal below its instance.
+        name: String,
+    },
 }
 
 /// The output and the input of one noise run, as written and as the solver reads them.
@@ -45,6 +53,10 @@ impl NoiseProbe {
         let (output_node, reference_node, output_flow) = match &self.output {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
             NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
+            NoiseOutput::Signal { instance, name } => {
+                let reading = FlowOutput::Term { instance: instance.clone(), term: BodyPlan::signal_term(name) };
+                (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(reading))
+            }
         };
         NoiseAnalysisOptions { sweep_options, output_node, reference_node, input_source_name: self.input.clone(), output_flow }
     }
@@ -52,7 +64,7 @@ impl NoiseProbe {
     /// The unit of the output density: volts or amperes per root hertz.
     pub fn unit(&self) -> &'static str {
         match self.output {
-            NoiseOutput::Potential { .. } => "V/sqrt(Hz)",
+            NoiseOutput::Potential { .. } | NoiseOutput::Signal { .. } => "V/sqrt(Hz)",
             NoiseOutput::Flow(_) => "A/sqrt(Hz)",
         }
     }
@@ -64,7 +76,7 @@ impl NoiseProbe {
             let node = |path: &str| NoiseProbe::node_of(ir, top, path.trim(), entry);
             return match pair.split_once(',') {
                 Some((plus, minus)) => Ok(NoiseOutput::Potential { plus: node(plus)?, minus: node(minus)? }),
-                None => Ok(NoiseOutput::Potential { plus: node(pair)?, minus: NodeIdentifier::Gnd }),
+                None => NoiseProbe::potential_of(ir, top, pair.trim(), entry),
             };
         }
         if text.starts_with("i(") {
@@ -74,7 +86,15 @@ impl NoiseProbe {
                 other => Err(NoiseProbe::nothing(entry, &format!("`{}` is not a flow", other.label()))),
             };
         }
-        Ok(NoiseOutput::Potential { plus: NoiseProbe::node_of(ir, top, text, entry)?, minus: NodeIdentifier::Gnd })
+        NoiseProbe::potential_of(ir, top, text, entry)
+    }
+
+    /// The potential of `path` against ground: a node's, or an explicit one's. `entry` is the whole request for the fault.
+    fn potential_of(ir: &Ir, top: &str, path: &str, entry: &str) -> Result<NoiseOutput, Failure> {
+        if let Ok(Probe::OperatingPointVariable { instance, name, is_signal: true, .. }) = Probe::resolve(ir, top, path) {
+            return Ok(NoiseOutput::Signal { instance, name });
+        }
+        Ok(NoiseOutput::Potential { plus: NoiseProbe::node_of(ir, top, path, entry)?, minus: NodeIdentifier::Gnd })
     }
 
     /// The node `path` names; `entry` is the whole request for the fault.
@@ -84,6 +104,7 @@ impl NoiseProbe {
         }
         match Probe::resolve(ir, top, path) {
             Ok(Probe::Node { id, .. }) => Ok(id),
+            Ok(probe) if probe.is_explicit_node() => Err(NoiseProbe::nothing(entry, &format!("the solver holds no unknown for `{path}`, whose value follows from others: it is measured against `gnd` alone"))),
             Ok(_) => Err(NoiseProbe::nothing(entry, &format!("`{path}` is not a node"))),
             // `GND`, `vss` and `VSS` are ordinary names (only `gnd` is core): refused only when the design declares none
             Err(unresolved) => match GroundName::refusal(path) {

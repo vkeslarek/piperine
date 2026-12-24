@@ -76,6 +76,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
             PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
             PlanMode::OperatingPoint => "operating_point".to_string(),
+            PlanMode::Signals => "signals".to_string(),
             PlanMode::Prepared => "prepared_values".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }

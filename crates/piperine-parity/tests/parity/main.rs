@@ -7,6 +7,7 @@ mod dc;
 mod deviation;
 mod fixture_twins;
 mod fourier;
+mod gradients;
 mod grid;
 mod last_instant;
 mod noise;

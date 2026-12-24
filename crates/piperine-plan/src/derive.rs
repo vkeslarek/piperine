@@ -7,9 +7,10 @@
 
 use std::cell::Cell;
 
-use piperine_ir::{ChildValue, Expression, ExpressionId, Ir, ValueType};
+use piperine_ir::{ChildValue, Expression, ExpressionId, InstanceId, Ir, ValueType};
 
 use crate::child_index::ChildIndex;
+use crate::gradient::RoundedCast;
 
 thread_local! {
     /// How many derive plans this thread has computed: what `DerivePlan::computed_on_this_thread` reads.
@@ -37,6 +38,65 @@ pub struct DeriveBinding {
     pub expression: ExpressionId,
 }
 
+impl DeriveBinding {
+    /// Whether the param it gives follows `param` of its parent through a cast to `f16`, `f32` or `f128`: a difference of the function that
+    /// computes it reads the rounding, 0 for a small move.
+    pub fn rounds(&self, ir: &Ir, param: &str) -> bool {
+        let Some(parent) = ir.instance_at(&self.parent).map(|instance| instance.body()) else { return false };
+        let index = parent.params().iter().position(|held| held.name == param);
+        index.is_some_and(|index| RoundedCast::of_a_given_param(parent, self.expression, index))
+    }
+}
+
+/// One param a placement gives as an expression over the params of its placer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Derivation {
+    /// The instance whose params the expression reads.
+    pub(crate) parent: InstanceId,
+    /// The instance whose param it gives.
+    pub(crate) child: InstanceId,
+    /// The index of that param in the child's body.
+    pub(crate) param: u32,
+    /// The expression, over the parent body's params.
+    pub(crate) expression: ExpressionId,
+}
+
+impl Derivation {
+    /// The derivations of `ir`, in the order of [`DerivePlan::of`]: a param before those derived from it.
+    pub(crate) fn of(ir: &Ir) -> Vec<Derivation> {
+        let children = ChildIndex::of(ir);
+        let mut derivations = Vec::new();
+        for child in ir.instances() {
+            let Some(parent) = child.parent() else { continue };
+            let Some(placed) = children.position(parent.body().id(), child.name()) else { continue };
+            for (param, value) in parent.body().child_params(placed) {
+                let ChildValue::Expression(expression) = value else { continue };
+                if child.body().params().len() > *param as usize {
+                    derivations.push(Derivation { parent: parent.id(), child: child.id(), param: *param, expression: *expression });
+                }
+            }
+        }
+        derivations
+    }
+
+    /// The binding of the derivation, the one at `function_index` of the plan, by the names a host uses.
+    fn binding(&self, ir: &Ir, function_index: u32) -> DeriveBinding {
+        let (parent, child) = (ir.instance(self.parent), ir.instance(self.child));
+        let param = &child.body().params()[self.param as usize];
+        let read = DeriveParamReads::of(ir, self.expression);
+        DeriveBinding {
+            function_index,
+            parent: parent.path().to_string(),
+            child: child.path().to_string(),
+            param: param.name.clone(),
+            param_index: self.param,
+            value_type: param.value_type.clone(),
+            reads: (0u32..).zip(parent.body().params()).filter(|(index, _)| read.contains(index)).map(|(_, param)| param.name.clone()).collect(),
+            expression: self.expression,
+        }
+    }
+}
+
 /// Every derived param of a design, in instance order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DerivePlan {
@@ -49,29 +109,7 @@ impl DerivePlan {
     /// order they were set. A child is found among its parent's children by name, through one `ChildIndex`.
     pub fn of(ir: &Ir) -> DerivePlan {
         COMPUTED.with(|computed| computed.set(computed.get() + 1));
-        let children = ChildIndex::of(ir);
-        let mut bindings = Vec::new();
-        for child in ir.instances() {
-            let Some(parent) = child.parent() else { continue };
-            let parent_body = parent.body();
-            let Some(placed) = children.position(parent_body.id(), child.name()) else { continue };
-            for (index, value) in parent_body.child_params(placed) {
-                let ChildValue::Expression(expr) = value else { continue };
-                let Some(param) = child.body().params().get(*index as usize) else { continue };
-                let read = DeriveParamReads::of(ir, *expr);
-                let reads = parent_body.params().iter().enumerate().filter(|(i, _)| read.contains(&(*i as u32))).map(|(_, p)| p.name.clone()).collect();
-                bindings.push(DeriveBinding {
-                    function_index: bindings.len() as u32,
-                    parent: parent.path().to_string(),
-                    child: child.path().to_string(),
-                    param: param.name.clone(),
-                    param_index: *index,
-                    value_type: param.value_type.clone(),
-                    reads,
-                    expression: *expr,
-                });
-            }
-        }
+        let bindings = Derivation::of(ir).iter().zip(0..).map(|(derivation, function_index)| derivation.binding(ir, function_index)).collect();
         DerivePlan { bindings }
     }
 

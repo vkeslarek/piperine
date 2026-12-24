@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
-use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort};
+use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort, KeptElements};
 use crate::circuit::fused::FusedDevice;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::ground::GroundName;
@@ -144,7 +144,18 @@ impl CircuitBuilder {
     /// elements with [`Port::Window`], an array pin of `count` elements to the whole net with [`Port::Net`]. `init` is
     /// one element's bytes (every element starts there), every element's bytes, or empty for all zero.
     pub fn array_net(&mut self, name: &str, count: u64, init: &[u8]) -> &mut Self {
-        self.arrays.push(ArrayDeclaration { name: name.to_string(), count, initial_value: init.to_vec() });
+        self.arrays.push(ArrayDeclaration { name: name.to_string(), count, initial_value: init.to_vec(), kept: Vec::new() });
+        self
+    }
+
+    /// What elements of the array net `name`, declared before, start at whatever the pins on them say: the `length` ones from
+    /// `first` on of the run `(first, length)`, or every one for `None`. `init` is one element's bytes or those of each. Of two
+    /// that name an element, the one given first holds.
+    pub fn kept_elements(&mut self, name: &str, run: Option<(u64, u64)>, init: &[u8]) -> &mut Self {
+        if let Some(array) = self.arrays.iter_mut().find(|array| array.name == name) {
+            let (first, length) = run.unwrap_or((0, array.count));
+            array.kept.push(KeptElements { first, length, initial_value: init.to_vec() });
+        }
         self
     }
 

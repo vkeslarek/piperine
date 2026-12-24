@@ -8,9 +8,9 @@ mod documentation;
 mod items;
 mod netlist;
 
-use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, ObservableScope, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
-use piperine_plan::{BodyPlan, PinLayout};
+use piperine_plan::{BodyPlan, GradientReach, PinLayout};
 
 pub(crate) use items::DeclaredItems;
 pub use documentation::DocumentationInfo;
@@ -20,7 +20,9 @@ pub use netlist::{BranchInfo, CarrierInfo, DriveInfo, InstanceInfo, NodeInfo};
 use documentation::DeclaredDocs;
 
 use crate::composite::CellShape;
+use crate::gradients::{GradientAvailability, NoGradientReason};
 use crate::params::Params;
+use crate::session::ParamPath;
 use crate::table::TableCell;
 
 /// Where the value a param of an instance holds came from (§21 rule 11): the last of these that bound it.
@@ -116,7 +118,7 @@ pub struct ParamInfo {
     /// The value the run uses: the elaborated one, the one a `set` of the request gave, or the one
     /// a placement derives from it.
     pub value: TableCell,
-    /// The text of the `where` clause; `None` for a param with none.
+    /// The `where` clause, as spelled; `None` for a param with none.
     pub check: Option<String>,
     /// Whether a write of the param re-creates the instance (a structural param).
     pub structural: bool,
@@ -125,6 +127,8 @@ pub struct ParamInfo {
     pub settable: bool,
     /// Where the value came from: the module's default, an alias, the placement, or a `set` of the host.
     pub origin: ParamSource,
+    /// Whether a run may ask for derivatives with respect to the param, or why it has none.
+    pub gradient: GradientAvailability,
     /// The default the module writes, as spelled; `None` for a param that writes none.
     pub default: Option<String>,
     /// The doc comments of the param, as written.
@@ -160,7 +164,7 @@ pub struct OperatingPointVariableInfo {
     pub path: String,
     /// The type as the language writes it.
     pub value_type: String,
-    /// The doc comments of the `let`, as written.
+    /// The doc comments of the `let`, or of the signal that is an explicit node, as written.
     pub docs: Vec<String>,
 }
 
@@ -205,12 +209,13 @@ impl Metadata {
     }
 
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
-    /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
-    pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems) -> Metadata {
+    /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param. `excluded` are the params the
+    /// request gives no gradient.
+    pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems, excluded: &[ParamPath]) -> Metadata {
         let docs = declared.docs();
         let netlist = netlist::Netlist::of(ir, docs);
         Metadata {
-            params: Self::params_of(ir, held, docs),
+            params: Self::params_of(ir, held, docs, excluded),
             ports: Self::ports_of(ir, docs),
             streams: Self::streams_of(ir),
             aliases: Self::aliases(ir, &declared.aliases, docs),
@@ -227,12 +232,15 @@ impl Metadata {
     }
 
     /// Every param of every instance, in instance and declaration order.
-    fn params_of(ir: &Ir, held: &Params, docs: &DeclaredDocs) -> Vec<ParamInfo> {
+    fn params_of(ir: &Ir, held: &Params, docs: &DeclaredDocs, excluded: &[ParamPath]) -> Vec<ParamInfo> {
         let mut params = Vec::new();
+        let reach = GradientReach::of(ir);
         for instance in ir.instances() {
             for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
+                let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
+                let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
                 let info = Self::param_info(ir, held, &instance, i, param);
-                params.push(ParamInfo { default: docs.default_at(&param.origin), docs: docs.at(&param.origin, &["Param"]), ..info });
+                params.push(ParamInfo { gradient, check: docs.condition_at(&param.origin).or(info.check), default: docs.default_at(&param.origin), docs: docs.at(&param.origin, &["Param"]), ..info });
             }
             for operator in ir.operators_of(instance) {
                 params.extend(operator.params().iter().map(|param| {
@@ -264,6 +272,7 @@ impl Metadata {
             structural: true,
             settable: false,
             origin: ParamSource::recorded(&param.origin),
+            gradient: GradientAvailability::None(NoGradientReason::Structural),
             default: None,
             docs: Vec::new(),
         }
@@ -298,7 +307,8 @@ impl Metadata {
         Some(text.map_or(TableCell::Absent, |text| TableCell::Text(text.clone())))
     }
 
-    /// Param `i` of `instance`: its type, its value as the run uses it, its `where` text and its origin.
+    /// Param `i` of `instance`: its type, its value as the run uses it, its `where` text and its origin. Its gradient is the
+    /// caller's, which walks the design once.
     fn param_info(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam) -> ParamInfo {
         let current = held.get(instance.path(), &param.name);
         let composite = Self::structured_cell(ir, held, instance, param, current);
@@ -316,7 +326,7 @@ impl Metadata {
             (false, Some(recorded)) => ParamSource::recorded(recorded),
             (false, None) => ParamSource::Default,
         };
-        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new() }
+        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new(), gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
     }
 
     /// The top's ports in source order.
@@ -355,12 +365,11 @@ impl Metadata {
         for instance in ir.instances() {
             let body = instance.body();
             for (k, observable) in body.observables().iter().enumerate() {
-                // an explicit node is read by its path as a node is (§6 rule 19): it is no named `let` (§11 rule 6)
-                if observable.scope == ObservableScope::Signal || !BodyPlan::can_carry_observable(body, k) {
+                if !BodyPlan::can_carry_observable(body, k) {
                     continue;
                 }
                 let path = format!("{}.{}", instance.path(), observable.host_name());
-                let docs = docs.at(&observable.origin, &["Let"]);
+                let docs = docs.at(&observable.origin, &["Let", "Signal", "Port"]);
                 variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)), docs });
             }
         }
@@ -409,7 +418,7 @@ mod tests {
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);
-        let metadata = Metadata::of(&ir, &Params::of(&ir), &DeclaredItems::default());
+        let metadata = Metadata::of(&ir, &Params::of(&ir), &DeclaredItems::default(), &[]);
         let values: Vec<(&str, &TableCell)> = metadata.params.iter().map(|p| (p.name.as_str(), &p.value)).collect();
         assert_eq!(values.len(), 2, "{values:?}");
         assert!(values.iter().any(|(name, value)| *name == "missing" && **value == TableCell::Absent), "{values:?}");

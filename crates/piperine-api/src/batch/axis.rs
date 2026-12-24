@@ -7,7 +7,7 @@ use super::{Sweep, SweepAxis};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::PointLimit;
-use crate::session::{ParamPath, ParamTrial};
+use crate::session::{ParamTarget, ParamTrial};
 
 impl SweepAxis {
     /// The path of the param the axis varies, as written.
@@ -90,7 +90,7 @@ impl SweepAxis {
 
 /// The points of a sweep: the product of the axes' values, the last axis moving fastest.
 pub(crate) struct SweepGrid {
-    /// The full path of each axis's param, outermost first.
+    /// The full path of each axis's param, or of its leaf, outermost first.
     labels: Vec<String>,
     /// The values of each axis.
     values: Vec<Vec<HostValue>>,
@@ -99,28 +99,29 @@ pub(crate) struct SweepGrid {
 }
 
 impl SweepGrid {
-    /// The axes resolved on `ir` (`E0801`), each param named once (`P0010`). `top` is the top module's path. A sweep with no
-    /// axis, or with more points than the limit, is `P0010`.
+    /// The axes resolved on `ir` (`E0801`), each a param or one leaf of a composite one, named once (`P0010`; a whole
+    /// param names its leaves). `top` is the top module's path. A sweep with no axis, or with more points than the limit, is `P0010`.
     pub(crate) fn of(sweep: &Sweep, ir: &Ir, top: &str) -> Result<SweepGrid, Failure> {
         let refused = |message: String| Failure::Host { code: "P0010", message };
         if sweep.axes.is_empty() {
             return Err(refused("`sweeps` has no axis".to_string()));
         }
-        let mut labels: Vec<String> = Vec::with_capacity(sweep.axes.len());
+        let mut targets: Vec<ParamTarget> = Vec::with_capacity(sweep.axes.len());
         let mut values = Vec::with_capacity(sweep.axes.len());
         let mut points = 1;
         for axis in &sweep.axes {
-            let label = ParamPath::resolve(ir, top, axis.param())?.label();
-            if labels.contains(&label) {
+            let target = ParamTarget::resolve_text(ir, top, axis.param())?;
+            if let Some(other) = targets.iter().find(|other| other.covers(&target) || target.covers(other)) {
+                let label = other.label();
                 return Err(refused(format!("the sweep axis of `{}`: another axis names `{label}`", axis.param())));
             }
             let axis_values = axis.values()?;
             points = PointLimit::product(points, axis_values.len())
                 .ok_or_else(|| refused(format!("the sweep axis of `{}`: the grid has more than {} points", axis.param(), PointLimit::MOST)))?;
-            labels.push(label);
+            targets.push(target);
             values.push(axis_values);
         }
-        Ok(SweepGrid { labels, values, next: 0 })
+        Ok(SweepGrid { labels: targets.iter().map(ParamTarget::label).collect(), values, next: 0 })
     }
 
     /// The full path of each axis's param, outermost first.

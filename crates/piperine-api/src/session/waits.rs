@@ -198,6 +198,7 @@ impl WaitReading<'_> {
         let ir = self.session.ir();
         match Probe::resolve(ir, ir.top().path(), path).map_err(|refused| self.placed(refused))? {
             Probe::Node { id, .. } => Ok(Some(id)),
+            found if found.is_explicit_node() => Err(self.refused("E0801", format!("`{path}` in `{probe}` has no unknown in the solver, its value follows from others: wait on a node"))),
             _ => Err(self.refused("E0801", format!("`{path}` in `{probe}` names no node of the design"))),
         }
     }

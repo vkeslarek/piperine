@@ -13,7 +13,10 @@ use crate::landing::{DigitalLandingCause, LandingTest};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
 use crate::queue::{Instant, Pending, PendingKind, QueueWriter};
-use crate::run::{InstantEnvironment, FunctionRun, Phase, ReactionRun};
+use crate::run::{Fired, InstantEnvironment, FunctionRun, Phase, ReactionRun};
+use crate::tangent::definition::SettledWalk;
+use crate::tangent::landing::LandedCommits;
+use crate::tangent::reaction::ReactionReads;
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 
@@ -195,8 +198,20 @@ impl EngineDigital {
         FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation)
     }
 
+    /// Runs the dirty functions at the microstep `here`, and in a run with gradients gives what they wrote its derivatives.
+    fn run_definitions(&mut self, here: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
+        if self.tangents.is_some() {
+            self.dirty.log_walk();
+        }
+        let ran = self.function_run().run(here, ambient);
+        let Some(tangents) = &mut self.tangents else { return ran };
+        let log = self.dirty.take_log();
+        ran?;
+        tangents.follow_definitions(SettledWalk { plan: &self.plan, store: &mut self.store, ambient, log })
+    }
+
     /// The reactions of the engine's microstep `here`, reading `samples` and `ambient`.
-    fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a InstantEnvironment, here: Instant) -> ReactionRun<'a> {
+    pub(crate) fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a InstantEnvironment, here: Instant) -> ReactionRun<'a> {
         ReactionRun {
             plan: &mut self.plan,
             store: &self.store,
@@ -208,6 +223,19 @@ impl EngineDigital {
             call: &mut self.call,
             settle_commits: &mut self.settle_commits,
         }
+    }
+
+    /// Runs the reactions the plan listed last, at the microstep `here`; in a run with gradients each is differentiated between its
+    /// call and the queueing of what it made.
+    fn react(&mut self, samples: &[f64], ambient: &InstantEnvironment, here: Instant) -> Result<Fired, DigitalError> {
+        let Some(mut tangents) = self.tangents.take() else { return self.reaction_run(samples, ambient, here).run_listed() };
+        let mut scratch = std::mem::take(&mut self.plan.microstep);
+        let called = self.reaction_run(samples, ambient, here).call_listed(&mut scratch);
+        let followed = called.and_then(|()| tangents.follow_reactions(self, &mut scratch, ReactionReads { samples, ambient, at: here }));
+        let fired = followed.map(|()| self.reaction_run(samples, ambient, here).queue_listed(&mut scratch));
+        self.plan.microstep = scratch;
+        self.tangents = Some(tangents);
+        fired
     }
 
     /// Applies the commits due at `here`, in C2 order. A commit to an event net fires it. The
@@ -224,6 +252,8 @@ impl EngineDigital {
         self.settle_slots.begin(self.plan.nets.len());
         let mut due = std::mem::take(&mut self.due_commits);
         self.queue.take_due_into(here, &mut due);
+        // empty, and allocating nothing, but in a run with gradients
+        let landed = if self.tangents.is_some() { due.clone() } else { Vec::new() };
         // empty, and allocating nothing, but at an instant the host forces or releases a net
         let mut forces: Vec<Pending> = Vec::new();
         for p in due.drain(..) {
@@ -260,6 +290,25 @@ impl EngineDigital {
         }
         self.settled = settled;
         self.apply_forces(forces, here);
+        self.land_tangents(&landed, here);
+    }
+
+    /// Gives the nets the derivatives of the commits `landed` at the microstep `here`, in a run with gradients.
+    fn land_tangents(&mut self, landed: &[Pending], here: Instant) {
+        let Some(tangents) = &mut self.tangents else { return };
+        let changed: Vec<(DigitalNetId, Option<u64>)> = self.settled.as_slice().iter().filter(|settled| settled.changed).map(|settled| (settled.net, settled.element)).collect();
+        tangents.land(&self.plan, &self.store, &LandedCommits { at: here, commits: landed, changed: &changed });
+    }
+
+    /// Begins the instant `at` for the derivatives, in a run with gradients: how it moves, which a look-ahead reads from the commits
+    /// that make it one and the owner says of any other.
+    fn begin_motion(&mut self, at: DigitalTick, lookahead: bool) -> Result<(), DigitalError> {
+        let Some(tangents) = &mut self.tangents else { return Ok(()) };
+        let goes_on = !lookahead && (self.suspended.is_some_and(|(tick, _)| tick == at) || self.opened_by_settle.is_some_and(|(tick, _)| tick == at));
+        tangents.meet_coming(&self.plan, at);
+        let next = self.queue.next_due().filter(|(tick, _)| *tick == at);
+        let due = lookahead.then(|| tangents.motions(&self.plan, &self.queue, next));
+        tangents.begin_instant(due, goes_on)
     }
 
     /// Before the commits of a microstep are written: each net `forces` is about to force takes them under the force, so
@@ -317,7 +366,9 @@ impl EngineDigital {
         limit: EngineHorizon,
         mode: EngineMode,
     ) -> Result<EngineOutcome, DigitalError> {
-        match self.microsteps(at, samples, limit, mode, false)? {
+        let stepped = self.microsteps(at, samples, limit, mode, false)?;
+        self.refresh_tangents();
+        match stepped {
             Stepped::Done(outcome) => Ok(outcome),
             Stepped::Landing { .. } => unreachable!("only a look-ahead stops at a landing"),
         }
@@ -334,14 +385,16 @@ impl EngineDigital {
         mode: EngineMode,
     ) -> Result<Vec<(DigitalNetId, Vec<u8>)>, DigitalError> {
         self.refuse_waiters_beside_units()?;
+        self.begin_motion(at, false)?;
         self.now = at;
         let mut out = EngineOutcome::default();
         self.reached.begin(self.plan.nets.len());
         let here = (at, self.resume_microstep(at, false));
         let ambient = self.begin_microstep(here, limit, mode, &mut out);
-        self.function_run().run(here, &ambient)?;
+        self.run_definitions(here, &ambient)?;
         self.scan_nets(false);
         self.opened_by_settle = Some((at, out.host_param_write));
+        self.refresh_tangents();
         Ok(self.analog_values())
     }
 
@@ -358,6 +411,7 @@ impl EngineDigital {
         lookahead: bool,
     ) -> Result<Stepped, DigitalError> {
         self.refuse_waiters_beside_units()?;
+        self.begin_motion(at, lookahead)?;
         self.now = at;
         let mut out = EngineOutcome::default();
         self.reached.begin(self.plan.nets.len());
@@ -377,13 +431,13 @@ impl EngineDigital {
         while !quiet {
             let here = (at, n);
             let ambient = self.enter_microstep(opened.take(), here, limit, mode, &mut out);
-            self.function_run().run(here, &ambient)?;
+            self.run_definitions(here, &ambient)?;
             let analog_now = self.scan_nets(tracks_passing);
             self.plan.list_firings(Phase::Microstep, &self.store);
             if let Some(cause) = self.landing_after_functions(lookahead, analog_now) {
                 return Ok(Stepped::Landing { cause });
             }
-            let ran = self.reaction_run(samples, &ambient, here).run_listed()?;
+            let ran = self.react(samples, &ambient, here)?;
             out.finish |= ran.finish;
             self.plan.passes.release(n, &mut self.observation, &self.plan.names);
             self.observation.flush();
@@ -611,6 +665,9 @@ impl EngineDigital {
                 // an array net is recorded as the analog side reads it, its windows (`Store::value` holds no array)
                 if tracks_passing && self.store.analog_changed(id, spec) {
                     self.passing.changed(id, &self.store.analog_value(id, spec));
+                    if let Some(tangents) = &mut self.tangents {
+                        tangents.note_passing(id);
+                    }
                 }
             }
         }
@@ -649,10 +706,11 @@ impl EngineDigital {
             self.function_run().fire_net(net, here);
         }
         let ambient = self.microstep_ambient(at, limit, mode);
-        self.function_run().run(here, &ambient)?;
+        self.run_definitions(here, &ambient)?;
         // the nets the phase fired and the analog-read nets it changed join the instant's; no value passes through here
         self.scan_nets(false);
-        let ran = self.reaction_run(samples, &ambient, here).run(Phase::Settle)?;
+        self.plan.list_firings(Phase::Settle, &self.store);
+        let ran = self.react(samples, &ambient, here)?;
         // what the phase left for the instant, its records, applies as the instant exits, as at the
         // end of the loop: a record left queued would be a commit due at this tick forever
         let host_stop = self.host_stop_after(here, false);
