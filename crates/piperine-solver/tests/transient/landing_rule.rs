@@ -152,6 +152,29 @@ fn the_counter_counts_every_edge_in_both_rules() {
 }
 
 #[test]
+fn capped_steps_that_add_up_to_a_due_time_end_on_it() {
+    // seven thousand steps of 500 ps add up to the edge at 3.5 us but for 5e-19 s: the last one ends on the edge, and no step of
+    // that size is left between them, which no Newton solve of a charge settles
+    let mut b = CircuitBuilder::new("one edge");
+    let gnd = b.ground();
+    let (top, out) = (b.node("top"), b.node("out"));
+    b.device(digital::Timer::module(), "osc", &[("half", ParamValue::Real(3.5e-6))], &[Circuits::net("clk")]);
+    b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[Circuits::net("clk"), BindPort::Node(top.clone())]);
+    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
+    CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &out, &gnd);
+    b.time_point_rule(TimePointRule::Declared);
+    let mut circuit = b.build().expect("build");
+    let mut options = TransientAnalysisOptions::new(3.6e-6, 5.0e-10);
+    options.time_step = 5.0e-10;
+    options.max_time_step = 5.0e-10;
+    let result = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
+    let times: Vec<f64> = result.iter().map(|step| step.time()).collect();
+    let shortest = times.windows(2).map(|pair| pair[1] - pair[0]).fold(f64::INFINITY, f64::min);
+    assert!(times.len() > 7000, "{} steps", times.len());
+    assert!(shortest > 1.0e-15, "a step of {shortest:e} s");
+}
+
+#[test]
 fn a_cross_is_located_in_both_rules() {
     let times = |rule| {
         let run = Run::under(Circuits::crossing(), rule, 4.0e-6, 1.0e-6);
