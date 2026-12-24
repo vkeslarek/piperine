@@ -3,7 +3,7 @@
 //! (`shape`), the shape-local checks (`validate`) and the Rust side of the entries: the authoring traits
 //! (`device`), the kind of a function by what it writes (`function_kind`), the copying lenses over a call's frame
 //! (`lens`) and the generic `extern "C"` thunks over them (`thunk`), the solver-side call path (`caller`) and the
-//! finite-difference verifier of declared partials (`verify`). The crate depends on no other crate; `unsafe` lives
+//! finite-difference verifier of declared partials (`verify`). `difference` is a tool of the host and no part of the contract. The crate depends on no other crate; `unsafe` lives
 //! only in `raw`, `thunk` and `caller`.
 //!
 //! Data path: `ShapeBuilder` → `Validator` → `Thunk` → `DeviceHandle`: a device is described by a shape, checked,
@@ -13,6 +13,7 @@
 
 pub mod caller;
 pub mod device;
+pub mod difference;
 pub mod function_kind;
 pub mod layout;
 pub mod lens;
