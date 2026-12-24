@@ -75,10 +75,10 @@ pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output
     const POWF: fn(Self, Self) -> Self;
     /// `atan2`.
     const ATAN2: fn(Self, Self) -> Self;
-    /// `min`: the lesser of the two.
-    const LESSER: fn(Self, Self) -> Self;
-    /// `max`: the greater of the two.
-    const GREATER: fn(Self, Self) -> Self;
+    /// `min`: the smaller of the two.
+    const SMALLER: fn(Self, Self) -> Self;
+    /// `max`: the larger of the two.
+    const LARGER: fn(Self, Self) -> Self;
     /// `rem_euclid`.
     const REM_EUCLID: fn(Self, Self) -> Self;
     /// `hypot`.
@@ -127,8 +127,8 @@ pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output
         let operation = match method {
             CalleeMethod::Powf => Self::POWF,
             CalleeMethod::Atan2 => Self::ATAN2,
-            CalleeMethod::Min => Self::LESSER,
-            CalleeMethod::Max => Self::GREATER,
+            CalleeMethod::Min => Self::SMALLER,
+            CalleeMethod::Max => Self::LARGER,
             CalleeMethod::RemEuclid => Self::REM_EUCLID,
             CalleeMethod::Hypot => Self::HYPOT,
             CalleeMethod::Copysign => Self::COPYSIGN,
@@ -189,8 +189,8 @@ impl Ieee754 for f32 {
     const LN_ONE_PLUS: fn(f32) -> f32 = f32::ln_1p;
     const POWF: fn(f32, f32) -> f32 = f32::powf;
     const ATAN2: fn(f32, f32) -> f32 = f32::atan2;
-    const LESSER: fn(f32, f32) -> f32 = NativeFloats::minimum_f32;
-    const GREATER: fn(f32, f32) -> f32 = NativeFloats::maximum_f32;
+    const SMALLER: fn(f32, f32) -> f32 = NativeFloats::minimum_f32;
+    const LARGER: fn(f32, f32) -> f32 = NativeFloats::maximum_f32;
     const REM_EUCLID: fn(f32, f32) -> f32 = f32::rem_euclid;
     const HYPOT: fn(f32, f32) -> f32 = f32::hypot;
     const COPYSIGN: fn(f32, f32) -> f32 = f32::copysign;
@@ -248,8 +248,8 @@ impl Ieee754 for f64 {
     const LN_ONE_PLUS: fn(f64) -> f64 = f64::ln_1p;
     const POWF: fn(f64, f64) -> f64 = f64::powf;
     const ATAN2: fn(f64, f64) -> f64 = f64::atan2;
-    const LESSER: fn(f64, f64) -> f64 = NativeFloats::minimum_f64;
-    const GREATER: fn(f64, f64) -> f64 = NativeFloats::maximum_f64;
+    const SMALLER: fn(f64, f64) -> f64 = NativeFloats::minimum_f64;
+    const LARGER: fn(f64, f64) -> f64 = NativeFloats::maximum_f64;
     const REM_EUCLID: fn(f64, f64) -> f64 = f64::rem_euclid;
     const HYPOT: fn(f64, f64) -> f64 = f64::hypot;
     const COPYSIGN: fn(f64, f64) -> f64 = f64::copysign;
@@ -310,8 +310,8 @@ impl Ieee754 for Float16 {
     const LN_ONE_PLUS: fn(Float16) -> Float16 = Float16::ln_1p;
     const POWF: fn(Float16, Float16) -> Float16 = Float16::powf;
     const ATAN2: fn(Float16, Float16) -> Float16 = Float16::atan2;
-    const LESSER: fn(Float16, Float16) -> Float16 = Float16::min;
-    const GREATER: fn(Float16, Float16) -> Float16 = Float16::max;
+    const SMALLER: fn(Float16, Float16) -> Float16 = Float16::min;
+    const LARGER: fn(Float16, Float16) -> Float16 = Float16::max;
     const REM_EUCLID: fn(Float16, Float16) -> Float16 = Float16::rem_euclid;
     const HYPOT: fn(Float16, Float16) -> Float16 = Float16::hypot;
     const COPYSIGN: fn(Float16, Float16) -> Float16 = Float16::copysign;
@@ -369,8 +369,8 @@ impl Ieee754 for Float128 {
     const LN_ONE_PLUS: fn(Float128) -> Float128 = Float128::ln_1p;
     const POWF: fn(Float128, Float128) -> Float128 = Float128::powf;
     const ATAN2: fn(Float128, Float128) -> Float128 = Float128::atan2;
-    const LESSER: fn(Float128, Float128) -> Float128 = Float128::min;
-    const GREATER: fn(Float128, Float128) -> Float128 = Float128::max;
+    const SMALLER: fn(Float128, Float128) -> Float128 = Float128::min;
+    const LARGER: fn(Float128, Float128) -> Float128 = Float128::max;
     const REM_EUCLID: fn(Float128, Float128) -> Float128 = Float128::rem_euclid;
     const HYPOT: fn(Float128, Float128) -> Float128 = Float128::hypot;
     const COPYSIGN: fn(Float128, Float128) -> Float128 = Float128::copysign;

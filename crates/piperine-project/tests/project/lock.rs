@@ -176,7 +176,7 @@ fn an_invalid_lockfile_is_e0176() {
 }
 
 #[test]
-fn a_lockfile_error_at_the_end_of_the_text_underlines_the_last_character() {
+fn a_lockfile_error_at_the_end_of_the_text_marks_the_last_character() {
     // `toml` reports an empty span at the end of the text; a report underlines the character before it, as for a manifest
     let text = "version =";
     let error = Lockfile::parse(text).expect_err("the value is missing");
