@@ -460,7 +460,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// Whether `name` is a `let` that binds a closure whose body limits.
     fn is_limiting_closure(&self, name: DeclarationId) -> bool {
-        if !matches!(self.elaboration.state.types.local(name), Some(CheckedType::Fn(..))) {
+        if !matches!(self.elaboration.typed_local(name), Some(CheckedType::Fn(..))) {
             return false;
         }
         let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.peel_parentheses(value)) else { return false };
