@@ -217,6 +217,17 @@ fn only_the_librarys_logic_prints_as_a_pattern() {
     assert!(matches!(cell, TableCell::Composite(_)), "a project's own Logic is a struct: {cell:?}");
 }
 
+#[test]
+fn a_negative_discriminant_is_read_by_the_levels_of_its_tag() {
+    // §1.3.7: a negative discriminant is the pattern of its `N` levels, which is what the bytes of the net hold: -1 is 31 in
+    // 5 levels and 255 in 8, -16 is 16 in 5
+    let declared = |levels: u32| Declared::shape_of_inductance(&format!("#[derive(Repr)]\n#[repr(u{levels})]\nenum Sign {{ Zero = 0, Low = -16, Last = -1 }}\nmodule Top() {{ signal l: Bit<Sign> = Sign::Last; }}\n"));
+    for (levels, byte, name) in [(5, 31, "Last"), (5, 16, "Low"), (5, 0, "Zero"), (8, 255, "Last"), (8, 240, "Low")] {
+        assert_eq!(declared(levels).decode(&[byte]).expect("decodes"), TableCell::Text(name.into()), "{byte} in {levels} levels");
+    }
+    assert!(declared(5).decode(&[255]).is_err(), "255 is no value of 5 levels");
+}
+
 /// A user enum and an `Option`, each a param set by its leaves.
 const TAGGED: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Idle, Run(u8) }\n\
 module Top(in clk: Bit) {\n    m: Mode = Mode::Idle;\n    o: Option<u8> = None;\n}\n\

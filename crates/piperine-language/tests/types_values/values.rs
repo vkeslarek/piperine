@@ -726,6 +726,9 @@ fn eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative() {
         ("#[repr(u127)]\n", "A = -(1i128 << 126) - 1", "E0111", "does not fit"),
         ("#[repr(u128)]\n", "A = (0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFFu128 as UInt<130>) + 1", "E0111", "outside"),
         ("#[repr(u129)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u255)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u256)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u257)]\n", "A = 0", "E0904", "from 1 to 128"),
         ("#[repr(u0)]\n", "A = 0", "E0904", "from 1 to 128"),
     ] {
         CheckedSource::assert_refused(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"), code, said);

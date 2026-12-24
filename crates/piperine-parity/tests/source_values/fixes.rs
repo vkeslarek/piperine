@@ -1289,6 +1289,39 @@ fn an_enum_tag_of_128_levels_is_read_at_one_width_everywhere() {
 }
 
 #[test]
+fn an_enum_tag_is_whole_at_the_limits_of_its_widths() {
+    // §1.3.7, §2 rule 5: tags of 63 to 128 levels whose variants differ in the highest level alone, negative
+    // discriminants, and enums of 127 to 257 variants, held in a register, read through a port by a `match`, a comparison,
+    // `prev()` and two casts, and in `analog`. Each
+    // row: the enum, the tag of `L` and the tag of `M`, modulo 2^16. The register is A, then M, L, A, M, L at the rising edges
+    let bench = BuiltDesign::of(&FixesModels::project("tag_limits.msl"), "Bench");
+    let seen = bench.run(10e-9, 1e-9);
+    for (name, last, middle) in [
+        ("wide63", 65535.0, 0.0),
+        ("wide64", 65535.0, 0.0),
+        ("wide65", 65535.0, 0.0),
+        ("wide127", 65535.0, 0.0),
+        ("wide128", 65535.0, 0.0),
+        ("below5", 65535.0, 65520.0),
+        ("below8", 65535.0, 65408.0),
+        ("below64", 65535.0, 0.0),
+        ("below70", 65535.0, 0.0),
+        ("count127", 126.0, 1.0),
+        ("count128", 127.0, 1.0),
+        ("count129", 128.0, 1.0),
+        ("count255", 254.0, 1.0),
+        ("count256", 255.0, 1.0),
+        ("count257", 256.0, 1.0),
+    ] {
+        let (at_a, at_m, at_l) = (1.0, 2.0 + 10.0 + 100.0 + 1000.0 * middle, 3.0 + 20.0 + 1000.0 * last);
+        let expected: Vec<_> = [(1, at_m), (3, at_l), (5, at_a), (7, at_m), (9, at_l)].map(|(at, value)| (at * NS, CarrierBytes::real(value))).to_vec();
+        assert_eq!(NetChanges::transient(&seen, &format!("Bench.lv_{name}")), expected, "{name}: what the reader of the register commits");
+        let node = format!("a_{name}");
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), at_l, FixesReadings::node_op("tag_limits.msl", "Bench", &node));
+    }
+}
+
+#[test]
 fn a_parser_through_a_generic_fn_runs_in_a_body() {
     // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
     // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
