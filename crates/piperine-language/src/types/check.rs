@@ -336,7 +336,8 @@ impl<'d> Checker<'d> {
                 self.declaration(decl);
             }
             // a check that judges declarations is seeded with the ones it judges, every `impl` among them
-            if self.judges_declarations || !self.trait_typing().reach_hand_written_reprs() {
+            let reprs = !self.judges_declarations && self.trait_typing().reach_hand_written_reprs();
+            if !self.modules().reach_instance_defaults() && !reprs {
                 break;
             }
         }
@@ -362,6 +363,11 @@ impl<'d> Checker<'d> {
         let result = body(self);
         self.state.values.set_context(outer);
         result
+    }
+
+    /// The declaration whose check is the innermost one open.
+    pub(super) fn innermost_open(&self) -> Option<DeclarationId> {
+        self.worklist.open.last().copied()
     }
 
     /// Put a declaration on the worklist the first time it is reached.

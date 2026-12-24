@@ -57,8 +57,9 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The array `decl` of the frame `frame` read or handed over as a whole at `span`: `None` after `E0342` for a generated array
-    /// with a gap, which has no value as a whole (§8.2.7).
+    /// with a gap, which has no value as a whole (§8.2.7), and for a carrier of an arm that was not elaborated (§8.2.24).
     pub(in crate::elaboration) fn whole_array(&mut self, frame: usize, decl: DeclarationId, file: FileId, span: Span) -> Option<()> {
+        self.structure().elaborated_item(frame, decl, file, span)?;
         let Some(places) = self.structure().generated_places(decl, frame) else { return Some(()) };
         let shape = ArrayShape { dims: places.trips().to_vec(), generated: Some(places) };
         self.stored_run(file, span, &shape, &[], "").map(|_| ())
