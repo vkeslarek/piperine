@@ -267,8 +267,8 @@ fn a_chain_of_limits_moves_with_its_param() {
     let mut side = [0.0];
     assert_eq!(assembly.equilibrium_tangent(&at, &mut side).expect("the tangent"), SensitivityEngine::Analytic);
     AssemblySolves::close(side[0], -5.0 * k.powi(4) * v * v, EXACT, "through both limits");
-    assert_eq!(assembly.equations_reading(&[0]).expect("a slot of the circuit"), vec![0]);
-    assert!(assembly.equations_reading(&[1]).is_err(), "no such slot");
+    assert_eq!(assembly.equations_reached(&[false], &[0]).expect("a slot of the circuit"), vec![0]);
+    assert!(assembly.equations_reached(&[false], &[1]).is_err(), "no such slot");
 }
 
 #[test]
@@ -431,6 +431,22 @@ fn two_directions_add_up_to_the_direction_of_their_sum() {
     let side = TangentCircuits::right_side(&mut assembly, &sum, (&[3.2, 0.0], 3.2 * US), &[], StepMotion::default(), 1.0);
     AssemblySolves::close(side[1], -3.0 * 2.3, EXACT, "three times the ramp at 2.3 us");
     assert!(sum.add_scaled(&empty, 1.0).is_err(), "no samples");
+}
+
+#[test]
+fn a_value_kept_for_a_later_solve_reaches_its_equation() {
+    // The delay line reads unknown 0 into the row of unknown 1, where a stage later than its delay has no entry in the matrix.
+    let line = TangentCircuits::delay_line(0.9 * US, 10.0 * US);
+    assert_eq!(line.equations_reached(&[true, false], &[]).expect("told"), vec![1], "the output, from the input");
+    assert_eq!(line.equations_reached(&[false, true], &[]).expect("told"), Vec::<usize>::new(), "nothing reads the output");
+    // The convolution loads its output with a term of its own, and the sampler with its `FLOW` term.
+    let filter = TangentCircuits::low_pass(0.8 * US, 1e-3);
+    assert_eq!(filter.equations_reached(&[true, false], &[]).expect("told"), vec![1]);
+    let (net, n) = Circuits::netlist(2, &[]);
+    let sampler = Circuits::instance("top.s", LastAcceptedSampler::module(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![]);
+    let sampler = Assembly::new(AnalogPlan::bind(vec![sampler], &net).expect("bind"));
+    assert_eq!(sampler.equations_reached(&[true, false], &[]).expect("told"), vec![1]);
+    assert!(sampler.equations_reached(&[], &[]).is_err(), "no entry for the unknowns it reads");
 }
 
 #[test]
