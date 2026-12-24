@@ -1,5 +1,5 @@
 //! items: 11/3
-//! expect: refuse E0414 in 11_03_result_reads_a_node.msl
+//! expect: refuse E0414 at 12:15
 
 module High(x: Electrical) -> bool { v(x) > 0.5 }
 module Top() {

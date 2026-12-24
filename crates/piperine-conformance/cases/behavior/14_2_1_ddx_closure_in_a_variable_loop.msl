@@ -1,5 +1,5 @@
 //! items: 14.2.1
-//! expect: refuse E0416 in 14_2_1_ddx_closure_in_a_variable_loop.msl
+//! expect: refuse E0416 at 14:37
 
 // Each pass of a loop of the run makes another closure that captures `k`, and the run chooses it among functions.
 module Top() {

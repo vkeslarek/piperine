@@ -1,5 +1,5 @@
 //! items: 13/12
-//! expect: refuse E0180 in 13_12_positional_tolerance.msl
+//! expect: refuse E0180 at 7:17
 
 // The value after the carrier is the other node of the branch, never a tolerance.
 module Top(p: Electrical, out q: Bit = false) {}

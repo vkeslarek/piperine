@@ -1,5 +1,5 @@
 //! items: 14.2.3
-//! expect: refuse E0459 in 14_2_3_pointer_with_a_moving_argument.msl
+//! expect: refuse E0459 at 13:13
 
 fn square(x: f64) -> f64 { x * x }
 fn cube(x: f64) -> f64 { x * x * x }

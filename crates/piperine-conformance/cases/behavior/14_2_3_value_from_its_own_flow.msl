@@ -1,5 +1,5 @@
 //! items: 14.2.3
-//! expect: refuse E0353 in 14_2_3_value_from_its_own_flow.msl
+//! expect: refuse E0353 at 10:25
 
 // The signal is made from the flow that the statement of the `ddx` contributes to: neither comes first.
 module Top() {

@@ -1,5 +1,5 @@
 //! items: 14.4.7
-//! expect: refuse E0452 in 14_4_7_gmin_is_not_constant.msl
+//! expect: refuse E0452 at 11:26
 
 // A `max` is constant during an analysis; `gmin()` changes between its solves.
 module Top() {

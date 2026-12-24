@@ -1,5 +1,5 @@
 //! items: 13/21
-//! expect: refuse E0510 in 13_21_negative_tolerance.msl
+//! expect: refuse E0510 at 9:23
 
 module Top() {
     signal p: Electrical;

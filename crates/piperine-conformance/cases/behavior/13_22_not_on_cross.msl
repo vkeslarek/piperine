@@ -1,5 +1,5 @@
 //! items: 13/22
-//! expect: refuse E0180 in 13_22_not_on_cross.msl
+//! expect: refuse E0180 at 5:17
 
 module Top(p: Electrical, out q: Bit = false) {
     let quiet = !cross(p);

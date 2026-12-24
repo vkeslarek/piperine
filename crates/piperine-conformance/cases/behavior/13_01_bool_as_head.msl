@@ -1,5 +1,5 @@
 //! items: 13/1
-//! expect: refuse E0430 in 13_01_bool_as_head.msl
+//! expect: refuse E0430 at 6:8
 
 module Top(in en: Bit, out q: Bit = false) {}
 digital for Top {

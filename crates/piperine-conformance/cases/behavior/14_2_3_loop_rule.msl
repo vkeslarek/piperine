@@ -1,5 +1,5 @@
 //! items: 14.2.3
-//! expect: refuse E0416 in 14_2_3_loop_rule.msl
+//! expect: refuse E0416 at 14:13
 
 // What the loop carries is made from the result of the `ddx` that reads it, and the trip count is of the run.
 module Top() {
