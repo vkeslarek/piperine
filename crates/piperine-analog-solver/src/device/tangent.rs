@@ -22,7 +22,7 @@ use super::delay::{DelayMotion, DelayRead};
 use super::force::ForceRow;
 use super::history_tangent::{ChargeMotion, HistoryTangents, SampleTangent};
 use super::limit::Limits;
-use super::plan::{DeviceInstancePlan, TermPlan};
+use super::plan::{DeviceInstancePlan, MarkedReads, TermPlan};
 use super::read_motion::{InstanceMotion, ReadMotion};
 use super::slot_view::SlotView;
 
@@ -384,19 +384,26 @@ impl Assembly {
     /// The equations a read of any of `slots` reaches, by index and in order: those whose unknowns lose their tangent when
     /// the value there has none. A term reads a slot in its value, its delay or its kernel, itself or through a limit.
     pub fn equations_reading(&self, slots: &[u32]) -> Result<Vec<usize>, AnalogError> {
-        if let Some(outside) = slots.iter().find(|slot| **slot as usize >= self.slots.len()) {
-            return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: discrete slot {outside} is not one of the assembly's {}", self.slots.len())));
-        }
+        self.check_slots(slots)?;
+        let marked = MarkedReads { unknowns: &[], slots };
         let mut reached = std::collections::BTreeSet::new();
         for instance in &self.plan.instances {
-            let limits = instance.limits_reading(slots);
-            for term in instance.terms.iter().filter(|term| instance.term_reads(term, slots, &limits)) {
+            let limits = instance.limits_reading(marked);
+            for term in instance.terms.iter().filter(|term| instance.term_reads(term, marked, &limits)) {
                 reached.extend([&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()));
             }
         }
         let forces = self.plan.forces.iter().filter(|force| slots.contains(&(force.slot() as u32)));
         reached.extend(forces.filter_map(|force| force.row().index()));
         Ok(reached.into_iter().collect())
+    }
+
+    /// Refuses a discrete slot the assembly does not have.
+    pub(super) fn check_slots(&self, slots: &[u32]) -> Result<(), AnalogError> {
+        match slots.iter().find(|slot| **slot as usize >= self.slots.len()) {
+            Some(outside) => Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: discrete slot {outside} is not one of the assembly's {}", self.slots.len()))),
+            None => Ok(()),
+        }
     }
 
     /// Refuses a direction that is not one of this circuit: tangents of another number of slots, or vectors of another number of
@@ -525,7 +532,7 @@ impl Assembly {
     }
 
     /// Where the real at `byte` of operating-point variable `name` of instance `index` is written.
-    fn variable_real(&self, index: usize, name: &str, byte: usize) -> Result<(usize, usize), AnalogError> {
+    pub(super) fn variable_real(&self, index: usize, name: &str, byte: usize) -> Result<(usize, usize), AnalogError> {
         let instance = &self.plan.instances[index];
         let refused = |detail: &str| AnalogError::simple(SolverDomain::Sensitivity, format!("instance `{}`: operating-point variable `{name}` {detail}", instance.path));
         let variable = instance.variables.iter().find(|variable| variable.name == name).ok_or_else(|| refused("does not exist"))?;

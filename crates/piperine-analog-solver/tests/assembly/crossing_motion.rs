@@ -74,3 +74,17 @@ fn a_crossing_that_is_not_there_is_an_error() {
     let at = PointTangent { solution: &[0.0], ambient: AssemblySolves::at_time(0.0), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
     assert!(assembly.crossing_motion((0, 9), &at, &[0.0], &[0.0], None).is_err());
 }
+
+#[test]
+fn a_crossing_tells_what_it_reads() {
+    // `e = v(0) - v(1)`: with both marked a mask of numbers would cancel; what is read does not.
+    let (net, n) = Circuits::netlist(3, &[]);
+    let comparator = Circuits::instance("top.cmp", FixtureModules::all().comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
+    let assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &net).expect("bind"));
+    let reads = |unknowns: &[bool], slots: &[u32]| assembly.crossing_reads((0, 0), unknowns, slots).expect("told");
+    assert!(reads(&[true, true, false], &[]));
+    assert!(reads(&[false, true, false], &[]));
+    assert!(!reads(&[false, false, true], &[0]), "neither the third node nor the output it drives");
+    assert!(assembly.crossing_reads((0, 9), &[false; 3], &[]).is_err());
+    assert!(assembly.crossing_reads((0, 0), &[false; 3], &[7]).is_err());
+}

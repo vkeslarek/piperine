@@ -376,6 +376,15 @@ pub(crate) struct DeviceInstancePlan {
     pub traces: Vec<WatchPlan>,
 }
 
+/// The reads a structural question is asked of: some unknowns and some discrete slots.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MarkedReads<'a> {
+    /// Whether each unknown is marked; empty when none is.
+    pub unknowns: &'a [bool],
+    /// The marked discrete slots.
+    pub slots: &'a [u32],
+}
+
 impl FnPlan {
     /// Whether write `write` depends on one of the reads `reads` holds for: on one the function declares a partial of the write
     /// against, or one no partial says anything of.
@@ -389,33 +398,34 @@ impl FnPlan {
 }
 
 impl DeviceInstancePlan {
-    /// Whether what function `function` writes at `write` depends on one of the discrete slots `slots`, or on a limit that does by `limits`.
-    fn reads_slots(&self, (function, write): (usize, usize), slots: &[u32], limits: &[bool]) -> bool {
+    /// Whether what function `function` writes at `write` depends on one of the reads `marked`, or on a limit that does by `limits`.
+    pub(crate) fn reads_marked(&self, (function, write): (usize, usize), marked: MarkedReads<'_>, limits: &[bool]) -> bool {
         self.functions[function].write_reads(write, |source| match source {
-            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => slots.contains(&(*slot as u32)),
+            DevicePlanSource::Unknown(unknown) => marked.unknowns.get(*unknown).copied().unwrap_or(false),
+            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => marked.slots.contains(&(*slot as u32)),
             DevicePlanSource::LimitValue(limit) => limits[*limit],
             _ => false,
         })
     }
 
-    /// By limit: whether its unlimited input depends on one of the discrete slots `slots`, itself or through the limits it reads.
-    pub(crate) fn limits_reading(&self, slots: &[u32]) -> Vec<bool> {
+    /// By limit: whether its unlimited input depends on one of the reads `marked`, itself or through the limits it reads.
+    pub(crate) fn limits_reading(&self, marked: MarkedReads<'_>) -> Vec<bool> {
         let mut reached = vec![false; self.limits.len()];
         for &function in &self.limit_order {
             for (position, limit) in self.limits.iter().enumerate() {
                 if let Some(at) = limit.proposed.filter(|(writer, _)| *writer == function) {
-                    reached[position] = self.reads_slots(at, slots, &reached);
+                    reached[position] = self.reads_marked(at, marked, &reached);
                 }
             }
         }
         reached
     }
 
-    /// Whether `term` depends on one of the discrete slots `slots`, itself or through the limits that `limits` names: in its
+    /// Whether `term` depends on one of the reads `marked`, itself or through the limits that `limits` names: in its
     /// value, its delay, or the kernel value or steady gain of its convolution.
-    pub(crate) fn term_reads(&self, term: &TermPlan, slots: &[u32], limits: &[bool]) -> bool {
+    pub(crate) fn term_reads(&self, term: &TermPlan, marked: MarkedReads<'_>, limits: &[bool]) -> bool {
         let written = [term.value, term.delay, term.kernel.second_integral, term.kernel.steady_gain];
-        written.into_iter().flatten().any(|at| self.reads_slots(at, slots, limits))
+        written.into_iter().flatten().any(|at| self.reads_marked(at, marked, limits))
     }
 }
 

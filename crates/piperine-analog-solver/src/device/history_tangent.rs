@@ -70,6 +70,14 @@ impl ChargeTangent {
         self.current
     }
 
+    /// Adds `factor` times `other`.
+    fn add_scaled(&mut self, other: &ChargeTangent, factor: f64) {
+        for (charge, added) in self.charge.iter_mut().zip(other.charge) {
+            *charge += factor * added;
+        }
+        self.current += factor * other.current;
+    }
+
     /// Whether nothing of it moves.
     fn is_still(&self) -> bool {
         self.charge.iter().chain([&self.current]).all(|tangent| *tangent == 0.0)
@@ -117,6 +125,16 @@ impl TermHistoryTangent {
         }
     }
 
+    /// Adds `factor` times `other`, which holds as many samples.
+    fn add_scaled(&mut self, other: &TermHistoryTangent, factor: f64) {
+        self.charge.add_scaled(&other.charge, factor);
+        for (sample, added) in self.samples.iter_mut().zip(&other.samples) {
+            sample.time += factor * added.time;
+            sample.value += factor * added.value;
+        }
+        self.last_accepted += factor * other.last_accepted;
+    }
+
     /// Whether nothing of it moves.
     fn is_still(&self) -> bool {
         self.charge.is_still() && self.last_accepted == 0.0 && self.samples.iter().all(|sample| *sample == SampleTangent::default())
@@ -149,6 +167,20 @@ impl HistoryTangents {
     /// Whether no history moves.
     pub fn is_still(&self) -> bool {
         self.terms.iter().flatten().all(TermHistoryTangent::is_still)
+    }
+
+    /// Adds `factor` times `other`, entry by entry: the histories of a step whose end moves are those of the step moved as a whole and
+    /// `factor` times those of its end alone. Both followed the same stages; histories of another shape are an error, and change
+    /// nothing.
+    pub fn add_scaled(&mut self, other: &HistoryTangents, factor: f64) -> Result<(), AnalogError> {
+        let shape = |history: &HistoryTangents| -> Vec<Vec<usize>> { history.terms.iter().map(|terms| terms.iter().map(|term| term.samples.len()).collect()).collect() };
+        if shape(self) != shape(other) {
+            return Err(AnalogError::simple(SolverDomain::Sensitivity, "internal error: the tangents of the histories of two directions do not hold the same samples"));
+        }
+        for (term, added) in self.terms.iter_mut().flatten().zip(other.terms.iter().flatten()) {
+            term.add_scaled(added, factor);
+        }
+        Ok(())
     }
 
     /// The tangents of the histories of term `term` of instance `instance`.

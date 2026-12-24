@@ -419,6 +419,47 @@ fn the_last_accepted_value_moves_as_it_did_at_its_point() {
 }
 
 #[test]
+fn two_directions_add_up_to_the_direction_of_their_sum() {
+    // The history of `k` and that of nothing: a stage is linear in its history, so 3 times the first gives 3 times its right side.
+    let mut assembly = TangentCircuits::delay_line(0.9 * US, 10.0 * US);
+    let empty = HistoryTangents::still(&assembly);
+    let along_slope = TangentCircuits::accept_ramp(&mut assembly);
+    let mut sum = HistoryTangents::still(&assembly);
+    sum.add_scaled(&along_slope, 1.0).expect("the same samples");
+    assert_eq!(sum, along_slope);
+    sum.add_scaled(&along_slope, 2.0).expect("the same samples");
+    let side = TangentCircuits::right_side(&mut assembly, &sum, (&[3.2, 0.0], 3.2 * US), &[], StepMotion::default(), 1.0);
+    AssemblySolves::close(side[1], -3.0 * 2.3, EXACT, "three times the ramp at 2.3 us");
+    assert!(sum.add_scaled(&empty, 1.0).is_err(), "no samples");
+}
+
+#[test]
+fn what_a_value_reads_is_told_where_its_partial_is_zero() {
+    // `i = k^5 * v^2` through two limits has partials of 0 at v = 0, and still reads the unknown and the slot.
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(2, &[]);
+    let pair = Circuits::instance("top.x", m.limit_pair, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+    let assembly = Assembly::new(AnalogPlan::bind(vec![pair], &net).expect("bind"));
+    let flow = ObservedValue::Flow { instance: "top.x", term: "i" };
+    let reads = |unknowns: &[bool], slots: &[u32]| assembly.observed_reads(flow, unknowns, slots).expect("told");
+    assert!(reads(&[true, false], &[]), "the unknown, through both limits");
+    assert!(reads(&[false, false], &[0]), "the slot");
+    assert!(!reads(&[false, true], &[]), "another unknown");
+    assert!(assembly.observed_reads(flow, &[], &[]).is_err(), "no entry for the unknown it reads");
+
+    // The current of a charge reads what the charge does; a delay reads its `td` (slot 0) and not its bound (slot 1).
+    let charge = TangentCircuits::discharge(1.0e3, 1.0e-9);
+    let flow = ObservedValue::Flow { instance: "top.c", term: "q" };
+    assert!(charge.observed_reads(flow, &[true], &[]).expect("told"));
+    assert!(charge.observed_reads(flow, &[false], &[1]).expect("told"), "its capacitance");
+    assert!(!charge.observed_reads(flow, &[false], &[0]).expect("told"), "the resistance is another device's");
+    let line = TangentCircuits::delay_line(0.9 * US, 10.0 * US);
+    let flow = ObservedValue::Flow { instance: "top.dl", term: "d" };
+    assert!(line.observed_reads(flow, &[false, false], &[0]).expect("told"), "td");
+    assert!(!line.observed_reads(flow, &[false, true], &[1]).expect("told"), "its bound and its own row");
+}
+
+#[test]
 fn tangents_of_another_moment_are_refused() {
     let mut assembly = TangentCircuits::delay_line(1.5 * US, 10.0 * US);
     let before = HistoryTangents::still(&assembly);

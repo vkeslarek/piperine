@@ -55,11 +55,8 @@ impl Assembly {
     /// accepted point before it. The time of `at` is not read: `fixed` and the discrete tangents are those of a time that stays.
     pub fn crossing_motion(&mut self, watch: (usize, usize), at: &PointTangent<'_>, fixed: &[f64], rate: &[f64], before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError> {
         self.check_direction(at.solution, &at.reads, &[fixed, rate])?;
-        let (instance, crossing) = watch;
-        let plan = self.plan.instances.get(instance).and_then(|instance| instance.crossings.get(crossing));
-        let Some((function, write)) = plan.and_then(|crossing| crossing.value) else {
-            return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: no function writes crossing {crossing} of instance {instance}")));
-        };
+        let instance = watch.0;
+        let (function, write) = self.crossing_real(watch)?;
         self.evaluate_at_solution(at.solution, at.ambient, true)?;
         let solve = (at.solution, at.ambient);
         let value = self.state[instance].functions[function].f64(write);
@@ -68,6 +65,14 @@ impl Assembly {
         let slope = self.instance_motion(instance, solve, clock.along(rate, 1.0))?.derivative(function, write, 0)?;
         let curvature = before.map(|before| (slope - before.slope, at.ambient.time - before.time)).filter(|(_, elapsed)| *elapsed > 0.0);
         Ok(CrossingMotion { watch, slope, curvature: curvature.map_or(0.0, |(change, elapsed)| change / elapsed), value, fixed })
+    }
+
+    /// Where the value of the crossing `watch` is written, in its instance.
+    pub(super) fn crossing_real(&self, (instance, crossing): (usize, usize)) -> Result<(usize, usize), AnalogError> {
+        let plan = self.plan.instances.get(instance).and_then(|instance| instance.crossings.get(crossing));
+        plan.and_then(|crossing| crossing.value).ok_or_else(|| {
+            AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: no function writes crossing {crossing} of instance {instance}"))
+        })
     }
 
     /// The time a difference along the solution is relative to, for a crossing that declares no partial against a read: the step
