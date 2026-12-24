@@ -69,9 +69,9 @@ impl DigitalLowering<'_, '_, '_> {
         if self.is_empty_place(scope, place) {
             return true;
         }
-        // no element of an empty array exists. Under a condition the commit fails the run that reaches it (§1 rule 11), and a
-        // condition that never holds (`if D > 0 { ys[0] <- acc; }` at `D = 0`) leaves it unreached
-        if scope.digital.in_reaction && !scope.analog.conditions.is_empty() && self.writes_empty_array(scope, place) {
+        // no element of an empty array exists: the commit fails the run that reaches it, and a condition that never holds
+        // (`if D > 0 { ys[0] <- acc; }` at `D = 0`) leaves it unreached
+        if self.may_reach_no_element(scope, place) {
             let origin = self.state.locator.origin(scope.values.file, self.state.design.expression_node(place).span);
             let fault = self.fault_of_no_element(&ValueType::Unit, &origin);
             out.push(self.statement(Statement::Expression(fault)));

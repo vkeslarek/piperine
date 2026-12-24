@@ -412,7 +412,9 @@ digital<N, D> for zi_nd<N, D> {
         for k in 1..N {
             xs[k] <- xs[k - 1];
         }
-        ys[0] <- acc;
+        if D > 0 {
+            ys[0] <- acc;
+        }
         for k in 1..D {
             ys[k] <- ys[k - 1];
         }

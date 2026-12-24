@@ -78,8 +78,16 @@ pub(super) enum ElementCommitStep {
 }
 
 impl DigitalLowering<'_, '_, '_> {
+    /// Whether `place`, read or written by code of a reaction that a condition or a loop may leave out, names an element of an array
+    /// of no carrier. No such element exists, and the run may never reach the code (`for k in 0..D { ys[k] <- x; }` at `D = 0`), so
+    /// it fails where it is reached (§1 rule 11): `fault_of_no_element`. Code that always runs is refused as it is elaborated.
+    pub(in crate::elaboration) fn may_reach_no_element(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
+        let may_be_left_out = !scope.analog.conditions.is_empty() || !scope.values.loops.is_empty();
+        scope.digital.in_reaction && may_be_left_out && self.names_part_of_empty_array(scope, place)
+    }
+
     /// Whether `place` names an element of an array of no carrier of the frame.
-    pub(super) fn writes_empty_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
+    fn names_part_of_empty_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
         let (root, steps) = self.place_steps(scope, place);
         !steps.is_empty() && self.root_declaration(scope, root).is_some_and(|d| self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&d)))
     }

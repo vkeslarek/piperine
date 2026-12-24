@@ -581,6 +581,7 @@ impl DigitalLowering<'_, '_, '_> {
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
             Builtin::Prev if let Some(read) = self.read_through_reference(scope, recv, origin.clone(), Self::previous_of_reference) => read,
+            Builtin::Prev if self.may_reach_no_element(scope, recv) => Some(self.fault_of_no_element(&base, &origin)),
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,

@@ -295,13 +295,16 @@ struct Unit {
 /// The first unmatched line of each fence of Part VII that is ahead of `std`: none since the net library
 /// (`Driven`, the modules over `Resolve<Driven>`, `Bidir`, `TribufDelayed`) landed with `resolved-nets`. A fence
 /// enters this list when the specification states a form before the file can hold it, and leaves in the task that makes
-/// its text a text of its file; `the_ahead_lists_hold_only_what_still_differs` fails on a stale entry.
-const AHEAD_OF_STD: [&str; 0] = [];
+/// its text a text of its file; `the_ahead_lists_hold_only_what_still_differs` fails on a stale entry. The one entry is the
+/// write of `zi_nd` (§22.2.12), which `std` guards with `if D > 0`: the definition written there contradicts the `den: []` of its
+/// own rule 2, and the text waits for the user.
+const AHEAD_OF_STD: [&str; 1] = ["        ys[0] <- acc;"];
 
 /// The units of `std` (file, line, label) that have no fence: the earlier forms the specification rewrote or removed,
 /// which stay while something still reads them. Phase 4 of spec-closure puts three here: the `Option` enum and its impl and
 /// `PartialOrd`, whose text in Part VII is a fence marked `msl` until `std` holds the new form (phase 4c); each leaves with it.
-const BEHIND_SPEC: [(&str, usize, &str); 0] = [];
+/// The one entry is the `digital` block of `zi_nd`, of the entry of `AHEAD_OF_STD`.
+const BEHIND_SPEC: [(&str, usize, &str); 1] = [("analog.msl", 396, "Digital block")];
 
 #[test]
 fn the_ahead_lists_hold_only_what_still_differs() {

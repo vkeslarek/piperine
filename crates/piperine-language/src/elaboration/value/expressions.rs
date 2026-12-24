@@ -293,6 +293,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Literal(_) => self.lower_literal(expr, ty, origin),
             BodyExpressionKind::Parenthesized(inner) => self.lower_expression(scope, *inner),
             BodyExpressionKind::Path(_) => self.lower_path(scope, expr, ty, origin),
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if self.digital().may_reach_no_element(scope, expr) => Some(self.digital().fault_of_no_element(&ty, &origin)),
             BodyExpressionKind::Field { expression: recv, name, .. } => self.lower_field_expression(scope, expr, *recv, &name.text, ty, origin),
             BodyExpressionKind::Struct { path, fields, .. } => self.lower_struct_expression(scope, expr, *path, fields, ty, origin),
             BodyExpressionKind::Tuple(items) => self.lower_tuple(scope, items, ty, origin),
