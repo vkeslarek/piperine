@@ -489,7 +489,8 @@ impl FrequencySweep {
     }
 }
 
-/// An AC sweep: magnitude under the cell's contract and phase under `AC_PHASE`, at ngspice's grid.
+/// An AC sweep: magnitude under the cell's contract (`AC_MAGNITUDE` in a cell of `AC_PHASE`, whose bound is in radians) and
+/// phase under `AC_PHASE`, at ngspice's grid.
 pub struct SmallSignalComparison<'a> {
     /// The cell.
     pub run: &'a mut CellRun,
@@ -521,7 +522,7 @@ impl SmallSignalComparison<'_> {
     /// The magnitude and, where the magnitude clears its floor, the phase of one point; the comparisons made.
     fn compare_point(&self, golden: &Golden, quantity: &Quantity, frequency: f64, wanted: &Complex, norm: f64, arg: f64) -> usize {
         let magnitude_name = format!("|{}|", quantity.vector());
-        self.run.contract.assert(&self.run.point(golden, &magnitude_name, Coordinate::Frequency(frequency)), wanted.magnitude(), norm);
+        self.run.contract.of_magnitude().assert(&self.run.point(golden, &magnitude_name, Coordinate::Frequency(frequency)), wanted.magnitude(), norm);
         if !ToleranceContract::phase_applies(wanted.magnitude()) {
             return 1;
         }
