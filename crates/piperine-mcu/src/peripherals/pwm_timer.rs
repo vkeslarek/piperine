@@ -11,7 +11,7 @@ use std::cell::RefCell;
 
 use piperine_embedded::configuration::{Hertz, Level};
 use piperine_embedded::configuration_error::{ConfigError, ConfigQuantity};
-use piperine_embedded::description::{PeripheralKind, TimerId};
+use piperine_embedded::description::TimerId;
 use piperine_embedded::interrupt::InterruptSource;
 use piperine_embedded::power_pwm::{Alignment, IdleLevels, PwmEvent, TriggerSource, UpdatePoint};
 
@@ -182,16 +182,15 @@ impl PwmTimer {
     }
 
     /// Whether the counter can run at `frequency`: its period must have at least two counts and last at least two ticks of
-    /// the resolution. A power timer has no prescaler, so that a count is one of its clock: its period must also fit 65535.
+    /// the resolution. A long period divides the clock (`scale`), on a power timer too.
     pub fn check_frequency(&self, frequency: Hertz) -> Result<(), ConfigError> {
         let counter = u64::from(self.counter.0);
         let least = CountClock::at(counter, 1, self.resolution).counts_over(2).max(2);
         let highest = (u128::from(counter) / least) as u64;
-        let lowest = if self.timer.kind() == PeripheralKind::PowerTimer { counter / (PwmTimer::MOST_COUNTS + 1) + 1 } else { 1 };
         let asked = u64::from(frequency.0);
         let refused = |limit: u64| Err(ConfigError::OutOfRange { what: ConfigQuantity::Frequency, asked, limit });
-        if asked < lowest {
-            return refused(lowest);
+        if asked == 0 {
+            return refused(1);
         }
         if asked > highest {
             return refused(highest);
@@ -684,8 +683,7 @@ mod tests {
     #[test]
     fn a_long_period_is_prescaled_to_fit_a_duty() {
         // 100 MHz over 1 kHz is 100 000 counts, over 65535: the clock is divided by 2, so 50 000 counts of 20 ticks. A quarter
-        // is 12 500 counts, 250 000 ticks. A power timer has no prescaler: its least frequency is 100 MHz / 65536 = 1525.9,
-        // so 1526 Hz.
+        // is 12 500 counts, 250 000 ticks. A power timer is prescaled alike, as the MCPWM of an ESP32 is.
         let mut trial = TimerTrial::single(Hertz::mega(100), Hertz::kilo(1), 12_500, 100);
         assert_eq!(trial.timer.period_counts(), 50_000);
         trial.run_at(0);
@@ -693,8 +691,9 @@ mod tests {
         assert_eq!(trial.edges(0, 1_300_000), [(0, 1), (250_000, 0), (1_000_000, 1), (1_250_000, 0)]);
         let resolution = TickLength::new(NANOSECOND).expect("1 ns is a resolution");
         let power = PwmTimer::new(ChipDescription::GENERIC.power_timer(0), Hertz::mega(100), resolution);
-        assert!(power.check_frequency(Hertz(1_525)).is_err());
-        assert!(power.check_frequency(Hertz(1_526)).is_ok());
+        assert!(power.check_frequency(Hertz(0)).is_err());
+        assert!(power.check_frequency(Hertz(1)).is_ok());
+        assert_eq!(power.scale(Hertz::kilo(1)), (2, 50_000));
     }
 
     #[test]
