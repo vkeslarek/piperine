@@ -86,7 +86,7 @@ mod tests {
     use super::SettleCommits;
     use crate::commit_bytes::CommitBytes;
     use crate::net::{DigitalNetId, DigitalNetSpec};
-    use crate::queue::{Pending, Queue, QueueWriter};
+    use crate::queue::{Pending, PendingKind, Queue, QueueWriter};
     use crate::store::Store;
     use crate::tick::DigitalTick;
 
@@ -100,6 +100,7 @@ mod tests {
         /// The commit of `value` that reaction `reaction` made through its statement `statement` as the call `call`.
         fn commit(value: u8, reaction: u32, statement: u32, call: u32) -> Pending {
             Pending {
+                kind: PendingKind::Commit,
                 net: Self::NET,
                 element: None,
                 offset: 0,
