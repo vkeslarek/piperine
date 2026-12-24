@@ -62,7 +62,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 246 | 1 | 0 | 12694 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2277 | 12 | 0 | 55193 | 249 |
+| `piperine-language` | 17 | 2277 | 12 | 0 | 55200 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 329 | 41 | 1 | 10821 | 1 |
 | `piperine-transpile` | 6 | 237 | 88 | 1 | 13877 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6135** | **744** | **5** | **191264** | **1377** |
+| **total** | **84** | **6135** | **744** | **5** | **191271** | **1377** |
 
 ## Difference
 

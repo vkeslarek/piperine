@@ -135,8 +135,7 @@ impl Design {
     }
 
     /// What the callee of the one call the body of `function` is names, when `function` forwards its parameters to it:
-    /// one or two parameters, the call's arguments those parameters in order, a second argument `None` or left out where
-    /// the function has one parameter.
+    /// one or two parameters, the call's arguments those parameters in order.
     fn passed_on_probe(&self, function: DeclarationId) -> Option<PomResolution> {
         let DeclarationKind::Fn(data) = &self.declaration_data(function).kind else { return None };
         let [statement] = data.body.as_ref()?.statements.as_slice() else { return None };
@@ -148,7 +147,6 @@ impl Design {
         }
         let forwards = match (parameters.as_slice(), arguments.as_slice()) {
             ([first], [a]) => self.names_declaration(a.value, *first),
-            ([first], [a, b]) => self.names_declaration(a.value, *first) && self.names_none(b.value),
             ([first, second], [a, b]) => self.names_declaration(a.value, *first) && self.names_declaration(b.value, *second),
             _ => false,
         };
@@ -193,10 +191,16 @@ impl Design {
         }
     }
 
-    /// Whether `expr` is the value `Option::None`: a probe's second node left out, a `max` left out.
+    /// Whether `expr` is the value `Option::None`: a `max` left out.
     pub fn names_none(&self, expr: BodyExpressionId) -> bool {
         let value = self.same_value(expr);
         matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+    }
+
+    /// Whether `expr` is written `Some(..)`, the present value of the optional enum.
+    pub fn applies_some(&self, expr: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(self.same_value(expr)).kind else { return false };
+        matches!(&self.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.names_some_constructor(self.last_resolution(*path)))
     }
 
     /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).

@@ -276,7 +276,7 @@ fn a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on() {
 
 #[test]
 fn cross_with_tolerances_runs() {
-    // FIX-12 AC 1: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)` and `cross(a, None, 1p, 1u)` type-check, build
+    // FIX-12 AC 1: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)` and `cross(a, gnd, 1p, 1u)` type-check, build
     // and run: each fires once, at the 0.5 V of a 1 V/µs ramp (0.5 µs), within the solver's default
     // `ttol` (1 ps).
     let seen = BuiltDesign::of(&FixesModels::project("cross_tol.msl"), "SpellingsBench").run(0.8e-6, 0.05e-6);
