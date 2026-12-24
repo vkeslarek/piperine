@@ -589,6 +589,71 @@ fn a_loop_of_definitions_through_elements_is_e0339_naming_the_elements() {
 }
 
 #[test]
+fn a_chain_of_instances_through_the_elements_of_an_array_is_no_loop() {
+    // §5.1.8, §8.2.3: each element is a carrier, so an instance that reads element `k` and defines element `k + 1` depends on no
+    // definition of its own, in place, through modules in between and by rows
+    let not = "module Not(in a: Bit, out q: Bit) { q = !a; }\nmodule Outer(in a: Bit, out q: Bit) { let inner = Not(a, q); }\nmodule Outermost(in a: Bit, out q: Bit) { let outer = Outer(a, q); }\n\
+               module Row(in a: [Bit; 2], out q: [Bit; 2]) { let low = Outer(a[1], q[0]); let high = Outer(q[0], q[1]); }\n";
+    CleanElaboration::elaborates(&format!("{not}module Top(in a: Bit) {{ signal x: [Bit; 5]; x[0] = a; for k in 0..4 {{ let n = Not(x[k], x[k + 1]); }} }}"));
+    CleanElaboration::elaborates(&format!("{not}module Top(in a: Bit) {{ signal x: [Bit; 3]; x[0] = a; let first = Outermost(x[0], x[1]); let second = Outermost(x[1], x[2]); }}"));
+    CleanElaboration::elaborates(&format!("{not}module Top(in a: Bit) {{ signal g: [[Bit; 2]; 3]; g[0][0] = a; g[0][1] = a; for k in 0..2 {{ let r = Row(g[k], g[k + 1]); }} }}"));
+    // the parent's read of an element is of that element too, and a read of the whole array is of no element that reads it
+    CleanElaboration::elaborates(&format!(
+        "{not}module Pick(in g: [Bit; 3], in at: Bit<u8>, out q: Bit) {{ q = g[at]; }}\n\
+         module Top(in a: Bit, in at: Bit<u8>) {{ signal x: [Bit; 3]; signal y: Bit; signal z: Bit; x[0] = a; let one = Not(x[0], x[1]); let two = Not(x[1], x[2]); let pick = Pick(x, at, y); let last = Not(y, z); }}"
+    ));
+}
+
+#[test]
+fn a_loop_of_instances_through_the_elements_of_an_array_is_e0339_naming_the_drives() {
+    // §8.2.3: the element is defined from itself through the instances between, however they are handed it
+    let parts = "module Not(in a: Bit, out q: Bit) { q = !a; }\nmodule Outer(in a: Bit, out q: Bit) { let inner = Not(a, q); }\n\
+                 module Pick(in g: [Bit; 3], in at: Bit<u8>, out q: Bit) { q = g[at]; }\n";
+    // two elements that define each other; element 2, which reads one of them, is no part of the loop
+    let ring = format!("{parts}module Top() {{ signal x: [Bit; 3]; let one = Outer(x[0], x[1]); let two = Outer(x[1], x[0]); let third = Not(x[1], x[2]); }}");
+    Refusals::assert_one(&ring, "E0339", &["definitions of `Top.one.inner.q`, `Top.two.inner.q` depend"]);
+    // a read at a run-time element may be of any element, and one of them is defined from what it gives
+    let picked = format!(
+        "{parts}module Top(in a: Bit, in at: Bit<u8>) {{ signal x: [Bit; 3]; signal y: Bit; x[0] = a; let one = Not(y, x[1]); let two = Not(a, x[2]); let pick = Pick(x, at, y); }}"
+    );
+    Refusals::assert_one(&picked, "E0339", &["definitions of `Top.one.q`, `Top.pick.q` depend"]);
+}
+
+#[test]
+fn a_port_handed_down_stands_for_its_part_of_the_array() {
+    // §8.1.10: a port is the carrier its placement connects, so what a port hands on whole is the same part, what it hands on in
+    // part counts from its own first element, and a carrier read as `inst.name` is the child's
+    let src = "module Leaf(in a: Bit, out q: Bit) { q = !a; }\n\
+               module Middle(in a: Bit, out q: Bit) { pub let leaf = Leaf(a, q); }\n\
+               module Row(out r: [Bit; 2], in a: Bit) { r[0] = a; let middle = Middle(a, r[1]); }\n\
+               module Rows(out r: [Bit; 2], in a: Bit) { let row = Row(r, a); }\n\
+               module Top(in a: Bit) {\n\
+               signal g: [[Bit; 2]; 3] = [[false; 2]; 3];\n\
+               signal seen: Bit;\n\
+               let rows = Rows(g[2], a);\n\
+               let middle = Middle(g[1][1], g[0][1]);\n\
+               seen = middle.leaf.q;\n}";
+    let ir = SourceElaboration::ir(src, "Top");
+    let windows = piperine_ir::NetWindows::of(&ir);
+    let window = |path: &str, carrier: &str| {
+        let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no instance `{path}`"));
+        let at = instance.body().carriers().iter().position(|c| c.name == carrier).unwrap_or_else(|| panic!("no carrier `{carrier}` of `{path}`: {:?}", instance.body().carriers()));
+        windows.window(instance, at).map(|window| (window.first, window.length))
+    };
+    assert_eq!(window("Top", "g"), None, "the array itself");
+    assert_eq!((window("Top.rows", "r"), window("Top.rows.row", "r")), (Some((4, Some(2))), Some((4, Some(2)))), "`g[2]` is elements 4 and 5, handed on whole");
+    assert_eq!((window("Top.rows.row.middle", "q"), window("Top.rows.row.middle.leaf", "q")), (Some((5, None)), Some((5, None))), "`r[1]` of `g[2]` is element 5");
+    assert_eq!((window("Top.middle.leaf", "a"), window("Top.middle.leaf", "q")), (Some((3, None)), Some((1, None))), "`g[1][1]` and `g[0][1]`");
+    assert_eq!(window("Top.rows.row", "a"), None, "a carrier that is no array has no part");
+    let top = ir.top();
+    let reached = top.body().reaches().iter().find_map(|reach| match reach.item {
+        piperine_ir::ReachedItem::Carrier { carrier, .. } => windows.window(top, carrier as usize),
+        piperine_ir::ReachedItem::Node { .. } => None,
+    });
+    assert_eq!(reached.map(|window| (window.first, window.length)), Some((1, None)), "`middle.leaf.q` is `g[0][1]`");
+}
+
+#[test]
 fn an_analog_function_reads_the_carrier_an_element_of_an_array_is_given_to() {
     // §5.1.8, §3.3.6: a cell whose `analog` behavior reads its gate, given `gates[1]` of an array of carriers, elaborates: the
     // gate is a read of the cell's pin, which the placement binds to element 1 of the one carrier `gates` (no diagnostic, one
