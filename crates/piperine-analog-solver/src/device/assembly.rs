@@ -523,9 +523,11 @@ impl Assembly {
         self.plan.instances.get(instance)?.crossings.get(watch).map(|crossing| crossing.event)
     }
 
-    /// Whether an analog function writes what a run is told whatever it solves for: a trace, a crossing or a step bound.
+    /// Whether an analog function tells a run something whatever it solves for: a trace, a crossing or a step bound it writes, or the
+    /// fault of one that writes nothing and is called for that alone (ABI §7.2).
     pub fn reports(&self) -> bool {
-        self.has_crossings() || self.plan.instances.iter().any(|inst| !inst.step_bounds.is_empty() || !inst.traces.is_empty())
+        let is_told = |inst: &DeviceInstancePlan| !inst.step_bounds.is_empty() || !inst.traces.is_empty() || inst.functions.iter().any(|function| function.write_lengths.is_empty());
+        self.has_crossings() || self.plan.instances.iter().any(is_told)
     }
 
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).

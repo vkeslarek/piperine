@@ -97,6 +97,11 @@ analog for Inner { v(a) +> 1e7 * now(); potential(level) +> check(v(a)); }
 module Top() { let inner = Inner(); }
 ";
 
+/// The same panic at 10 ns in a `let` nothing reads, in a design with no unknown.
+const PANIC_WITHOUT_A_NODE: &str = "module Top() { }
+analog for Top { let unread = if 1e7 * now() > 0.1 { panic(\"too high\") } else { 0.0 }; }
+";
+
 /// `level` is `gain` times a node held at 1 V, and a reaction reads both at 10 ns and at 20 ns.
 const GAINED: &str = "module Inner() { gain: f64 = 2.0; signal a: Electrical; signal level: Tracked; }
 analog for Inner { v(a) +> 1.0; potential(level) +> gain * v(a); }
@@ -281,6 +286,15 @@ fn a_panic_in_a_contribution_nothing_reads_fails_the_run() {
             Err(other) => panic!("expected E0105 with {print:?} printed, found {other}"),
             Ok(run) => panic!("expected E0105 with {print:?} printed, found {:?}", run.table.rows),
         }
+    }
+}
+
+#[test]
+fn a_panic_in_a_design_without_a_node_fails_the_run() {
+    match Observation::attempt(PANIC_WITHOUT_A_NODE, &[], &[]) {
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("too high"), "{message}"),
+        Err(other) => panic!("expected E0105, found {other}"),
+        Ok(run) => panic!("expected E0105, found {:?}", run.table.rows),
     }
 }
 
