@@ -1,0 +1,245 @@
+# skeleton
+# item	class	fingerprint	accepts	refuses	note
+A.1/1		33c7b84fdfd92296			
+A.1/2		09c4d87fd1acd18f			
+A.1/3		688350709a47df49			
+A.1/4		1727ccaa580f1c19			proposed: test:piperine-language/msl::errors::an_emit_bang_reports_e0901_naming_the_function;test:piperine-language/msl::errors::every_macro_reports_e0901;test:piperine-language/named_variadics::a_bang_form_is_a_parse_error
+A.1/5		cb7927f006e7d5ed			proposed: test:piperine-language/msl::lexer::raw_identifier_of_an_added_keyword_is_an_identifier;test:piperine-language/msl::errors::keyword_as_identifier_reports_e0903;test:piperine-language/msl::errors::reserved_keyword_help_is_true_and_a_doc_before_else_documents_nothing
+A.1/6		be01563699eeab71			proposed: test:piperine-language/msl::parser::name05_ac3_struct_field_enum_variant_named_gnd_accept
+A.1/8		58fed5926f70a54f			
+note A.1/1		ed63469f25c0ca89			
+note A.1/2		07e4a1ce279262ea			
+note A.1/3		be74e5a51e9a9376			
+note A.1/4		b51e6a010119ce27			
+note A.2/1		49e3db47fc970b5b			
+A.2/1		4bff9d7d07e217b6			proposed: test:piperine-language/types_values::number_widths::every_float_and_integer_width_type_checks
+A.2/2		00451f68f524c535			
+A.2/3		4713033b41b52b0f			
+A.2/4		8c037b47fd3ebda0			proposed: test:piperine-language/elab_structure::files::a_token_that_is_not_a_real_is_e0706
+A.2/5		5ca7170407eb5bee			
+A.2/6		02b6ac19162cbf3d			proposed: test:piperine-language/elab_structure::files::integer_and_si_cells_are_read_exactly_from_their_decimal_text
+A.2/7		3ff69ce2913bb4cd			
+A.2/8		0c44ae7ff5e08f1b			proposed: test:piperine-language/msl::lexer::float_literal_out_of_range_is_e0909;test:piperine-parity/source_values::number_widths::a_wide_literal_past_its_type_is_e0909;test:piperine-parity/source_values::number_widths::f16_is_ieee_binary16_bit_for_bit;test:piperine-language/types_values::number_widths::a_literal_out_of_its_type_is_e0909
+note A.2/2		5009056e92a8ee88			
+note A.2/3		479726dd3826094c			
+note A.2/4		d1bf6f8268dc119b			
+A.4/1		a036085a5e149129			proposed: test:piperine-language/msl::parser::diag01_ac2_doc_comment_attribute_written_analog_digital_accept;test:piperine-language/types_modules::structure::doc_stands_where_a_doc_comment_attaches;test:piperine-language/types_modules::structure::an_attribute_on_a_match_arm_is_checked
+A.4/2		51cbad2ecef878e7			
+A.4/3		3172fef2787f275c			
+A.5/1		861d2c4b1fd023b6			
+A.5/2		083c6f4197896aba			
+A.5/3		7c7252d6110926c5			
+A.5/4		ca1840de7475e43b			
+A.5/5		5537c1498895ec15			
+A.5/6		22cb3401ce2fa162			proposed: test:piperine-language/msl::errors::plus_greater_than_and_commit_inside_an_expression_report_e0907
+note A.6/1		7f1904a3d4972755			
+A.7/1		63399e80d29c659c			
+A.7/2		bd1f1ea4cf7cee93			
+A.7/3		f15064388b2bde87			
+A.7/4		1230039febe26d56			
+A.7/5		f84b64d45f76201c			
+A.7/6		7d70b25001c90f8f			
+note A.7/1		a88553098be74b81			
+A.8/1		d665b5baf86fe8d4			
+A.8/2		4968668f184a1ac3			
+A.8/3		e17ced95e4f14c83			
+A.8/4		f60201ed3841b98a			
+A.8/5		13c14571bf2f4f09			
+A.8/6		58b3f163652d7f83			
+A.8/7		eb7e73e33ea2c1f7			
+A.8/8		ada8a28a8e3e68e0			proposed: test:piperine-numbers/floats::formats::rounding_to_every_format_is_nearest_ties_to_even;test:piperine-language/elab_values::number_widths::number_widths_lower_to_their_ir_types_and_constants;test:piperine-parity/source_values::number_widths::a_param_of_each_width_holds_its_exact_default;test:piperine-api/host::number_widths::a_param_of_each_width_shows_its_default_and_is_set_by_text_in_its_own_format
+A.8/9		86d14561b3b15d6b			
+A.8/10		968a0c09d528ee48			
+A.8/11		c8c2ba3d8df7e0d5			
+A.8/12		bb4792d02c2c79f8			
+A.8/13		70b21fdb22ecceac			
+A.8/14		0e3c60cd8e464769			
+A.8/15		66608816250f608a			
+A.8/16		1ad53000e339e296			
+A.8/17		55a1e52d4fd91876			
+note A.8/1		a614ddae8ad01824			
+A.9/1		65681c1f4955ad01			
+A.9/2		cd1f45df2ea4f5b7			
+A.9/3		93b2ce60f4a6c735			
+A.9/4		83a6313d91a4cde1			
+A.9/5		96254381adf55a90			
+A.9/6		c28b8dec1f4e31df			
+A.10/1		61926ee693067db8			
+A.10/2		eec25c8f52bff6aa			
+A.10/3		48d699bbf4b59093			
+note B.1.2/1		d0b68b4e677a8f99			
+note B.1.2/2		34471d687c77b58a			
+B.2.2/1		94a5c7f1f818fc6e			
+B.2.2/2		add766ce8051e1e4			
+B.2.2/3		681894e727f49abd			
+B.2.2/4		2c4e2360c5d8d791			
+B.2.2/5		ed5334b7c33c22af			
+B.2.3/1		e094b946d8678d41			
+B.2.3/2		c8845e7939bf418b			
+B.2.3/3		90f63d77f85cce96			
+B.2.3/4		43a3e0fc60ef17c9			
+B.3.1/1		d8b2420c1879b644			
+B.3.1/2		fda5b215f93dd346			
+B.3.1/3		cbd24abf736f99b3			
+B.3.1/4		e2289e03325f4fcb			
+note B.3.1/1		cbfd42530d5355ef			
+B.3.3/1		d8bbce2844e1f5c1			
+B.3.3/2		0c6eb1b9488b45ec			
+B.3.3/3		7c860ddc68740a33			
+B.3.3/4		074525341e8b7c48			
+B.3.3/5		17c1e6920cf1eab6			
+B.3.3/6		e0df4661f053ba88			
+B.3.3/8		7b299366502a586c			
+B.3.3/9		d67facc64cda8bc1			
+B.3.3/10		bfa00fc7f301f012			
+B.3.3/11		75d80c2174c152a7			
+B.3.3/12		57fce0f62cacdd63			
+B.3.3/13		01a5032dae0c7bc5			
+B.3.3/14		c3a6c2b997f38839			
+B.3.4/1		c90f104af2baa335			
+B.3.4/2		1bc698b12d057c1d			
+B.3.4/3		7d9f15d276f87091			
+B.3.4/4		6f4ae8227bd95ab7			
+B.3.4/5		11224cbdbd227bcc			
+note B.3.4/1		6dacd0a0bedd4867			
+note B.3.5/1		bbceaa403f765260			
+note B.3.5/2		de7c6b231a0e37d0			
+note B.3.5/3		2a92e146b835de5e			
+note B.3.5/4		e27d1d48fc1a1766			
+note B.3.5/5		e88b81b2ee5f3305			
+note B.3.6/1		8e482ac239bcff6b			
+note B.3.6/2		967b3f97e8cd5e9c			
+B.3.7/1		1753b6efd8746b03			
+B.3.7/2		13a916666692bca2			
+B.3.7/3		a7c0236833e06d48			proposed: test:piperine-language/msl::parser::name13_ac4_x_t_written_read_operator_applied_x
+B.3.7/4		a72cce5967772493			
+B.3.7/5		71ec6d1bdb00bab2			
+B.3.7/6		dd0d81ee6be6523f			
+B.3.7/7		77389fd0eaea3e54			
+B.3.7/8		d214f1c06177a903			
+B.3.7/9		7f7fba4c89e82ecf			
+B.3.7/10		c447995a054ca637			
+B.3.7/10#2		5874a10816e1bbaf			
+B.3.7/11		9c216fc3eeb2344a			
+B.3.7/12		205e6518b6563281			
+note B.3.7/1		252dd932802e1c53			
+note C/1		fcbe9a680296262e			
+C.1.2/1		c7c233f4f7ca37ae			
+C.1.2/2		1d268e4c058e8cfc			
+C.1.2/3		96bf299fd05132a9			
+C.1.2/4		5d8f6ecd4d45841a			
+C.1.2/5		3f799c59997d342e			
+C.1.2/6		a35ae0d99cee7375			
+C.1.2/7		d5a81cf552d52609			
+C.2.2/1		76d6ab8ef2ab1d3b			
+C.2.2/2		ff9672003a858049			
+C.2.2/3		0da89ddab6b78b0c			
+C.2.2/4		d69876029a494886			
+C.2.4/1		30c7ce2065c07902			
+C.2.4/2		71f45993727fdf9f			
+C.2.4/3		1b9c39ac209686b1			
+note D/1		8c3157384a5e8130			
+note D.1/1		eab01ec54d2389ad			
+note D.6/1		128a439b3f16c509			
+note E.3/1		9b8af0f4bca9f0f9			
+note F.1/1		ea8addd758085802			
+note F.2/1		01ffdda6cd797b08			
+note F.3/1		3c72a576a013442e			
+note F.3/2		1f4987bb49eb3ddf			
+note F.5/1		3f0382e730e6fc16			
+H/1		b0f4b9365524f2d3			
+H/2		2227f27cc9f68ad8			
+H/3		631bcc5a9b56f9b1			
+H/4		9bd2d02739a83b3c			
+note H/1		2e9d2eead9ce01fe			
+H.1/1		e73ab9b435e8a8ad			
+H.1/2		d6c48553b6068a39			
+H.1/3		81653e1e09a309d3			proposed: test:piperine-language/elab_values::constants::an_f64_constant_uses_the_runtime_rounding
+H.1/4		63560f775cc8349a			
+H.1/5		b0caa7cc6fa5de0d			
+H.1/6		f40a18ff61a6138b			
+H.1/7		e4d38069c95f80a4			
+H.1/8		c36727fa2d29de68			
+H.1/9		e4a2ab45c6309957			
+H.1/10		917d870597251593			
+H.1/11		bf8bb7f9b07fb09f			
+H.1/12		64a92efa2136a650			
+H.1/13		e86ba53cf43ec824			proposed: test:piperine-numbers/integers::surveyed::the_least_value_over_minus_one_wraps_and_a_zero_divisor_has_no_quotient
+H.2/1		47e1ee9103f0324f			
+H.2/2		1d65e34572f6757f			
+H.2/3		6eb74ee393b9393b			proposed: test:piperine-parity/source_execution::params_once::a_nan_operand_of_min_and_max_gives_the_other_prepared_or_not;test:piperine-parity/source_values::fixes::min_and_max_order_the_signed_zeros_in_every_float
+H.2/4		8a83db0a5eb548fc			proposed: test:piperine-language/elab_values::constants::an_f64_constant_uses_the_runtime_rounding
+H.2/5		e38fa70d0aa59b76			
+H.2/6		a724ee019eb3517f			proposed: test:piperine-parity/source_values::number_widths::f32_computes_what_rust_f32_computes;test:piperine-parity/source_values::number_widths::f16_is_ieee_binary16_bit_for_bit
+H.2/7		155297cc40423db2			
+H.2/8		4a65c8279189f98b			
+H.2/9		0784610fcd199447			
+H.2/10		426ccb0df9589334			
+H.2/11		84ff0c5429410992			proposed: test:piperine-ir/model::tangents::the_derivative_of_a_float_remainder_holds_the_quotient_at_its_integer_part
+H.2/12		1ac7339edfa8b9d9			proposed: test:piperine-numbers/floats::half::f16_mul_add_is_the_exact_sum_rounded_once;test:piperine-numbers/floats::quad::f128_mul_add_is_the_exact_sum_rounded_once
+H.2/13		5dc9a01e7c001b65			proposed: test:piperine-numbers/floats::quad::f128_exp_m1_and_ln_1p_special_values_and_range_ends;test:piperine-numbers/floats::quad::f128_to_degrees_and_to_radians_use_the_correctly_rounded_constants;test:piperine/book::core_std::e0161_the_inherited_library_is_a_closed_list
+H.2/14		3254b61e66c15f00			proposed: test:piperine-parity/source_values::value_semantics::the_reporting_functions_emit_the_same_records
+H.3/1		c258ac287fd5a43e			
+H.3/2		59173bd2a27475bd			
+H.4/1		176aaf22047ce5fb			
+H.4/2		ab6704f3f738e50f			proposed: test:piperine-language/elab_analog::probes::a_node_left_out_has_no_payload_and_the_run_does_not_choose_whether_it_is_given
+H.4/3		f1f5ded62b74a2ed			
+H.4/4		4041b3ce730859e7			
+H.4/5		0223e4ff5c48d0e5			
+H.5/1		a08c4e3ee29787d0			
+H.5/2		f55083e78e6f2036			
+H.5/3		9c7dd12cbfe979bb			proposed: test:piperine-api/session::contains_compares_through_the_element_impl
+H.5/4		66e78d319645969c			
+H.5/5		4e281ed13856e61f			
+H.6/1		fafcd8397ace40ff			
+H.6/2		c75c6a0212e7aa8e			proposed: test:piperine-parity/source_values::fixes::every_pattern_binds_in_a_closure_and_a_let
+H.6/3		b49d426f1c13493e			proposed: test:piperine-api/session::elaboration_values::an_iteration_over_a_range_without_a_bound_stops_the_run;test:piperine-language/types_patterns::aggregates::the_array_iterator_and_range_rows_type_check
+H.7/1		b236385ce40e4522			proposed: test:piperine-api/session::elaboration_values::a_const_iterator_is_read_in_the_run
+H.7/2		bc5db47dc4d379a9			
+H.7/3		0cf636bc32bfd96c			proposed: test:piperine-language/types_patterns::aggregates::the_array_iterator_and_range_rows_type_check
+H.7/4		423886da70c13d61			proposed: test:piperine-api/session::elaboration_values::a_filtered_sequence_is_numbered_by_one_walk;test:piperine-language/elab_values::elaboration_values::a_filter_closure_stands_once_where_what_passes_is_numbered;test:piperine-parity/source_values::aggregates::for_visits_elements_in_rusts_order
+H.7/5		4f4fec1c62df06cb			
+H.7/6		2299a30d2af180be			
+H.7/7		7c2e2dd8c3e1fa65			
+H.7/8		09891f3ec5e3c0e5			
+H.7/9		29412c058499c6ec			proposed: test:piperine-parity/source_values::fixes::a_const_computes_over_wide_ranges_and_written_sums;test:piperine-parity/source_values::fixes::a_sum_through_a_written_add_and_a_cast_to_a_const_width_run
+H.7/10		9b443056fbb1f1bf			
+H.8/1		7c58597dd067fe89			proposed: test:piperine-language/types_values::value_semantics::clone_and_copy_are_e0161_with_a_help
+H.8/2		6b710c06ca4bd814			proposed: test:piperine-api/session::a_derived_equality_compares_each_part_through_its_own_impl_in_every_position;test:piperine-api/session::an_option_of_a_written_equality_compares_in_every_position;test:piperine-parity/source_values::aggregates::payload_variants_build_and_match
+H.8/3		aa03dda9ae809478			proposed: test:piperine-language/elab_values::values::name07_ac5_two_str_values_compared_order_them_lexicographically;test:piperine-language/types_values::operators::name07_ac6_applied_two_bool_two_option_bool_values;test:piperine-language/types_patterns::aggregates::comparing_without_the_trait_is_refused_naming_it
+H.8/4		7351308fd901dca8			proposed: test:piperine-parity/source_values::fixes::a_carrier_starts_at_the_default_its_own_type_chooses;test:piperine-language/elab_values::refusals::a_missing_default_is_one_code_in_a_body;test:piperine-language/types_patterns::aggregates::an_enum_deriving_default_is_refused;test:piperine-parity/source_values::explicit::a_carrier_without_a_value_starts_at_its_default
+H.8/5		3ae43dc5eaeee47a			proposed: test:piperine-language/types_patterns::aggregates::debug_and_hash_derives_are_accepted
+H.8/6		0aa42fe414812053			proposed: test:piperine-api/session::a_derive_over_a_part_with_a_written_impl_and_no_repr_runs;test:piperine-api/session::a_written_partial_ord_satisfies_its_bound;test:piperine-language/elab_values::options::an_option_of_a_type_without_repr_has_no_repr;test:piperine-ir/model::aggregates::aggregate_forms_the_derives_do_not_allow_are_refused
+H.8/7		caed37360bba378c			proposed: test:piperine-api/session::the_unit_through_a_bound_runs;test:piperine-language/elab_values::values::name08_ac2_unit_equals_unit_is_true;test:piperine-language/types_patterns::aggregates::derived_traits_give_comparison_and_default;test:piperine-language/types_carriers::carriers::a_carried_type_without_repr_is_e0112
+H.8/8		122389e61324e83d			
+note H.8/1		2d52a29719d1180c			
+H.10/1		63be0be121892ed6			proposed: test:piperine-language/types_values::operators::an_operator_on_a_struct_is_its_impl_function_and_takes_its_out;test:piperine-language/types_values::operators::the_right_operand_picks_the_impl;test:piperine-language/types_values::operators::an_operator_without_an_impl_is_e0180;test:piperine-language/types_values::operators::name07_ac3_operator_applied_operands_no_impl_report_e0180
+H.10/2		40f96505e71ee061			proposed: test:piperine-language/types_values::operators::two_impls_for_one_type_and_one_right_operand_are_e0187;test:piperine-language/types_values::operators::name07_ac8_two_impls_one_operator_differ_only_out
+H.10/3		159d0efe80da9a7f			
+H.10/4		30764a281b803b5d			
+H.10/5		33a9e1d777a20dd6			proposed: test:piperine-language/types_values::operators::arithmetic_and_ordering_refuse_a_logic
+H.10/1#2		2b78c289d479ce74			proposed: test:piperine-language/types_values::operators::an_operator_on_a_struct_is_its_impl_function_and_takes_its_out;test:piperine-language/types_values::operators::the_right_operand_picks_the_impl;test:piperine-language/types_values::operators::an_operator_without_an_impl_is_e0180;test:piperine-language/types_values::operators::name07_ac3_operator_applied_operands_no_impl_report_e0180
+H.10/2#2		02836aea970b5090			proposed: test:piperine-language/types_values::operators::two_impls_for_one_type_and_one_right_operand_are_e0187;test:piperine-language/types_values::operators::name07_ac8_two_impls_one_operator_differ_only_out
+H.10/3#2		f065fa12e059b04f			
+note H.10/1		8bbb7ddb5d2cc124			
+0.1/1		6fdb9a090946774a			
+0.1/2		2a203f56b1b44a7d			
+0.1/3		b88a91b99bc81c54			
+0.1/4		5108a25c8815ddad			
+0.3/1		5e55989b22d04305			
+0.3/2		4f4f168f3a8f7086			
+0.3/3		782d006bc638b4ed			
+0.3/4		5102ebd27caa0f52			
+0.3/5		a955e0deab53310b			
+0.3/6		33d92e031ffd3a84			
+0.3/7		9a45c6282d538d73			
+note 0.3/1		7a6bf1775fce673f			
+0.4/1		bae55b9d693f0fc0			
+0.4/2		05a3b2c241cac06f			
+0.4/3		576b9876c696bbda			
+0.4/4		b800b5d03e83df6c			
+0.4/5		a4aa71361667a458			
+0.6/1		166db2cfb414009f			
+0.6/2		d0d8b936a778a02a			
+0.6/3		24aa0d68bcc208ef			
+0.6/4		7525c5af95fa53fa			

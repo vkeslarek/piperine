@@ -1,0 +1,151 @@
+# skeleton
+# item	class	fingerprint	accepts	refuses	note
+1/1		79eb10f710dd764d			proposed: test:piperine-language/elab_values::params::an_integer_default_converts_with_as;test:piperine-language/elab_values::values::folded_casts_shifts_and_sums_wrap_as_compiled_code_does
+1/2		f7015ff39173046b			
+1/3		bcb2a2041d8b1c80			proposed: test:piperine-language/std::each_namespace_holds_its_section
+1/4		c25f1388fa9c38bf			proposed: test:piperine-language/std_declarations::a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187
+1/5		b2bc34a0f3d9386c			proposed: test:piperine-ir/model::number_widths::a_malformed_number_width_form_is_refused;test:piperine-ir/model::number_widths::number_width_types_and_constants_are_checked_printed_and_serialized;test:piperine-language/types_values::number_widths::a_width_outside_the_rules_is_e0103;test:piperine-language/types_values::number_widths::every_float_and_integer_width_type_checks
+1/6		fd2946774c8334c9			proposed: test:piperine-ir/model::digital::a_carrier_initial_value_outside_its_type_is_an_entry;test:piperine-parity/source_values::number_widths::a_carried_f128_is_a_u64_field_of_count_two;test:piperine-parity/source_values::number_widths::wide_integers_wrap_modulo_two_to_the_width_in_every_operation;test:piperine-language/elab_structure::generics::a_const_argument_over_const_parameters_wraps_at_its_type
+1/7		521f292f8e9cc461			proposed: test:piperine-language/elab_values::values::integers_lower_to_typed_ir;test:piperine-language/types_values::integers::a_literal_out_of_range_is_e0909;test:piperine-language/types_values::integers::a_literal_takes_the_expected_integer_type_else_i32;test:piperine-language/types_patterns::control::every_return_of_a_closure_takes_the_type_the_first_gives
+1/8		edcfa6bdad6059ed			proposed: test:piperine-language/std_declarations::section_19_rule_11_field_types_are_repr_types_or_str
+1/9		4698de2b0acef0ab			proposed: test:piperine-language/types_patterns::control::a_function_value_is_not_carried_e0112;test:piperine-language/std_declarations::section_19_rule_11_field_types_are_repr_types_or_str
+note 1/1		16543c15dfc0b8d2			
+note 1/2		b4718c5ddf716ee7			
+note 1/3		3cb950cbacbeca00			
+1/10		dcbf06d588ce4e62			
+1/11		05f1ae793d597f2b			proposed: test:piperine-api/session::a_chain_of_body_lets_that_divide_by_zero_fails_the_run_that_reads_it;test:piperine-api/session::a_division_by_zero_in_an_arm_fails_the_run_only_where_the_arm_is_taken;test:piperine-api/session::a_fault_no_contribution_reads_fails_the_run;test:piperine-api/session::a_function_holding_argument_runs_each_of_its_parts_once
+1/12		1393e9df8fee6e29			
+1/13		62f03f20e47419dc			
+1/14		ddad5096b45eb5fb			proposed: test:piperine-language/types_patterns::compound::match_is_typed_over_enums_bools_integers_and_options
+note 1/4		1701ade3be043464			
+note 1/5		a00420e787e34aeb			
+note 1/6		0d6d893278b71928			
+1.1.1		8a37e6bd778bd538			
+1.1.2		838e4d35c85ff42b			
+1.1.3		8b7cc6d0065d3a3e			proposed: test:piperine-language/types_generics::generics::a_cast_to_another_type_is_another_length
+1.1.4		52e3d1dd0fe45556			
+1.1.5		10e57f01e318dd6b			
+1.1.6		2f1409f8044ada75			
+1.1.7		31eb0b8d02ef3f67			
+1.1.8		00ae7765dd80d294			
+1.1.9		b421689d98d60997			proposed: test:piperine-language/elab_values::values::name09_ac1_resolve_min_max_bits_integer_types_epsilon;test:piperine-language/elab_values::values::name09_a_type_without_the_constant_is_refused_by_name;test:piperine-language/types_generics::lookup::a_derive_is_an_impl_and_a_primitive_owns_its_functions
+note 1.1/1		7e83fe6a3891a0d5			
+1.2.1		a1921562b42b71d5			
+1.2.2		79abac53845824c0			
+1.2.3		b03ac94d1d22e850			proposed: test:piperine-language/elab_structure::generic_modules::a_length_over_a_const_generic_placed_under_a_generic_placer_is_judged_at_the_placer_instance;test:piperine-language/types_generics::generics::a_callee_length_not_yet_substituted_is_compared_by_value_at_the_instantiation;test:piperine-language/types_generics::generics::a_length_of_any_form_in_the_same_tokens_is_one_type;test:piperine-language/types_generics::generics::a_length_over_const_generics_folds_at_an_instantiation
+1.2.4		ccfbb6c8afe49aa9			proposed: test:piperine-language/types_patterns::compound::a_tuple_let_names_each_component;test:piperine-language/types_values::value_semantics::an_array_is_passed_as_itself;test:piperine-parity/source_values::aggregates::tuples_give_rusts_values;test:piperine-language/elab_values::aggregates::aggregates_fold_in_const_contexts
+1.2.5		ea489c2ebe0fa84e			proposed: test:piperine-language/types_patterns::aggregates::a_non_constant_array_length_is_refused_naming_it;test:piperine-parity/source_values::aggregates::arrays_give_rusts_values;test:piperine-parity/source_values::fixes::the_constant_of_any_trait_is_a_length;test:piperine-language/elab_values::aggregates::aggregates_fold_in_const_contexts
+1.2.6		17bf3c80d342d4a9			proposed: test:piperine-language/std::std_holds_no_removed_form
+1.2.7		aa80a0c90726f1bf			
+1.2.8		1d4c248081bcf67b			proposed: test:piperine-language/spec_structure::exceptions::exc01_ac2_spec_state_no_rule_own_option_event
+1.2.9		7126c393ed89b6a1			proposed: test:piperine-api/session::a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record;test:piperine-api/session::a_str_returned_by_a_function_is_read;test:piperine-api/session::an_argument_of_an_inlined_generic_call_is_read_where_the_call_stands;test:piperine-language/elab_values::values::a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison
+1.2.10		b3bc28035dc6ebfa			proposed: test:piperine-api/session::a_function_pointer_calls_the_function_it_was_given;test:piperine-api/session::closure_params::a_param_of_a_function_type_is_called_and_passed_on;test:piperine-language/types_patterns::control::a_function_value_that_captures_nothing_is_never_refused_and_a_capturing_one_runs_where_no_pointer_is_wanted;test:piperine-language/types_patterns::control::a_non_capturing_closure_is_a_function_pointer
+1.2.11		7f1015c4d5513148			proposed: test:piperine-language/types_analog::a_variant_constructor_holds_the_function_value_it_is_given;test:piperine-parity/source_behavior::derivative::a_closure_that_calls_its_parameter_or_reads_a_part_of_it_runs;test:piperine-parity/source_behavior::derivative::a_function_value_called_through_a_struct_field_or_a_holder_assigned_in_a_loop_runs;test:piperine-parity/source_structure::generics::a_function_value_called_directly_through_a_struct_field_runs_in_a_reaction
+1.2.12		abc4c1fb13bc20b1			proposed: test:piperine-language/types_generics::generic_modules::an_underscore_generic_argument_is_inferred;test:piperine-language/types_modules::model::vis03_ac1_crate_checked_check_declaration_used_not_report;test:piperine-language/types_patterns::control::an_underscore_in_a_trait_method_signature_is_e0181;test:piperine-language/types_values::expected_types::call02_ac4_written_type_let_closure_expression_s_generic
+1.2.13		f65bab6d739deb57			proposed: test:piperine-language/std_declarations::self_in_a_generic_impl_is_the_type_the_impl_is_written_for;test:piperine-language/elab_values::value_forms::elaboration_values_forms_run_or_have_their_codes;test:piperine-language/elab_values::value_forms::types_forms_run_or_have_their_codes
+note 1.2/1		131c96123b2d681d			
+1.2.14		c9729ee828f4de7c			
+1.2.15		5c7359f5e1ba19f9			proposed: test:piperine-language/msl::parser::an_optional_type_parses_in_every_type_position;test:piperine-language/msl::print::an_optional_type_prints_back_as_written;test:piperine-language/pom::name01_ac4_std_item_named_short_name_full_path
+1.3.1		ef3f954b5b86a23e			proposed: test:piperine-ir/model::aggregates::the_type_arena_builds_checks_and_prints;test:piperine-language/types_patterns::aggregates::every_struct_form_is_a_value_type
+1.3.2		c2feeb3863436f77			proposed: test:piperine-language/types_patterns::aggregates::a_self_containing_type_is_e0186;test:piperine-language/types_patterns::aggregates::a_discriminant_that_does_not_fit_or_repeats_is_e0111
+1.3.3		c32f1d4364da3fb9			proposed: test:piperine-language/types_patterns::aggregates::struct_update_syntax_is_a_parse_error;test:piperine-parity/source_values::aggregates::struct_expressions_give_rusts_values;test:piperine-language/types_patterns::aggregates::struct_expressions_and_field_reads_type_check;test:piperine-language/types_values::visibility::a_private_tuple_field_is_held_by_the_call_and_the_positional_pattern
+1.3.4		610374d993c922a0			proposed: test:piperine-parity/source_values::aggregates::field_reads_give_the_fields;test:piperine-ir/model::aggregates::variant_tests_option_packs_and_comparisons_check;test:piperine-language/types_patterns::aggregates::struct_expressions_and_field_reads_type_check;test:piperine-language/elab_values::value_forms::places_forms_run_or_have_their_codes
+1.3.5		f5ed8a36aa7312bf			proposed: test:piperine-ir/model::aggregates::the_type_arena_builds_checks_and_prints;test:piperine-parity/source_values::aggregates::payload_variants_build_and_match;test:piperine-language/types_patterns::aggregates::payload_enums_build_and_match
+1.3.6		87e5a9d70be1fe45			proposed: test:piperine-parity/source_values::aggregates::payload_variants_build_and_match;test:piperine-language/types_patterns::aggregates::payload_enums_build_and_match;test:piperine-language/elab_values::value_forms::named_forms_run_or_have_their_codes
+1.3.7		07763772905b920a			proposed: test:piperine-language/elab_values::constants::a_discriminant_under_repr_is_the_value_a_cast_reads;test:piperine-language/types_generics::traits::a_repr_enum_tag_holds_its_largest_discriminant;test:piperine-api/session::a_discriminant_above_a_byte_is_cast_whole_in_every_position;test:piperine-ir/model::aggregates::an_enum_tag_holds_its_discriminants
+1.3.8		a5c2a2438b0baec7			proposed: test:piperine-ir/model::aggregates::a_type_that_contains_itself_is_refused;test:piperine-language/types_patterns::aggregates::a_self_containing_type_is_e0186;test:piperine-language/types_patterns::aggregates::payload_enums_build_and_match
+1.3.9		2746691518f46465			
+1.3.10		0b40bf20034585d5			proposed: test:piperine-ir/model::aggregates::aggregate_forms_the_derives_do_not_allow_are_refused;test:piperine-ir/model::aggregates::variant_tests_option_packs_and_comparisons_check
+1.3.11		1cb44e6572593e66			proposed: test:piperine-language/elab_values::aggregates::struct_fields_are_evaluated_in_written_order
+1.4.1		ff87b65554f7b153			proposed: test:piperine-language/types_values::values::elab07_ac4_written_expression_type_range_full_t_expected_type
+1.4.2		cc0fa5bc3b0efcdb			proposed: test:piperine-parity/source_values::fixes::a_derived_option_chooses_through_its_parts;test:piperine-language/types_patterns::control::a_range_pattern_meets_the_float_width_of_its_scrutinee;test:piperine-parity/source_values::fixes::an_operator_on_an_open_float_receiver_runs_the_impl_the_operands_choose;test:piperine-api/session::self_with_self_in_a_concrete_impl_calls_its_own_method
+1.4.3		9fafd92dea30a6c6			proposed: test:piperine-transpile/print::number_widths::every_design_gets_the_whole_runtime;test:piperine-language/types_values::number_widths::an_f32_where_an_f64_is_required_is_a_mismatch
+1.4.4		5770fcc6f4cc52e4			proposed: test:piperine-language/elab_values::constants::a_literal_open_through_two_lets_is_the_value_a_const_gives;test:piperine-language/types_values::integers::an_integer_literal_stays_open_through_two_lets;test:piperine-parity/source_values::fixes::a_trait_function_with_no_receiver_runs_for_the_expected_type;test:piperine/book::language::the_sum_below_listing_runs_with_the_literal_typed_by_its_use
+1.4.5		37cbdf351161c9d1			proposed: test:piperine-language/std::fixed_point::fix01_ac2_sfix_16_4_2_5_evaluated_value;test:piperine-language/types_values::casts::name10_ac1_type_x_t_t_cast_x_one;test:piperine-parity/source_behavior::derivative::a_ddx_through_a_cast_of_an_aggregate_to_its_own_type_passes_the_tangent;test:piperine-parity/source_values::number_widths::edge1_0_0_uint_1_1_9999_uint
+1.4.6		7a7278f90ab0ed39			proposed: test:piperine-parity/source_values::value_semantics::a_value_is_read_twice;test:piperine-parity/source_values::value_semantics::an_enum_without_copy_is_carried_and_compared;test:piperine-language/types_patterns::aggregates::a_method_outside_appendix_methods_is_e0161;test:piperine-language/types_values::value_semantics::clone_as_a_method_is_e0161
+1.4.7		36d7f181956a1349			proposed: test:piperine-api/session::a_closure_assigned_under_a_condition_or_in_a_loop_runs_as_the_last_assigned;test:piperine-language/elab_structure::handles::a_let_of_a_run_chosen_node_in_a_function_names_it_with_or_without_its_type;test:piperine-language/elab_structure::handles::a_node_chosen_through_lets_and_arm_statements_folds_to_the_node;test:piperine-language/elab_structure::handles::elab02_ac1_a_node_chosen_at_run_time_is_probed_and_differentiated_by_arm
+1.4.8		d0037682eea16783			proposed: test:piperine-language/types_patterns::aggregates::every_struct_form_is_a_value_type
+1.4.9		7e28d66784c47044			proposed: test:piperine-parity/source_values::fixes::an_integer_literal_is_weighed_by_every_type_it_fits;test:piperine-language/types_values::expected_types::an_integer_literal_is_settled_as_an_inference_variable;test:piperine-language/types_values::integers::a_read_that_requires_no_type_keeps_the_literal_open;test:piperine-parity/source_values::fixes::a_const_width_ties_the_width_of_its_literals_not_the_sign
+note 1.4/1		2bd2ed101b91d09b			
+note 1.4/2		df28b36c5b26d3fc			
+1.5.1		b4c10724f3134593			
+1.5.2		8207578722f0a858			proposed: test:piperine-language/types_patterns::compound::a_method_missing_from_bool_and_option_is_e0161
+1.5.3		47a4e236492b3a3a			
+1.5.4		138c58a93d9782dc			proposed: test:piperine-language/types_generics::templates::a_choice_of_two_modules_is_one_e0180_and_its_call_adds_none
+1.5.5		8fbf45a9ee86fe59			
+1.5.6		5bdf20623db142f6			proposed: test:piperine-language/spec_structure::exceptions::exc01_ac2_spec_state_no_rule_own_option_event
+1.5.7		a2ce9d2fe3676483			
+1.5.8		932ab357da097109			
+1.5.9		a99b65c688eef58b			proposed: test:piperine-language/types_values::value_semantics::a_range_bound_that_is_not_const_is_e0188;test:piperine-language/types_values::value_semantics::a_range_index_is_an_array_of_the_folded_length
+1.5.10		4d62a058406aa7a8			proposed: test:piperine-parity/source_values::control::a_function_value_calls_the_named_function;test:piperine-parity/source_values::control::a_function_value_chosen_in_a_reaction_and_held_in_an_array_runs;test:piperine-parity/source_behavior::derivative::a_function_value_chosen_at_run_time_runs_and_its_ddx_is_the_derivative_through_it;test:piperine-transpile/print::control::a_function_value_returned_by_a_function_compiles_and_runs
+1.5.11		e713de25f7490d57			proposed: test:piperine-language/std::every_iterator_method_of_a_range_is_declared_in_std;test:piperine-api/session::elaboration_values::a_reference_read_where_a_value_stands_gives_the_value_of_its_carrier;test:piperine-language/types_values::values::elab07_ac4_written_expression_type_range_full_t_expected_type
+1.5.12		3e91e5ad1255c684			proposed: test:piperine-api/session::a_function_value_assigned_in_an_argument_is_the_one_called;test:piperine-ir/model::aggregates::a_local_is_assignable_exactly_when_its_body_assigns_it;test:piperine-ir/model::control::an_assignment_to_a_mutable_local_checks_and_prints;test:piperine-ir/model::control::an_assignment_to_an_immutable_local_is_refused
+1.5.13		061ce9679fe9d8ab			
+1.5.14		299fbcf432a23f6b			proposed: test:piperine-language/elab_values::control::q1c_gives_31_for_g_of_10_at_n_7;test:piperine-parity/source_behavior::bound_locals::an_aggregate_a_limit_an_option_and_a_closure_keep_the_value_they_were_bound_to;test:piperine-parity/source_values::fixes::a_closure_reads_the_generics_of_where_it_was_written;test:piperine-parity/source_values::value_semantics::a_closure_keeps_the_value_it_captured
+1.5.15		83ad34af36484922			proposed: test:piperine-ir/model::check::a_return_inside_a_closure_leaves_the_closure;test:piperine-language/elab_values::control::a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure;test:piperine-parity/source_behavior::partial::ddx_through_a_closure_that_returns_from_inside_a_loop_follows_the_return_taken;test:piperine-language/types_patterns::control::return_and_question_mark_type_check
+1.5.16		c32d7cf31e5ff66e			proposed: test:piperine-api/session::elaboration_values::nothing_after_the_exit_of_a_node_left_out_reads_the_node;test:piperine-language/elab_digital::event_functions::an_event_function_runs_an_operand_up_to_its_exit;test:piperine-language/elab_values::control::an_exit_in_an_operand_runs_after_the_operands_before_it;test:piperine-language/elab_values::values::a_panic_takes_the_type_of_its_position
+1.5.17		d908c38fc50e927a			
+1.5.18		029f7f3c9d07f236			proposed: test:piperine-language/elab_values::constants::a_written_operator_evaluates_each_operand_once;test:piperine-parity/source_values::fixes::the_operands_of_get_and_contains_are_evaluated_once_in_their_order;test:piperine-language/elab_digital::event_functions::an_event_function_runs_an_operand_up_to_its_exit;test:piperine-language/elab_values::control::an_exit_in_an_operand_runs_after_the_operands_before_it
+1.5.19		df189209cf3dfa82			
+1.5.20		ef182cef0c9f20be			proposed: test:piperine-language/elab_values::number_widths::edge3_shift_amount_equals_n_1_give_ordinary;test:piperine-api/session::a_negative_shift_panics_in_every_position;test:piperine-language/elab_values::number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation
+1.5.21		6edcaab7a34bc43a			proposed: test:piperine-language/elab_values::number_widths::eval01_ac3_integer_wider_than_64_bits_array_index;test:piperine-language/types_values::values::an_array_length_wraps_at_its_operand_type
+1.5.22		72a0f2604a9ad017			proposed: test:piperine-numbers/floats::half::f16_remainder_is_exact_for_every_left_operand_against_the_special_right_operands;test:piperine-numbers/floats::quad::f128_remainder_is_exact_against_the_oracle;test:piperine-parity/source_behavior::derivative::a_ddx_through_a_remainder_runs_with_the_quotient_at_its_integer_part;test:piperine-parity/source_values::fixes::float_remainder_folds_like_the_run
+1.5.23		cbb5db9c038785e1			proposed: test:piperine-parity/source_values::aggregates::derived_comparisons_and_defaults_give_rusts_results
+1.5.24		51de8329a44965cc			
+1.5.25		6aca640485e80fb1			proposed: test:piperine-ir/model::aggregates::composite_constants_check_print_and_round_trip;test:piperine-ir/model::aggregates::ir_check_types_every_aggregate_expression;test:piperine-language/elab_values::aggregates::a_composite_const_read_in_value_code_is_written_out;test:piperine-language/elab_values::aggregates::a_folded_composite_becomes_an_aggregate_constant
+1.5.26		ed97354cae3d63f6			
+1.5.27		1557c78bd3c6820d			
+note 1.5/1		7141f6e98620f192			
+1.6.1		b0c642fd2283c828			
+1.6.2		c5b2b4025e9a4548			proposed: test:piperine-language/types_patterns::compound::match_is_typed_over_enums_bools_integers_and_options;test:piperine-language/types_patterns::control::guards_ranges_or_bindings_and_at_type_check
+1.6.3		803cd885e22c3b29			proposed: test:piperine-language/elab_values::constants::a_str_literal_pattern_matches_by_text;test:piperine-api/session::a_str_and_a_unit_struct_pattern_match_in_every_position;test:piperine-language/types_values::expected_types::loops_struct_patterns_and_closure_parameters_are_inferred
+1.6.4		9230131391fb67cf			proposed: test:piperine-parity/source_values::control::range_patterns_match_as_rust;test:piperine-language/types_patterns::control::a_range_pattern_meets_the_float_width_of_its_scrutinee;test:piperine-language/types_patterns::control::alternatives_binding_differently_are_e0184;test:piperine-language/types_patterns::control::guards_ranges_or_bindings_and_at_type_check
+1.6.5		92aea0a33503d4f3			proposed: test:piperine-parity/source_values::control::a_match_guard_takes_the_arm_only_when_true;test:piperine-parity/source_values::aggregates::tuple_patterns_bind_each_component;test:piperine-parity/source_values::aggregates::payload_variants_build_and_match;test:piperine-language/types_patterns::aggregates::tuples_and_tuple_patterns_type_check
+1.6.6		561f2f21228c0d5b			proposed: test:piperine-api/session::a_str_and_a_unit_struct_pattern_match_in_every_position;test:piperine-parity/source_values::control::or_patterns_and_at_bindings_bind_as_rust
+1.6.7		3dfc36af9aa3a641			proposed: test:piperine-language/types_values::value_semantics::an_array_rest_pattern_binds_an_array;test:piperine-parity/source_values::control::or_patterns_and_at_bindings_bind_as_rust;test:piperine-language/types_patterns::aggregates::arrays_and_indexing_type_check
+1.6.8		402a4205b4a8150b			proposed: test:piperine-language/types_patterns::control::alternatives_binding_differently_are_e0184;test:piperine-language/types_patterns::control::guards_ranges_or_bindings_and_at_type_check
+1.6.9		ec6cf41b4d0b39fc			proposed: test:piperine-language/types_values::value_semantics::a_pattern_bound_name_is_a_place;test:piperine-parity/source_values::value_semantics::an_assigned_loop_variable_does_not_change_the_loop;test:piperine-parity/source_values::control::refutable_patterns_run_in_if_let_while_let_and_let_else
+1.6.10		80d256c5a6207eaf			proposed: test:piperine-language/types_patterns::control::alternatives_binding_differently_are_e0184;test:piperine-language/types_patterns::aggregates::tuples_and_tuple_patterns_type_check
+1.6.11		c95631ea7416da03			proposed: test:piperine-parity/source_values::control::a_for_takes_every_irrefutable_pattern;test:piperine-parity/source_values::fixes::every_pattern_binds_in_a_closure_and_a_let;test:piperine-language/types_patterns::control::a_non_exhaustive_match_or_refutable_let_is_e0184;test:piperine-language/types_patterns::control::break_or_continue_outside_a_loop_is_e0185
+1.6.12		e8ec89a1460295cb			
+1.6.13		9fbb439f14862dba			
+1.6.14		ccdfd3a3d197e219			
+1.7.1		f54432d204537029			
+1.7.2		fa613f1f4a43e958			
+1.7.3		ddca95513eabc529			proposed: test:piperine-language/elab_digital::event_functions::an_event_function_takes_its_values_apart
+1.7.4		e9a791820b7de1f7			
+1.7.5		864a0b4ad25c796f			proposed: test:piperine-language/elab_values::control::let_mut_lowers_to_mutable_locals_and_assignments;test:piperine-language/elab_values::function_pointers::a_call_on_a_path_that_skips_the_assignment_is_e0183;test:piperine-language/elab_values::function_pointers::a_pointer_assigned_on_every_path_is_called;test:piperine-language/elab_values::function_pointers::elab10_ac3_fn_pointer_called_before_assigned_report_e0183
+1.7.6		39bb07418347516a			proposed: test:piperine-language/elab_digital::event_functions::an_event_function_chooses_by_the_pattern_of_an_option;test:piperine-language/types_patterns::control::refutable_patterns_type_check_in_if_let_while_let_and_let_else;test:piperine-parity/source_values::control::refutable_patterns_run_in_if_let_while_let_and_let_else;test:piperine-language/types_patterns::control::a_non_exhaustive_match_or_refutable_let_is_e0184
+1.7.7		718efcb25bb76c48			proposed: test:piperine-language/types_values::value_semantics::a_let_without_mut_is_assigned_with_every_operator
+1.7.8		a21f2f9c855bb125			
+1.7.9		5c9dc737230da1c9			
+1.7.10		0a1c5ee4c0b51b5d			
+1.7.11		c5137d6eae80950d			
+1.8.1		b204a545700876f3			
+1.8.2		a6840f1307343804			proposed: test:piperine-language/types_patterns::compound::if_let_some_binds_the_payload;test:piperine-language/types_patterns::control::refutable_patterns_type_check_in_if_let_while_let_and_let_else
+1.8.3		47affbd438c1fc4d			proposed: test:piperine-api/session::elaboration_values::a_guard_that_is_a_match_admits_the_edge_its_arm_says;test:piperine-language/elab_digital::digital::an_event_function_call_lowers_to_its_body_event;test:piperine-language/elab_digital::event_functions::an_event_function_chooses_by_the_pattern_of_an_option;test:piperine-language/elab_digital::event_functions::an_exit_the_run_decides_guards_the_event_after_it
+1.8.4		3c2ac9559de18d0b			proposed: test:piperine-language/elab_values::control::phase_a_forms_fold_in_const_contexts
+1.8.5		3a25d8b953386bcb			
+1.8.6		80e7529c656f462f			proposed: test:piperine-api/session::a_match_over_an_integer_of_any_width_takes_the_arm_that_holds_the_value;test:piperine-language/elab_values::number_widths::eval01_ac4_match_over_integer_any_width_covers_value;test:piperine-language/types_patterns::compound::a_nested_pattern_inside_some_covers_its_payload;test:piperine-language/types_patterns::control::an_integer_match_covered_by_ranges_is_exhaustive
+1.8.7		e55e99d76f13456d			proposed: test:piperine-language/elab_digital::event_functions::an_event_function_runs_a_loop_that_folds;test:piperine-parity/source_values::control::every_loop_form_gives_rusts_values;test:piperine-language/elab_values::control::loops_lower_to_the_loops_of_the_ir;test:piperine-language/types_patterns::control::every_loop_form_type_checks
+1.8.8		8df81fca3e44562d			proposed: test:piperine-api/session::elaboration_values::a_literal_an_exit_gives_has_the_type_the_closure_or_the_loop_gives;test:piperine-language/types_patterns::control::every_loop_form_type_checks;test:piperine-language/elab_values::control::phase_a_forms_fold_in_const_contexts
+1.8.9		33a55e69fbcad8a4			proposed: test:piperine-language/elab_values::constants::a_loop_over_one_hundred_thousand_wide_integers_ends_with_their_sum;test:piperine-parity/source_values::control::an_empty_range_runs_zero_times_in_analog_too;test:piperine-parity/source_values::fixes::a_loop_of_the_run_counts_integers_wider_than_64_bits;test:piperine-parity/source_execution::events::an_event_function_runs_a_loop_over_a_range_wider_than_64_bits
+1.8.10		4c0d09c6845a8544			proposed: test:piperine-api/session::elaboration_values::a_loop_left_by_a_break_gives_the_local_of_the_pass_it_left;test:piperine-ir/model::control::an_exit_in_the_condition_of_a_while_decides_the_loop_around_it;test:piperine-parity/source_values::fixes::a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it;test:piperine-transpile/print::control::an_exit_in_the_condition_of_a_while_leaves_the_loop_around_it
+1.8.11		9af3c53966e75303			proposed: test:piperine-language/elab_values::control::a_return_in_a_loop_leaves_the_inlined_function_around_it;test:piperine-api/session::elaboration_values::a_literal_an_exit_gives_has_the_type_the_closure_or_the_loop_gives;test:piperine-language/types_patterns::control::every_return_of_a_closure_takes_the_type_the_first_gives;test:piperine-language/types_patterns::control::return_and_question_mark_type_check
+1.8.12		19bb1cf14f98cffb			proposed: test:piperine-language/elab_digital::event_functions::an_event_function_runs_a_loop_that_folds;test:piperine-parity/source_values::control::every_loop_form_gives_rusts_values;test:piperine-language/elab_values::control::loops_lower_to_the_loops_of_the_ir;test:piperine-language/types_patterns::control::break_or_continue_outside_a_loop_is_e0185
+1.8.13		d46fbdd95bbf7abf			proposed: test:piperine-parity/source_values::control::an_early_return_gives_the_caller_its_value
+1.8.14		a750d6a420f546ec			proposed: test:piperine-parity/source_values::control::the_question_mark_on_none_returns_none
+1.8.15		77e19cc18b354209			proposed: test:piperine-parity/source_values::fixes::the_closures_of_a_loop_over_a_sequence_capture_by_value
+1.8.16		f21526bbd67ab04a			
+2/1		8b4ad1e3e91fe88d			proposed: test:piperine-language/types_generics::lookup::name06_ac6_encode_decode_width_on_builtin_and_derived_types
+2/2		60cd03f7005c167f			proposed: test:piperine-language/elab_structure::generics::a_logic_call_in_a_function_tail_lowers;test:piperine-language/elab_values::constants::the_width_of_a_written_repr_is_the_value_of_its_constant;test:piperine-parity/source_structure::generics::a_generic_hand_written_repr_is_carried_with_its_layout;test:piperine-language/elab_structure::generics::each_instance_of_a_generic_hand_written_repr_has_its_own_codec
+2/3		d9e3d560de66330c			proposed: test:piperine-parity/source_structure::generics::a_bound_that_writes_the_trait_arguments_runs_the_impl_of_that_list;test:piperine-parity/source_structure::generics::a_generic_repr_instance_is_laid_out_per_section_2;test:piperine-language/types_patterns::aggregates::deriving_repr_with_a_field_without_repr_is_e0110;test:piperine-language/types_generics::generics::a_generic_repr_type_over_an_argument_without_repr_is_refused_where_a_repr_is_needed
+2/4		6c5a7c2fcaeaac17			proposed: test:piperine-language/elab_values::constants::a_constant_of_a_written_repr_is_its_levels_wherever_a_pin_starts;test:piperine-language/elab_digital::carrier_arrays::a_field_of_a_value_with_a_written_repr_is_not_written_alone
+2/5		43903d79d905619b			proposed: test:piperine-language/elab_values::aggregates::every_reached_struct_and_enum_is_one_arena_type;test:piperine-language/elab_values::values::an_enum_is_its_tag_and_a_match_is_an_if_chain;test:piperine-plan/shape::composite_shape::a_one_variant_enum_lays_out_its_payload_only;test:piperine-ir/model::aggregates::an_enum_tag_holds_its_discriminants
+2/6		c50384ed6f328265			proposed: test:piperine-transpile/print::aggregates::narrow_payloads_pad_with_false_levels;test:piperine-language/types_patterns::aggregates::composite_carriers_type_check
+2/7		7eaea74bf35e2a20			
+note 2/1		54e320c43365b666			
+2/8		79f6fce2a86953dc			proposed: test:piperine-language/elab_structure::generics::encode_of_a_concrete_built_in_or_derived_value_lowers_as_a_parameter_does;test:piperine-parity/source_values::fixes::a_wide_integer_has_its_layout_in_a_const
+2/9		8d315fc52b74cff7			proposed: test:piperine-parity/source_structure::generics::a_decode_returning_none_is_returned_to_the_caller;test:piperine-transpile/print::generics::a_hand_written_repr_round_trips_and_none_is_returned_to_the_caller;test:piperine-parity/source_values::aggregates::a_tag_the_cast_names_is_a_variant
+2/10		2789c04bfd0775c1			
+2/11		a353a7c2de3a8e8a			
