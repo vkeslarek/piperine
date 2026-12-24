@@ -1,6 +1,6 @@
 //! A firmware with its circuit end to end (`std::mcu`, §22.15; Part III §8.5.9 to §8.5.11): the `reader` firmware of
-//! `piperine-mcu-fixtures` (`InputReport`: GPIO 0 toggled each pass, GPIO 1 and ADC 0 read and printed) runs on a
-//! `GenericMcu` through `Session`, in a 10 ms transient with a square wave on GPIO 1 and a divider on ADC 0. The toggles
+//! `piperine-mcu-fixtures` (`InputReport`: GPIO 0 toggled each pass, GPIO 1 and ADC 2 read and printed) runs on
+//! `Mcu` through `Session`, in a 10 ms transient with a square wave on GPIO 1 and a divider on ADC 2. The toggles
 //! land at exact ticks, each printed line holds the level and the code the circuit gives at its read, each record is
 //! stamped where it comes due and none after the stop, and two runs are the same byte for byte.
 
@@ -9,8 +9,8 @@ use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
-/// The design of `BenchDesigns::reader`: `GenericMcu` running `mcu_reader`, a square wave of period 5 ms (high from 2.5 ms)
-/// behind 1 kΩ on GPIO 1, and ADC 0 on a divider of 10 kΩ from the 3.3 V supply and 20 kΩ to ground.
+/// The design of `BenchDesigns::reader`: `Mcu` running `mcu_reader`, a square wave of period 5 ms (high from 2.5 ms)
+/// behind 1 kΩ on GPIO 1, and ADC 2 on a divider of 10 kΩ from the 3.3 V supply and 20 kΩ to ground.
 struct ReaderBench {
     /// The directory the source is written to, removed when the test ends.
     directory: tempfile::TempDir,
@@ -36,15 +36,15 @@ impl ReaderBench {
         ReaderBench { directory }
     }
 
-    /// A transient to `STOP` printing GPIO 0's drive, GPIO 1 and ADC 0, with every record kept.
+    /// A transient to `STOP` printing GPIO 0's drive, GPIO 1 and ADC 2, with every record kept.
     fn run(&self) -> ReaderRun {
         self.run_to(ReaderBench::STOP)
     }
 
-    /// A transient to `stop` seconds printing GPIO 0's drive, GPIO 1 and ADC 0, with every record kept.
+    /// A transient to `stop` seconds printing GPIO 0's drive, GPIO 1 and ADC 2, with every record kept.
     fn run_to(&self, stop: f64) -> ReaderRun {
         let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
-        let print = ["Top.mcu.io.drive[0]", "Top.gpio[0]", "Top.gpio[1]", "Top.adc[0]"].map(String::from).to_vec();
+        let print = ["Top.mcu.io.drive[0]", "Top.gpio[0]", "Top.gpio[1]", "Top.adc[2]"].map(String::from).to_vec();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
@@ -106,18 +106,24 @@ impl ReaderRun {
     }
 }
 
-/// The firmware's instants with the default costs (1 µs a call and a loop pass): a pass starts 1 µs after the last one's
-/// 1 ms delay, toggles GPIO 0 (1 µs), reads GPIO 1 (1 µs), reads ADC 0, answered in the same tick (1 µs), prints and
-/// waits.
+/// The firmware's instants with the default costs (1 µs a call and a loop pass). `setup` makes the output and the input, a
+/// call each; the ADC and the console take none. A pass starts 1 µs after the last one's 1 ms delay, toggles GPIO 0 (1 µs),
+/// reads GPIO 1 (1 µs), reads ADC 2, which samples for 1 µs and converts for 0.5 µs, prints (1 µs) and waits: 1005.5 µs.
 struct ReaderSchedule;
 
 impl ReaderSchedule {
     /// Femtoseconds in a microsecond.
     const MICROSECOND: i64 = 1_000_000_000;
 
+    /// From the toggle of a pass to the end of its ADC sample.
+    const SAMPLED: i64 = 3 * ReaderSchedule::MICROSECOND;
+
+    /// From the toggle of a pass to its line, which is printed when the code is there.
+    const PRINTED: i64 = ReaderSchedule::SAMPLED + ReaderSchedule::MICROSECOND / 2;
+
     /// The tick of the toggle of pass `n`.
     fn toggle(n: i64) -> i64 {
-        (4 + 1005 * n) * ReaderSchedule::MICROSECOND
+        (6 + 2011 * n) * ReaderSchedule::MICROSECOND / 2
     }
 
     /// The ADC code of `volts` at the defaults (3.3 V, 12 bits).
@@ -130,27 +136,29 @@ impl ReaderSchedule {
 fn firmware_runs_through_session() {
     let run = ReaderBench::new().run();
     // GPIO 0 is driven high, low, … at each pass, at exact ticks; ten passes fit the 10 ms
-    let drive = run.changes("Top.mcu.io.drive[0]");
+    let mut drive = run.changes("Top.mcu.io.drive[0]");
+    assert_eq!(drive.iter().rfind(|(tick, _)| *tick == 0).map(|(_, code)| *code), Some(0), "an output of `setup`, low from the start: {drive:?}");
+    drive.retain(|(tick, _)| *tick > 0);
     let toggles: Vec<(i64, i128)> = (0..10).map(|n| (ReaderSchedule::toggle(n), if n % 2 == 0 { 1 } else { 0 })).collect();
-    assert_eq!(drive[1..], toggles, "the toggles at their ticks: {drive:?}");
+    assert_eq!(drive, toggles, "the toggles at their ticks: {drive:?}");
     // the pad follows the drive behind `ron`
     let high = run.real_at("Top.gpio[0]", ReaderSchedule::toggle(0) + 100 * ReaderSchedule::MICROSECOND);
     assert!((high - 3.3).abs() < 1e-3, "a driven-high pad: {high} V");
-    // each line is the level of GPIO 1 and the code of ADC 0 at its read, read 1 µs and 2 µs after the toggle
+    // each line is the level of GPIO 1, read 1 µs after the toggle, and the code of what ADC 2 held at the end of its sample
     let lines = run.lines();
     assert_eq!(lines.len(), 10, "one line a pass: {lines:?}");
     for (n, (tick, text)) in lines.iter().enumerate() {
         let toggle = ReaderSchedule::toggle(n as i64);
         let read = toggle + ReaderSchedule::MICROSECOND;
         let level = if run.real_at("Top.gpio[1]", read) > 1.65 { "1" } else { "0" };
-        let code = ReaderSchedule::code(run.real_at("Top.adc[0]", read + ReaderSchedule::MICROSECOND));
-        assert_eq!(text, &format!("gpio1={level} adc0={code}"), "pass {n}");
-        assert_eq!(*tick, toggle + 3 * ReaderSchedule::MICROSECOND, "the line of pass {n} comes due when it is printed");
+        let code = ReaderSchedule::code(run.real_at("Top.adc[2]", toggle + ReaderSchedule::SAMPLED));
+        assert_eq!(text, &format!("gpio1={level} adc2={code}"), "pass {n}");
+        assert_eq!(*tick, toggle + ReaderSchedule::PRINTED, "the line of pass {n} comes due when it is printed");
     }
     // the square wave rises at 2.5 ms and 7.5 ms and falls at 5 ms: low at the reads of passes 0 to 2 and 5 to 7
     let levels: String = lines.iter().map(|(_, text)| text.as_bytes()[6] as char).collect();
     assert_eq!(levels, "0001100011", "GPIO 1 at the ten reads");
-    assert!(lines.iter().all(|(_, text)| text.ends_with("adc0=2730")), "the divider is 2.2 V, code 2730: {lines:?}");
+    assert!(lines.iter().all(|(_, text)| text.ends_with("adc2=2730")), "the divider is 2.2 V, code 2730: {lines:?}");
 }
 
 #[test]
@@ -168,17 +176,17 @@ fn two_runs_are_bit_identical() {
 
 #[test]
 fn record_after_stop_time_is_not_delivered() {
-    // the firmware runs up to 1 ms ahead of the engine (its lookahead): the line of pass 10, due at 10.057 ms, may be made
+    // the firmware runs up to 1 ms ahead of the engine (its lookahead): the line of pass 10, due at 10.0615 ms, may be made
     // before the 10 ms stop, and is never delivered
     let run = ReaderBench::new().run();
     let stop = (ReaderBench::STOP * 1e15).round() as i64;
     let lines = run.lines();
     assert!(lines.iter().all(|(tick, _)| *tick <= stop), "no line after the stop: {lines:?}");
-    assert_eq!(lines.last().map(|(tick, _)| *tick), Some(ReaderSchedule::toggle(9) + 3 * ReaderSchedule::MICROSECOND), "the last line is pass 9's");
-    // a line made before the stop and due after it: the firmware makes pass 9's line at its ADC read, answered at 2 µs after
-    // the toggle, due 1 µs later; a stop half-way between keeps the line from the records
-    let between = ReaderSchedule::toggle(9) + 5 * ReaderSchedule::MICROSECOND / 2;
+    assert_eq!(lines.last().map(|(tick, _)| *tick), Some(ReaderSchedule::toggle(9) + ReaderSchedule::PRINTED), "the last line is pass 9's");
+    // a conversion in flight at the stop: pass 9's ends its sample 3 µs after the toggle and its line follows 0.5 µs later; a
+    // stop half-way between keeps the line from the records
+    let between = ReaderSchedule::toggle(9) + (ReaderSchedule::SAMPLED + ReaderSchedule::PRINTED) / 2;
     let lines = ReaderBench::new().run_to(between as f64 * 1e-15).lines();
-    assert_eq!(lines.len(), 9, "passes 0 to 8, and not pass 9's line, made before the stop: {lines:?}");
-    assert_eq!(lines.last().map(|(tick, _)| *tick), Some(ReaderSchedule::toggle(8) + 3 * ReaderSchedule::MICROSECOND), "the last line is pass 8's");
+    assert_eq!(lines.len(), 9, "passes 0 to 8, and not pass 9's: {lines:?}");
+    assert_eq!(lines.last().map(|(tick, _)| *tick), Some(ReaderSchedule::toggle(8) + ReaderSchedule::PRINTED), "the last line is pass 8's");
 }

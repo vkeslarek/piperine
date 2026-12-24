@@ -1,1 +1,320 @@
-//! The kernel of the simulated chip through `Session`: time, the order of an edge and a wake, resets, isolation.
+//! The kernel of the simulated chip through `Session`: restarts, the held supply, the stop, the isolated form, and runs that
+//! are the same bit for bit.
+//!
+//! Every design is `KernelBench`: the generic chip at its full width with the wires of the firmware `mcu_all`, whose case the
+//! straps on the pads 40 and 41 choose.
+
+use piperine_api::{Failure, Project, Record, RecordField, RequestOverrides, Session, Table, TableCell};
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
+use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
+use piperine_mcu_fixtures::runner_program::McuRunnerProgram;
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// The case of `mcu_all` a design straps.
+#[derive(Clone, Copy)]
+enum KernelCase {
+    /// Both straps low.
+    EveryPeripheral,
+    /// Pad 40 high.
+    Boots,
+    /// Pad 41 high.
+    Transfer,
+}
+
+/// A design that places the generic chip over `mcu_all`, written to a directory of its own.
+struct KernelBench {
+    /// The directory the source is written to, removed when the test ends.
+    directory: tempfile::TempDir,
+}
+
+/// The table and the records of one run.
+#[derive(Debug, PartialEq)]
+struct KernelRun {
+    /// The table of the printed probes, each cell as its text to the last bit.
+    rows: Vec<Vec<String>>,
+    /// The names of its columns.
+    columns: Vec<String>,
+    /// The records, in the order the run delivered them.
+    records: Vec<Record>,
+}
+
+impl KernelBench {
+    /// The parts of the board, and the wires of the case `EveryPeripheral`: `loops` ties one pad to another through 100 Ω.
+    const BOARD: &'static str = "\
+module Resistor(p: Electrical, n: Electrical) { r: f64; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Source(p: Electrical) { volts: f64; }
+analog for Source { v(p) +> volts; }
+module Dip(p: Electrical) { high: f64; low: f64; t1: f64; t2: f64; signal down: Bit = false; }
+digital for Dip { on at(t1) { down <- true; } on at(t2) { down <- false; } }
+analog for Dip { v(p) +> transition(if down { low } else { high }, 0.0, 1u, 1u); }
+";
+
+    /// The wires from one pad to another of the case `EveryPeripheral`.
+    const LOOPS: [(u32, u32); 6] = [(20, 21), (22, 23), (25, 26), (30, 31), (32, 34), (33, 35)];
+
+    /// The design of `case`, its core with the params `params` (`name: value` text), its supply at 3.3 V except from `dip.0`
+    /// to `dip.1` seconds, where it is 1 V.
+    fn of(case: KernelCase, params: &str, dip: (f64, f64)) -> KernelBench {
+        let (first, second) = match case {
+            KernelCase::EveryPeripheral => ("vss", "vss"),
+            KernelCase::Boots => ("vdd", "vss"),
+            KernelCase::Transfer => ("vss", "vdd"),
+        };
+        let mut wires = format!("    let first = Resistor({first}, pad[40]) {{ r: 1k }};\n    let second = Resistor({second}, pad[41]) {{ r: 1k }};\n    let level = Resistor(vss, pad[38]) {{ r: 1k }};\n");
+        for (from, to) in KernelBench::LOOPS {
+            wires += &format!("    let loop{from} = Resistor(pad[{from}], pad[{to}]) {{ r: 100.0 }};\n");
+        }
+        for line in [27, 28] {
+            wires += &format!("    let up{line} = Resistor(vdd, pad[{line}]) {{ r: 4.7k }};\n");
+        }
+        for channel in 1..=5 {
+            wires += &format!("    let input{channel} = Source(adc[{channel}]) {{ volts: {:?} }};\n", 0.5 * f64::from(channel));
+        }
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; isolated: bool = false; }}\n\
+             module Top() {{\n    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n    signal vdd: Electrical;\n    \
+             signal vss: Electrical;\n    let supply = Dip(vdd) {{ high: 3.3, low: 1.0, t1: {t1:?}, t2: {t2:?} }};\n    let ground = Source(vss) {{ volts: 0.0 }};\n    \
+             let mcu = Mcu(pad, adc, dac, vdd, vdd, vss) {{ firmware: Firmware {{ {params} }} }};\n{wires}}}\n",
+            board = KernelBench::BOARD,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::ALL).display(),
+            t1 = dip.0,
+            t2 = dip.1,
+        );
+        KernelBench::written(source)
+    }
+
+    /// The chip alone, of `pads` pads, `adc` ADC and `dac` DAC channels and the params `params` (`, name: value` text), over
+    /// `mcu_all`, which is built for 64, 16 and 4.
+    fn chip(pads: u32, adc: u32, dac: u32, params: &str) -> KernelBench {
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+             module Top() {{\n    signal pad: [Electrical; {pads}];\n    signal adc: [Electrical; {adc}];\n    signal dac: [Electrical; {dac}];\n    signal vdd: Electrical;\n    \
+             let supply = Source(vdd) {{ volts: 3.3 }};\n    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware{params} }};\n}}\n",
+            board = KernelBench::BOARD,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::ALL).display(),
+        );
+        KernelBench::written(source)
+    }
+
+    /// The design `source`, written to a directory of its own.
+    fn written(source: String) -> KernelBench {
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
+        KernelBench { directory }
+    }
+
+    /// The design of `case` with a steady supply and the core's defaults.
+    fn steady(case: KernelCase) -> KernelBench {
+        KernelBench::of(case, "", (1.0, 2.0))
+    }
+
+    /// A transient to `stop` printing `print`, with every record kept.
+    fn run(&self, stop: f64, print: &[&str]) -> Result<KernelRun, Failure> {
+        let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            top: Some("Top".into()),
+            analysis: Some("transient".into()),
+            stop: Some(stop),
+            print: print.iter().map(|probe| probe.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        Ok(KernelRun::of(&table, kept.0))
+    }
+}
+
+/// The processes of the isolated firmwares this test program started.
+struct FirmwareProcesses;
+
+impl FirmwareProcesses {
+    /// How many processes that this one started, ended and not waited for included, run a library of the bytes of `library`.
+    fn of(library: &str) -> usize {
+        let wanted = std::fs::read(McuFixtureLibrary::path(library)).expect("the library is a file");
+        let own = std::process::id().to_string();
+        let processes = std::fs::read_dir("/proc").expect("the processes of the system");
+        let numbered = processes.filter_map(Result::ok).map(|entry| entry.path()).filter(|path| path.join("stat").is_file());
+        numbered
+            .filter(|process| {
+                // `<id> (<name>) <state> <parent> …`: the name may hold a space or a parenthesis.
+                let stat = std::fs::read_to_string(process.join("stat")).unwrap_or_default();
+                stat.rsplit_once(") ").and_then(|(_, rest)| rest.split(' ').nth(1)) == Some(own.as_str())
+            })
+            .filter(|process| {
+                // A process not waited for has no command line left: it is counted, whichever its library was.
+                let line = std::fs::read_to_string(process.join("cmdline")).unwrap_or_default();
+                let words: Vec<&str> = line.split('\0').collect();
+                line.is_empty() || (words.get(1) == Some(&"runner") && words.get(2).and_then(|file| std::fs::read(file).ok()).as_ref() == Some(&wanted))
+            })
+            .count()
+    }
+}
+
+impl KernelRun {
+    /// The run that gave `table` and `records`. An `f64` prints as the shortest text that reads back to its bits.
+    fn of(table: &Table, records: Vec<Record>) -> KernelRun {
+        let rows = table.rows.iter().map(|row| row.iter().map(|cell| format!("{cell:?}")).collect()).collect();
+        KernelRun { rows, columns: table.columns.clone(), records }
+    }
+
+    /// The fields of the records of the core's stream `stream`: the tick of each, in femtoseconds, and its texts.
+    fn texts(&self, stream: &str) -> Vec<(i64, Vec<String>)> {
+        self.records
+            .iter()
+            .filter(|record| record.instance == "Top.mcu.core" && record.stream == stream)
+            .map(|record| {
+                let texts = record.fields.iter().map(|(name, field)| match field {
+                    RecordField::Text(text) => text.clone(),
+                    other => panic!("`{name}` is a text, not {other:?}"),
+                });
+                ((record.time.expect("a record of a transient has a time") * 1e15).round() as i64, texts.collect())
+            })
+            .collect()
+    }
+
+    /// The value of a discrete column `name` at its first row and at each change, with the tick of the change.
+    fn changes(&self, name: &str) -> Vec<(i64, String)> {
+        let column = self.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name} in {:?}", self.columns));
+        let mut found: Vec<(i64, String)> = Vec::new();
+        for row in &self.rows {
+            if found.last().is_none_or(|(_, last)| *last != row[column]) {
+                let time: f64 = row[0].trim_start_matches("Real(").trim_end_matches(')').parse().expect("the first column is the time");
+                found.push(((time * 1e15).round() as i64, row[column].clone()));
+            }
+        }
+        found
+    }
+
+    /// The text `changes` gives of the byte `value`.
+    fn byte(value: i128) -> String {
+        format!("{:?}", TableCell::Integer(value))
+    }
+}
+
+#[test]
+fn two_runs_with_every_peripheral_are_bit_identical() {
+    let bench = KernelBench::steady(KernelCase::EveryPeripheral);
+    let print = ["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[24]", "Top.pad[36]", "Top.dac[0]"];
+    let run = || bench.run(2e-3, &print).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let first = run();
+    let lines = first.texts("serial");
+    // A pass takes longer than its conversions, its bytes and a tick of the timer (about 0.4 ms): several fit in 2 ms, and
+    // each prints five lines, one with each peripheral's work in it.
+    assert!(lines.len() >= 10, "two whole passes: {lines:?}");
+    for word in ["adc", "spi", "i2c", "uart", "can", "capture", "encoder", "random", "ticks", "tripped false"] {
+        assert!(lines.iter().any(|(_, text)| text[0].contains(word)), "{word}: {lines:?}");
+    }
+    assert_eq!(run(), first, "the same rows and records, to the last bit");
+}
+
+#[test]
+fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
+    // The supply leaves 3.3 V at 1.5 ms for 1 V, in 1 µs, and comes back at 2.5 ms. It passes the brown-out level, 2.4 V, a
+    // fraction 0.9/2.3 of the way down, at 1.500391 ms; and 2.5 V, the level with its hysteresis, 1.5/2.3 of the way up, at
+    // 2.500652 ms.
+    let bench = KernelBench::of(KernelCase::Boots, "", (1.5e-3, 2.5e-3));
+    let print = ["Top.mcu.io.drive[8]", "Top.mcu.io.drive[9]", "Top.pad[8]"];
+    let run = bench.run(4e-3, &print).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let near = |tick: i64, wanted: f64| (tick as f64 * 1e-15 - wanted).abs() < 20e-9;
+    let resets = run.texts("reset");
+    assert_eq!(resets.len(), 1, "{resets:?}");
+    assert_eq!(resets[0].1, ["brown-out", "kept"]);
+    assert!(near(resets[0].0, 2.5e-3 + 1.5 / 2.3 * 1e-6), "{resets:?}");
+    // The firmware starts from its entry with a time of its own, and the count in its `static` value goes on. The library is
+    // one in the process, so the first count is whatever an earlier test left.
+    let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
+    let first: u32 = lines[0].strip_prefix("boot ").and_then(|rest| rest.split(' ').next()).and_then(|count| count.parse().ok()).expect("the first line counts the start");
+    assert_eq!(lines, [format!("boot {first} at 0 us"), "alive at 1002 us".to_string(), format!("boot {} at 0 us", first + 1), "alive at 1002 us".to_string()]);
+    // While it is held every pad is released, and no edge of the wave committed ahead lands.
+    let (down, up) = (1.5e-3 + 0.9 / 2.3 * 1e-6, resets[0].0);
+    let mut held = run.changes("Top.mcu.io.drive[8]");
+    // A row of the start may still have the pad released.
+    held.retain(|(tick, code)| *tick > 0 || *code != KernelRun::byte(2));
+    assert_eq!(held.iter().map(|(_, code)| code.clone()).collect::<Vec<_>>(), [1, 2, 1].map(KernelRun::byte), "driven, released, driven: {held:?}");
+    let released = held[1].0;
+    assert!(near(released, down), "released at {released}");
+    let wave = run.changes("Top.mcu.io.drive[9]");
+    assert!(wave.iter().all(|(tick, _)| *tick <= released || *tick >= up), "no edge between {released} and {up}: {wave:?}");
+    assert!(wave.iter().any(|(tick, code)| *tick == released && *code == KernelRun::byte(2)), "the wave's pad is released with it: {wave:?}");
+}
+
+#[test]
+fn a_chip_that_differs_from_the_description_is_refused_by_name() {
+    let cases = [
+        (KernelBench::chip(63, 16, 4, ""), "`pads` is 63 in the design and 64 in"),
+        (KernelBench::chip(64, 15, 4, ""), "`adc_channels` is 15 in the design and 16 in"),
+        (KernelBench::chip(64, 16, 3, ""), "`dac_channels` is 3 in the design and 4 in"),
+        (KernelBench::chip(64, 16, 4, ", adc_bits: 10"), "`adc_bits` is 10 in the design and 12 in"),
+        (KernelBench::chip(64, 16, 4, ", dac_bits: 12"), "`dac_bits` is 12 in the design and 8 in"),
+    ];
+    for (bench, message) in cases {
+        let report = bench.run(1e-3, &["Top.vdd"]).expect_err(message).report();
+        assert!(report.contains("`Top.mcu.core`"), "the instance: {report}");
+        assert!(report.contains(message) && report.contains("the description of `generic`"), "{message}: {report}");
+        assert!(!report.contains("panicked"), "before the firmware runs: {report}");
+    }
+}
+
+#[test]
+fn a_transaction_in_flight_at_the_stop_leaves_no_record_after_it() {
+    // The firmware is at most 1 ms ahead of the circuit, so at 0 it has printed all its lines, 10 µs apart, and the end of a
+    // transfer it holds for 150 µs. The stop at 105 µs is between the line of 100 µs and the next.
+    let run = KernelBench::steady(KernelCase::Transfer).run(105e-6, &["Top.vdd"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let expected: Vec<(i64, Vec<String>)> = (0..=10).map(|line| (line * 10_000_000_000, vec![format!("line {line}")])).collect();
+    assert_eq!(run.texts("serial"), expected);
+    assert_eq!(run.records.len(), expected.len(), "and no record of another stream: {:?}", run.records);
+}
+
+#[test]
+fn an_isolated_firmware_runs_in_a_child_process() {
+    // Each start of the firmware is a new process, whose count of the starts is 1, where a thread's would go on; and the
+    // record of the reset says the `static` values are cleared.
+    McuRunnerProgram::placed();
+    let run = KernelBench::of(KernelCase::Boots, "isolated: true", (1.5e-3, 2.5e-3)).run(4e-3, &["Top.pad[8]"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
+    assert_eq!(lines, ["boot 1 at 0 us", "alive at 1002 us", "boot 1 at 0 us", "alive at 1002 us"]);
+    let resets: Vec<Vec<String>> = run.texts("reset").into_iter().map(|(_, texts)| texts).collect();
+    assert_eq!(resets, [["brown-out", "cleared"]]);
+}
+
+#[test]
+fn an_isolated_spinner_is_killed_and_leaves_no_process() {
+    // `Spinner` makes no call after its first pass begins, at 1 µs. A thread would stay on a core; the process is killed.
+    McuRunnerProgram::placed();
+    let source = format!(
+        "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 0.2; isolated: bool = true; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
+        BenchDesigns::INTERFACE,
+        McuFixtureLibrary::path(McuFixtureLibrary::SPIN).display()
+    );
+    let started = std::time::Instant::now();
+    let report = KernelBench::written(source).run(3e-3, &[]).expect_err("the firmware spins").report();
+    let took = started.elapsed();
+    assert!(report.contains("`Top.core`"), "the instance: {report}");
+    let fault = "the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its process was killed";
+    assert!(report.contains(fault), "the watchdog, the last firmware time and the end: {report}");
+    assert!(took < std::time::Duration::from_secs(60), "the run ends at the watchdog: {took:?}");
+    // The processes of the other tests of this program may be ending: a dead one of theirs is waited for within moments.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while FirmwareProcesses::of(McuFixtureLibrary::SPIN) > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(FirmwareProcesses::of(McuFixtureLibrary::SPIN), 0, "no process of the firmware is left, running or dead");
+}
+
+#[test]
+fn isolation_changes_no_bit() {
+    McuRunnerProgram::placed();
+    for (case, stop, print) in [
+        (KernelCase::Transfer, 300e-6, vec!["Top.vdd"]),
+        (KernelCase::EveryPeripheral, 1e-3, vec!["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[36]", "Top.dac[0]"]),
+    ] {
+        let run = |params: &str| KernelBench::of(case, params, (1.0, 2.0)).run(stop, &print).unwrap_or_else(|f| panic!("`{params}`: {}", f.report()));
+        let thread = run("isolated: false");
+        assert!(thread.records.len() > 10, "a run with something to compare: {:?}", thread.records);
+        assert_eq!(run("isolated: true"), thread, "the same rows and records, to the last bit");
+    }
+}

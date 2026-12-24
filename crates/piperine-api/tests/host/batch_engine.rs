@@ -6,6 +6,7 @@ use piperine_api::{
     Batch, BatchOptions, BatchSink, CancelToken, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize, PointResult, Project, RecordField,
     RequestOverrides, RunSpec, Settings, Spread, Sweep, SweepAxis, Table, TableCell, Vary, Verdict,
 };
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::{CompileCache, FreshCache};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -93,20 +94,9 @@ impl EngineRun {
 struct FirmwareBatch;
 
 impl FirmwareBatch {
-    /// The interface of the generic MCU, its library linked at `{library}`, a part that is no firmware, and `Top`, which places
+    /// The library linked at `{library}` (over `BenchDesigns::INTERFACE`, which goes before), a part that is no firmware, and `Top`, which places
     /// a firmware for each of its `boards`; `Bare` places one directly.
     const SOURCE: &'static str = "\
-struct McuIo {
-    out drive: [Bit<u8>; 16] = [2; 16],
-    out pull: [Bit<u8>; 16] = [0; 16],
-    in level: [Bit<u8>; 16] = [0; 16],
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    out dac_code: [Bit<u32>; 2] = [0; 2],
-    in adc_bits: Bit<u8> = 12,
-    in dac_bits: Bit<u8> = 8,
-}
 #[link(\"{library}\")]
 extern \"cosim\" module Core(io: McuIo) { watchdog: f64 = 10.0; }
 module Clock(out tick: Bit = false) {}
@@ -121,7 +111,8 @@ module Bare() { signal io: McuIo; let core = Core(io); }
         let directory = tempfile::tempdir().expect("a directory for the design");
         let file = directory.path().join("firmware.msl");
         let library = McuFixtureLibrary::path(McuFixtureLibrary::LIVE);
-        std::fs::write(&file, FirmwareBatch::SOURCE.replace("{library}", &library.display().to_string())).expect("the design is written");
+        let source = BenchDesigns::INTERFACE.to_string() + &FirmwareBatch::SOURCE.replace("{library}", &library.display().to_string());
+        std::fs::write(&file, source).expect("the design is written");
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("transient".into()), stop: Some(0.2), ..RequestOverrides::default() };
         let run = EngineRun::of_file(&file, &overrides, &CompileCache::shared().settings());
         EngineRun { _written: Some(directory), ..run }

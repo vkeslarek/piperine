@@ -1,30 +1,58 @@
 //! The analysers: one record per byte or frame seen on a bus.
 
 use crate::bus::line::{LineReceiver};
+use crate::bus::uart::{UartReceiver};
 
-/// An I2C analyser: one record per byte seen on the bus.
+/// An I2C analyser: one record (`i2c.transaction`) at each stop and repeated start, with the address, the direction,
+/// whether the address was acknowledged, the data bytes (`count` of `bytes`, each with its acknowledge in `acks`), when the
+/// transaction started, `more` when it goes on in the next record (every 32 bytes) and `incomplete` when it ends within a
+/// byte. Nothing is recorded before the first settling.
 pub module I2cMonitor(sda: Electrical, scl: Electrical, vdd: Electrical, vss: Electrical) {
     signal sda_high: Bit;
     signal scl_high: Bit;
+    signal settled: Bit = false;
     signal shift: Bit<u8> = 0;
     signal count: Bit<u8> = 0;
+    signal addressed: Bit = false;
+    signal low_next: Bit = false;
+    signal address: Bit<u16> = 0;
+    signal low: Bit<u8> = 0;
+    signal ten_bit: Bit = false;
+    signal read: Bit = false;
+    signal acknowledged: Bit = false;
+    signal length: Bit<u32> = 0;
+    signal bytes: [Bit<u8>; 32] = [0; 32];
+    signal acks: [Bit; 32] = [false; 32];
+    signal started: Bit<f64> = 0.0;
     let data_in = LineReceiver(sda, vdd, vss, sda_high);
     let clock_in = LineReceiver(scl, vdd, vss, scl_high);
 }
 
 digital for I2cMonitor {
+    on settle() && !settled {
+        settled <- true;
+    }
     on sda_high.changed() {
-        if scl_high && !sda_high {
-            emit("start");
+        if settled && scl_high {
+            // The clock that precedes a stop or a repeated start samples one bit of no byte.
+            if addressed {
+                emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
+                    count: length, bytes: bytes, acks: acks, started: started, more: false, incomplete: count > 1);
+            }
             count <- 0;
             shift <- 0;
-        }
-        if scl_high && sda_high {
-            emit("stop");
+            addressed <- false;
+            low_next <- false;
+            length <- 0;
+            bytes <- [0; 32];
+            acks <- [false; 32];
+            if !sda_high {
+                started <- now();
+            }
         }
     }
     on scl_high.changed() {
-        if scl_high {
+        if settled && scl_high {
             if count < 8 {
                 shift <- (shift << 1) | (if sda_high {
                     1
@@ -33,7 +61,39 @@ digital for I2cMonitor {
                 });
                 count <- count + 1;
             } else {
-                emit("byte", value: shift, acknowledged: !sda_high);
+                let acked = !sda_high;
+                if !addressed {
+                    addressed <- true;
+                    acknowledged <- acked;
+                    read <- (shift & 1) == 1;
+                    if (shift >> 3) == 0x1E {
+                        ten_bit <- true;
+                        address <- ((((shift >> 1) & 3) as u16) << 8) | (if (shift & 1) == 1 {
+                            low as u16
+                        } else {
+                            0
+                        });
+                        low_next <- (shift & 1) == 0;
+                    } else {
+                        ten_bit <- false;
+                        address <- (shift >> 1) as u16;
+                    }
+                } else if low_next {
+                    low <- shift;
+                    address <- address | (shift as u16);
+                    acknowledged <- acknowledged && acked;
+                    low_next <- false;
+                } else if length == 32 {
+                    emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
+                        count: length, bytes: bytes, acks: acks, started: started, more: true, incomplete: false);
+                    bytes[0] <- shift;
+                    acks[0] <- acked;
+                    length <- 1;
+                } else {
+                    bytes[length] <- shift;
+                    acks[length] <- acked;
+                    length <- length + 1;
+                }
                 count <- 0;
                 shift <- 0;
             }
@@ -41,7 +101,9 @@ digital for I2cMonitor {
     }
 }
 
-/// An SPI analyser: one record per byte of each direction seen while `select` is low.
+/// An SPI analyser: one record (`spi.byte`) of both directions per eight sampling edges while `select` is low, with its
+/// place in the selection; a selection that ends within a byte is a record `spi.partial`. Nothing is recorded before the
+/// first settling.
 pub module SpiMonitor(
     sck: Electrical,
     mosi: Electrical,
@@ -52,22 +114,82 @@ pub module SpiMonitor(
 ) {
     /// The clock's polarity and phase, 0 to 3.
     mode: u8 = 0 where mode <= 3;
+    /// Whether the sampling edge is the rising one: modes 0 and 3.
+    let sample_on_rise = mode == 0 || mode == 3;
+    signal sck_high: Bit;
+    signal mosi_high: Bit;
+    signal miso_high: Bit;
+    signal selected_high: Bit;
+    signal settled: Bit = false;
+    signal bits: Bit<u8> = 0;
+    signal out_shift: Bit<u8> = 0;
+    signal in_shift: Bit<u8> = 0;
+    signal index: Bit<u32> = 0;
+    let clock_in = LineReceiver(sck, vdd, vss, sck_high);
+    let out_in = LineReceiver(mosi, vdd, vss, mosi_high);
+    let in_in = LineReceiver(miso, vdd, vss, miso_high);
+    let select_in = LineReceiver(select, vdd, vss, selected_high);
 }
 
 digital for SpiMonitor {
-    on settle() {
-        fatal("SpiMonitor: not built yet (mcu-toolkit T43)");
+    on settle() && !settled {
+        settled <- true;
+    }
+    on selected_high.changed() {
+        if settled {
+            if !selected_high {
+                bits <- 0;
+                index <- 0;
+            } else if bits != 0 {
+                emit("spi.partial", index: index, bits: bits);
+                bits <- 0;
+            }
+        }
+    }
+    on sck_high.changed() {
+        if settled && !selected_high && sck_high == sample_on_rise {
+            let out_value: u8 = (out_shift << 1) | (if mosi_high {
+                1
+            } else {
+                0
+            });
+            let in_value: u8 = (in_shift << 1) | (if miso_high {
+                1
+            } else {
+                0
+            });
+            out_shift <- out_value;
+            in_shift <- in_value;
+            if bits == 7 {
+                emit("spi.byte", index: index, mosi: out_value, miso: in_value);
+                index <- index + 1;
+                bits <- 0;
+            } else {
+                bits <- bits + 1;
+            }
+        }
     }
 }
 
-/// A serial analyser: one record per frame seen on `line`.
+/// A serial analyser: one record (`uart.byte`) per frame seen on `line`, with its data, whether its stop bit was high and
+/// whether its parity held.
 pub module UartMonitor(line: Electrical, vdd: Electrical, vss: Electrical) {
     /// The bits per second.
     baud: f64 = 115200.0 where baud > 0.0;
+    data_bits: u8 = 8 where data_bits >= 5 && data_bits <= 8;
+    /// 0 none, 1 even, 2 odd.
+    parity: u8 = 0 where parity <= 2;
+    signal line_high: Bit;
+    signal byte: Bit<u8>;
+    signal framed: Bit;
+    signal parity_ok: Bit;
+    signal frames: Bit<u32>;
+    let level = LineReceiver(line, vdd, vss, line_high);
+    let receiver = UartReceiver(line_high, byte, framed, parity_ok, frames) { baud: baud, data_bits: data_bits, parity: parity };
 }
 
 digital for UartMonitor {
-    on settle() {
-        fatal("UartMonitor: not built yet (mcu-toolkit T43)");
+    on frames.changed() && frames != 0 {
+        emit("uart.byte", byte: byte, framed: framed, parity_ok: parity_ok);
     }
 }

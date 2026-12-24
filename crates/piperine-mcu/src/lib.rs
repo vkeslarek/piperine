@@ -20,7 +20,7 @@
 //!
 //! Data path: a firmware → a driver of `Simulated` → its peripheral, which reads and drives the pads through a
 //! `PeripheralBus` → `Commit`s kept by the `FirmwareClock` → at a wait, a `Yield` over `FirmwareLink` to `CoreRun`, which
-//! commits them on the ports of `McuIo` and answers at the next wake with a `Resume`.
+//! commits them on the ports of the bundle McuIo and answers at the next wake with a `Resume`.
 
 #![deny(missing_docs)]
 

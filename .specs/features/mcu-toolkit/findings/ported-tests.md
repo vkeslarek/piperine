@@ -42,18 +42,18 @@ A test is ported with its assertion. Where the new design changes a number (a co
 | `src/pwm.rs` | `a_pulse_shorter_than_half_a_tick_is_no_pulse` | a pulse that rounds to nothing makes no edge | T29 | |
 | `src/reaction.rs` | `the_sequence_wraps_past_zero_and_the_reply_before_it_still_checks` | the number after `u32::MAX` is 1, and an echo of another number is a fault | T26 | the wrap is `PeripheralBus::convert`, written in T5 |
 | `src/tick.rs` | `a_cost_under_one_tick_names_the_param_and_the_resolution` | a cost under one tick is refused | rewritten in T5 | `a_cost_under_one_tick_is_one_tick`: KER-06 asks for at least one tick, and a cost is the chip's, not a param |
-| `tests/device/lifecycle.rs` | `cost_under_one_tick_faults_naming_param_and_resolution` | the same, through the device | T17 | becomes: at a resolution coarser than a cost, a call takes one tick |
+| `tests/device/lifecycle.rs` | `cost_under_one_tick_faults_naming_param_and_resolution` | the same, through the device | T17 | `a_call_takes_one_tick_at_a_resolution_coarser_than_its_cost`: KER-06 asks for at least one tick |
 | `tests/device/lifecycle.rs` | `a_resolution_with_no_exact_ratio_faults_naming_the_unit` | such a resolution fails the run by name | T17 | |
 | `tests/device/lifecycle.rs` | `each_transient_restarts_from_setup` | each transient starts the firmware again, with new state | T17 | |
 | `tests/device/lifecycle.rs` | `a_new_analysis_or_the_end_of_the_session_stops_and_joins_the_earlier_thread` | the thread is unwound and joined | T17 | |
-| `tests/device/lifecycle.rs` | `non_transient_analysis_holds_initial_outputs` | outside a transient nothing is committed | T17 | |
+| `tests/device/lifecycle.rs` | `non_transient_analysis_holds_initial_outputs` | outside a transient nothing is committed | T17 | 64 pads and 4 DAC channels, and the two new outputs `sense` and `watch` |
 | `tests/device/lifecycle.rs` | `abort_build_check_faults_at_create` | a library built with `panic = "abort"` is refused | T17 | |
 | `tests/device/lifecycle.rs` | `non_finite_or_non_positive_param_faults_naming_it` | each timing param is refused by name | T17 | `lookahead` and `watchdog` are the two left |
 | `tests/device/lifecycle.rs` | `two_instances_run_their_own_threads` | two cores have their own state, thread and time | T17 | |
 | `tests/device/timing.rs` | `setup_once_then_loop_until_the_end` | `setup` runs once, the loop until the end | T17 | |
-| `tests/device/timing.rs` | `firmware_time_starts_at_zero_in_resolution_ticks` | the first call is at tick 0 | T17 | |
+| `tests/device/timing.rs` | `firmware_time_starts_at_zero_in_resolution_ticks` | the first call is at tick 0 | T17 | `uptime_us`; the first question is a call too, and the line stays at 5020 |
 | `tests/device/timing.rs` | `a_call_acts_at_t_and_returns_at_t_plus_call_cost` | the instants of a row of calls | T17 | the cost of the kind |
-| `tests/device/timing.rs` | `delay_returns_at_t_plus_d_rounded_up` | the instant after a delay | T17 | |
+| `tests/device/timing.rs` | `delay_returns_at_t_plus_d_rounded_up` | the instant after a delay | T17 | the same numbers: the cost of a pass at 4 ns a tick is one tick of itself, and is no param |
 | `tests/device/timing.rs` | `next_loop_starts_at_loop_cost_after_return` | the instant of the next pass | T17 | |
 | `tests/device/timing.rs` | `an_output_lands_at_its_firmware_time_ahead_of_the_solver` | an output is due at its own tick | T17 | |
 | `tests/device/timing.rs` | `digital_read_sees_the_level_of_its_microstep` | a read gives the level of the wake's microstep | T12 | `kernel::a_level_is_that_of_the_microstep_of_the_wake` |
@@ -84,5 +84,17 @@ The label of the ADC in the line of `mcu_reader` is now `adc2` (channel 2, on GP
 | --- | --- |
 | `crates/piperine-language/tests/std/mcu.rs`, `crates/piperine-api/tests/session/generic_mcu.rs` (`GenericMcu`: ports, params, `where`, and the formulas of the pins) | T24 |
 | `tests/integrated/mcu_cosim.rs`, `crates/piperine-api/tests/session/cosim.rs`, `crates/piperine-api/tests/host/{sequencing,batch_engine}.rs`, `crates/piperine-api/tests/records/extern_records.rs`, `crates/piperine-cli/tests/commands/cosim.rs` | T17 |
+
+What T17 pinned again in them, each worked by hand at the default cost of 1 µs a call and a pass:
+
+| Test | Old | New | Why |
+| --- | --- | --- | --- |
+| `mcu_cosim.rs` (all) and `cosim.rs` of the CLI, `run_prints_serial_time_and_text`: the toggle of pass `n` | 4 µs + 1005 µs · n | 3 µs + 1005.5 µs · n | taking the ADC costs no call (three calls of `setup` became two), and a read takes the 1 µs sample and the 0.5 µs conversion of the chip instead of one call |
+| the same: the line of a pass, after its toggle | 3 µs | 3.5 µs | the same conversion |
+| the same: what the code holds | `adc` at the read | `adc` at the end of the sample, 3 µs after the toggle | the pin has a switch and a capacitor |
+| the same: the ADC in the line | `adc0`, `Top.adc[0]` | `adc2`, `Top.adc[2]` | channel k is on pin k, and GPIO 0 is the output |
+| `mcu_cosim.rs`: the first change of `drive[0]` | the initial value | the low of `setup`, at 0 | an output drives its level when it is taken |
+| `session/cosim.rs`, `open_failure_is_a_coded_failure_at_the_extern_line` | line 12 | line 20 | the bundle `McuIo` has eight fields more |
+| `records/extern_records.rs`, `host/{sequencing,batch_engine}.rs`, the serial and spin tests | | the same numbers | their bundle is `BenchDesigns::INTERFACE`, the one text of the new `McuIo` with the fixture chip's numbers |
 
 `crates/piperine-mcu/tests/device/bench.rs` has one test of the bench itself, `a_tied_pad_and_a_level_of_the_test_read_the_same`: it is red until the kernel (T12), the pins (T22) and the ADC (T27) are merged.

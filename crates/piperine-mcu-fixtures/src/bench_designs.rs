@@ -7,6 +7,30 @@ use crate::fixture_library::McuFixtureLibrary;
 pub struct BenchDesigns;
 
 impl BenchDesigns {
+    /// The bundle of a firmware core with no electrical side, for a design that wants the core alone: `std::mcu::McuIo`
+    /// with the numbers of `FixtureChip` (18 pads, 4 ADC and 2 DAC channels) as the initial values nothing drives. 19 lines.
+    pub const INTERFACE: &'static str = "\
+struct McuIo {
+    out drive: [Bit<u8>; 64] = [2; 64],
+    out pull: [Bit<u8>; 64] = [0; 64],
+    out sense: [Bit<u8>; 64] = [1; 64],
+    out watch: [Bit<u8>; 64] = [0; 64],
+    in level: [Bit<u8>; 64] = [2; 64],
+    in edge: [Bit<u32>; 64] = [0; 64],
+    out adc_sample: [Bit<u8>; 16] = [0; 16],
+    out adc_convert: [Bit<u32>; 16] = [0; 16],
+    in adc_done: [Bit<u32>; 16] = [0; 16],
+    in adc_code: [Bit<u32>; 16] = [0; 16],
+    out dac_code: [Bit<u32>; 4] = [0; 4],
+    in pads: Bit<u8> = 18,
+    in adc_channels: Bit<u8> = 4,
+    in dac_channels: Bit<u8> = 2,
+    in adc_bits: Bit<u8> = 12,
+    in dac_bits: Bit<u8> = 8,
+    in brown_out: Bit<u8> = 0,
+}
+";
+
     /// The reader bench: `Mcu` running `mcu_reader` (built on the first call), a square wave of period 5 ms (high
     /// from 2.5 ms) behind 1 kΩ on GPIO 1, and ADC channel 2 on a divider of 10 kΩ
     /// from the 3.3 V supply and 20 kΩ to ground, the supply its reference. The

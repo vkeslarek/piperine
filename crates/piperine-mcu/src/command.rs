@@ -10,7 +10,7 @@ pub mod size;
 /// What the program was asked to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProgramCommand {
-    /// Run the firmware of a library, its link on the standard input and output of the process.
+    /// Run the firmware of a library, its link on the standard input of the process.
     Runner {
         /// The library.
         library: String,

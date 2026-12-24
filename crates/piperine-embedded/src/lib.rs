@@ -12,9 +12,9 @@
 //! with its configuration); `description` (a chip as constant data); `conformance` (the suite a chip proves itself with).
 //! Re-exported crates: `hal`, `hal_async`, `hal_nb`, `io`, `io_async`, `io_06`, `io_async_06`, `can`, `nb`.
 //!
-//! Data path: a `ChipDescription` gives the wiring of a board (`PinId`, `AdcPin`, `TimerId`, …) as constants; the wiring
-//! and a configuration (`PowerPwmConfig`, …) go to a method of a capability, which gives a driver or a `ConfigError`;
-//! the firmware uses the driver through its trait (`PowerPwm`, or one of `embedded-hal`).
+//! Data path: a `ChipDescription` → the wiring of a board as constants (`PinId`, `AdcPin`, `TimerId`, …) → with a
+//! configuration (`PowerPwmConfig`, …), a method of a capability (`ProvidesPowerPwm`), which gives a driver or a
+//! `ConfigError` → the firmware, which uses the driver through its trait (`PowerPwm`, or one of `embedded-hal`).
 
 #![no_std]
 #![deny(missing_docs)]

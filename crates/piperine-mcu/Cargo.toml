@@ -4,10 +4,20 @@ version.workspace = true
 edition.workspace = true
 description = "The simulated chip of Piperine: a firmware generic over piperine-embedded, run in lockstep with a transient"
 
+[features]
+default = []
+# The program `piperine-mcu` alone opens a library: a firmware's library is built without a loader.
+runner = ["dep:libloading"]
+
+[[bin]]
+name = "piperine-mcu"
+required-features = ["runner"]
+
 [dependencies]
 # The critical section of the firmware's thread is exported by hand under the symbols of this version, so its feature
 # `std`, which defines the same symbols, must stay off in the whole graph.
 critical-section = "=1.2.0"
+libloading = { workspace = true, optional = true }
 object = { version = "0.39", default-features = false, features = ["read", "std"] }
 piperine-abi = { path = "../piperine-abi" }
 piperine-embedded = { path = "../piperine-embedded" }

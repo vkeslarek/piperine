@@ -1,13 +1,13 @@
-//! `std::mcu::GenericMcu` through `Session` (§22.15): a firmware library of `piperine-mcu-fixtures` placed in the generic
-//! MCU drives and reads its pads, pulls, ADC channels and DACs as the formulas of §22.15 give them, at the
-//! firmware's instants. The instants follow the firmware's costs (1 µs a call and a pass of the loop, the defaults).
+//! `std::mcu::Mcu` through `Session` (§22.15): a firmware library of `piperine-mcu-fixtures` placed in the generic chip
+//! drives and reads its pads, pulls, ADC channels and DACs as the formulas of §22.15 give them, at the firmware's
+//! instants. The instants follow the firmware's costs (1 µs a call and a pass of the loop, those of the generic chip).
 
 use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
-/// A design that places `GenericMcu` over a firmware library, written to a directory of its own.
+/// A design that places `Mcu` over a firmware library, written to a directory of its own.
 struct McuBench {
     /// The directory the source is written to, removed when the test ends.
     directory: tempfile::TempDir,
@@ -31,15 +31,21 @@ analog for Triangle { v(p) +> peak * (1.0 - (now() / half - 1.0).abs()); }
 ";
 
     /// The bench of the firmware library `library` placed as `mcu` with `params` (`, name: value` text), its `vss` at
-    /// `vss` volts, and the circuit `circuit` (statements of `Top`, over the signals `gpio`, `adc`, `dac`, `vdd` and
-    /// `vss`; the supply is 3.3 V).
+    /// `vss` volts, and the circuit `circuit` (statements of `Top`, over the signals `gpio`, `vdd` and `vss`; the supply is
+    /// 3.3 V). The chip has 18 pads, 4 ADC channels (channel 2 on pad 2, the others on pads 8 to 10) and 2 DAC channels on
+    /// pads 16 and 17; the supply is the converters' reference.
     fn of(library: &str, params: &str, vss: f64, circuit: &str) -> McuBench {
+        McuBench::with_reference(library, "vdd", params, vss, circuit)
+    }
+
+    /// The bench of `McuBench::of` whose converters' full scale is the node `reference`.
+    fn with_reference(library: &str, reference: &str, params: &str, vss: f64, circuit: &str) -> McuBench {
         let path = McuFixtureLibrary::path(library);
         let source = format!(
-            "use std::mcu::{{GenericMcu, McuIo}};\n{parts}#[link(\"{path}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{}}\n\
-             module Top() {{\n    signal gpio: [Electrical; 16];\n    signal adc: [Electrical; 4];\n    signal dac: [Electrical; 2];\n    \
-             signal vdd: Electrical;\n    signal vss: Electrical;\n    let supply = Supply(vdd) {{ volts: 3.3 }};\n    let ground = Supply(vss) {{ volts: {vss:?} }};\n    \
-             let mcu = GenericMcu(gpio, adc, dac, vdd, vss) {{ firmware: Firmware{params} }};\n{circuit}}}\n",
+            "use std::mcu::{{Mcu, McuIo}};\n{parts}#[link(\"{path}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{}}\n\
+             module Top() {{\n    signal gpio: [Electrical; 18];\n    signal vdd: Electrical;\n    signal vss: Electrical;\n    \
+             let supply = Supply(vdd) {{ volts: 3.3 }};\n    let ground = Supply(vss) {{ volts: {vss:?} }};\n    \
+             let mcu = Mcu(gpio, [gpio[8], gpio[9], gpio[2], gpio[10]], [gpio[16], gpio[17]], {reference}, vdd, vss) {{ firmware: Firmware{params} }};\n{circuit}}}\n",
             parts = McuBench::PARTS,
             path = path.display()
         );
@@ -120,7 +126,7 @@ impl Formula {
     const RLEAK: f64 = 1e12;
     /// A DAC's output resistance (`rdac`).
     const RDAC: f64 = 1e3;
-    /// The supply and the converters' full scale.
+    /// The supply, the converters' full scale with `vss` at 0.
     const VDD: f64 = 3.3;
 
     /// The node voltage of conductances to fixed voltages: `(Σ v/r) / (Σ 1/r)` over `(volts, ohms)`.
@@ -179,7 +185,7 @@ fn released_gpio_draws_only_its_pull() {
 
 #[test]
 fn pull_up_and_down_are_rpull_to_vdd_and_vss() {
-    // `vss` at 0.5 V. `FlexToggle` holds GPIO 3 released with a pull-up from 1.005 ms to 2.010 ms, loaded by 100 kΩ to
+    // `vss` at 0.5 V. `FlexToggle` holds GPIO 3 released with a pull-up from 1.004 ms to 2.008 ms, loaded by 100 kΩ to
     // ground: `rpull` to vdd. `InputReport` pulls GPIO 1 down, fed by 100 kΩ from vdd: `rpull` to vss
     let up = McuBench::of(McuFixtureLibrary::FLEX, "", 0.5, "    let load = Resistor(gpio[3], gnd) { r: 100k };\n").run(1.8e-3, &["Top.gpio[3]", "Top.mcu.io.drive[3]", "Top.mcu.io.pull[3]"]);
     assert_eq!((up.at("Top.mcu.io.drive[3]", 1.5e-3), up.at("Top.mcu.io.pull[3]", 1.5e-3)), (2.0, 1.0), "GPIO 3 is released, pulled up");
@@ -194,113 +200,129 @@ fn pull_up_and_down_are_rpull_to_vdd_and_vss() {
 
 #[test]
 fn gpio_read_thresholds_with_hysteresis_and_x_is_unknown() {
-    // GPIO 1 follows a triangle 0 → 3.3 V → 0 over 4 ms: its level turns 1 where it rises past vth + hyst/2 (1.815 V)
-    // and 0 where it falls past vth − hyst/2 (1.485 V); a pad resolved to X or Z is the code 2, which the HAL reads as
-    // `PinError::Unknown`
+    // GPIO 1 follows a triangle 0 → 3.3 V → 0 over 4 ms: its level turns 1 where it rises past `vih` · 3.3 = 2.31 V, at
+    // 2.31/3.3 · 2 ms = 1.4 ms, and 0 where it falls past `vil` · 3.3 = 0.99 V, at 4 ms − 0.99/3.3 · 2 ms = 3.4 ms; a
+    // digital net resolved to X or Z is the code 2, which the HAL reads as unknown
     let circuit = "    let wave = Triangle(gpio[1]) { peak: 3.3, half: 2m };\n    signal unknown: Bit<u8>;\n    signal open: Bit<u8>;\n    \
-                   unknown = std::mcu::McuDrive::level(Driven { v: Logic::X, s: Strength::Strong });\n    open = std::mcu::McuDrive::level(Driven::Z);\n";
+                   unknown = std::mcu::PadLevel::code(Driven { v: Logic::X, s: Strength::Strong });\n    open = std::mcu::PadLevel::code(Driven::Z);\n";
     let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(4e-3, &["Top.gpio[1]", "Top.mcu.io.level[1]", "Top.unknown", "Top.open"]);
     let changes = table.changes("Top.mcu.io.level[1]");
     assert_eq!(changes.iter().map(|(_, level)| *level).collect::<Vec<_>>(), vec![0, 1, 0], "{changes:?}");
-    // the triangle crosses 1.815 V rising at 1.1 ms and 1.485 V falling at 3.1 ms
     let (rise, fall) = (changes[1].0 as f64 * 1e-15, changes[2].0 as f64 * 1e-15);
-    assert!((rise - 1.815 / 3.3 * 2e-3).abs() < 1e-9, "the rise at {rise} s");
-    assert!((fall - (4e-3 - 1.485 / 3.3 * 2e-3)).abs() < 1e-9, "the fall at {fall} s");
+    assert!((rise - 1.4e-3).abs() < 1e-9, "the rise at {rise} s");
+    assert!((fall - 3.4e-3).abs() < 1e-9, "the fall at {fall} s");
     assert_eq!((table.at("Top.unknown", 1e-3), table.at("Top.open", 1e-3)), (2.0, 2.0), "X and Z are the code 2");
 }
 
 #[test]
 fn flex_pin_switches_at_the_call_instant() {
-    // `FlexToggle` on GPIO 3, one call a step: output low then high (2 µs, 3 µs), input with a pull-up (1.005 ms),
-    // open-drain low (2.010 ms), released (3.012 ms); each change is the call's instant, and the pad follows from it
+    // `FlexToggle` on GPIO 3. Taken at 0 (released, one call); after a pass of the loop it is an output at high at 2 µs;
+    // after 1 ms and a pass, an input with a pull-up at 1.004 ms, read and printed (two calls); an open-drain pin with no
+    // pull at 2.008 ms (released) and low a call later, 2.009 ms; released at 3.011 ms. Each change is the call's instant,
+    // and the pad follows from it
     let table = McuBench::of(McuFixtureLibrary::FLEX, "", 0.0, "    let load = Resistor(gpio[3], gnd) { r: 100k };\n").run(3.5e-3, &["Top.gpio[3]", "Top.mcu.io.drive[3]", "Top.mcu.io.pull[3]"]);
-    assert_eq!(table.changes("Top.mcu.io.drive[3]"), vec![(0, 2), (2 * US, 0), (3 * US, 1), (1005 * US, 2), (2010 * US, 0), (3012 * US, 2)]);
-    assert_eq!(table.changes("Top.mcu.io.pull[3]"), vec![(0, 0), (1005 * US, 1)]);
+    assert_eq!(table.changes("Top.mcu.io.drive[3]"), vec![(0, 2), (2 * US, 1), (1004 * US, 2), (2009 * US, 0), (3011 * US, 2)]);
+    assert_eq!(table.changes("Top.mcu.io.pull[3]"), vec![(0, 0), (1004 * US, 1), (2008 * US, 0)]);
     let high = Formula::node(&[(Formula::VDD, Formula::RON), (0.0, 100e3), (0.0, Formula::RLEAK)]);
-    assert!(table.at("Top.gpio[3]", 3e-6) < 1e-6, "still low at the call's instant: the ramp starts there");
-    assert!(Formula::close(table.at("Top.gpio[3]", 3e-6 + 20e-9), high), "high a rise time after: {}", table.at("Top.gpio[3]", 3e-6 + 20e-9));
-    // open-drain low keeps the pull-up set at 1.005 ms: `ron` to ground against `rpull` to vdd
-    let low = Formula::node(&[(0.0, Formula::RON), (Formula::VDD, Formula::RPULL), (0.0, 100e3), (0.0, Formula::RLEAK)]);
-    assert!(Formula::close(table.at("Top.gpio[3]", 2.010e-3 + 20e-9), low), "open-drain low: {}", table.at("Top.gpio[3]", 2.010e-3 + 20e-9));
+    assert!(table.at("Top.gpio[3]", 2e-6) < 1e-6, "still low at the call's instant: the ramp starts there");
+    assert!(Formula::close(table.at("Top.gpio[3]", 2e-6 + 20e-9), high), "high a rise time after: {}", table.at("Top.gpio[3]", 2e-6 + 20e-9));
+    // open-drain low with no pull: `ron` and the load to ground
+    let low = Formula::node(&[(0.0, Formula::RON), (0.0, 100e3), (0.0, Formula::RLEAK)]);
+    assert!(Formula::close(table.at("Top.gpio[3]", 2.009e-3 + 20e-9), low), "open-drain low: {}", table.at("Top.gpio[3]", 2.009e-3 + 20e-9));
+}
+
+/// The reads of the ADC of a run of `InputReport`, which converts channel 2.
+struct AdcReads;
+
+impl AdcReads {
+    /// The probes of channel 2.
+    const PROBES: [&'static str; 4] = ["Top.mcu.io.adc_sample[2]", "Top.mcu.io.adc_convert[2]", "Top.mcu.io.adc_done[2]", "Top.mcu.io.adc_code[2]"];
+
+    /// The instant each sampling ends, in femtoseconds: the switch opens and the capacitor holds.
+    fn held(table: &McuTable) -> Vec<i64> {
+        table.changes(AdcReads::PROBES[0]).into_iter().skip(1).filter(|(_, closed)| *closed == 0).map(|(at, _)| at).collect()
+    }
+
+    /// The code of each conversion, at the instant it ends; the conversions are numbered 1, 2, …
+    fn codes(table: &McuTable) -> Vec<i128> {
+        let done = table.changes(AdcReads::PROBES[2]);
+        assert_eq!(done.iter().map(|(_, number)| *number).collect::<Vec<_>>(), (0..done.len() as i128).collect::<Vec<_>>(), "each conversion ends once, in order");
+        done.iter().skip(1).map(|(at, _)| table.at(AdcReads::PROBES[3], *at as f64 * 1e-15) as i128).collect()
+    }
 }
 
 #[test]
 fn adc_code_follows_the_quantize_formula() {
-    // `InputReport` reads ADC 0 at 6 µs, 1.011 ms, 2.016 ms and 3.021 ms; the input steps from −0.5 V (below 0) to
-    // 1.234 V (inside) at 1.5 ms and to 4 V (above vref) at 2.5 ms
-    let circuit = "    let input = Steps(adc[0]) { v0: -0.5, v1: 1.234, v2: 4.0, t1: 1.5m, t2: 2.5m };\n";
-    let probes = ["Top.mcu.io.adc_request[0]", "Top.mcu.io.adc_reply[0]", "Top.mcu.io.adc_code[0]"];
-    let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(3.5e-3, &probes);
-    let reads = [(6 * US, 1), (1011 * US, 2), (2016 * US, 3), (3021 * US, 4)];
-    assert_eq!(table.changes("Top.mcu.io.adc_request[0]")[1..], reads, "a read asks at its instant");
-    assert_eq!(table.changes("Top.mcu.io.adc_reply[0]")[1..], reads, "the reply comes in the same tick");
+    // `InputReport` reads ADC 2 each pass, about 6 µs, 1.01 ms, 2.02 ms and 3.03 ms; the input steps from −0.5 V (below 0)
+    // to 1.234 V (inside) at 1.5 ms and to 4 V (above the reference) at 2.5 ms. The sampling capacitor settles in
+    // 500 Ω · 10 pF = 5 ns, far under the 1 µs of the sample, so each code is of the input at its read
+    let circuit = "    let input = Steps(gpio[2]) { v0: -0.5, v1: 1.234, v2: 4.0, t1: 1.5m, t2: 2.5m };\n";
+    let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(3.5e-3, &AdcReads::PROBES);
     let wanted = [-0.5, -0.5, 1.234, 4.0].map(|volts| Formula::code(volts, Formula::VDD, 12));
-    let seen = reads.map(|(at, _)| table.at("Top.mcu.io.adc_code[0]", at as f64 * 1e-15) as i128);
-    assert_eq!(seen, wanted, "0 below, round(1.234 / 3.3 · 4095) inside, 4095 above");
-    // the bits and the full scale are the params'
-    let narrow = McuBench::of(McuFixtureLibrary::READER, ", adc_bits: 10, vref: 2.0", 0.0, circuit).run(2.5e-3, &probes);
-    assert_eq!(narrow.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(1.234, 2.0, 10), "round(1.234 / 2 · 1023)");
-    // the code is of `v(adc[k], vss)`: with `vss` at 0.5 V, 1.234 V reads as 0.734 V
-    let raised = McuBench::of(McuFixtureLibrary::READER, "", 0.5, circuit).run(2.5e-3, &probes);
-    assert_eq!(raised.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(1.234 - 0.5, Formula::VDD, 12), "round(0.734 / 3.3 · 4095)");
+    assert_eq!(AdcReads::codes(&table), wanted, "0 below, round(1.234 / 3.3 · 4095) inside, 4095 above");
+    // the full scale is the reference node's: 2 V
+    let source = "    signal full: Electrical;\n    let scale = Supply(full) { volts: 2.0 };\n";
+    let narrow = McuBench::with_reference(McuFixtureLibrary::READER, "full", "", 0.0, &format!("{source}{circuit}")).run(2.5e-3, &AdcReads::PROBES);
+    assert_eq!(AdcReads::codes(&narrow).last(), Some(&Formula::code(1.234, 2.0, 12)), "round(1.234 / 2 · 4095)");
+    // the code is of the pad over `vss`, over the reference over `vss`: with `vss` at 0.5 V, 1.234 V reads as 0.734 V of 2.8 V
+    let raised = McuBench::of(McuFixtureLibrary::READER, "", 0.5, circuit).run(2.5e-3, &AdcReads::PROBES);
+    assert_eq!(AdcReads::codes(&raised).last(), Some(&Formula::code(1.234 - 0.5, Formula::VDD - 0.5, 12)), "round(0.734 / 2.8 · 4095)");
 }
 
 #[test]
 fn adc_read_returns_the_code_of_the_accepted_solution() {
-    // ADC 0 on an RC charging from vdd (τ = 1 ms), read about every millisecond: each code is the quantized voltage of
-    // the accepted solution at the read's instant, the row of the table at that instant
-    let circuit = "    let r = Resistor(vdd, adc[0]) { r: 1k };\n    let c = Capacitor(adc[0], gnd) { c: 1u };\n";
-    let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(4.5e-3, &["Top.adc[0]", "Top.mcu.io.adc_request[0]", "Top.mcu.io.adc_code[0]"]);
-    let requests = table.changes("Top.mcu.io.adc_request[0]");
-    assert_eq!(requests.len(), 6, "five reads: {requests:?}");
-    for (at, _) in &requests[1..] {
-        let time = *at as f64 * 1e-15;
-        let volts = table.at("Top.adc[0]", time);
-        assert_eq!(table.at("Top.mcu.io.adc_code[0]", time) as i128, Formula::code(volts, Formula::VDD, 12), "the read at {time} s of {volts} V");
-    }
+    // ADC 2 on a triangle of 3.3 V that peaks at 4.5 ms, read about every millisecond: each code is the quantized voltage
+    // of the accepted solution at the instant the sample ends. The capacitor lags the ramp by 5 ns · 733 V/s = 4 µV, under
+    // a two hundredth of a step of the converter
+    let circuit = "    let ramp = Triangle(gpio[2]) { peak: 3.3, half: 4.5m };\n";
+    let probes = ["Top.gpio[2]", AdcReads::PROBES[0], AdcReads::PROBES[1], AdcReads::PROBES[2], AdcReads::PROBES[3]];
+    let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(4.5e-3, &probes);
+    let held = AdcReads::held(&table);
+    assert_eq!(held.len(), 5, "five reads: {held:?}");
+    let wanted: Vec<i128> = held.iter().map(|at| Formula::code(table.at("Top.gpio[2]", *at as f64 * 1e-15), Formula::VDD, 12)).collect();
+    assert_eq!(AdcReads::codes(&table), wanted, "the reads ending at {held:?} fs");
 }
 
 #[test]
 fn adc_read_and_edge_at_one_instant_follow_the_microstep() {
-    // A step of ADC 0 from 1 V to 2 V committed at 1.011 ms, the instant of the second read: the read is answered with the
-    // accepted solution of that instant, before the step moves the node (its microstep comes later), and two runs agree
-    let circuit = "    let input = Steps(adc[0]) { v0: 1.0, v1: 2.0, v2: 2.0, t1: 1.011m, t2: 1.012m };\n";
-    let probes = ["Top.adc[0]", "Top.mcu.io.adc_request[0]", "Top.mcu.io.adc_code[0]"];
-    let bench = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit);
+    // A step of ADC 2 from 1 V to 2 V at the instant the second sample ends, which a first run with no step says: the read
+    // keeps the solution accepted at that instant, before the step moves the node, and two runs agree
+    let steps = |at: f64| format!("    let input = Steps(gpio[2]) {{ v0: 1.0, v1: 2.0, v2: 2.0, t1: {at:e}, t2: {:e} }};\n", at + 1e-6);
+    let probes = ["Top.gpio[2]", AdcReads::PROBES[0], AdcReads::PROBES[1], AdcReads::PROBES[2], AdcReads::PROBES[3]];
+    let unstepped = McuBench::of(McuFixtureLibrary::READER, "", 0.0, &steps(9e-3)).run(2.5e-3, &probes);
+    let at = AdcReads::held(&unstepped)[1] as f64 * 1e-15;
+    let bench = McuBench::of(McuFixtureLibrary::READER, "", 0.0, &steps(at));
     let first = bench.run(2.5e-3, &probes);
-    assert_eq!(first.changes("Top.mcu.io.adc_request[0]")[2], (1011 * US, 2), "the second read is at the step's instant");
-    let codes = first.changes("Top.mcu.io.adc_code[0]");
-    // the step's commit and the read's request land in one tick; the read takes the solution accepted at the instant,
-    // which the step has not moved yet: the code of 1 V
-    assert_eq!(codes, vec![(0, 0), (6 * US, Formula::code(1.0, Formula::VDD, 12)), (2016 * US, Formula::code(2.0, Formula::VDD, 12))], "the read at the step's instant keeps the code of 1 V");
-    assert_eq!(first.at("Top.adc[0]", 1.011e-3), 1.0, "the accepted solution at the instant is 1 V");
-    assert_eq!(first.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(2.0, Formula::VDD, 12), "the next read sees the step");
+    assert_eq!(AdcReads::held(&first)[1] as f64 * 1e-15, at, "the step does not move the read");
+    let codes = [1.0, 1.0, 2.0].map(|volts| Formula::code(volts, Formula::VDD, 12));
+    assert_eq!(AdcReads::codes(&first), codes, "the read at the step's instant keeps the code of 1 V, the next one sees the step");
+    assert_eq!(first.at("Top.gpio[2]", at), 1.0, "the accepted solution at the instant is 1 V");
     let second = bench.run(2.5e-3, &probes);
-    assert_eq!(second.changes("Top.mcu.io.adc_code[0]"), codes, "the order at the instant is the same in every run");
+    assert_eq!(AdcReads::codes(&second), codes, "the order at the instant is the same in every run");
 }
 
 #[test]
 fn dac_is_a_source_behind_rdac() {
-    // `DacRamp` writes DAC 0 the codes 0, 16, 32, … each 1 ms from 3 µs on; loaded by 1 kΩ to ground, the pin is
-    // `code / 255 · vref` behind `rdac`, and moves in `tr`
-    let table = McuBench::of(McuFixtureLibrary::DAC, "", 0.0, "    let load = Resistor(dac[0], gnd) { r: 1k };\n").run(3.5e-3, &["Top.dac[0]", "Top.mcu.io.dac_code[0]"]);
+    // `DacRamp` writes DAC 0 (pad 16) the codes 0, 16, 32, … each millisecond; loaded by 1 kΩ to ground, the pin is
+    // `code / 255` of the reference behind `rdac`, and moves in `tr`
+    let table = McuBench::of(McuFixtureLibrary::DAC, "", 0.0, "    let load = Resistor(gpio[16], gnd) { r: 1k };\n").run(3.5e-3, &["Top.gpio[16]", "Top.mcu.io.dac_code[0]"]);
     let codes = table.changes("Top.mcu.io.dac_code[0]");
     assert_eq!(codes.iter().map(|(_, code)| *code).collect::<Vec<_>>(), vec![0, 16, 32, 48], "{codes:?}");
     for (at, code) in &codes[1..] {
         let settled = *at as f64 * 1e-15 + 0.5e-3;
-        let wanted = Formula::node(&[(*code as f64 / 255.0 * Formula::VDD, Formula::RDAC), (0.0, 1e3)]);
-        let seen = table.at("Top.dac[0]", settled);
+        let wanted = Formula::node(&[(*code as f64 / 255.0 * Formula::VDD, Formula::RDAC), (0.0, 1e3), (0.0, Formula::RLEAK)]);
+        let seen = table.at("Top.gpio[16]", settled);
         assert!(Formula::close(seen, wanted), "code {code}: {seen} V, the formula {wanted} V");
-        let at_write = table.at("Top.dac[0]", *at as f64 * 1e-15);
+        let at_write = table.at("Top.gpio[16]", *at as f64 * 1e-15);
         assert!(at_write < wanted, "the source moves in `tr` from the write: {at_write} V at the write");
-        let moved = table.at("Top.dac[0]", *at as f64 * 1e-15 + 20e-9);
+        let moved = table.at("Top.gpio[16]", *at as f64 * 1e-15 + 20e-9);
         assert!(Formula::close(moved, wanted), "code {code}: {moved} V two rise times (`tr`, 10 ns) after the write, the formula {wanted} V");
     }
-    // the source is relative to `vss`: with `vss` at 0.5 V and the load to `vss`, code 16 is 0.5 V + 16 / 255 · vref behind
-    // `rdac`
-    let raised = McuBench::of(McuFixtureLibrary::DAC, "", 0.5, "    let load = Resistor(dac[0], vss) { r: 1k };\n").run(1.5e-3, &["Top.dac[0]", "Top.mcu.io.dac_code[0]"]);
+    // the source is relative to `vss`, of a reference of 2.8 V over it: with `vss` at 0.5 V and the load to `vss`, code 16
+    // is 0.5 V + 16 / 255 · 2.8 V behind `rdac`
+    let raised = McuBench::of(McuFixtureLibrary::DAC, "", 0.5, "    let load = Resistor(gpio[16], vss) { r: 1k };\n").run(1.5e-3, &["Top.gpio[16]", "Top.mcu.io.dac_code[0]"]);
     let (at, code) = raised.changes("Top.mcu.io.dac_code[0]")[1];
-    let wanted = Formula::node(&[(0.5 + code as f64 / 255.0 * Formula::VDD, Formula::RDAC), (0.5, 1e3)]);
-    let seen = raised.at("Top.dac[0]", at as f64 * 1e-15 + 0.4e-3);
+    let wanted = Formula::node(&[(0.5 + code as f64 / 255.0 * (Formula::VDD - 0.5), Formula::RDAC), (0.5, 1e3), (0.5, Formula::RLEAK)]);
+    let seen = raised.at("Top.gpio[16]", at as f64 * 1e-15 + 0.4e-3);
     assert!(Formula::close(seen, wanted), "code {code} over vss at 0.5 V: {seen} V, the formula {wanted} V");
 }

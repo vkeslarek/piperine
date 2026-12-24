@@ -23,6 +23,7 @@ pub mod polled;
 pub mod power_pwm;
 pub mod pwm;
 pub mod random;
+pub mod serial_fault;
 pub mod spi;
 pub mod spi_device;
 pub mod timer;

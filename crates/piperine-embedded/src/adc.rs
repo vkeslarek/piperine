@@ -69,13 +69,12 @@ pub trait OneShot {
 }
 
 /// An ADC input whose conversion is awaited.
-#[expect(async_fn_in_trait, reason = "as embedded-hal-async: the executors of a chip run on one thread, so no Send bound is asked")]
 pub trait AsyncOneShot {
     /// Why a conversion failed.
     type Error: Debug;
 
-    /// Converts now and gives the code.
-    async fn read(&mut self) -> Result<u16, Self::Error>;
+    /// Converts now and gives the code. The future is not asked to be `Send`: the executors of a chip run on one thread.
+    fn read(&mut self) -> impl Future<Output = Result<u16, Self::Error>>;
 
     /// The code of the full scale.
     fn max_code(&self) -> u16;

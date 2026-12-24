@@ -2,6 +2,30 @@
 
 use crate::mcu::io::McuCode;
 
+/// The transfer curve of an ADC with an integral nonlinearity.
+struct McuTransfer {}
+
+impl McuTransfer {
+    /// The code of a voltage over a reference: the ideal count of the clamped ratio, bent by the nonlinearity (in codes,
+    /// given at a quarter, a half and three quarters of the scale, zero at both ends, straight between), kept in the
+    /// range and rounded.
+    pub fn code(volts: f64, vref: f64, bits: u8, inl: [f64; 3]) -> u32 {
+        let full = McuCode::full_scale(bits) as f64;
+        let ratio = (volts / vref).clamp(0.0, 1.0);
+        let quarters = ratio * 4.0;
+        let bend = if quarters < 1.0 {
+            quarters * inl[0]
+        } else if quarters < 2.0 {
+            inl[0] + (quarters - 1.0) * (inl[1] - inl[0])
+        } else if quarters < 3.0 {
+            inl[1] + (quarters - 2.0) * (inl[2] - inl[1])
+        } else {
+            (4.0 - quarters) * inl[2]
+        };
+        (ratio * full + bend).clamp(0.0, full).round() as u32
+    }
+}
+
 /// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser.
 pub module McuAdcInput(
     in sample: Bit<u8>,
@@ -41,13 +65,16 @@ analog for McuAdcInput {
 digital for McuAdcInput {
     on convert.changed() {
         if convert != 0 {
-            if inl[0] != 0.0 || inl[1] != 0.0 || inl[2] != 0.0 {
-                fatal("the nonlinearity of an ADC: not built yet (mcu-toolkit T25)");
+            if v(reference, vss) <= 0.0 {
+                // A message holds no number (§22.6): the volts are the field of the record, its instance the converter.
+                emit("adc_reference", volts: v(reference, vss));
+                fatal("the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter");
+            } else {
+                let (error, next) = normal(generator, offset, noise);
+                generator <- next;
+                code <- McuTransfer::code(gain * v(held, vss) + error, v(reference, vss), bits, inl);
+                done <- convert;
             }
-            let (error, next) = normal(generator, offset, noise);
-            generator <- next;
-            code <- McuCode::quantize(gain * v(held, vss) + error, v(reference, vss), bits);
-            done <- convert;
         }
     }
 }
