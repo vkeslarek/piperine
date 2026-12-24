@@ -17,6 +17,7 @@ use crate::evaluation::ConstPosition;
 use super::call::{CallParameters, PositionalCallee};
 use crate::types::generics::constant_reads::ConstantReads;
 use crate::types::generics::tables::GenericsTables;
+use crate::types::module::template_items::TemplatePart;
 use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
@@ -258,6 +259,8 @@ impl ExpressionTyping<'_, '_> {
     fn deferred_length(&mut self, len: BodyExpressionId) -> Option<Option<Length>> {
         let file = self.file_of_expression(len);
         self.type_deferred(file, len);
+        // the length wants a count of the item of an instance placed through a template (§8.4.8)
+        self.modules().fix_template_read(len, &CheckedType::UnsignedInteger(64));
         let typed = self.state.result.value_type(len);
         if typed.is_some_and(|ty| !ty.is_integer()) {
             return Some(None);
@@ -458,12 +461,16 @@ impl ExpressionTyping<'_, '_> {
                 Some(ty) if ty.may_be_held() => types.push(ty),
                 // a part that never gives a value leaves no tuple to give (§1.5.16)
                 Some(CheckedType::Never) => ends = true,
-                Some(ty) => {
-                    let file = self.file_of_expression(*item);
-                    let span = self.state.design.expression_node(*item).span;
-                    self.reference_held(file, span, &ty, "a part of a tuple");
-                    typed = false;
-                }
+                Some(ty) => match self.modules().template_part(*item) {
+                    TemplatePart::Waits => types.push(ty),
+                    TemplatePart::Untyped => typed = false,
+                    TemplatePart::None => {
+                        let file = self.file_of_expression(*item);
+                        let span = self.state.design.expression_node(*item).span;
+                        self.reference_held(file, span, &ty, "a part of a tuple");
+                        typed = false;
+                    }
+                },
                 None => typed = false,
             }
         }

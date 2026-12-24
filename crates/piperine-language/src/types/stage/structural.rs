@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, StructClass};
 
 use super::bindings::BindingValues;
-use super::inference::StageTable;
+use super::inference::{StageTable, TemplateItems};
 use super::instance_item_read::InstanceItemRead;
 use crate::elaboration::GivenInput;
 use super::structural_sites::OptionalInputs;
@@ -46,6 +46,8 @@ pub(in crate::types) struct StructuralParams<'a, 'd> {
     table: &'a StageTable,
     /// The value each binding stands for.
     bindings: &'a BindingValues,
+    /// The items the reads through templates name.
+    templates: TemplateItems<'a, 'd>,
 }
 
 /// Whether a walk reads the block of a template literal (`M { g: gain }`). The block is row 8, which carries no †, so a param it binds a
@@ -64,9 +66,9 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     /// How many callers up a value input is followed to the argument that settles its tag.
     const CALLER_CHAIN: usize = 16;
 
-    /// A reader over `table` and `bindings`.
-    pub(in crate::types) fn new(design: &'d Design, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
-        StructuralParams { design, table, bindings }
+    /// A reader over `table` and `bindings`, the design checked as `types`.
+    pub(in crate::types) fn new(design: &'d Design, types: &'a crate::types::Types<'d>, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
+        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings) }
     }
 
     /// The params read by `roots`, each an expression standing at a † row. One of `heads`, the templates at the head of a placement,
@@ -126,6 +128,14 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
                 if let Some(item) = read.item {
                     found.items.insert(item);
                     self.take(item, &mut found.params, &mut pending);
+                    continue;
+                }
+                // each module a template may name has an item of the name, as the module of a named instance has
+                if let Some(items) = self.templates.named_by(at) {
+                    for item in items {
+                        found.items.insert(item);
+                        self.take(item, &mut found.params, &mut pending);
+                    }
                     continue;
                 }
             }

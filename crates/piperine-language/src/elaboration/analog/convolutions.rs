@@ -102,6 +102,6 @@ impl AnalogLowering<'_, '_, '_> {
         if !self.is_written_in_a_function(call) {
             self.state.structure.frames[scope.values.frame].convolutions.insert((call, branch), site);
         }
-        Some(self.site_call(scope, MarkedSite::Convolution(site), inputs.in_order(), Expression::Convolution(site), origin))
+        Some(self.site_call(scope, (call, MarkedSite::Convolution(site)), inputs.in_order(), Expression::Convolution(site), origin))
     }
 }

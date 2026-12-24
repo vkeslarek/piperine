@@ -1,0 +1,109 @@
+//! Where the call of a site stands in an `analog` block (Part IV §11 rule 12, §14 rules 3a and 5): one a loop of the run repeats is refused by
+//! name, `E0416` for a site the rule names and `P0001` for an `ac_stim` or a `bound_step`, which it does not (GAPS L123); one written
+//! in a closure called through its value is `P0001` (GAPS L122), and a body `let` the closure or the loop reads is bound outside it.
+
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The designs of the tests: `M` over the node `a` a source holds.
+struct SiteDesign;
+
+impl SiteDesign {
+    /// A call of `convolve` on the node of `M`.
+    const CONVOLVE: &'static str = "convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0))";
+
+    /// `M` with the body `lets` and the `analog` block `block`, after the functions `items`.
+    fn source(items: &str, lets: &str, block: &str) -> String {
+        format!("{items}\nmodule M(a: Electrical, o: Electrical) {{ {lets} }}\nanalog for M {{ {block} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}\nanalog for Top {{ v(a) +> 1.0; }}")
+    }
+
+    /// Asserts that `source` is refused with one diagnostic of `code` whose message names `form`.
+    fn assert_refused(source: &str, code: &str, form: &str) {
+        let found = SourceElaboration::run(source, "Top").map(|_| ()).expect_err(source);
+        let messages: Vec<&str> = found.iter().map(|found| found.diagnostic.message.as_str()).collect();
+        assert_eq!(SourceElaboration::codes(&found), [code], "{source}: {messages:?}");
+        assert!(messages[0].contains(&format!("`{form}`")), "{source}: {messages:?}");
+    }
+}
+
+#[test]
+fn a_site_in_the_condition_of_a_loop_of_the_run_is_refused_by_name() {
+    for (call, form) in [("delay(a, 1n)", "delay"), (SiteDesign::CONVOLVE, "convolve"), ("limit(a, |new, old| new)", "limit")] {
+        SiteDesign::assert_refused(&SiteDesign::source("", "", &format!("let n = 0; while n < 2 && {call} > 0.5 {{ n = n + 1; }}")), "E0416", form);
+    }
+    // in a function the condition calls
+    SiteDesign::assert_refused(&SiteDesign::source("fn late(x: Electrical) -> f64 { delay(x, 1n) }", "", "let n = 0; while n < 2 && late(a) > 0.5 { n = n + 1; }"), "E0416", "delay");
+    SiteDesign::assert_refused(&SiteDesign::source("", "", "let n = 0; while n < 2 && ac_stim(1.0) < 0.5 { n = n + 1; }"), "P0001", "ac_stim");
+}
+
+#[test]
+fn a_stimulus_or_a_step_bound_in_a_loop_of_no_known_count_is_refused_by_name() {
+    for (call, form) in [("s = s + ac_stim(1.0);", "ac_stim"), ("bound_step(1n);", "bound_step")] {
+        for looped in ["while n < 2 { n = n + 1; CALL }", "loop { n = n + 1; if n < 3 { continue; } CALL break; }", "for k in 0..(v(a) as i32) { n = n + 1; CALL }"] {
+            let block = format!("let n = 0; let s = 0.0; {} i(o) +> s + v(o);", looped.replace("CALL", call));
+            SiteDesign::assert_refused(&SiteDesign::source("", "", &block), "P0001", form);
+        }
+    }
+}
+
+#[test]
+fn a_loop_of_known_count_has_a_stimulus_and_a_step_bound_for_each_pass() {
+    let source = SiteDesign::source("", "count: i32 = 3;", "let s = 0.0; for k in 0..count { s = s + ac_stim(1.0); bound_step(1n); } i(o) +> s + v(o);");
+    let ir = SourceElaboration::ir(&source, "Top");
+    let body = ir.bodies().find(|body| body.name().starts_with('M')).expect("the body M");
+    assert_eq!(body.stimuli().len(), 3, "{ir}");
+    assert_eq!(ir.to_string().matches("bound_step").count(), 3, "{ir}");
+}
+
+#[test]
+fn the_bounds_of_a_loop_hold_a_site() {
+    // the bounds are read once, before the first pass, whatever the count of passes; the passes write a local a second site reads
+    for block in ["let s = 0.0; for k in 0..(delay(a, 1n) as i32) { s = s + 1.0; } i(o) +> s + v(o);", "let s = 0.0; if v(a) > 0.0 { for k in 0..(delay(a, 1n) as i32) { s = s + 1.0; } i(o) +> delay(a, 1n * s, 9n) + v(o); }"] {
+        SourceElaboration::ir(&SiteDesign::source("", "", block), "Top");
+    }
+}
+
+#[test]
+fn a_site_written_in_a_limiter_is_refused_by_name() {
+    for (call, form) in [("delay(a, 1n)", "delay"), (SiteDesign::CONVOLVE, "convolve"), ("limit(o, |x, y| x)", "limit"), ("ac_stim(1.0)", "ac_stim")] {
+        SiteDesign::assert_refused(&SiteDesign::source("", "", &format!("i(o) +> limit(a, |new, old| new + 0.0 * {call});")), "P0001", form);
+    }
+    SiteDesign::assert_refused(&SiteDesign::source("", "", "i(o) +> limit(a, |new, old| { bound_step(1n); new });"), "P0001", "bound_step");
+}
+
+#[test]
+fn a_limiter_reads_a_body_let_that_holds_a_site() {
+    // §1.5.14: a closure holds what a name held where the closure is made, so the site is of the block
+    let through = "fn late(x: Electrical) -> f64 { delay(x, 1n) }";
+    for held in ["delay(a, 1n)", SiteDesign::CONVOLVE, "limit(o, |x, y| x)", "ac_stim(1.0)", "noise(1.0e-18)", "late(a)"] {
+        let ir = SourceElaboration::ir(&SiteDesign::source(through, &format!("let held = {held};"), "i(o) +> v(o) + limit(a, |new, old| if new > old + 1.0 + held { old + 1.0 + held } else { new });"), "Top");
+        assert!(ir.to_string().contains("let held ="), "{held}: {ir}");
+    }
+}
+
+#[test]
+fn a_loop_of_the_run_reads_a_body_let_that_holds_a_site() {
+    // §14.7.2a: the result is a named value, which every pass reads: one site, bound ahead of the loop
+    let loops = [
+        "while s < 2.0 { s = s + 1.0 + held; }",
+        "while s < 2.0 && held < 3.0 { s = s + 1.0; }",
+        "loop { s = s + 1.0; if s > 2.0 { s = s + held; break; } }",
+        "for x in [1.0, 2.0] { if x > 1.0 { s = s + x * held; } }",
+        "s = [1.0, 2.0].iter().map(|x| if x > 1.0 { x * held } else { x }).sum();",
+        "while s < 2.0 { let t = 0.0; while t < 2.0 { t = t + 1.0 + twice; } s = s + t; }",
+        "if v(a) > 0.0 { while s < 2.0 { s = s + 1.0 + held; } }",
+    ];
+    for held in ["limit(a, |x, y| x)", "ac_stim(1.0)", "delay(a, 1n)"] {
+        for looped in loops {
+            let source = SiteDesign::source("", &format!("let held = {held}; let twice = 2.0 * held;"), &format!("let s = 0.0; {looped} i(o) +> s + v(o);"));
+            let text = SourceElaboration::ir(&source, "Top").to_string();
+            assert_eq!(text.matches("let held =").count(), 1, "{held}, {looped}: {text}");
+        }
+    }
+}
+
+#[test]
+fn a_site_a_loop_of_the_run_may_not_evaluate_ahead_of_it_is_refused_by_name() {
+    // a value that can fault runs only where a pass reads it
+    let held = "let held = { let k = v(a) as i32; [1.0, 2.0][k] * limit(a, |x, y| x) };";
+    SiteDesign::assert_refused(&SiteDesign::source("", held, "let s = 0.0; while s < v(a) { s = s + 1.0 + held; } i(o) +> s + v(o);"), "E0416", "limit");
+}

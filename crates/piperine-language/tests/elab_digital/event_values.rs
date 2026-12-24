@@ -258,3 +258,43 @@ fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
         }
     }
 }
+
+#[test]
+fn an_event_a_let_of_a_child_names_is_the_event_written_over_the_child() {
+    // §13 rules 3 and 22 with §8.2.8: `child.c` and `child.analog.d` name the `cross` over the child's node, a child of a child's alike,
+    // and the reader's body holds the event once, whatever the statements of the block around the `let`
+    let source = |head: &str| {
+        format!(
+            "module Child(x: Electrical) {{ pub signal later: Tracked; pub let c = cross(later); }}\n\
+            analog for Child {{ let gain = 2.0; potential(later) +> gain * v(x); let d = cross(later); i(x) +> v(x); }}\n\
+            module Mid(x: Electrical) {{ pub let c0 = Child(x); }}\n\
+            module Top(x: Electrical) {{ signal n: Bit<u8> = 0; let child = Child(x); let mid = Mid(x); let named = child.analog.d; }}\n\
+            digital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    };
+    for (heads, written) in [(["child.c", "child.analog.d", "named"], "cross(child.later)"), (["mid.c0.c", "mid.c0.analog.d", "(mid.c0.c)"], "cross(mid.c0.later)")] {
+        let written = EventValueSource::printed(&source(written));
+        assert_eq!(EventValueSource::events(&written).len(), 1, "{written}");
+        for head in heads {
+            let named = EventValueSource::printed(&source(head));
+            assert_eq!(EventValueSource::events(&named), EventValueSource::events(&written), "{head}: {named}");
+        }
+    }
+}
+
+#[test]
+fn an_event_a_child_does_not_give_is_refused_where_it_is_read() {
+    // §8.2.8: a `let` of the body that is not `pub` is the child's own; §8.2.23: an array written in generation has the elements its loop made
+    let source = |head: &str| {
+        format!(
+            "module Child(x: Electrical) {{ let hidden = at(1n); for i in 0..2 {{ pub let e = at(1n * (i as f64 + 1.0)); }} }}\n\
+            module Top(x: Electrical) {{ signal n: Bit<u8> = 0; let child = Child(x); for i in 0..2 {{ let own = at(1n * (i as f64 + 1.0)); }} }}\n\
+            digital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    };
+    assert_eq!(SourceElaboration::codes(&SourceElaboration::design(&source("child.hidden")).diagnostics()), ["E0343"]);
+    for head in ["child.e[2]", "own[2]"] {
+        let found = SourceElaboration::run(&source(head), "Top").expect_err(head);
+        assert_eq!(SourceElaboration::codes(&found), ["E0342"], "{head}");
+    }
+}

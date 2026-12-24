@@ -6,10 +6,20 @@
 //! does not. A read nothing gives a type is `E0181`.
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, FileId, PatternId, PomResolution};
 
 use super::ModuleTyping;
 use crate::types::CheckedType;
+
+/// What a part of a tuple is among the reads through a template.
+pub(in crate::types) enum TemplatePart {
+    /// No such read.
+    None,
+    /// A read whose name a pattern gives, typed by the use of the name.
+    Waits,
+    /// A read nothing types, reported.
+    Untyped,
+}
 
 impl ModuleTyping<'_, '_> {
     /// The read through a template `expr` stands for, typed yet or not: the read itself (`c0.cs`, an item the resolver could not
@@ -59,12 +69,14 @@ impl ModuleTyping<'_, '_> {
         while let Some(local) = self.template_local_of(named) {
             self.state.modules.template_locals.remove(&local);
             let held = match self.state.design.declaration_data(local).parent {
-                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) => self.generated_type(item, expected.clone()),
+                // a name a tuple pattern takes in generation is the element of its iteration
+                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) && !self.is_taken_from_a_tuple(local) => self.generated_type(item, expected.clone()),
                 _ => expected.clone(),
             };
             self.state.result.locals.insert(local, held);
             let Some(value) = self.analog().binding_initial_value(local) else { break };
             self.state.result.expressions[value.index()] = Some(expected.clone());
+            self.retype_tuples_around(value, expected);
             named = value;
         }
         true
@@ -90,6 +102,70 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// The names the pattern `pattern` of a `let` with no type takes out of the tuples written in its value `init`
+    /// (`let (p, q) = (c0.cs, 1.0);`), each with its component: such a name is a `let` of the component, so the component may be a read
+    /// through a template that waits for the use of the name.
+    pub(in crate::types) fn take_tuple_apart(&mut self, pattern: PatternId, init: BodyExpressionId) -> Vec<(DeclarationId, BodyExpressionId)> {
+        let design = self.state.design;
+        let mut taken = Vec::new();
+        let mut pending = vec![(pattern, init)];
+        while let Some((pattern, value)) = pending.pop() {
+            match &design.pattern_node(pattern).kind {
+                BodyPatternKind::Identifier { binding, sub: None, resolution: PomResolution::Unresolved, .. } => taken.push((*binding, value)),
+                BodyPatternKind::Tuple(parts) => {
+                    let whole = design.inside_parentheses(value);
+                    let BodyExpressionKind::Tuple(components) = &design.expression_node(whole).kind else { continue };
+                    if parts.len() != components.len() {
+                        continue;
+                    }
+                    for (place, (part, component)) in parts.iter().zip(components).enumerate() {
+                        // a part with no name (`_`) has no use to wait for
+                        if !matches!(design.pattern_node(*part).kind, BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. } | BodyPatternKind::Tuple(_)) {
+                            continue;
+                        }
+                        self.state.modules.template_components.insert(*component, (value, place));
+                        pending.push((*part, *component));
+                    }
+                }
+                _ => {}
+            }
+        }
+        taken
+    }
+
+    /// Whether `part`, a part of a tuple typed as the node a read through a template is until a context wants a value of it, stands for
+    /// such a read: one a `let` takes apart by name waits for the use of the name; any other has no type, `E0181`.
+    pub(in crate::types) fn template_part(&mut self, part: BodyExpressionId) -> TemplatePart {
+        if self.template_read_of(part).is_none() {
+            return TemplatePart::None;
+        }
+        if self.state.modules.template_components.contains_key(&part) {
+            return TemplatePart::Waits;
+        }
+        self.untyped_template_operand(part);
+        TemplatePart::Untyped
+    }
+
+    /// Whether the name `local` is one a tuple pattern takes from a tuple written in its `let`.
+    fn is_taken_from_a_tuple(&self, local: DeclarationId) -> bool {
+        self.state.analog.bindings().value_of(local).is_some_and(|value| self.state.modules.template_components.contains_key(&value))
+    }
+
+    /// Gives the component `component` of a tuple a `let` takes apart its type `found` in the type of the tuple, and of each around it.
+    fn retype_tuples_around(&mut self, component: BodyExpressionId, found: &CheckedType) {
+        let mut inner = (component, found.clone());
+        while let Some((tuple, place)) = self.state.modules.template_components.get(&inner.0).copied() {
+            let Some(CheckedType::Tuple(mut parts)) = self.state.result.expressions[tuple.index()].clone() else { return };
+            let Some(part) = parts.get_mut(place) else { return };
+            *part = inner.1;
+            let whole = CheckedType::Tuple(parts);
+            let written = self.state.design.inside_parentheses(tuple);
+            self.state.result.expressions[written.index()] = Some(whole.clone());
+            self.state.result.expressions[tuple.index()] = Some(whole.clone());
+            inner = (tuple, whole);
+        }
+    }
+
     /// `E0181` at the read through a template of every `let` with no type that no expression names, by its name or as an item of an
     /// instance (`c.t`), so no use gives it a type (§8.4.8): a `let` of a module body and a statement alike.
     pub(in crate::types) fn report_unread_template_locals(&mut self) {
@@ -97,7 +173,9 @@ impl ModuleTyping<'_, '_> {
             .filter_map(|index| self.state.design.name_or_item(BodyExpressionId(index as u32)))
             .filter(|named| self.state.modules.template_locals.contains_key(named))
             .collect();
-        let unread: Vec<BodyExpressionId> = self.state.modules.template_locals.iter().filter(|(local, _)| !named.contains(local)).map(|(_, read)| *read).collect();
+        // a name taken from a tuple holds a value (§1.2.4), so a use that wants none leaves its read with no type too
+        let held = |local: &DeclarationId, read: &BodyExpressionId| self.is_taken_from_a_tuple(*local) && !self.state.result.template_items.contains_key(read);
+        let unread: Vec<BodyExpressionId> = self.state.modules.template_locals.iter().filter(|(local, read)| !named.contains(local) || held(local, read)).map(|(_, read)| *read).collect();
         for read in unread {
             let (file, span) = (self.file_of_expression(read), self.state.design.expression_node(read).span);
             self.report_untyped_template_read(file, span);

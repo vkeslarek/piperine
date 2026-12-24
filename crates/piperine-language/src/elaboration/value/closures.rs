@@ -15,7 +15,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Stat
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::types::CheckedType;
-use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
+use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PatternId, PomResolution};
 
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
@@ -33,7 +33,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.site_value_without_a_number();
         }
         let (copies, lets) = self.copy_captured(scope, body);
-        let captured = if closure == body { Vec::new() } else { self.capture_limited_lets(scope, body)? };
+        let captured = if closure == body { Vec::new() } else { self.capture_site_lets(scope, body)? };
         let mut locals = Vec::new();
         let mut patterns = Vec::new();
         for (position, param) in params.iter().enumerate() {
@@ -46,9 +46,7 @@ impl ValueLowering<'_, '_, '_> {
                 }
             }
         }
-        scope.analog.nesting += 1;
         let lowered = self.analog().lower_closure_root(scope, &locals, |values, scope| values.lower_closure_over_patterns(scope, (closure, body), &patterns));
-        scope.analog.nesting -= 1;
         for decl in captured {
             scope.analog.values.remove(&decl);
         }
@@ -136,16 +134,16 @@ impl ValueLowering<'_, '_, '_> {
         result.and_then(|result| self.value_type(&result))
     }
 
-    /// The module-body `let`s that the closure body `body` reads and whose value holds a `limit`: each is bound where the closure is
+    /// The module-body `let`s that the closure body `body` reads and whose value holds a site: each is bound where the closure is
     /// made (§1.5.14), since a closure holds no site, and its name stands for that local in the body. Gives the names; `None`
     /// after a diagnostic.
-    fn capture_limited_lets(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> Option<Vec<DeclarationId>> {
+    fn capture_site_lets(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> Option<Vec<DeclarationId>> {
         let mut captured = Vec::new();
         if !scope.analog.in_analog_block {
             return Some(captured);
         }
         for decl in self.state.design.bindings_read_in(body) {
-            if captured.contains(&decl) || scope.analog.values.contains_key(&decl) || !self.reaches_limit(decl) {
+            if captured.contains(&decl) || scope.analog.values.contains_key(&decl) || !self.reaches_site(decl) {
                 continue;
             }
             let origin = self.expression_origin(body);
@@ -156,19 +154,35 @@ impl ValueLowering<'_, '_, '_> {
         Some(captured)
     }
 
-    /// Whether the value of the module-body `let` name `binding` holds a `limit`, in itself or in another such `let` it reads.
-    fn reaches_limit(&self, binding: DeclarationId) -> bool {
+    /// Whether the value of the module-body `let` name `binding` holds a site, in itself, in a function it calls or in another such
+    /// `let` it reads.
+    fn reaches_site(&self, binding: DeclarationId) -> bool {
         let (mut seen, mut pending) = (std::collections::BTreeSet::new(), vec![binding]);
         while let Some(next) = pending.pop() {
             let Some(source) = self.body_let_source(next).filter(|_| seen.insert(next)) else { continue };
-            let mut inside = vec![source];
-            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
-            if inside.iter().any(|expression| self.state.types.core_item(*expression) == Some(crate::pom::LanguageItem::Limit)) {
+            // a closure is called where the name is read: its sites are of that code
+            if matches!(self.typed(source), Some(CheckedType::Fn(..))) {
+                continue;
+            }
+            if self.value_makes_a_site(source) {
                 return true;
             }
             pending.extend(self.state.design.bindings_read_in(source));
         }
         false
+    }
+
+    /// Whether the expression `source` calls what makes a site, itself or in a function it calls.
+    pub(super) fn value_makes_a_site(&self, source: BodyExpressionId) -> bool {
+        let mut inside = vec![source];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
+        self.with_called_code(&inside).into_iter().any(|expression| Self::makes_a_site(self.state.types.core_item(expression)))
+    }
+
+    /// Whether a call of the core item `item` makes a site the block hoists (`analog/site_shadow.rs`). A `ddt` and a `last_accepted`
+    /// read a state of their branch where they stand.
+    fn makes_a_site(item: Option<LanguageItem>) -> bool {
+        matches!(item, Some(LanguageItem::Limit | LanguageItem::Delay | LanguageItem::Convolve | LanguageItem::AcStim | LanguageItem::Noise))
     }
 
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name

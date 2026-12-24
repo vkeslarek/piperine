@@ -156,14 +156,12 @@ impl ValueLowering<'_, '_, '_> {
         let sequence = self.sequence(scope, expr)?;
         let prepared = self.prepare(scope, (&sequence, SequenceReading::ByPosition), prelude, origin)?;
         let position = self.position_local(scope);
-        scope.analog.nesting += 1;
         let body = self.lower_from_root(scope, |values, scope| {
             let at = values.read(scope, position, origin);
             let mut body = LoopBody::default();
             let element = values.element(scope, &prepared, prepared.stages.len(), at, &mut body, origin)?;
             values.element_given(scope, (body, element), given, origin)
         });
-        scope.analog.nesting -= 1;
         let function = self.emit(Expression::Closure { params: vec![position], body: body? }, function_type.clone(), origin.clone());
         Some(vec![prepared.length, function])
     }

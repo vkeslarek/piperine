@@ -372,6 +372,19 @@ impl StructureLowering<'_, '_, '_> {
         self.generated_let_level(scope, &GeneratedLet { binding, value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
     }
 
+    /// The iteration that declares the `let` binding `binding` whose ordinals in the generation `for`s around it are `ordinals`. `None`
+    /// after a diagnostic at `span`: `E0342` when no iteration does.
+    pub(in crate::elaboration) fn iteration_of_let(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, binding: DeclarationId, ordinals: &[u64]) -> Option<Iteration> {
+        self.check_let_run(scope, span, binding, ordinals)?;
+        let item = self.state.design.declaration_data(binding).parent?;
+        let iterations = self.state.structure.generated.of(item).cloned().unwrap_or_default();
+        let found = iterations.into_iter().find(|iteration| self.iteration_ordinals(item, iteration) == ordinals);
+        if found.is_none() {
+            self.broken_invariant(scope.values.file, span, "an element of a `let` written in generation that no iteration declares reached lowering");
+        }
+        found
+    }
+
     /// `E0342` at `span` when an element of the array the `let` binding `binding` is, below the ordinals `fixed`, does not exist.
     fn check_let_run(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, binding: DeclarationId, fixed: &[u64]) -> Option<()> {
         let item = self.state.design.declaration_data(binding).parent?;

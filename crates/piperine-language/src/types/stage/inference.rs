@@ -29,6 +29,8 @@ mod template_reads;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) use template_reads::TemplateItems;
+
 use crate::pom::{LanguageItem, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::stack::Stack;
 use crate::types::{Callee, CheckedType, Substitution, Types};
@@ -524,7 +526,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let items = match read.item {
             Some(item) if matches!(self.design.declaration_data(item).kind, DeclarationKind::Param(_)) => vec![item],
             Some(_) => return None,
-            None => self.items_through_templates(expr)?,
+            None => TemplateItems::new(self.design, self.types, self.bindings).named_by(expr)?,
         };
         let mut staged = Staged::constant();
         for item in items {

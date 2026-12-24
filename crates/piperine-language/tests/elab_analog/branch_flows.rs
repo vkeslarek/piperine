@@ -206,6 +206,39 @@ fn a_statement_taken_apart_evaluates_its_condition_once_and_a_true_cycle_in_it_i
 }
 
 #[test]
+fn a_module_with_a_result_reads_no_flow_where_it_contributes_none() {
+    // §11 rule 4: a branch with no contribution has no flow, whatever the module of the read has besides
+    let design = |rest: &str| format!("module F(x: Electrical, y: Electrical) -> f64 {{ i(x) }}\n{rest}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = F(a, b); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> 2.0 + f; }}");
+    for rest in ["", "analog for F {}", "analog for F { i(y) +> 1.0; }", "analog for F { for n in 0..0 { i(x) +> 1.0; } }"] {
+        let text = SourceElaboration::ir(&design(rest), "Top").to_string();
+        assert_eq!(text.matches("let flow$").count(), 1, "one local that starts at 0 stands for the flow: {text}");
+        assert!(!text.contains("flow$0 +="), "{text}");
+    }
+}
+
+#[test]
+fn a_flow_a_placed_module_contributes_to_is_added_before_its_placer_reads_it() {
+    // §11 rule 1: the block of `Top` is written first and reads the flow the block of `F` adds to, so the add stands ahead of the read
+    let design = |block: &str| format!("module F(x: Electrical, y: Electrical) -> f64 {{ i(x) }}\nanalog for F {{ {block} }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = F(a, b); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> 2.0 + f; }}");
+    for (block, added) in [("i(x) +> 3.0;", "flow$0 += 3.0"), ("i(gnd, x) +> 3.0;", "flow$0 += (-3.0)"), ("if v(y) > 0.0 { i(gnd, x) +> 3.0; }", "flow$0 += (-3.0)")] {
+        let text = SourceElaboration::ir(&design(block), "Top").to_string();
+        assert_eq!(text.matches("let flow$").count(), 1, "one local holds the sum: {text}");
+        let block: Vec<&str> = text.lines().skip_while(|line| !line.contains("let flow$0 = 0.0")).skip(1).filter(|line| line.contains("flow$0")).collect();
+        assert!(block.len() > 1 && block[0].contains(added), "the add stands ahead of every read: {text}");
+    }
+}
+
+#[test]
+fn a_flow_that_depends_on_itself_through_another_module_is_a_circle() {
+    // §11 rule 1: each module contributes what the other reads of its flow, with no unknown between the two
+    let design = |second: &str| format!("module G(x: Electrical, n: f64) -> f64 {{ i(x) }}\nanalog for G {{ i(x) +> n; }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = G(a, h); let h = G(b, {second}); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> f; }}");
+    let found = SourceElaboration::run(&design("f"), "Top").expect_err("a circle");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
+    // the same two modules with the second fed by a constant are none
+    SourceElaboration::ir(&design("2.0"), "Top");
+}
+
+#[test]
 fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
     // §11 rule 1: an arm an inner `if` closes, an arm that reads a local and then gives it the flow, a condition and a field that assign
     for body in [
@@ -226,4 +259,13 @@ fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
         let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err("a cycle");
         assert_eq!(SourceElaboration::codes(&found), ["E0353"], "{body}");
     }
+}
+
+#[test]
+fn the_flow_a_placed_child_contributes_reaches_its_parent_through_the_analog_block_alone() {
+    // the child's body is a unit of its own: its parent holds no sum of the flow (GAPS L124), and reads the one the child's block binds
+    let design = |item: &str, bound: &str, read: &str| format!("module R(p: Electrical) {{ {item} }}\nanalog for R {{ i(p) +> 2.0 * v(p); {bound} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let r = R(a); }}\nanalog for Top {{ v(a) +> 1.0; i(o) +> v(o) - {read}; }}");
+    let found = SourceElaboration::run(&design("pub let z = i(p);", "", "r.z"), "Top").expect_err("a sum of another unit");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
+    SourceElaboration::ir(&design("", "let z = i(p);", "r.analog.z"), "Top");
 }

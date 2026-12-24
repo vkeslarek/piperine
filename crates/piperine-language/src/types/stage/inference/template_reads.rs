@@ -5,10 +5,10 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId, DeclarationKind, StructClass};
-use crate::types::CheckedType;
+use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId, DeclarationKind, Design, StructClass};
+use crate::types::{CheckedType, Types};
 
-use super::StageInference;
+use super::super::bindings::BindingValues;
 
 /// The modules a template value may be, as far as the design tells.
 #[derive(Debug, Default)]
@@ -19,11 +19,27 @@ struct GivenModules {
     followed: BTreeSet<DeclarationId>,
 }
 
-impl StageInference<'_, '_> {
+/// Which items the reads through templates of a design name.
+#[derive(Clone, Copy)]
+pub(in crate::types::stage) struct TemplateItems<'a, 'd> {
+    /// The design the reads are written in.
+    design: &'d Design,
+    /// The type of each template value.
+    types: &'a Types<'d>,
+    /// The value of each `let` and the values the placements give each param.
+    bindings: &'a BindingValues,
+}
+
+impl<'a, 'd> TemplateItems<'a, 'd> {
+    /// The items of the reads of `design`, checked as `types` and bound as `bindings`.
+    pub(in crate::types::stage) fn new(design: &'d Design, types: &'a Types<'d>, bindings: &'a BindingValues) -> Self {
+        TemplateItems { design, types, bindings }
+    }
+
     /// The items the read `expr` through a template names, one for each module its instance may be of. `None` for any other
     /// expression, and when the design does not tell one of the modules or the module has no item of that name (elaboration
     /// refuses the read, `E0161`).
-    pub(super) fn items_through_templates(&self, expr: BodyExpressionId) -> Option<Vec<DeclarationId>> {
+    pub(in crate::types::stage) fn named_by(&self, expr: BodyExpressionId) -> Option<Vec<DeclarationId>> {
         let BodyExpressionKind::Field { expression: receiver, name, .. } = &self.design.expression_node(expr).kind else { return None };
         let head = self.template_head_of(*receiver)?;
         let mut given = GivenModules::default();

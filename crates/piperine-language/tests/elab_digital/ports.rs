@@ -42,3 +42,30 @@ fn a_carrier_given_through_a_callable_bound_is_driven_as_the_module_placed_has_t
         assert_eq!(found, codes, "{text}");
     }
 }
+
+#[test]
+fn an_expression_or_a_field_of_a_bundle_handle_given_through_a_callable_bound_is_judged_by_the_module_placed() {
+    // §8.2.9, §8.1.11, §7 rule 13: at an `in` port of the module placed an expression is an anonymous definition and a field named by a
+    // handle of its bundle is read; at an `out` port the first is `E0314` and the second `E0133`, as for a module named by the placement
+    let value = |cell: &str, given: &str| {
+        format!("module Cell({cell}\nmodule Holder<C: Fn(Bit<u32>)>() {{ cell: C; signal s: Bit<u32> = 1; let c = cell({given}); }}\nmodule Top() {{ let h = Holder() {{ cell: Cell {{ }} }}; }}\n")
+    };
+    let field = |cell: &str, given: &str| {
+        format!(
+            "struct Pipe {{ out valid: Bit, in ready: Bit }}\nmodule Source(p: Pipe) {{ p.valid = true; }}\nmodule Cell({cell}\n\
+             module Holder<C: Fn(Bit)>(p: flip Pipe) {{ cell: C; let h = p; p.ready = true; let c = cell({given}); }}\n\
+             module Top() {{ signal s: Pipe; let a = Source(s); let b = Holder(s) {{ cell: Cell {{ }} }}; }}\n"
+        )
+    };
+    for (text, codes) in [
+        (value("in y: Bit<u32>) { }", "5"), &[][..]),
+        (value("in y: Bit<u32>) { }", "s + 1"), &[]),
+        (value("out y: Bit<u32>) { y = 3; }", "5"), &["E0314"]),
+        (field("in y: Bit) { }", "h.valid"), &[]),
+        (field("out y: Bit) { y = true; }", "h.valid"), &["E0133"]),
+        (field("out y: Bit) { y = true; }", "h.ready"), &["E0133"]),
+    ] {
+        let found = SourceElaboration::run(&text, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
+        assert_eq!(found, codes, "{text}");
+    }
+}

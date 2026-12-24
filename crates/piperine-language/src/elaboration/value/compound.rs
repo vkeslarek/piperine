@@ -422,20 +422,17 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// What the argument `function` of `then` or `unwrap_or_else` gives: the body of a closure literal, or the call of a
-    /// function value, with no argument. Lowered one level inside the analog nesting, as a row's closure is.
+    /// function value, with no argument.
     fn lower_row_function_without_parameters(&mut self, scope: &mut ElaboratorScope, function: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         // `then` takes an `FnOnce() -> T` (H.4): a closure literal has no parameter, and its body is the value
         let body = match self.state.design.expression_node(function).kind {
             BodyExpressionKind::Closure { body, .. } => Some(body),
             _ => None,
         };
-        scope.analog.nesting += 1;
-        let lowered = match body {
+        match body {
             Some(body) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, body)),
             None => self.call_function_value(scope, function, &[], origin),
-        };
-        scope.analog.nesting -= 1;
-        lowered
+        }
     }
 
     /// Whether `let (p, q) = init;` binds a name to each component of a tuple expression.

@@ -46,6 +46,8 @@ impl<'a> DependencyWalk<'a> {
                 }
             }
             Statement::Trace { site, fields } => {
+                // a record of no value is written all the same: its site reads what decides that the statement runs
+                self.written.traced.insert(*site);
                 for f in fields {
                     if let EmitField::Value { value, .. } = f {
                         next.extend([Task::Expression(*value), Task::Trace(*site)]);
