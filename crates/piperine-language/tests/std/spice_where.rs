@@ -34,6 +34,8 @@ impl RefusedValues {
             (line("nl", "    let t1 = LosslessTransmissionLine { z0: 50.0, nl: {value} }(a, gnd, b, gnd);"), "-1.0", "0.5"),
             (line("tr", "    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: {value}, tf: 1n } };"), "0.0", "1n"),
             (line("tf", "    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: {value} } };"), "0.0", "1n"),
+            (line("pw", "    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n, pw: Some({value}) } };"), "-1n", "0.0"),
+            (line("per", "    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n, pw: Some(1n), per: Some({value}) } };"), "0.0", "1u"),
             (line("freq", "    let v1 = VoltageSource(a, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: {value} } };"), "0.0", "1k"),
             (line("tau1", "    let v1 = VoltageSource(a, gnd) { waveform: exponential { v1: 0.0, v2: 1.0, tau1: {value}, td2: 1u, tau2: 1u } };"), "0.0", "1u"),
             (line("td2", "    let v1 = VoltageSource(a, gnd) { waveform: exponential { v1: 0.0, v2: 1.0, td1: 2u, tau1: 1u, td2: {value}, tau2: 1u } };"), "1u", "3u"),
