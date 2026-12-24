@@ -141,7 +141,10 @@ impl StructureLowering<'_, '_, '_> {
         match (tree, held) {
             (ConstTree::Scalar(value), held) if !matches!(held, Some(CheckedType::Enum(_))) => Some(value),
             // a value with a template or a `str` in a part is a constant of the elaboration (`templates.rs`)
-            (tree, Some(held)) if self.is_held_type(&held) => Some(self.held_constant(tree)),
+            (tree, Some(held)) if self.is_held_type(&held) => {
+                let tree = self.with_interned_texts(&tree);
+                Some(self.held_constant(tree))
+            }
             (tree, held) => {
                 let ty = held.and_then(|held| self.value_type(&held))?;
                 self.values().import_tree(at, &tree, &ty).ok()

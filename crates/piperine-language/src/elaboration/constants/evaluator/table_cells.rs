@@ -120,9 +120,9 @@ impl ConstEval<'_, '_> {
         }
         if cells.clone().take(columns).all(|token| TableTokenCell::new(site.source, site.row, token).is_absent()) {
             cells.nth(columns - 1);
-            return Ok(self.make(CompositeKind::Option, Vec::new()));
+            return Ok(self.optional(None));
         }
         let held = self.read_table_cell(site, inner, cells)?;
-        Ok(self.make(CompositeKind::Option, vec![held]))
+        Ok(self.optional(Some(held)))
     }
 }

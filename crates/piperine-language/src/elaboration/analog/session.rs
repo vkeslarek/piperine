@@ -11,7 +11,6 @@ use super::AnalogLowering;
 use piperine_ir::{ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, PresencePart, SessionParameter, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
@@ -20,7 +19,7 @@ impl AnalogLowering<'_, '_, '_> {
         let [name] = args else { return None };
         let span = self.state.design.expression_node(*name).span;
         let Some(text) = self.digital().text_of(scope, *name) else {
-            self.refuse(scope.values.file, span, ValueForm::SimparamNameThatIsNotTextLiteral);
+            self.broken_invariant(scope.values.file, span, "a `simparam` name that is not a text literal reached lowering");
             return None;
         };
         let parameter = match self.state.digital.structure.session_parameters.iter().position(|p| p.name == text) {

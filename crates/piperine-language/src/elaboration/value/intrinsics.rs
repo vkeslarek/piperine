@@ -10,7 +10,6 @@ use crate::evaluation::{Evaluator, ResidualLowering};
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::BodyExpressionId;
 use crate::pom::LanguageItem;
 use crate::types::{ConstTerm, GenericValue, LogicPattern, Nominal, CheckedType};
@@ -26,7 +25,7 @@ impl ValueLowering<'_, '_, '_> {
             (LanguageItem::TableModel, _) => self.lower_table_model(scope, expr, args, origin),
             (LanguageItem::ParseTable | LanguageItem::ParseHex, _) => self.lower_parsed_array(scope, expr),
             _ => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::FunctionOfCalledWithWrongNumberOf);
+                self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a function of §22.1 called with the wrong number of arguments reached lowering");
                 None
             }
         }
@@ -63,7 +62,7 @@ impl ValueLowering<'_, '_, '_> {
     fn call_pattern(&mut self, scope: &ElaboratorScope, pattern: BodyExpressionId, levels: u32) -> Option<LogicPattern> {
         let span = self.state.design.expression_node(pattern).span;
         let Some(text) = self.digital().text_of(scope, pattern) else {
-            self.refuse(scope.values.file, span, AnalogForm::PatternThatIsNotTextKnownWhere);
+            self.broken_invariant(scope.values.file, span, "a pattern that is not a text known where it is read reached lowering");
             return None;
         };
         let parsed = match LogicPattern::parse(&text) {
@@ -86,7 +85,7 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_logic_pattern(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, pattern: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let ty = self.typed(expr)?;
         let (Some(levels), Some(stored)) = (self.logic_levels(&ty), self.value_type(&ty)) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::LogicCallWhoseTypeIsNotLogic);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a `logic` call whose type is not a `Logic<N>` of known width reached lowering");
             return None;
         };
         let (binary, value) = self.call_pattern(scope, pattern, levels)?.planes();
@@ -100,7 +99,7 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_matches_bits(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, subject: BodyExpressionId, pattern: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let subject_type = self.typed(subject)?;
         let Some(levels) = self.logic_levels(&subject_type) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::MatchesBitsSubjectThatIsNotLogic);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a `matches_bits` subject that is not a `Logic<N>` of known width reached lowering");
             return None;
         };
         let masks = self.call_pattern(scope, pattern, levels)?.masks();

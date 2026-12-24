@@ -24,7 +24,7 @@ impl<'a> IrPrinter<'a> {
         self.locals(1, &body.locals);
         self.children(scope, body);
         self.drives(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
-        self.events(scope, body);
+        self.events(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
         self.behavior(scope, body);
     }
 

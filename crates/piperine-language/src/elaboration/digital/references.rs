@@ -137,27 +137,33 @@ impl DigitalLowering<'_, '_, '_> {
         Some(InlinedArgument::Reference { parameter: binding, reference })
     }
 
-    /// `let name: [R; N] = init;` of an array of carriers or of nodes: the name stands for the array `init` names, the one a choice
-    /// made at elaboration takes. `false` after a diagnostic: an array of carriers has no value that says which one it is, so a
-    /// choice the run makes is `E0133` (P2.4), and an index on the way that does not fold `E0188`.
+    /// `let name: [R; N] = init;` of an array of carriers or of nodes, or the parameter `name` of that type given `init`: the name
+    /// stands for the array `init` names. `false` after a diagnostic.
     pub(in crate::elaboration) fn lower_array_reference(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, init: BodyExpressionId) -> bool {
+        let Some(array) = self.array_reference(scope, init) else { return false };
+        scope.digital.handles.insert(binding, array);
+        true
+    }
+
+    /// The array of carriers or of nodes `init` names, the one a choice made at elaboration takes. `None` after a diagnostic: an
+    /// array of carriers has no value that says which one it is, so a choice the run makes is `E0133` (P2.4), and an index on the
+    /// way that does not fold `E0188`.
+    pub(in crate::elaboration) fn array_reference(&mut self, scope: &ElaboratorScope, init: BodyExpressionId) -> Option<BodyExpressionId> {
         let span = self.state.design.expression_node(init).span;
         let peeled = self.named_place(scope, init);
         let named = match self.analog().folded_node(scope, peeled) {
             None => peeled,
             Some(Some(array)) => array.expression,
             Some(None) => {
-                let message = "a `let` of an array of carriers chooses its array by a condition that does not fold at elaboration: an array of carriers is hardware, chosen at elaboration or named (§1.4.7)".to_string();
+                let message = "a reference to an array of carriers chooses its array by a condition that does not fold at elaboration: an array of carriers is hardware, chosen at elaboration or named (§1.4.7)".to_string();
                 self.report(scope.values.file, Diagnostic::new("E0133", message, span, "an array of carriers chosen at run time"));
-                return false;
+                return None;
             }
         };
         if !self.indexes_fold(scope, named) {
-            return false;
+            return None;
         }
-        let array = self.referenced_array(scope, named).unwrap_or(named);
-        scope.digital.handles.insert(binding, array);
-        true
+        Some(self.referenced_array(scope, named).unwrap_or(named))
     }
 
     /// Whether every index of `named` (`g[k]`) folds at elaboration; one that does not is `E0188` naming it.
@@ -175,7 +181,7 @@ impl DigitalLowering<'_, '_, '_> {
         true
     }
 
-    /// The array the name `name`, a `let` of an array of carriers or of nodes, stands for.
+    /// The array the name `name`, a `let` or a parameter of an array of carriers or of nodes, stands for.
     pub(super) fn referenced_array(&self, scope: &ElaboratorScope, name: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(name).kind else { return None };
         let PomResolution::Declaration(binding) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };

@@ -29,14 +29,14 @@ module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top() {
     signal a: Electrical;
-    signal out: Electrical;
+    signal r#out: Electrical;
     let v1 = Vsource(a, gnd);
-    let r1 = Resistor(a, out) { r: 1k };
-    let c1 = Capacitor(out, gnd) { c: 1u };
+    let r1 = Resistor(a, r#out) { r: 1k };
+    let c1 = Capacitor(r#out, gnd) { c: 1u };
 }
 ";
 

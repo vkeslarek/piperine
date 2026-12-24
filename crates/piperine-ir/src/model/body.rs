@@ -44,8 +44,9 @@ pub struct BodyData {
     /// The definitions `c = value;` and `c = value after d;`, in source order.
     #[serde(default)]
     pub(crate) drives: Vec<Drive>,
-    /// The table of locals the drives read and bind (a loop, or a closure's parameter, in the value of a definition),
-    /// which every drive of the body shares; empty when no drive binds a local of its own, and the drives read `locals`.
+    /// The table of locals the drives and the events read and bind (a loop, or a closure's parameter, in the value of a
+    /// definition or the argument of an event), which all of them share; empty when none binds a local of its own, and they
+    /// read `locals`.
     /// See `Body::drive_locals`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) drive_locals: Vec<Local>,
@@ -144,7 +145,7 @@ impl Child {
 }
 
 impl BodyData {
-    /// The table of locals the code of a drive indexes: the drives' own, or the body's when no drive binds a local.
+    /// The table of locals the code of a drive and of an event indexes: their own, or the body's when none binds a local.
     pub(crate) fn locals_of_drives(&self) -> &[Local] {
         if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
     }

@@ -66,20 +66,21 @@ impl ModuleTyping<'_, '_> {
         matches!(ty, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&GenericBound::Nature))
     }
 
-    /// Records the parameter `param` of type `ty` as a handle when `ty` is one: a node or a carrier of a nature, or a
-    /// type parameter bound by `Nature`.
+    /// Records the parameter `param` of type `ty` as a handle when `ty` is one: a node or a carrier of a nature, a type
+    /// parameter bound by `Nature`, or an array of them, which is hardware as each of its elements is (§3 rule 7, §5.1.3).
     pub(in crate::types) fn note_handle(&mut self, param: DeclarationId, ty: &CheckedType) {
-        if Self::is_handle_type(ty) || self.takes_reference(ty) || self.is_bundle_type(ty) {
+        if ty.is_carrier_element() || self.takes_reference(ty.innermost()) || self.is_bundle_type(ty) {
             self.state.result.handles.insert(param);
         }
     }
 
-    /// The type of the argument `expr` for a parameter generic over a nature: the carrier it names (a discrete one is
-    /// the carrier, not the value it reads, so the call's nature is inferred from it), else the type it reads as.
+    /// The type of the argument `expr` for a parameter generic over a nature, or for an array of carriers: the carrier or the
+    /// array it names (a discrete one is the carrier, not the value it reads, so the call's nature is inferred from it), else the
+    /// type it reads as.
     pub(in crate::types) fn infer_carrier(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let read = self.expressions().infer(expr)?;
         match self.carrier_named(expr) {
-            Some(carrier @ CheckedType::Carrier { .. }) => {
+            Some(carrier) if matches!(carrier.innermost(), CheckedType::Carrier { .. }) => {
                 self.state.result.expressions[expr.index()] = Some(Self::handle_read_type(&carrier));
                 Some(carrier)
             }

@@ -23,8 +23,8 @@ pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top() {
     signal a: Electrical;
     signal b: Electrical;

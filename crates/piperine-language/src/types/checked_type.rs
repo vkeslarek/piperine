@@ -1002,11 +1002,11 @@ impl CheckedType {
         }
     }
 
-    /// Whether a value of this type may be held by a field of a struct, a tuple or an array: a value, or an `Event`, an
-    /// elaboration value that may be stored like any other (§13 rule 8).
+    /// Whether a value of this type may be held by a field of a struct, a tuple or an array: a value, an `Event` (§13 rule 8) or a
+    /// template (§8.4.1), which are elaboration values that may be stored like any other.
     pub fn may_be_held(&self) -> bool {
         match self {
-            CheckedType::Event => true,
+            CheckedType::Event | CheckedType::Module(_) => true,
             CheckedType::Array(element, _) | CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. } => element.may_be_held(),
             CheckedType::Tuple(items) => items.iter().all(CheckedType::may_be_held),
             other => other.is_value(),

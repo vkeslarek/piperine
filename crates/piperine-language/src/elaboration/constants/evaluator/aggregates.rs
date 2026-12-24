@@ -5,7 +5,6 @@
 use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
 use crate::types::{Length, Nominal, CheckedType};
 
@@ -55,7 +54,7 @@ impl ConstEval<'_, '_> {
             Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(variant)) if matches!(self.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
-                _ => return Err(ConstFault::refused(expr, ValueForm::StructExpressionThatNamesNeitherStructNor)),
+                _ => return Err(ConstFault::internal(expr, "a struct expression that names neither a struct nor a variant reached lowering")),
             },
         };
         let layout: Vec<DeclarationId> = self.types.fields(owner).map(|fields| fields.iter().map(|f| f.declaration).collect()).unwrap_or_default();
@@ -88,7 +87,7 @@ impl ConstEval<'_, '_> {
             DeclarationKind::Struct(_) => Ok(self.make(CompositeKind::Struct, parts)),
             DeclarationKind::Variant(_) => match EnumLayout::variant_tag(self.design, owner) {
                 Some(position) => Ok(self.make(CompositeKind::Variant(position as u32), parts)),
-                None => Err(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+                None => Err(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             },
             _ => Err(ConstFault::mistyped(expr, "a value built from a name that is neither a struct nor a variant")),
         }

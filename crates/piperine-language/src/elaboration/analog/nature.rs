@@ -5,7 +5,6 @@ use super::AnalogLowering;
 use piperine_ir::{TypeConstant, NatureId, IrQuantity, IrReal};
 
 use crate::elaboration::constants::Bindings;
-use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyTypeKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PomResolution, ProbeRole};
@@ -40,7 +39,7 @@ impl AnalogLowering<'_, '_, '_> {
         let potential = self.quantity(nature, ProbeRole::Potential);
         let flow = self.quantity(nature, ProbeRole::Flow);
         let Some(potential) = potential else {
-            self.refuse_with(file, span, AnalogForm::NatureWithoutPotential, [name.to_string()]);
+            self.broken_invariant(file, span, &format!("nature `{name}` without a potential reached lowering"));
             return None;
         };
         let id = self.state.builder.nature(&name, potential, flow);
