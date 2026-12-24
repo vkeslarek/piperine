@@ -545,6 +545,7 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
+        self.structure().elaborated_name(scope, expr)?;
         self.broken_invariant(scope.values.file, node.span, "a receiver that is not a carrier of this module reached lowering");
         None
     }
