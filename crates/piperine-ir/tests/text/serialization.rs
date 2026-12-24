@@ -3,11 +3,12 @@
 //! `Ir` fails to deserialize.
 
 use piperine_ir_fixtures::devices;
+use piperine_ir_fixtures::live_defaults::LiveDefaults;
 
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyData, BodyId, BodyNode, Branch, BranchKind, QuantityRole, Child, TypeConstant, ValueEnvironment, Expression, ExpressionData,
-    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, Local, MathFn,
+    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, LiveDefault, Local, MathFn,
     IrNatureData, NatureId, NodeData, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, IrQuantity,
     IrReal, AnalogSite, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
@@ -36,6 +37,7 @@ impl Bounds {
             SerdeBound::<QuantityRole>(std::marker::PhantomData),
             SerdeBound::<AnalogSite>(std::marker::PhantomData),
             SerdeBound::<Local>(std::marker::PhantomData),
+            SerdeBound::<LiveDefault>(std::marker::PhantomData),
             SerdeBound::<Child>(std::marker::PhantomData),
             SerdeBound::<FunctionData>(std::marker::PhantomData),
             SerdeBound::<ExpressionData>(std::marker::PhantomData),
@@ -191,4 +193,18 @@ fn a_check_label_round_trips_and_names_the_check() {
     json.as_object_mut().expect("an object").remove("check_label");
     let old: BodyParam = serde_json::from_value(json).expect("an IR without the field");
     assert_eq!(old.check_label, None);
+}
+
+#[test]
+fn a_live_default_round_trips_and_a_design_without_one_writes_no_key() {
+    // §8.1.16: the body keeps each default as an expression, the instance which params hold theirs
+    let ir = LiveDefaults::ir();
+    let back: Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serialize")).expect("deserialize");
+    assert_eq!(back, ir);
+    let body = back.bodies().find(|body| body.name() == "R").expect("R");
+    assert_eq!(body.live_defaults().iter().map(|default| default.param).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(body.live_default(2), body.live_defaults().get(1));
+    assert_eq!(body.live_default(0), None, "`r` reads no param");
+    assert_eq!(back.top().live_defaults(), [1, 2]);
+    assert!(!serde_json::to_string(&Corpus::ir()).expect("serialize").contains("live_defaults"), "a design without one writes no key");
 }
