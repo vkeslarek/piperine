@@ -15,6 +15,7 @@ pub use items::{ItemInfo, SiteInfo};
 use crate::composite::CellShape;
 use crate::gradients::{GradientAvailability, NoGradientReason};
 use crate::params::Params;
+use crate::session::ParamPath;
 use crate::table::TableCell;
 
 /// Where the value a param of an instance holds came from (§21 rule 11): the last of these that bound it.
@@ -176,10 +177,11 @@ impl Metadata {
     }
 
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
-    /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
-    pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems) -> Metadata {
+    /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param. `excluded` are the params the
+    /// request gives no gradient.
+    pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems, excluded: &[ParamPath]) -> Metadata {
         Metadata {
-            params: Self::params_of(ir, held),
+            params: Self::params_of(ir, held, excluded),
             ports: Self::ports_of(ir),
             streams: Self::streams_of(ir),
             aliases: Self::aliases(ir, &declared.aliases),
@@ -190,12 +192,13 @@ impl Metadata {
     }
 
     /// Every param of every instance, in instance and declaration order.
-    fn params_of(ir: &Ir, held: &Params) -> Vec<ParamInfo> {
+    fn params_of(ir: &Ir, held: &Params, excluded: &[ParamPath]) -> Vec<ParamInfo> {
         let mut params = Vec::new();
         let reach = GradientReach::of(ir);
         for instance in ir.instances() {
             for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
-                let gradient = reach.param(instance.id(), i as u32).into();
+                let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
+                let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
                 params.push(ParamInfo { gradient, ..Self::param_info(ir, held, &instance, i, param) });
             }
             for operator in ir.operators_of(instance) {
@@ -366,7 +369,7 @@ mod tests {
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);
-        let metadata = Metadata::of(&ir, &Params::of(&ir), &DeclaredItems::default());
+        let metadata = Metadata::of(&ir, &Params::of(&ir), &DeclaredItems::default(), &[]);
         let values: Vec<(&str, &TableCell)> = metadata.params.iter().map(|p| (p.name.as_str(), &p.value)).collect();
         assert_eq!(values.len(), 2, "{values:?}");
         assert!(values.iter().any(|(name, value)| *name == "missing" && **value == TableCell::Absent), "{values:?}");

@@ -8,6 +8,7 @@ use piperine_solver::prelude::NodeIdentifier;
 
 use super::{ParamPath, ParamTarget, Session, Transfer};
 use crate::failure::Failure;
+use crate::gradients::GradientParams;
 use crate::noise::NoiseProbe;
 use crate::probe::Probe;
 use crate::record::Streams;
@@ -33,11 +34,15 @@ pub(crate) struct ResolvedRequest<'r> {
     pub(super) with_respect_to: Vec<ParamPath>,
     /// What a `noise` run measures and refers to.
     pub(super) noise: Option<NoiseProbe>,
+    /// The params the run differentiates by, each of which has a gradient.
+    pub(crate) gradients: GradientParams,
 }
 
 impl<'r> ResolvedRequest<'r> {
     /// The names of `spec` in `ir`, whose `print` entries are `probes` already.
     pub(crate) fn of(ir: &Arc<Ir>, spec: &'r RunSpec, probes: Vec<Probe>) -> Result<ResolvedRequest<'r>, Failure> {
+        // the first: an analysis with no gradient is refused as such, whatever it names
+        let gradients = GradientParams::of(ir, spec)?;
         let top = ir.top().path();
         let mut streams = Streams::of(ir.clone());
         // an extern device's streams are known once its library is open: `Session::bound` keeps the request's then
@@ -56,6 +61,6 @@ impl<'r> ResolvedRequest<'r> {
             RequestAnalysis::Noise { output, input, .. } => Some(NoiseProbe::resolve(ir, top, output, input.as_deref())?),
             _ => None,
         };
-        Ok(ResolvedRequest { probes, streams, swept, params, texts, nodeset, transfer, with_respect_to, noise })
+        Ok(ResolvedRequest { probes, streams, swept, params, texts, nodeset, transfer, with_respect_to, noise, gradients })
     }
 }

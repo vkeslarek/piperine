@@ -73,6 +73,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
+use crate::gradients::GradientParams;
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
 use crate::held::Held;
@@ -139,6 +140,8 @@ pub struct Session {
     noise: Option<NoiseProbe>,
     /// The params a `sens` run differentiates by, resolved against the design, in the order given.
     with_respect_to: Vec<ParamPath>,
+    /// The params the run differentiates by, and those it gives no gradient, resolved against the design.
+    pub(crate) gradients: GradientParams,
     /// The host's drives due after the start of the transient, and its forces and releases, in the order given before the run.
     /// They stay here once the transient has them: one a cancel ended before it began is given them again.
     pub(crate) actions: Vec<ScheduledAction>,
@@ -545,7 +548,7 @@ impl Session {
         for (path, value) in point {
             joint.value(path, value)?;
         }
-        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, with_respect_to, noise } = request;
+        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, with_respect_to, noise, gradients } = request;
         if streams.awaits_external() {
             streams.add_external(ExternalRecords::of(ir, compiled)?);
             streams.keep(&spec.streams)?;
@@ -561,7 +564,7 @@ impl Session {
             _ => Vec::new(),
         };
         let rows = Table { columns, rows: Default::default() };
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: Rc::default() })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: Rc::default() })
     }
 
     /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The
@@ -1153,7 +1156,7 @@ impl Session {
     /// session's own table, `set`s and what they derive included), the top's ports and every
     /// record stream. No analysis runs, and none is needed.
     pub fn metadata(&self) -> Metadata {
-        Metadata::of(self.ir(), &self.params, self.design.declared())
+        Metadata::of(self.ir(), &self.params, self.design.declared(), self.gradients.without())
     }
 
     /// The top of `spec` and what its design declares, elaborated and nothing else: no analysis
@@ -1164,6 +1167,7 @@ impl Session {
     /// gives them.
     pub fn describe(project: &Project, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
         let FrontEnd { ir, top, declared, .. } = Session::elaborate(project, spec)?;
+        let excluded = GradientParams::excluded(&ir, spec)?;
         let mut table = Params::of(&ir);
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
         let compiled = if sets_a_param && !table.plan().bindings().is_empty() {
@@ -1186,7 +1190,7 @@ impl Session {
             Session::give_target_text(&mut write, &ir, &target, text)?;
         }
         write.commit(&mut table, derive, &mut Unbound)?;
-        Ok((top, Metadata::of(&ir, &table, &declared)))
+        Ok((top, Metadata::of(&ir, &table, &declared, &excluded)))
     }
 
     /// The plot of the run that has completed, drawn from the rows of its table: every accepted

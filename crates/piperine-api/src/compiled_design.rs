@@ -186,12 +186,13 @@ impl CompiledDesign {
     /// The design of `spec`, with the names of `spec` as the build resolved them: every one of them is resolved before anything
     /// compiles, so a typo costs no `rustc`.
     fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
-        Gradients::refuse(spec)?;
         let opening = Instant::now();
         let FrontEnd { ir, top, declared, warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let ir = Session::with_observed(ir, &probes);
         let request = ResolvedRequest::of(&ir, spec, probes)?;
+        // a param with no gradient is refused with its reason first; one that has it waits for the run that gives it
+        Gradients::refuse(spec)?;
         let structure = DesignStructure::of(&ir, spec)?;
         let compiled = CompiledDesign::compile(&ir, &origin, spec, &mut || compiling(&top))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
