@@ -4,6 +4,7 @@
 use piperine_api::{CompositeCell, Failure, RequestOverrides, TableCell};
 
 use crate::gallery_d::{GalleryBench, GalleryReading};
+use crate::gallery_f::WalkthroughRun;
 
 /// The `Driven` value of an operating-point cell: the level as the host writes it and the name of its strength.
 struct DrivenCell;
@@ -55,6 +56,17 @@ fn e1_a_clock_that_starts_high_has_not_risen() {
     let root = "module Gallery() {\n    signal clk: Bit = true;\n    signal rst_n: Bit = true;\n    signal d: Bit<u8> = 5;\n    signal q: Bit<u8>;\n    let flop = Dff::<u8>(clk, rst_n, d, q) { reset: 9 };\n}\n";
     let point = GalleryBench::placed("E.1", root).operating_point(&["q"]);
     assert_eq!(point.value(0), &TableCell::Integer(9));
+}
+
+#[test]
+fn e1_a_reset_low_from_the_start_changes_and_has_not_fallen() {
+    let root = "module Listener(in rst_n: Bit, in q: Bit<u8>) {}\n\
+                digital for Listener { on rst_n.changed() { emit(\"reset\", level: rst_n); } on rst_n.fall() { emit(\"fell\"); } on q.changed() { emit(\"out\", q: q); } }\n\
+                module Gallery() {\n    signal clk: Bit = false;\n    signal rst_n: Bit = false;\n    signal d: Bit<u8> = 5;\n    signal q: Bit<u8>;\n    let flop = Dff::<u8>(clk, rst_n, d, q) { reset: 9 };\n    let listener = Listener(rst_n, q);\n}\n";
+    let run = WalkthroughRun::transient(GalleryBench::placed("E.1", root).program(), 1e-9, &["q"]);
+    assert_eq!(run.records("listener", "reset"), [(0, 0, "level=false".to_string())]);
+    assert_eq!(run.records("listener", "out"), [(0, 0, "q=9".to_string())]);
+    assert_eq!(run.records("listener", "fell"), []);
 }
 
 #[test]
@@ -149,6 +161,14 @@ fn e2_a_dc_sweep_never_brings_the_delayed_commits_due() {
 }
 
 #[test]
+fn e2_a_logic_latch_starts_at_x() {
+    let root = "module Gallery() {\n    signal en: Bit = false;\n    signal d: Bit<Logic<8>>;\n    d = Logic::<8>::from(3u8);\n    signal q: Bit<Logic<8>>;\n    let latch = DLatch::<Logic<8>>(en, d, q);\n}\n";
+    let point = GalleryBench::placed("E.2", root).operating_point(&["q"]);
+    let held = format!("{:?}", point.value(0));
+    assert!(held.contains("xxxxxxxx"), "`q` holds {held}");
+}
+
+#[test]
 fn e2_without_the_delays_the_definitions_are_a_loop() {
     let root = "module Gallery() {\n    signal s: Bit = false;\n    signal r: Bit = false;\n    signal q: Bit;\n    signal qn: Bit;\n    let gates = SrLatch(s, r, q, qn);\n}\n";
     let looped = GalleryBench::placed("E.2", root)
@@ -203,6 +223,14 @@ fn e4_at_the_start_the_line_is_idle_high_and_not_busy() {
 }
 
 #[test]
+fn e4_busy_changes_at_the_start() {
+    let root = "module Listener(in busy: Bit) {}\ndigital for Listener { on busy.changed() { emit(\"busy\", level: busy); } }\n\
+                module Gallery() {\n    signal clk: Bit = false;\n    signal tick: Bit = false;\n    signal start: Bit = false;\n    signal byte: Bit<u8> = 0;\n    signal txd: Bit;\n    signal busy: Bit;\n    let tx = UartTx(clk, tick, start, byte, txd, busy);\n    let listener = Listener(busy);\n}\n";
+    let run = WalkthroughRun::transient(GalleryBench::placed("E.4", root).program(), 1e-9, &["txd"]);
+    assert_eq!(run.records("listener", "busy"), [(0, 0, "level=false".to_string())]);
+}
+
+#[test]
 fn e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit() {
     // a tick one clock in four, `start` held: the start bit is driven at 45 ns and held over three edges with no tick; the
     // stop bit is driven at 405 ns, the next byte is accepted at 415 ns and pulls `txd` low only at the tick of 445 ns
@@ -242,6 +270,26 @@ fn e5_a_read_port_without_a_clock_follows_the_address() {
     for (time, word) in [(5e-9, 0), (15e-9, 9), (25e-9, 0), (35e-9, 9)] {
         assert_eq!(run.cell(run.row_at(time, 1e-15), 1), &TableCell::Integer(word), "`rdata` at {time:e} s");
     }
+}
+
+#[test]
+fn e5_a_word_never_written_reads_the_initial_value_of_the_array() {
+    // the fence with every word starting at 5: the edge at 5 ns reads the word it writes before it is written
+    let bench = GalleryBench::harnessed("E.5", "e5").replacing("[0; 256]", "[5; 256]");
+    let run = bench.transient(40e-9, Some(10e-9), &["rdata"]);
+    assert_eq!(run.cell(run.row_at(10e-9, 1e-15), 1), &TableCell::Integer(5));
+}
+
+#[test]
+fn e6_the_ready_of_a_chain_settles_in_one_microstep() {
+    // `ready` and `mark` are committed together at 32 ns with both slices full: the reaction `mark` wakes reads `up.ready`
+    // already true, through the two definitions
+    let root = "module Clock(out clk: Bit = false) {}\ndigital for Clock { on clk.changed() { clk <- !clk after 5n; } }\n\
+                module Consumer(out ready: Bit = false, out mark: Bit = false) {}\ndigital for Consumer { on at(32n) { ready <- true; mark <- true; } }\n\
+                module Probe(in mark: Bit, in ready: Bit) {}\ndigital for Probe { on mark.rise() { emit(\"seen\", ready: ready); } }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal up: Stream<Option<u8>>;\n    signal mid: Stream<Option<u8>>;\n    signal down: Stream<Option<u8>>;\n    signal ready: Bit;\n    signal mark: Bit;\n    up.valid = true;\n    up.data = Some(1);\n    down.ready = ready;\n    let first = Slice::<Option<u8>>(clk, up, mid);\n    let second = Slice::<Option<u8>>(clk, mid, down);\n    let clock = Clock(clk);\n    let consumer = Consumer(ready, mark);\n    let probe = Probe(mark, up.ready);\n}\n";
+    let run = WalkthroughRun::transient(GalleryBench::placed("E.6", root).program(), 40e-9, &["mark"]);
+    assert_eq!(run.records("probe", "seen"), [(32_000_000, 1, "ready=true".to_string())]);
 }
 
 #[test]
@@ -293,6 +341,14 @@ fn e7_released_sources_leave_the_pull_up_to_hold_the_line() {
     let point = InterruptLine::board(false, false).operating_point(&["board.irq_n", "pending"]);
     DrivenCell::assert(point.value(0), "1", "Pull");
     assert_eq!(point.value(1), &TableCell::Bool(false));
+}
+
+#[test]
+fn e7_the_line_settles_and_changes_at_the_start() {
+    let root = "module Listener(irq_n: IrqLine) {}\ndigital for Listener { on irq_n.changed() { emit(\"line\", low: irq_n.v.is_low()); } }\n\
+                module Gallery() {\n    signal quiet: Bit = false;\n    signal irq_n: IrqLine;\n    let pu = Pullup(irq_n);\n    let s0 = IrqSource(quiet, irq_n);\n    let s1 = IrqSource(quiet, irq_n);\n    let listener = Listener(irq_n);\n}\n";
+    let run = WalkthroughRun::transient(GalleryBench::placed("E.7", root).program(), 1e-9, &["quiet"]);
+    assert_eq!(run.records("listener", "line"), [(0, 0, "low=false".to_string())]);
 }
 
 #[test]

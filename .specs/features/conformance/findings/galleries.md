@@ -27,3 +27,12 @@ reaction commits `d`, so `every_fence_of_e_runs` (`crates/piperine-api/tests/ses
 
 - `D.2/w13`, `D.3/w19`, `D.5/w14` (gradients) cite `gap:H8`.
 - `D.3/w16` is tested on the same `idtmod` call in a module of its own: the model's `ph` is private (`E0343` from the host).
+
+## Answers to the review of the gallery tables (`C.md`)
+
+- `D.5/w4`: not changed. The flow of the hold is no branch of the design, so no program reads it; what it balances is the slope at
+  the release, which `d5_transient_starts_held_and_releases_with_no_jump` holds.
+- `D.6/w11`: the row says "time constant `ron · cs` per switch, 0.1 ns". `cs` charges through two switches in series, so the
+  time constant of `v(x)` is 0.2 ns; the test holds that, which is what the circuit of the fence gives. The wording reads as 0.1 ns
+  for the loop to a quick reader.
+- `F.1/w10`: the text of the row waits for the user (§15.2 rule 4).

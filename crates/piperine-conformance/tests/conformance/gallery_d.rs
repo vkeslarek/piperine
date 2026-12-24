@@ -10,6 +10,8 @@ use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::ToleranceContract;
 use piperine_parity::sinks::Ignore;
 
+use crate::gallery_f::WalkthroughRun;
+
 /// The top module of every gallery program.
 const TOP: &str = "Gallery";
 
@@ -39,6 +41,11 @@ impl GalleryBench {
         program.push('\n');
         program.push_str(root);
         GalleryBench { program }
+    }
+
+    /// The source of the program, for a run whose records are read.
+    pub(crate) fn program(&self) -> &str {
+        &self.program
     }
 
     /// The program with `written`, which it holds, replaced by `with`.
@@ -182,6 +189,9 @@ impl PiecewiseSource {
     /// The points of the closure's harness.
     const POINTS: &str = "[(0.0, 0.0), (1u, 2.0), (3u, 1.0)]";
 
+    /// The same corners with a first level of 0.5 V, which a source that drives nothing does not give.
+    const RAISED: &str = "[(0.0, 0.5), (1u, 2.0), (3u, 1.0)]";
+
     /// The harness's root with `points` and a load whose conductance a `dc` sweep can walk and that may carry a stimulus.
     fn root(points: &str, stimulus: &str) -> GalleryBench {
         let root = format!(
@@ -198,6 +208,25 @@ fn d1_operating_point_is_the_first_point_and_no_at_has_fired() {
     let point = GalleryBench::harnessed("D.1", "d1").operating_point(&["sink", "source.seg"]);
     assert_eq!(point.voltage(0), 0.0);
     assert_eq!(point.value(1), &TableCell::Integer(0));
+}
+
+#[test]
+fn d1_operating_point_holds_the_first_level_also_below_a_first_time() {
+    // `now()` is 0: the first level, 0.5 V, when its time is 0; with a first time of 1 us the clamp is 0 and it is the same
+    for points in [PiecewiseSource::RAISED, "[(1u, 0.5), (2u, 2.0), (3u, 1.0)]"] {
+        let point = PiecewiseSource::root(points, "").operating_point(&["sink"]);
+        GalleryReading::assert_voltage(point.voltage(0), 0.5, "`sink`");
+    }
+}
+
+#[test]
+fn d1_seg_is_committed_at_the_start_and_at_each_corner() {
+    // a second block listens: `seg.changed()` fires for the first commit, at (0, 0), and one microstep after each corner
+    let listener = "digital<N> for Pwl<N> { on seg.changed() { emit(\"segment\", seg: seg); } }\n";
+    let bench = PiecewiseSource::root(PiecewiseSource::RAISED, "");
+    let run = WalkthroughRun::transient(&format!("{listener}{}", bench.program()), 4e-6, &["sink"]);
+    let expected = [(0, 0, "seg=0".to_string()), (1_000_000_000, 1, "seg=1".to_string()), (3_000_000_000, 1, "seg=2".to_string())];
+    assert_eq!(run.records("source", "segment"), expected);
 }
 
 #[test]
@@ -218,10 +247,10 @@ fn d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds
 
 #[test]
 fn d1_dc_holds_the_value_of_time_zero_and_never_fires_at() {
-    let swept = PiecewiseSource::root(PiecewiseSource::POINTS, "").sweep("Gallery.load.g", 1e-3, 3e-3, 1e-3, &["sink", "source.seg"]);
+    let swept = PiecewiseSource::root(PiecewiseSource::RAISED, "").sweep("Gallery.load.g", 1e-3, 3e-3, 1e-3, &["sink", "source.seg"]);
     assert_eq!(swept.len(), 3);
     for row in 0..swept.len() {
-        assert_eq!(swept.number(row, 1), 0.0, "`sink` at point {row}");
+        GalleryReading::assert_voltage(swept.number(row, 1), 0.5, "`sink`");
         assert_eq!(swept.cell(row, 2), &TableCell::Integer(0), "`seg` at point {row}");
     }
 }
@@ -339,12 +368,39 @@ fn d2_each_edge_draws_once_and_schedules_the_opposite_level() {
     }
 }
 
+/// The ticks and states below are section 22.2.17 applied to `seed` with `period` 1 us and `jitter` 50 ns. One step: two SplitMix64
+/// draws a, b (the state grows by 0x9E3779B97F4A7C15 each), j = 50 ns sqrt(-2 ln(1 - a)) cos(2 pi b), and the next edge is
+/// 500 ns + j after this one, to the nearest tick. Seed 1: j = -1.7134, -125.0034, +4.3861, -101.3567, +11.1899 ns, so the edges
+/// are at 498.286634, 873.283259, 1377.669382, 1776.312640 and 2287.502569 ns.
+#[test]
+fn d2_a_jittered_clock_has_the_edges_its_seed_draws() {
+    let listener = "digital for ClockGen { on clk.changed() { emit(\"edge\", clk: clk); } on rng.changed() { emit(\"state\", rng: rng); } }\n";
+    let cases: [(u64, [i64; 5]); 2] = [
+        (1, [498_286_634, 873_283_259, 1_377_669_382, 1_776_312_640, 2_287_502_569]),
+        (2, [499_642_699, 1_006_151_138, 1_481_502_221, 1_975_987_232, 2_470_666_870]),
+    ];
+    for (seed, edges) in cases {
+        let root = format!("module Gallery() {{\n    signal clk: Bit;\n    let generator = ClockGen(clk) {{ period: 1u, jitter: 50n, seed: {seed} }};\n}}\n");
+        let program = format!("{listener}{}", GalleryBench::placed("D.2", &root).program());
+        let run = WalkthroughRun::transient(&program, 2.6e-6, &["clk"]);
+        let mut expected = vec![(0, 0, "clk=false".to_string())];
+        expected.extend(edges.iter().enumerate().map(|(place, tick)| (*tick, 0, format!("clk={}", place % 2 == 0))));
+        assert_eq!(run.records("generator", "edge")[..6], expected, "seed {seed}");
+        // (0, 0): `rng` takes the seed, then, one microstep later, the state after one step
+        let states = run.records("generator", "state");
+        assert_eq!(states[0], (0, 0, format!("rng={seed}")));
+        assert_eq!(states[1], (0, 1, format!("rng={}", seed + 0x3C6E_F372_FE94_F82A_u64)));
+    }
+}
+
 #[test]
 fn d2_small_signal_and_noise_see_nothing_of_the_clock() {
     // a module that reads `clk` contributes its operating value alone: no response and no source
-    let root = "module Reader(x: Electrical, in clk: Bit) {}\nanalog for Reader { v(x) +> if clk { 1.0 } else { 0.0 } + ac_stim(0.0); }\n\
+    let root = "module Reader(x: Electrical, in clk: Bit) {}\nanalog for Reader { v(x) +> if clk { 0.0 } else { 1.0 } + ac_stim(0.0); }\n\
                 module Gallery() {\n    signal clk: Bit;\n    signal level: Electrical;\n    let generator = ClockGen(clk) { period: 1u };\n    let reader = Reader(level, clk);\n}\n";
     let bench = GalleryBench::placed("D.2", root);
+    // the reader holds the value of the low clock, and nothing else of it
+    GalleryReading::assert_voltage(bench.operating_point(&["level"]).voltage(0), 1.0, "`level`");
     let swept = bench.small_signal(&["level"]);
     let noise = bench.noise("level");
     for row in 0..swept.len() {
@@ -359,6 +415,14 @@ fn d3_operating_point_holds_the_phase_at_zero_and_the_clock_high() {
     let point = GalleryBench::harnessed("D.3", "d3").operating_point(&["clk", "vco.ph"]);
     assert_eq!(point.value(0), &TableCell::Bool(true));
     assert_eq!(point.voltage(1), 0.0);
+}
+
+#[test]
+fn d3_the_control_input_draws_no_flow() {
+    // 0.5 V behind 1 kohm: a flow out of `vctl` would drop a part of it
+    let root = "module Behind(p: Electrical) {}\nanalog for Behind { i(p) +> (v(p) - 0.5) / 1000.0; }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal vctl: Electrical;\n    let behind = Behind(vctl);\n    let vco = Vco(vctl, clk);\n}\n";
+    GalleryReading::assert_voltage(GalleryBench::placed("D.3", root).operating_point(&["vctl"]).voltage(0), 0.5, "`vctl`");
 }
 
 #[test]
@@ -467,6 +531,34 @@ fn d4_a_change_to_the_level_held_makes_no_ramp() {
 }
 
 #[test]
+fn d4_a_falling_edge_takes_tf() {
+    // the fence's `transition` with `tf` twice `tr`: the code goes to 0 at 1 ns and the output takes 200 ps from 0.25 V
+    let bench = GalleryBench::harnessed("D.4", "d4")
+        .replacing("0.0, tedge, tedge)", "0.0, tedge, 2.0 * tedge)")
+        .replacing("on at(1n) { code <- 192; }", "on at(1n) { code <- 0; }");
+    let run = bench.transient(1.3e-9, Some(50e-12), &["sink"]);
+    for (time, level) in [(1.05e-9, 0.1875), (1.1e-9, 0.125), (1.15e-9, 0.0625), (1.2e-9, 0.0)] {
+        GalleryReading::assert_voltage(run.number(run.row_at(time, TICK), 1), level, "`sink` on the falling edge");
+    }
+}
+
+#[test]
+fn d4_a_change_to_the_level_held_has_no_far_corner() {
+    // the code goes to 192 and back to 64 in later microsteps of 1 ns, before the output has moved: the second change finds the
+    // level held, 0.25 V, so nothing is at 1.1 ns
+    let stimulus = "digital for Stimulus { on at(1n) { code <- 192; } }";
+    let back = "digital for Stimulus { on at(1n) { code <- 192; go <- true; } on go.rise() { again <- true; } on again.rise() { code <- 64; } }";
+    let run = GalleryBench::harnessed("D.4", "d4")
+        .replacing("module Stimulus(out code: Bit<u8> = 64) {}", "module Stimulus(out code: Bit<u8> = 64) { signal go: Bit = false; signal again: Bit = false; }")
+        .replacing(stimulus, back)
+        .transient(1.3e-9, None, &["sink"]);
+    assert!(run.skips(1.1e-9, TTOL), "a far corner: {:?}", run.times());
+    for row in 0..run.len() {
+        GalleryReading::assert_voltage(run.number(row, 1), 0.25, "`sink`");
+    }
+}
+
+#[test]
 fn d4_dc_sweep_follows_the_code_at_every_point() {
     // `x = vref code / 256` changes with `vref`; the output follows at once
     let swept = GalleryBench::harnessed("D.4", "d4").sweep("Gallery.dac.vref", 1.0, 3.0, 1.0, &["sink"]);
@@ -504,6 +596,18 @@ fn d5_transient_starts_held_and_releases_with_no_jump() {
     assert_eq!((run.number(0, 2), run.cell(0, 1)), (0.0, &TableCell::Bool(false)));
     for row in 1..run.row_at(5e-9, TICK) {
         GalleryReading::assert_voltage(run.number(row, 2), 1e7 * run.number(row, 0), "`x` on the first ramp");
+    }
+}
+
+#[test]
+fn d5_the_input_is_probed_and_carries_no_flow() {
+    // 0.5 V behind 1 kohm: it stays 0.5 V while the integrator runs
+    let root = "module Oscillator(out clk: Bit = false) {}\ndigital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }\n\
+                module Behind(p: Electrical) {}\nanalog for Behind { i(p) +> (v(p) - 0.5) / 1000.0; }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal q: Bit;\n    signal vin: Electrical;\n    let oscillator = Oscillator(clk);\n    let behind = Behind(vin);\n    let modulator = DeltaSigma1(vin, clk, q);\n}\n";
+    let run = GalleryBench::placed("D.5", root).transient(12e-9, Some(3e-9), &["vin"]);
+    for row in 0..run.len() {
+        GalleryReading::assert_voltage(run.number(row, 1), 0.5, "`vin`");
     }
 }
 
@@ -645,6 +749,20 @@ fn d6_each_period_samples_the_input_and_moves_its_charge_to_the_output() {
         if row + 1 < run.len() {
             GalleryReading::assert_voltage(run.number(row + 1, 1), expected, "`vout` just after it");
         }
+    }
+}
+
+#[test]
+fn d6_the_sampling_capacitor_charges_through_the_two_switches() {
+    // at 10.05 ns s1 and s3 close with `cs` empty: the loop is 2 ron cs = 0.2 ns, ron cs per switch, and `x` goes from 0.2 V
+    // to 0.4 V as 0.4 - 0.2 exp(-t / 0.2 ns)
+    let run = SwitchedIntegrator::run();
+    let first = run.row_at(10.05e-9, TICK) + 1;
+    let last = run.row_at(10.9e-9, 0.1e-9);
+    assert!(last > first + 4, "the charge is followed at its own steps");
+    for row in first..=last {
+        let expected = 0.4 - 0.2 * (-(run.number(row, 0) - 10.05e-9) / 2e-10).exp();
+        GalleryReading::assert_voltage(run.number(row, 4), expected, "`x`");
     }
 }
 

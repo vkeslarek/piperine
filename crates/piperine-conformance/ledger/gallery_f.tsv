@@ -2,14 +2,14 @@
 # item	class	fingerprint	accepts	refuses	note
 F.1/w1	structure	6e51d949b63d1c24	-	-	which module drives which carrier; the initial values the drivers supply are the row of the commits of (0, 0)
 F.1/w2	structure	b519b3f7388bc28c	-	-	the branches the contributions of the models make; their equations are the rows of the solve
-F.1/w3	value	d9ca4a4a88d6c977	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	
+F.1/w3	value	d9ca4a4a88d6c977	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep;test:piperine-conformance/conformance::gallery_f::converter_sample_and_hold_draws_no_flow_from_its_input	value	
 F.1/w4	value	a39d781393283fbc	test:piperine-conformance/conformance::gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference	value	`v(src)` at the operating point is the conversion of the 128 that `code` holds there
 F.1/w5	value	d25f6ac4328fbf99	test:piperine-conformance/conformance::gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference;test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the records of (0, 0) are the committed initial values
 F.1/w6	value	92722604c06c6961	test:piperine-conformance/conformance::gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference	value	
 F.1/w7	value	7c43d7a3a6c9bb38	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the record of `dn` at (0, 0) is in the run; `cmp` has one record there, false
 F.1/w8	value	d566e00fa3fa3c54	test:piperine-conformance/conformance::gallery_f::converter_with_a_start_high_at_zero_or_after_done	value	
 F.1/w9	value	8daf6c3b215ff0f6	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	
-F.1/w10	value	bd5e9d0bc5f06e9f	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the row says (t_s, 2) and (t_s, 3); the test holds §15.2 rule 4, which fires the crossing at microstep 0 of the step that reads the jump: findings/galleries-t42.md
+F.1/w10	value	bd5e9d0bc5f06e9f	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	TEXT WAITS FOR THE USER: the row says (t_s, 2) and (t_s, 3); the test holds §15.2 rule 4, which fires the crossing at microstep 0 of the step that reads the jump: findings/galleries-t42.md
 F.1/w11	value	16bf7c8a464170a7	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the second reaction would have left code 192 and bit 6
 F.1/w12	value	721a004c5965658c	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
 F.1/w13	value	b3841f6904809921	test:piperine-conformance/conformance::gallery_f::converter_settles_and_its_crossing_is_located	value	
@@ -31,7 +31,7 @@ F.2/w5	value	47e8e07d7cdca0a8	test:piperine-conformance/conformance::gallery_f::
 F.2/w6	value	4d1acadc2f09c470	test:piperine-conformance/conformance::gallery_f::loop_start	value	the count applies one microstep after the edge, at (0, 2)
 F.2/w7	value	acb0b5d381d0dbce	test:piperine-conformance/conformance::gallery_f::loop_start	value	
 F.2/w8	value	02a986ce117a649c	test:piperine-conformance/conformance::gallery_f::loop_start;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	the nodes stay at 0 V as the holds go, and `vc` moves once the pump draws from it
-F.2/w9	value	cd9e6081f34d5cd8	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w9	value	cd9e6081f34d5cd8	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge;test:piperine-conformance/conformance::gallery_f::loop_filter_states_stay_across_a_jump_of_the_pump	value	
 F.2/w10	value	838f50948ab10fcc	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
 F.2/w11	value	56d02bee7d542f66	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
 F.2/w12	value	63eef8962b5cd626	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
@@ -49,7 +49,7 @@ F.3/w1	structure	0b47286f4772a56c	-	-	what the bound of the template admits: the
 F.3/w2	value	2792576ced2096d4	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	the same `MemoryBank` with `BehavioralCell` in the place of `Dram1T1C`
 F.3/w3	structure	6f7565cbacf694bc	-	-	what the bundle literal binds: a node and a discrete input of each cell
 F.3/w4	structure	a2285c1f6b0efd48	-	-	the instances the two `for`s place
-F.3/w5	value	3fe4bb0966c0d3ea	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again	value	cells [0][0] and [1][0] are read by their paths and hold different values
+F.3/w5	value	3fe4bb0966c0d3ea	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again;test:piperine-conformance/conformance::gallery_f::array_storage_node_is_probed_through_public_names_alone	value	cells [0][0] and [1][0] are read by their paths and hold different values
 F.3/w6	structure	cdaabc36aad977db	-	-	which module drives each output and the potential branch of `vref`
 F.3/w7	value	1f97c144a89873f2	test:piperine-conformance/conformance::gallery_f::array_operating_point_with_the_switches_on_and_off	value	
 F.3/w8	value	68e8c3882cc99f40	test:piperine-conformance/conformance::gallery_f::array_sense_amplifier_reads_at_a_rise	value	
@@ -62,7 +62,7 @@ F.3/w14	explanation	7258653478640caa	-	-	what the model leaves out, and how a us
 F.3/w15	value	97e17a88db5dd012	test:piperine-conformance/conformance::gallery_f::array_dc_sweep_solves_through_the_open_switch	value	
 F.3/w16	value	51d85671dc6f3bde	test:piperine-conformance/conformance::gallery_f::array_small_signal_of_a_cell_is_that_of_its_word_line	value	
 F.3/w17	value	f288d12beff0e38d	test:piperine-conformance/conformance::gallery_f::converter_and_array_have_no_noise	value	
-F.3/w18	structure	457d70d25213fa73	-	-	which kind of branch the conditional contribution makes
+F.3/w18	value	457d70d25213fa73	test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	with the word line low the branch carries no flow
 F.3/w19	value	90654dd67a4c0c35	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	toward 0 V with `bit` false in both, toward vdd with `bit` true in the second
 F.3/w20	value	72df379b8a914907	test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	
 F.3/w21	value	348f8e929c3360da	test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	
@@ -80,6 +80,6 @@ F.5/w10	value	cd377513268c4143	test:piperine-conformance/conformance::gallery_f:
 F.5/w11	value	763867b319cbd941	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	one row at 1 ns, on the left value; the next one holds the right value
 F.5/w12	value	54a0070acf84780b	test:piperine-solver/transient::jump_step::a_jump_step_over_the_tolerance_is_retaken_smaller;test:piperine-analog-solver/lib::math::integration::tests::trbdf2_stage_coefficients_degrade_to_backward_euler_on_restart	value	the first-order estimate refuses a step over the tolerance; the restarted stage has the weights of backward Euler
 F.5/w13	value	bcd31644b097f90f	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
-F.5/w14	value	976629e2360b76d3	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds	value	open and closed, `op` and `dc`
+F.5/w14	value	976629e2360b76d3	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds;test:piperine-conformance/conformance::gallery_f::switch_open_leaves_the_second_node_with_no_dc_path_either	value	open and closed, `op` and `dc`
 F.5/w15	value	e52ada84631041eb	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds	value	
 F.5/w16	value	fb89d155b2739c4e	gap:H8	value	the sensitivity of a state across a jump

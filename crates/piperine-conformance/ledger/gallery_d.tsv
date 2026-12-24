@@ -3,8 +3,8 @@
 D.1/w1	structure	8540a4eb246a65ab	-	-	which statements drive `seg` and branch (p, n); the drive rules are Part III's
 D.1/w2	structure	33592e6fb82e5300	-	-	`N` is read by elaboration and `points` is not: that a host may set `points` is held by the row of the host `set`
 D.1/w3	value	b019e7e298145ad9	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds	value	one `at` per unrolled reaction, each firing at its tick
-D.1/w4	value	a6e1f73992c9ec49	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired; test:piperine-conformance/conformance::gallery_d::the_operating_points_and_sweeps_of_gallery_d	value	no reaction listens to the first `changed()`: nothing to observe but `seg` at its initial value
-D.1/w5	value	279fd6a2197a2dc5	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired	value	
+D.1/w4	value	a6e1f73992c9ec49	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired; test:piperine-conformance/conformance::gallery_d::the_operating_points_and_sweeps_of_gallery_d; test:piperine-conformance/conformance::gallery_d::d1_seg_is_committed_at_the_start_and_at_each_corner	value	
+D.1/w5	value	279fd6a2197a2dc5	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired; test:piperine-conformance/conformance::gallery_d::d1_operating_point_holds_the_first_level_also_below_a_first_time	value	
 D.1/w6	value	8ba3173ec7a5e5f5	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds	value	
 D.1/w7	value	f62f92bfc6114eca	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds; test:piperine-api/session::galleries::every_fence_of_d_runs	value	
 D.1/w8	value	bbc7e9d97b74e5c8	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds; test:piperine-api/session::galleries::every_fence_of_d_runs	value	
@@ -15,10 +15,10 @@ D.1/w12	value	791d1fc3ec8234e4	test:piperine-conformance/conformance::gallery_d:
 D.1/w13	value	20996c94c69c591f	test:piperine-conformance/conformance::gallery_d::d1_host_set_re_arms_at_and_a_corner_moved_into_the_past_does_not_fire	value	
 D.1/w14	refusable	a6251742a04af1f9	test:piperine-conformance/conformance::gallery_d::d1_two_equal_later_times_skip_the_segment_and_step	test:piperine-conformance/conformance::gallery_d::d1_two_equal_first_times_fail_the_solve	decreasing times are not checked, as the row says
 D.2/w1	structure	f39e59c535d43164	-	-	the two carriers `ClockGen` drives, each by commits
-D.2/w2	value	afb852121e4e09b6	test:piperine-conformance/conformance::gallery_d::d2_operating_point_keeps_the_clock_low_after_one_run_of_the_reaction; test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level	value	
+D.2/w2	value	afb852121e4e09b6	test:piperine-conformance/conformance::gallery_d::d2_operating_point_keeps_the_clock_low_after_one_run_of_the_reaction; test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level; test:piperine-conformance/conformance::gallery_d::d2_a_jittered_clock_has_the_edges_its_seed_draws	value	
 D.2/w3	value	c85b0a12e8bcb9b1	test:piperine-conformance/conformance::gallery_d::d2_operating_point_keeps_the_clock_low_after_one_run_of_the_reaction	value	
-D.2/w4	value	cf0e817d2e164a6a	test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level	value	
-D.2/w5	value	1eebfa6ac4482cf3	test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level; test:piperine-api/session::galleries::every_fence_of_d_runs	value	one statement schedules every edge and none is removed
+D.2/w4	value	cf0e817d2e164a6a	test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level; test:piperine-conformance/conformance::gallery_d::d2_a_jittered_clock_has_the_edges_its_seed_draws	value	
+D.2/w5	value	1eebfa6ac4482cf3	test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level; test:piperine-api/session::galleries::every_fence_of_d_runs; test:piperine-conformance/conformance::gallery_d::d2_a_jittered_clock_has_the_edges_its_seed_draws	value	one statement schedules every edge, also with half periods that differ
 D.2/w6	value	2367b19a1aec0227	test:piperine-digital-solver/boundary::ticks::a_delay_is_due_at_the_nearest_tick	value	
 D.2/w7	value	caaf7cb7d4504821	test:piperine-digital-solver/engine::reactions::a_zero_delay_commit_applies_at_the_next_microstep	value	that the `where` bound makes it a five-sigma event is arithmetic on the bound
 D.2/w8	value	a5ae3a8c90e01fe4	test:piperine-conformance/conformance::gallery_d::d2_no_edge_of_the_clock_alone_is_a_time_point; test:piperine-solver/protocol::protocol_real::a_clock_nothing_analog_reads_adds_no_step	value	
@@ -28,11 +28,11 @@ D.2/w11	value	fe1fad84c02421ee	test:piperine-conformance/conformance::gallery_d:
 D.2/w12	value	0cbf3ec8ac108af1	test:piperine-api/host::continuation::a_continued_clock_has_the_edges_of_one_run	value	
 D.2/w13	value	310264b8ec1d3374	gap:H8	value	the edge time's derivative is owned by the gradients feature
 D.3/w1	structure	0308aad9ed8700cc	-	-	the instances `idtmod` and the crossings place
-D.3/w2	structure	49039e7764a3e0d9	-	-	no circuit branch: `rising` and `falling` are explicit nodes, `vctl` is only probed
+D.3/w2	value	49039e7764a3e0d9	test:piperine-conformance/conformance::gallery_d::d3_the_control_input_draws_no_flow	value	`rising` and `falling` are explicit nodes, which no program sees from outside
 D.3/w3	value	4450e4362ffd7946	test:piperine-conformance/conformance::gallery_d::d3_operating_point_holds_the_phase_at_zero_and_the_clock_high; test:piperine-conformance/conformance::gallery_d::d3_edges_are_located_crossings_and_the_wrap_turns_no_edge	value	
 D.3/w4	value	8ff962a9b8f02cee	test:piperine-conformance/conformance::gallery_d::d3_operating_point_holds_the_phase_at_zero_and_the_clock_high	value	
 D.3/w5	value	8f8089211683954e	test:piperine-conformance/conformance::gallery_d::d3_operating_point_holds_the_phase_at_zero_and_the_clock_high	value	
-D.3/w6	value	70929ffd28f7a93c	test:piperine-conformance/conformance::gallery_d::d3_operating_point_holds_the_phase_at_zero_and_the_clock_high	value	
+D.3/w6	value	70929ffd28f7a93c	test:piperine-conformance/conformance::gallery_d::d3_operating_point_holds_the_phase_at_zero_and_the_clock_high; test:piperine-conformance/conformance::gallery_f::loop_start	value	the divider counts the edge of (0, 0) one microstep after `clk` applies
 D.3/w7	value	4fcabe478805c4cf	test:piperine-conformance/conformance::gallery_d::d3_edges_are_located_crossings_and_the_wrap_turns_no_edge; test:piperine-api/session::galleries::every_fence_of_d_runs	value	
 D.3/w8	value	72d1335024472a73	test:piperine-conformance/conformance::gallery_d::d3_edges_are_located_crossings_and_the_wrap_turns_no_edge; test:piperine-api/session::galleries::every_fence_of_d_runs	value	
 D.3/w9	value	8373f4735905d03c	test:piperine-conformance/conformance::gallery_d::d3_edges_are_located_crossings_and_the_wrap_turns_no_edge	value	the microsteps of the wrap are seen by their result: the state goes on from -0.5
@@ -53,20 +53,20 @@ D.4/w4	value	c5b4b96e78e30a7d	test:piperine-conformance/conformance::gallery_d::
 D.4/w5	value	8f6caecc5bf1f0d9	test:piperine-conformance/conformance::gallery_d::d4_operating_point_is_the_level_of_the_code	value	
 D.4/w6	value	9b7ccf036bf65010	test:piperine-conformance/conformance::gallery_d::d4_operating_point_is_the_level_of_the_code; test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	the second solve of the equilibrium is seen as the same value
 D.4/w7	value	47886ecafeec0932	test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	
-D.4/w8	value	8c2b0b7b141cd093	test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	the order of the microsteps is seen by its result: the edge leaves from the old value at the change
+D.4/w8	value	8c2b0b7b141cd093	test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous; test:piperine-conformance/conformance::gallery_d::d4_a_falling_edge_takes_tf	value	the order of the microsteps is seen by its result: the edge leaves from the old value at the change
 D.4/w9	value	85bec619acc31bc4	test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	
 D.4/w10	value	c5cdac9fc93504b8	test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	
 D.4/w11	value	8d26ffe74a522709	test:piperine-conformance/conformance::gallery_d::d4_a_change_in_mid_ramp_leaves_from_the_current_value	value	
-D.4/w12	value	a2933fcfe3e601e8	test:piperine-conformance/conformance::gallery_d::d4_a_change_to_the_level_held_makes_no_ramp	value	
+D.4/w12	value	a2933fcfe3e601e8	test:piperine-conformance/conformance::gallery_d::d4_a_change_to_the_level_held_makes_no_ramp; test:piperine-conformance/conformance::gallery_d::d4_a_change_to_the_level_held_has_no_far_corner	value	
 D.4/w13	value	c3726aa7c390c638	test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	
 D.4/w14	value	8de357d4ffcd854c	test:piperine-conformance/conformance::gallery_d::d4_dc_sweep_follows_the_code_at_every_point	value	
 D.4/w15	value	60eea2e8fb823495	test:piperine-conformance/conformance::gallery_d::d4_ac_is_a_short_and_noise_is_nothing	value	
 D.4/w16	value	f288d12beff0e38d	test:piperine-conformance/conformance::gallery_d::d4_ac_is_a_short_and_noise_is_nothing	value	
 D.4/w17	value	50cb61301567f104	test:piperine-conformance/conformance::gallery_d::d4_operating_point_is_the_level_of_the_code; test:piperine-conformance/conformance::gallery_d::d4_both_corners_of_an_edge_are_time_points_and_the_value_is_continuous	value	
-D.5/w1	structure	9c5d832015593635	-	-	the branch `(x, gnd)` and the drive of `bit`
+D.5/w1	value	9c5d832015593635	test:piperine-conformance/conformance::gallery_d::d5_the_input_is_probed_and_carries_no_flow	value	
 D.5/w2	value	3f32743afc15bea1	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	value	
 D.5/w3	value	552d6917cf458d28	test:piperine-conformance/conformance::gallery_d::d5_dc_ac_and_noise_are_singular_and_name_x	value	
-D.5/w4	value	06c60df198e2d1df	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	value	
+D.5/w4	value	06c60df198e2d1df	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	value	the hold's flow is no branch of the design, so no program reads it: its balance is seen in the slope at the release
 D.5/w5	value	0f82bf6c0dd77aad	test:piperine-parity/source_values::explicit::a_carrier_that_starts_high_has_not_risen	value	
 D.5/w6	value	6dd471f0364524b2	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	value	
 D.5/w7	value	c069d6da5ad91a32	test:piperine-conformance/conformance::gallery_d::d5_the_rising_edge_is_a_time_point_and_its_change_is_read_after_it	value	
@@ -87,7 +87,7 @@ D.6/w7	value	6ad85b7ab7cccab2	test:piperine-conformance/conformance::gallery_d::
 D.6/w8	value	8d698580b5b3b7ea	test:piperine-conformance/conformance::gallery_d::d6_operating_point_has_every_switch_off	value	
 D.6/w9	structure	5a4cad331e9729bf	-	-	every branch belongs to a child
 D.6/w10	value	4e1aa697311757a8	test:piperine-conformance/conformance::gallery_d::d6_operating_point_has_every_switch_off	value	
-D.6/w11	value	31046475f0e30980	test:piperine-conformance/conformance::gallery_d::d6_each_period_samples_the_input_and_moves_its_charge_to_the_output	value	
+D.6/w11	value	31046475f0e30980	test:piperine-conformance/conformance::gallery_d::d6_each_period_samples_the_input_and_moves_its_charge_to_the_output; test:piperine-conformance/conformance::gallery_d::d6_the_sampling_capacitor_charges_through_the_two_switches	value	
 D.6/w12	value	00d19faa9ae19358	test:piperine-conformance/conformance::gallery_d::d6_each_period_samples_the_input_and_moves_its_charge_to_the_output	value	
 D.6/w13	value	a53fb73df2d461a0	test:piperine-conformance/conformance::gallery_d::d6_each_period_samples_the_input_and_moves_its_charge_to_the_output; test:piperine-api/session::galleries::every_fence_of_d_runs	value	
 D.6/w14	value	c4fd1844ea0fde6b	test:piperine-conformance/conformance::gallery_d::d6_the_phases_follow_the_clock_and_never_overlap	value	
