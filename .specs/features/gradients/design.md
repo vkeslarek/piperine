@@ -320,7 +320,7 @@ impl EventMotion {
 
 // piperine-api, src/gradients.rs and src/request.rs (the approved API, B5)
 pub struct Gradients { pub entries: Vec<GradientEntry>, pub signal_columns: Vec<String> }
-pub struct GradientEntry { pub stream: String, pub instance: String, pub time: f64, pub field: String, pub param: String, pub value: Result<f64, NoGradient> }
+pub struct GradientEntry { pub stream: String, pub instance: String, pub time: Option<f64>, pub point: Option<SweptPoint>, pub field: String, pub param: String, pub value: Result<f64, NoGradient> }   // stamp(), as Record's
 pub enum NoGradient { Grazing { cross: String, time: f64 }, EventAppears { event: String }, NotCarried { what: String } }
 pub enum GradientAvailability { Available, None(NoGradientReason) }
 impl NoGradient { pub fn code(&self) -> &'static str; }                          // E0807, E0808, P0010; From<&MissingGradient>
@@ -377,6 +377,15 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D31 | a real field whose derivative is not carried is `NoGradient::NotCarried { what }`, code `P0010` (**a user of the API sees it**): the float fields of a `trace`, which no reaction commits | an entry left out breaks the pairing below, and a 0 is a wrong value |
 | D32 | **the order of `Gradients::entries` is a guarantee**: the records in the order the run gives them, then the real fields, then the key. The gradient search pairs the entries of `checks` with the run's records of `checks` by position; a count or an instance that differs is an error | a target written twice, or by two instances, has no other link between its margin and its slope. T25 owes the test |
 | D33 | a nonzero entry of `GradientParam.moves` that is not in the reads of its body is an error by name before the run | the plan and the host compute one set in two ways |
+| D34 | R7: an infeasible place minimizes the **sum** of what is missed, not the largest | the rank of a candidate is the sum; a step that lowers the largest can raise the sum and would be refused for ever (lane F) |
+| D35 | R7: each constraint keeps a reserve learnt from its last miss, which falls with the square of the region, and the linear program stays `1e-9` of a coordinate inside | with plain lines every step from the edge of a curved constraint lands outside, and the search claims a convergence it has not reached (lane F) |
+| D36 | `GradientEntry` has `time: Option<f64>` and `point: Option<SweptPoint>`, as `Record` has, and `stamp()` (**a user of the API sees it**) | a point of a `dc` sweep has no time; the entries of two points could not be told apart |
+| D37 | the words of the metadata are the `Display` of `GradientAvailability`: `yes`, `selects`, `discrete only`, `structural`, `not f64`, `excluded`, `foreign`; the command line and Python give the same text (**a user of the API sees it**) | one rule, in the API |
+| D38 | a batch (`sweeps`, `mc`, `optimize`) takes `gradients`: each point is a run with its own entries, in `PointResult.outcome.gradients`. The host prints or gives them per point, never drops them | a point is a run, and its outcome is there already |
+| D39 | `release` is refused beside `force`. `drive` of a port is allowed: what the host gives is a constant, with derivative 0, at a time that does not move (**a user of the API sees it**) | a driven value reads no param; a force cuts what it holds from the params |
+| D40 | `gradients` may name the param a `dc` run sweeps: the derivative at each point is that of a shift of the whole sweep, so a real carrier that keeps its value from an earlier point keeps its tangent too (**a user of the API sees it**) | it is what the difference of two whole runs gives, and the points of one sweep continue each other (§16.1) |
+| D41 | the columns: `d(<signal>)/d(<param>)`, full paths, in a `dc` and a `transient` table; in an `op` table, whose rows are the signals, `d(value)/d(<param>)`, one for each param (**a user of the API sees it**) | an `op` table has one row for each signal and a column `value` |
+| D42 | `cross` and `event` of a missing gradient start with the path of the instance whose body holds the crossing or the reaction; what follows is no guarantee | the solver knows a watch by its instance, and by a number there |
 
 The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus as the task asks, and nothing was compiled. T35 is the first proof that these signatures build.
 
@@ -393,7 +402,7 @@ The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus 
 
 In the box SMO's search uses, from the same start: linearize every objective and constraint; solve `max t` with `t <= f_i + g_i·d` for
 `worst`, or `max Σ g_i·d` for `sum`, under `c_j + a_j·d >= 0` and `|d| <= Δ`; judge the point. Better by `CandidateRank`: move, and double `Δ` when the
-gain was at least 0.75 of the predicted one. Otherwise halve `Δ`. An infeasible program minimizes the largest violation. It ends at `Δ < 1e-6`
+gain was at least 0.75 of the predicted one. Otherwise halve `Δ`. An infeasible program minimizes the sum of what is missed (D34), and each constraint keeps a reserve (D35). It ends at `Δ < 1e-6`
 (SMO's convergence size) or `max_iterations`. `Δ` starts at 0.25. The candidate count is one run each, gradients included.
 
 ## Oracles
