@@ -62,7 +62,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 246 | 1 | 0 | 12697 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2317 | 12 | 0 | 56288 | 249 |
+| `piperine-language` | 17 | 2317 | 12 | 0 | 56326 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
@@ -72,10 +72,10 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-plan` | 2 | 146 | 7 | 0 | 5912 | 0 |
 | `piperine-project` | 1 | 54 | 0 | 0 | 1372 | 0 |
 | `piperine-repository-guards` | 9 | 143 | 93 | 1 | 4473 | 27 |
-| `piperine-solver` | 7 | 432 | 43 | 1 | 14282 | 1 |
+| `piperine-solver` | 7 | 432 | 43 | 1 | 14283 | 1 |
 | `piperine-transpile` | 6 | 241 | 92 | 1 | 14022 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6727** | **861** | **5** | **208889** | **1377** |
+| **total** | **84** | **6727** | **861** | **5** | **208928** | **1377** |
 
 ## Difference
 
