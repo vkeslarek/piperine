@@ -109,7 +109,7 @@ impl CarrierTangents {
             reach.reaction((job.instance, job.reaction), span, &made);
             return Some((cause, reach.nets()));
         }
-        let jumping = || call.outputs.iter().zip(base).filter(|(output, _)| output.jumps_in_time());
+        let jumping = || call.outputs.iter().zip(base).filter(|(output, _)| output.jumps_in_time);
         let Tangent::Missing(cause) = jumping().next()?.0.after else { return None };
         jumping().filter_map(|(_, base)| base.net).for_each(|net| reach.net(net, DoubtSpan::Unknown));
         Some((cause, reach.nets()))
@@ -132,7 +132,7 @@ impl CarrierTangents {
         };
         let reads = scope.of(job.instance, &plan.readings[job.instance].reactions[job.reaction].reads)?;
         let rounded = self.rounded_writes(call, base, &reads);
-        let difference = CallDifference { reals: &self.state.reals, base, scale: self.state.samples.scales[param], call, rounded: &rounded };
+        let difference = CallDifference { reals: &self.state.reals, base, scale: self.state.samples.scales[param], call, rounded: &rounded, tick: plan.resolution.seconds_per_tick };
         if let Some(cause) = self.trigger_doubt(param, plan, store, job) {
             return Ok(difference.doubted(cause));
         }
@@ -182,7 +182,7 @@ impl CarrierTangents {
     fn commit_doubt(&self, job: &Job, planned: &Planned, output: &OutputTangent) -> Option<Doubt> {
         let elsewhere = match output.after {
             _ if !output.certain => output.doubt,
-            Tangent::Missing(cause) if output.jumps_in_time() || planned.settle => Some(cause),
+            Tangent::Missing(cause) if output.jumps_in_time || planned.settle => Some(cause),
             // held for the next time point as long as its delay is 0: any move of the delay makes it another commit
             Tangent::Known(slope) if planned.settle && slope != 0.0 => Some(CarrierTangents::order_changes(job)),
             _ => None,

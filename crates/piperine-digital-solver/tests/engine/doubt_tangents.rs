@@ -14,6 +14,7 @@ use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, EventPinInde
 use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write};
 use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::tangent::doubt::ImmediateStatement;
+use piperine_digital_solver::tangent::rounding::RoundedCall;
 use piperine_digital_solver::tangent::{Tangent, TangentCause};
 use piperine_digital_solver::tick::DigitalTick;
 
@@ -30,7 +31,8 @@ static THREE: [u8; 8] = 3.0f64.to_le_bytes();
 /// Definitions: 0 `above`, 1 when `target > 10` and else 0; 1 `before = target.prev()`; 2 the event `sure`, when `x` changed; 3 the event
 /// `maybe`, when `x` changed and `p > 2`, which at `p = 2` does not fire and does for any larger one.
 /// Reactions: 0 on `late`, `target <- x` after 1 ns; 1 on `now`, `target <- x` and `both <- x`; 2 on `sure` or `maybe`, `either <- 2` when
-/// `maybe` fired and else 1; 3 on `maybe`, `both <- 5`; 4 on `sure`, `both <- 7`.
+/// `maybe` fired and else 1; 3 on `maybe`, `both <- 5`; 4 on `sure`, `both <- 7`; 5 on `delay`, `bent <- 9` after `1 + |p - 2|` ns and
+/// `split <- 9` after 1 ns, or 2 ns when `p > 2`.
 struct Chances;
 static CHANCES: OnceLock<RawDeviceType> = OnceLock::new();
 
@@ -102,6 +104,9 @@ impl Chances {
         Chances::reaction(&mut builder, "either", &[sure, maybe], Read::event_pin_fired(maybe), &[either]);
         Chances::reaction(&mut builder, "maybe", &[maybe], value, &[both]);
         Chances::reaction(&mut builder, "sure", &[sure], value, &[both]);
+        let delay = builder.event_pin(EventPinSpecification::new("delay", Linkage::port(11)));
+        let (bent, split) = (Chances::real(&mut builder, "bent", 12), Chances::real(&mut builder, "split", 13));
+        Chances::reaction(&mut builder, "delay", &[delay], Read::discrete_pin_value(p), &[bent, split]);
         builder.freeze().expect("the chances shape freezes")
     }
 
@@ -163,7 +168,12 @@ impl DeviceImplementation for Chances {
                 site(0).commit(&if fired { 2.0f64 } else { 1.0 }, 0.0)?;
             }
             3 => site(0).commit(&5.0f64, 0.0)?,
-            _ => site(0).commit(&7.0f64, 0.0)?,
+            4 => site(0).commit(&7.0f64, 0.0)?,
+            _ => {
+                let p = frame.read::<f64>(ReadPosition::at(0))?;
+                site(0).commit(&9.0f64, (1.0 + (p - 2.0).abs()) * 1e-9)?;
+                site(1).commit(&9.0f64, if p > 2.0 { 2e-9 } else { 1e-9 })?;
+            }
         }
         Ok(ReactionOutcome::Continue)
     }
@@ -244,4 +254,17 @@ fn a_commit_of_the_same_bytes_leaves_the_previous_value_in_doubt() {
     run.fire("now", 30);
     assert_eq!(run.tangent("target"), Tangent::Known(0.0));
     let Tangent::Missing(_) = run.tangent("before") else { panic!("the change nobody saw is forgotten") };
+}
+
+#[test]
+fn a_delay_with_a_corner_loses_its_time_and_one_that_jumps_its_net() {
+    // at p = 2 neither delay has a derivative. `bent` is written near 1 ns on after any small move of p; `split` 1 ns later for a larger one
+    let mut run = Chances::run();
+    run.fire("delay", 10);
+    let cause = TangentCause::NoSlope { instance: 0, call: RoundedCall::Reaction(5) };
+    assert_eq!(run.engine.tangents().and_then(|tangents| tangents.due(0)), Some(Tangent::Missing(cause)));
+    assert_eq!((run.tangent("bent"), run.tangent("split")), (Tangent::Known(0.0), Tangent::Missing(cause)), "before either lands");
+    run.instant(DigitalTick(10 + Chances::NANOSECOND), 0.0).expect("the instant runs");
+    assert_eq!((run.value("bent"), run.value("split")), (9.0, 9.0));
+    assert_eq!((run.tangent("bent"), run.tangent("split")), (Tangent::Known(0.0), Tangent::Missing(cause)));
 }

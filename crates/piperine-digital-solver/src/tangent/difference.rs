@@ -24,7 +24,7 @@ use crate::run::Planned;
 use crate::store::Store;
 use crate::tick::DigitalTick;
 
-use super::held::ParamTangents;
+use super::held::{DifferenceRounding, ParamTangents};
 use super::leaves::{RealBytes, RealPlace, RealTable};
 use super::rounding::{RoundedCall, RoundedWrite};
 use super::{Tangent, TangentCause};
@@ -229,13 +229,9 @@ pub(crate) struct OutputTangent {
     pub(crate) doubt: Option<TangentCause>,
     /// Whether it is there after any small move of the param: when not, `doubt` says why.
     pub(crate) certain: bool,
-}
-
-impl OutputTangent {
-    /// Whether its delay jumps where the param is: the commit may be due at another time altogether.
-    pub(crate) fn jumps_in_time(&self) -> bool {
-        matches!(self.after, Tangent::Missing(TangentCause::NoSlope { .. }))
-    }
+    /// Whether its delay jumps where the param is: the commit may be due at another time altogether. A delay with a corner, or one that
+    /// moves by too little to be told from its rounding, has no derivative either and does not jump.
+    pub(crate) jumps_in_time: bool,
 }
 
 /// How everything one call gave moves with one param.
@@ -271,6 +267,8 @@ pub(crate) struct CallDifference<'c> {
     pub(crate) call: (usize, RoundedCall),
     /// What it gave from a rounded read that moves.
     pub(crate) rounded: &'c [RoundedWrite],
+    /// The length of a tick, seconds.
+    pub(crate) tick: f64,
 }
 
 impl CallDifference<'_> {
@@ -293,7 +291,7 @@ impl CallDifference<'_> {
 
     /// Everything the call gave, each derivative `tangent`.
     fn all(&self, tangent: Tangent, doubt: Option<TangentCause>) -> CallTangents {
-        let of = |output: &CallOutput| OutputTangent { after: tangent, leaves: output.carried(self.reals).into_iter().map(|leaf| (leaf, tangent)).collect(), doubt, certain: doubt.is_none() };
+        let of = |output: &CallOutput| OutputTangent { after: tangent, leaves: output.carried(self.reals).into_iter().map(|leaf| (leaf, tangent)).collect(), doubt, certain: doubt.is_none(), jumps_in_time: false };
         CallTangents { outputs: self.base.iter().map(of).collect(), doubt }
     }
 
@@ -323,13 +321,39 @@ impl CallDifference<'_> {
     /// The derivative of everything the call gave, from the calls of `steps`, the first of them at the step `first`; `ends` is what it
     /// gave at the first step that left alike what is not real.
     fn slopes(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, ends: &MovedOutputs) -> CallTangents {
-        let of = |(position, base): (usize, &CallOutput)| OutputTangent {
-            after: self.slope(steps, first, position, &|output| output.after),
+        let of = |(position, base): (usize, &CallOutput)| {
+            let after = self.slope(steps, first, position, &|output| output.after);
+            self.moving_output(steps, first, (position, base, after), ends)
+        };
+        CallTangents { outputs: self.base.iter().enumerate().map(of).collect(), doubt: None }
+    }
+
+    /// How `base`, what the call gave at `position`, moves, its delay by `after`. See [`slopes`](Self::slopes).
+    fn moving_output(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, (position, base, after): (usize, &CallOutput, Tangent), ends: &MovedOutputs) -> OutputTangent {
+        OutputTangent {
+            after,
+            jumps_in_time: matches!(after, Tangent::Missing(_)) && self.delay_jumps(steps, first, position),
             leaves: base.carried(self.reals).into_iter().map(|leaf| (leaf, self.slope(steps, first, position, &|output| output.real(leaf)))).collect(),
             doubt: self.in_variant(position, ends),
             certain: true,
+        }
+    }
+
+    /// Whether the delay of what the call gave at `position` jumps where the param is. A jump keeps its height at the two shortest steps,
+    /// `first` being the first; what a corner or a slope moves falls by 8 between them. One of less than a tick is no other time, and
+    /// neither is what the rounding of the reads makes of a delay, which is far less.
+    fn delay_jumps(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, position: usize) -> bool {
+        let middle = self.base[position].after;
+        let moved = |step: f64| {
+            let far = |outputs: &[CallOutput]| (outputs[position].after - middle).abs();
+            steps.borrow_mut().ends(step).map_or(f64::INFINITY, |(ahead, behind)| far(ahead).max(far(behind)))
         };
-        CallTangents { outputs: self.base.iter().enumerate().map(of).collect(), doubt: None }
+        let shortest = first / CentralDifference::SHRINK.powi(CentralDifference::SHORTER);
+        let (wide, narrow) = (moved(shortest * CentralDifference::SHRINK), moved(shortest));
+        // halfway, by ratio, between the 1 of a jump and the 8 of a corner
+        let falls = narrow * CentralDifference::SHRINK.sqrt() <= wide;
+        let least = self.tick.max(DifferenceRounding::UNITS * f64::EPSILON * middle.abs());
+        narrow > least && !(falls && wide.is_finite())
     }
 
     /// The derivative of the real `of` of what the call gave at `position`.
@@ -388,6 +412,7 @@ impl CallDifference<'_> {
         for (output, base) in written {
             if rounded.delay {
                 output.after = Tangent::Missing(rounded.cause);
+                output.jumps_in_time = false;
                 continue;
             }
             output.leaves.iter_mut().for_each(|(_, tangent)| *tangent = Tangent::Missing(rounded.cause));
