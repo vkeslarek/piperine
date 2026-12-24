@@ -260,3 +260,12 @@ fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
         assert_eq!(SourceElaboration::codes(&found), ["E0353"], "{body}");
     }
 }
+
+#[test]
+fn the_flow_a_placed_child_contributes_reaches_its_parent_through_the_analog_block_alone() {
+    // the child's body is a unit of its own: its parent holds no sum of the flow (GAPS L124), and reads the one the child's block binds
+    let design = |item: &str, bound: &str, read: &str| format!("module R(p: Electrical) {{ {item} }}\nanalog for R {{ i(p) +> 2.0 * v(p); {bound} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let r = R(a); }}\nanalog for Top {{ v(a) +> 1.0; i(o) +> v(o) - {read}; }}");
+    let found = SourceElaboration::run(&design("pub let z = i(p);", "", "r.z"), "Top").expect_err("a sum of another unit");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
+    SourceElaboration::ir(&design("", "let z = i(p);", "r.analog.z"), "Top");
+}

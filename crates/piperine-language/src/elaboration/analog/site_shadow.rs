@@ -497,14 +497,14 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The first site called under `id` that is not hoisted yet, in the order the source writes them.
-    fn first_site_in(&self, id: LoweredExpr) -> Option<SiteCall> {
+    pub(in crate::elaboration) fn first_site_in(&self, id: LoweredExpr) -> Option<SiteCall> {
         let inside = SiteUses::expressions_in(&self.state.builder, id);
         inside.iter().filter_map(|at| self.state.analog.marked_sites.get(at)).min_by_key(|call| (call.file, call.span.start)).copied()
     }
 
     /// Refuses `call`, which a loop that is not unrolled runs once in each pass, where a site has one result per solve: `E0416` for a
     /// site §11 rule 12 names, `P0001` for an `ac_stim` or a `bound_step`, which it does not.
-    pub(super) fn refuse_repeated(&mut self, call: Option<SiteCall>) {
+    pub(in crate::elaboration) fn refuse_repeated(&mut self, call: Option<SiteCall>) {
         let Some(SiteCall { site, file, span }) = call else {
             self.internal_error("a loop that holds a site of an `analog` block holds no call of one");
             return;

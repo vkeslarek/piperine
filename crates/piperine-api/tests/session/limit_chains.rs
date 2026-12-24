@@ -122,6 +122,24 @@ analog for Top {{ v(x) +> 3.0; }}
 }
 
 #[test]
+fn each_pass_of_a_loop_reads_the_limit_a_body_let_holds() {
+    // §14.7.2a: the limit converges to v(x) = 1, and each of the passes adds that value
+    let passes = [("while n < 3.0 { n = n + 1.0; s = s + held; }", 3.0), ("while n < 3.0 && held > 0.5 { n = n + 1.0; s = s + 2.0 * held; }", 6.0), ("for k in [2.0, 5.0] { if k > n { s = s + k * held; } }", 7.0)];
+    for (looped, wanted) in passes {
+        let source = format!(
+            "fn half(new: f64, old: f64) -> f64 {{ if new > old + 0.5 {{ old + 0.5 }} else {{ new }} }}
+module Stage(o: Electrical, x: Electrical) {{ let held = limit(x, half, 0.0); }}
+analog for Stage {{ let n = 0.0; let s = 0.0; {looped} i(o) +> v(o); i(gnd, o) +> s; }}
+module Top() {{ signal x: Electrical; signal o: Electrical; let t = Stage(o, x); }}
+analog for Top {{ v(x) +> 1.0; }}
+"
+        );
+        let value = LimitChains::first_value(&source, &RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["o".into()], ..RequestOverrides::default() });
+        assert!((value - wanted).abs() < 1e-9, "{looped}: {value}, by hand {wanted}");
+    }
+}
+
+#[test]
 fn a_stimulus_in_the_input_of_a_limit_reaches_the_output() {
     // §18 rule 7: the limit is its input in the sweep, so the phasor 1 is multiplied by what the output does with it
     LimitedSources::assert_output("potential(first) +> v(x) + ac_stim(1.0); let level = limit(first, half, 1.0);", "ac", 1.0);
