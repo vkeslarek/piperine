@@ -608,3 +608,57 @@ fn a_derivative_follows_a_signal_whose_value_has_no_name_where_it_stands() {
     let beside = Conditional::value(one, "", "i(s, gnd) +> 1.0e-4 * ddx(v(x), v(s)); v(x) +> v(s) * v(s);", "s");
     Bench::assert_close("beside the contribution", 10.0 / 2.2, beside);
 }
+
+/// A bench whose child nodes are read by more than one name: `m` holds 3 V and `v(s)`, `s` is 5 V.
+struct ReadTwice;
+
+impl ReadTwice {
+    /// `Cell` gives `v(a)²` through the signal `x` and at once, `Pair` and `Duo` the product of their two nodes, `Outer` and `Rows` place
+    /// them a level down.
+    const ITEMS: &str = "const PICK: f64 = 1.0;\nstruct Two { p: Electrical, n: Electrical }\n\
+module Cell(a: Electrical) { pub signal x: VSignal; }\nanalog for Cell { v(x) +> v(a) * v(a); let seen = v(x); let plain = v(a) * v(a); }\n\
+module Pair(a: [Electrical; 2]) { }\nanalog for Pair { let plain = v(a[0]) * v(a[1]); }\n\
+module Duo(d: Two) { }\nanalog for Duo { let plain = v(d.p) * v(d.n); }\n\
+module Outer(p: Electrical) { pub let c0 = Cell(p); }\n\
+module Rows(p: [Electrical; 2]) { for j in 0..2 { pub let cells = Cell(p[j]); } pub let both = Pair(p); }\n";
+    /// The array of nodes `m` and what holds it.
+    const ARRAY: (&str, &str) = ("    signal m: [Electrical; 2];\n", "    i(m[0], gnd) +> 1.0e-3 * (v(m[0]) - 3.0);\n    i(m[1], gnd) +> 1.0e-3 * (v(m[1]) - v(s));\n");
+
+    /// `ddx(value, against)` where `Top` places `body`; `over_the_array` for one connected to `m`.
+    fn slope(body: &str, over_the_array: bool, (value, against): (&str, &str)) -> f64 {
+        let (signals, held) = if over_the_array { ReadTwice::ARRAY } else { ("", "") };
+        let block = format!("    i(s, gnd) +> 1.0e-3 * v(s);\n{held}    let slope = ddx({value}, {against});\n    i(s, gnd) +> 0.0 * slope;\n");
+        Bench::new(ReadTwice::ITEMS, &format!("{signals}    {body}\n"), &block).operating_point(&["Top.slope"])[0]
+    }
+}
+
+#[test]
+fn sm29_a_port_of_a_child_is_the_node_its_placement_connects_for_a_derivative() {
+    // §8.2.8, §14.2.3: `s` and `c.a` are one net, so a derivative against either follows a read through the other: `d(s²)/ds = 2s = 10`,
+    // and `d(m0·m1)/dm1 = m0 = 3` (every value by hand)
+    for (body, over_the_array, read, expected) in [
+        ("let c = Cell(s);", false, ("c.analog.plain", "v(s)"), 10.0),
+        ("let c = Cell(s);", false, ("c.analog.plain", "v(c.a)"), 10.0),
+        ("let c = Cell(s);", false, ("c.analog.seen", "v(s)"), 10.0),
+        ("let c = Cell(s);", false, ("v(c.a) * v(c.a)", "v(s)"), 10.0),
+        // a node chosen at elaboration
+        ("let c = Cell(if PICK > 0.5 { s } else { n });", false, ("c.analog.plain", "v(s)"), 10.0),
+        ("let c = Cell(if PICK > 0.5 { s } else { n });", false, ("c.analog.plain", "v(n)"), 0.0),
+        // a node out of an array, an array port and one written in place: `d(s·n)/ds = n = 10`
+        ("let c = Cell(m[1]);", true, ("c.analog.plain", "v(m[1])"), 10.0),
+        ("let c = Pair(m);", true, ("c.analog.plain", "v(m[1])"), 3.0),
+        ("let c = Pair(m);", true, ("v(c.a[1]) * v(m[1])", "v(m[1])"), 10.0),
+        ("let c = Pair([s, n]);", false, ("c.analog.plain", "v(s)"), 10.0),
+        // a field of a bundle written in place
+        ("let c = Duo(Two { p: s, n: n });", false, ("c.analog.plain", "v(s)"), 10.0),
+        // two levels of children, by name and in generation
+        ("let o = Outer(s);", false, ("o.c0.analog.plain", "v(s)"), 10.0),
+        ("let o = Outer(s);", false, ("o.c0.analog.seen", "v(o.p)"), 10.0),
+        ("let o = Outer(s);", false, ("v(o.c0.a) * v(o.p)", "v(s)"), 10.0),
+        ("let r = Rows(m);", true, ("r.cells[1].analog.plain", "v(m[1])"), 10.0),
+        ("let r = Rows(m);", true, ("r.cells[1].analog.plain", "v(m[0])"), 0.0),
+        ("let r = Rows(m);", true, ("r.both.analog.plain", "v(m[1])"), 3.0),
+    ] {
+        Bench::assert_close(&format!("{body} {read:?}"), expected, ReadTwice::slope(body, over_the_array, read));
+    }
+}
