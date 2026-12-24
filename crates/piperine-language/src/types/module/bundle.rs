@@ -4,8 +4,7 @@
 //! (`E0251`), and a bundle read as a value, or a literal written anywhere but a connection, is `E0264`.
 
 use super::ModuleTyping;
-use crate::types::carrier::nature_identity::NatureIdentity;
-use crate::types::CheckedType;
+use crate::types::{CheckedType, Nominal};
 use crate::msl::ast::Direction;
 use crate::msl::Span;
 use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyTypeKind, FileId, PomResolution, StructClass};
@@ -71,7 +70,7 @@ impl ModuleTyping<'_, '_> {
                 return;
             }
             for field in &fields {
-                self.connect_input_field(nominal.declaration, view, field, file);
+                self.connect_input_field(nominal, view, field, file);
             }
             return;
         }
@@ -119,21 +118,18 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// One field of a literal given to the input of an `Fn` bound: a carrier or a node of the field's nature, else `E0263`.
-    fn connect_input_field(&mut self, owner: DeclarationId, view: BundleView, field: &BodyFieldInitializer, file: FileId) {
-        let declared = self.state.design.declaration_data(owner).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|name| name.text == field.name.text));
-        let Some(declared) = declared else { return };
+    fn connect_input_field(&mut self, bundle: &Nominal, view: BundleView, field: &BodyFieldInitializer, file: FileId) {
+        let Some((declared, expected)) = self.bundle_field(bundle, &field.name.text) else { return };
         let DeclarationKind::Field(data) = self.state.design.declaration_data(declared).kind.clone() else { return };
-        let Some(expected) = self.carriers().port_type(data.value_type) else { return };
+        // a nested bundle is judged by its literal (`literal_is_of`)
+        if self.is_bundle_type(expected.innermost()) {
+            return;
+        }
         let given = self.carriers().declared_port(field.value);
         if given.is_none() && self.connects_written_array(field.value, &expected, view.field_direction(data.direction)) {
             return;
         }
-        let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
-            (wanted, Some(found)) => wanted == found,
-            (_, None) => false,
-        };
-        if !fits {
+        if !self.connects_reference(field.value, given.as_ref().map(|(_, found)| found), &expected) {
             self.literal_field_mismatch(file, field, &field.name.text, &format!("a carrier or node of `{}`", expected.name(self.state.design)));
             self.expressions().infer(field.value);
             return;
@@ -163,11 +159,7 @@ impl ModuleTyping<'_, '_> {
     /// bundles it names; `place` the expression that names the bundle.
     fn connect_leaf(&mut self, given: &BundlePlace, target: &BundleLeaf, place: BodyExpressionId, file: FileId, span: Span) {
         let (Some(expected), Some(found)) = (self.placed_leaf_type(target.declaration), self.placed_type(given)) else { return };
-        let same = match (expected.innermost(), found.innermost()) {
-            (CheckedType::Node(wanted), CheckedType::Node(found_nature)) => NatureIdentity::compatible(self.state.design, *wanted, *found_nature) && Self::same_levels(&found, &expected),
-            _ => found.fits(&expected),
-        };
-        if !same {
+        if !self.reference_meets(place, &found, &expected) {
             let message = format!("the field `{}` of a bundle is `{}` and the port takes `{}` (§7 rule 14)", target.path, found.name(self.state.design), expected.name(self.state.design));
             self.coded(file, "E0251", span, message, "field of another type");
             return;
@@ -175,16 +167,6 @@ impl ModuleTyping<'_, '_> {
         if matches!(&self.state.design.declaration_data(target.declaration).kind, DeclarationKind::Port(p) if p.direction == Some(Direction::Out)) && matches!(found.innermost(), CheckedType::Carrier { .. }) {
             let element = self.carriers().element_of_place(given);
             self.hand_over_element(given.declaration, element, place, span, file);
-        }
-    }
-
-    /// Whether two types have the same array levels, each of a length that fits the other's (a node field compares its natures
-    /// apart).
-    fn same_levels(found: &CheckedType, expected: &CheckedType) -> bool {
-        match (found, expected) {
-            (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found_length.fits(wanted_length) && Self::same_levels(found, wanted),
-            (CheckedType::Array(..), _) | (_, CheckedType::Array(..)) => false,
-            _ => true,
         }
     }
 
@@ -247,12 +229,7 @@ impl ModuleTyping<'_, '_> {
         if given.is_none() && self.connects_written_array(field.value, &expected, direction) {
             return;
         }
-        let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
-            (wanted, Some(found)) => wanted == found,
-            (_, None) => false,
-        };
-        if !fits {
+        if !self.connects_reference(field.value, given.as_ref().map(|(_, found)| found), &expected) {
             self.literal_field_mismatch(file, field, &leaf.path, &format!("a carrier or node of `{}`", expected.name(self.state.design)));
             self.expressions().infer(field.value);
             return;
@@ -278,10 +255,14 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The type of the port leaf `leaf` of the module being placed, under the arguments the placement gives its generic parameters.
+    /// The type of the port leaf `leaf` of the module being placed, under the arguments the placement gives its generic parameters, a
+    /// term over the module's params read through the value being given.
     fn placed_leaf_type(&mut self, leaf: DeclarationId) -> Option<CheckedType> {
         match &self.state.design.declaration_data(leaf).kind {
-            DeclarationKind::Port(p) => self.generics().port_type_under_placement(p.value_type),
+            DeclarationKind::Port(p) => {
+                let given = self.state.generics.given();
+                self.generics().port_type_given(p.value_type, given)
+            }
             _ => None,
         }
     }

@@ -1,7 +1,7 @@
 //! The array lengths a module writes over its own params (`[f64; n]`, `Tail<{ n }>`, §8.1.2), compared where the params have their
 //! values: a pair that met inside the module in each body it is lowered to, and a value given to one of its params or ports where
 //! it is placed, the length wanted over the params of the module placed and the one found over those of the body that places it.
-//! Two lengths that differ are `E0180`, or `E0210` for an initial value. A length with no value is refused where its type is lowered.
+//! Two lengths that differ are `E0180`, `E0210` for an initial value, or `E0251` for what a carrier and its port carry. A length with no value is refused where its type is lowered.
 
 use piperine_ir::TypeConstant;
 
@@ -10,7 +10,7 @@ use super::FunctionLowering;
 use crate::elaboration::constants::{Bindings, GivenLength, PlacedLength, PlacedLengths};
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
-use crate::types::{ConstTerm, FoldValues, Length, LengthMeasure, Obligation, Substitution};
+use crate::types::{ConstTerm, FoldValues, Length, LengthMeasure, LengthMeeting, Obligation, Substitution};
 
 /// What the const parameters and the module params of one body stand for.
 struct LengthReading {
@@ -46,7 +46,7 @@ impl FunctionLowering<'_, '_, '_> {
                 Obligation::SameLength { file, span, expected, found, under, meeting, measure } => {
                     if self.is_read_through_different_instances(expected) || self.is_read_through_different_instances(found) {
                         let message = format!("mismatched types in `{name}`: a {} read here is not the same in every instance of the generation it names", Self::word_of(*measure));
-                        self.report(*file, Diagnostic::new("E0180", message, *span, Self::label_of(*measure)));
+                        self.report(*file, Diagnostic::new(Self::code_of(*meeting), message, *span, Self::label_of(*measure)));
                         continue;
                     }
                     let wanted = LengthReading { params: reading.params.clone(), values: self.values_under(under, &reading.values) };
@@ -93,7 +93,7 @@ impl FunctionLowering<'_, '_, '_> {
             self.state.constants.set_frame_params(outer);
             let compared = self.compared((name.as_str(), length.measure), (length.file, length.span), (&Length::Generic(length.wanted.clone()), wanted), (&Length::Generic(length.own.clone()), length.found));
             if let Some(differing) = compared.filter(|(wanted, found)| wanted != found) {
-                self.report(length.file, Self::lengths_differ(length.measure, &name, differing, length.span));
+                self.report(length.file, Self::lengths_differ_in((length.meeting, length.measure), &name, differing, length.span));
                 agree = false;
             }
         }
@@ -105,6 +105,14 @@ impl FunctionLowering<'_, '_, '_> {
         match measure {
             LengthMeasure::Elements => "length",
             LengthMeasure::Bits => "width",
+        }
+    }
+
+    /// The code of two const terms the rule `meeting` compares over the index of a generation, which has no one value.
+    fn code_of(meeting: LengthMeeting) -> &'static str {
+        match meeting {
+            LengthMeeting::Value | LengthMeeting::InitialValue => "E0180",
+            LengthMeeting::Connection => "E0251",
         }
     }
 
@@ -151,12 +159,15 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The number of elements `length` stands for over `reading`: an expression has the value the evaluator gives it, which wraps
-    /// at the type it is written with (§1 rule 6), else the one it folds to.
+    /// at the type it is written with (§1 rule 6), a `bool` as 0 or 1, else the one it folds to.
     fn length_read(&mut self, length: &Length, reading: &LengthReading) -> Option<i128> {
         if let Length::Generic(ConstTerm::Expression(expression)) = length
-            && let Ok(TypeConstant::Integer(count)) = self.state.constants.value(*expression, &reading.params)
         {
-            return Some(count);
+            match self.state.constants.value(*expression, &reading.params) {
+                Ok(TypeConstant::Integer(count)) => return Some(count),
+                Ok(TypeConstant::Bool(flag)) => return Some(i128::from(flag)),
+                _ => {}
+            }
         }
         self.length_value(length, &reading.values)
     }

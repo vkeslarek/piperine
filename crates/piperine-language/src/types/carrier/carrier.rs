@@ -284,11 +284,12 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn declared_port(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, CheckedType)> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.declared_port(*inner),
-            // one element of an array of carriers or of nodes (CV-24): the carrier the element is, of the array's declaration
+            // one element of an array of carriers, of nodes or of references of a type parameter (CV-24): what the element is, of the array's
+            // declaration
             // a range of them is the array of their values, which names no carrier (§1.5.9)
             BodyExpressionKind::Index { index, .. } if matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) => None,
             BodyExpressionKind::Index { expression: base, .. } => match self.declared_port(*base)? {
-                (decl, CheckedType::Array(element, _)) if element.is_carrier_element() => Some((decl, *element)),
+                (decl, CheckedType::Array(element, _)) if element.is_carrier_element() || self.modules().takes_reference(element.innermost()) => Some((decl, *element)),
                 _ => None,
             },
             BodyExpressionKind::Path(path) => {

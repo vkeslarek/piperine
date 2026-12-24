@@ -214,17 +214,23 @@ impl<'d, 't> ConstEval<'d, 't> {
             return None;
         }
         self.types.value_type(expr)?;
-        self.types.folded_once(expr, |read| self.parameter_number(read), || {
-            let mut apart = ConstEval::new(self.design, self.types);
-            apart.set_limits(self.limits);
-            apart.depth = self.depth + 1;
-            apart.substitution = self.substitution.clone();
-            apart.given_levels = self.given_levels.clone();
-            apart.frame_params = self.frame_params.clone();
-            // a param wider than 64 bits is an entry of this evaluator
-            apart.wides = self.wides.clone();
-            apart.counted(expr)
-        })
+        self.types.folded_once(expr, |read| self.parameter_number(read), || self.apart()?.counted(expr))
+    }
+
+    /// An evaluator of its own under what this instance binds. `None` where this one is nested too deep for another.
+    fn apart(&self) -> Option<ConstEval<'d, 't>> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        let mut apart = ConstEval::new(self.design, self.types);
+        apart.set_limits(self.limits);
+        apart.depth = self.depth + 1;
+        apart.substitution = self.substitution.clone();
+        apart.given_levels = self.given_levels.clone();
+        apart.frame_params = self.frame_params.clone();
+        // a param wider than 64 bits is an entry of this evaluator
+        apart.wides = self.wides.clone();
+        Some(apart)
     }
 
     /// The integer the const parameter or the param `parameter` is here.
@@ -272,7 +278,21 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `ty` with the const terms it holds, an array length, an integer width or an argument of a generic type, folded over the const
     /// arguments of the substitution; `T::WIDTH` is the level count of the type `T` is given (§2).
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
-        ty.reading_terms(&|term| self.number_of(term))
+        ty.replacing_terms(&|term| self.number_of(term).map(ConstTerm::Value).or_else(|| self.argument_here(term)))
+    }
+
+    /// The const term `term`, an argument of a generic type, as the `bool` or the negative number it is here (`Flag<{ n }>` over a param
+    /// `n: bool`), which count nothing. `None` for a term of another type and for one that has no value here.
+    fn argument_here(&self, term: &ConstTerm) -> Option<ConstTerm> {
+        let ConstTerm::Expression(expression) = term else { return None };
+        if !matches!(self.types.value_type(*expression)?, CheckedType::Bool | CheckedType::Integer(_)) {
+            return None;
+        }
+        match self.apart()?.value(*expression, &self.frame_params) {
+            Ok(TypeConstant::Bool(flag)) => Some(ConstTerm::Bool(flag)),
+            Ok(TypeConstant::Integer(number)) => Some(ConstTerm::Value(number)),
+            _ => None,
+        }
     }
 
     /// The integer the const term `term` is in the instance being lowered, `None` for a parameter nothing gives and for an

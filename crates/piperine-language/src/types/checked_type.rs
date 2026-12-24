@@ -343,8 +343,17 @@ impl CheckedType {
     /// length built from const parameters agrees with any other length until the item is instantiated
     /// ([`Length::fits`]); the arguments of a generic type are compared the same way.
     pub fn fits(&self, expected: &CheckedType) -> bool {
+        self.fits_by(expected, &|_| false)
+    }
+
+    /// [`CheckedType::fits`] where a const argument `is_open` says has its value only in a body may be any other: the two are
+    /// compared there ([`CheckedType::deferred_lengths`]).
+    pub(in crate::types) fn fits_by(&self, expected: &CheckedType, is_open: &dyn Fn(&ConstTerm) -> bool) -> bool {
+        let all_fit = |found: &[CheckedType], wanted: &[CheckedType]| found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits_by(wanted, is_open));
         match (self, expected) {
-            (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found.fits(wanted) && found_length.fits(wanted_length),
+            (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found.fits_by(wanted, is_open) && found_length.fits(wanted_length),
+            // one discrete nature is of one value type (§6.1.3)
+            (CheckedType::Carrier { nature: found, value: found_value }, CheckedType::Carrier { nature: wanted, value: wanted_value }) => found == wanted && found_value.fits_by(wanted_value, is_open),
             // `gnd` is a node of every continuous nature (§6 rule 1): it stands where a node of a nature is wanted, and one such
             // node where any node is (the arms of a node chosen at elaboration, §1.4.7)
             (CheckedType::AnyNode, CheckedType::Node(_)) | (CheckedType::Node(_), CheckedType::AnyNode) => true,
@@ -356,19 +365,19 @@ impl CheckedType {
             (CheckedType::OpenInteger(_), other) | (other, CheckedType::OpenInteger(_)) => other.is_integer(),
             // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
             (CheckedType::GenericFloat { width }, other) | (other, CheckedType::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
-            (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
+            (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => all_fit(found, wanted),
             // a range fits by its elements, whichever bounds it has: they are one type (H.9), and an iteration over one with
             // no end stops the run; an iterator fits by its elements where it runs backwards when that is wanted
-            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) => found.fits(wanted),
-            (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => (*found_reversible || !*wanted_reversible) && found.fits(wanted),
-            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
+            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) => found.fits_by(wanted, is_open),
+            (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => (*found_reversible || !*wanted_reversible) && found.fits_by(wanted, is_open),
+            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => all_fit(found, wanted) && found_result.fits_by(wanted_result, is_open),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.declaration == wanted.declaration
                     && found.arguments.len() == wanted.arguments.len()
                     && found.arguments.iter().zip(&wanted.arguments).all(|pair| match pair {
-                        (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fits(wanted),
+                        (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fits_by(wanted, is_open),
                         // an argument of a placed module has its value where the module is placed
-                        (GenericValue::Const(found), GenericValue::Const(wanted)) => found == wanted || !found.placed_terms().is_empty() || !wanted.placed_terms().is_empty(),
+                        (GenericValue::Const(found), GenericValue::Const(wanted)) => found == wanted || [found, wanted].into_iter().any(|term| !term.placed_terms().is_empty() || is_open(term)),
                         (found, wanted) => found == wanted,
                     })
             }
@@ -383,7 +392,7 @@ impl CheckedType {
     pub fn fixes_an_opaque_width(&self, expected: &CheckedType, opaque: &dyn Fn(DeclarationId) -> bool) -> bool {
         match (self, expected) {
             (CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. }, CheckedType::Integer(_) | CheckedType::UnsignedInteger(_)) | (CheckedType::Integer(_) | CheckedType::UnsignedInteger(_), CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. }) => opaque(*parameter),
-            (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) | (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) => found.fixes_an_opaque_width(wanted, opaque),
+            (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) | (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) | (CheckedType::Carrier { value: found, .. }, CheckedType::Carrier { value: wanted, .. }) => found.fixes_an_opaque_width(wanted, opaque),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).any(|(found, wanted)| found.fixes_an_opaque_width(wanted, opaque)),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) => found.arguments.iter().zip(&wanted.arguments).any(|pair| match pair {
                 (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fixes_an_opaque_width(wanted, opaque),
@@ -425,7 +434,7 @@ impl CheckedType {
                 pairs
             }
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).collect(),
-            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) => found.deferred_lengths(wanted),
+            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) | (CheckedType::Carrier { value: found, .. }, CheckedType::Carrier { value: wanted, .. }) => found.deferred_lengths(wanted),
             (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).chain(found_result.deferred_lengths(wanted_result)).collect(),
             // the type arguments of one generic item: `Option<[f64; N]>` where `Option<[f64; 2]>` is wanted
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
