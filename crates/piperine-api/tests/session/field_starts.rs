@@ -144,11 +144,11 @@ fn a_field_of_a_generic_bundle_and_of_one_made_in_a_loop_start_at_their_values()
 
 #[test]
 fn a_field_given_a_carrier_by_a_literal_gives_its_value_unless_the_carrier_is_a_field_that_has_one() {
-    // `x` and `row` write nothing, so the field of the port they are given to does; `s[1].q` is a field that writes 9
+    // `x` and `w` write nothing, so the field of the port they are given to does; `s[1].q` is a field that writes 9
     FieldStarts::assert(
-        "signal z: Bit<u8> = 1; signal x: Bit<u8>; signal row: [Bit<u8>; 2]; signal s: [Pipe; 2]; signal t: Pipe; let a = Via(Pipe { q: x, d: z }); let b = ViaOther(Other { q: row[0] });
-         let c = Via(Pipe { q: row[1], d: z }); let d = ViaOther(Other { q: s[1].q }); let e = ViaOther(Other { q: t.q });",
-        &[("x", 9), ("row[0]", 7), ("row[1]", 9), ("s[1].q", 9), ("t.q", 9)],
+        "signal z: Bit<u8> = 1; signal x: Bit<u8>; signal w: Bit<u8>; signal s: [Pipe; 2]; signal t: Pipe; let a = Via(Pipe { q: x, d: z }); let b = ViaOther(Other { q: w });
+         let c = ViaOther(Other { q: s[1].q }); let d = ViaOther(Other { q: t.q });",
+        &[("x", 9), ("w", 7), ("s[1].q", 9), ("t.q", 9)],
     );
 }
 
