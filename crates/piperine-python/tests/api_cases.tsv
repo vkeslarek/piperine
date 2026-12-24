@@ -239,3 +239,22 @@ Session::run_until	Session.run_until	test_a_crossing_stops_where_the_rust_host_s
 Session::continue_to	Session.continue_to	test_continue_and_analyze_here	the stop moves
 Session::analyze_here	Session.analyze_here	test_continue_and_analyze_here	ac at the last instant
 RunSink	Table.records	test_continue_and_analyze_here	the run's records stay the run's
+GradientEntry	Gradient	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+GradientEntry	Gradient.field	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+GradientEntry	Gradient.instance	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+GradientEntry	Gradient.param	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+GradientEntry	Gradient.stream	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+GradientEntry	Gradient.time	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+GradientEntry	Gradient.value	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+Gradients	Gradients	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+Gradients	Gradients.entries	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+Gradients	Gradients.signal_columns	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
+NoGradient	NoGradient	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+NoGradient	NoGradient.message	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+NoGradient	NoGradient.cross	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+NoGradient	NoGradient.event	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+NoGradient	NoGradient.time	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+NoGradient	NoGradient.what	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+NoGradient::code	NoGradient.code	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
+ParamInfo	ParamInfo.gradient	test_metadata_says_which_params_have_a_gradient	available, or excluded
+RunOutcome	Outcome.gradients	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names

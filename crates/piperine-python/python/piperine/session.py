@@ -26,6 +26,7 @@ from . import _piperine
 from .built import Built
 from .control import NOW, START, Instant, SessionState, Stop, Wait, _Arguments
 from .fourier import FourierTable
+from .gradients import Gradients
 from .metadata import Metadata
 from .record import Record
 from .source import NodeSource
@@ -93,20 +94,23 @@ class NoiseReport:
 
 @dataclass(frozen=True)
 class Outcome:
-    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient."""
+    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient and
+    ``gradients`` of a run with the key ``gradients``."""
 
     noise: NoiseReport | None
     fourier: Mapping[str, FourierTable]
     statistics: TransientStatistics | None
+    gradients: Gradients | None
 
     @classmethod
     def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
-        """The outcome of the native ``(noise, tables, counts)`` of a session or of a point of a batch."""
-        report, tables, counts = sections
+        """The outcome of the native ``(noise, tables, counts, gradients)`` of a session or of a point of a batch."""
+        report, tables, counts, derivatives = sections
         noise = NoiseReport._from_native(report) if report is not None else None
         statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
         fourier = {table.signal: table for table in map(FourierTable._from_native, tables)}
-        return cls(noise, MappingProxyType(fourier), statistics)
+        gradients = None if derivatives is None else Gradients._from_native(derivatives)
+        return cls(noise, MappingProxyType(fourier), statistics, gradients)
 
 
 class Session:
