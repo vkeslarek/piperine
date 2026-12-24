@@ -1,44 +1,44 @@
 # skeleton
 # item	class	fingerprint	accepts	refuses	note
-8/1		209e84ef2e9c7fa4			
-8/2		ffe834f39688b150			
-8/3		00f86ead52335a3d			proposed: test:piperine-language/types_modules::results::a_module_with_a_result_is_typed
-8/4		d588b9703102a3de			
-8/5		61a47153b8eeebbf			
-8/6		1a9d4d9bf792c047			
-note 8/1		43227ab67aa1d053			
-8/7		d933b3fed7ad2cc5			
-8/8		cc59d2e1a3c4c5e8			
-8.1.4		276a1b07a18f6147			proposed: test:piperine-language/types_modules::ports::an_element_of_an_array_port_of_a_nature_parameter_is_a_node_when_placed;test:piperine-language/types_modules::ports::a_device_port_list_is_checked_in_its_definition_whatever_its_placement;test:piperine-language/types_modules::ports::an_array_port_of_a_nature_parameter_is_not_e0324;test:piperine-language/types_modules::ports::a_nested_array_port_of_a_nature_parameter_checks_and_its_literal_connects_each_element
-8.1.5		f456e562abe48988			proposed: test:piperine-language/types_analog::natures::a_direction_on_a_resolved_port_is_e0310;test:piperine-language/types_analog::natures::a_project_discrete_port_without_a_direction_is_e0310;test:piperine-language/types_analog::natures::an_impl_resolve_makes_a_discrete_nature_resolved;test:piperine-language/types_carriers::drives::own01_ac4_direction_written_port_no_one_driver_port
-8.1.6		eb54038980ca2dd1			
-8.1.7		9f9e6437938591a7			proposed: test:piperine-language/elab_digital::initial_values::a_connected_in_port_takes_the_connection;test:piperine-api/session::top_ports::a_connected_in_port_holds_the_connection_from_the_start;test:piperine-language/types_carriers::drives::own02_ac5_port_has_value_instance_connects_connection_give;test:piperine-language/types_carriers::carriers::an_initial_value_of_the_wrong_kind_is_e0210
-8.1.8		c76d1c83b5eb0ade			proposed: test:piperine/book::core_std::a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was
-8.1.9		34b51bc9ad6f3b25			proposed: test:piperine-language/elab_digital::results::a_value_input_passed_by_name_reads_its_argument;test:piperine-language/types_modules::modules::a_named_connection_that_is_no_trailing_option_input_is_e0140;test:piperine-language/types_modules::modules::a_trailing_option_value_input_passed_by_name_binds_it
-8.1.10		60c7971991fed046			proposed: test:piperine-language/elab_digital::digital_forms::an_array_port_of_nodes_takes_every_array_its_elements_name;test:piperine-language/elab_structure::structure::an_array_of_nodes_written_in_place_fills_an_array_port;test:piperine-language/elab_digital::carrier_arrays::an_argument_of_another_length_than_a_param_length_is_e0313_at_elaboration;test:piperine-language/elab_structure::handles::a_node_of_a_child_connects_to_another_placement
-8.1.11		af44f1632c8dad61			proposed: test:piperine-language/types_carriers::carriers::an_out_port_takes_only_a_carrier_the_parent_hands_over;test:piperine-language/types_modules::modules::an_expression_on_a_carrier_port_that_is_not_in_is_e0315;test:piperine-language/types_modules::modules::a_node_of_another_nature_is_e0251
-8.1.12		a6e8daf837d020f3			proposed: test:piperine-language/elab_digital::ports::call06_ac3_in_port_connected_discrete_expression_anonymous_definition;test:piperine-language/types_carriers::carriers::a_continuous_expression_at_an_in_port_is_e0316
-8.1.13		69733bbe70582687			proposed: test:piperine-language/elab_structure::generic_modules::a_value_given_to_a_module_is_compared_with_the_length_its_params_give
-8.1.14		f5eafd15b7aa3397			proposed: test:piperine-language/elab_values::entry_points::a_top_with_a_result_and_no_value_input_is_e0811
-note 8.1/1		e690b4a12c3a741a			
-note 8.1/2		a6b10cdae2f55ac9			
-8.1.1		86588ff4f7a2f9bf			proposed: test:piperine-cli/commands::run::check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param;test:piperine-language/elab_structure::generic_modules::what_a_generic_module_writes_folds_under_the_arguments_of_its_instance
-8.1.2		2f575af789c5bb2f			proposed: test:piperine-language/elab_analog::analog::the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands;test:piperine-language/elab_structure::generic_modules::a_param_read_by_a_generic_argument_or_a_length_is_structural;test:piperine-language/types_modules::structural_params::the_checker_and_the_key_params_agree_on_what_is_structural;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it
-8.1.3		411b641ead9de9f9			
-8.1.15		26949a3a5a150bbd			proposed: test:piperine-language/types_modules::modules::integer_enum_and_option_params_type_check;test:piperine-parity/source_structure::params::a_composite_param_needs_no_repr_and_no_read_by_analog;test:piperine-parity/source_structure::params::a_payload_enum_param_runs_its_variant;test:piperine-parity/source_structure::params::a_unit_enum_with_no_derive_is_a_param
-8.1.16		735efef1031abdf2			proposed: test:piperine-parity/source_values::fixes::every_function_form_runs_in_a_param_value;test:piperine-language/elab_structure::nested_reach::a_placement_in_generation_reads_a_param_of_its_module_and_the_loop_variable;test:piperine-language/elab_structure::templates::a_param_default_dispatches_the_trait_of_a_template_param;test:piperine-language/elab_values::params::a_default_that_reads_earlier_params_is_folded_per_instance
-8.1.17		95e589adce33233c			proposed: test:piperine-api/params::options::own02_ac10_give_param_last_value_bound_order_default;test:piperine-language/elab_structure::bound_params::own02_ac9_param_has_no_default_nothing_binds_report;test:piperine-language/elab_structure::bound_params::the_host_binds_a_required_param_of_the_top;test:piperine-parity/source_structure::templates::a_const_template_leaves_an_option_param_out
-8.1.18		8b5402a2f8a5f287			
-8.1.19		6b0e895cc8e061dd			proposed: test:piperine-language/elab_structure::structure::a_param_value_let_may_read_another_let;test:piperine-api/session::closure_params::a_closure_param_passed_on_runs_the_closure_it_holds;test:piperine-language/elab_structure::structure_forms::a_param_value_with_a_let_is_computed_by_a_function_of_the_params_it_reads;test:piperine-language/elab_values::params::a_bound_value_that_is_not_constant_is_refused
-8.1.20		676aca42697bc7f9			proposed: test:piperine-language/types_generics::generation::a_param_inside_generation_is_e0322
-8.1.21		72a8b52e45e67aa6			proposed: test:piperine-language/types_modules::implicit::temperature_is_an_option_of_the_run
-note 8.1/3		1d28c0b41f956bb3			
-note 8.1/4		24bcc88980f52830			
-note 8.1/5		60a1cbce45971558			
-8.1.22		99dce53d1899636d			
-8.1.23		292ec52bc39b9bf2			proposed: test:piperine-language/elab_structure::structure_forms::a_param_value_with_a_let_is_computed_by_a_function_of_the_params_it_reads;test:piperine-cli/commands::options::a_param_is_checked_at_equality_and_against_the_others;test:piperine-api/session::session::params_passed_through_a_wrappers_placement_run
-8.1.24		cd398506dfb13c09			
-8.1.25		63ddc5a2970f5308			
+8/1	refusable	209e84ef2e9c7fa4	case:structure/module_in_inline_mod_accept.msl	case:structure/module_in_body_refused.msl	
+8/2	refusable	ffe834f39688b150	case:structure/module_name_is_a_type_accept.msl	case:structure/module_and_type_one_name_refused.msl	
+8/3	refusable	00f86ead52335a3d	case:structure/result_typed_accept.msl	case:structure/result_missing_refused.msl;case:structure/result_wrong_type_refused.msl;case:structure/trailing_expression_without_arrow_refused.msl	
+8/4	refusable	d588b9703102a3de	case:structure/where_after_ports_holds_accept.msl	case:structure/where_after_ports_false_refused.msl;case:structure/where_not_bool_refused.msl	
+8/5	refusable	61a47153b8eeebbf	case:structure/behavior_block_in_another_mod_of_the_file_accept.msl	case:structure/behavior_block_for_a_module_of_another_file_refused.msl	
+8/6	refusable	1a9d4d9bf792c047	case:structure/module_takes_impls_accept.msl;case:structure/behavior_blocks_share_named_expression_accept.msl	case:structure/behavior_blocks_share_no_local_refused.msl	
+note 8/1	definition	43227ab67aa1d053	-	-	see 8/3
+8/7	definition	d933b3fed7ad2cc5	-	-	see 8.2.29, 8.2.1
+8/8	definition	cc59d2e1a3c4c5e8	-	-	see 8.1.1, 8.2.7, 8.3.3
+8.1.4	refusable	276a1b07a18f6147	case:structure/ports_of_every_kind_accept.msl	case:structure/value_port_without_result_refused.msl	
+8.1.5	refusable	f456e562abe48988	case:structure/directions_of_each_kind_accept.msl	case:structure/direction_on_a_node_port_refused.msl;case:structure/discrete_port_without_direction_refused.msl;case:structure/direction_on_an_operand_refused.msl	
+8.1.6	refusable	eb54038980ca2dd1	case:structure/ports_and_params_run.msl	case:structure/write_to_in_port_refused.msl	
+8.1.7	refusable	9f9e6437938591a7	case:structure/ports_and_params_run.msl;test:piperine-api/session::top_ports::own02_ac6_top_module_has_port_start_value_else;test:piperine-api/session::top_ports::a_connected_in_port_holds_the_connection_from_the_start	case:structure/port_initial_value_reads_a_carrier_refused.msl;case:structure/port_initial_value_reads_analysis_refused.msl;case:structure/port_initial_value_on_a_node_refused.msl;case:structure/port_initial_value_on_an_operand_refused.msl;case:structure/port_initial_value_on_a_bundle_refused.msl;case:structure/connected_in_port_initial_value_warned.msl	
+8.1.8	refusable	c76d1c83b5eb0ade	case:structure/ports_and_params_run.msl	case:structure/unconnected_port_refused.msl	
+8.1.9	refusable	34b51bc9ad6f3b25	case:structure/ports_and_params_run.msl	case:structure/named_required_operand_refused.msl	
+8.1.10	refusable	60c7971991fed046	case:structure/array_of_nodes_port_accept.msl	case:structure/array_port_of_another_length_refused.msl;case:structure/port_of_another_nature_refused.msl	
+8.1.11	refusable	af44f1632c8dad61	case:structure/out_port_given_a_carrier_accept.msl	case:structure/out_port_given_an_expression_refused.msl	
+8.1.12	refusable	a6e8daf837d020f3	case:structure/ports_and_params_run.msl	case:structure/in_port_given_a_continuous_expression_refused.msl	
+8.1.13	value	69733bbe70582687	case:structure/operand_takes_a_probe_accept.msl	value	
+8.1.14	refusable	f5eafd15b7aa3397	test:piperine-api/host::host_sources::a_dc_source_sets_the_port_at_the_operating_point	test:piperine-api/host::host_sources::an_undriven_node_port_is_e0810;test:piperine-language/elab_values::entry_points::a_top_with_a_result_and_no_value_input_is_e0811	
+note 8.1/1	definition	e690b4a12c3a741a	-	-	see 8.1.7
+note 8.1/2	definition	a6b10cdae2f55ac9	-	-	see 8.1.11
+8.1.1	refusable	86588ff4f7a2f9bf	case:structure/where_reads_earlier_params_accept.msl	case:structure/where_reads_a_later_param_refused.msl;case:structure/where_false_at_elaboration_refused.msl;case:structure/where_reads_a_probe_refused.msl;case:structure/where_not_bool_refused.msl;test:piperine-cli/commands::run::check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param	
+8.1.2	refusable	2f575af789c5bb2f	case:structure/ports_and_params_run.msl;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	case:structure/delay_max_presence_from_a_probe_refused.msl;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	
+8.1.3	definition	411b641ead9de9f9	-	-	see 8.1.15; a statement of what is no model text: units, aliases, distributions and nodesets have no syntax to refuse
+8.1.15	refusable	26949a3a5a150bbd	case:structure/params_of_every_value_type_accept.msl	case:structure/param_of_a_node_type_refused.msl;case:structure/param_of_a_carrier_type_refused.msl	
+8.1.16	refusable	735efef1031abdf2	case:structure/ports_and_params_run.msl	case:structure/default_reads_a_later_param_refused.msl;case:structure/default_reads_itself_refused.msl	
+8.1.17	refusable	95e589adce33233c	case:structure/ports_and_params_run.msl	case:structure/required_param_unbound_refused.msl	
+8.1.18	refusable	8b5402a2f8a5f287	case:structure/ports_and_params_run.msl	case:structure/block_names_no_param_refused.msl;case:structure/block_names_a_param_twice_refused.msl	
+8.1.19	refusable	6b0e895cc8e061dd	case:structure/ports_and_params_run.msl	case:structure/bound_value_reads_a_carrier_refused.msl;case:structure/bound_value_reads_analysis_function_refused.msl	
+8.1.20	refusable	676aca42697bc7f9	case:structure/params_at_the_top_level_accept.msl	case:structure/param_in_generation_refused.msl	
+8.1.21	refusable	72a8b52e45e67aa6	case:structure/analysis_function_where_stage_allows_accept.msl	case:structure/bound_value_reads_analysis_function_refused.msl;case:structure/default_reads_temperature_refused.msl;case:structure/const_reads_temperature_refused.msl	
+note 8.1/3	definition	1d28c0b41f956bb3	-	-	see 8.1.2
+note 8.1/4	definition	24bcc88980f52830	-	-	see 8.1.2, 8.1.16
+note 8.1/5	definition	60a1cbce45971558	-	-	see 8.1.16, 8.1.19, 8.1.20, 8.1.21
+8.1.22	definition	99dce53d1899636d	-	-	see 9/4, 9/2
+8.1.23	refusable	292ec52bc39b9bf2	test:piperine-api/session::session::params_passed_through_a_wrappers_placement_run	test:piperine-cli/commands::options::a_param_is_checked_at_equality_and_against_the_others	
+8.1.24	refusable	cd398506dfb13c09	test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	
+8.1.25	definition	63ddc5a2970f5308	-	-	see 8.3.1, 8.3.12
 8.2.11		bf68074bd76a9ea8			
 8.2.12		599d96645b60ce13			
 8.2.13		c48151f0ae42981a			proposed: test:piperine-language/elab_values::named_values::a_body_let_pattern_takes_each_name_out_of_one_value;test:piperine-language/elab_values::named_values::a_body_let_pattern_in_generation_gives_each_iteration_its_part

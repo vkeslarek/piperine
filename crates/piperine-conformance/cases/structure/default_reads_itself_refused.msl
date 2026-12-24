@@ -1,0 +1,10 @@
+//! items: 8.1.16
+//! expect: refuse E0321 at 5:14
+
+module Cell(p: Electrical) {
+    a: f64 = a;
+}
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n);
+}

@@ -1,0 +1,10 @@
+//! items: 8.1.5
+//! expect: accept
+
+module Cell(in a: Bit, out y: Bit = false, p: Electrical, x: f64) -> f64 { x }
+module Top() {
+    signal a: Bit = false;
+    signal y: Bit;
+    signal p: Electrical;
+    let c = Cell(a, y, p, 1.0);
+}

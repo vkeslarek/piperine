@@ -1,0 +1,8 @@
+//! items: 8.1.10
+//! expect: refuse E0313 at 7:18
+
+module Bank(n: [Electrical; 2]) { }
+module Top() {
+    signal a: [Electrical; 3];
+    let b = Bank(a);
+}

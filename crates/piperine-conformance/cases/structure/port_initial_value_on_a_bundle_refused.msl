@@ -1,0 +1,6 @@
+//! items: 8.1.7
+//! expect: refuse E0264 at 5:23
+
+struct Pair { out a: Bit, in b: Bit }
+module Cell(p: Pair = false) { }
+module Top() { }

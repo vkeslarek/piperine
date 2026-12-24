@@ -1,0 +1,10 @@
+//! items: 8/1
+//! expect: accept
+
+mod parts {
+    pub module Cell(a: Electrical) { }
+}
+module Top() {
+    signal a: Electrical;
+    let c = parts::Cell(a);
+}

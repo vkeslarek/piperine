@@ -1,0 +1,11 @@
+//! items: 8.1.1
+//! expect: accept
+
+module Cell(p: Electrical) {
+    lo: f64 = 0.0 where (0.0..=10.0).contains(lo);
+    hi: f64 = 1.0 where hi > lo;
+}
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n);
+}

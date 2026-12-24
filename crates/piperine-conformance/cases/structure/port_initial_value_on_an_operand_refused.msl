@@ -1,0 +1,5 @@
+//! items: 8.1.7
+//! expect: refuse E0311 at 4:22
+
+module Gain(x: f64 = 1.0) -> f64 { x }
+module Top() { }

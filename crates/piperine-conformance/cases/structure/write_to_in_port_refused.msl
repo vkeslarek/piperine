@@ -1,0 +1,5 @@
+//! items: 8.1.6
+//! expect: refuse E0222 at 4:25
+
+module Buf(in a: Bit) { a = false; }
+module Top() { }

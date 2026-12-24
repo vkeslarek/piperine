@@ -1,0 +1,10 @@
+//! items: 8.1.19, 8.1.21
+//! expect: refuse E0323 at 9:26
+
+module Cell(p: Electrical) {
+    t: f64 = 1.0;
+}
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n) { t: temperature().unwrap_or(1.0) };
+}
