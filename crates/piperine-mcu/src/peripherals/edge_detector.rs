@@ -2,7 +2,8 @@
 //!
 //! The core counts the crossings of a watched pad (`PeripheralBus::edges`), one for each change between low and high, so
 //! the count since the last run says how many edges came, and the level says which way the last one went: the ones before
-//! it alternate.
+//! it alternate. The core watches a pad from a microstep after it is first asked to, so a crossing in that microstep changes
+//! the level and is not counted: a level that changed against the parity of the count is one edge more.
 
 use std::collections::VecDeque;
 
@@ -34,7 +35,9 @@ impl EdgeDetector {
         EdgeDetector { pin, pad: PadIndex::of(pin), filter: Edge::Rising, armed: false, seen: None, pending: VecDeque::new() }
     }
 
-    /// Watches for `edge` from now on; an edge seen before is forgotten.
+    /// Watches for `edge` from now on; an edge seen before is forgotten. The first run takes the level the circuit last
+    /// gave as the start, so a caller that ran ahead of the circuit waits for this instant first: else a change the circuit
+    /// had not reached yet counts as an edge.
     pub fn start(&mut self, edge: Edge) {
         self.filter = edge;
         self.armed = true;
@@ -101,7 +104,10 @@ impl Peripheral for EdgeDetector {
         let now_known = match self.seen {
             None => level,
             Some((before, known)) => {
-                let crossed = count.wrapping_sub(before);
+                let counted = count.wrapping_sub(before);
+                let neither = known == PadLevel::Unknown || level == PadLevel::Unknown;
+                let uncounted = !neither && (known != level) != (counted % 2 == 1);
+                let crossed = counted.wrapping_add(u32::from(uncounted));
                 let end = self.level_after(known, level, crossed);
                 for index in 0..crossed {
                     let target = if (crossed - 1 - index) % 2 == 0 { end } else { EdgeDetector::opposite(end) };

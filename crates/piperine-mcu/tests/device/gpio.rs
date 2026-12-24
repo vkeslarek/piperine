@@ -134,6 +134,19 @@ fn an_edge_that_came_and_went_is_seen_by_its_count() {
     assert_eq!(Crossed::advance(&mut rising, 9, 0), [], "a stopped detector sees nothing");
 }
 
+#[test]
+fn a_crossing_the_count_misses_is_seen_by_the_level() {
+    // Armed with the pad low and a count of 0. The pad rises in the microstep in which the watch lands: the count is still
+    // 0 and the level high, one rising edge. It then falls, counted: a count of 1 and the level low, one falling edge
+    let mut any = EdgeDetector::new(PinId(6));
+    any.start(Edge::Any);
+    Crossed::advance(&mut any, 0, 0);
+    assert_eq!(Crossed::advance(&mut any, 0, 1), [InterruptSource::Pin(PinId(6), Edge::Any)]);
+    assert_eq!([any.take(), any.take()], [Some(Edge::Rising), None]);
+    Crossed::advance(&mut any, 1, 0);
+    assert_eq!([any.take(), any.take()], [Some(Edge::Falling), None]);
+}
+
 /// A firmware that pulls pad 0 low and releases it, and takes the two edges on pad 1, tied to it.
 struct EdgeTaker;
 
