@@ -54,8 +54,6 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) port_carriers: usize,
     /// The `where` of each signal that starts at a value, judged over the params of each instance (`initial_values.rs`).
     pub(super) initial_conditions: Vec<crate::elaboration::digital::signal_where::InitialCondition>,
-    /// The `where`s its hoisted placements defer, judged over the params of each instance (`deferred_where.rs`).
-    pub(super) placed_conditions: Vec<super::deferred_where::PlacedCondition>,
     /// What the body says of each of its resolved carriers (`resolvers.rs`).
     pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolved_drives::ResolvedPlan>,
     pub(in crate::elaboration) children: Vec<ChildPlan>,
@@ -173,7 +171,6 @@ impl StructureLowering<'_, '_, '_> {
         self.state.analog.probe_readers.clear();
         self.state.structure.frames = vec![CarrierFrame::root(module)];
         self.state.structure.deferred_conditions.clear();
-        self.state.structure.placed_conditions.clear();
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
@@ -253,7 +250,6 @@ impl StructureLowering<'_, '_, '_> {
         let port_carriers = self.state.digital.structure.port_carriers;
         let resolved = self.digital().resolved_plans();
         let initial_conditions = self.take_initial_conditions();
-        let placed_conditions = std::mem::take(&mut self.state.structure.placed_conditions);
         let (children, child_plans) = self.take_children();
         let reached = std::mem::take(&mut self.state.digital.structure.reaches);
         let operator_ports = self.operator_ports();
@@ -289,7 +285,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
