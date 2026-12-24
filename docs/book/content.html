@@ -7089,6 +7089,178 @@ version = "1.4.0"
 source = "git+https://example.com/acme/pdk.git?tag=v1.4.0"
 commit = "3f1c9a0e5b7d2c4e8a6f1b0d9c3e7a5f2b8d4c61"</pre>
 
+<h3>Dependencies from the command line</h3>
+
+<p>You can write <code>[dependencies]</code> by hand, as above. The command line does it too, and it checks what it writes: <code>piperine add</code> refuses a directory that holds no package (E0172), and leaves the manifest as it was. Four commands keep the dependencies of a package: <code>add</code>, <code>remove</code>, <code>tree</code> and <code>update</code>.</p>
+
+<p>To see them work, make a second package beside <code>lowpass</code> that uses its filter: two low-pass sections in a row. The package is called <code>tuner</code>:</p>
+
+<!-- cli-file: tuner/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"</pre>
+
+<!-- cli-file: tuner/src/lib.msl -->
+<pre data-lang="msl">use lowpass::filter::LowPass;
+use lowpass::parts::Vdc;
+
+/// Two low-pass sections in a row.
+pub module Tuner() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 1.0 };
+    let first = LowPass(vin, mid) { fc: 10k };
+    let second = LowPass(mid, vout) { fc: 1k };
+}</pre>
+
+<p>The source names <code>lowpass</code>, and the manifest does not know that name yet. Add it, from inside <code>tuner</code>, by the directory of the package:</p>
+
+<pre data-lang="sh">piperine add --path ../lowpass</pre>
+<pre data-lang="text" data-cli-output="piperine add --path ../lowpass" data-cli-project="tuner" data-cli-session="tuner" data-cli-beside="lowpass">added lowpass (path ../lowpass)</pre>
+
+<p>The command read the manifest of <code>../lowpass</code>, took the package's own name as the key, and wrote one line. The manifest is now:</p>
+
+<pre data-lang="toml" data-cli-output="piperine add --path ../lowpass" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<p>Your own lines stay as you wrote them: the command adds its line, under a <code>[dependencies]</code> table it makes when there is none, and touches nothing else. The key it writes is the name of the package. A rename, a key that differs from the package's name, is still a line you write by hand, with <code>package = "lowpass"</code> in it. The design runs:</p>
+
+<pre data-lang="sh">piperine run</pre>
+<pre data-lang="text" data-cli-output="piperine run" data-cli-project="tuner" data-cli-session="tuner">run op: op, top Tuner
+
+signal      value
+Tuner.vin   1.000000e0
+Tuner.mid   1.000000e0
+Tuner.vout  1.000000e0</pre>
+
+<h4>A package from a repository</h4>
+
+<p>A git dependency is added by its URL, with <code>--branch</code>, <code>--tag</code> or <code>--rev</code> when you want something else than the default branch. Somebody publishes a small package of amplifiers, <code>amps</code>:</p>
+
+<!-- cli-file: amps/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "amps"
+version = "1.0.0"</pre>
+
+<!-- cli-file: amps/src/lib.msl -->
+<pre data-lang="msl">/// Unity-gain buffer.
+pub module Buffer(a: Electrical, y: Electrical) {}
+analog for Buffer { v(y) +> v(a); }</pre>
+
+<pre data-lang="sh">piperine add --git https://example.com/acme/amps.git --branch main</pre>
+<pre data-lang="text" data-cli-output="piperine add --git https://example.com/acme/amps.git --branch main" data-cli-project="tuner" data-cli-session="tuner" data-cli-repository="amps">added amps (git https://example.com/acme/amps.git branch main)</pre>
+
+<p>This time the command did three things. It fetched the repository, to see that it is there and that its root holds a package. It wrote the line in the manifest. And it wrote the lockfile, with the commit that <code>main</code> names today:</p>
+
+<pre data-lang="toml" data-cli-output="piperine add --git https://example.com/acme/amps.git --branch main" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.lock">version = 1
+
+[[package]]
+name = "amps"
+version = "1.0.0"
+source = "git+https://example.com/acme/amps?branch=main"
+commit = "b30f97ce81d7dd4224c5e8a1c9f035da743ca92b"</pre>
+
+<p>The path dependency is not in the lockfile: its place on disk pins it. The fetched repository is kept inside the project, under <code>target/deps</code>, one directory for each repository with one checkout for each commit in use. Nothing is kept anywhere else, so <code>piperine clean</code>, which removes <code>target</code>, removes the fetched packages too, and the next command that needs them fetches them again.</p>
+
+<p><code>piperine tree</code> shows what the package depends on, each dependency with its version and where it comes from:</p>
+
+<pre data-lang="sh">piperine tree</pre>
+<pre data-lang="text" data-cli-output="piperine tree" data-cli-project="tuner" data-cli-session="tuner">tuner v0.1.0
+  lowpass v0.1.0 (path ../lowpass)
+  amps v1.0.0 (git https://example.com/acme/amps.git b30f97ce81d7dd4224c5e8a1c9f035da743ca92b)</pre>
+
+<p>A dependency's own dependencies are listed under it, two spaces deeper. A package reached a second time is printed with <code>(*)</code> and not expanded again, and a rename is printed as <code>key: package</code>.</p>
+
+<h4>Builds that do not move: <code>--locked</code> and <code>--offline</code></h4>
+
+<p>A branch moves. Say the authors of <code>amps</code> add an inverter and push it to <code>main</code>:</p>
+
+<!-- cli-file: amps/src/lib.msl -->
+<pre data-lang="msl">/// Inverting buffer.
+pub module Inverter(a: Electrical, y: Electrical) {}
+analog for Inverter { v(y) +> -v(a); }</pre>
+
+<p>Your package does not follow. The lockfile names a commit, and every command keeps using that commit for as long as the manifest asks for the same URL and the same branch. This is the point of a lockfile: what you simulated yesterday is what you simulate today. Moving forward is something you ask for, with <code>piperine update</code>. Two flags say how much a command may change, and every command that reads the dependencies takes them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Flag</th><th>Promise</th><th>When it cannot be kept</th></tr></thead>
+<tbody>
+<tr><td><code>--locked</code></td><td>The lockfile is not written. The run uses exactly the commits it names.</td><td>E0176: the lockfile is missing an entry, or the command would change one.</td></tr>
+<tr><td><code>--offline</code></td><td>Nothing is fetched. The run uses what is under <code>target/deps</code>.</td><td>E0172: a commit that is needed is not there.</td></tr>
+</tbody></table></div>
+
+<p>An update exists to write the lockfile, so under <code>--locked</code> it is refused outright:</p>
+
+<pre data-lang="sh">piperine update --locked</pre>
+<pre data-lang="text" data-cli-output="piperine update --locked" data-cli-project="tuner" data-cli-session="tuner" data-cli-repository="amps" data-cli-stream="stderr">E0176
+
+  × `--locked` forbids an update
+   ╭─[Piperine.lock:1:1]
+ 1 │ version = 1
+   · ▲
+   · ╰── to be kept as it is
+ 2 │ 
+   ╰────
+
+error: the package failed with 1 error(s): E0176</pre>
+
+<p>The command stops with status 1 and writes nothing. The same code answers <code>piperine add --locked</code>, and any command that meets a dependency the lockfile does not hold. Without the flag, the update moves the lockfile and says what moved, one line for each package:</p>
+
+<pre data-lang="sh">piperine update</pre>
+<pre data-lang="text" data-cli-output="piperine update" data-cli-project="tuner" data-cli-session="tuner">updated amps b30f97ce81d7dd4224c5e8a1c9f035da743ca92b -&gt; 6d231d3369c08538835df991fcaf529bef97a3ee</pre>
+
+<p><code>piperine update amps</code> resolves that one package and leaves the others where they are. An update that finds nothing new prints nothing. Now the build of a machine that must not surprise you, a nightly job or a release, takes both flags:</p>
+
+<pre data-lang="sh">piperine check --locked --offline</pre>
+<pre data-lang="text" data-cli-output="piperine check --locked --offline" data-cli-project="tuner" data-cli-session="tuner">ok: tuner (4 crates, 1 runs)</pre>
+
+<p>It passes, because the update has just fetched the new commit. Remove the fetched packages and ask again without a network:</p>
+
+<pre data-lang="sh">piperine clean
+piperine check --offline</pre>
+<pre data-lang="text" data-cli-output="piperine check --offline" data-cli-project="tuner" data-cli-session="tuner" data-cli-before="piperine clean" data-cli-stream="stderr">E0172
+
+  × dependency `amps` is not cached at commit `6d231d3369c08538835df991fcaf529bef97a3ee` and `--offline` forbids fetching it
+    ╭─[Piperine.toml:10:1]
+  9 │ lowpass = { path = "../lowpass" }
+ 10 │ amps = { git = "https://example.com/acme/amps.git", branch = "main" }
+    · ──┬─
+    ·   ╰── not cached
+    ╰────
+
+error: the package failed with 1 error(s): E0172</pre>
+
+<p>The message names the dependency and the commit that is missing. One command without <code>--offline</code> fetches it again.</p>
+
+<h4>Taking a dependency out</h4>
+
+<p>The buffers were not needed after all:</p>
+
+<pre data-lang="sh">piperine remove amps</pre>
+<pre data-lang="text" data-cli-output="piperine remove amps" data-cli-project="tuner" data-cli-session="tuner">removed amps</pre>
+<pre data-lang="toml" data-cli-output="piperine remove amps" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<p>The line is gone, and so is the entry of <code>amps</code> in the lockfile. The command takes the key as the manifest has it, and a name that is no dependency is refused (P0010) with the list of those the package has.</p>
+
 <h3>No search paths, no textual include, no macros</h3>
 
 <p>A crate reaches another crate only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and there is no form with <code>!</code>: a text file is read by the function <code>include_str</code>.</p>

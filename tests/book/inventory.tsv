@@ -206,10 +206,36 @@ block	packages#12	6043f7f0841361c7	shown	-	-	-
 block	packages#13	73c3eda598d0bacf	run	piperine/book::packages::the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency	-	-
 block	packages#14	a97e75886fee3431	shown	-	-	-
 block	packages#15	f01cdf951bdfcbc8	shown	-	-	-
-block	packages#16	0b94aa90ff50d3bd	run	piperine/book::packages::the_include_str_table_runs	-	-
-block	packages#17	b2997ca3b9ad5e0a	refused	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	-
-block	packages#18	022839d3af99d3a3	shown	-	-	-
-block	packages#19	5f60f0eac75c1c77	fragment	packages#17	-	-
+block	packages#42	0b94aa90ff50d3bd	run	piperine/book::packages::the_include_str_table_runs	-	-
+block	packages#43	b2997ca3b9ad5e0a	refused	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	-
+block	packages#44	022839d3af99d3a3	shown	-	-	-
+block	packages#45	5f60f0eac75c1c77	fragment	packages#43	-	-
+block	packages#16	45cf5fe7be8d79d3	shown	-	-	-
+block	packages#17	132b297aba5a8c20	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
+block	packages#18	9f18fc09edd6fdd1	shown	-	-	-
+block	packages#19	c76c0ea4df0a2dea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --path ../lowpass
+block	packages#20	f9543f0a86254590	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --path ../lowpass
+block	packages#21	2d3635adfe0095a8	shown	-	-	-
+block	packages#22	a5baa9c580028fe5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run
+block	packages#23	e67cfddbbe16bc66	shown	-	-	-
+block	packages#24	0e345d75fa25da7c	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
+block	packages#25	be922b6c809f1ae2	shown	-	-	-
+block	packages#26	76c9808ac529cf13	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
+block	packages#27	905af44d7a813eff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
+block	packages#28	a6de2694d7a6fdf3	shown	-	-	-
+block	packages#29	7f65f9abd37fea8c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine tree
+block	packages#30	8856cf5a3734ebd0	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
+block	packages#31	e6a6ea4fe0628e1e	shown	-	-	-
+block	packages#32	7427f38a286c53f0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine update --locked
+block	packages#33	d4ad82338a8af15e	shown	-	-	-
+block	packages#34	5735c24b75303990	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine update
+block	packages#35	17778a75c1a4843a	shown	-	-	-
+block	packages#36	852d52b7f5d918ab	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check --locked --offline
+block	packages#37	8122c9d5ef78aaaf	shown	-	-	-
+block	packages#38	4a5183f67fe58102	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check --offline
+block	packages#39	facdd1f77b98cc7a	shown	-	-	-
+block	packages#40	3740ccbfdd9772e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine remove amps
+block	packages#41	f9543f0a86254590	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine remove amps
 block	core-std#1	a1d7bdf99f45701a	run	piperine/book::core_std::the_tour_module_runs_its_analog_and_digital_blocks	-	-
 block	core-std#2	0fa8e5eb0d8cdafd	run	piperine/book::core_std::a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin	-	-
 block	core-std#3	b7334f3861d334f6	run	piperine/book::core_std::the_rc_module_of_the_carriers_part_runs	-	-
@@ -687,6 +713,14 @@ claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_th
 claim	packages~64f2111d	64f2111dd48641f8	holds	piperine/book::packages::e0611_is_raised_for_an_include_str_path_that_reads_the_solve	-	E0611
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
 claim	packages~7694a927	7694a927b1476808	holds	piperine/book::packages::nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude	-	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
+claim	packages~db24bb2f	db24bb2faa5b9e62	prose	-	-	The command line does it too, and it checks what it writes: piperine add refuses a directory that holds no package (E0172), and leaves the manifest as it was.
+claim	packages~c2b009e4	c2b009e4c0b859a9	prose	-	-	A package reached a second time is printed with (*) and not expanded again, and a rename is printed as key: package.
+claim	packages~79950f89	79950f899e57a0ef	prose	-	-	E0176: the lockfile is missing an entry, or the command would change one.
+claim	packages~89055e55	89055e55c1a71c1b	prose	-	-	E0172: a commit that is needed is not there.
+claim	packages~ec22209e	ec22209ef0b66d39	prose	-	-	The command stops with status 1 and writes nothing.
+claim	packages~96b98248	96b982482cdd795b	prose	-	-	The same code answers piperine add --locked, and any command that meets a dependency the lockfile does not hold.
+claim	packages~07a6ec1d	07a6ec1dcc4c241e	prose	-	-	An update that finds nothing new prints nothing.
+claim	packages~0f84299a	0f84299adcc20c82	prose	-	-	The command takes the key as the manifest has it, and a name that is no dependency is refused (P0010) with the list of those the package has.
 claim	core-std~7ba6d22f	7ba6d22fc830c69e	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	It needs no import and cannot be redefined: an item or a binding with that name is error E0457.
 claim	core-std~4a623316	4a62331612df89d9	prose	-	-	Every other name the language gives is a declaration of std::core or of the prelude, and yours hides it.
 claim	core-std~b042f295	b042f2955ef00e52	prose	-	-	What a nature can do: Potential<Q> gives its carriers a potential of the quantity Q and Flow<Q> a flow, each with its UNITS and ABSTOL; a nature that has a potential is Continuous.
