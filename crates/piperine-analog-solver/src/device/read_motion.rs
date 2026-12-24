@@ -330,7 +330,13 @@ impl<'a> InstanceMotion<'a> {
         let (moving, input) = (moving.as_slice(), input.as_slice());
         let real = |writes: &[Vec<u8>]| RealCell::read(&writes[write][byte..]);
         let centre = real(middle);
-        let ends = |step: f64| self.ends_at(plan, (input, moving), ends, step).map(|ends| (real(&ends.ahead), real(&ends.behind)));
+        let first = step;
+        let ends = |step: f64| match self.ends_at(plan, (input, moving), ends, step) {
+            Ok(ends) => Ok((real(&ends.ahead), real(&ends.behind))),
+            // a device may refuse what lies far from here: that step then tells nothing
+            Err(_) if step > first => Ok((f64::NAN, f64::NAN)),
+            Err(error) => Err(error),
+        };
         let reads = |step: f64| {
             if alone.is_none() {
                 *alone = Some(self.moved_alone(plan, (input, moving), step)?);

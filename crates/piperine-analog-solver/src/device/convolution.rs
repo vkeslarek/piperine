@@ -129,9 +129,15 @@ impl<K: KernelRead> KernelMotion<K> {
     /// `K'(lag)`; an error where `K` has none, as at the delay of an impulse in the kernel.
     fn lag_slope(&self, lag: f64) -> Result<f64, AnalogError> {
         let middle = self.kernel.value(lag)?;
-        let ends = |step: f64| Ok::<(f64, f64), AnalogError>((self.kernel.value(lag + step)?, self.kernel.value(lag - step)?));
+        let first = CentralDifference::RELATIVE_STEP * lag;
+        let ends = |step: f64| match (self.kernel.value(lag + step), self.kernel.value(lag - step)) {
+            (Ok(ahead), Ok(behind)) => Ok((ahead, behind)),
+            // a kernel may refuse a lag far from this one: that step then tells nothing
+            _ if step > first => Ok((f64::NAN, f64::NAN)),
+            (Err(error), _) | (_, Err(error)) => Err(error),
+        };
         let reads = |step: f64| Ok(vec![ReadRise { rise: self.kernel.value(lag + step)? - middle, value: lag, change: step }]);
-        let slope = CentralDifference { step: CentralDifference::RELATIVE_STEP * lag, middle }.slope(ends, reads)?;
+        let slope = CentralDifference { step: first, middle }.slope(ends, reads)?;
         slope.ok_or_else(|| self.kernel.refusal(&format!("has no derivative along its lag, which moves, at {lag}")))
     }
 
