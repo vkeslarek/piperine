@@ -7,16 +7,19 @@
 use piperine_ir::{Ir, ValueType};
 
 use super::bounds::WhereBox;
+use super::declared_targets::DeclaredTargets;
 use super::design_cache::DesignCache;
-use super::point::{BatchPoint, PointOutcome};
+use super::point::{BatchPoint, PointOutcome, StructuralValues};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
-use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, PointResult, Unwatched};
+use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Unwatched};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::render_number::RenderNumber;
 use crate::request::RunSpec;
 use crate::session::{ParamPath, ParamTrial};
+use crate::table::TableCell;
 use crate::verdict::{TargetMargin, Verdict};
 
 impl Optimize {
@@ -25,7 +28,8 @@ impl Optimize {
     /// in order, the ones that did not run too.
     ///
     /// `P0010` for a method, an objective or a list of params the search cannot take, before anything runs; `E0801` for a name of
-    /// `objectives` or `constraints` the first candidate that ran writes no target of; `Failure::Infeasible` when no candidate
+    /// `objectives` or `constraints` that is no target of the design, before anything runs where the design says all its targets,
+    /// and for one the first candidate that ran writes no target of; `Failure::Infeasible` when no candidate
     /// meets every constraint. When no candidate ran at all, the failure is the first one's own.
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
         self.refuse_method()?;
@@ -36,6 +40,7 @@ impl Optimize {
             return Err(Optimize::refused("`objectives` is empty: an optimization makes at least one target large"));
         }
         let space = self.space(design, spec)?;
+        self.refuse_undeclared(design, &space)?;
         let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
         let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points))?;
         candidates.report(&end)
@@ -76,6 +81,20 @@ impl Optimize {
         match self.method {
             Method::NelderMead => Ok(()),
             Method::Gradient => Err(Optimize::refused("`method = \"gradient\"` waits for the feature `gradients`; the method of today is `nelder-mead`")),
+        }
+    }
+
+    /// `E0801` for a name of `objectives` or `constraints` that no instance of `design` writes a target of, before any candidate
+    /// runs. A design that does not say all its targets, and a search over a param that chooses the structure, whose candidates
+    /// are other designs, are judged by what the first run writes alone.
+    fn refuse_undeclared(&self, design: &CompiledDesign, space: &SearchSpace) -> Result<(), Failure> {
+        let start = Candidates::given(&space.values(&space.start()));
+        if !StructuralValues::of(design.ir(), &start)?.is_empty() {
+            return Ok(());
+        }
+        match DeclaredTargets::of(design.ir()) {
+            Some(declared) => Candidates::refuse_unknown(self, declared.targets(), "design"),
+            None => Ok(()),
         }
     }
 
@@ -273,7 +292,15 @@ impl JudgedCandidate {
         JudgedCandidate { values, rank: CandidateRank::feasible(share), margins, missed }
     }
 
-    /// A candidate whose run `verdict` judged, under the targets of `optimize`.
+    /// Why a run `verdict` judged is a failed candidate of `optimize`: the first of its objectives, then of its constraints,
+    /// whose margin the run wrote as NaN, which is not at or above zero and orders nothing. `None` for a run with no such margin.
+    fn nan_margin(optimize: &Optimize, verdict: &Verdict) -> Option<Failure> {
+        let mut names = optimize.objectives.iter().chain(&optimize.constraints);
+        let target = names.find(|name| TargetMargin::worst(verdict.targets(), name).is_some_and(f64::is_nan))?;
+        Some(Failure::NanMargin { target: target.clone() })
+    }
+
+    /// A candidate whose run `verdict` judged, under the targets of `optimize`, none of them written as NaN.
     fn of_targets(optimize: &Optimize, values: Vec<(String, f64)>, verdict: &Verdict) -> JudgedCandidate {
         // a margin the run did not write is no number, and is never met
         let margin = |name: &String| TargetMargin::worst(verdict.targets(), name).unwrap_or(f64::NAN);
@@ -313,6 +340,8 @@ struct Candidates<'a> {
     judged: Vec<JudgedCandidate>,
     /// How many of them ran.
     ran: u32,
+    /// How many of them a `where` refused.
+    not_simulated: u32,
     /// Why the first candidate that failed did.
     first_failure: Option<Failure>,
 }
@@ -320,7 +349,7 @@ struct Candidates<'a> {
 impl<'a> Candidates<'a> {
     /// No candidate yet.
     fn new(call: BatchCall<'a>, space: &'a SearchSpace, sink: &'a mut dyn BatchSink) -> Candidates<'a> {
-        Candidates { call, space, sink, judged: Vec::new(), ran: 0, first_failure: None }
+        Candidates { call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, first_failure: None }
     }
 
     /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
@@ -346,10 +375,14 @@ impl<'a> Candidates<'a> {
     /// Hands one outcome to the sink and keeps what it was judged. `E0801` when it is the first that ran and writes no target of a
     /// name `optimize` gives.
     fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<(), Failure> {
-        let candidate = match self.hand_over(&outcome.values, outcome.result) {
+        let judged = outcome.result.and_then(|point| match JudgedCandidate::nan_margin(optimize, &point.verdict) {
+            Some(failure) => Err(failure),
+            None => Ok(point),
+        });
+        let candidate = match self.hand_over(&outcome.values, judged) {
             Some(point) => {
                 if self.ran == 1 {
-                    Candidates::refuse_unknown(optimize, &point.verdict)?;
+                    Candidates::refuse_unknown(optimize, point.verdict.targets(), "run")?;
                 }
                 JudgedCandidate::of_targets(optimize, values, &point.verdict)
             }
@@ -401,6 +434,7 @@ impl<'a> Candidates<'a> {
                 Some(point)
             }
             Err(failure) => {
+                self.not_simulated += u32::from(failure.is_refused_by_where());
                 if self.first_failure.is_none() {
                     self.first_failure = Some(failure);
                 }
@@ -409,14 +443,14 @@ impl<'a> Candidates<'a> {
         }
     }
 
-    /// `E0801` for a name or path of `objectives` or `constraints` that is no target `verdict` saw.
-    fn refuse_unknown(optimize: &Optimize, verdict: &Verdict) -> Result<(), Failure> {
-        let written: Vec<String> = verdict.targets().iter().map(TargetMargin::label).collect();
+    /// `E0801` for a name or path of `objectives` or `constraints` that is none of `targets`, the targets of the `whole` named.
+    fn refuse_unknown(optimize: &Optimize, targets: &[TargetMargin], whole: &str) -> Result<(), Failure> {
+        let written: Vec<String> = targets.iter().map(TargetMargin::label).collect();
         let keys = [("objectives", &optimize.objectives), ("constraints", &optimize.constraints)];
         for (key, names) in keys {
-            if let Some(name) = names.iter().find(|name| TargetMargin::worst(verdict.targets(), name).is_none()) {
-                let targets = if written.is_empty() { "none".to_string() } else { written.join(", ") };
-                return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the run; its targets: {targets}") });
+            if let Some(name) = names.iter().find(|name| TargetMargin::worst(targets, name).is_none()) {
+                let listed = if written.is_empty() { "none".to_string() } else { written.join(", ") };
+                return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the {whole}; its targets: {listed}") });
             }
         }
         Ok(())
@@ -432,11 +466,23 @@ impl<'a> Candidates<'a> {
         self.judged[first..].iter().map(|candidate| candidate.rank).collect()
     }
 
+    /// Whether no feasible candidate moved the objective: two or more are feasible, and each is written with one score.
+    fn is_flat(&self) -> bool {
+        let mut scores = self.judged.iter().filter(|candidate| candidate.rank.class == CandidateRank::FEASIBLE).map(|candidate| RenderNumber::text(&TableCell::Real(candidate.rank.score)));
+        let Some(first) = scores.next() else { return false };
+        let mut others = scores.peekable();
+        others.peek().is_some() && others.all(|score| score == first)
+    }
+
     /// The report of a search that ended at `end`. `Failure::Infeasible` when its candidate misses a constraint, and the failure of
     /// the first candidate when none ran.
     fn report(self, end: &SearchEnd) -> Result<OptimizeReport, Failure> {
         let values = self.space.values(&end.best);
         let at_bounds = self.space.at_bounds(&end.best);
+        // every candidate of the search has one place in `judged`
+        let candidates = self.judged.len() as u32 - self.not_simulated;
+        let failed = candidates - self.ran;
+        let stopped = if end.stopped == OptimizeStop::Converged && self.is_flat() { OptimizeStop::Flat } else { end.stopped };
         let best = self.judged.into_iter().find(|candidate| candidate.values == values && candidate.rank == end.rank);
         let unjudged = || Failure::Backend("the search ended at a candidate that was not judged".into());
         let best = best.ok_or_else(unjudged)?;
@@ -446,7 +492,16 @@ impl<'a> Candidates<'a> {
         if let Some(infeasible) = best.infeasible() {
             return Err(infeasible);
         }
-        Ok(OptimizeReport { best: best.values, margins: best.margins, at_bounds, candidates: self.ran, stopped: end.stopped })
+        Ok(OptimizeReport {
+            best: best.values,
+            margins: best.margins,
+            at_bounds,
+            candidates,
+            failed,
+            not_simulated: self.not_simulated,
+            iterations: end.iterations,
+            stopped,
+        })
     }
 }
 
@@ -538,8 +593,14 @@ mod tests {
         assert_eq!(Judging::missed(&Judging::candidate(0.1, vec![Judging::failed_require("window")])), Some(("window".to_string(), -1.0)));
         assert_eq!(Judging::missed(&Judging::candidate(0.1, vec![fatal])), Some(("fatal".to_string(), -1.0)));
 
-        // a constraint whose margin is no number is not met
-        assert_eq!(Judging::candidate(f64::NAN, Vec::new()).rank, CandidateRank { class: 1, score: f64::NEG_INFINITY });
+        // a margin written as NaN fails the candidate by name; a constraint the run wrote no margin for is not met
+        let nan = Verdict::judge(&[Judging::target("gain", 0.5), Judging::target("speed", f64::NAN), Judging::target("area", f64::NAN)]);
+        let why = JudgedCandidate::nan_margin(&Judging::optimize(Combine::WorstMargin), &nan).map(|failure| failure.to_string());
+        assert_eq!(why.as_deref(), Some("the margin of `speed` is NaN"));
+        let unwritten = Verdict::judge(&[Judging::target("gain", 0.5), Judging::target("speed", 0.5)]);
+        assert!(JudgedCandidate::nan_margin(&Judging::optimize(Combine::WorstMargin), &unwritten).is_none());
+        let missing = JudgedCandidate::of_targets(&Judging::optimize(Combine::WorstMargin), vec![("Top.r".into(), 1.0)], &unwritten);
+        assert_eq!(missing.rank, CandidateRank { class: 1, score: f64::NEG_INFINITY });
     }
 
     #[test]

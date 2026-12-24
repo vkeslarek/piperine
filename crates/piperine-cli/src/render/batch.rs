@@ -2,7 +2,7 @@
 //! a Monte Carlo run, and the candidates and end of an optimization. A value a point sets is written as a host writes it
 //! (`HostValue::shown`); a margin is written as a table cell is (`RenderNumber`). No method prints.
 
-use piperine_api::{HostValue, OptimizeStop, RenderNumber, TableCell};
+use piperine_api::{HostValue, OptimizeReport, OptimizeStop, RenderNumber, TableCell};
 
 /// What an optimization's line says of a candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,18 +13,30 @@ pub enum CandidateState {
     Infeasible,
     /// A `where` refused a value of it: the code of the refusal.
     NotSimulated(String),
-    /// Its run failed: the code of the failure.
+    /// Its run failed: why, on one line of the error the run alone writes ([`CandidateState::failed`]).
     Failed(String),
 }
 
 impl CandidateState {
+    /// The state of a candidate whose run failed with the error `text` of the code `code`, on one line. With a code it is the
+    /// first line of the text, which the code leads when the line does not hold it. With none it is the innermost cause, the text
+    /// after the last `Caused by: `, its lines joined; a text with no cause is its first line.
+    pub fn failed(code: Option<&str>, text: &str) -> CandidateState {
+        let first = text.lines().next().unwrap_or_default();
+        CandidateState::Failed(match (code, text.rsplit_once("Caused by: ")) {
+            (Some(code), _) if !first.contains(code) => format!("{code}: {first}"),
+            (None, Some((_, cause))) => cause.lines().map(str::trim).collect::<Vec<_>>().join(" "),
+            _ => first.to_string(),
+        })
+    }
+
     /// The last words of a candidate's line.
     fn text(&self) -> String {
         match self {
             CandidateState::Feasible => "feasible".to_string(),
             CandidateState::Infeasible => "infeasible".to_string(),
             CandidateState::NotSimulated(code) => format!("not simulated: {code}"),
-            CandidateState::Failed(code) => format!("failed: {code}"),
+            CandidateState::Failed(why) => format!("failed: {why}"),
         }
     }
 }
@@ -103,13 +115,31 @@ impl BatchLines {
         (!paths.is_empty()).then(|| format!("at a bound: {}", paths.join(", ")))
     }
 
-    /// `stopped: <why> after <candidates> candidates`.
-    pub fn stopped(stop: OptimizeStop, candidates: u32) -> String {
-        let why = match stop {
-            OptimizeStop::Converged => "converged",
-            OptimizeStop::MaxIterations => "max_iterations",
+    /// `stopped: <why> after <searched>`. A search its iterations ended names them beside the candidates, which are more.
+    pub fn stopped(report: &OptimizeReport) -> String {
+        let why = match report.stopped {
+            OptimizeStop::Converged => "converged".to_string(),
+            OptimizeStop::Flat => "flat (no feasible candidate changed the objective)".to_string(),
+            OptimizeStop::MaxIterations => {
+                let plural = if report.iterations == 1 { "" } else { "s" };
+                format!("max_iterations ({} iteration{plural})", report.iterations)
+            }
         };
-        format!("stopped: {why} after {candidates} candidates")
+        format!("stopped: {why} after {}", BatchLines::searched(report))
+    }
+
+    /// `<tried> candidates[, <failed> failed][, <refused> not simulated]`: every candidate the search tried, which is each line
+    /// it printed, then those among them that have no run.
+    pub fn searched(report: &OptimizeReport) -> String {
+        let tried = report.candidates + report.not_simulated;
+        let plural = if tried == 1 { "" } else { "s" };
+        let mut text = format!("{tried} candidate{plural}");
+        for (count, what) in [(report.failed, "failed"), (report.not_simulated, "not simulated")] {
+            if count > 0 {
+                text.push_str(&format!(", {count} {what}"));
+            }
+        }
+        text
     }
 
     /// The text of a table with each line of `held` put where the rows of its point would be: after as many data rows as its
@@ -157,9 +187,20 @@ impl BatchLines {
 
 #[cfg(test)]
 mod tests {
-    use piperine_api::{HostValue, OptimizeStop};
+    use piperine_api::{HostValue, OptimizeReport, OptimizeStop};
 
     use super::{BatchLines, CandidateState};
+
+    /// The end of a search.
+    struct Ended;
+
+    impl Ended {
+        /// The report of a search that ended by `stopped` after 8 iterations, with the counts `candidates`, `failed` and
+        /// `not_simulated`.
+        fn report(stopped: OptimizeStop, [candidates, failed, not_simulated]: [u32; 3]) -> OptimizeReport {
+            OptimizeReport { best: Vec::new(), margins: Vec::new(), at_bounds: Vec::new(), candidates, failed, not_simulated, iterations: 8, stopped }
+        }
+    }
 
     #[test]
     fn a_header_says_the_run_the_points_and_how_many_go_at_once() {
@@ -214,27 +255,48 @@ mod tests {
             BatchLines::candidate(3, &values[..1], &[], &refused),
             "candidate 3: Top.r = 2000 | not simulated: E0802"
         );
+        // with a code, the first line of the error alone
+        let newton = CandidateState::failed(Some("E0505"), "the op analysis failed: Newton: E0505: no convergence\nCaused by: more");
         assert_eq!(
-            BatchLines::candidate(
-                4,
-                &values[..1],
-                &[],
-                &CandidateState::Failed("solver".to_string())
-            ),
-            "candidate 4: Top.r = 2000 | failed: solver"
+            BatchLines::candidate(4, &values[..1], &[], &newton),
+            "candidate 4: Top.r = 2000 | failed: the op analysis failed: Newton: E0505: no convergence"
         );
+        // a code the line does not hold leads it, and a failure with no code is its innermost cause
+        assert_eq!(
+            CandidateState::failed(Some("E0317"), "elaborate failed with 1 diagnostic(s)"),
+            CandidateState::Failed("E0317: elaborate failed with 1 diagnostic(s)".to_string())
+        );
+        assert_eq!(
+            CandidateState::failed(None, "the transient analysis failed: Transient: at t = 9e-7 s\nCaused by: Transient: exceeded the 150 step budget"),
+            CandidateState::Failed("Transient: exceeded the 150 step budget".to_string())
+        );
+        assert_eq!(
+            CandidateState::failed(None, "outer\nCaused by: middle\nCaused by: inner\n  and its second line"),
+            CandidateState::Failed("inner and its second line".to_string())
+        );
+        assert_eq!(CandidateState::failed(None, "the margin of `room` is NaN"), CandidateState::Failed("the margin of `room` is NaN".to_string()));
     }
 
     #[test]
     fn a_search_says_why_it_stopped() {
         assert_eq!(
-            BatchLines::stopped(OptimizeStop::Converged, 306),
+            BatchLines::stopped(&Ended::report(OptimizeStop::Converged, [306, 0, 0])),
             "stopped: converged after 306 candidates"
         );
         assert_eq!(
-            BatchLines::stopped(OptimizeStop::MaxIterations, 400),
-            "stopped: max_iterations after 400 candidates"
+            BatchLines::stopped(&Ended::report(OptimizeStop::MaxIterations, [400, 0, 0])),
+            "stopped: max_iterations (8 iterations) after 400 candidates"
         );
+        assert_eq!(
+            BatchLines::stopped(&Ended::report(OptimizeStop::Flat, [110, 0, 0])),
+            "stopped: flat (no feasible candidate changed the objective) after 110 candidates"
+        );
+        // every candidate tried is counted, then those with no run
+        assert_eq!(
+            BatchLines::stopped(&Ended::report(OptimizeStop::MaxIterations, [15, 3, 2])),
+            "stopped: max_iterations (8 iterations) after 17 candidates, 3 failed, 2 not simulated"
+        );
+        assert_eq!(BatchLines::searched(&Ended::report(OptimizeStop::Converged, [1, 0, 0])), "1 candidate");
     }
 
     #[test]
