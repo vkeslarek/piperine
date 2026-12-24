@@ -319,11 +319,12 @@ impl ValueLowering<'_, '_, '_> {
         let read = read?;
         // whether a value can fault is read in the functions it calls
         self.functions().flush_functions();
+        // a `limit` moved here is active in an iteration whose loop reads it in no pass (§14.7.4): the converged value is the same
         if bound.iter().all(|value| self.runs_unread(*value)) {
             return Some(read);
         }
         let Some(call) = bound.iter().find_map(|value| self.analog().first_site_in(*value)) else { return Some(read) };
-        self.analog().refuse_repeated(Some(call));
+        self.analog().refuse_read_in_a_loop(call);
         None
     }
 
