@@ -82,6 +82,9 @@ impl Transpiler {
             None => return Ok(None),
         };
         planned.map(Some).map_err(|refused| {
+            if refused.is_without_gradient() {
+                return TranspileError::WithoutGradient { refused, origin: body.origin().clone() };
+            }
             TranspileError::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
         })
     }

@@ -24,6 +24,11 @@ impl PlanError {
     pub(crate) fn without_gradient(body: &str, detail: String) -> Self {
         Self { body: body.to_string(), detail, without_gradient: true }
     }
+
+    /// Whether the body is sound and only its derivative is refused.
+    pub fn is_without_gradient(&self) -> bool {
+        self.without_gradient
+    }
 }
 
 impl fmt::Display for PlanError {

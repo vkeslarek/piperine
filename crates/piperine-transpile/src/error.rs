@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use piperine_ir::{Broken, IrOrigin};
+use piperine_plan::PlanError;
 
 /// A failure to print, compile, cache, load, or configure a transpiled design.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +19,13 @@ pub enum TranspileError {
         /// The IR item containing the form.
         path: String,
         /// The source location of the item.
+        origin: IrOrigin,
+    },
+    /// A sound body a build with gradients cannot differentiate (LRM §23.3, `P0010`).
+    WithoutGradient {
+        /// The body, and what keeps it from being differentiated.
+        refused: PlanError,
+        /// The source location of the body.
         origin: IrOrigin,
     },
     /// No compiler where `PIPERINE_RUSTC` or `PATH` says, and none can be provisioned.
@@ -136,6 +144,7 @@ impl fmt::Display for TranspileError {
             TranspileError::Unsupported { form, path, origin } => {
                 write!(f, "`{form}` has no Rust lowering yet: {path} @ {}", at(origin))
             }
+            TranspileError::WithoutGradient { refused, origin } => write!(f, "{refused} @ {}", at(origin)),
             TranspileError::NoCompiler { looked_for } => write!(
                 f,
                 "Piperine needs `rustc` and none was found (looked for {looked_for}); install a Rust toolchain or \
