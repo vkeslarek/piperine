@@ -162,9 +162,16 @@ impl GenericsSolver<'_, '_> {
             }
             let Some(given) = self.reference_connected(values, port, value) else { continue };
             self.learn_from_reference(inference, &mut natures, port, &given, value)?;
-            references.push(ReferenceConnection { port: port.clone(), direction, given, value });
+            if self.names_a_reference(&given) {
+                references.push(ReferenceConnection { port: port.clone(), direction, given, value });
+            }
         }
         Some(references)
+    }
+
+    /// Whether a connection of type `given` names a carrier, a node, a bundle or an array of them, and is no value.
+    fn names_a_reference(&mut self, given: &CheckedType) -> bool {
+        *given == CheckedType::AnyNode || given.is_carrier_element() || self.modules().takes_reference(given.innermost()) || self.modules().is_bundle_type(given.innermost())
     }
 
     /// The type of what the connection `value` names at a port of type `port`: a carrier, a node, a bundle or an array of
@@ -195,8 +202,7 @@ impl GenericsSolver<'_, '_> {
             return Some(CheckedType::Array(element.clone(), Length::Fixed(0)));
         }
         let found = self.expressions().infer(value)?;
-        let names_nodes = found == CheckedType::AnyNode || found.is_carrier_element() || self.modules().is_bundle_type(found.innermost());
-        if takes_an_expression && !names_nodes {
+        if takes_an_expression && !self.names_a_reference(&found) {
             values.push(port.read_value(), value, span);
             return None;
         }
