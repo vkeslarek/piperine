@@ -6,7 +6,8 @@
 use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, BodyTypeId};
 
 use super::TraitTyping;
-use crate::types::{Capture, CheckedType};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::{Capture, CheckedType, FoldValues};
 
 impl TraitTyping<'_, '_> {
     /// The three items of `Repr` a hand-written `impl` defines (§2).
@@ -21,6 +22,8 @@ impl TraitTyping<'_, '_> {
         let value = data.value?;
         let file = self.state.design.declaration_data(width).file;
         let values = self.impl_widths(entry.declaration, ty)?;
+        // the header says what a type gives the `impl`'s parameters wherever the count is read again (`Types::repr_levels`)
+        BoundCheck::new(self).record_impl_header(entry.declaration);
         // the initializer is typed with what it calls before it is evaluated
         self.expressions().type_deferred(file, value);
         u32::try_from(self.state.result.fold_with(value, values)?).ok()
@@ -30,8 +33,8 @@ impl TraitTyping<'_, '_> {
     /// type argument (`impl<T: Repr> Repr for Pair<T>` meeting `Pair<u8>` gives `T` 8, what `T::WIDTH` reads) and the
     /// value of each const argument. Empty for an `impl` with no parameters; `None` when a parameter stays open or
     /// its argument has no `Repr`.
-    fn impl_widths(&mut self, owner: DeclarationId, ty: &CheckedType) -> Option<std::collections::BTreeMap<DeclarationId, u128>> {
-        let mut values = std::collections::BTreeMap::new();
+    fn impl_widths(&mut self, owner: DeclarationId, ty: &CheckedType) -> Option<FoldValues> {
+        let mut values = FoldValues::default();
         if self.state.design.declaration_data(owner).generics_span.is_none() {
             return Some(values);
         }
@@ -44,11 +47,12 @@ impl TraitTyping<'_, '_> {
         for parameter in signature.parameters() {
             match inference.found().get(parameter.declaration)? {
                 crate::types::GenericValue::Type(argument) => {
-                    let levels = self.repr_levels(&argument.clone())?;
-                    values.insert(parameter.declaration, u128::from(levels));
+                    let argument = argument.clone();
+                    let levels = self.repr_levels(&argument)?;
+                    values.bind_type(parameter.declaration, argument, Some(levels));
                 }
                 crate::types::GenericValue::Const(crate::types::ConstTerm::Value(count)) => {
-                    values.insert(parameter.declaration, u128::try_from(*count).ok()?);
+                    values.bind_number(parameter.declaration, u128::try_from(*count).ok()?);
                 }
                 _ => return None,
             }

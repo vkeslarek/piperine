@@ -6,6 +6,7 @@
 use crate::pom::{DeclarationId, DeclarationKind, BodyTypeId, BodyTypeKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, LiteralKind, PomResolution};
 
 use super::GenericsSolver;
+use super::associated_length::AssociatedConstants;
 use crate::types::{ConstTerm, GenericSignature, Length};
 
 /// The tokens of a const expression as one key: the operators, the literals as written and each name by its declaration.
@@ -35,6 +36,8 @@ impl LengthTokens<'_> {
             BodyExpressionKind::Path(path) => {
                 let segments = &self.design.path_node(*path).segments;
                 match segments.last().map(|segment| segment.resolution) {
+                    // `T::COUNT` and `U::COUNT` are two names of one declaration
+                    Some(PomResolution::Declaration(declaration)) if let Some(owner) = AssociatedConstants::of(self.design).owner(expr) => format!("name:{}::{}", owner.0, declaration.0),
                     Some(PomResolution::Declaration(declaration)) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("name:{}", declaration.0),
                     _ => self.unique(expr),
                 }
@@ -78,9 +81,10 @@ impl LengthTokens<'_> {
 }
 
 impl LengthTokens<'_> {
-    /// The declarations `expr` names, every name of a path of one segment.
+    /// The declarations `expr` names, every name of a path of one segment, and the open type a constant is read through.
     fn names(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
         match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(_) if let Some(owner) = AssociatedConstants::of(self.design).owner(expr) => vec![owner],
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(declaration)) => vec![declaration],
                 _ => Vec::new(),
@@ -107,12 +111,12 @@ impl GenericsSolver<'_, '_> {
         *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
     }
 
-    /// The generic params of the definition `current`: its own, and those of the `impl` or trait around it, which a method's
-    /// signature and body write lengths over as much as its own.
+    /// The generic params of the definition `current`: its own, those of the `impl` or trait around it, which a method's
+    /// signature and body write lengths over as much as its own, and that `impl` or trait, whose `Self` they read constants through.
     fn definition_parameters(&self, current: DeclarationId) -> Vec<DeclarationId> {
         let design = self.state.design;
         let enclosing = design.declaration_data(current).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
-        std::iter::once(current).chain(enclosing).flat_map(|item| GenericSignature::of(design, item).parameters().iter().map(|parameter| parameter.declaration).collect::<Vec<_>>()).collect()
+        std::iter::once(current).chain(enclosing).flat_map(|item| GenericSignature::of(design, item).parameters().iter().map(|parameter| parameter.declaration).collect::<Vec<_>>()).chain(enclosing).collect()
     }
 
     /// Whether `length` is written over the const params of `current`, the definition being checked, in tokens a key can read: a

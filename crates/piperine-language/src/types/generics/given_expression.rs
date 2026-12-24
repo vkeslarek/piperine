@@ -2,10 +2,9 @@
 //! `Tail<N>`, read from a `Tail<M>` inside a function over its own `N`, keeps what the struct's `N` stands for there, so an
 //! instantiation of the function folds it over the right values.
 
-use std::collections::BTreeMap;
-
+use super::associated_length::AssociatedConstants;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, GenericParamData, PomResolution};
-use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Substitution};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, Length, Substitution};
 
 /// A const expression with what each generic parameter it reads is given.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,12 +38,22 @@ impl GivenExpression {
                     DeclarationKind::GenericParam(_) => GenericValue::Type(CheckedType::Param(read)),
                     _ => continue,
                 };
-                if !self.arguments.iter().any(|(parameter, _)| *parameter == read) {
-                    self.arguments.push((read, itself));
-                }
+                self.add_standing(read, itself);
+            }
+            // `Self::COUNT` reads what the trait or the `impl` around it is given
+            let constants = AssociatedConstants::of(design);
+            for (parameter, itself) in constants.owner(expression).map_or_else(Vec::new, |owner| constants.standing(owner)) {
+                self.add_standing(parameter, itself);
             }
         }
         BodyWalk::new(design).expression_children(&node.kind).into_iter().all(|child| self.reads_only_generic_parameters(design, child))
+    }
+
+    /// Adds `parameter` to the arguments, standing for `itself`, when it is not one of them.
+    fn add_standing(&mut self, parameter: DeclarationId, itself: GenericValue) {
+        if !self.arguments.iter().any(|(known, _)| *known == parameter) {
+            self.arguments.push((parameter, itself));
+        }
     }
 
     /// Whether the expression, or one it is given, reads a param of a module.
@@ -76,20 +85,21 @@ impl GivenExpression {
         GivenExpression { expression: self.expression, arguments: self.arguments.iter().map(|(parameter, argument)| (*parameter, replace(argument))).collect() }
     }
 
-    /// The numbers the expression folds over: each const argument as `constant` reads it, and for a type argument the level
-    /// count `levels` gives, which `T::WIDTH` reads (§2). A parameter whose argument has no number is left out.
-    pub fn values(&self, constant: &dyn Fn(&ConstTerm) -> Option<i128>, levels: &dyn Fn(&CheckedType) -> Option<u32>) -> BTreeMap<DeclarationId, u128> {
-        self.arguments
-            .iter()
-            .filter_map(|(parameter, argument)| {
-                let number = match argument {
-                    GenericValue::Const(term) => constant(term).and_then(|number| u128::try_from(number).ok()),
-                    GenericValue::Type(ty) => levels(ty).map(u128::from),
-                    GenericValue::Function(_) | GenericValue::Closure(_) => None,
-                };
-                number.map(|number| (*parameter, number))
-            })
-            .collect()
+    /// What the expression folds over: each const argument as `constant` reads it, and each type argument as `given` reads it, with
+    /// its level count, which `T::WIDTH` reads (§2), when that is known. A const parameter whose argument has no number is left out.
+    pub fn values(&self, constant: &dyn Fn(&ConstTerm) -> Option<i128>, given: &dyn Fn(&CheckedType) -> (CheckedType, Option<u32>)) -> FoldValues {
+        let mut values = FoldValues::default();
+        for (parameter, argument) in &self.arguments {
+            match argument {
+                GenericValue::Const(term) => constant(term).and_then(|number| u128::try_from(number).ok()).into_iter().for_each(|number| values.bind_number(*parameter, number)),
+                GenericValue::Type(ty) => {
+                    let (read, levels) = given(ty);
+                    values.bind_type(*parameter, read, levels);
+                }
+                GenericValue::Function(_) | GenericValue::Closure(_) => {}
+            }
+        }
+        values
     }
 
     /// The expression as a message writes it, with what its parameters stand for: `N + 1 with N = M`.

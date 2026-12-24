@@ -245,6 +245,10 @@ impl ExpressionTyping<'_, '_> {
             None if self.generics().mentions_generic_parameter(len) => {
                 let file = self.file_of_expression(len);
                 self.type_deferred(file, len);
+                // a constant that is no integer (`T::GAIN`) counts nothing
+                if self.state.result.value_type(len).is_some_and(|ty| !ty.is_integer()) {
+                    return None;
+                }
                 self.generics().defer_constant(len);
                 Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
             }

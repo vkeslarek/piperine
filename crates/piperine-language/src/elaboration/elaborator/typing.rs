@@ -1,11 +1,10 @@
 //! What the type table says of an expression, a binding or a written type, and of the instance being lowered: the one read of it (`ConstEval::typed`) and the IR types and widths that follow.
 
-use std::collections::BTreeMap;
 use piperine_ir::{ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::value::expressions::ValueTypes;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{CheckedType, ConstTerm, GenericSignature, GenericValue, Substitution};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericSignature, GenericValue, Substitution};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -57,7 +56,12 @@ impl<'d, 't> Elaboration<'d, 't> {
                 _ => None,
             },
             ConstTerm::Given(given) => {
-                let values = given.values(&|argument| self.width_read_by(substitution, argument), &|ty| self.level_count(&substitution.apply(ty)));
+                let given_type = |ty: &CheckedType| {
+                    let ty = substitution.apply(ty);
+                    let levels = self.level_count(&ty);
+                    (ty, levels)
+                };
+                let values = given.values(&|argument| self.width_read_by(substitution, argument), &given_type);
                 self.state.types.fold_with(given.expression(), values).and_then(|count| i128::try_from(count).ok())
             }
             _ => None,
@@ -96,16 +100,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         let width = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprWidth)?;
         let DeclarationKind::Const(data) = &self.state.design.declaration_data(width).kind else { return None };
         let signature = GenericSignature::of(self.state.design, owner);
-        let values: BTreeMap<DeclarationId, u128> = signature
-            .parameters()
-            .iter()
-            .zip(arguments)
-            .filter_map(|(parameter, argument)| match argument {
-                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
-                ConcreteValue::Const(count) => u128::try_from(*count).ok().map(|count| (parameter.declaration, count)),
-                _ => None,
-            })
-            .collect();
+        let mut values = FoldValues::default();
+        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+            match argument {
+                ConcreteValue::Type(ty) => values.bind_type(parameter.declaration, ty.clone(), self.level_count(ty)),
+                ConcreteValue::Const(count) => u128::try_from(*count).into_iter().for_each(|count| values.bind_number(parameter.declaration, count)),
+                _ => {}
+            }
+        }
         u32::try_from(self.state.types.fold_with(data.value?, values)?).ok()
     }
 
