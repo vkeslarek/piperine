@@ -193,6 +193,14 @@ max_step = 5e-6
 print = ["GradientGraze.wave"]
 streams = ["seen"]
 
+[run.touches]
+top = "GradientTouches"
+analysis = "transient"
+stop = 5.1e-4
+max_step = 5e-6
+print = ["GradientTouches.wave"]
+streams = ["seen"]
+
 [run.zero]
 top = "GradientZero"
 analysis = "transient"

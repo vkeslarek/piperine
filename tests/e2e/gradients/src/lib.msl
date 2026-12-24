@@ -41,6 +41,8 @@ pub mod gradient_tie;
 
 pub mod gradient_timer;
 
+pub mod gradient_touches;
+
 pub mod gradient_transition;
 
 pub mod gradient_zero;
@@ -84,6 +86,8 @@ pub use crate::gradient_swap::GradientSwap;
 pub use crate::gradient_tie::GradientTie;
 
 pub use crate::gradient_timer::GradientTimer;
+
+pub use crate::gradient_touches::GradientTouches;
 
 pub use crate::gradient_transition::GradientTransition;
 
