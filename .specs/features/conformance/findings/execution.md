@@ -19,7 +19,10 @@ module Top() { signal power: Bit = true; let inner = Inner(power); }
 
 - **Rule:** a change of a carrier that `analog` reads makes its time a time point, and `settle` runs once at each. 11.3 ns is one.
 - **Seen** (`run --analysis transient --stop 3e-8 --max-step 1e-8`): `settle` runs at 0 and 30 ns only. With `--print Top.inner.level` it runs at 0, 10, 11.3, 11.43 ns and on to 30 ns. A carrier that a `settle` reaction writes has another value in the two runs. The largest step is not kept either in the first run.
-- **Where:** not confirmed in the source. A potential that nothing observes seems to leave the solve, and what it reads with it.
+- **Where, by reading:** a node whose potential is given directly is listed as an observable of the signal (`note_explicit_node`, `crates/piperine-language/src/elaboration/analog/observables.rs`) and written only when a host observes it (`Session::with_observed`). Without that, no `analog` code reads the carriers it reads, so their changes are no time points.
+- **Seen again** in two more designs of the pair search below: a reaction on `settle` with a guard on `now()` acts at 30 ns in one run and at 6 ns in the other; a record of `settle` at 1 ns is missing in one.
+- **Text:** Appendix C.2 ("time points") calls the skipped landing "as-if: no model can observe a landing that is skipped". `settle` observes it.
+- **Fix:** 08edc65ed on `sc-conformance-solver-fixes`; the case was not run on it.
 
 ## EX-2. Silent wrong value: a settle phase that commits twice to one level gives the solve the first of them
 
@@ -37,12 +40,30 @@ module Top() { signal power: Bit = true; let inner = Inner(power); }
 - **Seen:** `level` is 1. The same module outside a fused unit gives 2.
 - **Where, by reading:** `MemberCommit::order` in `crates/piperine-transpile/src/runtime/fused.rs`. Changed on `fix/commit-order`; the case was not run on it.
 
+## EX-6. Silent wrong value: printing a `let` of a digital module changes its carriers
+
+- **Item:** 15/3, 21/5. It is EX-3 seen from the host. **Case:** none: a case runs with one set of prints.
+- **Program:**
+
+```
+module Clock(out clk: Bit = false) {}
+digital for Clock { on clk.changed() { clk <- !clk after 2n; } }
+module Cell(in clk: Bit, in d: Bit<u8>, out q: Bit<u8> = 0) { signal other: Bit<u8> = 0; let double = d * 2; }
+digital for Cell { on clk.rise() { other <- 5; q <- 1; } on clk.rise() { q <- 2; } }
+module Top() { signal clk: Bit; signal d: Bit<u8> = 3; signal q: Bit<u8>; let c = Clock(clk); let cell = Cell(clk, d, q); }
+```
+
+- **Rule:** `q` is 2 (reaction order), whatever is printed.
+- **Seen** (`run --analysis transient --stop 5e-9`): `q` is 1. With `--print Top.q --print Top.cell.double` it is 2.
+- **Where, by reading:** an observed `let` gives the body an operating-point function, and `has_analog_part` in `crates/piperine-plan/src/fusion/exclusion.rs` then leaves the module out of the fused unit, where the order of EX-3 no longer applies. With the order repaired the two runs should agree; without two writers of one level no other difference was found. The solver lane owns it. The three fixes on `sc-conformance-solver-fixes` up to 3f204743c do not touch the fusion.
+
 ## EX-4. Silent: a crossing under a false guard is located
 
 - **Item:** 17.3/5 (§13 rule 5). **Case:** `17-false-guard.msl`.
 - **Program:** `on cross(over) && never { … }`, with `never` a carrier that is false, and `over` crossing zero at 23.45 ns.
 - **Rule:** the crossing is not located while the guard is false.
 - **Seen:** 23.45 ns is a time point, and `settle` runs there. The reaction does not run. Without the reaction, 23.45 ns is no time point.
+- **Fix:** 3f204743c on `sc-conformance-solver-fixes`; the case was not run on it.
 
 ## EX-5. Loud: `cross` on a potential that reads no unknown does not compile
 
@@ -50,3 +71,20 @@ module Top() { signal power: Bit = true; let inner = Inner(power); }
 - **Program:** `potential(x) +> 1.0;` and `on cross(x) { hit <- true; }`. The same with `if high { 1.0 } else { -1.0 }`.
 - **Rule:** the design is legal. The constant fires nothing, the other fires when the carrier takes it through zero.
 - **Seen:** `piperine check` accepts it, and `run` stops: `rustc refused the generated source … (a transpiler defect)`, `E0282`, at `let at_iterate_ = Self::cross0_block();`.
+- **Fix:** df3173f57 on `sc-conformance-solver-fixes`; the case was not run on it.
+
+## EX-7. Text: a `transition` with no rise time follows its input at a transient's last instant
+
+- **Item:** note 16.4/1. **Not run:** the command line runs no analysis there, and the host tests of this lane are not compiled.
+- **Program:** `let y = transition(x);` with `x` changed by a `Dc` sweep run at the last instant of a transient.
+- **Rule:** the table of §16.4 says `transition` keeps the value it has and does not follow a change of its input.
+- **By reading `std/analog.msl`:** with no delay the change reaches `xd` at the next microstep, the reaction on `xd.changed()` runs because `is_static()` is false there, and with a duration of 0 the result is the new value. With a rise time above 0 the result stays, as the table says, since time does not advance. Either the table says "with a rise or fall time above 0", or the module reads more than `is_static()`.
+
+## The search for differences between a run with its own prints and one that names everything
+
+Each design ran with its own prints and with every potential, carrier and `let` named; records, time points and values at equal instants were compared. The binary is the lane's, which has none of the fixes above.
+
+- **Done:** 46 pairs, 41 of them with something to compare: ten runs of designs written for the search (`Tracked`, disciplines without flow, `settle`, `cross`, `dc`, `op`), 13 cases of `cases/execution`, 11 of `cases/behavior`, four integrated projects, two benches of `operators/reactions.msl`. 36 gave the same.
+- **Different:** five. EX-1 in three (`17-landings.msl` among them). EX-6 in one. In one a `let` out of the fused unit moved the time points alone, with equal records and values. No other wrong value was found.
+- **Nothing to compare:** `16-constant-crossing.msl` (EX-5), an `ac` run whose prints name a discrete net (`E0801`), `pwm_filter` and `state_machine` (their ports wait for a host, `E0187`), and `20-files.msl`, whose table the CSV writer refuses in both runs ("holds a plain value where the other rows hold composite ones").
+- **Not done:** 16 benches of `piperine-parity/tests` (`events`, `wraps`, `fixes`, `nets`, `bundles`, `explicit`) and all the ngspice twins.
