@@ -190,7 +190,7 @@ impl Metadata {
     fn params_of(ir: &Ir, held: &Params) -> Vec<ParamInfo> {
         let mut params = Vec::new();
         for instance in ir.instances() {
-            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
+            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| param.is_declared()) {
                 params.push(Self::param_info(ir, held, &instance, i, param));
             }
             for operator in ir.operators_of(instance) {

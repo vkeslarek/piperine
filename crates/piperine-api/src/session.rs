@@ -15,7 +15,7 @@ use std::sync::Arc;
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, InstanceHandle, Ir};
+use piperine_ir::{BodyId, ChildValue, InstanceHandle, Ir, StartItem};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -208,7 +208,7 @@ impl ParamPath {
             let operator = instances.iter().find_map(|p| ir.operator_at(p)).ok_or_else(missing)?;
             return Err(ParamPath::refuse_operator(&operator, param));
         };
-        if !instance.body().params().iter().any(|p| p.name == param && !p.is_inherited()) {
+        if !instance.body().params().iter().any(|p| p.name == param && p.is_declared()) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
         Ok(ParamPath { instance: instance.path().to_string(), param: param.to_string() })
@@ -290,7 +290,8 @@ impl ParamPath {
 
     /// The params that move when this one does: the params of the children of its instance whose placement derives them from it
     /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`, or as the number of copies of the child it counts in,
-    /// then the params of its own instance that hold a default reading it, each as `<param> (its default)`; empty when none does.
+    /// then the params of its own instance that hold a default reading it, each as `<param> (its default)`, and the carriers and nodes
+    /// that start at it or at one of those, each as `the initial value of <name>`; empty when none does.
     pub fn derived(&self, ir: &Ir) -> Vec<String> {
         let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
         let body = instance.body();
@@ -314,7 +315,7 @@ impl ParamPath {
     }
 
     /// The params of `instance` that hold a default reading the param at `index`, through other such defaults too, each as
-    /// `<param> (its default)`, in declaration order. A default reads only earlier params and the instance lists them
+    /// `<param> (its default)`, in declaration order, then what starts at one of them or at the param itself. A default reads only earlier params and the instance lists them
     /// ascending, so one pass closes the chain.
     fn defaulted(&self, ir: &Ir, instance: InstanceHandle<'_>, index: u32) -> Vec<String> {
         let body = instance.body();
@@ -326,7 +327,14 @@ impl ParamPath {
                 continue;
             }
             moved.push(held);
-            named.extend(body.params().get(held as usize).map(|param| format!("{} (its default)", param.name)));
+            named.extend(body.params().get(held as usize).filter(|param| param.is_declared()).map(|param| format!("{} (its default)", param.name)));
+        }
+        for start in body.live_starts().iter().filter(|start| moved.contains(&start.param)) {
+            let name = match start.item {
+                StartItem::Carrier(carrier) => &body.carriers()[carrier as usize].name,
+                StartItem::Node(node) => &body.nodes()[node as usize].name,
+            };
+            named.push(format!("the initial value of `{name}`"));
         }
         named
     }
