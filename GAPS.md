@@ -29,7 +29,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | ------- | --- |
 | §2 Broken | B3 |
 | §3 Silent (read this first) | none |
-| §4 Loud | L12, L33; §4.9: what `std::spice` does not provide |
+| §4 Loud | L12, L33, L121; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33 |
 | §7 Host surface | H8, H10, H15, H21 |
@@ -125,6 +125,7 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
+| L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `a commit at a run-time index that chooses among 8192 elements of a value` | S |
 
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps

@@ -12,6 +12,7 @@ use piperine_ir::{BinaryOp, Carrier, CarrierRole, CommitTarget, EventSource, Exp
 
 use super::carrier_arrays::ArrayShape;
 use super::element_commits::PlaceTarget;
+use super::signal_where::SignalCommit;
 use super::elements::{ArrayBase, DigitalElementPart, ElementRef};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::reach::demands::ReachedKind;
@@ -302,7 +303,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Whether the position `index` is `at`.
-    fn is_position(&mut self, index: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn is_position(&mut self, index: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
         let at = self.wide_integer(at, origin);
         self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone())
     }
@@ -328,28 +329,28 @@ impl DigitalLowering<'_, '_, '_> {
             }
             let written = (part, after, target);
             let statement = match first {
-                None => self.commit_carrier(target.carrier + (target.constant.unwrap_or(0) + at) as u32, written),
-                Some(first) => self.commit_chosen((first, at), (count, shape.count()), written, origin),
+                None => self.commit_carrier(scope, target.carrier + (target.constant.unwrap_or(0) + at) as u32, written, origin),
+                Some(first) => self.commit_chosen(scope, (first, at), (count, shape.count()), written, origin),
             };
             out.push(statement);
         }
     }
 
     /// The commit of `value` after `after` to the carrier `carrier`, in the part of its value `target` names.
-    fn commit_carrier(&mut self, carrier: u32, (value, after, target): (LoweredExpr, Option<LoweredExpr>, &PlaceTarget)) -> LoweredStmt {
+    fn commit_carrier(&mut self, scope: &mut ElaboratorScope, carrier: u32, (value, after, target): (LoweredExpr, Option<LoweredExpr>, &PlaceTarget), origin: &IrOrigin) -> LoweredStmt {
         let path = (!target.path.is_empty()).then(|| CommitTarget { element: None, path: target.path.clone() });
-        self.statement(Statement::Commit { carrier, value, after, target: path })
+        self.commit_at_positions(scope, SignalCommit { carrier, value, after, target: path }, origin)
     }
 
     /// The commit to the element `at` after the one the position `first` is, a multiple of `stride`, of `count` elements: an `if`
     /// for each position the run may give.
-    fn commit_chosen(&mut self, (first, at): (LoweredExpr, u64), (count, stride): (u64, u64), written: (LoweredExpr, Option<LoweredExpr>, &PlaceTarget), origin: &IrOrigin) -> LoweredStmt {
+    fn commit_chosen(&mut self, scope: &mut ElaboratorScope, (first, at): (LoweredExpr, u64), (count, stride): (u64, u64), written: (LoweredExpr, Option<LoweredExpr>, &PlaceTarget), origin: &IrOrigin) -> LoweredStmt {
         let positions: Vec<u64> = (0..count).step_by(stride.max(1) as usize).collect();
         let (last, before) = positions.split_last().map_or((0, &[][..]), |(last, before)| (*last, before));
-        let mut chosen = self.commit_carrier(written.2.carrier + (last + at) as u32, written);
+        let mut chosen = self.commit_carrier(scope, written.2.carrier + (last + at) as u32, written, origin);
         for position in before.iter().rev() {
             let condition = self.is_position(first, *position, origin);
-            let commit = self.commit_carrier(written.2.carrier + (position + at) as u32, written);
+            let commit = self.commit_carrier(scope, written.2.carrier + (position + at) as u32, written, origin);
             let then = self.emit(Expression::Block { statements: vec![commit], value: None }, ValueType::Unit, origin.clone());
             let otherwise = self.emit(Expression::Block { statements: vec![chosen], value: None }, ValueType::Unit, origin.clone());
             let branch = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());

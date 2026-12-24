@@ -599,3 +599,19 @@ fn an_analog_function_reads_the_carrier_an_element_of_an_array_is_given_to() {
     let carriers = read.carriers("Top");
     assert_eq!(carriers.iter().filter(|(name, count, _, _)| name == "gates" && *count == Some(4)).count(), 1, "one carrier of four elements: {carriers:?}");
 }
+
+#[test]
+fn a_run_time_index_among_more_than_4096_elements_of_a_value_is_refused() {
+    // §12.1.7: a commit at a run-time index is one commit of each position it may name; past 4096 of them it is refused by name
+    let source = |length: u32| {
+        format!(
+            "module M(in clk: Bit, out v: Bit<[u8; {length}]> = [0; {length}]) {{ signal k: Bit<u32> = 0; }}\n\
+             digital for M {{ on clk.rise() {{ v[k as usize] <- 7; }} }}\n\
+             module Top() {{ signal clk: Bit; signal v: Bit<[u8; {length}]>; let m = M(clk, v); }}"
+        )
+    };
+    SourceElaboration::ir(&source(4096), "Top");
+    let refused = SourceElaboration::run(&source(4097), "Top").expect_err("4097 positions");
+    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
+    assert!(refused[0].diagnostic.message.contains("4097 elements"), "{refused:?}");
+}
