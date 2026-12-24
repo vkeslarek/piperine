@@ -11,7 +11,7 @@ Written without cargo: nothing here was compiled or run.
 
 ## PARA REVISAO
 
-- `add --path <dir>` takes a relative path as the design says: written as given and read from the package directory, not from the working directory. From a subdirectory of the package, or with `--project`, the two differ.
+- `add --path <dir>` reads a relative path from the working directory and writes it relative to the manifest (the orchestrator's decision, 2026-12-24; `Packages::written_source`). `Packages::add` takes the source as the manifest writes it. A `..` that crosses a symbolic link writes the directory the system reads, so the link's name is then not in the manifest.
 - A name that cannot be a key is `P0010` also when the user gave it (the design names the chosen default alone). The check is `CrateGraph::add_crate`'s.
 - The name of a git dependency given as `user@host:name` is what follows the `:`.
 - When the manifest cannot be restored after a failed resolution, both reasons are reported.

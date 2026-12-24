@@ -160,3 +160,34 @@ fn root_outside_a_package_is_e0170() {
     let app: &Path = &family.app();
     assert_eq!(Packages::root(Some(app)).unwrap_or_else(|failure| panic!("{failure}")), app);
 }
+
+#[test]
+fn a_typed_path_is_written_relative_to_the_manifest() {
+    // a path is read where it is typed, as cargo reads it, and written from the package's directory
+    let family = PackageFamily::with_app("");
+    family.package("parts", "parts", "");
+    let (app, base) = (family.app(), family.base.clone());
+    let written = |from: &Path, path: &str| match Packages::written_source(&app, from, &ManifestSource::Path(path.into())) {
+        Ok(ManifestSource::Path(written)) => written,
+        other => panic!("{path} from {}: {other:?}", from.display()),
+    };
+    assert_eq!(written(&app.join("src"), "../../parts"), "../parts");
+    assert_eq!(written(&base, "parts"), "../parts");
+    assert_eq!(written(&app, "../parts"), "../parts");
+    assert_eq!(written(&base, "app/src/vendor"), "src/vendor", "a directory that is not there is written too");
+    assert_eq!(written(&app.join("src"), ".."), ".");
+    let absolute = base.join("parts").to_str().expect("a UTF-8 path").to_string();
+    assert_eq!(written(&app.join("src"), &absolute), absolute, "an absolute path is written as given");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_typed_path_through_a_link_names_the_directory_the_system_reads() {
+    // `link` leads to `deep/inner`, so `link/../parts` is `deep/parts`, not `parts`
+    let family = PackageFamily::with_app("");
+    std::fs::create_dir_all(family.base.join("deep/inner")).expect("the directory");
+    family.package("deep/parts", "parts", "");
+    std::os::unix::fs::symlink(family.base.join("deep/inner"), family.base.join("link")).expect("the link");
+    let written = Packages::written_source(&family.app(), &family.base, &ManifestSource::Path("link/../parts".into()));
+    assert_eq!(written.unwrap_or_else(|failure| panic!("{failure}")), ManifestSource::Path("../deep/parts".into()));
+}

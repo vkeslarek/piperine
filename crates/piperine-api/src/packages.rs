@@ -1,7 +1,7 @@
 //! `Packages`: the package operations of the command line (`add`, `remove`, `update`, `tree`). The rules of each are here:
 //! the name a dependency takes, what is refused and what is restored when a resolution fails.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use piperine_language::msl::{Diagnostic, Span};
 use piperine_language::pom::CrateGraph;
@@ -41,6 +41,59 @@ impl Packages {
             let message = format!("no `{MANIFEST}` found in `{}` or any directory above it", start.display());
             Packages::no_manifest(&start, message)
         })
+    }
+
+    /// `source` as the manifest of the package at `root` writes it, when a relative path of it was typed in the directory
+    /// `from`: the same directory, relative to `root`. An absolute path and a git source are written as given. A `..` that
+    /// crosses a symbolic link is read as the system reads it.
+    pub fn written_source(root: &Path, from: &Path, source: &ManifestSource) -> Result<ManifestSource, Failure> {
+        let ManifestSource::Path(path) = source else { return Ok(source.clone()) };
+        if Path::new(path).is_absolute() {
+            return Ok(source.clone());
+        }
+        let root = root.canonicalize().map_err(|error| Failure::Io { path: root.to_path_buf(), error })?;
+        let typed = from.join(path);
+        let mut target = Packages::without_dots(&typed);
+        // where leaving out `name/..` names another place, `name` is a link: the system's own reading is taken
+        if let Ok(real) = typed.canonicalize() {
+            if target.canonicalize().ok().as_ref() != Some(&real) {
+                target = real;
+            }
+        }
+        match Packages::relative(&root, &target) {
+            Some(written) => Ok(ManifestSource::Path(written)),
+            None => Err(Failure::Host { code: "P0010", message: format!("a manifest holds UTF-8 text: the directory `{}` is not", target.display()) }),
+        }
+    }
+
+    /// `path` with no `.` and with each `..` taking away the name before it.
+    fn without_dots(path: &Path) -> PathBuf {
+        let mut plain = PathBuf::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    plain.pop();
+                }
+                other => plain.push(other),
+            }
+        }
+        plain
+    }
+
+    /// The way from the directory `base` to `target`, both absolute and without dots, with `/` between its names; `target`
+    /// itself when they share no root; `None` when it is not UTF-8.
+    fn relative(base: &Path, target: &Path) -> Option<String> {
+        let (base, names): (Vec<Component>, Vec<Component>) = (base.components().collect(), target.components().collect());
+        let shared = base.iter().zip(&names).take_while(|(one, other)| one == other).count();
+        if shared == 0 {
+            return target.to_str().map(str::to_string);
+        }
+        let mut way: Vec<&str> = vec![".."; base.len() - shared];
+        for name in &names[shared..] {
+            way.push(name.as_os_str().to_str()?);
+        }
+        Some(if way.is_empty() { ".".to_string() } else { way.join("/") })
     }
 
     /// Adds a dependency, resolves, and on any failure restores the manifest.

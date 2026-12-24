@@ -1,9 +1,9 @@
 //! `AddCommand`: `piperine add`; [`PackageReport`], how each package command tells what it did.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use piperine_api::{Failure, GitRef, ManifestSource, Packages, Resolution};
+use piperine_api::{AddedDependency, Failure, GitRef, ManifestSource, Packages, Resolution};
 
 use crate::cli::Out;
 use crate::exit::CliExit;
@@ -24,8 +24,15 @@ pub struct AddCommand {
 impl AddCommand {
     /// Exit 0 with `added <name> (<source>)`, else exit 1 with the failure and the manifest as it was.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
-        let added = Packages::root(self.project.as_deref()).and_then(|root| Packages::add(&root, self.name.as_deref(), &self.source, self.resolution));
+        let added = Packages::root(self.project.as_deref()).and_then(|root| self.add(&root));
         PackageReport::write(added.map(|added| vec![format!("added {} ({})", added.name, Self::described(&added.source))]), out, err)
+    }
+
+    /// Adds the dependency to the package at `root`, a relative `--path` read from the directory the command runs in.
+    fn add(&self, root: &Path) -> Result<AddedDependency, Failure> {
+        let here = std::env::current_dir().map_err(|error| Failure::Io { path: ".".into(), error })?;
+        let source = Packages::written_source(root, &here, &self.source)?;
+        Packages::add(root, self.name.as_deref(), &source, self.resolution)
     }
 
     /// `path <path>`, or `git <url>` with the reference the manifest names.

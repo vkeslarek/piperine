@@ -204,7 +204,7 @@ impl ManifestEdit {
 }
 ```
 
-The entry `add` writes is one inline table on one line, keys in the order `path`, or `git` then the reference key. A path is written as given (relative to the package directory, or absolute). The document is `toml_edit::DocumentMut` (P1); nothing but `manifest_edit.rs` names `toml_edit`.
+The entry `add` writes is one inline table on one line, keys in the order `path`, or `git` then the reference key. An absolute path is written as given. A relative `--path` is read from the directory the command runs in and written relative to the directory of the manifest it is written in, as cargo does (`Packages::written_source`; the orchestrator's decision of 2026-12-24, **PARA REVISÃO**: the first text wrote it as given, so that a path completed in the shell could name another directory). The document is `toml_edit::DocumentMut` (P1); nothing but `manifest_edit.rs` names `toml_edit`.
 
 #### `DependencyTree` (`src/dependency_tree.rs`, new)
 
@@ -283,6 +283,8 @@ pub struct Packages;
 impl Packages {
     /// The package directory a command works in: `directory`, else the nearest `Piperine.toml` upward from the working directory (`E0170` when none). Nothing is resolved.
     pub fn root(directory: Option<&Path>) -> Result<PathBuf, Failure>;
+    /// `source` as the manifest writes it, a relative path of it having been typed in `from`.
+    pub fn written_source(root: &Path, from: &Path, source: &ManifestSource) -> Result<ManifestSource, Failure>;
     /// Adds a dependency, resolves, and on any failure restores the manifest.
     pub fn add(root: &Path, name: Option<&str>, source: &ManifestSource, resolution: Resolution) -> Result<AddedDependency, Failure>;
     /// Removes a dependency and resolves, which drops its lockfile entries; on a failure the manifest is restored.

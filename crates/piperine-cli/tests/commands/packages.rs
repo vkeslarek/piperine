@@ -336,3 +336,29 @@ fn update_of_an_unlocked_name_exits_1() {
     let err = family.refused(&["update", "gamma"], 1);
     assert!(err.contains("P0010") && err.contains("`gamma` is not a package of the lockfile: it locks `lib`"), "{err}");
 }
+
+#[test]
+fn add_reads_a_relative_path_from_the_directory_it_is_typed_in() {
+    let family = PackageFamily::with_app("");
+    family.package("parts", "resistors", "");
+    let out = PiperineProcess::piperine_in(&family.app().join("src"), &["add", "--path", "../../parts"]);
+    assert_eq!(PiperineProcess::stdout_of(&out), "added resistors (path ../parts)\n");
+    assert!(family.read("Piperine.toml").contains("resistors = { path = \"../parts\" }"), "{}", family.read("Piperine.toml"));
+}
+
+#[test]
+fn add_with_project_reads_a_relative_path_from_the_directory_it_is_typed_in() {
+    let family = PackageFamily::with_app("");
+    family.package("parts", "resistors", "");
+    let out = PiperineProcess::piperine_in(&family.base, &["add", "--path", "parts", "--project", "app"]);
+    assert_eq!(PiperineProcess::stdout_of(&out), "added resistors (path ../parts)\n");
+    assert!(family.read("Piperine.toml").contains("resistors = { path = \"../parts\" }"), "{}", family.read("Piperine.toml"));
+}
+
+#[test]
+fn add_writes_an_absolute_path_as_given() {
+    let family = PackageFamily::with_app("");
+    let parts = family.package("parts", "resistors", "");
+    let parts = parts.to_str().expect("a UTF-8 path");
+    assert_eq!(family.done(&["add", "--path", parts]), format!("added resistors (path {parts})\n"));
+}
