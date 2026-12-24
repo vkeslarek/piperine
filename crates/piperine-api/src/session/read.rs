@@ -100,7 +100,9 @@ impl Session {
         if let Some((_, bytes)) = bound.host_writes.iter().find(|(net, _)| *net == id) {
             return Some(bytes.clone());
         }
-        if bound.digital.plan().nets[id.0 as usize].initial_value.is_empty() {
+        let net = &bound.digital.plan().nets[id.0 as usize];
+        // the elements of an array may start at bytes of their own alone, each given by the `out` port that holds it
+        if net.initial_value.is_empty() && net.element_runs.is_empty() {
             return None;
         }
         Session::discrete(circuit, path)
