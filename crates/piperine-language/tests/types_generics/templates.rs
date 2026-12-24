@@ -6,6 +6,7 @@
 
 use piperine_language::pom::{Design, DesignDiagnostic, BodyExpressionId};
 use piperine_language::types::{Callee, ConstTerm, GenericValue, CheckedType, Types};
+use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The natures and the two modules every source of this file shares.
 const PRELUDE: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
@@ -35,6 +36,18 @@ impl TemplateSource {
             Ok(_) => Vec::new(),
             Err(found) => Self::codes_of(&found),
         }
+    }
+
+    /// The codes `Top` is refused with by elaboration, none when it elaborates.
+    fn elaboration_codes(text: &str) -> Vec<String> {
+        SourceElaboration::run(text, "Top").err().map(|found| Self::codes_of(&found)).unwrap_or_default()
+    }
+
+    /// Asserts that `Top` elaborates once the item `cs` of `Cell` is `pub`, and that it is refused for that alone while it is not.
+    fn elaborates_with_a_pub_item(&self) {
+        assert_eq!(Self::elaboration_codes(&self.text), ["E0343"], "{}", self.text);
+        let open = self.text.replacen("module Cell(a: E) { cs:", "module Cell(a: E) { pub cs:", 1);
+        assert_eq!(Self::elaboration_codes(&open), [""; 0], "{open}");
     }
 
     /// The codes of `found`, in order.
@@ -441,23 +454,27 @@ fn a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placemen
 #[test]
 fn a_module_let_of_a_template_item_waits_for_its_first_use() {
     // §8.4.8: a `let` of a module body with no type bound to `c0.cs` takes the type its first use wants, before or after it in the
-    // body and through another `let`; one that nothing reads is `E0181` at the read, once
+    // body and through another `let`; one that nothing reads is `E0181` at the read, once.
+    // The use is an argument of `wants`: a `let` of a module body takes no annotation of its own (Appendix B)
     let bank = |items: &str| {
         TemplateSource::new(&format!(
-            "module Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\n\
+            "fn wants(x: f64) -> f64 {{ x }}\nmodule Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\n\
              module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
         ))
     };
     for (items, codes) in [
         ("let t = c0.cs;", &["E0181"][..]),
         ("let t = c0.cs; let u = t;", &["E0181"]),
-        ("let t: f64 = c0.cs;", &[]),
-        ("let t = c0.cs; let u: f64 = t * 2.0;", &[]),
-        ("let u: f64 = t * 2.0; let t = c0.cs;", &[]),
-        ("let t = c0.cs; let u = t; let w: f64 = u;", &[]),
+        ("let t = wants(c0.cs);", &[]),
+        ("let t = c0.cs; let u = wants(t * 2.0);", &[]),
+        ("let u = wants(t * 2.0); let t = c0.cs;", &[]),
+        ("let t = c0.cs; let u = t; let w = wants(u);", &[]),
     ] {
         let source = bank(items);
         assert_eq!(source.codes(), codes, "{items}: {}", source.message());
+        if codes.is_empty() {
+            source.elaborates_with_a_pub_item();
+        }
     }
 }
 
@@ -491,24 +508,28 @@ fn the_stage_of_a_template_item_is_the_latest_of_the_modules_its_param_is_given(
 #[test]
 fn a_tuple_pattern_gives_each_name_the_type_its_use_wants_of_a_template_item() {
     // §8.4.8, §1.2.4: `let (p, q) = (c0.cs, 1.0);` binds `p` to the read as `let p = c0.cs;` does, in a body and in a block; a read that
-    // nothing gives a type, and one in a tuple held whole, is `E0181`
+    // nothing gives a type, and one in a tuple held whole, is `E0181`. In a body the use is an argument of `wants`: its `let` takes no annotation (Appendix B)
     let bank = |items: &str, block: &str| {
         TemplateSource::new(&format!(
-            "module Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\nanalog<C> for Bank<C> {{ {block} }}\n\
+            "fn wants(x: f64) -> f64 {{ x }}\nmodule Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\nanalog<C> for Bank<C> {{ {block} }}\n\
              module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
         ))
     };
     for (items, block, codes) in [
-        ("let (s, t) = (c0.cs, 1.0); let u: f64 = s * t;", "", &[][..]),
-        ("let u: f64 = s; let (s, t) = (c0.cs, 1.0);", "", &[]),
-        ("let ((s, t), r) = ((c0.cs, 1.0), 2.0); let u: f64 = s * t * r;", "", &[]),
+        ("let (s, t) = (c0.cs, 1.0); let u = wants(s * t);", "", &[][..]),
+        ("let u = wants(s); let (s, t) = (c0.cs, 1.0);", "", &[]),
+        ("let ((s, t), r) = ((c0.cs, 1.0), 2.0); let u = wants(s * t * r);", "", &[]),
+        ("let ((s, t), r) = ((c0.cs, 1.0), 2.0); let u = wants(t * r);", "", &["E0181"]),
         ("", "let (s, t) = (c0.cs, 1.0); let u: f64 = s * t;", &[]),
         ("let (s, t) = (c0.cs, 1.0);", "", &["E0181"]),
-        ("let (s, t) = (c0.cs, 1.0); let u: f64 = t;", "", &["E0181"]),
+        ("let (s, t) = (c0.cs, 1.0); let u = wants(t);", "", &["E0181"]),
         ("let s = (c0.cs, 1.0);", "", &["E0181"]),
         ("let (_, t) = (c0.cs, 1.0);", "", &["E0181"]),
     ] {
         let source = bank(items, block);
         assert_eq!(source.codes(), codes, "{items} {block}: {}", source.message());
+        if codes.is_empty() {
+            source.elaborates_with_a_pub_item();
+        }
     }
 }
