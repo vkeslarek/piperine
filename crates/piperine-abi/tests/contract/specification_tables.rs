@@ -230,13 +230,14 @@ impl ConstantReader {
     }
 
     /// A prose sentence that starts with `lead` and lists `` `NAME` value `` pairs, as the group `group`.
+    /// The value of a name is the number written directly after it; a name that anything else follows has none there.
     fn sentence_group(text: &str, lead: &str, group: &str, groups: &mut BTreeMap<String, BTreeMap<String, u64>>) {
         let at = text.find(lead).unwrap_or_else(|| panic!("no sentence starts with {lead}"));
         let sentence = text[at + lead.len()..].split(". ").next().unwrap_or("");
         let entry = groups.entry(group.to_string()).or_default();
         let parts: Vec<&str> = sentence.split('`').collect();
         for i in (1..parts.len()).step_by(2) {
-            let value: String = parts.get(i + 1).map(|after| after.chars().filter(char::is_ascii_digit).collect()).unwrap_or_default();
+            let value: String = parts.get(i + 1).map(|after| after.trim_start().chars().take_while(char::is_ascii_digit).collect()).unwrap_or_default();
             if let Ok(value) = value.parse::<u64>() {
                 entry.insert(parts[i].to_string(), value);
             }
