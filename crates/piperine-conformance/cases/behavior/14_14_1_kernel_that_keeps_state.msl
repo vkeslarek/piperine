@@ -1,5 +1,5 @@
 //! items: 14.14.1
-//! expect: refuse E0183 in 14_14_1_kernel_that_keeps_state.msl
+//! expect: refuse E0183 at 12:33
 
 // The kernel counts its calls in a local of the block: a function of `convolve` keeps no state.
 module Top() {
