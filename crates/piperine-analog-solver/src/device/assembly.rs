@@ -663,6 +663,15 @@ impl Assembly {
         Ok(out)
     }
 
+    /// The stamps of the equilibrium linearized at its solution `op`: those of [`assemble_dc`](Self::assemble_dc) with every
+    /// limit at `x̂ = x`. After an acceptance `assemble_dc` is the first iterate of a new solve, which a limit starts from its
+    /// seed: its matrix is that of the seed and not of the solution.
+    pub fn linearize_dc(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
+        let mut out = Vec::new();
+        self.assemble(op, amb, None, Need::LINEARIZATION, &mut out)?;
+        Ok(out)
+    }
+
     /// The stamps of transient stage `stage` at iterate `x`: `FLOW` terms in
     /// their Norton form, `DDT` terms through the TR-BDF2 companion over
     /// their own history, `DELAY` terms at `amb.time − td` of theirs, `LAST_ACCEPTED`
@@ -1208,6 +1217,7 @@ impl Need {
 
     pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
+    pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
     pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
     pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };
     pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, terms: TermReads::All };

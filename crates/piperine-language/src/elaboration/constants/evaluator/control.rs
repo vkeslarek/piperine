@@ -653,6 +653,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyPatternKind::Or(alternatives) => {
                 for alternative in alternatives {
                     if self.matches(*alternative, value, at, bindings)? {
+                        self.name_as_read(*alternative, alternatives);
                         return Ok(true);
                     }
                 }
@@ -665,6 +666,18 @@ impl<'d, 't> ConstEval<'d, 't> {
                 self.in_pattern_range(own.as_ref(), value, (low, high), *inclusive).ok_or_else(|| ConstFault::mistyped(at, "a range pattern over values that are not both integers or both floats"))
             }
             _ => Err(ConstFault::without_row(at, "this pattern in a const expression")),
+        }
+    }
+
+    /// Holds each name `matched` bound, the first of `alternatives` that matches, under the declaration a read of the name
+    /// resolves to: that of the alternative written last.
+    fn name_as_read(&mut self, matched: PatternId, alternatives: &[PatternId]) {
+        let Some(last) = alternatives.last().filter(|last| **last != matched) else { return };
+        let mut read = self.design.names_read_from(*last);
+        for (name, bound) in self.design.names_read_from(matched) {
+            if let (Some(read), Some(value)) = (read.remove(&name), self.locals.get(&bound).copied()) {
+                self.locals.insert(read, value);
+            }
         }
     }
 
@@ -868,13 +881,15 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn enter_instance(&mut self, expr: BodyExpressionId) -> Result<Option<crate::types::Substitution>, ConstFault> {
         let Some(instantiation) = self.types.instantiation(expr).cloned() else { return Ok(None) };
         // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
-        let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation))?;
-        // an associated function of a generic `impl` with parameters of its own reads both (§3.8.5)
-        let substitution = match self.types.callee(expr) {
-            Some(Callee::Function(function)) => self.method_own_substitution(expr, function, Some(substitution.clone())).unwrap_or(substitution),
-            _ => substitution,
-        };
-        Ok(Some(self.set_substitution(substitution)))
+        crate::stack::Stack::wide(|| {
+            let substitution = self.instantiation_substitution(&instantiation)?;
+            // an associated function of a generic `impl` with parameters of its own reads both (§3.8.5)
+            let substitution = match self.types.callee(expr) {
+                Some(Callee::Function(function)) => self.method_own_substitution(expr, function, Some(substitution.clone())).unwrap_or(substitution),
+                _ => substitution,
+            };
+            Ok(Some(self.set_substitution(substitution)))
+        })
     }
 
     /// Leaves the instance `enter_instance` entered, back to the substitution `outer` it replaced.

@@ -688,6 +688,8 @@ impl StructureLowering<'_, '_, '_> {
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
     pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
+        let (root, _) = self.digital().indexed_name(scope, arg);
+        self.elaborated_name(scope, root)?;
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();
         // a field of a bundle of this module (`column.wl`) is a carrier of its own (`pom/bundles.rs`); a field of an element of an
@@ -695,7 +697,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(place) = self.bundle_leaf(scope, arg)
             && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&place.declaration)).copied()
         {
-            if place.elements.is_empty() {
+            if place.elements.is_empty() && !generated {
                 return self.digital().whole_array(scope.values.frame, place.declaration, scope.values.file, node.span).map(|()| (index, None));
             }
             // an index into the value of the element (`lanes[k].a[0]`, `a` a carrier of an array) is an expression, below

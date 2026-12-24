@@ -60,10 +60,11 @@ impl StructureLowering<'_, '_, '_> {
         self.bundle_place_in(scope, expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some())
     }
 
-    /// Whether `expr` is a field of an element of an array of bundles, of this module (`ps[k].b`) or of a placed child
-    /// (`c.ps[k].b`): one element of the array of its leaf.
+    /// Whether `expr` is a field of an element of an array of bundles, of this module (`ps[k].b`, or `p.b` for a `p` the generation
+    /// around the code makes one of in each iteration) or of a placed child (`c.ps[k].b`): one element of the array of its leaf.
     pub(in crate::elaboration) fn is_bundle_element_field(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        self.bundle_leaf(scope, expr).is_some_and(|place| !place.elements.is_empty()) || self.state.design.child_bundle_place(expr).is_some_and(|(_, place)| !place.elements.is_empty())
+        let own = self.bundle_leaf(scope, expr);
+        own.is_some_and(|place| !place.elements.is_empty() || !self.digital().iteration_levels(scope, place.declaration).is_empty()) || self.state.design.child_bundle_place(expr).is_some_and(|(_, place)| !place.elements.is_empty())
     }
 
     /// The read of a field of an element of an array of bundles (`ps[k].b`): the element `k` of the leaf `ps.b`. `None` after a
@@ -90,6 +91,14 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn bind_bundle_port(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let mut sources = Vec::new();
         self.leaf_sources(scope, arg, port, "", &mut sources);
+        // the bundle of an arm that was not elaborated is no bundle (§8.2.24): one diagnostic for its fields
+        for (_, source) in &sources {
+            if let LeafSource::Leaf(from) = source
+                && self.elaborated_item(scope.values.frame, from.declaration, scope.values.file, self.state.design.expression_node(arg).span).is_none()
+            {
+                return false;
+            }
+        }
         let mut ok = true;
         for leaf in self.state.design.bundle_leaves(port).to_vec() {
             if leaf.nested {
@@ -111,7 +120,8 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let Some(shape) = self.state.structure.frames.get(frame)?.node_shapes.get(&from.declaration).cloned() else { return self.frame_node(frame, from.declaration).map(|terminal| vec![terminal]) };
-        let (offset, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
+        let generated = self.digital().iteration_levels(scope, from.declaration);
+        let (offset, length) = self.digital().element_run(scope, &shape, (&generated, &from.elements), span)?;
         if let Some(elements) = self.state.structure.frames[frame].node_elements.get(&from.declaration) {
             return elements.get(offset as usize..(offset + length) as usize).map(<[Terminal]>::to_vec);
         }
@@ -142,12 +152,15 @@ impl StructureLowering<'_, '_, '_> {
     /// The window of the array carrier of the leaf `from` its element indexes name: the whole leaf with none, one element when
     /// they name every level, the run below them otherwise. `None` after a diagnostic.
     fn leaf_window(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<Option<CarrierWindow>> {
-        if from.elements.is_empty() {
+        // a bundle declared inside generation, named inside its loops, is the iteration's (§8.2.23)
+        let generated = self.digital().iteration_levels(scope, from.declaration);
+        let named = generated.len() + from.elements.len();
+        if named == 0 {
             return self.digital().whole_array(scope.values.frame, from.declaration, scope.values.file, span).map(|()| None);
         }
         let (shape, _) = self.digital().carrier_array_shape(from.declaration, scope.values.frame)?;
-        let (first, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
-        Some(Some(CarrierWindow { first, length: (from.elements.len() < shape.dims.len()).then_some(length) }))
+        let (first, length) = self.digital().element_run(scope, &shape, (&generated, &from.elements), span)?;
+        Some(Some(CarrierWindow { first, length: (named < shape.dims.len()).then_some(length) }))
     }
 
     /// The source of every field under `prefix` of the bundle port `port` that `arg` gives, by path.
@@ -156,7 +169,7 @@ impl StructureLowering<'_, '_, '_> {
             for leaf in self.state.design.bundle_leaves(port).iter().filter(|leaf| !leaf.nested) {
                 let Some(rest) = leaf.path.strip_prefix(prefix) else { continue };
                 if let Some(from) = self.state.design.leaf_under(source.declaration, rest) {
-                    out.push((leaf.path.clone(), LeafSource::Leaf(BundlePlace { declaration: from, elements: source.elements.clone() })));
+                    out.push((leaf.path.clone(), LeafSource::Leaf(BundlePlace { declaration: from, ..source.clone() })));
                 }
             }
             return;

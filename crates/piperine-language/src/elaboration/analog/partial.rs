@@ -131,6 +131,25 @@ impl AnalogLowering<'_, '_, '_> {
         self.differentiate_value(scope, lowered, &calls)
     }
 
+    /// The tests `lower` lowers for the guard of an event, each with every `ddx` in it replaced by the derivative it is; `None` after a
+    /// diagnostic. A guard reaches a `ddx` through the definition of a node it probes, or through a name of the function that gives the
+    /// event, whose value was lowered before the test and is read by others: so each test is differentiated over a copy of its own, and
+    /// the `ddx` calls recorded before it are among those it may hold.
+    pub(in crate::elaboration) fn lower_guard_tests(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<Vec<LoweredExpr>>) -> Option<Vec<LoweredExpr>> {
+        let lowered = lower(&mut self.values(), scope)?;
+        let calls = self.state.analog.undifferentiated.clone();
+        if calls.is_empty() {
+            return Some(lowered);
+        }
+        lowered.into_iter().map(|test| {
+            if !SiteUses::expressions_in(&self.state.builder, test).into_iter().any(|at| matches!(self.state.builder.expression_kind(at), Some(Expression::Ddx { .. }))) {
+                return Some(test);
+            }
+            let own = self.read_again(test);
+            self.differentiate_value(scope, own, &calls)
+        }).collect()
+    }
+
     /// The body of a closure of the IR, whose parameters are `parameters`, as a root of its own. A `ddx` in it is differentiated in it
     /// alone, so it reads no local of the code around the closure: one that does is held as a number, and its body is written out where
     /// it is called (`value/numbered_functions.rs`). `None` after a diagnostic.

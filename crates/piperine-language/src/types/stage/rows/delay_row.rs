@@ -4,13 +4,13 @@
 //! judge; any expression constant during the analysis stands there, a function's result and `temperature()` included. With
 //! a `max`, `td` is any expression of stage at most `continuous` and is no position of this row.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::types::{Callee, CheckedType};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, Design, PomResolution};
 
 use super::super::judge::PositionSites;
-use super::super::{BindingValues, OptionalValue, OptionalValues};
+use super::super::{BindingValues, OptionalValue, OptionalValues, Stage, StageTable};
 use super::RowRule;
 
 /// The rule of the row that admits `analysis` for the `td` of a `delay`.
@@ -41,7 +41,7 @@ impl DelayArguments {
         let maximum = slots.get(2).copied().flatten();
         let value = maximum.map_or(OptionalValue::Absent, |maximum| OptionalValues::new(design, bindings, types, calls).of(maximum));
         if let Some(maximum) = maximum.filter(|_| value != OptionalValue::Absent) {
-            positions.note(Self::value_written(design, maximum), 15, "the `max` of a `delay`");
+            positions.note_sized_with(Self::value_written(design, maximum), 15, "the `max` of a `delay`", time);
         }
         match (time, value) {
             (Some(time), OptionalValue::Input(input)) => positions.note_conditional(time, 15, "the `td` of a `delay` with no `max`", input),
@@ -61,5 +61,71 @@ impl DelayArguments {
             [held] if optional.is_some() && design.declaration_data(variant).parent == optional => held.value,
             _ => maximum,
         }
+    }
+}
+
+/// What decides whether the `max` of a `delay` is given, read against the stage the decision may have (§8.1.2).
+pub(in crate::types::stage) struct DelayPresence<'s> {
+    /// The design the `max` is written in.
+    design: &'s Design,
+    /// The value a `let` stands for.
+    bindings: &'s BindingValues,
+    /// What each optional expression holds.
+    values: OptionalValues<'s>,
+    /// The stage of each expression.
+    table: &'s StageTable,
+    /// The latest stage a decision may have.
+    limit: Stage,
+}
+
+impl<'s> DelayPresence<'s> {
+    /// A reader over `design`, with the types and the callees the check found.
+    pub(in crate::types::stage) fn new(design: &'s Design, bindings: &'s BindingValues, (types, calls): (&'s [Option<CheckedType>], &'s BTreeMap<BodyExpressionId, Callee>), (table, limit): (&'s StageTable, Stage)) -> Self {
+        DelayPresence { design, bindings, values: OptionalValues::new(design, bindings, types, calls), table, limit }
+    }
+
+    /// The first expression later than the limit that decides whether `maximum` is `Some` or `None`: a condition, a scrutinee or a
+    /// guard on the way to its value, or a call whose result is either. `None` when no later one decides it, one that is `Some` or
+    /// `None` in every reading included.
+    pub(in crate::types::stage) fn later_decider(&self, maximum: BodyExpressionId) -> Option<BodyExpressionId> {
+        let mut pending = vec![maximum];
+        let mut visited = BTreeSet::new();
+        while let Some(part) = pending.pop() {
+            let at = self.design.same_value(part);
+            if !visited.insert(at) || self.values.of(at) != OptionalValue::Either {
+                continue;
+            }
+            let kind = &self.design.expression_node(at).kind;
+            if let Some(decider) = self.deciders(at, kind).into_iter().find(|decider| self.is_later(*decider)) {
+                return Some(decider);
+            }
+            pending.extend(self.sources(at, kind));
+        }
+        None
+    }
+
+    /// What decides which source the value of `at`, of the form `kind`, comes from.
+    fn deciders(&self, at: BodyExpressionId, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
+        match kind {
+            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => kind.conditions(),
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => vec![at],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The expressions the value of `at`, of the form `kind`, may be.
+    fn sources(&self, at: BodyExpressionId, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
+        match kind {
+            BodyExpressionKind::If { then, else_, .. } => self.design.block_tail(then).into_iter().chain(*else_).collect(),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
+            BodyExpressionKind::Block(block) => self.design.block_tail(block).into_iter().collect(),
+            BodyExpressionKind::Path(_) => self.design.path_declaration(at).and_then(|name| self.bindings.value_of(name)).into_iter().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether `expression` is later than the limit.
+    fn is_later(&self, expression: BodyExpressionId) -> bool {
+        self.table.stage(expression).is_some_and(|stage| stage > self.limit)
     }
 }

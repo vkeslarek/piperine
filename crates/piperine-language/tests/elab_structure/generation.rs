@@ -439,3 +439,59 @@ fn sm09_ac2_initial_value_written_generation_reads_both_loop() {
         assert!(found.iter().any(|c| c == code), "{src}: {found:?}");
     }
 }
+
+/// The forms that name a carrier `q`, or an array of two `a`, which a generation `if` over `fitted` declares.
+struct ArmCarrier;
+
+impl ArmCarrier {
+    /// Each form: what the arm declares, the items of `Top` beside it and the `digital` block of `Top`.
+    const FORMS: [(&'static str, &'static str, &'static str); 11] = [
+        ("signal q: Bit = false;", "y = q;", ""),
+        ("signal a: [Bit; 2] = [false, true];", "y = a[1];", ""),
+        ("signal a: [Bit; 2] = [false, true];", "signal z: [Bit; 2]; z = a; y = z[1];", ""),
+        ("signal q: Bit = false;", "let reader = Reader(q, y);", ""),
+        ("signal q: Bit;", "let source = Source(q); y = c;", ""),
+        ("signal a: [Bit; 2] = [false, true];", "let source = Source(a[0]); y = c;", ""),
+        ("signal q: Bit;", "q = c; y = c;", ""),
+        ("signal a: [Bit; 2];", "a[0] = c; a[1] = c; y = c;", ""),
+        ("signal q: Bit = false;", "y = c;", "digital for Top { on at(1n) { q <- true; } }"),
+        ("signal q: Bit = false;", "signal w: Bit = false; y = w;", "digital for Top { on at(1n) { w <- q.prev(); } }"),
+        ("signal q: Bit = false;", "signal w: Bit = false; y = w;", "digital for Top { on q.changed() { w <- true; } }"),
+    ];
+
+    /// The design of `form`, whose arm is elaborated when `fitted`.
+    fn design(form: (&str, &str, &str), fitted: bool) -> String {
+        let (declared, items, reactions) = form;
+        format!(
+            "module Reader(in a: Bit, out o: Bit) {{ o = a; }}\nmodule Source(out o: Bit = true) {{ }}\n\
+             module Top() {{ fitted: bool = {fitted}; signal c: Bit = false; signal y: Bit; if fitted {{ {declared} }} {items} }}\n{reactions}"
+        )
+    }
+}
+
+#[test]
+fn a_carrier_of_an_untaken_arm_is_e0342_in_every_form_that_names_it() {
+    // §8.2.24: a reference to an item that does not exist is an elaboration error, whatever names it: a definition, an element, a
+    // whole array, an `in` and an `out` port, the target of a definition and of a commit, a method and an event
+    for form in ArmCarrier::FORMS {
+        let found = GenerationSources::refused(&ArmCarrier::design(form, false));
+        let name = if form.0.contains("signal q") { "`q`" } else { "`a`" };
+        assert!(found.iter().all(|(code, message)| code == "E0342" && message.contains(name)), "{form:?}: {found:?}");
+    }
+}
+
+#[test]
+fn a_carrier_of_the_taken_arm_is_a_carrier_of_the_body() {
+    // §8.2.24: the arm that is elaborated declares its item as the body does: with no `for` around it, it is one carrier, or the
+    // array written, and starts at the value written
+    for form in ArmCarrier::FORMS {
+        if let Err(found) = GenerationSources::run(&ArmCarrier::design(form, true)) {
+            panic!("{form:?}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        }
+    }
+    let ir = GenerationSources::ir(&ArmCarrier::design(("signal q: Bit = true;", "y = q;", ""), true));
+    let carrier = TopBody::carrier(&ir, "q");
+    assert_eq!((carrier.count, carrier.initial_value), (None, Some(piperine_ir::TypeConstant::Bool(true))));
+    let ir = GenerationSources::ir(&ArmCarrier::design(("signal p: Bit = true;", "y = c;", ""), true).replace("if fitted {", "if !fitted { } else {"));
+    assert_eq!(TopBody::carrier(&ir, "p").initial_value, Some(piperine_ir::TypeConstant::Bool(true)), "the `else` arm");
+}

@@ -160,6 +160,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn reached_place(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(usize, DeclarationId, Vec<BodyExpressionId>)> {
         // a field of a bundle port or signal is the carrier or node its leaf stands for, in this module's own frame (§7 rule 12)
         if let Some(place) = self.bundle_leaf(scope, expr) {
+            self.elaborated_item(scope.values.frame, place.declaration, scope.values.file, self.state.design.expression_node(expr).span)?;
             return Some((scope.values.frame, place.declaration, place.elements));
         }
         // a field of a bundle of a placed child is its leaf there
