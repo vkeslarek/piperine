@@ -1249,6 +1249,8 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
   caller assigns it: `s = s.step(x);`. There is no other receiver form and no shorthand for
   that assignment.
 
+> **Amendment.** (question 25, decided 2026-12-24 by delegation) §3.1.5: an array of references held in a local is one reference for each element. An index into an array of nodes is `const` (`E0188`), one into an array of references to discrete carriers follows §3.1.6, and an array chosen by a value of the run is `E0133`. A tuple or a struct holds no reference, and none is carried or committed (`E0112`). *(PARA REVISÃO)*
+
 > **Resolution.** Rules 5–9 define the handle and the lookup order, which the design uses
 > (`clk.rise()`, `ipk.max(x)`, `w.s`) without stating.
 
