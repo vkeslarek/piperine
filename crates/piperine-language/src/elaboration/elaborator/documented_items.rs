@@ -69,7 +69,7 @@ impl Elaborator<'_> {
         let assigned = meta.attributes.iter().zip(attributes).filter_map(|(node, attribute)| {
             let AttributeInputNode::Eq(value) = &node.input else { return None };
             let BodyExpressionKind::Literal(literal) = &design.expression_node(*value).kind else { return None };
-            AttributeCatalogue::is_documentation(attribute.name()).then(|| literal.str_value()).flatten().map(|text| (node.span.start, text))
+            AttributeCatalogue::is_documentation(&attribute.name()).then(|| literal.str_value()).flatten().map(|text| (node.span.start, text))
         });
         let mut docs: Vec<(usize, String)> = written.chain(assigned).collect();
         docs.sort_by_key(|(start, _)| *start);
