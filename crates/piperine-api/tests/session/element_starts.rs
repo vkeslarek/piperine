@@ -177,3 +177,24 @@ module Top() {
     let nets = ["Top.direct", "Top.relayed", "Top.element", "Top.undriven"];
     assert_eq!(ElementStarts::first_and_last(text, &nets), (vec![1.0, 1.0, 1.0, 9.0], vec![5.0, 5.0, 5.0, 9.0]));
 }
+
+#[test]
+fn an_element_after_a_resolved_port_is_bound_to_its_place() {
+    // the resolved port is a port like any other: the one after it is the second, and holds `arr[1]`
+    let text = "nature AndWire;
+impl Discrete<bool> for AndWire {}
+impl Resolve<bool, bool> for AndWire { fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) } }
+module Leaf(bus: AndWire = true, out q: Bit<f64> = 5.0) { }
+digital for Leaf { on at(1u) { q <- 8.0; bus <- false; } }
+module Top() {
+    signal bus: AndWire;
+    signal arr: [Bit<f64>; 2] = [1.0; 2];
+    signal other: Bit<f64>;
+    signal held: Bit<f64>;
+    other = arr[0];
+    held = arr[1];
+    let leaf = Leaf(bus, arr[1]);
+}
+";
+    assert_eq!(ElementStarts::first_and_last(text, &["Top.other", "Top.held"]), (vec![1.0, 5.0], vec![1.0, 8.0]));
+}

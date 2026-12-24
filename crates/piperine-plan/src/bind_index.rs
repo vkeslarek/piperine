@@ -16,7 +16,7 @@ pub(crate) struct BindIndex {
     wired: Vec<[Option<InstanceId>; 2]>,
     /// Per instance, its position among its parent's children; `None` for the top.
     child_positions: Vec<Option<usize>>,
-    /// Per body that places a carrier port, the port slot of each carrier: how many `in` or `out` carriers come before it.
+    /// Per body that places a carrier port, the port slot of each carrier: how many carrier ports come before it.
     slots: HashMap<BodyId, Vec<usize>>,
 }
 
@@ -54,13 +54,14 @@ impl BindIndex {
         }
     }
 
-    /// The port slot of each carrier of `roles`: the count of `in` and `out` carriers before it.
+    /// The port slot of each carrier of `roles`: the count of `in`, `out` and resolved ports before it, each of which a parent
+    /// binds.
     fn port_slots<'r>(roles: impl Iterator<Item = &'r CarrierRole>) -> Vec<usize> {
         let mut before = 0;
         roles
             .map(|role| {
                 let slot = before;
-                before += usize::from(matches!(role, CarrierRole::In | CarrierRole::Out));
+                before += usize::from(matches!(role, CarrierRole::In | CarrierRole::Out | CarrierRole::Resolved { port: true, .. }));
                 slot
             })
             .collect()
@@ -81,7 +82,7 @@ impl BindIndex {
         self.child_positions.get(instance.0 as usize).copied().flatten()
     }
 
-    /// The port slot of carrier `c` of `body`: how many `in` or `out` carriers come before it.
+    /// The port slot of carrier `c` of `body`: how many carrier ports come before it.
     pub(crate) fn port_slot(&self, body: BodyId, c: usize) -> Option<usize> {
         self.slots.get(&body)?.get(c).copied()
     }
