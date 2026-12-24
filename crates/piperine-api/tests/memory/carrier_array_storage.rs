@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use piperine_api::{RequestOverrides, Project, Session};
+use piperine_api::{RequestOverrides, Project, Session, TableCell};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -33,16 +33,46 @@ impl Store {
 
     /// The peak live heap of the transient of this design, 1.1 us long.
     fn peak(&self, directory: &Path, cache: &Path) -> usize {
-        let file = directory.join("store.msl");
-        std::fs::write(&file, self.source()).expect("write the model");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Bench".into()), stop: Some(1.1e-6), print_step: Some(1e-7), max_step: Some(1e-9), ..RequestOverrides::default() };
-        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = self.session(directory, cache, Vec::new());
         let base = HEAP.begin();
         session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         HEAP.peak_since(base)
     }
+
+    /// The peak live heap of reading `memory.mem[61]` before the run and printing it over the transient, with the value read
+    /// first and the one of the last row.
+    fn element_peak(&self, directory: &Path, cache: &Path) -> (usize, TableCell, TableCell) {
+        let element = "Bench.memory.mem[61]";
+        let mut session = self.session(directory, cache, vec![element.to_string()]);
+        let base = HEAP.begin();
+        let before = session.read(element).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        let peak = HEAP.peak_since(base);
+        let last = table.rows.last().expect("a row")[1].clone();
+        (peak, before, last)
+    }
+
+    /// The session of the transient of this design over the probes `print`, opened and not run.
+    fn session(&self, directory: &Path, cache: &Path, print: Vec<String>) -> Session {
+        let file = directory.join("store.msl");
+        std::fs::write(&file, self.source()).expect("write the model");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Bench".into()), stop: Some(1.1e-6), print_step: Some(1e-7), max_step: Some(1e-9), print, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|f| panic!("{f}"))
+    }
+}
+
+#[test]
+fn printing_one_element_reads_that_element_and_not_the_array() {
+    let _turn = HEAP.alone();
+    // §5.1.8: element 61 is written 1 by the second rising edge. Read at every step, the whole array of `1 << 22` bytes would
+    // be built beside the run: 4 MiB over the `1 << 16` one (64 KiB). One element costs the same in both, within 256 KiB
+    let (directory, cache) = (tempfile::tempdir().expect("tmp"), tempfile::tempdir().expect("tmp"));
+    let (long, before, last) = Store { length: 1 << 22, writes: 1000 }.element_peak(directory.path(), cache.path());
+    let (short, ..) = Store { length: 1 << 16, writes: 1000 }.element_peak(directory.path(), cache.path());
+    assert_eq!((before, last), (TableCell::Integer(0), TableCell::Integer(1)), "the initial value, then what the edge wrote");
+    assert!(long.abs_diff(short) <= 256 * 1024, "peaks {long} and {short} differ by {} B", long.abs_diff(short));
 }
 
 #[test]

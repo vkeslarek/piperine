@@ -787,6 +787,18 @@ fn name09_ac1_resolve_min_max_bits_integer_types_epsilon() {
 }
 
 #[test]
+fn the_least_and_the_greatest_value_of_a_signed_type_exist_at_every_width() {
+    // H.1, §1.1.2: an `i1` holds -1 and 0, and an `i100` is wider than any machine integer
+    let items = "fn low() -> i1 { i1::MIN }\nfn high() -> i1 { i1::MAX }\nfn low2() -> i2 { i2::MIN }\nfn high2() -> i2 { i2::MAX }\nfn low100() -> i100 { i100::MIN }\nfn high100() -> i100 { i100::MAX }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["low()", "high()", "low2()", "high2()", "low100()", "high100()"]), "Top");
+    let read = Read { ir: &ir };
+    for (name, value, width) in [("low", -1, 1), ("high", 0, 1), ("low2", -2, 2), ("high2", 1, 2), ("low100", -(1 << 99), 100), ("high100", (1 << 99) - 1, 100)] {
+        let body = read.body_of(name);
+        assert_eq!((ir.expression(body).clone(), ir.expression_type(body).clone()), (Expression::Integer(value), ValueType::Integer(width)), "{name}");
+    }
+}
+
+#[test]
 fn name09_a_type_without_the_constant_is_refused_by_name() {
     // §1.1.9 Resolution: `T::NAME` where `T` has no such constant is `E0161`, never a zero.
     let src = ElaborationForms::reaching("fn f() -> u8 { u8::NOPE }", &["f()"]);

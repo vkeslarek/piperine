@@ -253,9 +253,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// The horizon of the reactions of the instant of `step`: the stop of the run, or the instant itself for one a
-    /// crossing can reach while there are unknowns. In a run a host pauses, no further than where the host may act next.
+    /// crossing can reach while there are unknowns (variables the host reads alone make none). In a run a host pauses, no further than where the host may act next.
     fn horizon(&self, step: &StepInstant) -> SideHorizon {
         let stop = self.host.as_ref().map_or(step.stop_tick, |host| host.horizon(step.tick, step.stop_tick));
-        SideHorizon { stop, crossing: if step.unknowns { step.tick } else { stop } }
+        SideHorizon { stop, crossing: if step.unknowns && !self.analog.only_observes() { step.tick } else { stop } }
     }
 }

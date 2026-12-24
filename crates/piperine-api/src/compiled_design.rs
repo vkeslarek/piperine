@@ -16,6 +16,7 @@ use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
 use crate::project::Project;
 use crate::request::RunSpec;
+use crate::session::observables::ObservablePath;
 use crate::session::{FrontEnd, LinkFailure, ParamTarget, ResolvedRequest, Session, SessionBuilt};
 
 /// A design elaborated, compiled and loaded once. `Send + Sync`; a clone is another handle on the same design.
@@ -86,7 +87,8 @@ impl CompiledDesign {
     }
 
     /// A session of `spec` bound to its own circuit: no elaboration, no print, no `rustc`. `P0010` naming the key when `spec`
-    /// has another structure than this design (`bench`, `top`, `print` or a structural param of `params`):
+    /// has another structure than this design (`bench`, `top`, `print` or a structural param of `params`) or names, as its `output`, one of
+    /// its `ports` or a node of its `nodeset`, a signal the request of this design did not name and the solver holds no unknown for:
     /// [`CompiledDesign::variant`] gives the design of such a request.
     pub fn session(&self, spec: &RunSpec) -> Result<Session, Failure> {
         self.session_at(spec, &[])
@@ -184,8 +186,9 @@ impl CompiledDesign {
     /// compiles, so a typo costs no `rustc`.
     fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
         let opening = Instant::now();
-        let FrontEnd { ir, top, declared, warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
+        let FrontEnd { ir, top, declared, mut warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
+        warnings.extend(Session::probes_left_out(&ir, spec));
         let ir = Session::with_observed(ir, &probes);
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;
@@ -203,6 +206,14 @@ impl CompiledDesign {
         transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))
     }
 
+    /// The first key of `spec` that names a signal this design holds no unknown for, since the request it was built for did not name it
+    /// (Part II §6 rule 19). `print` is not read: it is the one the design was built with (`DesignStructure::differs`).
+    fn key_of_an_explicit_node(&self, spec: &RunSpec) -> Option<&'static str> {
+        let (ir, top) = (self.ir(), self.ir().top().path());
+        let names_one = |entry: &str| entry.trim_start_matches("v(").trim_end_matches(')').split(',').any(|path| ObservablePath::names_explicit_node(ir, top, path.trim()));
+        spec.named_nodes().find(|(key, entry)| *key != "print" && names_one(entry)).map(|(key, _)| key)
+    }
+
     /// The first key of `spec` that asks another design than this one, `None` when this is its design. The params are read
     /// last: their paths mean something only in a design of the same top.
     fn differs_from(&self, spec: &RunSpec) -> Result<Option<&'static str>, Failure> {
@@ -210,7 +221,10 @@ impl CompiledDesign {
         if let Some(key) = self.structure().differs(&named) {
             return Ok(Some(key));
         }
-        Ok(self.structure().differs(&DesignStructure::of(self.ir(), spec)?))
+        if let Some(key) = self.structure().differs(&DesignStructure::of(self.ir(), spec)?) {
+            return Ok(Some(key));
+        }
+        Ok(self.key_of_an_explicit_node(spec))
     }
 }
 

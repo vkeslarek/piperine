@@ -74,19 +74,19 @@ impl ValueLowering<'_, '_, '_> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Range { .. } => true,
             BodyExpressionKind::Path(_) => self.written_source(scope, expr).is_some(),
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } if self.gives_iterator(expr) => {
-                let zipped = arguments.iter().filter(|_| self.state.types.method(expr) == Some(CalleeMethod::IteratorZip)).map(|argument| argument.value);
-                let sources: Vec<BodyExpressionId> = std::iter::once(receiver).chain(zipped).collect();
-                sources.into_iter().all(|source| matches!(self.typed(source), Some(CheckedType::Array(..))) || self.is_written_sequence(scope, source))
+            _ if self.gives_iterator(expr) => {
+                // the receiver, and the other source of a `zip`: an adaptor's closure is no source
+                let sources = if self.state.constants.called_row(expr) == Some(CalleeMethod::IteratorZip) { 2 } else { 1 };
+                self.state.design.called_operands(expr).into_iter().take(sources).all(|source| matches!(self.typed(source), Some(CheckedType::Array(..))) || self.is_written_sequence(scope, source))
             }
             _ => false,
         }
     }
 
-    /// Whether the method call `expr` is `iter()` of an array or an adaptor of H.7.
-    fn gives_iterator(&self, expr: BodyExpressionId) -> bool {
+    /// Whether the call `expr` of a method, by the dot or by its path, is `iter()` of an array or an adaptor of H.7.
+    fn gives_iterator(&mut self, expr: BodyExpressionId) -> bool {
         matches!(
-            self.state.types.method(expr),
+            self.state.constants.called_row(expr),
             Some(CalleeMethod::ArrayIter | CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorZip | CalleeMethod::IteratorRev)
         )
     }
@@ -109,7 +109,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         match self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Range { low, high, inclusive } => Some(self.lower_range_value(scope, (low, high, inclusive), ty, origin)),
-            BodyExpressionKind::MethodCall { .. } if self.gives_iterator(expr) => Some(self.lower_iterator_value(scope, expr, ty, origin)),
+            _ if self.gives_iterator(expr) => Some(self.lower_iterator_value(scope, expr, ty, origin)),
             BodyExpressionKind::Path(_) => {
                 self.written_source(scope, expr)?;
                 let name = self.state.design.path_declaration(expr)?;

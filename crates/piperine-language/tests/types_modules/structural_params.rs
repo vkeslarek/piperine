@@ -211,3 +211,30 @@ fn a_template_applied_again_folds_the_params_its_let_reads() {
     assert_eq!(StructuralSource::elaboration_codes(src), Vec::<String>::new());
     assert_eq!(StructuralSource::is_structural(src, &["sel", "gain"]), [true, false], "the block of a template is no † row");
 }
+
+#[test]
+fn a_position_that_folds_a_template_makes_what_its_block_reads_structural() {
+    // §8.1.2, §8.1.16: the default of a param of module type, of an array of them or of a number read from a template is folded at
+    // elaboration, so a param the block of the template reads there is one a later default reads; the condition of a generation that
+    // reads an item of a template folds its block too. The block of the head of a placement is row 8 and makes none
+    let source = |items: &str| {
+        format!(
+            "module M(a: Electrical) {{ g: f64 = 1.0; }}\nanalog for M {{ i(a) +> g * v(a); }}\n\
+             module Top() {{ signal s: Electrical; gain: f64 = 2.0; {items} }}"
+        )
+    };
+    for (items, structural) in [
+        ("cell: M = M { g: gain }; let u = cell(s);", true),
+        ("cell: M = M { g: gain };", true),
+        ("cells: [M; 2] = [M { g: 1.0 }, M { g: gain * 2.0 }]; let u = cells[1](s);", true),
+        ("read: f64 = (M { g: gain }).g; let u = M(s) { g: read };", true),
+        ("if (M { g: gain }).g > 1.0 { let u = M(s); }", true),
+        ("let t = M { g: gain }; if t.g > 1.0 { let u = M(s); }", true),
+        ("cell: M = M { }; let u = cell(s) { g: gain };", false),
+        ("let u = (M { g: gain })(s);", false),
+    ] {
+        let text = source(items);
+        assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
+        assert_eq!(StructuralSource::is_structural(&text, &["gain"]), [structural], "{items}");
+    }
+}

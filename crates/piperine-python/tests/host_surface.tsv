@@ -488,3 +488,42 @@ Session::run_until	Session.run_until	bound	runs to a wait or a stop
 Session::continue_to	Session.continue_to	bound	moves the stop
 Session::analyze_here	Session.analyze_here	bound	an analysis at the last instant
 RunSink	Table.records	bound	the records an `analyze_here` hands its sink, kept on its table
+InstanceInfo	InstanceInfo	bound	an instance
+InstanceInfo	InstanceInfo.docs	bound	a field of an instance
+InstanceInfo	InstanceInfo.module	bound	a field of an instance
+InstanceInfo	InstanceInfo.path	bound	a field of an instance
+NodeInfo	NodeInfo	bound	an analog node
+NodeInfo	NodeInfo.docs	bound	a field of an analog node
+NodeInfo	NodeInfo.nature	bound	a field of an analog node
+NodeInfo	NodeInfo.path	bound	a field of an analog node
+CarrierInfo	CarrierInfo	bound	a discrete carrier
+CarrierInfo	CarrierInfo.docs	bound	a field of a discrete carrier
+CarrierInfo	CarrierInfo.path	bound	a field of a discrete carrier
+CarrierInfo	CarrierInfo.value_type	bound	a field of a discrete carrier
+BranchInfo	BranchInfo	bound	a branch
+BranchInfo	BranchInfo.instance	bound	a field of a branch
+BranchInfo	BranchInfo.kind	bound	a field of a branch
+BranchInfo	BranchInfo.minus	bound	a field of a branch
+BranchInfo	BranchInfo.plus	bound	a field of a branch
+DriveInfo	DriveInfo	bound	a definition of a carrier
+DriveInfo	DriveInfo.docs	bound	a field of a definition of a carrier
+DriveInfo	DriveInfo.path	bound	a field of a definition of a carrier
+DocumentationInfo	DocumentationInfo	bound	a documented declaration
+DocumentationInfo	DocumentationInfo.docs	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.file	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.kind	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.line	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.name	bound	a field of a documented declaration
+AliasInfo	AliasInfo.docs	bound	a field of the alias
+ItemInfo	ItemInfo.docs	bound	a field of the item
+PortInfo	PortInfo.docs	bound	a field of the top port
+ParamInfo	ParamInfo.settable	bound	a field of the declared parameter
+ParamInfo	ParamInfo.default	bound	a field of the declared parameter
+ParamInfo	ParamInfo.docs	bound	a field of the declared parameter
+OperatingPointVariableInfo	OperatingPointVariableInfo.docs	bound	a field of the variable
+Metadata	Metadata.branches	bound	a field of the declared metadata
+Metadata	Metadata.carriers	bound	a field of the declared metadata
+Metadata	Metadata.documentation	bound	a field of the declared metadata
+Metadata	Metadata.drives	bound	a field of the declared metadata
+Metadata	Metadata.instances	bound	a field of the declared metadata
+Metadata	Metadata.nodes	bound	a field of the declared metadata

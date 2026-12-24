@@ -294,11 +294,10 @@ impl PanicFault {
         Some(rest.split_once(end)?.0.to_string())
     }
 
-    /// A spec code the panic's message starts with (`E0705: ..`), and the message without it.
+    /// The code of the rule the panic's message starts with (`E0231: ..`, `E0705: ..`), and the message without it: a
+    /// run is stopped by a panic for a fault of a rule too, and the failure shows that rule's code.
     fn leading_code(&self) -> Option<(&'static str, &str)> {
-        // the codes a model panic may carry as its own: `E0705` is `table_model` outside its table under `E`
-        const CODES: [&str; 2] = ["E0105", "E0705"];
-        let code = CODES.iter().find(|code| self.operation.starts_with(&format!("{code}: ")))?;
+        let code = Code::heading(&self.operation)?.as_str();
         Some((code, &self.operation[code.len() + 2..]))
     }
 }
@@ -403,7 +402,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
-    use super::Code;
+    use super::{Code, PanicFault};
 
     /// What the repository says of the codes a run can raise.
     struct RunCodes;
@@ -469,6 +468,14 @@ mod tests {
             let missing: Vec<&String> = found.iter().filter(|code| !Code::WRITTEN.contains(&code.as_str())).collect();
             assert!(missing.is_empty(), "`Code::WRITTEN` has no row for {missing:?} of {place}: `Failure::code` would lose them");
         }
+    }
+
+    #[test]
+    fn a_panic_that_starts_with_the_code_of_a_rule_shows_that_code() {
+        // §5.1.11: a commit that makes the `where` of a signal false is `E0231`; a panic that names no code has none
+        let fault = |operation: &str| PanicFault::read(&format!("instance `Top` at tick 2000000: panic: {operation}")).expect("a panic");
+        assert_eq!(fault("E0231: the `where` of the signal `code` is false").leading_code(), Some(("E0231", "the `where` of the signal `code` is false")));
+        assert_eq!(fault("index out of range").leading_code(), None);
     }
 
     #[test]

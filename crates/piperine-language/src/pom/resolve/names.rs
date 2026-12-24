@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 
 use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
+use super::super::declaration::{AliasData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
 use super::super::declaration::BehaviorData;
 use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
@@ -83,6 +83,8 @@ pub(super) struct Names<'c, 'a> {
     quiet: u32,
     /// The identifier patterns that are paths (they bind nothing).
     path_patterns: BTreeSet<PatternId>,
+    /// The module whose params the block of the alias being walked binds, inside a value of that block.
+    bound_module: Option<DeclarationId>,
 }
 
 impl Names<'_, '_> {
@@ -92,7 +94,7 @@ impl Names<'_, '_> {
             let id = DeclarationId(i as u32);
             let data = ctx.design.declaration_data(id);
             if data.parent.is_none() {
-                let mut names = Names { context: ctx, out: &mut *out, frames: Vec::new(), namespace: id, quiet: 0, path_patterns: BTreeSet::new() };
+                let mut names = Names { context: ctx, out: &mut *out, frames: Vec::new(), namespace: id, quiet: 0, path_patterns: BTreeSet::new(), bound_module: None };
                 names.declaration(id);
             }
         }
@@ -140,7 +142,10 @@ impl Names<'_, '_> {
                 self.frames.pop();
             }
             DeclarationKind::FnParam(FnParamData::Named { value_type: ty } | FnParamData::Variadic { value_type: ty }) => self.value_type(*ty),
-            DeclarationKind::Field(f) => self.value_type(f.value_type),
+            DeclarationKind::Field(f) => {
+                self.value_type(f.value_type);
+                self.optional_expression(f.initial_value);
+            }
             DeclarationKind::Trait(t) => {
                 for p in &t.supertraits {
                     self.path(*p, Prefer::Types);
@@ -235,14 +240,9 @@ impl Names<'_, '_> {
                 self.expression(r.event);
                 self.block(&r.body);
             }
-            // the target names a module or an alias in the type table; the values are expressions of the namespace (§8.6.1)
             DeclarationKind::Alias(a) => {
                 self.children(id);
-                let target = self.path(a.target, Prefer::Types);
-                self.alias_target(a.target, target);
-                for binding in a.bindings.iter().flatten() {
-                    self.expression(binding.value);
-                }
+                self.alias(id, a);
             }
             DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.children(id),
             DeclarationKind::Use(_)
@@ -251,6 +251,18 @@ impl Names<'_, '_> {
             | DeclarationKind::Error => {}
         }
         self.frames.pop();
+    }
+
+    /// The paths of the alias `id`: its target names a module or an alias in the type table; the values of its block are expressions
+    /// of the namespace (§8.6.1), where a param of the module it binds is no name (§8.6.4).
+    fn alias(&mut self, id: DeclarationId, alias: &AliasData) {
+        let target = self.path(alias.target, Prefer::Types);
+        self.alias_target(alias.target, target);
+        self.bound_module = Some(self.context.module_behind(id));
+        for binding in alias.bindings.iter().flatten() {
+            self.expression(binding.value);
+        }
+        self.bound_module = None;
     }
 
     /// The target of an alias names a module or another alias (§8.6.2): anything else it resolved to is `E0380` at the path.
@@ -493,7 +505,9 @@ impl Names<'_, '_> {
                 return PomResolution::Unresolved;
             }
             let file = ctx.design.declaration_data(node.owner).file;
-            self.out.diagnostics.push((file, error.diagnostic(self.context.design, &node.segments, node.span)));
+            let param = matches!(error, WalkError::Missing { at: 0 }).then(|| self.param_read_by_an_alias(&node.segments[0].name.text, node.span)).flatten();
+            let diagnostic = param.unwrap_or_else(|| error.diagnostic(self.context.design, &node.segments, node.span));
+            self.out.diagnostics.push((file, diagnostic));
         }
         for segment in &node.segments {
             if let Some(args) = &segment.arguments {
@@ -505,6 +519,16 @@ impl Names<'_, '_> {
 }
 
 impl Names<'_, '_> {
+    /// `E0321` for the name `name`, written at `span` in a value an alias binds and found nowhere in scope, when it is a param of the
+    /// module the alias binds: a namespace has no params, so a bound value never reads one (§8.6.4).
+    fn param_read_by_an_alias(&self, name: &str, span: crate::msl::Span) -> Option<crate::msl::Diagnostic> {
+        let design = self.context.design;
+        let module = design.declaration_data(self.bound_module?);
+        module.children.iter().map(|child| design.declaration_data(*child)).find(|child| matches!(child.kind, DeclarationKind::Param(_)) && child.name.as_ref().is_some_and(|written| written.text == name))?;
+        let message = format!("the value of an alias reads the param `{name}`: a namespace has no params, so a bound value is a const expression over constants and the alias's const generics (§8.6.4)");
+        Some(crate::msl::Diagnostic::new("E0321", message, span, "a param, not a constant"))
+    }
+
     /// The function or constant `name` the `impl` of a trait around writes itself: what `Self::NAME` names there before any item
     /// of the type (§3.7.2). `None` outside an `impl` of a trait.
     fn own_implementation_item(&self, name: &str) -> Option<DeclarationId> {

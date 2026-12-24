@@ -6,7 +6,8 @@
 //! are the value laid out as a pin of its type holds it, decoded by that type: a scalar as `TableCell::decode` reads a
 //! carrier, a tuple, an array, a struct, an enum or an `Option` by its `CellShape`. A `let` of a nested block or of a type
 //! with no `Repr` is not listed, so its path names nothing (`E0801`, the fall-through of `Probe::resolve`). An explicit node
-//! (Part II §6 rule 19), which the solver holds no unknown for, is read the same way, under the path of its signal.
+//! (Part II §6 rule 19), which the solver holds no unknown for, is listed the same way, under the path of its signal: a run that names
+//! one is elaborated with an unknown for it (`StructuralOverrides::with_read_nodes`), so this is what a run that does not is told.
 
 use piperine_ir::{InstanceHandle, Ir, Observable, ObservableScope, UnlistedPlacement, ValueType};
 use piperine_plan::BodyPlan;
@@ -30,6 +31,14 @@ impl ObservablePath {
             // the name of a variable of an operator holds the operator's path (`l.r`), so the instance is the longest one the path has
             let (instance, name) = path.rmatch_indices('.').find_map(|(dot, _)| Some((ir.instance_at(&path[..dot])?, &path[dot + 1..])))?;
             Self::listed(ir, instance, name)
+        })
+    }
+
+    /// Whether `entry`, written in full or relative to `top`, names an explicit node of `ir`, which the solver holds no unknown for.
+    pub(crate) fn names_explicit_node(ir: &Ir, top: &str, entry: &str) -> bool {
+        [entry.to_string(), format!("{top}.{entry}")].iter().any(|path| {
+            let named = path.rmatch_indices('.').find_map(|(dot, _)| Some((ir.instance_at(&path[..dot])?, &path[dot + 1..])));
+            named.is_some_and(|(instance, name)| instance.body().observables().iter().any(|value| value.scope == ObservableScope::Signal && value.name == name))
         })
     }
 

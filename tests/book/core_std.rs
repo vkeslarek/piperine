@@ -196,12 +196,18 @@ fn the_probe_writes_a_check_and_a_log_record() {
 #[test]
 fn the_watchdog_builds_with_its_u16_param() {
     // core-std#10 (run, L28 closed by params-and-io PI-01): `Watchdog`, with `limit: u16 = 1000`, builds from the
-    // Book's own text and runs; the button is held and the clock has not reached 1000 edges in a microsecond, so it
-    // ends no run
+    // Book's own text and runs. The button is held and a 100 MHz clock rises at 5 ns and every 10 ns after: the first 1000
+    // edges count and the 1001st, at 10.005 us, finds `run` at the limit
     let chapter = Chapter::read();
-    let after = "module Top() { signal clk: Bit = false; signal busy: Bit = true; let w = Watchdog(clk, busy); }\n";
-    let ran = chapter.wrapped("watchdog.msl", "", "core-std#10", after).run(Commands::transient(1e-6, None)).unwrap_or_else(|failure| panic!("the watchdog builds with its integer param: {failure:#}"));
-    assert!(ran.stream("stuck").is_empty(), "no `stuck` record before the limit");
+    let watchdog = chapter.text("core-std#10");
+    let clock = chapter.text("values#1");
+    let clock = clock.split_once("/// Counts rising edges").expect("the clock comes first").0;
+    let source = format!("{watchdog}\n{clock}\nmodule Top() {{ signal clk: Bit; signal busy: Bit = true; let o = Osc(clk) {{ f: 100M }}; let w = Watchdog(clk, busy); }}\n");
+    let ran = Model::written("watchdog.msl", &source).run(Commands::transient(11e-6, None)).unwrap_or_else(|failure| panic!("the watchdog builds with its integer param: {failure:#}"));
+    let stuck = ran.stream("stuck");
+    assert_eq!(stuck.len(), 1, "the limit of 1000 edges trips");
+    Printed::holds("1.000500e-5", stuck[0].time.expect("a time"), "the 1001st rising edge");
+    assert_eq!(Fields::of(stuck[0], "edges"), &RecordField::Integer(1000), "the count");
 }
 
 #[test]

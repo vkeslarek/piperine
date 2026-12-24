@@ -104,3 +104,23 @@ fn an_array_port_of_nodes_takes_every_array_its_elements_name() {
     assert_eq!(SourceElaboration::node_paths(&ir, "Top.p"), ["Top.a", "Top.r[1]"]);
     assert_eq!(SourceElaboration::node_paths(&ir, "Top.c"), ["Top.r[0]", "Top.r[1]"]);
 }
+
+#[test]
+fn a_drive_of_a_value_that_runs_a_loop_runs_it_wherever_the_loop_is_written() {
+    // §8.2 and §3.2: a `let` of the module, a function, the result of a module and a closure given to a param each stand for a value;
+    // the loop that makes it runs over locals of the drives, whichever of them holds it
+    let loops = "{ let s = 0.0; for k in 0..3 { s += x * (k as f64); } s }";
+    for (items, value) in [
+        (format!("fn f(x: f64) -> f64 {loops}"), "f(c as f64)"),
+        (format!("module M(x: f64) -> f64 {loops}"), "M(2.0)"),
+        (String::new(), "z"),
+        (String::new(), "g(c as f64)"),
+    ] {
+        let source = format!(
+            "{items}\nmodule Top() {{ g: fn(f64) -> f64 = |x| {loops}; signal c: Bit<u8> = 3; signal o: Bit; \
+             let z = {{ let s = 0.0; for k in 0..3 {{ s += c as f64; }} s }}; o = {value} > 1.0; }}\n"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert!(!ir.print_structural().is_empty(), "{source}");
+    }
+}

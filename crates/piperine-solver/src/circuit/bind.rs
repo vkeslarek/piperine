@@ -25,6 +25,7 @@ use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInst
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
+use piperine_digital_solver::array::{ArrayInitialValue, ElementRunInitialValue};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
@@ -267,6 +268,16 @@ impl NameMap {
     /// the net in the error of a window that falls outside them.
     pub fn slot_bytes(&self, slot: u32, net: &str, net_bytes: &[u8], size: u32) -> Result<Vec<u8>> {
         Self::window_bytes(net, self.slot_windows[slot as usize], net_bytes, size)
+    }
+
+    /// The bytes slot `slot` starts with, `spec` being its net: what its elements start at when some of an array net's start
+    /// at bytes of their own, else the net's seed (`slot_bytes`).
+    pub(crate) fn initial_slot_bytes(&self, slot: u32, spec: &DigitalNetSpec) -> Result<Vec<u8>> {
+        if spec.element_runs.is_empty() {
+            return self.slot_bytes(slot, &spec.name, &spec.initial_value, spec.size);
+        }
+        let (first, length) = self.slot_windows[slot as usize].map_or((0, spec.count), |(first, length)| (u64::from(first), u64::from(length)));
+        Ok(spec.initial_elements(first, length))
     }
 
     /// The bytes of `window` of `net_bytes`, the bytes of a whole net `net` of `size` bytes an element: all of them for no window. An
@@ -742,21 +753,19 @@ impl BindNets {
         self.specs.len() - 1
     }
 
-    /// Folds what `pin` says of its net (P7 flags, `STRUCTURAL`, `init`) in.
-    fn merge(&mut self, net: usize, pin: &BindPin<'_>) {
+    /// Folds what `pin` says of its net (P7 flags, `STRUCTURAL`, `init`) in. A pin on the elements `window` of an array net
+    /// says what those start at, and nothing of the others.
+    fn merge(&mut self, net: usize, pin: &BindPin<'_>, window: Option<(u64, u64)>) {
         let spec = &mut self.specs[net];
         spec.quiet |= pin.has(DiscretePinFlag::Untracked);
         spec.record |= pin.has(DiscretePinFlag::RecordStream);
         spec.relax |= pin.has(DiscretePinFlag::RelaxedLoopAllowed);
         spec.structural |= pin.has(DiscretePinFlag::Structural);
-        // a scalar pin on one element of an array net says nothing of the other elements' initial value
-        let element_pin = spec.count > 0 && pin.element_count == 0;
-        if let Some(initial) = pin.initial_value
-            && spec.initial_value.is_empty()
-            && !pin.is_parameter()
-            && !element_pin
-        {
-            spec.initial_value = initial.to_vec();
+        let Some(initial) = pin.initial_value.filter(|_| !pin.is_parameter()) else { return };
+        match window {
+            Some((first, length)) => spec.element_runs.give(first, ElementRunInitialValue { length, initial_value: ArrayInitialValue::of(initial, spec.size) }, spec.size),
+            None if spec.initial_value.is_empty() => spec.initial_value = initial.to_vec(),
+            None => {}
         }
     }
 
@@ -793,6 +802,17 @@ struct InstanceBinding {
     fused: Option<FusedDevice>,
 }
 
+/// What the analog side reads a pin for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum AnalogPinUse {
+    /// Nothing: the analog copy does not hold it.
+    Unread,
+    /// The operating-point variables the host reads, and nothing else: a change of it moves nothing of the run.
+    Observed,
+    /// The solve, a crossing, a step bound, a trace or a tolerance.
+    Solved,
+}
+
 impl InstanceBinding {
     /// The nets of the unit's state pins, found by name: `registers`, `derived`, `fault`, `trigger`, `evaluate_fault` and
     /// `replay`.
@@ -816,23 +836,26 @@ impl InstanceBinding {
         ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))
     }
 
-    /// The pins of the instance's shape an analog function reads, a term's or crossing's tolerance names: the
-    /// discrete pins the analog copy holds.
-    fn analog_pins(&self) -> Result<PinTables<bool>> {
+    /// What each pin of the instance's shape is read for on the analog side, by a function or as a term's or crossing's
+    /// tolerance: the analog copy holds the discrete pins that are read.
+    fn analog_pins(&self) -> Result<PinTables<AnalogPinUse>> {
         let view = self.view()?;
-        let mut read = self.sites.map(|_| false);
-        let mut mark = |place: PinPlace| {
-            if let Some(r) = read.get_mut(place) {
-                *r = true;
+        let mut read = self.sites.map(|_| AnalogPinUse::Unread);
+        let mut note = |place: PinPlace, reading: AnalogPinUse| {
+            if let Some(noted) = read.get_mut(place) {
+                *noted = reading.max(*noted);
             }
         };
         for (_, function) in view.functions() {
             if FunctionKind::of(function) == FunctionKind::Analog {
+                let observes = !function.writes.is_empty() && function.writes.iter().all(|typed| typed.write.aspect() == Aspect::OperatingPointVariableValue);
+                let reading = if observes { AnalogPinUse::Observed } else { AnalogPinUse::Solved };
                 for typed in &function.reads {
-                    Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut mark);
+                    Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut |place| note(place, reading));
                 }
             }
         }
+        let mut mark = |place: PinPlace| note(place, AnalogPinUse::Solved);
         for (_, term) in view.terms() {
             for source in [term.maximum_delay, term.state_tolerance, term.compaction_relative_tolerance, term.compaction_absolute_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
@@ -1171,7 +1194,7 @@ impl Bind<'_> {
             _ => (self.global_pin(input.path, pin)?, None),
         };
         if let Some(n) = net {
-            self.nets.merge(n, pin);
+            self.nets.merge(n, pin, window);
         }
         let site = match (net, window) {
             (None, _) => BoundNet::Absent,
@@ -1279,17 +1302,17 @@ impl Bind<'_> {
         }
     }
 
-    /// Marks the nets the analog side reads and the crossing nets: the analog pins of each instance, in order.
+    /// Marks the nets the analog side reads, those only a variable of the host reads apart, and the crossing nets: the analog pins of
+    /// each instance, in order.
     fn mark_analog_reads(&mut self, instances: &[InstanceBinding]) -> Result<Vec<PinTables<bool>>> {
         let mut analog_read: Vec<PinTables<bool>> = Vec::with_capacity(instances.len());
         for b in instances {
             let view = b.view()?;
             let read = b.analog_pins()?;
             for (net, read) in b.nets.discrete.iter().zip(&read.discrete) {
-                if let Some(n) = net
-                    && *read
-                {
-                    self.nets.specs[*n].analog_reads = true;
+                if let Some(n) = net {
+                    self.nets.specs[*n].analog_reads |= *read == AnalogPinUse::Solved;
+                    self.nets.specs[*n].observed |= *read == AnalogPinUse::Observed;
                 }
             }
             for (_, crossing) in view.crossings() {
@@ -1297,7 +1320,7 @@ impl Bind<'_> {
                     self.nets.specs[*n].crossing = true;
                 }
             }
-            analog_read.push(read);
+            analog_read.push(read.map(|reading| *reading != AnalogPinUse::Unread));
         }
         Ok(analog_read)
     }
@@ -1367,7 +1390,7 @@ impl Bind<'_> {
             .enumerate()
             .map(|(slot, id)| {
                 let spec = &self.nets.specs[id.0 as usize];
-                names.slot_bytes(slot as u32, &spec.name, &spec.initial_value, spec.size).map(|bytes| (slot as u32, bytes))
+                names.initial_slot_bytes(slot as u32, spec).map(|bytes| (slot as u32, bytes))
             })
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
@@ -1381,7 +1404,9 @@ impl Bind<'_> {
                 analog.set_discrete(slot, &init);
             }
         }
-        let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
+        let mut digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
+        // nothing continuous of its own: a run evaluates the variables of the host where what they read changes
+        digital.land_on_observed(self.netlist.max_index().is_none() && !analog.reports());
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
         Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), sweep_solution: None, temperature: Vec::new(), microsteps, slice_layouts })
     }

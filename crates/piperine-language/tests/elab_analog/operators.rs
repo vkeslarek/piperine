@@ -97,7 +97,6 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
         "v(o, gnd) +> ddx(ac_stim(1.0) * v(a, gnd), v(a, gnd));",
         "v(o, gnd) +> ddx(ac_stim(1.0), v(a, gnd));",
         "potential(held) +> ac_stim(1.0) + v(a, gnd); v(o, gnd) +> k * ddt(held) * v(a, gnd);",
-        "if ac_stim(1.0) > 0.5 { v(o, gnd) +> 1.0; } else { v(o, gnd) +> 2.0; }",
         "if ac_stim(1.0) > 0.5 { i(o, gnd) +> ddt(a, gnd); } else { i(o, gnd) +> 2.0; }",
     ];
     for form in forms {
@@ -105,6 +104,39 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
         let ir = SourceElaboration::ir(&source, "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(body.stimuli().len(), 1, "{form}");
+    }
+}
+
+#[test]
+fn a_selector_of_a_potential_branch_admits_solve_and_writes_no_record() {
+    // Appendix B.2.1 row 16, §11 rule 3: the kind of a branch with a potential contribution is constant during a solve, so its
+    // selector reads nothing later than `solve`. An `ac_stim` (`linearized`; it was elaborated, and the form is moved here from the
+    // test above) and a `convolve` are `E0414` at each contribution, and a condition that writes a record is `E0601`, once
+    let selected = |condition: &str, arms: &str| format!("fn note(x: f64) -> f64 {{ emit(\"trace\", v: x); x }}\nfn counted(k: u8) -> f64 {{ if k == 0 {{ emit(\"trace\", v: 1.0); 1.0 }} else {{ counted(k - 1) }} }}\n{}", Sources::design(&format!("if {condition} > 0.5 {arms}")));
+    let potential = "{ v(o, gnd) +> 1.0; } else { v(o, gnd) +> 2.0; }";
+    for (condition, codes) in [
+        ("ac_stim(1.0)", vec!["E0414", "E0414"]),
+        ("convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0))", vec!["E0414", "E0414"]),
+        ("note(1.0)", vec!["E0601"]),
+        // a recursion that writes records delivers them where it is called
+        ("counted(2)", vec!["E0601"]),
+        // a `ddx` is `linearized` whatever its value is (§14.2.1): a constant, a function of the solve, one held by a `let`
+        ("ddx(2.0 * v(a, gnd), v(a, gnd))", vec!["E0414", "E0414"]),
+        ("ddx(v(a, gnd) * v(a, gnd), v(a, gnd))", vec!["E0414", "E0414"]),
+        ("{ let slope = ddx(2.0 * v(a, gnd), v(a, gnd)); slope }", vec!["E0414", "E0414"]),
+    ] {
+        let source = selected(condition, potential);
+        let refused = SourceElaboration::run(&source, "Top").expect_err("the selector is refused");
+        assert_eq!(SourceElaboration::codes(&refused), codes, "{condition}: {refused:?}");
+    }
+    // the value of a record's function read through a local is evaluated beside the selector, and a branch of flows alone has no row
+    for source in [
+        selected("now()", potential),
+        Sources::design("let chosen = now(); emit(\"trace\", v: chosen); if chosen > 0.5 { v(o, gnd) +> 1.0; } else { v(o, gnd) +> 2.0; }"),
+        selected("note(1.0)", "{ i(o, gnd) +> 1.0; } else { i(o, gnd) +> 2.0; }"),
+        selected("ddx(v(a, gnd) * v(a, gnd), v(a, gnd))", "{ i(o, gnd) +> 1.0; } else { i(o, gnd) +> 2.0; }"),
+    ] {
+        SourceElaboration::ir(&source, "Top");
     }
 }
 
@@ -369,4 +401,20 @@ fn a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value() {
         assert_eq!(body.stimuli().len(), stimuli, "{statements}: {ir}");
         assert_eq!(ir.to_string().contains("bound_step("), statements.contains("capped"), "{statements}: {ir}");
     }
+}
+
+#[test]
+fn a_rate_a_reaction_of_an_operator_reads_first_keeps_its_input_over_the_locals_of_the_body() {
+    // §14.5: the state of a `ddt` is one of the body, whoever reads it first. The reaction of a hoisted operator is lowered before
+    // the `analog` block of the body, and the value its site reads binds a local (`step`): the local has a number of its own, beside
+    // the one the `match` of the block binds (`Ir::check` refuses two values of different types in one)
+    let operator = "#[derive(Repr, PartialEq)]\nenum Way { Follow, Hold }\n\
+        module Follower(x: f64) -> f64 { signal way: Bit<Way> = Way::Follow; signal held: Tracked; signal level: Tracked; let rate = ddt(held); potential(level) }\n\
+        analog for Follower { potential(held) +> x; match way { Way::Follow => { potential(level) +> x; }, Way::Hold => { potential(level) +> 1.0; }, } }\n\
+        digital for Follower { on above(level) { way <- if rate > 1.0 { Way::Hold } else { Way::Follow }; } }\n";
+    let top = |placement: &str| format!("module Top() {{ signal go: Bit = true; let step = if go {{ 1.0 }} else {{ 0.0 }}; let y = {placement}; }}\n");
+    let ir = SourceElaboration::ir(&format!("{operator}{}", top("Follower(step)")), "Top");
+    let body = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert_eq!(body.derivatives().len(), 1, "{ir}");
+    SourceElaboration::ir(&top("slew(step, Some(1.0), Some(1.0))"), "Top");
 }

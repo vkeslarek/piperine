@@ -1,9 +1,11 @@
 //! The operands of an expression: the subexpressions that run whenever it does, before it gives its value (§1.5.18), and
 //! whether one of them never gives a value (§1.5.16); and what a name, a pair of parentheses and the tail of a block stand for.
 
+use std::collections::BTreeMap;
+
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
 use super::ids::{BodyExpressionId, BodyStatementId, DeclarationId, PathId};
-use super::{BinaryOperator, BodyWalk, Design, PomResolution};
+use super::{BinaryOperator, BodyWalk, DeclarationKind, Design, PomResolution};
 use crate::stack::Stack;
 
 impl Design {
@@ -17,6 +19,35 @@ impl Design {
     pub(crate) fn path_declaration(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.expression_node(expression).kind else { return None };
         self.path_resolution(*path).declaration()
+    }
+
+    /// The items of `module` by name. A name declared twice is the item the walk meets first: the items of the module in order,
+    /// then those of its generation blocks, the last block first.
+    pub(crate) fn items_by_name(&self, module: DeclarationId) -> BTreeMap<String, DeclarationId> {
+        let mut named = BTreeMap::new();
+        let mut pending = vec![module];
+        while let Some(at) = pending.pop() {
+            for child in &self.declaration_data(at).children {
+                let data = self.declaration_data(*child);
+                match &data.kind {
+                    DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) => {
+                        if let Some(name) = &data.name {
+                            named.entry(name.text.clone()).or_insert(*child);
+                        }
+                    }
+                    DeclarationKind::Let(_) => {
+                        for binding in &data.children {
+                            if let Some(name) = &self.declaration_data(*binding).name {
+                                named.entry(name.text.clone()).or_insert(*binding);
+                            }
+                        }
+                    }
+                    DeclarationKind::Generation(_) => pending.push(*child),
+                    _ => {}
+                }
+            }
+        }
+        named
     }
 
     /// The declaration the path or the field read `expression` itself is: [`Design::path_declaration`], or the item of an instance.
@@ -39,6 +70,36 @@ impl Design {
     /// no name of one.
     pub(crate) fn named_by(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
         self.resolution_named_by(expression).declaration()
+    }
+
+    /// The values of the arguments of the call `call`, in the order written; none for any other expression.
+    pub(crate) fn written_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match &self.expression_node(call).kind {
+            BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The slots of the call `call`, by position in `slots`, in the order they are evaluated (§3.2.17): one that no written argument
+    /// binds (the receiver of a method) first, then the written arguments as written; a slot left out evaluates nothing and is last.
+    pub(crate) fn evaluation_order(&self, call: BodyExpressionId, slots: &[Option<BodyExpressionId>]) -> Vec<usize> {
+        let written = self.written_arguments(call);
+        let mut order: Vec<usize> = (0..slots.len()).collect();
+        order.sort_by_key(|slot| match slots[*slot] {
+            Some(argument) => written.iter().position(|value| *value == argument).map_or(0, |position| position + 1),
+            None => usize::MAX,
+        });
+        order
+    }
+
+    /// The values the call `expression` is given in the order written, the receiver of a method first: `x.f(a)` and `Tr::f(x, a)`
+    /// alike (§3.7.8). Empty for any other expression.
+    pub(crate) fn called_operands(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match &self.expression_node(expression).kind {
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } => std::iter::once(*receiver).chain(arguments.iter().map(|argument| argument.value)).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// `expression` without the parentheses around it.

@@ -50,6 +50,10 @@ impl AnalogLowering<'_, '_, '_> {
             all.extend(lowered);
             all.extend(self.contribute_published_lets(scope, block));
         }
+        if let Some(all) = &mut stmts {
+            self.bind_unread_explicit_nodes(scope);
+            all.extend(scope.values.named.take_statements());
+        }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
         // The statements that add to a flow sum run ahead of those that read it (`flow_order.rs`).
@@ -448,7 +452,7 @@ impl AnalogLowering<'_, '_, '_> {
         let file = self.state.design.declaration_data(node.owner).file;
         match self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
             // a handle is the node the caller passed (`references.rs`)
-            PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
+            PomResolution::Declaration(decl) if let Some(bound) = self.named_hardware(scope, decl) => self.lower_terminal(scope, bound),
             // a name of an array pattern is the node of the array the caller named
             PomResolution::Declaration(decl) if let Some(node) = scope.digital.element_nodes.get(&decl).copied() => Some(node),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)

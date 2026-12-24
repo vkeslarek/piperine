@@ -392,6 +392,9 @@ impl ConstEval<'_, '_> {
     /// A literal as the constant it is: a number of its type's width, a bool, a real.
     pub(super) fn literal(&mut self, expr: BodyExpressionId, kind: &LiteralKind) -> Result<TypeConstant, ConstFault> {
         let known = |value: TypeConstant| Ok(value);
+        if let Some(open) = self.width_left_open(expr) {
+            return open;
+        }
         self.literal_in_instance_range(expr, kind)?;
         if let Some(number) = self.number_literal(expr, kind) {
             return number;
@@ -414,6 +417,26 @@ impl ConstEval<'_, '_> {
             },
             LiteralKind::Str { .. } => self.literal_text(expr, kind),
         }
+    }
+
+    /// What `expr`, a literal or a cast, is where the width of its type is not one this instance gives: the read of the param the width
+    /// is over that nothing binds here (`w: UInt<{ n }> = 1`, whose default has a value where `n` has one), or `E0103` for a number
+    /// that is no width. `None` for a type whose width is known.
+    fn width_left_open(&mut self, expr: BodyExpressionId) -> Option<Result<TypeConstant, ConstFault>> {
+        let typed = self.typed(expr)?;
+        let (CheckedType::GenericInteger { width, .. } | CheckedType::GenericFloat { width }) = &typed else { return None };
+        if let Some(bits) = self.number_of(width) {
+            let (family, rule) = match &typed {
+                CheckedType::GenericFloat { .. } => ("Float", "a float width is one of 16, 32, 64 and 128"),
+                CheckedType::GenericInteger { signed: true, .. } => ("Int", "an integer width is from 1 to 2^32 - 1"),
+                _ => ("UInt", "an integer width is from 1 to 2^32 - 1"),
+            };
+            let message = format!("`{family}<{bits}>` in this instance: {rule} (§1.1)");
+            return Some(Err(ConstFault::Coded { expression: expr, code: "E0103", message, label: "not a width" }));
+        }
+        let param = width.module_params(self.design).into_iter().find(|param| self.frame_params.get(*param).is_none())?;
+        let fault = ConstFault::UnboundParam { expression: expr, param };
+        Some(if self.probing() { Ok(self.unknown_from(fault)) } else { Err(fault) })
     }
 
     /// The integer literal `expr` whose type has a width of its generic item (`Int<N>`), judged in the width this instance gives
@@ -688,6 +711,9 @@ impl ConstEval<'_, '_> {
     /// from `f64` saturating with NaN as 0 (G4), from `bool` as 0 or 1; to `f64` exactly as the
     /// compiled code converts.
     pub(super) fn cast(&mut self, expr: BodyExpressionId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(open) = self.width_left_open(expr) {
+            return open;
+        }
         let value = self.fold(operand, bindings)?;
         // a type to the same type is the value: a definition, not an impl (§1.4.5), whatever the type is
         if let (Some(from), Some(to)) = (self.typed(operand), self.typed(expr))

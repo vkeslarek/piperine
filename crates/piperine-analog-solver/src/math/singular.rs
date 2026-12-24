@@ -1,6 +1,8 @@
-//! Which unknowns make a Jacobian singular (§17.1, `E0503`): the null vector
-//! of the dense matrix of the stamps, by singular value decomposition. It runs
-//! only on failure, and not above [`MAX_DENSE`] unknowns.
+//! Which unknowns make a Jacobian singular (§17.1, `E0503`): those the null
+//! space of the dense matrix of the stamps moves, by singular value
+//! decomposition. Two nodes that each have no path are two directions of that
+//! space, and both are named. It runs only on failure, and not above
+//! [`MAX_DENSE`] unknowns.
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp};
 use crate::math::number::NumberScalar;
@@ -9,8 +11,8 @@ use faer::Mat;
 /// The largest system the dense diagnosis is attempted on.
 pub const MAX_DENSE: usize = 2000;
 
-/// A component of the null vector counts when it exceeds this fraction of the
-/// largest one.
+/// An unknown counts when the null space moves it by more than this fraction of
+/// what it moves the unknown it moves most.
 const NULL_COMPONENT: f64 = 1e-6;
 
 /// The structural rank of a square sparse pattern: a maximum matching of its rows with the columns they hold an
@@ -84,41 +86,64 @@ impl StructuralRank {
 /// The diagnosis of one singular Jacobian.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SingularityReport {
-    /// The unknowns in the null vector of the smallest singular value, in index order.
+    /// The unknowns the null space of the matrix moves, in index order.
     pub unknowns: Vec<usize>,
     /// `Some(size)` when the system was above [`MAX_DENSE`] and not diagnosed.
     pub skipped: Option<usize>,
 }
 
 impl SingularityReport {
-    /// Diagnoses the stamped matrix's smallest singular vector, subject to the dense size limit.
+    /// Diagnoses the stamped matrix by its null space, subject to the dense size limit.
     pub fn of<A: AsIndex, E: NumberScalar>(size: usize, stamps: &[Stamp<A, E>]) -> Self {
         if size > MAX_DENSE {
             return Self { unknowns: Vec::new(), skipped: Some(size) };
         }
-        let mut dense = Mat::<f64>::zeros(size, size);
+        let mut dense = Mat::<E>::zeros(size, size);
         for stamp in stamps {
             if let Stamp::Matrix(r, c, value) = stamp
                 && let (Some(row), Some(col)) = (r.as_index(), c.as_index())
                 && row < size
                 && col < size
             {
-                dense[(row, col)] += value.diagnostic_value();
+                dense[(row, col)] += *value;
             }
         }
-        let unknowns = match dense.svd() {
-            Ok(svd) if size > 0 => {
-                let null = svd.V().col(size - 1);
-                let largest = (0..size).map(|i| null[i].abs()).fold(0.0, f64::max);
-                (0..size).filter(|&i| null[i].abs() > NULL_COMPONENT * largest).collect()
+        Self::scale_rows(&mut dense);
+        Self { unknowns: Self::moved_unknowns(&dense), skipped: None }
+    }
+
+    /// Divides each row of `matrix` by its largest entry. It moves no vector out of the null space nor into it, and
+    /// a node tied by a small conductance is no longer lost beside a large one.
+    fn scale_rows<E: NumberScalar>(matrix: &mut Mat<E>) {
+        for row in 0..matrix.nrows() {
+            let entries = (0..matrix.ncols()).map(|col| matrix[(row, col)]);
+            let Some(largest) = entries.max_by(|a, b| NumberScalar::abs(*a).total_cmp(&NumberScalar::abs(*b))) else { continue };
+            if NumberScalar::abs(largest) > 0.0 {
+                for col in 0..matrix.ncols() {
+                    matrix[(row, col)] = matrix[(row, col)] / largest;
+                }
             }
-            _ => Vec::new(),
-        };
-        Self { unknowns, skipped: None }
+        }
+    }
+
+    /// The unknowns the null space of the square `matrix` moves: the space of the singular vectors whose values are zero to
+    /// rounding, and of the smallest one in any case, since the solve failed.
+    fn moved_unknowns<E: NumberScalar>(matrix: &Mat<E>) -> Vec<usize> {
+        let size = matrix.nrows();
+        let Ok(decomposition) = matrix.svd() else { return Vec::new() };
+        if size == 0 {
+            return Vec::new();
+        }
+        let values = decomposition.S().column_vector();
+        let rounding = size as f64 * f64::EPSILON * NumberScalar::abs(values[0]);
+        let null: Vec<usize> = (0..size).filter(|&k| k + 1 == size || NumberScalar::abs(values[k]) <= rounding).collect();
+        let moved: Vec<f64> = (0..size).map(|i| null.iter().map(|&k| NumberScalar::abs(decomposition.V()[(i, k)]).powi(2)).sum::<f64>().sqrt()).collect();
+        let largest = moved.iter().copied().fold(0.0, f64::max);
+        (0..size).filter(|&i| moved[i] > NULL_COMPONENT * largest).collect()
     }
 
     /// The run error of a linear solve that failed (`what` says how): `E0507`
-    /// when a stamp itself is non-finite, else `E0503` with the null-vector
+    /// when a stamp itself is non-finite, else `E0503` with the undetermined
     /// unknowns (or the note that the diagnosis was skipped).
     pub fn error<A: AsIndex, E: NumberScalar>(
         domain: SolverDomain,
@@ -146,6 +171,8 @@ impl SingularityReport {
 
 #[cfg(test)]
 mod tests {
+    use num_complex::Complex;
+
     use super::*;
 
     #[derive(Clone, Copy)]
@@ -183,6 +210,37 @@ mod tests {
         let stamps = vec![StampMatrix::stamp(0, 0, 1.0), StampMatrix::stamp(1, 0, 0.0), StampMatrix::stamp(0, 1, 0.0), StampMatrix::stamp(1, 1, 0.0)];
         let report = SingularityReport::of(2, &stamps);
         assert_eq!(report.unknowns, vec![1]);
+    }
+
+    #[test]
+    fn every_node_with_no_path_is_named_not_one_of_them() {
+        // Unknowns: 0 = a driven node; 1 and 2 = two nodes nothing ties; 3 and 4 = two nodes tied to each other alone. Three
+        // directions leave the rows as they are: node 1, node 2, and 3 with 4 together
+        let stamps = vec![
+            StampMatrix::stamp(0, 0, 1.0),
+            StampMatrix::stamp(1, 1, 0.0),
+            StampMatrix::stamp(2, 2, 0.0),
+            StampMatrix::stamp(3, 3, 1e-3),
+            StampMatrix::stamp(3, 4, -1e-3),
+            StampMatrix::stamp(4, 3, -1e-3),
+            StampMatrix::stamp(4, 4, 1e-3),
+        ];
+        assert_eq!(SingularityReport::of(5, &stamps).unknowns, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_node_a_small_conductance_ties_is_not_named_beside_a_large_one() {
+        // 1e-12 S to ground is a path, however large the conductance of another node
+        let stamps = vec![StampMatrix::stamp(0, 0, 1e6), StampMatrix::stamp(1, 1, 1e-12), StampMatrix::stamp(2, 2, 0.0)];
+        assert_eq!(SingularityReport::of(3, &stamps).unknowns, vec![2]);
+    }
+
+    #[test]
+    fn a_complex_system_is_judged_by_its_values_not_their_magnitudes() {
+        // The block of unknowns 0 and 1 is regular (its determinant is -2j) though its four moduli are equal; unknown 2 has no path
+        let entry = |r: usize, c: usize, re: f64, im: f64| Stamp::Matrix(StampIndex(Some(r)), StampIndex(Some(c)), Complex::new(re, im));
+        let stamps = vec![entry(0, 0, 1.0, 0.0), entry(0, 1, 0.0, 1.0), entry(1, 0, 1.0, 0.0), entry(1, 1, 0.0, -1.0), entry(2, 2, 0.0, 0.0)];
+        assert_eq!(SingularityReport::of(3, &stamps).unknowns, vec![2]);
     }
 
     #[test]

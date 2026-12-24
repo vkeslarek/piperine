@@ -587,6 +587,7 @@ impl NativeSession {
     }
 
     /// Runs the transient until one of `waits` fires or to `stop`, and suspends it there.
+    #[pyo3(signature = (waits, stop, sink))]
     fn run_until(&self, py: Python<'_>, waits: &Bound<'_, PyAny>, stop: Option<f64>, sink: SinkCallables) -> PyResult<StopSections> {
         let waits = ControlArguments::waits(waits)?;
         match self.advance(py, RunCall::RunUntil { waits, stop }, sink)? {

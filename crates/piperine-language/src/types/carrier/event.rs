@@ -17,7 +17,22 @@ impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.
     pub(in crate::types) fn infer_event_position(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.state.values.set_event_slot(expr);
-        self.expressions().infer(expr)
+        let found = self.expressions().infer(expr);
+        if found == Some(CheckedType::Event) {
+            self.note_event_element(expr);
+        }
+        found
+    }
+
+    /// Records the element of an array of carriers whose event the method call `event` is (`lines[k].rise()`) as chosen at elaboration
+    /// (Appendix B.2.1, row 4), outside a reaction body, whose reads of an event name an element in the run.
+    fn note_event_element(&mut self, event: BodyExpressionId) {
+        let call = self.state.design.inside_parentheses(event);
+        if let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(call).kind
+            && self.state.values.context() != TypeCheckContext::Reaction
+        {
+            self.note_chosen_elements(receiver, "the index of the element of an event");
+        }
     }
 
     /// An `Event` typed where `expr` stands, outside an event position: where an event is read
@@ -45,10 +60,9 @@ impl CarrierTyping<'_, '_> {
     /// read is recorded for the elaborator (`Types::event_read`).
     pub(in crate::types) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
         self.state.result.event_reads.insert(expr);
-        // in a reaction body what the read places is judged once every call has its callee (`E0350`, §13 rule 10)
-        if self.state.values.context() == TypeCheckContext::Reaction && !self.state.values.in_guard() {
-            self.state.positions.note_reaction_event(expr);
-        }
+        // what the read places is judged once every call has its callee (`E0350`, §13 rule 10, Appendix B.2.1, row 22)
+        self.state.positions.note_reaction_event(expr);
+        self.note_event_element(expr);
         CheckedType::Bool
     }
 
@@ -106,6 +120,7 @@ impl CarrierTyping<'_, '_> {
                 let outer = self.state.values.replace_in_guard(true);
                 self.expressions().check(rhs, &CheckedType::Bool);
                 self.state.values.replace_in_guard(outer);
+                self.state.positions.note(rhs, 22, "the guard of a reaction");
                 Some(CheckedType::Event)
             }
             (false, Some(CheckedType::Event)) => {
@@ -138,15 +153,13 @@ impl CarrierTyping<'_, '_> {
                 self.infer_event_position(rhs);
                 None
             }
-            // a struct, an enum or a type parameter takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
-            (_, Some(ty)) if matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
-            (_, left) => {
-                if let Some(other) = left.filter(|t| *t != CheckedType::Bool) {
-                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &CheckedType::Bool, &other);
-                }
+            // the right operand of a `bool` is a `bool`, run only when the left asks for it; an exit runs nothing after it
+            (_, Some(CheckedType::Bool | CheckedType::Never)) => {
                 self.expressions().check(rhs, &CheckedType::Bool);
                 Some(CheckedType::Bool)
             }
+            // every other type takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
+            (_, Some(ty)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
         }
     }
 
