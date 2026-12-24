@@ -118,6 +118,10 @@ pub struct BodyData {
     /// reads recomputes it in each instance that holds it (`InstanceData::live_defaults`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) live_defaults: Vec<LiveDefault>,
+    /// The carriers and the nodes that start at the value a param holds when an analysis starts, not at a constant of the body
+    /// (§5.1.5, §6 rule 6): none of them has an `initial_value`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) live_starts: Vec<LiveStart>,
     /// The ammeters `p.inflow()` adds, one per port read so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) inflows: Vec<Inflow>,
@@ -248,9 +252,25 @@ impl BodyParam {
         format!("copies{above}$param{param}")
     }
 
-    /// Whether the body takes the param from an instance above it, to count its copies: no param of the module, so no host sees it.
+    /// The name of the param a body holds the initial value of its carrier or node `item` in, when it is an expression over params
+    /// (`LiveStart`). It holds a `$`, which no name of MSL has.
+    pub fn start_name(item: &str) -> String {
+        format!("start${item}")
+    }
+
+    /// Whether the body takes the param from an instance above it, to count its copies.
     pub fn is_inherited(&self) -> bool {
-        self.name.contains('$')
+        self.name.starts_with("copies") && self.name.contains('$')
+    }
+
+    /// The carrier or the node whose initial value the param holds; `None` for any other param.
+    pub fn started_item(&self) -> Option<&str> {
+        self.name.strip_prefix("start$")
+    }
+
+    /// Whether the module declares the param. One it does not, which elaboration adds to the body, no host names or sees.
+    pub fn is_declared(&self) -> bool {
+        !self.is_inherited() && self.started_item().is_none()
     }
 
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name
@@ -311,6 +331,26 @@ pub struct LiveDefault {
     pub param: u32,
     /// The default, over the body's params: it reads only params before `param`.
     pub expression: ExpressionId,
+}
+
+/// A carrier or a node of a body that starts at the value of a param (`signal count: Bit<u8> = seed`): every instance starts its
+/// own at what its param holds when an analysis starts, so a host's write of it moves the start of the next run (§5.1.5, §6 rule
+/// 6). An initial value that is another expression than a param is the default of a param of its own (`BodyParam::start_name`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveStart {
+    /// What starts there.
+    pub item: StartItem,
+    /// The index of the param in the body: of the type the item is driven with, or of the array of an array carrier's elements.
+    pub param: u32,
+}
+
+/// An item of a body that has an initial value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum StartItem {
+    /// The carrier at this index of the body.
+    Carrier(u32),
+    /// The node at this index of the body.
+    Node(u32),
 }
 
 /// What a `Reach` names: the body's own node or carrier of role `Reached` or `Resolved` (`node`, `carrier`),

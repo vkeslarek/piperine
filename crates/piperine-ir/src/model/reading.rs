@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, LiveDefault, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, LiveDefault, LiveStart, StartItem, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -412,6 +412,25 @@ impl<'a> Body<'a> {
     /// The default of param `param` the body recomputes; `None` for a param with no default or one folded at elaboration.
     pub fn live_default(&self, param: u32) -> Option<&'a LiveDefault> {
         self.data().live_defaults.iter().find(|default| default.param == param)
+    }
+
+    /// The carriers and the nodes that start at the value a param holds (§5.1.5, §6 rule 6).
+    pub fn live_starts(&self) -> &'a [LiveStart] {
+        &self.data().live_starts
+    }
+
+    /// The index of the param whose value `item` starts at; `None` for an item that starts at a constant or at none.
+    pub fn start_param(&self, item: StartItem) -> Option<u32> {
+        self.data().live_starts.iter().find(|start| start.item == item).map(|start| start.param)
+    }
+
+    /// Whether `item` has an initial value: a constant of the body or the value of a param.
+    pub fn has_initial_value(&self, item: StartItem) -> bool {
+        let constant = match item {
+            StartItem::Carrier(carrier) => self.carriers().get(carrier as usize).is_some_and(|carrier| carrier.initial_value.is_some()),
+            StartItem::Node(node) => self.nodes().get(node as usize).is_some_and(|node| node.initial_value.is_some()),
+        };
+        constant || self.start_param(item).is_some()
     }
 
     /// The `p.inflow()` ammeters, one per port.

@@ -6,6 +6,7 @@
 use super::model::Library;
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::live_defaults::LiveDefaults;
+use piperine_ir_fixtures::live_starts::LiveStarts;
 
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
@@ -788,4 +789,39 @@ fn an_instance_that_lists_its_defaults_out_of_order_or_twice_is_named() {
         assert_eq!(broken.len(), 1, "{broken:#?}");
         LiveEdits::named(&broken, "instance R", &format!("{what}: they are held in ascending order, each once"));
     }
+}
+
+/// Edits of `LiveStarts`: the body `Holder` (body 0), whose carriers `held` and `tripled` start at its params 0 and 1.
+struct StartEdits;
+
+impl StartEdits {
+    /// The findings of the fixture after `edit` of its body.
+    fn broken(edit: impl FnOnce(&mut Value)) -> Vec<Broken> {
+        let mut v = serde_json::to_value(LiveStarts::ir()).expect("serialize");
+        edit(&mut v["bodies"][0]);
+        Json::broken(v)
+    }
+}
+
+#[test]
+fn a_live_start_out_of_range_is_named() {
+    let broken = StartEdits::broken(|body| body["live_starts"][0]["param"] = json!(9));
+    LiveEdits::named(&broken, "body Holder", "carrier held starts at param 9, out of range (2 params)");
+    let broken = StartEdits::broken(|body| body["live_starts"][0]["item"] = json!({"Node": 0}));
+    LiveEdits::named(&broken, "body Holder", "the start of Node(0) is out of range (2 carriers, 0 nodes)");
+}
+
+#[test]
+fn an_item_with_two_initial_values_is_named() {
+    // twice live, and live beside a constant
+    let broken = StartEdits::broken(|body| body["live_starts"][1]["item"] = json!({"Carrier": 0}));
+    LiveEdits::named(&broken, "body Holder", "carrier held has two initial values");
+    let broken = StartEdits::broken(|body| body["carriers"][0]["initial_value"] = json!({"Real": 1.0}));
+    LiveEdits::named(&broken, "body Holder", "carrier held has two initial values");
+}
+
+#[test]
+fn a_live_start_of_another_type_is_named() {
+    let broken = StartEdits::broken(|body| body["carriers"][0]["value_type"] = json!("Bool"));
+    LiveEdits::named(&broken, "body Holder carrier held", "carrier held starts at param seed, of type f64, and is of type bool");
 }

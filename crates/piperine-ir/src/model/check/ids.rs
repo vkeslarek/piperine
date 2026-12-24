@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{IdCheck, IrReader};
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, BranchKind, CarrierRole, Child, ChildValue, EmitField, Expression, InstanceData, NodeRef, NodeRole, IrOrigin, ReachedItem, Statement, Terminal};
+use crate::model::{BodyData, BranchKind, CarrierRole, Child, ChildValue, EmitField, Expression, InstanceData, NodeRef, NodeRole, IrOrigin, ReachedItem, StartItem, Statement, Terminal};
 
 impl IdCheck<'_> {
     /// Runs the reference passes in their order.
@@ -125,6 +125,7 @@ impl IdCheck<'_> {
             self.statement_id(&item, &origin, statement);
         }
         self.live_default_references(&item, body);
+        self.live_start_references(&item, body);
         self.observable_references(&item, body);
         self.site_references(&item, body);
         self.carrier_arrays(&item, body);
@@ -154,6 +155,28 @@ impl IdCheck<'_> {
                 self.findings.report(item.to_string(), param.origin.clone(), format!("param {} is structural and has a live default", param.name));
             }
             self.expression_id(item, &param.origin, default.expression);
+        }
+    }
+
+    /// The live starts of a body: each names a carrier or a node of it that no constant and no other start gives a value, and a
+    /// param of it.
+    fn live_start_references(&mut self, item: &str, body: &BodyData) {
+        let mut seen: BTreeSet<StartItem> = BTreeSet::new();
+        for start in &body.live_starts {
+            let started = match start.item {
+                StartItem::Carrier(carrier) => body.carriers.get(carrier as usize).map(|held| (format!("carrier {}", held.name), &held.origin, held.initial_value.is_some())),
+                StartItem::Node(node) => body.nodes.get(node as usize).map(|held| (format!("node {}", held.name), &held.origin, held.initial_value.is_some())),
+            };
+            let Some((name, origin, constant)) = started else {
+                self.findings.report(item.to_string(), body.origin.clone(), format!("the start of {:?} is out of range ({} carriers, {} nodes)", start.item, body.carriers.len(), body.nodes.len()));
+                continue;
+            };
+            if constant || !seen.insert(start.item) {
+                self.findings.report(item.to_string(), origin.clone(), format!("{name} has two initial values"));
+            }
+            if start.param as usize >= body.params.len() {
+                self.findings.report(item.to_string(), origin.clone(), format!("{name} starts at param {}, out of range ({} params)", start.param, body.params.len()));
+            }
         }
     }
 

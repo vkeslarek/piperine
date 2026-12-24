@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::model::{BodyData, BranchKind, HistoryInterpolation, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, Terminal, UnlistedPlacement};
+use crate::model::{BodyData, BranchKind, HistoryInterpolation, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, StartItem, Terminal, UnlistedPlacement};
 
 use super::{PrintPiece, IrPrinter, PrintScope};
 
@@ -59,20 +59,25 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
+    /// The param `item` of `body` starts at, as its line ends with it; empty for an item with no live start.
+    fn start_of(body: &BodyData, item: StartItem) -> String {
+        body.live_starts.iter().find(|start| start.item == item).map_or_else(String::new, |start| format!(" init param {}", IrPrinter::param_of(Some(body), start.param)))
+    }
+
     /// The `node`, `carrier` and `stream` lines.
     fn signals(&mut self, body: &BodyData) {
-        for node in &body.nodes {
+        for (index, node) in body.nodes.iter().enumerate() {
             let nature = self.nature_name(node.nature.index());
             let role = match node.role {
                 crate::model::NodeRole::Port => "port",
                 crate::model::NodeRole::Signal => "signal",
                 crate::model::NodeRole::Reached => "reached",
             };
-            let initial_value = node.initial_value.map_or(String::new(), |r| format!(" init {}", IrPrinter::real(r)));
+            let initial_value = node.initial_value.map_or_else(|| Self::start_of(body, StartItem::Node(index as u32)), |r| format!(" init {}", IrPrinter::real(r)));
             let at = self.at(&node.origin);
             self.line(1, &format!("node {}: {nature} {role}{initial_value}{at}", IrPrinter::name(&node.name)));
         }
-        for carrier in &body.carriers {
+        for (index, carrier) in body.carriers.iter().enumerate() {
             let role = match &carrier.role {
                 CarrierRole::In => "in".to_string(),
                 CarrierRole::Out => "out".to_string(),
@@ -82,7 +87,7 @@ impl<'a> IrPrinter<'a> {
                 CarrierRole::Resolved { driven: None, .. } => "resolved".to_string(),
                 CarrierRole::Internal => "internal".to_string(),
             };
-            let initial_value = carrier.initial_value.map_or(String::new(), |c| format!(" init {c}"));
+            let initial_value = carrier.initial_value.map_or_else(|| Self::start_of(body, StartItem::Carrier(index as u32)), |c| format!(" init {c}"));
             let at = self.at(&carrier.origin);
             self.line(1, &format!("carrier {}: {} {role}{initial_value}{at}", IrPrinter::name(&carrier.name), carrier.value_type));
         }

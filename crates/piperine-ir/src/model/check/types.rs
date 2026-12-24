@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::CodeWalk;
 use crate::ids::{ExpressionId, IrTypeId};
-use crate::model::{BodyData, Carrier, CarrierRole, Expression, FunctionData, IrOrigin, ReprForm, TypeData, ModelTypeKind, ValueType};
+use crate::model::{BodyData, Carrier, CarrierRole, Expression, FunctionData, IrOrigin, LiveStart, ReprForm, StartItem, TypeData, ModelTypeKind, ValueType};
 use crate::typing::Typing;
 
 /// A type written in the IR, with the item that wrote it and where.
@@ -91,6 +91,40 @@ impl TypeCheck<'_> {
         for c in &body.carriers {
             self.carrier_type(&item, c);
             found.push((format!("{item} carrier {}", c.name), c.origin.clone(), c.value_type.clone()));
+        }
+        for start in &body.live_starts {
+            self.live_start_type(&item, body, start);
+        }
+    }
+
+    /// The param a carrier or a node of the body named `item` starts at holds a value of the type the item is driven with, or, for an
+    /// array of carriers, of every element. An index out of range is reported with the ids.
+    fn live_start_type(&mut self, item: &str, body: &BodyData, start: &LiveStart) {
+        let Some(param) = body.params.get(start.param as usize) else { return };
+        let (name, origin, held, count) = match start.item {
+            StartItem::Node(node) => match body.nodes.get(node as usize) {
+                Some(node) => (format!("node {}", node.name), &node.origin, Some(&ValueType::F64), None),
+                None => return,
+            },
+            StartItem::Carrier(carrier) => match body.carriers.get(carrier as usize) {
+                Some(carrier) => {
+                    let held = match &carrier.role {
+                        CarrierRole::Resolved { driven, .. } => driven.as_ref(),
+                        _ => Some(&carrier.value_type),
+                    };
+                    (format!("carrier {}", carrier.name), &carrier.origin, held, carrier.count)
+                }
+                None => return,
+            },
+        };
+        // an initial value is the body's first drive (§5.2.3): a carrier the body does not drive has none
+        let Some(held) = held else {
+            self.findings.report(format!("{item} {name}"), origin.clone(), format!("{name} starts at param {}, a drive, and the body does not drive it (no driven type)", param.name));
+            return;
+        };
+        let every = count.map(|count| ValueType::Array(Box::new(held.clone()), count));
+        if param.value_type != *held && every.as_ref() != Some(&param.value_type) {
+            self.findings.report(format!("{item} {name}"), origin.clone(), format!("{name} starts at param {}, of type {}, and is of type {held}", param.name, param.value_type));
         }
     }
 

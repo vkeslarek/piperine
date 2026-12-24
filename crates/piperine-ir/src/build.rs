@@ -13,7 +13,7 @@ use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam, LiveDefault,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam, LiveDefault, LiveStart,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
@@ -290,6 +290,7 @@ impl IrBuilder {
             reaches: Vec::new(),
             frozen_params: Vec::new(),
             live_defaults: Vec::new(),
+            live_starts: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
@@ -483,6 +484,12 @@ impl IrBuilder {
     /// adds them in the order of their params.
     pub fn live_default(&mut self, body: BodyId, default: LiveDefault) -> Result<(), BuildError> {
         self.body_data(body)?.live_defaults.push(default);
+        Ok(())
+    }
+
+    /// Records that a carrier or a node of `body` starts at the value of a param (§5.1.5, §6 rule 6).
+    pub fn live_start(&mut self, body: BodyId, start: LiveStart) -> Result<(), BuildError> {
+        self.body_data(body)?.live_starts.push(start);
         Ok(())
     }
 
