@@ -177,6 +177,8 @@ impl ConformanceCheck {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
     use crate::sample_devices::{SampleDefect, SampleReport};
 
@@ -190,6 +192,19 @@ mod tests {
         }
         let checked = |section: &str| report.lines()[..report.lines().len() - last.len()].iter().any(|line| line.section == section);
         assert!(HiddenSection::ALL.iter().all(|hidden| !checked(hidden.section)), "a section is judged or hidden, not both");
+    }
+
+    #[test]
+    fn the_abi_document_lists_every_section_checked_and_every_hidden_one() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abi/part_iv_conformance.md");
+        let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{path}: {error}"));
+        let (_, part) = text.split_once("### Checking a library from outside\n").expect("the part on the command");
+        let (part, _) = part.split_once("\n## ").expect("the next chapter");
+        let sections = |table: &str| table.lines().filter_map(|line| line.strip_prefix("| ")?.split(' ').next()).filter(|cell| cell.starts_with(|letter: char| letter.is_ascii_digit())).map(str::to_string).collect::<BTreeSet<_>>();
+        let (judged, hidden) = part.split_once("These sections are never seen").expect("the table of the hidden sections");
+        let checks = [shape_checks::CHECKS, evaluate_checks::CHECKS, reaction_checks::CHECKS, shape_checks::CHECKS_IN_USE].into_iter().flatten();
+        assert_eq!(sections(judged), checks.map(|check| check.section.to_string()).collect());
+        assert_eq!(sections(hidden), HiddenSection::ALL.iter().map(|hidden| hidden.section.to_string()).collect());
     }
 
     #[test]

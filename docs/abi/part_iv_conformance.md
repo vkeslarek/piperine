@@ -42,6 +42,50 @@ table to walk), and a function or reaction frame whose `size` is under the frame
   pin on an array net of the same element count, and on a window of its own length (5.1); loops only
   through nets flagged `RELAXED_LOOP_ALLOWED`; the encodability of session nets (5.3).
 
+### Checking a library from outside
+
+This part of the chapter is informative. The command `piperine abi-check <library>` opens a device library as the solver does, makes
+instances of each device type, calls their entries at drawn points, and prints one line per check, with the section it holds.
+
+| Section | What of a device is checked |
+| --- | --- |
+| 2.2 | the default shape passes V1 to V9, and is the shape of an instance created with no value |
+| 2.3 | the four entries of the device type are there |
+| 2.5 | each parameter takes its default bytes in the forms allowed, and the instance is the one no value makes |
+| 3.2 | the shape of an instance is the same after its entries ran and after another instance ended |
+| 3.3 | the parameters of a created shape are those of the default shape |
+| 8.1.1 | a call that fails comes back with `FAULT`; a device that ends the process instead ends the command, whose last line names the entry |
+| 8.1.2 | an entry does not keep a pointer it was given |
+| 8.1.3 | an entry reads and writes through pointers of any alignment, inside the length the shape gives |
+| 8.1.4 | a message goes with a status that allows one, is UTF-8, and is no longer than its field |
+| 8.2 | `create` answers `OK` with an instance and a valid shape, or `FAULT`, and keeps no pointer into the values |
+| 8.3 | an instance destroyed takes nothing with it that another uses |
+| 8.4 | a function gives the same bytes for the same reads, and its partials are its finite differences |
+| 8.5 | a reaction gives the same commits for the same reads, each inside its site |
+| 8.6 | a commit names an element its target has, and comes no earlier than its site promises |
+| 12.2 | two instances made alike give the same, one after the other and at the same time on two threads |
+| 12.5 | an instance called and destroyed on other threads than its own gives the same |
+| 12.6 | `create` called from several threads gives the same instances |
+
+A line ends in one of four verdicts: *passed*, *failed* with what was seen, *not applicable* when the device has nothing the section
+speaks of, and *not exercised* when no call showed whether the section is kept. The last is no pass. A pass holds for the points tried.
+A library built from MSL and one written by hand are judged alike.
+
+These sections are never seen, and the command prints each as not exercised, with the reason:
+
+| Section | Why no call shows it |
+| --- | --- |
+| 1.1 | a struct laid out otherwise is read as other values, so it shows as another failure or as none |
+| 2.1 | the loader finds the symbol; that the library stays valid until the process ends is not seen |
+| 11.3 | the loader refuses the library first |
+| 11.5 | the loader refuses the library first |
+| 12.3 | a commit made after its call returned reaches no queue the command still holds |
+| 12.7 | state a library keeps shows only when a result depends on it, which 8.4, 8.5 and 12.2 judge |
+| 12.8 | a thread that still runs after `destroy` leaves nothing to read |
+
+The other rules bind the solver, or say what a word means. Whether a device computes the right physics is no rule of this document, and
+no line speaks of it.
+
 ## 11. Versioning
 
 **11.1** The major version is the suffix of the symbol `piperine_abi_1`. The minor version is

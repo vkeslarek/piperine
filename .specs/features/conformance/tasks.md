@@ -1948,7 +1948,7 @@ Proof: run lib | test expressions::tests::the_default_set_is_eight_designs ... o
 Proof: run conformance | test ledger::every_finding_is_closed_or_owned ... ok
 
 **C64** - The Book shows the command and its real output. (CONF-13, AC 2)
-Proof: run book | test devices::abi_check_prints_a_verdict_per_section ... ok
+Proof: run book | test abi_check_prints_a_verdict_per_section ... ok
 
 
 ---

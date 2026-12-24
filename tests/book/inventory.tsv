@@ -270,6 +270,8 @@ block	device-authoring#20	da5358e5fe90e106	held	piperine/book::device_authoring:
 block	device-authoring#21	969ff1c55b1aae71	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
 block	device-authoring#22	0860209d51f09cd3	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
 block	device-authoring#23	6cc0cff950863f6f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
+block	device-authoring#24	c429b8ed00f091f1	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
+block	device-authoring#25	8b006e13b7441012	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	e88283df3f033b4c	shown	-	-	-
@@ -841,6 +843,9 @@ claim	device-authoring~df853643	df8536439a92bf5a	prose	-	-	At the instant the so
 claim	device-authoring~e4d155d5	e4d155d5c9060592	prose	-	-	A test of the attribute crate keeps a copy of that expansion as plain source and fails if the two ever differ, so you can always read what was added.
 claim	device-authoring~f0a27d4d	f0a27d4d29e7177e	holds	piperine/book::device_authoring::a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen	-	The builder remembers its size, and when the shape is frozen it checks that the size is the one the aspect has, so a read of a potential as a 32-bit number is refused before the device ever runs.
 claim	device-authoring~fa34f4f7	fa34f4f7f90a36e2	prose	-	-	ContinuousPinSpecification::new("p", Linkage::port(0)) A specification is the description of one entry before it is added.
+claim	device-authoring~047cdd95	047cdd95d0077e4f	prose	-	-	Section 8.1.1 is about how a call fails: it comes back with a status, and nothing else crosses the boundary.
+claim	device-authoring~e1de6922	e1de6922686ff0b1	binary	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	The function current has a value it refuses, so the check saw it fail and judged it.
+claim	device-authoring~106759a8	106759a8201e76b9	binary	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	The switch BREAK_PARTIAL gives one partial of the current the wrong sign, the fault this chapter called the hardest to see.
 block	solver#1	9be9e23368de27a3	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-
 block	solver#2	d031dd18f89b18af	shown	-	-	-
 block	solver#3	70d39bfbb0c3f342	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis op

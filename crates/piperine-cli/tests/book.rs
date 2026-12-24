@@ -14,7 +14,9 @@
 //! - `data-cli-stream="stderr"`: the block is standard error of a command that exits 1;
 //! - `data-cli-exit="1"`: the block is standard output of a command that exits 1 (records printed before a failure stay);
 //! - `data-cli-written="<file>"`: the block is the file the command writes;
-//! - `data-cli-cache="empty"`: the command runs on a cache of its own, empty.
+//! - `data-cli-cache="empty"`: the command runs on a cache of its own, empty;
+//! - `data-cli-library="<switch>"`: the directory holds `libdevice.so`, the device in C of `piperine-abi-conformance` built
+//!   with the switch, or with none when it is empty.
 //! A source file a listing needs is marked by an HTML comment right before its block,
 //! `<!-- cli-file: <path> -->`: `rc/benches/delayed.msl` is added to the copy of `examples/rc`,
 //! `lowpass/src/lib.msl` belongs to the project `lowpass`, `blinky.msl` is a lone file. Blocks
@@ -182,9 +184,25 @@ impl ListingRun {
                         _ => {}
                     }
                 }
+                if let Some(switch) = block.attribute("data-cli-library") {
+                    ListingRun::build_library(&dir, switch);
+                }
                 (Some(tmp), dir)
             }
         }
+    }
+
+    /// How the chapter on writing a device says its library is built.
+    const LIBRARY_BUILD: &'static str = "cc -std=c11 -shared -fPIC device.c -o libdevice.so -lm";
+
+    /// Builds the device in C in `dir` as the Book says, with `switch` defined when it is not empty.
+    fn build_library(dir: &Path, switch: &str) {
+        let source = BookHtml::repository().join("crates/piperine-abi-conformance/fixtures/device.c");
+        std::fs::copy(&source, dir.join("device.c")).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+        let words: Vec<&str> = ListingRun::LIBRARY_BUILD.split(' ').collect();
+        let defined = (!switch.is_empty()).then(|| format!("-D{switch}"));
+        let out = Command::new(words[0]).args(&words[1..]).args(defined).current_dir(dir).output().unwrap_or_else(|e| panic!("cannot run {}: {e}", words[0]));
+        assert!(out.status.success(), "`{}` with `{switch}`:\n{}", ListingRun::LIBRARY_BUILD, String::from_utf8_lossy(&out.stderr));
     }
 
     /// Runs a listing's command; the whole text the listing claims (standard output, standard error
@@ -670,6 +688,32 @@ fn blinky_runs_to_its_stop_in_the_book() {
     let cells: Vec<&str> = last.split_whitespace().collect();
     assert_eq!(cells.first(), Some(&"3.000000e-6"), "the table ends at the stop: {last}");
     assert_eq!(cells.last(), Some(&"3"), "the counter has counted three edges: {last}");
+}
+
+#[test]
+fn abi_check_prints_a_verdict_per_section() {
+    // CONF-13 AC 2: the command and its output, of a library that keeps the ABI and of one that breaks a section, and what the part says of them
+    let html = BookHtml::content();
+    let (from, to) = BookHtml::span_of(&html, "device-authoring");
+    let checks: Vec<&Checked> = HeldListings::checked().iter().filter(|c| c.at >= from && c.at < to && c.command.starts_with("piperine abi-check")).collect();
+    HeldListings::hold(&checks);
+    let [kept, broken] = checks[..] else { panic!("the chapter checks a library that keeps the ABI and one that does not, found {} listings", checks.len()) };
+    let lines: Vec<&str> = kept.book.lines().collect();
+    let (summary, verdicts) = lines[1..].split_last().expect("a summary");
+    let words = [": passed", ": failed: ", ": not applicable: ", ": not exercised: "];
+    for line in verdicts {
+        assert!(line.starts_with('§') && words.iter().any(|word| line.contains(word)), "a section and a verdict: {line}");
+    }
+    let spans = BookHtml::code_spans(&html[from..to]);
+    for span in [ListingRun::LIBRARY_BUILD, kept.command.as_str(), "BREAK_PARTIAL", "-DBREAK_PARTIAL", summary] {
+        assert!(spans.iter().any(|written| written == span), "the part writes `{span}` in a code span");
+    }
+    assert!(verdicts.contains(&"§8.1.1 comparing_resistor `current`: passed"), "`current` was seen to fail");
+    assert!(verdicts.iter().any(|line| line.starts_with("§8.1.1 comparing_resistor `margins`: not exercised: ")), "`margins` was not");
+    assert_eq!(verdicts.iter().rev().take_while(|line| line.contains(" every device type: ")).count(), 7, "the sections no call can show");
+    let changed: Vec<&str> = broken.book.lines().zip(&lines).filter(|(given, before)| given != *before).map(|(given, _)| given).collect();
+    assert_eq!(changed.len(), 2, "one check and the summary: {changed:#?}");
+    assert!(changed[0].starts_with("§8.4 comparing_resistor `current`: failed: partial 1, of write 0 at byte 0 against read 1 at byte 0, is "), "{}", changed[0]);
 }
 
 #[test]

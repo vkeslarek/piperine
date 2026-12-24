@@ -7852,6 +7852,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>piperine clean</code></td><td>Removes what the tool wrote.</td></tr>
 <tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports, record streams, aliases and operating-point variables.</td></tr>
 <tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td></tr>
+<tr><td><code>piperine abi-check &lt;library&gt;</code></td><td>Holds a device library to the rules of the device ABI, as chapter 19 shows.</td></tr>
 </tbody></table></div>
 
 <p><code>piperine --help</code> lists them, and <code>piperine --version</code> prints the version.</p>
@@ -12225,6 +12226,119 @@ fn the_gradient_of_the_current_is_its_derivative() {
 <p>When a shape is refused, the refusal is a value with five parts: the rule, the table, the name of the entry, its origin and a detail. Give two ports the position 0, for example, and <code>freeze</code> refuses with the rule <code>LinkageRepeated</code> and the name of the second pin. An entry declared with an attribute carries the file, line and column of its declaration as its origin, so the refusal points into your source.</p>
 
 <p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and a hand-written device.</p>
+
+<h3>Checking a device library</h3>
+
+<p>The tests above look at your device from inside, in the language you wrote it in. The solver looks from outside: it has a file, the symbol <code>piperine_abi_1</code>, some shapes and four entry points. The command <code>piperine abi-check</code> takes the same view. It opens a library, makes instances of every device type in it, calls their entries at many points, and compares what comes back with the rules of the device ABI. It asks nothing about the language, so it is the test to run on a library that somebody else wrote.</p>
+
+<p>The library of this section is written in C. Its one device type, <code>comparing_resistor</code>, is a resistor with a third port that says whether its voltage is over a threshold. The source is the file <code>device.c</code> among the fixtures of the crate <code>piperine-abi-conformance</code>. A C compiler makes the library with <code>cc -std=c11 -shared -fPIC device.c -o libdevice.so -lm</code>, and <code>piperine abi-check libdevice.so</code> checks it. The first lines of the answer are these:</p>
+
+<pre data-lang="text" data-cli-output="piperine abi-check libdevice.so" data-cli-library="" data-cli-lines="1-14">checking libdevice.so
+§2.2 comparing_resistor: passed
+§2.3 comparing_resistor: passed
+§2.5 comparing_resistor `conductance`: passed
+§2.5 comparing_resistor `threshold`: passed
+§3.3 comparing_resistor: passed
+§8.1.4 comparing_resistor: not exercised: none of the 3 creations tried faults, and none left a message
+§8.1.1 comparing_resistor `current`: passed
+§8.1.1 comparing_resistor `margins`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.1 comparing_resistor `conductance_holds`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `current`: passed
+§8.1.2 comparing_resistor `margins`: passed
+§8.1.2 comparing_resistor `conductance_holds`: passed
+§8.1.3 comparing_resistor `current`: passed
+§8.1.3 comparing_resistor `margins`: passed
+§8.1.3 comparing_resistor `conductance_holds`: passed
+§8.1.4 comparing_resistor `current`: passed
+§8.1.4 comparing_resistor `margins`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.1.4 comparing_resistor `conductance_holds`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.4 comparing_resistor `current`: passed
+§8.4 comparing_resistor `margins`: passed
+§8.4 comparing_resistor `conductance_holds`: passed
+§8.1.1 comparing_resistor `compare`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `compare`: passed
+§8.1.3 comparing_resistor `compare`: passed
+§8.1.4 comparing_resistor `compare`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.3 comparing_resistor: passed
+§8.5 comparing_resistor `compare`: passed
+§8.6 comparing_resistor `compare`: passed
+§12.2 comparing_resistor: passed
+§12.5 comparing_resistor: passed
+§12.6 comparing_resistor: passed
+§3.2 comparing_resistor: passed
+§8.2 comparing_resistor: passed
+§1.1 every device type: not exercised: a struct laid out otherwise is read as other values, so a wrong layout shows as another failure or as none
+§2.1 every device type: not exercised: the loader finds the symbol; that the library stays valid and unwritten until the process ends is not seen
+§11.3 every device type: not exercised: the loader refuses a library of another minor version or size before the kit has a device type
+§11.5 every device type: not exercised: the loader refuses a library of another revision before the kit has a device type
+§12.3 every device type: not exercised: a commit made after its call returned, or on another thread, reaches no queue the kit still holds
+§12.7 every device type: not exercised: state a library keeps shows only when a result depends on it, which sections 8.4, 8.5 and 12.2 judge
+§12.8 every device type: not exercised: a thread that still runs after `destroy` leaves nothing the kit reads
+26 passed, 0 failed, 0 not applicable, 14 not exercised</pre>
+
+<p>Each line is one check, in four parts: the section of the ABI, the device type, the function or the reaction when the check is about one, and the verdict. There are four verdicts.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Verdict</th><th>What it says</th></tr></thead>
+<tbody>
+<tr><td><code>passed</code></td><td>The rule was put to the test, and the device kept it.</td></tr>
+<tr><td><code>failed</code></td><td>The device broke the rule, in the way the rest of the line describes.</td></tr>
+<tr><td><code>not applicable</code></td><td>The rule is about something this device does not have.</td></tr>
+<tr><td><code>not exercised</code></td><td>The rule may be kept or broken: no call the command made could show which, and the line says why.</td></tr>
+</tbody></table></div>
+
+<p>The fourth verdict deserves attention, because it is not a pass. Section 8.1.1 is about how a call fails: it comes back with a status, and nothing else crosses the boundary. The function <code>current</code> has a value it refuses, so the check saw it fail and judged it. The function <code>margins</code> accepted every point tried, so there was no failure to look at. That is no fault of the device. It is a question you must answer in another way, with a test of your own.</p>
+
+<p>The last line of the answer, which the listing leaves out, counts the verdicts: <code>26 passed, 0 failed, 0 not applicable, 14 not exercised</code>. The exit code is 0 when some check passed and none failed, 1 when a check failed or the file is no device library, and 2 when the command line itself is wrong.</p>
+
+<p><strong>A broken device.</strong> The same source has a switch for each rule it can break. The switch <code>BREAK_PARTIAL</code> gives one partial of the current the wrong sign, the fault this chapter called the hardest to see. Compile with <code>-DBREAK_PARTIAL</code>, check again, and one line changes:</p>
+
+<pre data-lang="text" data-cli-output="piperine abi-check libdevice.so" data-cli-library="BREAK_PARTIAL" data-cli-exit="1" data-cli-lines="20">checking libdevice.so
+§2.2 comparing_resistor: passed
+§2.3 comparing_resistor: passed
+§2.5 comparing_resistor `conductance`: passed
+§2.5 comparing_resistor `threshold`: passed
+§3.3 comparing_resistor: passed
+§8.1.4 comparing_resistor: not exercised: none of the 3 creations tried faults, and none left a message
+§8.1.1 comparing_resistor `current`: passed
+§8.1.1 comparing_resistor `margins`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.1 comparing_resistor `conductance_holds`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `current`: passed
+§8.1.2 comparing_resistor `margins`: passed
+§8.1.2 comparing_resistor `conductance_holds`: passed
+§8.1.3 comparing_resistor `current`: passed
+§8.1.3 comparing_resistor `margins`: passed
+§8.1.3 comparing_resistor `conductance_holds`: passed
+§8.1.4 comparing_resistor `current`: passed
+§8.1.4 comparing_resistor `margins`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.1.4 comparing_resistor `conductance_holds`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.4 comparing_resistor `current`: failed: partial 1, of write 0 at byte 0 against read 1 at byte 0, is 9.52878439755182e-4 where the finite difference is -9.528784397406587e-4; the reads: ContinuousPinValue 0 = [94, e5, 02, 97, 50, a8, fd, bf] (-1.8535924815063014e0 as a real), ContinuousPinValue 1 = [ae, 5a, e7, 3d, f0, c3, f8, bf] (-1.5478365343202927e0 as a real), DiscretePinValue 0 = [8a, 16, 2f, de, 52, 39, 4f, 3f] (9.52878439755182e-4 as a real)
+§8.4 comparing_resistor `margins`: passed
+§8.4 comparing_resistor `conductance_holds`: passed
+§8.1.1 comparing_resistor `compare`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `compare`: passed
+§8.1.3 comparing_resistor `compare`: passed
+§8.1.4 comparing_resistor `compare`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.3 comparing_resistor: passed
+§8.5 comparing_resistor `compare`: passed
+§8.6 comparing_resistor `compare`: passed
+§12.2 comparing_resistor: passed
+§12.5 comparing_resistor: passed
+§12.6 comparing_resistor: passed
+§3.2 comparing_resistor: passed
+§8.2 comparing_resistor: passed
+§1.1 every device type: not exercised: a struct laid out otherwise is read as other values, so a wrong layout shows as another failure or as none
+§2.1 every device type: not exercised: the loader finds the symbol; that the library stays valid and unwritten until the process ends is not seen
+§11.3 every device type: not exercised: the loader refuses a library of another minor version or size before the kit has a device type
+§11.5 every device type: not exercised: the loader refuses a library of another revision before the kit has a device type
+§12.3 every device type: not exercised: a commit made after its call returned, or on another thread, reaches no queue the kit still holds
+§12.7 every device type: not exercised: state a library keeps shows only when a result depends on it, which sections 8.4, 8.5 and 12.2 judge
+§12.8 every device type: not exercised: a thread that still runs after `destroy` leaves nothing the kit reads
+25 passed, 1 failed, 0 not applicable, 14 not exercised</pre>
+
+<p>Read it from the left. Section 8.4 is the one that says what <code>evaluate</code> owes the solver. Partial 1 is the derivative of the first result, the current, against the second read, the voltage at <code>n</code>. The device declares a positive slope. The command moved that voltage a little, called the function again, and measured the same size with a minus. The values of all the reads follow, as bytes and as numbers, so you can repeat the very call in a test of your own.</p>
+
+<p><strong>What a pass does not say.</strong> The command judges the calls it made, so a pass means that no broken rule was found at those points. It knows the rules of the interface and nothing of physics: a resistor that carries twice the current it should, with partials to match, passes every check. The last lines of every answer name seven sections that no call can show, each with its reason. And a device that ends the whole process takes the command down with it. The name of a check is written before the check starts, so the last line on the screen then tells you where it happened.</p>
 
 <h3>The pieces, in one place</h3>
 
