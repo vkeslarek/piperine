@@ -428,6 +428,7 @@ impl<'d> Checker<'d> {
             other => self.unreachable_declaration(decl, RefusedForm::declaration_name(other)),
         }
         self.expressions().report_uncalled_closures();
+        self.modules().settle_counts();
         self.expressions().close_literals(literals);
         self.state.literals.leave_declaration(outer_parameters);
         self.worklist.open.pop();
