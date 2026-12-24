@@ -19,6 +19,7 @@ embedded-hal-bus = "=0.3.0"
 embedded-hal-compat = "=0.13.0"
 ina219 = "=0.2.1"
 one-wire-bus = "=1.0.0"
+piperine-embedded-esp32 = { path = "../piperine-embedded-esp32" }
 pmsx003 = "=1.0.0"
 sht4x = "=0.2.0"
 sht4x-01 = { package = "sht4x", version = "=0.1.0" }

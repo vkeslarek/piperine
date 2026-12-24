@@ -27,6 +27,7 @@ rustc-demangle = "0.1.27"
 object = { version = "0.39", default-features = false, features = ["read", "std", "write"] }
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
+piperine-mcu-fixtures = { path = "../piperine-mcu-fixtures" }
 
 [lints]
 workspace = true
