@@ -1558,3 +1558,41 @@ mod input_positions {
     }
 }
 
+/// The "Places" column, asked of every position by the table alone: a row whose cell is no refuses an instance written in its
+/// position, with the code of the cell, else the code of the row.
+mod placements {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The item the positions below place: a module with a result.
+    const ITEMS: &str = "module Twice(x: f64) -> f64 { x * 2.0 }\n";
+
+    #[test]
+    fn a_row_that_places_none_refuses_an_instance_with_its_code() {
+        // Appendix B.2.1, "Places": rows 6, 17 and 19 say no and name no code of their own, so the code is the row's
+        // (`E0611`, `E0444`, `E0458`); each position was accepted
+        let analog = |statement: &str| format!("{ITEMS}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ {statement} }}");
+        let head = |tolerance: &str| format!("{ITEMS}module Top(a: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on cross(a, {tolerance}: Twice(1n)) {{ q <- true; }} }}");
+        for (src, code, at) in [
+            (format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}"), "E0611", "Twice(1.0)"),
+            (head("ttol"), "E0444", "Twice(1n)"),
+            (head("etol"), "E0444", "Twice(1n)"),
+            (analog("v(o) +> convolve(a, |lag: f64| lag, Twice(1.0), |f: f64| (1.0, 0.0));"), "E0458", "Twice(1.0)"),
+            (analog("v(o) +> convolve(a, if Twice(1.0) > 0.5 { |lag: f64| lag } else { |lag: f64| lag * 2.0 }, 1.0, |f: f64| (1.0, 0.0));"), "E0458", "Twice(1.0)"),
+            (analog("v(o) +> convolve(a, |lag: f64| lag, 1.0, |f: f64| (1.0, 0.0), Twice(1.0e-3), None);"), "E0458", "Twice(1.0e-3)"),
+        ] {
+            let found = CheckedSource::standard_expected_diagnostics(&src);
+            assert_eq!(CheckedSource::codes(&found), [code], "{src}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_placement_in_a_reaction_is_said_once() {
+        // the statement is a position of row 22 and so is the placement the check found in it: one fault
+        let src = format!("{ITEMS}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = 1.0 + Twice(1.0); if x > 1.0 {{ let y = Twice(2.0); }} }} }}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0350", "E0350"], "{:?}", CheckedSource::messages(&found));
+        // the body of a `fn` with an `Event` result holds an `at`, which is placed where the function is called (§13 rule 10)
+        CheckedSource::assert_standard_top_clean("fn soon() -> Event { at(1n) }\nmodule Top(out q: Bit) { }\ndigital for Top { on soon() { q <- true; } }", "Top");
+    }
+}

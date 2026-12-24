@@ -1,5 +1,5 @@
 //! The rules of the rows of T1 (Appendix B.2.1) that say more than the table's data: the code of a clause of a row chosen by
-//! the stage of the excess, whether a row judges an excess written in place, and whether it judges the instances placed in it. Each row family is a file of its own under
+//! the stage of the excess, and whether a row judges an excess written in place. Each row family is a file of its own under
 //! `rows/`, one `mod` line and one entry of `RowRules::ALL` here, so the judge (`judge.rs`) never changes when a row lands.
 
 mod analysis_reads;
@@ -41,12 +41,6 @@ pub(in crate::types) trait RowRule {
     /// Whether the judge reports at these rows an excess written in the position itself, and not only one reached through a
     /// call: true once the row's own check where it is typed no longer says it.
     fn judges_written(&self) -> bool {
-        false
-    }
-
-    /// Whether the judge reports at these rows an instance placed in the position, with the code the "Places" cell of the row
-    /// names (the row's own code when it names none): true once no check where a placement is typed says it any more.
-    fn judges_placements(&self) -> bool {
         false
     }
 }
