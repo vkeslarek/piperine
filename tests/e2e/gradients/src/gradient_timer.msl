@@ -1,0 +1,31 @@
+//! `gradient_timer`: event times that are params. The record `timer` is made at `at(first)`, the record `later` at the commit
+//! `after hold` that the first one schedules:
+//!
+//! ```text
+//! t1 = first            dt1/d(first) = 1    dt1/d(hold) = 0
+//! t2 = first + hold     dt2/d(first) = 1    dt2/d(hold) = 1
+//! ```
+//!
+//! `first = 0.3 ms`, `hold = 0.2 ms`. `count` is an integer and `later` a `bool`: neither has a derivative of its own, and the time
+//! they cause moves all the same.
+
+/// The two timers.
+pub module GradientTimer() {
+    /// The time of the first event, in seconds.
+    first: f64 = 300u where first > 0.0;
+    /// How long after it the second is, in seconds.
+    hold: f64 = 200u where hold > 0.0;
+    signal later: Bit = false;
+    signal count: Bit<u8> = 0;
+}
+
+digital for GradientTimer {
+    on at(first) {
+        emit("timer", t: now());
+        count <- count + 1;
+        later <- true after hold;
+    }
+    on later.rise() {
+        emit("later", t: now(), count: count);
+    }
+}

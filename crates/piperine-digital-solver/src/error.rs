@@ -91,6 +91,16 @@ pub enum DigitalError {
         /// The construct the engine cannot run.
         what: &'static str,
     },
+    /// P0010: something of the design that a derivative reaches and that can carry none, refused by name.
+    NoGradient {
+        /// What it is, by its name in the design, and why.
+        what: String,
+    },
+    /// A defect in how a run with gradients is driven, which no design causes.
+    BrokenGradients {
+        /// What was not given or not kept.
+        what: String,
+    },
     /// A host write the engine refuses; nothing changed.
     HostWrite {
         /// The name of the destination net.
@@ -101,6 +111,16 @@ pub enum DigitalError {
 }
 
 impl DigitalError {
+    /// The refusal of what a run with gradients cannot carry: `what` names it.
+    pub(crate) fn gradients(what: String) -> DigitalError {
+        DigitalError::NoGradient { what }
+    }
+
+    /// What no design can cause in a run with gradients: `what` says what was not given or not kept.
+    pub(crate) fn broken_gradients(what: String) -> DigitalError {
+        DigitalError::BrokenGradients { what }
+    }
+
     /// The `Fault` of a device call that failed with `error` at `tick`, in the instance at path `instance`.
     pub(crate) fn device_fault(error: CallError, tick: DigitalTick, instance: &str) -> DigitalError {
         DigitalError::Fault { code: error.code, message: error.message, tick: tick.0, instance: instance.to_string() }
@@ -140,6 +160,8 @@ impl fmt::Display for DigitalError {
             }
             DigitalError::Bind { rule, what } => write!(f, "bind rule {rule} broken: {}", what.join("; ")),
             DigitalError::Unsupported { what } => write!(f, "unsupported: {what}"),
+            DigitalError::NoGradient { what } => write!(f, "P0010: {what}"),
+            DigitalError::BrokenGradients { what } => write!(f, "internal error in the gradients of the digital side: {what}"),
             DigitalError::HostWrite { net, reason } => write!(f, "host write to net `{net}` refused: {reason}"),
         }
     }

@@ -14,6 +14,7 @@ use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
 use super::plan::TermPlan;
+use super::tangent::StepMotion;
 
 /// Where a TR-BDF2 step stands relative to a jump (§15.2.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,6 +49,19 @@ impl DdtStage {
         match self.jump {
             JumpPosition::Reads => TrBdf2::jump_coefficients(self.phase, self.time_step),
             JumpPosition::None | JumpPosition::After => TrBdf2::stage_coefficients(self.phase, self.time_step, self.prev_time_step),
+        }
+    }
+
+    /// Whether the companion subtracts the derivative the step before ended with, as [`History::companion_current`] does.
+    pub(super) fn subtracts_previous_current(&self) -> bool {
+        matches!(self.phase, TrBdf2Phase::Trapezoidal) && (self.jump == JumpPosition::After || self.prev_time_step > 0.0)
+    }
+
+    /// How the time of the stage moves when the ends of its step move by `motion`.
+    pub(super) fn time_motion(&self, motion: StepMotion) -> f64 {
+        match self.phase {
+            TrBdf2Phase::Trapezoidal => motion.start + TrBdf2::GAMMA * (motion.end - motion.start),
+            TrBdf2Phase::Bdf2 => motion.end,
         }
     }
 }

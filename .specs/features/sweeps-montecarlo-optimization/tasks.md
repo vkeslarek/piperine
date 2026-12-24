@@ -1300,7 +1300,7 @@ T58 -> T59
 
 **Done when**:
 
-- [ ] C56 (SMO-16, The documents AC 2): `batches::smo16_ac2_gaps_lists_the_gradient_method_and_no_h7` passes (`guards-documentation`)
+- [ ] C56 (SMO-16, The documents AC 2): `batches::smo16_ac2_gaps_lists_no_h7` passes (`guards-documentation`)
 - [ ] The new MD takes the next free number of the day and carries the sentence of design "Tech Decisions"
 - [ ] The guard test of C56 is added to `documentation/batches.rs`
 
@@ -1721,8 +1721,8 @@ Proof: run py | test_batches.py::test_keyboard_interrupt_cancels_the_batch PASSE
 **C55** - The Book's host chapter has a two-axis sweep, a Monte Carlo run and an optimization, each as a Rust, a Python and a command-line listing with a row of `inventory.tsv`, and each runs. (SMO-16, The documents AC 1)
 Proof: run book | test host::smo16_ac1_the_three_loops_are_listed_and_run ... ok
 
-**C56** - `GAPS.md` has no row H7 and no row L61, H2 does not say `more than one sweep axis`, a row names `method = "gradient"` with the owner `gradients`, and MD-18 in `.specs/STATE.md` says `each distinct structure compiles once`. (SMO-16, The documents AC 2)
-Proof: run guards-documentation | test batches::smo16_ac2_gaps_lists_the_gradient_method_and_no_h7 ... ok
+**C56** - `GAPS.md` has no row H7, no row L61 and, since `gradients` delivered the method, no row H21, H2 does not say `more than one sweep axis`, and MD-18 in `.specs/STATE.md` says `each distinct structure compiles once`. (SMO-16, The documents AC 2)
+Proof: run guards-documentation | test batches::smo16_ac2_gaps_lists_no_h7 ... ok
 
 **C57** - `docs/spec/appendix_c_implementation.md` lists the run keys `sweeps`, `mc`, `vary`, `optimize` and `jobs`; `docs/spec/part_viii_host.md` cites that list in its session options row, has `project.monte_carlo(` and `project.optimize(`, and has no `pp.Optimize(` and no `sim.mc(`. (SMO-16, The documents AC 3)
 Proof: run guards-documentation | test batches::smo16_ac3_appendix_c_lists_the_five_run_keys ... ok
