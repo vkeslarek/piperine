@@ -10,7 +10,7 @@ use piperine_embedded::configuration_error::{ConfigError, ConfigQuantity};
 use piperine_embedded::description::{ChipDescription, ClockRates, PeripheralKind, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::pwm::SetDutyCycle;
-use piperine_embedded::power_pwm::{Alignment, DeadTime, LegPins, PowerPwm, PowerPwmConfig};
+use piperine_embedded::power_pwm::{Alignment, DeadTime, LegPins, PowerPwm, PowerPwmConfig, UpdatePoint};
 use piperine_mcu::drivers::pwm::DutyOutOfRange;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::PadMask;
@@ -247,4 +247,143 @@ fn a_complementary_output_has_its_dead_time_on_each_edge() {
     let trace = PadTrace::of::<Legs<false>>(3_000);
     assert_eq!(trace.levels(0), [(0, 0), (1_050, 1), (1_400, 0), (2_050, 1), (2_400, 0)]);
     assert_eq!(trace.levels(1), [(0, 0), (530, 1), (1_000, 0), (1_430, 1), (2_000, 0), (2_430, 1), (3_000, 0)]);
+}
+
+#[test]
+fn a_leg_is_a_pair_with_its_dead_time_in_both_alignments() {
+    // Edge-aligned. The full duty has the high side on from 1000 + 50 for good. 4 % is 40 of 1000, under the 50 of the dead
+    // time: its high side never turns on, and its low side is off from 1000 to 1040 + 30.
+    let trace = PadTrace::of::<Legs<false>>(2_900);
+    assert_eq!(trace.levels(2), [(10, 0), (1_050, 1)]);
+    assert_eq!(trace.levels(3), [(10, 0), (530, 1), (1_000, 0)]);
+    assert_eq!(trace.levels(4), [(20, 0)]);
+    assert_eq!(trace.levels(5), [(20, 0), (530, 1), (1_000, 0), (1_070, 1), (2_000, 0), (2_070, 1)]);
+    // Centred. 40 % is due from 300 to 700 of each 1000: the low side ends at 300, the high side is on from 350 to 700, the
+    // low side again from 730. The full duty has no edge: as above. 4 % is due from 480 to 520, too short for the high side:
+    // the low side is off from 480 to 550.
+    let trace = PadTrace::of::<Legs<true>>(2_900);
+    assert_eq!(trace.levels(0), [(0, 0), (1_350, 1), (1_700, 0), (2_350, 1), (2_700, 0)]);
+    assert_eq!(trace.levels(1), [(0, 0), (530, 1), (1_300, 0), (1_730, 1), (2_300, 0), (2_730, 1)]);
+    assert_eq!(trace.levels(2), [(10, 0), (1_050, 1)]);
+    assert_eq!(trace.levels(3), [(10, 0), (530, 1), (1_000, 0)]);
+    assert_eq!(trace.levels(4), [(20, 0)]);
+    assert_eq!(trace.levels(5), [(20, 0), (530, 1), (1_480, 0), (1_550, 1), (2_480, 0), (2_550, 1)]);
+}
+
+/// The bench's chip with its power timers at 80 MHz: 12.5 ticks a count.
+const EIGHTY_MEGAHERTZ: ChipDescription = ChipDescription { clocks: ClockRates { power_timer: Hertz::mega(80), ..CHIP.clocks }, ..CHIP };
+
+/// One leg at 200 kHz from 80 MHz, with no dead time: a duty of one count, then of three from 7000 on.
+struct CountedDuty;
+
+impl SimulatedFirmware for CountedDuty {
+    const DESCRIPTION: &'static ChipDescription = &EIGHTY_MEGAHERTZ;
+
+    fn run(mut chip: Simulated) -> ! {
+        let config = PowerPwmConfig::default().with_frequency(Hertz::kilo(200)).with_dead_time(DeadTime::symmetric_ns(0));
+        let timer = EIGHTY_MEGAHERTZ.power_timer(0);
+        let mut pwm = chip.power_pwm(timer, LegPins { high: PinId(0), low: PinId(1) }, &config).expect("pads 0 and 1 are a leg");
+        assert_eq!((pwm.period_counts(), pwm.leg(0).max_duty_cycle()), (400, 400), "80 MHz over 200 kHz");
+        assert_eq!(pwm.leg(0).set_duty_cycle(401), Err(DutyOutOfRange { duty: 401, max_duty: 400 }));
+        pwm.leg(0).set_duty_cycle(1).expect("the duty is in range");
+        pwm.enable_outputs();
+        Moment::reach(&chip, 7_000);
+        pwm.leg(0).set_duty_cycle(3).expect("the duty is in range");
+        Moment::reach(&chip, 11_000);
+        // 80 MHz over 300 kHz is 266.67: 266 whole counts.
+        pwm.set_frequency(Hertz::kilo(300)).expect("300 kHz is a frequency of the timer");
+        assert_eq!(pwm.period_counts(), 266);
+        Moment::idle(chip)
+    }
+}
+
+#[test]
+fn the_duty_is_quantised_to_the_counts_of_the_period() {
+    // A period of 400 counts is 5000. One count is 12.5, so the fall is at 5012.5, rounded up to 5013; three are 37.5, so
+    // 10037.5, 10038. The outputs are enabled at 20, after the calls at 0 and 10, and the low side turns on there. From 15 000
+    // on a period is 266 counts, 3325: the next rise is at 18 325, and three counts still end 37.5 after each: 15037.5 and
+    // 18362.5.
+    let trace = PadTrace::of::<CountedDuty>(19_000);
+    assert_eq!(trace.levels(0), [(0, 0), (5_000, 1), (5_013, 0), (10_000, 1), (10_038, 0), (15_000, 1), (15_038, 0), (18_325, 1), (18_363, 0)]);
+    assert_eq!(trace.levels(1)[..6], [(0, 0), (20, 1), (5_000, 0), (5_013, 1), (10_000, 0), (10_038, 1)]);
+}
+
+/// One centred leg at 1 MHz with no dead time, updated at the start of the period (0), its centre (1) or at once (2): 20 %
+/// written at 10, 60 % at 1350.
+struct UpdatedAt<const POINT: u8>;
+
+impl<const POINT: u8> SimulatedFirmware for UpdatedAt<POINT> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let update = match POINT {
+            0 => UpdatePoint::PeriodStart,
+            1 => UpdatePoint::PeriodCentre,
+            _ => UpdatePoint::Immediate,
+        };
+        let config = PowerPwmConfig::default()
+            .with_frequency(Hertz::mega(1))
+            .with_alignment(Alignment::Centre)
+            .with_dead_time(DeadTime::symmetric_ns(0))
+            .with_update(update);
+        let mut pwm = chip.power_pwm(CHIP.power_timer(0), LegPins { high: PinId(0), low: PinId(1) }, &config).expect("pads 0 and 1 are a leg");
+        pwm.leg(0).set_duty_cycle(20).expect("the duty is in range");
+        pwm.enable_outputs();
+        Moment::reach(&chip, 1_350);
+        pwm.leg(0).set_duty_cycle(60).expect("the duty is in range");
+        Moment::idle(chip)
+    }
+}
+
+#[test]
+fn a_duty_waits_for_its_update_point() {
+    // 20 % is due from 400 to 600 of each 1000, 60 % from 200 to 800.
+    // At the start of the period: 20 % from 1000, 60 % from 2000.
+    assert_eq!(PadTrace::of::<UpdatedAt<0>>(2_900).levels(0), [(0, 0), (1_400, 1), (1_600, 0), (2_200, 1), (2_800, 0)]);
+    // At the centre: 20 % from 500, inside its own pulse, which ends at 600; 60 % from 1500, so the pulse that began at 1400
+    // ends at 1800.
+    assert_eq!(PadTrace::of::<UpdatedAt<1>>(2_900).levels(0), [(0, 0), (500, 1), (600, 0), (1_400, 1), (1_800, 0), (2_200, 1), (2_800, 0)]);
+    // At once: 20 % from 10; 60 % from 1350, which is inside its pulse of 1200 to 1800.
+    assert_eq!(PadTrace::of::<UpdatedAt<2>>(2_900).levels(0), [(0, 0), (400, 1), (600, 0), (1_350, 1), (1_800, 0), (2_200, 1), (2_800, 0)]);
+}
+
+/// Asks for power PWMs the chip cannot make, then for one it can.
+struct ImpossiblePower;
+
+impl SimulatedFirmware for ImpossiblePower {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let (timer, pins) = (CHIP.power_timer(0), LegPins { high: PinId(0), low: PinId(1) });
+        let frequency = |asked: u64, limit: u64| Some(ConfigError::OutOfRange { what: ConfigQuantity::Frequency, asked, limit });
+        let dead_time = |asked: u64, limit: u64| Some(ConfigError::OutOfRange { what: ConfigQuantity::DeadTime, asked, limit });
+        let config = PowerPwmConfig::default().with_frequency(Hertz::mega(1));
+        // Two counts of 100 MHz are 50 MHz; 65535 counts are 1525.9 Hz.
+        assert_eq!(chip.power_pwm(timer, pins, &config.with_frequency(Hertz::mega(60))).err(), frequency(60_000_000, 50_000_000));
+        assert_eq!(chip.power_pwm(timer, pins, &config.with_frequency(Hertz::kilo(1))).err(), frequency(1_000, 1_526));
+        // Half a period of 1 MHz is 500 ns, for either edge.
+        let long = chip.power_pwm(timer, pins, &config.with_dead_time(DeadTime { rising_ns: 10, falling_ns: 501 })).err();
+        assert_eq!(long, dead_time(501, 500));
+        assert_eq!(long.map(|refused| refused.to_string()).as_deref(), Some("dead time (ns) 501 is out of range, the limit is 500"));
+        assert_eq!(chip.power_pwm(timer, pins, &config.with_dead_time(DeadTime { rising_ns: 501, falling_ns: 10 })).err(), dead_time(501, 500));
+        // What was refused took nothing. A new frequency is refused by the same rule, and the old one stays.
+        let mut pwm = chip.power_pwm(timer, pins, &config.with_dead_time(DeadTime::symmetric_ns(500))).expect("half a period is a dead time");
+        assert_eq!(pwm.set_frequency(Hertz::mega(2)).err(), dead_time(500, 250));
+        assert_eq!(pwm.period_counts(), 100);
+        for leg in 1..3u8 {
+            pwm.add_leg(&mut chip, LegPins { high: PinId(2 * leg), low: PinId(2 * leg + 1) }).expect("a power timer has three legs");
+        }
+        let fourth = pwm.add_leg(&mut chip, LegPins { high: PinId(6), low: PinId(7) }).err();
+        assert_eq!(fourth, Some(ConfigError::NoSuchInstance { kind: PeripheralKind::PowerLeg, index: 3 }));
+        Moment::idle(chip)
+    }
+}
+
+#[test]
+fn a_power_pwm_that_cannot_be_made_names_the_value() {
+    // The firmware's assertions are the test: one that fails is a fault of the run. Nothing is enabled, so the one leg made
+    // first is low from its first instant, and pad 6 is never driven.
+    let trace = PadTrace::of::<ImpossiblePower>(1_000);
+    assert_eq!(trace.levels(0), [(0, 0)]);
+    assert_eq!(trace.levels(6), []);
 }
