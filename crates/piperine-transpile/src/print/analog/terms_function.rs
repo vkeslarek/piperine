@@ -2,7 +2,7 @@
 //! partials.
 //!
 //! A real of the block carries one derivative per differentiable read. A body of more reads than [`TermsFunction::GROUP`] would make
-//! each of its reals kilobytes, and the frame of the block many megabytes, so its block is evaluated once per group of that many reads,
+//! each of its reals kilobytes, and the frames of the block more than the stack of a thread, so its block is evaluated once per group of that many reads,
 //! each evaluation giving the partials by the reads of its group; the values are those of the first.
 
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget};
@@ -30,8 +30,10 @@ pub(super) struct TermsFunction<'p, 'a> {
 }
 
 impl<'p, 'a> TermsFunction<'p, 'a> {
-    /// The most reads one evaluation of the block differentiates by.
-    const GROUP: usize = 32;
+    /// The most reads one evaluation of the block differentiates by. The frames of a block hold its reals by the thousand: with 32
+    /// derivatives in each, those of a HiSIM2 transistor took 2 MB, all a thread has by default, and with 4 they take 0.6 MB. A
+    /// narrow group repeats the values more often and moves less memory: of six transistor models none ran slower at 4 than at 32.
+    const GROUP: usize = 4;
 
     /// The function `function` of the body of `printer`, whose block takes `reads`.
     pub(super) fn new(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)]) -> Self {
