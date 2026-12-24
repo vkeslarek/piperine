@@ -21,15 +21,6 @@ struct LengthTokens<'d> {
 }
 
 impl LengthTokens<'_> {
-    /// `expr` without the parentheses and the one-expression blocks around it.
-    fn without_delimiters(&self, expr: BodyExpressionId) -> BodyExpressionId {
-        match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.without_delimiters(*inner),
-            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind => self.without_delimiters(*expression),
-            _ => expr,
-        }
-    }
-
     /// The key of `expr`: equal for two expressions with the same tokens, the labels of their arguments among them, whose names
     /// are the same declarations, and never equal to the key of another expression.
     fn key(&self, expr: BodyExpressionId) -> String {

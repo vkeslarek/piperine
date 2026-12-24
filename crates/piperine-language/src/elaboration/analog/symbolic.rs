@@ -118,7 +118,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// What the condition `condition` of an `if` or a `while` reads.
     pub(in crate::elaboration) fn selector_of(&self, condition: BodyExpressionId) -> SymbolicSelector {
-        match self.state.design.expression_node(self.peel_parentheses(condition)).kind {
+        match self.state.design.expression_node(self.state.design.inside_parentheses(condition)).kind {
             BodyExpressionKind::Let { pattern, expression } => SymbolicSelector::Pattern { subject: expression, pattern },
             _ => SymbolicSelector::Condition(condition),
         }
@@ -183,7 +183,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `let pattern = source;`: each name of the pattern holds the part it takes. `None` after a diagnostic.
     pub(in crate::elaboration) fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, source: BodyExpressionId) -> Option<()> {
-        let source = self.peel_parentheses(source);
+        let source = self.state.design.inside_parentheses(source);
         let kinds = (&self.state.design.pattern_node(pattern).kind, &self.state.design.expression_node(source).kind);
         match kinds {
             (BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub: None, .. }, _) => {
@@ -317,7 +317,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// diagnostic.
     pub(in crate::elaboration) fn run_assignment(&mut self, scope: &mut ElaboratorScope, assignment: BodyExpressionId) -> Option<()> {
         let BodyExpressionKind::Assign { op, left, right } = self.state.design.expression_node(assignment).kind else { return None };
-        let target = self.peel_parentheses(left);
+        let target = self.state.design.inside_parentheses(left);
         let whole = match self.state.design.expression_node(target).kind {
             BodyExpressionKind::Path(path) => match self.last_resolution(path) {
                 PomResolution::Declaration(name) => Some(name),

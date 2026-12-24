@@ -213,12 +213,11 @@ impl ValueLowering<'_, '_, '_> {
         if !self.may_leave_an_unrolled_loop(scope) {
             return Some(true);
         }
-        let walk = BodyWalk::new(self.state.design);
         let (read, has_effect) = match &statement.kind {
-            BodyStatementKind::Let { initial_value: Some(source), .. } => (vec![walk.inside_parentheses(*source)], true),
-            BodyStatementKind::Contribution { right, .. } => (vec![walk.inside_parentheses(*right)], true),
-            BodyStatementKind::Commit { value, after, .. } => (std::iter::once(*value).chain(*after).map(|read| walk.inside_parentheses(read)).collect(), true),
-            BodyStatementKind::Expression { expression, .. } => (vec![walk.inside_parentheses(*expression)], false),
+            BodyStatementKind::Let { initial_value: Some(source), .. } => (vec![self.state.design.inside_parentheses(*source)], true),
+            BodyStatementKind::Contribution { right, .. } => (vec![self.state.design.inside_parentheses(*right)], true),
+            BodyStatementKind::Commit { value, after, .. } => (std::iter::once(*value).chain(*after).map(|read| self.state.design.inside_parentheses(read)).collect(), true),
+            BodyStatementKind::Expression { expression, .. } => (vec![self.state.design.inside_parentheses(*expression)], false),
             _ => return Some(true),
         };
         for value in read {

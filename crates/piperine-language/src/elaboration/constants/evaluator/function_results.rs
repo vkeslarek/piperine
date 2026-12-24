@@ -12,7 +12,7 @@ impl ConstEval<'_, '_> {
     /// The function `expr` is when it is one: a closure, the name of a `fn`, a local that holds a function
     /// (`fn_value_of`), or a call whose result is a function (`function_result`). `None` for a value.
     pub(super) fn function_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<FnValue>, ConstFault> {
-        let expr = self.peel(expr);
+        let expr = self.design.inside_parentheses(expr);
         let gives_function = matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)));
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Call { .. } if gives_function => self.function_result(expr, bindings).map(Some),

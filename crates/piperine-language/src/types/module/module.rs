@@ -342,6 +342,7 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
                 if let Some(base) = self.state.design.template_base(*callee) {
                     self.expressions().template_base_type(*callee, base);
+                    self.state.positions.note_template_head(*callee);
                     through_value = true;
                 }
                 let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
@@ -441,7 +442,7 @@ impl ModuleTyping<'_, '_> {
         if !matches!(self.expressions().infer(callee), Some(CheckedType::Module(found)) if found.declaration == module) {
             return false;
         }
-        self.state.positions.note_structural_read(callee);
+        self.state.positions.note_template_head(callee);
         // through the `let`s that hold it (`let t = if sel { .. } else { .. };`): a choice of templates the run makes is no
         // const expression either
         if let Some(read) = self.run_read(callee, &mut Vec::new()) {

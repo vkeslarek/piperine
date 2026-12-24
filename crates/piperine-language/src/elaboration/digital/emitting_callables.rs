@@ -228,7 +228,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Whether `expression` is a function value that writes records and has no value of its own in `scope`: a call of it is run where
     /// it stands.
     pub(in crate::elaboration) fn is_emitting_callable(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         match &self.state.design.expression_node(expression).kind {
             // a closure of a type held as a number is written out where a name that stands for it is called (`value/numbered_functions.rs`)
             BodyExpressionKind::Closure { .. } => self.is_numbered(expression) || !Self::closures_write_records(scope) && self.functions().expression_emits(scope, expression),
@@ -274,7 +274,7 @@ impl DigitalLowering<'_, '_, '_> {
         if !self.is_emitting_callable(scope, expression) {
             return None;
         }
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         match self.state.design.expression_node(expression).kind.clone() {
             BodyExpressionKind::Closure { body, .. } => {
                 let (copies, lets) = self.values().copy_captured(scope, body);

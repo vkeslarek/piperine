@@ -90,7 +90,7 @@ impl Elaboration<'_, '_> {
                         None => found.extend(self.signals_of(module)),
                     }
                     if self.state.types.is_assigned(name) {
-                        open.extend(self.assignment_reads(name));
+                        open.extend(self.state.design.assignment_reads(name));
                     }
                 }
             }
@@ -114,7 +114,7 @@ impl Elaboration<'_, '_> {
 
     /// The end the node argument `argument` of a contribution is, a `let` of a node followed to what it was given.
     fn contributed_end(&self, argument: BodyExpressionId) -> ContributedEnd {
-        let mut at = self.peel_parentheses(argument);
+        let mut at = self.state.design.inside_parentheses(argument);
         let mut followed = BTreeSet::new();
         while let Some(name) = self.declaration_of_path(at)
             && self.is_bound_to_a_node(name)
@@ -122,7 +122,7 @@ impl Elaboration<'_, '_> {
             && followed.insert(name)
             && let Some(value) = self.let_initializer(name)
         {
-            at = self.peel_parentheses(value);
+            at = self.state.design.inside_parentheses(value);
         }
         if self.is_reference(at) || self.state.design.names_none(at) {
             return ContributedEnd::Reference;

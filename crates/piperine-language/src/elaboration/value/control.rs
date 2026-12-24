@@ -126,7 +126,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The IR local an assignment's target names: a `let mut` or deferred local.
     pub(super) fn assigned_local(&mut self, scope: &ElaboratorScope, target: BodyExpressionId) -> Option<u32> {
-        let node = self.state.design.expression_node(self.peel_parentheses(target)).clone();
+        let node = self.state.design.expression_node(self.state.design.inside_parentheses(target)).clone();
         let BodyExpressionKind::Path(path) = &node.kind else {
             self.broken_invariant(scope.values.file, node.span, "an assignment to a field or an element reached lowering");
             return None;
@@ -188,7 +188,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `for k in low..high { body }` (or `..=`) over an integer range: a `ForRange`.
     pub(super) fn lower_for(&mut self, scope: &mut ElaboratorScope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
-        let node = self.state.design.expression_node(self.peel_parentheses(iter)).clone();
+        let node = self.state.design.expression_node(self.state.design.inside_parentheses(iter)).clone();
         // the variable the loop itself writes: a name or `_`
         let binding = match self.state.design.pattern_node(pat).kind {
             BodyPatternKind::Identifier { binding, sub: None, .. } => Some(Some(binding)),

@@ -236,7 +236,7 @@ impl DigitalLowering<'_, '_, '_> {
         let mut path = Vec::new();
         let mut at = target;
         let name = loop {
-            at = self.peel_parentheses(at);
+            at = self.state.design.inside_parentheses(at);
             match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Field { expression, name, .. } => {
                     path.push(Some(EventPart::Field(name.text.clone())));
@@ -351,7 +351,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// written as one. `None` after a diagnostic.
     pub(in crate::elaboration) fn element_of(&mut self, scope: &mut ElaboratorScope, sequence: &EventSourceBinding, place: usize) -> Option<(LoweredExpr, Option<TypeConstant>)> {
         self.in_environment_of(scope, sequence, |digital, scope, source| {
-            let source = digital.peel_parentheses(source);
+            let source = digital.state.design.inside_parentheses(source);
             let written = match &digital.state.design.expression_node(source).kind {
                 BodyExpressionKind::Array(items) => items.get(place).copied(),
                 BodyExpressionKind::ArrayRepeat { element, .. } => Some(*element),

@@ -275,8 +275,8 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         });
         let parts: Vec<(BodyExpressionId, LiftAlternatives)> = match kind {
-            BodyExpressionKind::Block(block) => self.block_value(block).map(|value| (value, alternatives.clone())).into_iter().collect(),
-            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => self.block_value(then).into_iter().chain([*otherwise]).map(|branch| (branch, alternatives.clone())).collect(),
+            BodyExpressionKind::Block(block) => self.state.design.block_tail(block).map(|value| (value, alternatives.clone())).into_iter().collect(),
+            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => self.state.design.block_tail(then).into_iter().chain([*otherwise]).map(|branch| (branch, alternatives.clone())).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| (arm.body, alternatives.clone())).collect(),
             BodyExpressionKind::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| {
                 let at_index = alternatives.part(|alternative| match alternative {

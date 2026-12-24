@@ -339,10 +339,7 @@ impl LeafFlow<'_, '_> {
 
     /// The leaves of the value of `block`: those of its last expression when it has no `;`.
     fn tail(&self, block: &BlockNode) -> LeafSet {
-        match block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
-            Some(BodyStatementKind::Expression { expression, semi: false }) => self.current(*expression),
-            _ => LeafSet::default(),
-        }
+        self.design.block_tail(block).map_or_else(LeafSet::default, |value| self.current(value))
     }
 
     /// The leaves a path reads: what a binding holds, or the site itself when it names a function, a module or a carrier.

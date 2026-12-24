@@ -3,8 +3,26 @@
 
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
 use super::ids::{BodyExpressionId, BodyStatementId};
-use super::{BinaryOperator, BodyWalk};
+use super::{BinaryOperator, BodyWalk, Design};
 use crate::stack::Stack;
+
+impl Design {
+    /// `expression` without the parentheses around it.
+    pub(crate) fn inside_parentheses(&self, mut expression: BodyExpressionId) -> BodyExpressionId {
+        while let BodyExpressionKind::Parenthesized(inner) = self.expression_node(expression).kind {
+            expression = inner;
+        }
+        expression
+    }
+
+    /// The expression `block` gives as its value: its last statement, when no `;` ends it.
+    pub(crate) fn block_tail(&self, block: &BlockNode) -> Option<BodyExpressionId> {
+        match self.statement_node(*block.statements.last()?).kind {
+            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
+            _ => None,
+        }
+    }
+}
 
 impl BodyWalk<'_> {
     /// The operands of `expression` in the order they run. The code a choice, a loop, a block or a closure holds is no operand:
@@ -12,15 +30,7 @@ impl BodyWalk<'_> {
     /// such a closure (Appendix H.10). An assignment runs its right side before what finds its place. Each is given without the
     /// parentheses around it.
     pub(crate) fn operands(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
-        self.written_operands(expression).into_iter().map(|operand| self.inside_parentheses(operand)).collect()
-    }
-
-    /// `expression` without the parentheses around it.
-    pub(crate) fn inside_parentheses(&self, mut expression: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = self.design().expression_node(expression).kind {
-            expression = inner;
-        }
-        expression
+        self.written_operands(expression).into_iter().map(|operand| self.design().inside_parentheses(operand)).collect()
     }
 
     /// [`Self::operands`] as they are written.
@@ -109,7 +119,7 @@ impl BodyWalk<'_> {
     /// What runs once `expression` does, whatever it chooses: its operands, and for a `while` what its condition tests first.
     pub(crate) fn run_first(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
         match self.design().expression_node(expression).kind {
-            BodyExpressionKind::While { condition, .. } => vec![self.inside_parentheses(self.tested(condition))],
+            BodyExpressionKind::While { condition, .. } => vec![self.design().inside_parentheses(self.tested(condition))],
             _ => self.operands(expression),
         }
     }

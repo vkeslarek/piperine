@@ -32,6 +32,7 @@ pub mod guide;
 mod body; mod body_walk; mod bundles;
 mod aliases;
 mod analog_lets;
+mod assignments;
 mod capabilities;
 mod check;
 mod crates;

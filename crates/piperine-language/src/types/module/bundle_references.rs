@@ -115,10 +115,7 @@ impl ModuleTyping<'_, '_> {
 
     /// Whether the value `block` ends with gives a bundle.
     fn block_gives_a_bundle(&mut self, block: &BlockNode) -> bool {
-        match block.statements.last().map(|statement| self.state.design.statement_node(*statement).kind.clone()) {
-            Some(BodyStatementKind::Expression { expression, semi: false }) => self.gives_a_bundle(expression),
-            _ => false,
-        }
+        self.state.design.block_tail(block).is_some_and(|value| self.gives_a_bundle(value))
     }
 
     /// Whether the function `function` is written with a bundle as its result.

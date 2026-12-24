@@ -23,15 +23,15 @@ impl DigitalLowering<'_, '_, '_> {
     /// event `k` and the continuous conjuncts `c` of its guard. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_event_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         // `r.changed()` of a reference the run chose reads the change of the carrier it stands for (`references.rs`)
-        if let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(self.peel_parentheses(expr)).kind
-            && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
+        if let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind
+            && self.state.types.builtin(self.state.design.inside_parentheses(expr)) == Some(Builtin::Changed)
             && let Some(read) = self.read_through_reference(scope, receiver, self.expression_origin(expr), Self::change_of_reference)
         {
             return read;
         }
         // `x[i].changed()` at an index only run time knows is not an event: it reads the element's change (CV-24)
-        if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone()
-            && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
+        if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind.clone()
+            && self.state.types.builtin(self.state.design.inside_parentheses(expr)) == Some(Builtin::Changed)
             && let ElementLookup::Found(element) = self.element_lookup(scope, *recv)
             && element.constant.is_none()
         {

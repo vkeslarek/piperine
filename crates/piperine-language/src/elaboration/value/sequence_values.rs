@@ -70,7 +70,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether `expr` is written as a chain: a range expression, or adaptors over an array, a range or a name that stands for one.
     fn is_written_sequence(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Range { .. } => true,
             BodyExpressionKind::Path(_) => self.written_source(scope, expr).is_some(),

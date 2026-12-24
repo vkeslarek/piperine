@@ -73,12 +73,12 @@ impl AnalogLowering<'_, '_, '_> {
         if !scope.analog.in_analog_block {
             return None;
         }
-        let node = self.state.design.expression_node(self.peel_parentheses(expr)).clone();
+        let node = self.state.design.expression_node(self.state.design.inside_parentheses(expr)).clone();
         let body = match &node.kind {
             BodyExpressionKind::For { body, .. } | BodyExpressionKind::While { body, .. } | BodyExpressionKind::Loop { body } => body.clone(),
             _ => return None,
         };
-        let counted = matches!(&node.kind, BodyExpressionKind::For { iter, .. } if matches!(self.state.design.expression_node(self.peel_parentheses(*iter)).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }));
+        let counted = matches!(&node.kind, BodyExpressionKind::For { iter, .. } if matches!(self.state.design.expression_node(self.state.design.inside_parentheses(*iter)).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }));
         if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body)) || self.makes_functions_in_known_passes(scope, &node.kind)) {
             return None;
         }
@@ -86,7 +86,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.not_constant(scope, node.span, "a `while` or a `loop` has no trip count");
             return Some(false);
         };
-        let iter = self.peel_parentheses(*iter);
+        let iter = self.state.design.inside_parentheses(*iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
             self.not_constant(scope, node.span, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
@@ -123,7 +123,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// whose count is not known stays a loop of the run, where making such a value is refused (`value/numbered_functions.rs`).
     fn makes_functions_in_known_passes(&mut self, scope: &ElaboratorScope, kind: &BodyExpressionKind) -> bool {
         let BodyExpressionKind::For { iter, body, .. } = kind else { return false };
-        let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.peel_parentheses(*iter)).kind else { return false };
+        let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.state.design.inside_parentheses(*iter)).kind else { return false };
         if !self.makes_functions_by_pass(body) {
             return false;
         }
@@ -160,8 +160,8 @@ impl AnalogLowering<'_, '_, '_> {
             }
             for statement in crate::pom::BodyWalk::new(design).nested_statements(&behavior.body) {
                 for expr in crate::pom::BodyWalk::new(design).statement_own_expressions(statement) {
-                    let BodyExpressionKind::For { iter, body, .. } = &design.expression_node(self.peel_parentheses(expr)).kind else { continue };
-                    let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = design.expression_node(self.peel_parentheses(*iter)).kind else { continue };
+                    let BodyExpressionKind::For { iter, body, .. } = &design.expression_node(self.state.design.inside_parentheses(expr)).kind else { continue };
+                    let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = design.expression_node(self.state.design.inside_parentheses(*iter)).kind else { continue };
                     if self.adds_structure(body) || self.raises_an_order(body) || self.makes_functions_by_pass(body) || self.may_give_events(body) {
                         ranges.push((low, high));
                     }
@@ -380,9 +380,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// The `let` the assignment `expression` writes, whole or a part of it; `None` for any other expression.
     fn assigned_root(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Assign { left, .. } = &self.state.design.expression_node(expression).kind else { return None };
-        let mut at = self.peel_parentheses(*left);
+        let mut at = self.state.design.inside_parentheses(*left);
         while let BodyExpressionKind::Field { expression: base, .. } | BodyExpressionKind::Index { expression: base, .. } = &self.state.design.expression_node(at).kind {
-            at = self.peel_parentheses(*base);
+            at = self.state.design.inside_parentheses(*base);
         }
         self.declaration_of_path(at)
     }

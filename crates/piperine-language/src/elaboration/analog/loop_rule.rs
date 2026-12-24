@@ -50,7 +50,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         for expression in inside {
             if let BodyExpressionKind::Assign { left, right, .. } = &self.state.design.expression_node(expression).kind
-                && let Some(name) = self.read_bindings(*left).first()
+                && let Some(name) = self.state.design.bindings_read_in(*left).first()
             {
                 self.note_written(&mut written, *name, *right);
             }
@@ -61,11 +61,11 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Notes that `value` is written to `name`.
     fn note_written(&self, written: &mut WrittenNames, name: DeclarationId, value: BodyExpressionId) {
-        written.sources.entry(name).or_default().extend(self.read_bindings(value));
+        written.sources.entry(name).or_default().extend(self.state.design.bindings_read_in(value));
         let mut inside = vec![value];
         BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
         for call in inside.into_iter().filter(|expression| self.differentiates(*expression)) {
-            written.derivatives.extend(self.read_bindings(call).into_iter().map(|read| (read, name)));
+            written.derivatives.extend(self.state.design.bindings_read_in(call).into_iter().map(|read| (read, name)));
         }
     }
 

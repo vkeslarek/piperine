@@ -184,7 +184,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// Whether the place `place` is an array of carriers of no element, written whole: a drive of it drives nothing.
     pub(super) fn is_empty_place(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
-        let place = self.peel_parentheses(place);
+        let place = self.state.design.inside_parentheses(place);
         if matches!(self.state.design.expression_node(place).kind, BodyExpressionKind::Index { .. }) {
             return false;
         }

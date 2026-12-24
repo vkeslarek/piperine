@@ -37,7 +37,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(expr);
         }
         let binding = self.read_binding(expr)?;
-        rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.peel_parentheses(v))).flatten()
+        rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.state.design.inside_parentheses(v))).flatten()
     }
 
     /// The binding the path `expr` reads, if it is one.
@@ -71,13 +71,13 @@ impl AnalogLowering<'_, '_, '_> {
     fn ddt_let_binding(&self, child: DeclarationId) -> Option<DeclarationId> {
         let DeclarationKind::Let(l) = &self.state.design.declaration_data(child).kind else { return None };
         let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind else { return None };
-        let value = self.peel_parentheses(l.value);
+        let value = self.state.design.inside_parentheses(l.value);
         self.is_ddt(value).then_some(*binding)
     }
 
     /// The leaves of the top-level `+`/`-` chain of `expr` that are whole addends or names.
     fn leaf_expressions(&self, rules: &LeafRules, expr: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
-        let inner = self.peel_parentheses(expr);
+        let inner = self.state.design.inside_parentheses(expr);
         match &self.state.design.expression_node(inner).kind {
             BodyExpressionKind::Binary { op: crate::pom::BinaryOperator::Add | crate::pom::BinaryOperator::Sub, left: lhs, right: rhs } => {
                 self.leaf_expressions(rules, *lhs, out);

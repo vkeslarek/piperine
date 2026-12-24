@@ -31,6 +31,14 @@ pub enum PomResolution {
 impl PomResolution {
     /// The spelling of the contextual keyword that resolves to [`PomResolution::Ground`] (Appendix A rule 7).
     pub const GROUND_KEYWORD: &'static str = "gnd";
+
+    /// The declaration it is, when it is one.
+    pub fn declaration(self) -> Option<DeclarationId> {
+        match self {
+            PomResolution::Declaration(declaration) => Some(declaration),
+            _ => None,
+        }
+    }
 }
 
 /// Why resolving a name must wait for type inference or classification.

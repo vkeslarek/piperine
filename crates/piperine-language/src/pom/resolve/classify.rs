@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementKind, BodyTypeKind};
+use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyTypeKind};
 use super::super::declaration::{BindingOrigin, DeclarationKind, FnParamData, GenerationData, GenericParamData, Name};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyTypeId};
@@ -750,10 +750,7 @@ impl<'design> Classifier<'design> {
 
     /// The module of the template the block `block` results in: its last statement, an expression with no `;`.
     fn block_template(&self, block: &super::super::body::BlockNode, templates: &BTreeMap<BodyExpressionId, StructClass>, depth: usize) -> Option<DeclarationId> {
-        match &self.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression: expr, semi: false } => self.template_module(*expr, templates, depth),
-            _ => None,
-        }
+        self.template_module(self.design.block_tail(block)?, templates, depth)
     }
 
 
