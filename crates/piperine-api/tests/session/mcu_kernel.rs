@@ -222,11 +222,11 @@ fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
     let near = |tick: i64, wanted: f64| (tick as f64 * 1e-15 - wanted).abs() < 20e-9;
     let resets = run.texts("reset");
     assert_eq!(resets.len(), 1, "{resets:?}");
-    assert_eq!(resets[0].1, ["brown-out", "kept"]);
+    assert_eq!(resets[0].1, ["brown-out", "cleared"]);
     assert!(near(resets[0].0, 2.5e-3 + 1.5 / 2.3 * 1e-6), "{resets:?}");
-    // The firmware starts from its entry with a time of its own, and the count in its `static` value goes on.
+    // The firmware starts from its entry with a time of its own, and the count in its `static` value starts again.
     let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
-    assert_eq!(lines, ["boot 1 at 0 us", "alive at 1002 us", "boot 2 at 0 us", "alive at 1002 us"]);
+    assert_eq!(lines, ["boot 1 at 0 us", "alive at 1002 us", "boot 1 at 0 us", "alive at 1002 us"]);
     // While it is held every pad is released, and no edge of the wave committed ahead lands.
     let (down, up) = (1.5e-3 + 0.9 / 2.3 * 1e-6, resets[0].0);
     let mut held = run.changes("Top.mcu.io.drive[8]");
@@ -243,8 +243,8 @@ fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
 #[test]
 fn each_chip_and_each_run_has_the_static_values_of_its_own_firmware() {
     // Two chips on a board have two memories, whatever their firmware: the starts each counts in a `static` value are its own
-    // (Part III §8.5.18). Both start at 0 and once more after the dip of their supply, so each counts 1 and 2; and so again
-    // in a second session of the same process, and in two sessions that run at the same time.
+    // (Part III §8.5.18), and a reset initialises them. Both start at 0 and once more after the dip of their supply, and each
+    // start counts 1; and so again in a second session of the same process, and in two sessions that run at the same time.
     let core = "    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) { firmware: Firmware };\n    let high = Resistor(vdd, pad[40]) { r: 1k };\n    let low = Resistor(gnd, pad[41]) { r: 1k };\n";
     let nets = "    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n";
     let source = format!(
@@ -263,7 +263,7 @@ fn each_chip_and_each_run_has_the_static_values_of_its_own_firmware() {
             lines.map(|record| format!("{:?}", record.fields[0].1)).collect::<Vec<_>>()
         })
     };
-    let wanted = ["boot 1 at 0 us", "boot 2 at 0 us"].map(|line| format!("{:?}", RecordField::Text(line.into())));
+    let wanted = ["boot 1 at 0 us"; 2].map(|line| format!("{:?}", RecordField::Text(line.into())));
     let own = |seen: [Vec<String>; 2]| seen.iter().for_each(|lines| assert_eq!(lines[..], wanted, "each chip counts its own starts"));
     own(counts());
     own(counts());
@@ -351,4 +351,152 @@ fn isolation_changes_no_bit() {
         assert!(thread.records.len() > 10, "a run with something to compare: {:?}", thread.records);
         assert_eq!(run("isolated: true"), thread, "the same rows and records, to the last bit");
     }
+}
+
+/// A test that needs a process of its own: this test program, started again for that one test.
+struct OwnProcess;
+
+impl OwnProcess {
+    /// The variable that says this process is one.
+    const VARIABLE: &'static str = "PIPERINE_TEST_OWN_PROCESS";
+
+    /// Runs `body` in a process of its own, as the test `name` of this module, and gives what it wrote on the standard error;
+    /// in that process, runs it and gives nothing.
+    fn run(name: &str, body: impl FnOnce()) -> Option<String> {
+        if std::env::var_os(OwnProcess::VARIABLE).is_some() {
+            body();
+            return None;
+        }
+        let program = std::env::current_exe().expect("this program");
+        let output = std::process::Command::new(program)
+            .args(["--exact", &format!("mcu_kernel::{name}"), "--nocapture"])
+            .env(OwnProcess::VARIABLE, "1")
+            .output()
+            .expect("this program starts");
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && printed.contains("1 passed"), "{}: {printed}{said}", output.status);
+        Some(said)
+    }
+
+    /// The mappings of copies of firmware libraries in this process.
+    fn copies_mapped() -> usize {
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("the mappings of this process");
+        maps.lines().filter(|line| line.contains("/piperine-firmware-")).count()
+    }
+
+    /// The directories of copies this process has now.
+    fn copies_on_disk() -> usize {
+        let own = format!("piperine-firmware-{}-", std::process::id());
+        let entries = std::fs::read_dir(std::env::temp_dir()).expect("the temporary directory");
+        entries.filter_map(Result::ok).filter(|entry| entry.file_name().to_string_lossy().starts_with(&own)).count()
+    }
+}
+
+/// The smallest firmware, started again at each of many dips of its supply.
+struct ManyStarts;
+
+impl ManyStarts {
+    /// The starts of a run, the first and one after each dip of 5 µs in 10 µs, with the straps `thread` and `current` high for
+    /// a firmware that starts a thread, or that asks for the thread it is on: the starts counted, or the failure.
+    fn run(dips: u32, [thread, current]: [bool; 2]) -> Result<KernelRun, Failure> {
+        let strap = |on: bool| if on { "vdd" } else { "gnd" };
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}module Pulses(p: Electrical) {{ signal down: Bit = false; }}\n\
+             digital for Pulses {{ on every(5u, 5u) {{ down <- !down; }} }}\nanalog for Pulses {{ v(p) +> transition(if down {{ 1.0 }} else {{ 3.3 }}, 0.0, 0.1u, 0.1u); }}\n\
+             #[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+             module Top() {{\n    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n    signal vdd: Electrical;\n    \
+             let supply = Pulses(vdd);\n    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
+             let first = Resistor({thread}, pad[40]) {{ r: 1k }};\n    let second = Resistor({current}, pad[41]) {{ r: 1k }};\n}}\n",
+            board = KernelBench::BOARD,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::STARTS).display(),
+            thread = strap(thread),
+            current = strap(current),
+        );
+        KernelBench::written(source).run(f64::from(dips) * 10e-6 + 2e-6, &["Top.vdd"])
+    }
+
+    /// Holds `run` to `dips` restarts, each with the `static` values cleared, so that every start counts 1.
+    fn assert_fresh(run: &KernelRun, dips: usize) {
+        let resets: Vec<Vec<String>> = run.texts("reset").into_iter().map(|(_, text)| text).collect();
+        assert_eq!(resets.len(), dips, "a restart after each dip");
+        assert!(resets.iter().all(|reset| reset[..] == ["brown-out", "cleared"]), "each start clears the `static` values: {resets:?}");
+        let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
+        assert_eq!(lines, vec!["start 1".to_string(); dips + 1], "each start counts from new `static` values");
+    }
+}
+
+#[test]
+fn a_process_starts_a_firmware_more_often_than_it_has_keys() {
+    // The process has 1024 thread-local keys. A copy that started its thread itself took one for good, and `std` ended the
+    // process when they were gone. Each start is in a copy of its own, and none is left, in memory or in the temporary directory
+    OwnProcess::run("a_process_starts_a_firmware_more_often_than_it_has_keys", || {
+        let run = ManyStarts::run(1_100, [false, false]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        ManyStarts::assert_fresh(&run, 1_100);
+        // Firmwares that run at once do not take each other's thread for one of their own
+        std::thread::scope(|scope| {
+            let running = [(); 4].map(|()| scope.spawn(|| ManyStarts::run(30, [false, false]).map(|run| ManyStarts::assert_fresh(&run, 30)).is_ok()));
+            assert!(running.into_iter().all(|run| run.join().expect("the run ends")));
+        });
+        assert_eq!([OwnProcess::copies_mapped(), OwnProcess::copies_on_disk()], [0, 0], "every copy is closed and removed");
+    });
+}
+
+#[test]
+fn a_firmware_that_takes_a_key_at_each_start_is_refused_before_they_run_out() {
+    // `std::thread::current` takes a key that no close gives back. The run fails by name with some keys left to the process
+    OwnProcess::run("a_firmware_that_takes_a_key_at_each_start_is_refused_before_they_run_out", || {
+        let refused = ManyStarts::run(1_100, [false, true]).err().expect("the keys run out").report();
+        assert!(refused.contains("too few thread-local keys left, after ") && refused.contains("`isolated: true`"), "{refused}");
+        let after: u64 = refused.split("left, after ").nth(1).and_then(|rest| rest.split(' ').next()).and_then(|count| count.parse().ok()).expect("a count");
+        assert!((900..1_024).contains(&after), "a key at each start: {after}");
+        assert_eq!([OwnProcess::copies_mapped(), OwnProcess::copies_on_disk()], [0, 0], "every copy is closed and removed");
+    });
+}
+
+#[test]
+fn a_copy_with_a_thread_of_the_firmware_left_stays_open() {
+    // Each start leaves a thread that writes a `static` value 0.2 s later: closed under it, the copy would end the process
+    let name = "a_copy_with_a_thread_of_the_firmware_left_stays_open";
+    let said = OwnProcess::run(name, || {
+        let run = ManyStarts::run(20, [true, false]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        ManyStarts::assert_fresh(&run, 20);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(OwnProcess::copies_mapped() > 0, "the copies stay in memory");
+        assert_eq!(OwnProcess::copies_on_disk(), 0, "their files do not stay");
+    });
+    if let Some(said) = said {
+        assert_eq!(said.matches("ended with a thread it had started still running").count(), 1, "said once in the run: {said}");
+    }
+}
+
+#[test]
+fn two_firmware_libraries_in_one_design_each_have_their_copies() {
+    // Each library counts its own copies, so the first of each has the same number
+    let board = |name: &str| {
+        format!(
+            "    signal {name}_pad: [Electrical; 64];\n    signal {name}_adc: [Electrical; 16];\n    signal {name}_dac: [Electrical; 4];\n    \
+             let {name} = Mcu({name}_pad, {name}_adc, {name}_dac, vdd, vdd, gnd) {{ firmware: Firmware_{name} }};\n    \
+             let {name}_high = Resistor(vdd, {name}_pad[40]) {{ r: 1k }};\n    let {name}_low = Resistor(gnd, {name}_pad[41]) {{ r: 1k }};\n"
+        )
+    };
+    let library = |name: &str, file: &str| {
+        let file = McuFixtureLibrary::path(file);
+        format!("#[link(\"{}\")]\nextern \"cosim\" module Firmware_{name}(io: McuIo) {{ watchdog: f64 = 60.0; }}\n", file.display())
+    };
+    // The strap on pad 40 would start a thread in `mcu_starts`: its board has none high
+    let second = board("second").replace("Resistor(vdd, second_pad", "Resistor(gnd, second_pad");
+    let source = format!(
+        "use std::mcu::{{Mcu, McuIo}};\n{}{}{}module Top() {{\n    signal vdd: Electrical;\n    let supply = Source(vdd) {{ volts: 3.3 }};\n{}{second}}}\n",
+        KernelBench::BOARD,
+        library("first", McuFixtureLibrary::ALL),
+        library("second", McuFixtureLibrary::STARTS),
+        board("first"),
+    );
+    let run = KernelBench::written(source).run(20e-6, &["Top.vdd"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let lines = ["Top.first.core", "Top.second.core"].map(|chip| {
+        let of_chip = run.records.iter().filter(|record| record.instance == chip && record.stream == "serial");
+        of_chip.map(|record| record.fields[0].1.clone()).collect::<Vec<_>>()
+    });
+    assert_eq!(lines, ["boot 1 at 0 us", "start 1"].map(|line| vec![RecordField::Text(line.into())]));
 }

@@ -121,7 +121,7 @@ fn a_watchdog_not_fed_starts_the_firmware_again() {
     assert!((1.9e-3..1.92e-3).contains(&at), "the restart is at {at:e} s");
     let text = |name: &str| reset.fields.iter().find(|(field, _)| field == name).map(|(_, value)| value.clone());
     assert_eq!(text("cause"), Some(RecordField::Text("watchdog".into())));
-    assert_eq!(text("statics"), Some(RecordField::Text("kept".into())));
+    assert_eq!(text("statics"), Some(RecordField::Text("cleared".into())));
     let lines: Vec<(bool, &RecordField)> = of("serial").iter().map(|record| (record.time.is_some_and(|time| time > at), &record.fields[0].1)).collect();
     let line = |text: &str| RecordField::Text(text.into());
     assert_eq!(lines, [(false, &line("started")), (false, &line("fed")), (true, &line("started")), (true, &line("fed"))]);

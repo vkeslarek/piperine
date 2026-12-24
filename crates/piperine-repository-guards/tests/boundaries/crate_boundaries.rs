@@ -354,11 +354,11 @@ fn piperine_embedded_depends_on_the_embedded_hal_family_only() {
 #[test]
 fn piperine_mcu_depends_on_the_embedded_crate_and_the_abi_in_the_tree() {
     let manifest = SourceTree::crate_manifest(MCU);
-    let named = ["critical-section", "libloading", "object", ABI, EMBEDDED, "rustc-demangle"];
+    let named = ["critical-section", "libc", "libloading", "object", ABI, EMBEDDED, "rustc-demangle"];
     assert_eq!(ProductDependencies::names(&manifest), named, "{MCU} names other dependencies");
-    // The loader is the program's alone: no firmware's library links it.
-    assert_eq!(ProductDependencies::optional_switches(&manifest), vec![("runner".to_string(), "libloading".to_string())], "only `runner` turns the loader on");
-    assert!(!ProductDependencies::always(&manifest).contains(&"libloading".to_string()), "without features {MCU} opens no library");
+    // Each start of a firmware opens a copy of its library (Part III §8.5.18), so the loader is always there; the feature
+    // `runner` adds the program, and no dependency.
+    assert_eq!(ProductDependencies::optional_switches(&manifest), Vec::new(), "no feature of {MCU} adds a dependency");
     let defaults = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "default").map(|(_, entries)| entries);
     assert_eq!(defaults, Some(Vec::new()), "no feature of {MCU} is on by default");
     // The reader catches a dependency added in any product table form, and leaves dev-dependencies out.

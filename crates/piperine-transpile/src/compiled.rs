@@ -6,9 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{Body, BodyId, ExternalAbi, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionMode, FusionPlan, Modules, PlacedModule, PlanNetlist};
-use piperine_solver::device_authoring::{AnalogError, SolverDomain};
+use piperine_ir::{Body, BodyId, Ir};
+use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionMode, FusionPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
@@ -227,17 +226,6 @@ impl Compiled {
 impl Modules for Compiled {
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         self.modules.get(body.index()).copied().flatten()
-    }
-
-    /// An instance of a `"cosim"` module runs on a copy of its library that no other instance has (Part III §8.5.18).
-    fn placed(&self, body: BodyId) -> piperine_solver::prelude::Result<Option<PlacedModule>> {
-        let Some(module) = self.module(body) else { return Ok(None) };
-        let body = self.ir.body(body);
-        if !body.external().is_some_and(|external| matches!(external.abi, ExternalAbi::Cosim)) {
-            return Ok(Some(PlacedModule { module, own: None }));
-        }
-        let (copy, module) = self.external_libraries.private_device_type(body).map_err(|error| AnalogError::simple(SolverDomain::Device, error.to_string()))?;
-        Ok(Some(PlacedModule { module, own: Some(Arc::new(copy)) }))
     }
 
     fn fused(&self, domain: usize, mode: FusionMode) -> Option<&'static RawDeviceType> {

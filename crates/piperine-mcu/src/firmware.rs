@@ -25,8 +25,13 @@ use crate::simulated::Simulated;
 /// session's resolution, and it moves only through the chip (a call costs what the description gives, a delay its span).
 /// Each transient starts it again from `run`, with a new chip.
 ///
+/// Each start of the firmware, at a transient and at a reset, has `static` values of its own, as its library sets them: it
+/// runs in a copy of the library, which is closed when it ends. Heap memory it leaks, or holds in a `static` value, is lost
+/// with the copy. A firmware that uses threads, channels or `std::thread::current` takes a key of the process at each start,
+/// and is refused by name when about a thousand are gone; `isolated: true` has no such limit.
+///
 /// Two limits are the author's. A run is deterministic, bit for bit, only while the firmware reads nothing but the chip:
-/// the wall clock, or global state another instance shares, make it depend on the machine. And a firmware must let the
+/// the wall clock makes it depend on the machine. And a firmware must let the
 /// stop through: the end of a run unwinds the firmware from the call it is parked in, so a firmware that catches that
 /// unwind (`catch_unwind` around its calls) and goes on without the chip leaves its thread running; the simulator then
 /// detaches the thread after the watchdog and says so in the log. A firmware that spins with no call to the chip fails the

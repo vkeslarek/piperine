@@ -6,8 +6,8 @@ description = "The simulated chip of Piperine: a firmware generic over piperine-
 
 [features]
 default = []
-# The program `piperine-mcu` alone opens a library: a firmware's library is built without a loader.
-runner = ["dep:libloading"]
+# The program `piperine-mcu`, whose child of an isolated firmware opens its library.
+runner = []
 
 [[bin]]
 name = "piperine-mcu"
@@ -17,11 +17,16 @@ required-features = ["runner"]
 # The critical section of the firmware's thread is exported by hand under the symbols of this version, so its feature
 # `std`, which defines the same symbols, must stay off in the whole graph.
 critical-section = "=1.2.0"
-libloading = { workspace = true, optional = true }
+# Each start of a firmware opens a copy of its library.
+libloading.workspace = true
 object = { version = "0.39", default-features = false, features = ["read", "std"] }
 piperine-abi = { path = "../piperine-abi" }
 piperine-embedded = { path = "../piperine-embedded" }
 rustc-demangle = "0.1.27"
+
+[target.'cfg(unix)'.dependencies]
+# The signal mask that marks a firmware's threads, and the count of thread-local keys.
+libc = "0.2"
 
 [dev-dependencies]
 object = { version = "0.39", default-features = false, features = ["read", "std", "write"] }

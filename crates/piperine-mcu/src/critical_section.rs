@@ -2,13 +2,15 @@
 //!
 //! A section does two things. It masks the interrupts of the firmware the calling thread runs, whose pending handlers run at
 //! the end of the outermost one. And it holds `SectionLock`, a lock of the process: what a section protects may be a
-//! `static`, which every firmware of the library shares, each on a thread of its own. On a thread that runs no firmware,
+//! `static`, which the firmwares linked into one program share, each on a thread of its own. On a thread that runs no firmware,
 //! such as a unit test of a driver, a section is that lock alone.
 //!
-//! **While the firmware is parked** in a wait inside a section, the lock is lent (`SectionLock::lent`): two cores of one
-//! library in one design run in turns, and the second would else wait for a lock the first cannot let go. What a section
+//! A core placed from a library runs in a copy of it (`crate::firmware_copy`), alone with the lock and the `static` values.
+//!
+//! **While the firmware is parked** in a wait inside a section, the lock is lent (`SectionLock::lent`): two cores linked into
+//! one program run in turns, and the second would else wait for a lock the first cannot let go. What a section
 //! still guarantees then: no handler and no other task of the same core runs until it ends, for they run on the parked
-//! thread and the mask stays. Only another core of the library may enter a section meanwhile, never at the same time as
+//! thread and the mask stays. Only another core of the program may enter a section meanwhile, never at the same time as
 //! this one runs. So what two cores share through a `static` may change across a wait; what one core owns may not.
 
 use std::cell::Cell;

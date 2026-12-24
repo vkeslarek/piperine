@@ -7,12 +7,14 @@
 //! the params and costs into ticks of the resolution and starts a new thread whose first act is `F::run`. Dropping the
 //! instance (`destroy`) drops the run the same way.
 //!
-//! With `isolated: true` the thread is one of a process of its own (`crate::isolated_link`), whose `create` is this one too:
+//! Each start of the firmware runs in a copy of its library (`crate::firmware_copy`), so its `static` values are its own and
+//! new; a firmware linked into the running program runs where it is and keeps them. With `isolated: true` the thread is one of a process of its own (`crate::isolated_link`), whose `create` is this one too:
 //! asked for the link, it runs the firmware and makes no device.
 
 use std::marker::PhantomData;
 use std::rc::Rc;
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -20,12 +22,14 @@ use piperine_abi::shape::builder::SharedShape;
 use piperine_abi::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition};
 
 use crate::clock::FirmwareClock;
+use crate::copy_bridge::{CopyLink, CopyStart, RawStart};
 use crate::firmware::SimulatedFirmware;
+use crate::firmware_copy::{FirmwareLibrary, FirmwarePlace};
 #[cfg(target_os = "linux")]
 use crate::isolated_link::ServedFirmware;
 use crate::isolated_link::IsolatedLink;
 use crate::limits::LimitMarks;
-use crate::link::{FirmwareLink, FirmwarePort, LockstepLink, Resume};
+use crate::link::{FirmwareLink, FirmwarePort, FirmwareThread, LockstepLink, Resume};
 use crate::reaction::{CoreRun, FirmwareLauncher, McuFault, RunInputs};
 use crate::shape::{DEFAULT_TIMING, McuShape};
 use crate::simulated::Simulated;
@@ -109,24 +113,73 @@ impl<F: SimulatedFirmware> McuDevice<F> {
     /// of the resolution, and what starts a thread of the firmware.
     fn start(&self, inputs: &RunInputs) -> Result<CoreRun, Fault> {
         inputs.electrical.check(F::DESCRIPTION)?;
-        let timing = McuDevice::<F>::timing(&self.settings, inputs.resolution).map_err(|refused| Fault::new(McuFault::TIMING, format!("the firmware cannot start: {refused}")))?;
+        let timing = McuDevice::<F>::timing(self.settings.timing, inputs.resolution).map_err(|refused| Fault::new(McuFault::TIMING, format!("the firmware cannot start: {refused}")))?;
         let launcher: FirmwareLauncher = if self.settings.isolated {
             // Any function of this library is an address in it.
             let address = McuDevice::<F>::thread as fn(FirmwareTiming) -> Result<FirmwareLink, String> as *const () as usize;
             IsolatedLink::launcher(address, self.settings, inputs.resolution, timing.watchdog)?
         } else {
-            Box::new(move || match McuDevice::<F>::thread(timing) {
-                Ok(link) => Ok(Box::new(link) as Box<dyn LockstepLink>),
-                Err(reason) => Err(Fault::new(McuFault::FIRMWARE, reason)),
-            })
+            match FirmwarePlace::of(McuDevice::<F>::enter_copy) {
+                FirmwarePlace::Library(library) => McuDevice::<F>::copied(library, self.settings.timing, inputs.resolution, timing),
+                FirmwarePlace::Program => McuDevice::<F>::in_place(timing),
+                FirmwarePlace::Unfound(reason) => {
+                    McuDevice::<F>::take_only_run(&reason)?;
+                    McuDevice::<F>::in_place(timing)
+                }
+            }
         };
-        // A new process has the `static` values of the library as a chip has them after a reset.
         Ok(CoreRun::new(launcher, timing, inputs.tick, &self.settings))
     }
 
+    /// Starts the firmware each time in a copy of `library`, with the core's params `params`.
+    fn copied(library: FirmwareLibrary, params: TimingParams, resolution: f64, timing: FirmwareTiming) -> FirmwareLauncher {
+        let start = CopyStart { timing: params, resolution, patience: timing.watchdog, library: LimitMarks::of_library() };
+        let said = Arc::new(AtomicBool::new(false));
+        let name = std::any::type_name::<F>();
+        let launch = move || {
+            let link = library.copy().and_then(|copy| CopyLink::start(name, copy, start, &said).map_err(|error| error.to_string()));
+            link.map(|link| Box::new(link) as Box<dyn LockstepLink>).map_err(|reason| Fault::new(McuFault::FIRMWARE, format!("the firmware `{name}` cannot start: {reason}")))
+        };
+        FirmwareLauncher { start: Box::new(launch), cleared: true }
+    }
+
+    /// Starts the firmware each time where it is, with the `static` values the last start left.
+    fn in_place(timing: FirmwareTiming) -> FirmwareLauncher {
+        let launch = move || match McuDevice::<F>::thread(timing) {
+            Ok(link) => Ok(Box::new(link) as Box<dyn LockstepLink>),
+            Err(reason) => Err(Fault::new(McuFault::FIRMWARE, reason)),
+        };
+        FirmwareLauncher { start: Box::new(launch), cleared: false }
+    }
+
+    /// Takes the one run a library may have whose file is not found, for `reason`: a second would share its `static` values.
+    fn take_only_run(reason: &str) -> Result<(), Fault> {
+        static TAKEN: AtomicBool = AtomicBool::new(false);
+        if !TAKEN.swap(true, Ordering::Relaxed) {
+            return Ok(());
+        }
+        let message = format!("this process has run the firmware library once, and a second run or chip would share its `static` values, for the library cannot be copied: {reason}");
+        Err(Fault::new(McuFault::FIRMWARE, message))
+    }
+
+    /// The firmware's whole run in a copy of the library, on its thread: the entry `CopyLink` calls.
+    ///
+    /// # Safety
+    ///
+    /// `start` is what `CopyService::run` gives, valid until this returns.
+    unsafe extern "C" fn enter_copy(start: *const RawStart) {
+        // SAFETY: the caller's word.
+        let start = unsafe { &*start };
+        LimitMarks::take_library(start.library());
+        // The circuit's library made the same timing from the same numbers before it started this thread.
+        if let Ok(timing) = McuDevice::<F>::timing(start.timing(), start.resolution()) {
+            FirmwareThread::run(FirmwarePort::over(start.device_end()), |port, first| McuDevice::<F>::firmware_thread(port, timing, first));
+        }
+    }
+
     /// The params of a core and the costs of the firmware's chip, in ticks of `resolution` seconds.
-    fn timing(settings: &CoreSettings, resolution: f64) -> Result<FirmwareTiming, TimingError> {
-        FirmwareTiming::of(TickLength::new(resolution)?, settings.timing, &F::DESCRIPTION.costs)
+    fn timing(params: TimingParams, resolution: f64) -> Result<FirmwareTiming, TimingError> {
+        FirmwareTiming::of(TickLength::new(resolution)?, params, &F::DESCRIPTION.costs)
     }
 
     /// A thread for the firmware, parked before its first resume; the error names the firmware.
@@ -158,7 +211,7 @@ impl<F: SimulatedFirmware> DeviceImplementation for McuDevice<F> {
         // In the process of `piperine-mcu runner` this call is the firmware's whole run.
         #[cfg(target_os = "linux")]
         if ServedFirmware::is_asked() {
-            ServedFirmware::serve(|settings, resolution| McuDevice::<F>::timing(&settings, resolution).map_err(|refused| refused.to_string()).and_then(McuDevice::<F>::thread));
+            ServedFirmware::serve(|settings, resolution| McuDevice::<F>::timing(settings.timing, resolution).map_err(|refused| refused.to_string()).and_then(McuDevice::<F>::thread));
         }
         let settings = CoreSettings::of(values);
         settings.check()?;

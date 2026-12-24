@@ -29,7 +29,7 @@ both, so the merges from `styles` on did not compile until cd1d39019, which take
   chip records those that rose. The core judges the records it is given (`LimitVerdict`): a warning on the standard error, once
   for each memory in a run, or with `enforce_limits` the fault `McuFault::LIMITS`. An isolated firmware needs nothing more,
   since its records come through the link.
-- **Rows and words**: the glossary, the boundary guard (`libloading` behind `runner` alone), the data paths, `ARCHITECTURE.md`,
+- **Rows and words**: the glossary, the boundary guard, the data paths, `ARCHITECTURE.md`,
   two development dependencies. The guards take a `#[panic_handler]` as a free function the language requires, and
   `format_args!` as a macro of the standard library.
 
@@ -62,6 +62,21 @@ The others were of the tests, each corrected exactly, with the reason beside it:
 4. The peak of the heap includes what the simulator's drivers and these records allocate on the firmware's thread.
 5. The gains of the bench supply: the approved (6, 1, >>4) oscillate in a hand model even at one update a period, (8, 1, >>9)
    settle to 6.40 V by 10 ms. T66 simulates both and decides.
+
+## The `static` values of a firmware
+
+R18 of `design.md` said that a reset in process keeps them and that nothing undoes it. That changed, and Part III §8.5.18
+(PARA REVISÃO) says what holds now: each start of a firmware, at a run and at a reset, has values of its own.
+
+- Each start opens a private copy of the library (`firmware_copy`). The circuit's library starts the thread, only bytes and C
+  functions cross (`copy_bridge`), and the copy is closed when the thread is joined.
+- A copy stays open when a thread the firmware started still runs. Every such thread inherits the signal mask of the
+  firmware's, where a number is written. The notice is on the standard error, once a run: when a run ends there is no
+  firing left to write a record in.
+- `std` takes a thread-local key of the process, for good, when a copy first asks for `thread::current`. The start is refused
+  by name while 24 keys are left, instead of the abort of `std` at none.
+- Accepted: heap memory a firmware leaks is lost at each start.
+- Not run: any system but Linux. Another Unix opens copies and never closes one; elsewhere one run in a process is allowed.
 
 ## Checked
 

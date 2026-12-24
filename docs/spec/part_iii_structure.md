@@ -1049,10 +1049,12 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
   by `Fn(P) -> R` takes a function or a closure (§3.8.6). A placement of one
   follows §14 rule 3: where it may stand is the class of the namespace that declares it (§22.8).
 
-- **§8.5.18** Each instance of a `"cosim"` module, in each run, is given a copy of the artifact of its own. What the
-  artifact keeps outside its instances (the `static` values of a firmware) is state of that one instance, with its
-  initial value when the run starts: two instances share none, and neither do two runs. *(PARA REVISÃO, pending
-  user review)*
+- **§8.5.18** A firmware placed as a `"cosim"` module (`std::mcu`, §22) has `static` values of its own for each start: at
+  the start of a run and at each reset they have the initial values of its library, as on a chip. Two instances share
+  none, and neither do two runs. Heap memory that a firmware leaks, or holds in a `static` value, is lost to the process
+  at the end of that start. Where the library's file cannot be found, one instance runs once in a process and any other
+  is refused by name. The record of a reset says `cleared` when the values were set again, and `kept` when they were not:
+  a firmware linked into the running program itself keeps them. *(PARA REVISÃO, pending user review)*
 
 > **Resolution.** §8.5.16 is stated here. The C interface of `"cosim"` (the step function, its
 > descriptor, how it returns the next time it wants to run) is the device ABI of §8.5.8 (G.65).

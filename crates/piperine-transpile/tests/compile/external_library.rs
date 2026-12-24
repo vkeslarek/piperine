@@ -230,14 +230,4 @@ fn one_library_opens_once_for_two_instances() {
     for path in ["Top.first", "Top.second", "Top.spare"] {
         assert!(circuit.given(path).is_some(), "{path} is placed");
     }
-    // each instance runs on a library of its own (Part III §8.5.18)
-    let core = compiled.ir().bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
-    let [one, other] = [(), ()].map(|()| compiled.placed(core.id()).unwrap_or_else(|e| panic!("{e}")).expect("the core is placed"));
-    assert!(!std::ptr::eq(one.module, other.module), "two instances of one body have two modules");
-    // its file is there until what holds it is dropped
-    let (copy, _) = compiled.external_libraries()[0].private_device_type(core).unwrap_or_else(|e| panic!("{e}"));
-    let file = copy.path().to_path_buf();
-    assert!(file.is_file() && file.starts_with(std::env::temp_dir()), "{}", file.display());
-    drop(copy);
-    assert!(!file.parent().expect("a directory").exists(), "the directory goes with the copy");
 }

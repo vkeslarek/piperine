@@ -2,8 +2,8 @@
 //!
 //! `IsolatedLink` starts it with the link as its standard input. It opens the library, holds it to the checks of ABI §11.3 and
 //! §11.5 and asks its device type for an instance; the library's own `create` finds the link asked for and serves it
-//! (`ServedFirmware`) until the process ends. Opening is behind the feature `runner`, which the program asks for, so that a
-//! firmware's library does not carry a loader.
+//! (`ServedFirmware`) until the process ends. It is behind the feature `runner`, which the program asks for: a firmware's
+//! library has no use for it.
 
 use std::path::Path;
 
