@@ -845,3 +845,54 @@ fn the_elements_of_an_array_written_in_place_are_references_of_every_form() {
     assert_eq!(fields(first), expected.map(|(name, value)| (name.to_string(), value)));
     assert_eq!(fields(second), [("x", 21.0), ("y", 22.0)].map(|(name, value)| (name.to_string(), value)));
 }
+
+#[test]
+fn a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a_generic_function() {
+    // §1.4.7, §11 rule 12: `other` is 1 and then 0, a constant of each iteration. `x[e][m]` is 1 + 10 e + m, so with 100 times the second
+    // the row 1 gives 11 + 100 * 12 = 1211 and the row 0 gives 1 + 100 * 2 = 201; at the operating point `delay` gives the value it reads.
+    // §1.2.3: `sums` adds the diagonal of the 2 by 2 matrix through a repeat of a repeat over `N`, 1 + 4 = 5.
+    for read in ["v(x[other][k])", "delay(x[other][k], 1n, None)", "v(x[again][k])", "delay(w[other][k], 1n, None)"] {
+        let design = format!(
+            "fn sums<const N: usize>(m: [[f64; N]; N]) -> f64 {{ let a = [[0.0; N]; N]; for i in 0..N {{ a[i][i] = 1.0; }} let t = 0.0; for i in 0..N {{ for j in 0..N {{ t += a[i][j] * m[i][j]; }} }} t }}\n\
+             module Rows<const N: usize>(y: [Electrical; 2], z: Electrical) {{ m: [[f64; N]; N]; let s = sums(m); signal x: [[Electrical; 2]; 2]; signal w: [[VSignal; 2]; 2]; }}\n\
+             analog<N> for Rows<N> {{\nv(z) +> s;\n\
+             for e in 0..2 {{ for k in 0..2 {{ let value = 1.0 + 10.0 * (e as f64) + (k as f64); v(x[e][k]) +> value; potential(w[e][k]) +> value; }} }}\n\
+             for end in 0..2 {{ let other = 1 - end; let again = other; let row = [0.0; 2]; for k in 0..2 {{ row[k] = {read}; }} v(y[end]) +> row[0] + 100.0 * row[1]; }}\n}}\n\
+             module Top() {{ signal y: [Electrical; 2]; signal z: Electrical; let rows = Rows::<2> {{ m: [[1.0, 2.0], [3.0, 4.0]] }}(y, z); }}\n"
+        );
+        ValueDesign::assert_operating_point(&design, &[("Top.y[0]", 1211.0), ("Top.y[1]", 201.0), ("Top.z", 5.0)]);
+    }
+    // one the run gives, or that a statement assigns, names no node
+    for named in ["let other = if v(y) > 0.5 { 1 } else { 0 };", "let other = 0; if v(y) > 0.5 { other = 1; }"] {
+        let design = format!("module Top() {{ signal x: [Electrical; 2]; signal y: Electrical; }}\nanalog for Top {{ v(x[0]) +> 1.0; v(x[1]) +> 2.0; {named} v(y) +> v(x[other]); }}\n");
+        let (_directory, project) = ValueDesign::project(&design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
+        let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(drop));
+        let Err(failure) = refused else { panic!("{named}: the design elaborated") };
+        assert!(failure.to_string().contains("E0188"), "{named}: {failure}");
+    }
+}
+
+#[test]
+fn an_array_pattern_of_a_law_names_the_nodes_of_the_ports_it_is_given() {
+    // §1.6.11, §14.1: `a` and `b` are the nodes of the device's array ports. 3 V and 1 V: 2 (3 - 1) = 4, and with the pair in one array
+    // 3 + 10 = 13. The device shorts `s` to `t`, 1 V over 1 kohm to ground: i = 1 mA and 2000 i = 2.
+    let device = "module Law<const N: usize, F: Fn([Electrical; N], [Electrical; N]) -> f64>(y: Electrical, p: [Electrical; N], n: [Electrical; N]) { law: F; short: bool = false; }\n\
+        analog<N, F> for Law<N, F> { if short { for k in 0..N { v(p[k], n[k]) +> 0.0; } } v(y) +> law(p, n); }\n";
+    let bench = "module Top() { signal a: Electrical; signal b: Electrical; signal s: Electrical; signal t: Electrical; signal x: Electrical; signal y: Electrical; signal z: Electrical;\n\
+        let one = Law(x, [a], [b]) { law: |[p], [n]| 2.0 * v(p, n) };\n\
+        let two = Law(y, [a, b], [gnd_a, gnd_b]) { law: |[p, q], _| v(p) + 10.0 * v(q) };\n\
+        let sensed = Law(z, [s], [t]) { law: |[p], [n]| 2000.0 * i(p, n), short: true };\n\
+        signal gnd_a: Electrical; signal gnd_b: Electrical; }\n\
+        analog for Top { v(a) +> 3.0; v(b) +> 1.0; v(s) +> 1.0; i(t) +> v(t) / 1000.0; v(gnd_a) +> 0.0; v(gnd_b) +> 0.0; }\n";
+    ValueDesign::assert_operating_point(&format!("{device}{bench}"), &[("Top.x", 4.0), ("Top.y", 13.0), ("Top.z", 2.0)]);
+}
+
+#[test]
+fn a_struct_that_holds_an_array_of_more_than_32_elements_is_carried() {
+    // §2: the last element of each array and the byte between them, 1 + 2 + 3 = 6
+    let design = "#[derive(Repr)]\nstruct Part { a: [f64; 40], b: u8, c: [[u8; 2]; 35] }\n\
+        module Top() { signal y: Electrical; signal s: Bit<Part> = Part { a: [1.0; 40], b: 2, c: [[3; 2]; 35] }; }\n\
+        analog for Top { v(y) +> s.a[39] + s.b as f64 + s.c[34][1] as f64; }\n";
+    ValueDesign::assert_operating_point(design, &[("Top.y", 6.0)]);
+}

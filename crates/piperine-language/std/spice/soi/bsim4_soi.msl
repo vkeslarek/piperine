@@ -5371,12 +5371,15 @@ analog for Bsim4SoiDevice {
         source_total_conductance
     };
     if stamps {
-        if drain_series_conductance != 0.0 {
+        // the resistance is there when the conductance of the params is not zero, as ngspice makes its node (b4soiset.c 2173):
+        // the bias-dependent one is that conductance over 1 + conductance * series, zero with it and for no finite series; over an
+        // infinite series (params that overflow, or a t0 of zero at an iterate) the resistance passes no current
+        if drain_conductance != 0.0 {
             i(d, drain) +> multiplier * drain_series_conductance * v(d, drain);
         } else {
             v(d, drain) +> 0.0;
         }
-        if source_series_conductance != 0.0 {
+        if source_conductance != 0.0 {
             i(s, source) +> multiplier * source_series_conductance * v(s, source);
         } else {
             v(s, source) +> 0.0;
@@ -6059,10 +6062,10 @@ analog for Bsim4SoiDevice {
     };
     if stamps {
         // b4soinoi.c 244-253: rd and rs, present where the node is
-        if drain_series_conductance != 0.0 {
+        if drain_conductance != 0.0 {
             i(drain, d) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_drain_conductance * multiplier, "rd");
         }
-        if source_series_conductance != 0.0 {
+        if source_conductance != 0.0 {
             i(source, s) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_source_conductance * multiplier, "rs");
         }
         // b4soinoi.c 256-284: rg, the gate electrode resistance of each rgatemod (with rgatemod 2 its share in series with

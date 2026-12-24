@@ -516,9 +516,9 @@ impl StructureLowering<'_, '_, '_> {
         let mut key = self.placement_key(scope, call);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         for index in indexes {
-            match self.state.constants.value(index, &bindings) {
-                Ok(piperine_ir::TypeConstant::Integer(ordinal)) if ordinal >= 0 => key.iteration.push(ordinal as u64),
-                _ => {
+            match self.folded_index(index, &bindings).and_then(|ordinal| u64::try_from(ordinal).ok()) {
+                Some(ordinal) => key.iteration.push(ordinal),
+                None => {
                     let span = self.state.design.expression_node(index).span;
                     self.digital().not_folded(scope, span, "the index of a generated instance");
                     return None;

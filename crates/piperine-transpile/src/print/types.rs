@@ -53,7 +53,7 @@ impl<'a> TypeItems<'a> {
         }
         // the structs an analog function may read from the prepared pin (`PreparedValues`), whichever of them a body has there
         if ir.bodies().any(|body| body.analog().is_some()) {
-            let stored = |index: &usize| piperine_plan::PreparedValues::width(ir, &Self::as_value(ir, IrTypeId(*index as u32))).is_some();
+            let stored = |index: &usize| piperine_plan::PreparedValues::stores(ir, &Self::as_value(ir, IrTypeId(*index as u32)));
             lifted.extend((0..ir.types().len()).filter(stored));
         }
         // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15), and every type an
@@ -338,6 +338,9 @@ struct PrintedTypeShape {
 }
 
 impl TypeItems<'_> {
+    /// The most elements of an array the Rust standard library implements `Default` for.
+    const LONGEST_DEFAULT_ARRAY: usize = 32;
+
     /// The head of an impl for type `id`: the name, at `f64` where the type holds a real.
     fn head(&self, id: IrTypeId) -> String {
         if self.holds_real(&Self::as_value(self.ir, id)) { format!("{}<f64>", self.name(id)) } else { self.name(id).to_string() }
@@ -656,19 +659,38 @@ impl TypeItems<'_> {
         }
     }
 
+    /// The default of a field of type `ty`. Rust gives an array a default up to [`Self::LONGEST_DEFAULT_ARRAY`] elements; a longer one is
+    /// made of the defaults of its elements.
+    fn default_value(ty: &ValueType) -> String {
+        match ty {
+            ValueType::Array(element, _) if Self::holds_long_array(ty) => format!("std::array::from_fn(|_| {})", Self::default_value(element)),
+            ValueType::Tuple(parts) if Self::holds_long_array(ty) => format!("({},)", parts.iter().map(Self::default_value).collect::<Vec<_>>().join(", ")),
+            _ => "Default::default()".to_string(),
+        }
+    }
+
+    /// Whether `ty` is an array Rust gives no default, or an array or a tuple of one.
+    fn holds_long_array(ty: &ValueType) -> bool {
+        match ty {
+            ValueType::Array(element, length) => *length as usize > Self::LONGEST_DEFAULT_ARRAY || Self::holds_long_array(element),
+            ValueType::Tuple(parts) => parts.iter().any(Self::holds_long_array),
+            _ => false,
+        }
+    }
+
     /// `impl Default` for a type that does not derive one: every field its default; an enum is its
     /// first variant (an unknown value is the default, and an enum has none of its own, H.8 rule 4).
     fn default_impl(&self, id: IrTypeId, printer: &ExpressionPrinter<'_>) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let generic = self.holds_real(&Self::as_value(self.ir, id));
         let (impl_head, ty) = if generic { ("impl<R: Default> Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl Default".to_string(), self.name(id).to_string()) };
-        let defaults = |count: usize| vec!["Default::default()".to_string(); count];
+        let defaults = |fields: &[(String, ValueType)]| fields.iter().map(|(_, field)| Self::default_value(field)).collect::<Vec<_>>();
         let built = match &data.kind {
-            ModelTypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields.len())),
+            ModelTypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields)),
             ModelTypeKind::Enum { variants, .. } => {
                 let first = variants.first().ok_or_else(|| TranspileError::Unsupported { form: format!("the enum {} without a variant", data.path), path: format!("type {}", data.path), origin: data.origin.clone() })?;
                 let name = format!("{}::{}", self.name(id), Text::identifier(&first.name));
-                (self.shape(printer, data, name, first.form, &first.fields)?.build)(&defaults(first.fields.len()))
+                (self.shape(printer, data, name, first.form, &first.fields)?.build)(&defaults(&first.fields))
             }
         };
         let mut t = Text::new();
