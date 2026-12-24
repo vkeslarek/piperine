@@ -432,6 +432,31 @@ fn an_index_out_of_range_panics_at_run_time() {
 }
 
 #[test]
+fn a_commit_at_a_run_time_index_writes_the_element_it_names() {
+    // §12.1.7, §12.1.2: with `k` 0 at the first edge (2.5 ns) and 1 at the second (7.5 ns)
+    let seen = BuiltDesign::of(&RUN.project("arrays.msl"), "ChosenBench").run(10e-9, 1e-9);
+    let at = |name: &str, time: i64| NetChanges::value_at(&NetChanges::series(&seen, &format!("ChosenBench.{name}")), time).to_vec();
+    // after the first edge: v[0]=7, v[1]=9, w[0][1]=1; x[0] is written 1 then 5; y[0] is written 5 then 1
+    assert_eq!(at("v", 5 * NS), [7, 9, 0]);
+    assert_eq!(at("w", 5 * NS), [0, 1, 0, 0]);
+    assert_eq!(at("x", 5 * NS), [5, 0]);
+    assert_eq!(at("y", 5 * NS), [1, 0]);
+    // after the second: v[1]=7, v[2]=9, w[1][1]=2; x[1]=1 beside x[0]=5; y[0]=5 and y[1]=1
+    assert_eq!(at("v", 10 * NS), [7, 7, 9]);
+    assert_eq!(at("w", 10 * NS), [0, 1, 0, 2]);
+    assert_eq!(at("x", 10 * NS), [5, 1]);
+    assert_eq!(at("y", 10 * NS), [5, 1]);
+}
+
+#[test]
+fn a_commit_at_an_index_out_of_range_panics_at_run_time() {
+    // §1 rule 11: `v[5]` of three elements
+    let fault = RUN.the_fault("arrays.msl", "PastEndBench");
+    assert!(fault.contains("PastEndBench.past"), "the fault names the instance: {fault}");
+    assert!(fault.contains("the index 5 is out of range for a length of 3"), "the fault names the index and the length: {fault}");
+}
+
+#[test]
 fn an_index_reads_and_writes_the_element_it_names() {
     // CV-13 AC 1, §3.3.5 (explicit-unknowns T27; replaces `an_unknown_index_reads_and_writes_by_merge`): an index is an
     // integer. With `sel` holding 1, `eq[sel]` is 5 and `ne[2]` is 6; writing 7 into `w[sel]` leaves `w[0]` at 5, and

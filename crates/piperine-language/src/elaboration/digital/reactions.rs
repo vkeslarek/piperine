@@ -4,7 +4,7 @@
 //! commit inside an `if` is a statement of the `if`'s block.
 
 use super::DigitalLowering;
-use piperine_ir::{Statement, StatementId as LoweredStmt};
+use piperine_ir::StatementId as LoweredStmt;
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::BodyExpressionId;
@@ -29,7 +29,12 @@ impl DigitalLowering<'_, '_, '_> {
         match (target, value, after) {
             (Some(target), Some(value), Some(after)) => {
                 self.state.digital.structure.committed.insert(target.carrier);
-                out.push(self.statement(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
+                let span = self.state.design.expression_node(place).span;
+                if !self.positions_within_limit(scope, target.carrier, target.commit_target().as_ref(), span) {
+                    return false;
+                }
+                let origin = self.expression_origin(place);
+                out.push(self.commit_at_positions(scope, (target.carrier, value, after), target.commit_target(), &origin));
                 true
             }
             _ => false,
