@@ -219,7 +219,7 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The structure records: `merge`, `reach` and `inflow`.
+    /// The structure records: `merge`, `reach`, `frozen`, `live` and `inflow`.
     fn structure(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         for merge in &body.merges {
             self.line(1, &format!("merge ({}, {})", IrPrinter::terminal(scope, merge.plus), IrPrinter::terminal(scope, merge.minus)));
@@ -244,6 +244,10 @@ impl<'a> IrPrinter<'a> {
         }
         for frozen in &body.frozen_params {
             self.line(1, &format!("frozen {}.{}", frozen.instance, IrPrinter::name(&frozen.param)));
+        }
+        for default in &body.live_defaults {
+            let text = format!("live {} = {}", IrPrinter::param_of(Some(body), default.param), self.render(scope, PrintPiece::Expression(default.expression)));
+            self.line(1, &text);
         }
         for inflow in &body.inflows {
             let port = scope.nodes.get(inflow.port as usize).map_or(format!("<bad node {}>", inflow.port), |n| IrPrinter::name(&n.name));
@@ -439,7 +443,12 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// One instance line: its body, nodes, params, nets and whether it is the top.
+    /// The name of param `index` of `body`, or that there is none.
+    fn param_of(body: Option<&BodyData>, index: u32) -> String {
+        body.and_then(|body| body.params.get(index as usize)).map_or("<bad param>".to_string(), |param| IrPrinter::name(&param.name))
+    }
+
+    /// One instance line: its body, nodes, params, the params that hold their default, nets and whether it is the top.
     pub(super) fn instance(&mut self, index: usize, instance: &InstanceData) {
         let body = self.ir.bodies.get(instance.body.index());
         let body_name = body.map_or("<bad body>".to_string(), |b| IrPrinter::name(&b.name));
@@ -484,10 +493,15 @@ impl<'a> IrPrinter<'a> {
                 .collect();
             format!("  origins ({})", origins.join(", "))
         };
+        let live = if instance.live_defaults.is_empty() {
+            String::new()
+        } else {
+            format!("  live ({})", instance.live_defaults.iter().map(|&param| IrPrinter::param_of(body, param)).collect::<Vec<_>>().join(", "))
+        };
         self.line(
             0,
             &format!(
-                "instance {}: {body_name}  nodes ({})  params ({}){origins}{nets}{top}{at}",
+                "instance {}: {body_name}  nodes ({})  params ({}){live}{origins}{nets}{top}{at}",
                 IrPrinter::name(&instance.path),
                 nodes.join(", "),
                 params.join(", ")

@@ -8,6 +8,7 @@
 use piperine_ir_fixtures::devices;
 
 use devices::{Devices, ExpressionBuilder};
+use piperine_ir_fixtures::live_defaults::LiveDefaults;
 use piperine_ir_fixtures::sources::RustSources;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, ExpressionId, InstanceId, Ir, IrBuilder,
@@ -538,4 +539,20 @@ fn param_origins_print_beside_the_params_and_read_back_from_the_serialized_ir() 
     assert!(!serde_json::to_string(&Cases::resistor()).expect("serialize").contains("param_origins"), "nor serializes any");
     let miscounted = OriginCases::resistor(vec![piperine_ir::ParamOrigin::Default, piperine_ir::ParamOrigin::Placement]);
     assert!(miscounted.check().iter().any(|broken| format!("{broken:?}").contains("records 2 param origins for 1 params")), "{:?}", miscounted.check());
+}
+
+#[test]
+fn a_live_default_prints_in_its_body_and_beside_the_params_that_hold_it() {
+    // §8.1.16: the body names each default it recomputes, the instance the params nothing bound
+    let ir = LiveDefaults::ir();
+    let structural = ir.print_structural();
+    let live: Vec<&str> = structural.lines().map(str::trim).filter(|line| line.starts_with("live ")).collect();
+    assert_eq!(live, ["live g = (1.0 / r)", "live g2 = (2.0 * g)"], "{structural}");
+    let text = ir.to_string();
+    let line = text.lines().find(|line| line.starts_with("instance R:")).expect("the instance line");
+    assert!(line.contains("params (r = 2.0, g = 0.5, g2 = 1.0)  live (g, g2)"), "{line}");
+    assert!(text.contains("body 0: where (-, -, -)  live (p1=e2, p2=e5)  natures ()"), "{text}");
+    for case in Cases::all() {
+        assert!(!case.ir.to_string().contains("live "), "{}: a design without a live default prints none", case.name);
+    }
 }
