@@ -1717,3 +1717,41 @@ claim	spice-bsim~35d88250	35d882504ed35869	prose	-	-	Every conductance and capac
 claim	spice-bsim~aab31cc1	aab31cc12fb076b9	prose	-	-	In Bsim3V0, ldvt0w, ldvt1w and ldvt2w are each their own param, as the release names them. ngspice 3.0's setter stores ldvt0w but sets the given-flag of ldvt0, so the setup zeroes it; it writes ldvt1w and ldvt2w into ldvt1 and ldvt2, which the setup zeroes unless the card gives ldvt1 or ldvt2 too, so the value is dropped or overwrites the one given before it.
 claim	spice-bsim~83e40645	83e4064526437492	prose	-	-	Bsim3V1's ldvt0w is its own param by the same rule, where ngspice 3.1's setter stores the value and sets the given-flag of ldvt0, so the setup zeroes it.
 claim	spice-bsim~b4dd3754	b4dd3754cdd66463	prose	-	-	The ic of a transistor holds its branches in the operating point of a transient and lets them go at the first step, what ngspice's .ic line on the same nodes gives. ngspice's instance ic sets a node only under uic, a transient that skips its operating point, which the language does not have.
+block	spice-lines#1	8ae274c887927101	run	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	-
+block	spice-lines#2	b8a7ca10b2cd25db	shown	-	-	-
+block	spice-lines#3	ea3bafc38da4d483	shown	-	-	-
+block	spice-lines#4	8e96c2e3620b83d0	run	piperine/book::spice_lines::a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor	-	-
+block	spice-lines#5	d9e89ea932ccb231	shown	-	-	-
+block	spice-lines#6	9bd54d58f82f16b2	shown	-	-	-
+block	spice-lines#7	8752e701f94c8a68	run	piperine/book::spice_lines::a_lossy_trace_delays_and_attenuates_an_edge	-	-
+block	spice-lines#8	98fc1513a4c41dc7	shown	-	-	-
+block	spice-lines#9	ded4c4ebe9cd4b03	shown	-	-	-
+block	spice-lines#10	67e10de8199335f1	run	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	-
+block	spice-lines#11	a9705cb2df753f91	shown	-	-	-
+block	spice-lines#12	d2e9844e172fe7b2	shown	-	-	-
+claim	spice-lines~9a4dea19	9a4dea197aa76394	prose	-	-	A signal moves along a cable or a board trace at about 5 ns per metre.
+claim	spice-lines~e64110b8	e64110b8bc71b961	prose	-	-	An edge of 50 ns on a wire of 10 cm is everywhere at once, and the wire is a node.
+claim	spice-lines~2d0bc002	2d0bc0024077c01d	prose	-	-	The same edge on a cable of 20 m is not: the far end learns of it 100 ns later, and what happens there travels back.
+claim	spice-lines~30f015e7	30f015e76eebbeb3	prose	-	-	A wave that reaches the end of the line and finds a resistance equal to z0 is absorbed.
+claim	spice-lines~674b81fc	674b81fc036221df	holds	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	The driver's 10 &Omega; and the line's 50 &Omega; divide the 5 V step: 4.167 V enters the line.
+claim	spice-lines~4dfe5a72	4dfe5a72ad9e2bf9	holds	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	Five nanoseconds later it reaches the open end and doubles: 8.33 V on a receiver made for 5 V.
+claim	spice-lines~c923ee2b	c923ee2b7fb64f33	holds	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	The far end then steps to 2.78 V, to 6.48 V, to 4.01 V and on, each step two thirds of the one before, around the 5 V it finally settles at.
+claim	spice-lines~32b5de53	32b5de530fbd0d61	holds	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	Only 2.5 V enters the line, it doubles to 5 V at the open end, and the wave that returns is absorbed by the 50 &Omega;: far_matched steps once to 5.00 V and stays.
+claim	spice-lines~74a8e4bf	74a8e4bfcbec1468	prose	-	-	The run gives --max-step 0.1e-9.
+claim	spice-lines~f896ab9d	f896ab9d11a9af4d	prose	-	-	The line is given per metre, as a cable's datasheet gives it: r in &Omega;/m, l in H/m, c in F/m, g in S/m, and its length len in metres.
+claim	spice-lines~b19c04fc	b19c04fc6ba0bff4	prose	-	-	This cable has 300 nH/m and 120 pF/m: a characteristic impedance of 50 &Omega; and a delay of 6 ns/m, 120 ns for its 20 m.
+claim	spice-lines~9e0e53ae	9e0e53aec73b7341	holds	piperine/book::spice_lines::a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor	-	The inverter steps to 400 V at 150 ns.
+claim	spice-lines~be62a212	be62a212159e9e6e	holds	piperine/book::spice_lines::a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor	-	The motor terminal follows 120 ns later and stands at 764 V in the rows from 350 ns to 450 ns, 1.91 times the step.
+claim	spice-lines~0f5aa0fa	0f5aa0fa300cc823	holds	piperine/book::spice_lines::a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor	-	Then it swings down to 67 V and up again, with a period of four delays.
+claim	spice-lines~0624839f	0624839f9c0dea6c	prose	-	-	Run the same file with a cable of 2 m, by --param cable.len=2.0: the delay is 12 ns, the edge of 50 ns is now longer than the round trip, and the peak is lower, 614 V in the run behind the figure, and the ringing ten times faster.
+claim	spice-lines~dc39d0f1	dc39d0f10ff1d585	holds	piperine/book::spice_lines::a_lossy_trace_delays_and_attenuates_an_edge	-	It arrives 1.8 ns after it was sent, the 0.3 m at 6 ns/m.
+claim	spice-lines~5c8a5f63	5c8a5f63431d3cae	holds	piperine/book::spice_lines::a_lossy_trace_delays_and_attenuates_an_edge	-	The near end starts at 1.00 V, half of the source, as for a lossless line.
+claim	spice-lines~dc134b0d	dc134b0d77c22ce7	holds	piperine/book::spice_lines::a_lossy_trace_delays_and_attenuates_an_edge	-	Then both ends drift to where the 6 &Omega; of the trace's resistance puts them at DC: 1.057 V and 0.943 V.
+claim	spice-lines~b2c95058	b2c950583369045b	prose	-	-	Its params are four matrices per metre and a length: r, l, g and c, each N by N, written in full where an ngspice card gives the upper triangle.
+claim	spice-lines~191eef31	191eef3127b17d00	holds	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	Both circuits have 10 k&Omega; and 1 pF in total, a time constant of 10 ns, and the step comes at 1 ns.
+claim	spice-lines~9aeea37e	9aeea37e563f9d01	holds	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	The single lump is the familiar exponential: 0.593 V at 10 ns.
+claim	spice-lines~3409bbc2	3409bbc227f07e61	holds	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	The distributed line starts later, because the charge has to diffuse along it, and then rises faster: 0.861 V at 10 ns.
+claim	spice-lines~696bd1b0	696bd1b018f163db	holds	piperine/book::spice_lines::a_distributed_rc_line_is_faster_than_its_lumped_equivalent	-	It crosses half of the step about 3.8 ns after the edge where the lump needs 6.9 ns.
+claim	spice-lines~c3eea41b	c3eea41b2d47a103	prose	-	-	These are refused by name when the design is built. ngspice runs the first two, with a result that grows without bound, and stops at the third.
+claim	spice-lines~fa78e4a1	fa78e4a18fb29130	prose	-	-	ngspice 47 has no working small-signal model of the Y and P lines: its AC analysis of the first prints nearly zero at every frequency, and of the second stops.
+claim	spice-lines~61a3703f	61a3703fe0079fb0	prose	-	-	The same holds for the lossy line, whose initial conditions v1, i1, v2, i2 set the wave that arrives during the first delay.

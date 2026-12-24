@@ -17327,3 +17327,386 @@ module Top() {
 
 <p><code>off</code> seeds the first Newton iterate of the operating point with the junctions at zero, as ngspice does; it changes the path to the answer and never the answer, so a circuit with more than one operating point may settle on another one than ngspice's.</p>
 </section>
+
+<!-- ===================================================== 32 -->
+<section id="spice-lines" class="chapter">
+<p class="ch-num">Chapter 32</p>
+<h2>Transmission lines</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can say when a wire must be simulated as a transmission line, choose among the five line models of the library, place a cable from its datasheet, and read reflections, overshoot and delay from a run.</p>
+</div>
+
+<p>A wire is a transmission line when a signal's edge is short against the time the edge takes to travel the wire. A signal moves along a cable or a board trace at about 5&nbsp;ns per metre. An edge of 50&nbsp;ns on a wire of 10&nbsp;cm is everywhere at once, and the wire is a node. The same edge on a cable of 20&nbsp;m is not: the far end learns of it 100&nbsp;ns later, and what happens there travels back.</p>
+
+<p>Two numbers describe a line. Its <em>characteristic impedance</em>, <code>z0</code>, is the ratio of voltage to current of a wave travelling along it: <code>√(L/C)</code> from the inductance and capacitance per metre. Its <em>delay</em> is the time a wave needs from one end to the other: the length times <code>√(L·C)</code>. A wave that reaches the end of the line and finds a resistance equal to <code>z0</code> is absorbed. If it finds anything else, part of it is reflected: the fraction <code>(R − z0) / (R + z0)</code>. An open end reflects all of it with the same sign, so the voltage there doubles. A shorted end reflects all of it inverted.</p>
+
+<p>The lines are in <code>std::spice::line</code>:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Module</th><th>ngspice</th><th>What it is</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td><code>LosslessTransmissionLine</code></td><td><code>T</code></td><td>An ideal line: an impedance and a delay</td><td>The loss does not matter: short cables, first estimates, termination studies.</td></tr>
+<tr><td><code>LossyTransmissionLine</code></td><td><code>O</code>, <code>ltra</code></td><td>A line from its resistance, inductance, capacitance and conductance per metre, computed by convolution with the line's exact impulse responses</td><td>A long cable, where the series resistance damps the reflections.</td></tr>
+<tr><td><code>SingleLossyTransmissionLine</code></td><td><code>Y</code>, <code>txl</code></td><td>The same line from the same four numbers, by a rational approximation; each end is referred to ground</td><td>A card is written for it, or a board trace with moderate loss.</td></tr>
+<tr><td><code>CoupledTransmissionLines</code></td><td><code>P</code>, <code>cpl</code></td><td>Up to eight lines side by side, with the coupling between them as matrices</td><td>Crosstalk between neighbouring traces or the conductors of one cable.</td></tr>
+<tr><td><code>UniformRcLine</code></td><td><code>U</code>, <code>urc</code></td><td>A resistance with capacitance all along it, with no inductance: a ladder of lumps</td><td>A long resistive track on a chip, a gate finger, a resistor with its parasitic capacitance.</td></tr>
+</tbody></table></div>
+
+<h3>The lossless line</h3>
+
+<h4>Placing it</h4>
+
+<pre data-lang="msl">use std::spice::line::LosslessTransmissionLine;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, pulse};
+
+/// A 5 V driver into one metre of 50 Ω cable with an open far end, twice: once through its own 10 Ω, once
+/// with 40 Ω added in series to match the cable.
+module Reflection() {
+    signal drive: Electrical;
+    signal near: Electrical;
+    signal far: Electrical;
+    signal near_matched: Electrical;
+    signal far_matched: Electrical;
+    let v1 = VoltageSource(drive, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 1n, tr: 0.5n, tf: 0.5n, pw: 1.0 } };
+    let r1 = Resistor(drive, near) { r: 10.0 };
+    let t1 = LosslessTransmissionLine(near, gnd, far, gnd) { z0: 50.0, td: 5n };
+    let load = Resistor(far, gnd) { r: 1M };
+    let r2 = Resistor(drive, near_matched) { r: 50.0 };
+    let t2 = LosslessTransmissionLine(near_matched, gnd, far_matched, gnd) { z0: 50.0, td: 5n };
+    let load_matched = Resistor(far_matched, gnd) { r: 1M };
+}</pre>
+
+<p>The line has four ports: the two terminals of one end, then the two of the other. The second terminal of each end is the return conductor, here ground. <code>z0</code> has no default. The delay is <code>td</code>; a card may give it instead as <code>nl</code>, the length in wavelengths at the frequency <code>f</code>.</p>
+
+<p>The listing is a common situation: a driver with a low output resistance, a cable, and a receiver that draws no current. Nothing absorbs the wave at either end.</p>
+
+<h4>Use case: reflections, and how a series resistor removes them</h4>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run reflection.msl --analysis transient --stop 60e-9 --print-step 5e-9 --max-step 0.1e-9 --print near --print far --print far_matched</pre>
+<pre data-lang="text">run reflection: transient, top Reflection
+
+time         Reflection.near  Reflection.far  Reflection.far_matched
+0.000000e0   -0.000000e0      -0.000000e0     -0.000000e0
+5.000000e-9  4.166667e0       0.000000e0      0.000000e0
+1.000000e-8  4.166667e0       8.332917e0      4.999750e0
+1.500000e-8  5.555417e0       8.332917e0      4.999750e0
+2.000000e-8  5.555417e0       2.778194e0      4.999750e0
+2.500000e-8  4.629676e0       2.778194e0      4.999750e0
+3.000000e-8  4.629676e0       6.480972e0      4.999750e0
+3.500000e-8  5.246775e0       6.480972e0      4.999750e0
+4.000000e-8  5.246775e0       4.012701e0      4.999750e0
+4.500000e-8  4.835417e0       4.012701e0      4.999750e0
+5.000000e-8  4.835417e0       5.658050e0      4.999750e0
+5.500000e-8  5.109628e0       5.658050e0      4.999750e0
+6.000000e-8  5.109628e0       4.561260e0      4.999750e0</pre>
+</div>
+
+
+<figure class="fig" id="fig-spice-line-reflection">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-line-reflection-t">
+<title id="fig-spice-line-reflection-t">A step into an unterminated and a series-terminated line</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">time, ns</text>
+<text x="70" y="16" class="mu sm">volts</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="155.0" y1="248" x2="155.0" y2="253" class="ax"/>
+<text x="155.0" y="268" class="mu sm" text-anchor="middle">10</text>
+<line x1="246.0" y1="248" x2="246.0" y2="253" class="ax"/>
+<text x="246.0" y="268" class="mu sm" text-anchor="middle">20</text>
+<line x1="337.0" y1="248" x2="337.0" y2="253" class="ax"/>
+<text x="337.0" y="268" class="mu sm" text-anchor="middle">30</text>
+<line x1="428.0" y1="248" x2="428.0" y2="253" class="ax"/>
+<text x="428.0" y="268" class="mu sm" text-anchor="middle">40</text>
+<line x1="519.0" y1="248" x2="519.0" y2="253" class="ax"/>
+<text x="519.0" y="268" class="mu sm" text-anchor="middle">50</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">60</text>
+<line x1="59" y1="235.9" x2="64" y2="235.9" class="ax"/>
+<text x="55" y="239.9" class="mu sm" text-anchor="end">0</text>
+<line x1="64" y1="235.9" x2="610" y2="235.9" class="gr da"/>
+<line x1="59" y1="187.5" x2="64" y2="187.5" class="ax"/>
+<text x="55" y="191.5" class="mu sm" text-anchor="end">2</text>
+<line x1="59" y1="139.0" x2="64" y2="139.0" class="ax"/>
+<text x="55" y="143.0" class="mu sm" text-anchor="end">4</text>
+<line x1="59" y1="90.6" x2="64" y2="90.6" class="ax"/>
+<text x="55" y="94.6" class="mu sm" text-anchor="end">6</text>
+<line x1="59" y1="42.2" x2="64" y2="42.2" class="ax"/>
+<text x="55" y="46.2" class="mu sm" text-anchor="end">8</text>
+<polyline points="64.0,235.9 66.3,235.9 68.5,235.9 70.8,235.9 73.1,235.9 75.4,235.9 77.7,235.9 79.9,235.9 82.2,235.9 84.5,235.9 86.8,235.9 89.0,235.9 91.3,235.9 93.6,235.9 95.8,235.9 98.1,235.9 100.4,235.9 102.7,235.9 104.9,235.9 107.2,235.9 109.5,235.9 111.8,235.9 114.1,235.9 116.3,235.9 118.6,232.6 120.9,135.0 123.2,37.4 125.4,34.1 127.7,34.1 130.0,34.1 132.2,34.1 134.5,34.1 136.8,34.1 139.1,34.1 141.4,34.1 143.6,34.1 145.9,34.1 148.2,34.1 150.5,34.1 152.7,34.1 155.0,34.1 157.3,34.1 159.6,34.1 161.8,34.1 164.1,34.1 166.4,34.1 168.7,34.1 170.9,34.1 173.2,34.1 175.5,34.1 177.8,34.1 180.0,34.1 182.3,34.1 184.6,34.1 186.9,34.1 189.1,34.1 191.4,34.1 193.7,34.1 196.0,34.1 198.2,34.1 200.5,34.1 202.8,34.1 205.1,34.1 207.3,34.1 209.6,36.3 211.9,101.4 214.2,166.4 216.4,168.6 218.7,168.6 221.0,168.6 223.2,168.6 225.5,168.6 227.8,168.6 230.1,168.6 232.3,168.6 234.6,168.6 236.9,168.6 239.2,168.6 241.5,168.6 243.7,168.6 246.0,168.6 248.3,168.6 250.6,168.6 252.8,168.6 255.1,168.6 257.4,168.6 259.7,168.6 261.9,168.6 264.2,168.6 266.5,168.6 268.8,168.6 271.0,168.6 273.3,168.6 275.6,168.6 277.9,168.6 280.1,168.6 282.4,168.6 284.7,168.6 287.0,168.6 289.2,168.6 291.5,168.6 293.8,168.6 296.1,168.6 298.3,168.6 300.6,167.1 302.9,123.8 305.2,80.4 307.4,79.0 309.7,79.0 312.0,79.0 314.2,79.0 316.5,79.0 318.8,79.0 321.1,79.0 323.4,79.0 325.6,79.0 327.9,79.0 330.2,79.0 332.4,79.0 334.7,79.0 337.0,79.0 339.3,79.0 341.6,79.0 343.8,79.0 346.1,79.0 348.4,79.0 350.7,79.0 352.9,79.0 355.2,79.0 357.5,79.0 359.8,79.0 362.0,79.0 364.3,79.0 366.6,79.0 368.9,79.0 371.1,79.0 373.4,79.0 375.7,79.0 378.0,79.0 380.2,79.0 382.5,79.0 384.8,79.0 387.1,79.0 389.3,79.0 391.6,79.9 393.9,108.8 396.2,137.7 398.4,138.7 400.7,138.7 403.0,138.7 405.2,138.7 407.5,138.7 409.8,138.7 412.1,138.7 414.4,138.7 416.6,138.7 418.9,138.7 421.2,138.7 423.5,138.7 425.7,138.7 428.0,138.7 430.3,138.7 432.6,138.7 434.8,138.7 437.1,138.7 439.4,138.7 441.7,138.7 443.9,138.7 446.2,138.7 448.5,138.7 450.8,138.7 453.0,138.7 455.3,138.7 457.6,138.7 459.9,138.7 462.1,138.7 464.4,138.7 466.7,138.7 469.0,138.7 471.2,138.7 473.5,138.7 475.8,138.7 478.1,138.7 480.3,138.7 482.6,138.1 484.9,118.8 487.2,99.5 489.4,98.9 491.7,98.9 494.0,98.9 496.3,98.9 498.5,98.9 500.8,98.9 503.1,98.9 505.4,98.9 507.6,98.9 509.9,98.9 512.2,98.9 514.5,98.9 516.7,98.9 519.0,98.9 521.3,98.9 523.6,98.9 525.8,98.9 528.1,98.9 530.4,98.9 532.7,98.9 534.9,98.9 537.2,98.9 539.5,98.9 541.8,98.9 544.0,98.9 546.3,98.9 548.6,98.9 550.9,98.9 553.1,98.9 555.4,98.9 557.7,98.9 560.0,98.9 562.2,98.9 564.5,98.9 566.8,98.9 569.0,98.9 571.3,98.9 573.6,99.3 575.9,112.2 578.2,125.0 580.4,125.4 582.7,125.4 585.0,125.4 587.2,125.4 589.5,125.4 591.8,125.4 594.1,125.4 596.4,125.4 598.6,125.4 600.9,125.4 603.2,125.4 605.5,125.4 607.7,125.4 610.0,125.4" class="ln s-ana w2" fill="none"/>
+<text x="618" y="129.4" class="t-ana sm">far</text>
+<polyline points="64.0,235.9 66.3,235.9 68.5,235.9 70.8,235.9 73.1,235.9 75.4,185.4 77.7,135.0 79.9,135.0 82.2,135.0 84.5,135.0 86.8,135.0 89.0,135.0 91.3,135.0 93.6,135.0 95.8,135.0 98.1,135.0 100.4,135.0 102.7,135.0 104.9,135.0 107.2,135.0 109.5,135.0 111.8,135.0 114.1,135.0 116.3,135.0 118.6,135.0 120.9,135.0 123.2,135.0 125.4,135.0 127.7,135.0 130.0,135.0 132.2,135.0 134.5,135.0 136.8,135.0 139.1,135.0 141.4,135.0 143.6,135.0 145.9,135.0 148.2,135.0 150.5,135.0 152.7,135.0 155.0,135.0 157.3,135.0 159.6,135.0 161.8,135.0 164.1,134.4 166.4,118.2 168.7,101.9 170.9,101.4 173.2,101.4 175.5,101.4 177.8,101.4 180.0,101.4 182.3,101.4 184.6,101.4 186.9,101.4 189.1,101.4 191.4,101.4 193.7,101.4 196.0,101.4 198.2,101.4 200.5,101.4 202.8,101.4 205.1,101.4 207.3,101.4 209.6,101.4 211.9,101.4 214.2,101.4 216.4,101.4 218.7,101.4 221.0,101.4 223.2,101.4 225.5,101.4 227.8,101.4 230.1,101.4 232.3,101.4 234.6,101.4 236.9,101.4 239.2,101.4 241.5,101.4 243.7,101.4 246.0,101.4 248.3,101.4 250.6,101.4 252.8,101.4 255.1,101.7 257.4,112.6 259.7,123.4 261.9,123.8 264.2,123.8 266.5,123.8 268.8,123.8 271.0,123.8 273.3,123.8 275.6,123.8 277.9,123.8 280.1,123.8 282.4,123.8 284.7,123.8 287.0,123.8 289.2,123.8 291.5,123.8 293.8,123.8 296.1,123.8 298.3,123.8 300.6,123.8 302.9,123.8 305.2,123.8 307.4,123.8 309.7,123.8 312.0,123.8 314.2,123.8 316.5,123.8 318.8,123.8 321.1,123.8 323.4,123.8 325.6,123.8 327.9,123.8 330.2,123.8 332.4,123.8 334.7,123.8 337.0,123.8 339.3,123.8 341.6,123.8 343.8,123.8 346.1,123.5 348.4,116.3 350.7,109.1 352.9,108.8 355.2,108.8 357.5,108.8 359.8,108.8 362.0,108.8 364.3,108.8 366.6,108.8 368.9,108.8 371.1,108.8 373.4,108.8 375.7,108.8 378.0,108.8 380.2,108.8 382.5,108.8 384.8,108.8 387.1,108.8 389.3,108.8 391.6,108.8 393.9,108.8 396.2,108.8 398.4,108.8 400.7,108.8 403.0,108.8 405.2,108.8 407.5,108.8 409.8,108.8 412.1,108.8 414.4,108.8 416.6,108.8 418.9,108.8 421.2,108.8 423.5,108.8 425.7,108.8 428.0,108.8 430.3,108.8 432.6,108.8 434.8,108.8 437.1,109.0 439.4,113.8 441.7,118.6 443.9,118.8 446.2,118.8 448.5,118.8 450.8,118.8 453.0,118.8 455.3,118.8 457.6,118.8 459.9,118.8 462.1,118.8 464.4,118.8 466.7,118.8 469.0,118.8 471.2,118.8 473.5,118.8 475.8,118.8 478.1,118.8 480.3,118.8 482.6,118.8 484.9,118.8 487.2,118.8 489.4,118.8 491.7,118.8 494.0,118.8 496.3,118.8 498.5,118.8 500.8,118.8 503.1,118.8 505.4,118.8 507.6,118.8 509.9,118.8 512.2,118.8 514.5,118.8 516.7,118.8 519.0,118.8 521.3,118.8 523.6,118.8 525.8,118.8 528.1,118.7 530.4,115.5 532.7,112.3 534.9,112.2 537.2,112.2 539.5,112.2 541.8,112.2 544.0,112.2 546.3,112.2 548.6,112.2 550.9,112.2 553.1,112.2 555.4,112.2 557.7,112.2 560.0,112.2 562.2,112.2 564.5,112.2 566.8,112.2 569.0,112.2 571.3,112.2 573.6,112.2 575.9,112.2 578.2,112.2 580.4,112.2 582.7,112.2 585.0,112.2 587.2,112.2 589.5,112.2 591.8,112.2 594.1,112.2 596.4,112.2 598.6,112.2 600.9,112.2 603.2,112.2 605.5,112.2 607.7,112.2 610.0,112.2" class="ln s-acc w2" fill="none"/>
+<text x="618" y="116.2" class="t-acc sm">near</text>
+<polyline points="64.0,235.9 66.3,235.9 68.5,235.9 70.8,235.9 73.1,235.9 75.4,235.9 77.7,235.9 79.9,235.9 82.2,235.9 84.5,235.9 86.8,235.9 89.0,235.9 91.3,235.9 93.6,235.9 95.8,235.9 98.1,235.9 100.4,235.9 102.7,235.9 104.9,235.9 107.2,235.9 109.5,235.9 111.8,235.9 114.1,235.9 116.3,235.9 118.6,233.9 120.9,175.4 123.2,116.8 125.4,114.8 127.7,114.8 130.0,114.8 132.2,114.8 134.5,114.8 136.8,114.8 139.1,114.8 141.4,114.8 143.6,114.8 145.9,114.8 148.2,114.8 150.5,114.8 152.7,114.8 155.0,114.8 157.3,114.8 159.6,114.8 161.8,114.8 164.1,114.8 166.4,114.8 168.7,114.8 170.9,114.8 173.2,114.8 175.5,114.8 177.8,114.8 180.0,114.8 182.3,114.8 184.6,114.8 186.9,114.8 189.1,114.8 191.4,114.8 193.7,114.8 196.0,114.8 198.2,114.8 200.5,114.8 202.8,114.8 205.1,114.8 207.3,114.8 209.6,114.8 211.9,114.8 214.2,114.8 216.4,114.8 218.7,114.8 221.0,114.8 223.2,114.8 225.5,114.8 227.8,114.8 230.1,114.8 232.3,114.8 234.6,114.8 236.9,114.8 239.2,114.8 241.5,114.8 243.7,114.8 246.0,114.8 248.3,114.8 250.6,114.8 252.8,114.8 255.1,114.8 257.4,114.8 259.7,114.8 261.9,114.8 264.2,114.8 266.5,114.8 268.8,114.8 271.0,114.8 273.3,114.8 275.6,114.8 277.9,114.8 280.1,114.8 282.4,114.8 284.7,114.8 287.0,114.8 289.2,114.8 291.5,114.8 293.8,114.8 296.1,114.8 298.3,114.8 300.6,114.8 302.9,114.8 305.2,114.8 307.4,114.8 309.7,114.8 312.0,114.8 314.2,114.8 316.5,114.8 318.8,114.8 321.1,114.8 323.4,114.8 325.6,114.8 327.9,114.8 330.2,114.8 332.4,114.8 334.7,114.8 337.0,114.8 339.3,114.8 341.6,114.8 343.8,114.8 346.1,114.8 348.4,114.8 350.7,114.8 352.9,114.8 355.2,114.8 357.5,114.8 359.8,114.8 362.0,114.8 364.3,114.8 366.6,114.8 368.9,114.8 371.1,114.8 373.4,114.8 375.7,114.8 378.0,114.8 380.2,114.8 382.5,114.8 384.8,114.8 387.1,114.8 389.3,114.8 391.6,114.8 393.9,114.8 396.2,114.8 398.4,114.8 400.7,114.8 403.0,114.8 405.2,114.8 407.5,114.8 409.8,114.8 412.1,114.8 414.4,114.8 416.6,114.8 418.9,114.8 421.2,114.8 423.5,114.8 425.7,114.8 428.0,114.8 430.3,114.8 432.6,114.8 434.8,114.8 437.1,114.8 439.4,114.8 441.7,114.8 443.9,114.8 446.2,114.8 448.5,114.8 450.8,114.8 453.0,114.8 455.3,114.8 457.6,114.8 459.9,114.8 462.1,114.8 464.4,114.8 466.7,114.8 469.0,114.8 471.2,114.8 473.5,114.8 475.8,114.8 478.1,114.8 480.3,114.8 482.6,114.8 484.9,114.8 487.2,114.8 489.4,114.8 491.7,114.8 494.0,114.8 496.3,114.8 498.5,114.8 500.8,114.8 503.1,114.8 505.4,114.8 507.6,114.8 509.9,114.8 512.2,114.8 514.5,114.8 516.7,114.8 519.0,114.8 521.3,114.8 523.6,114.8 525.8,114.8 528.1,114.8 530.4,114.8 532.7,114.8 534.9,114.8 537.2,114.8 539.5,114.8 541.8,114.8 544.0,114.8 546.3,114.8 548.6,114.8 550.9,114.8 553.1,114.8 555.4,114.8 557.7,114.8 560.0,114.8 562.2,114.8 564.5,114.8 566.8,114.8 569.0,114.8 571.3,114.8 573.6,114.8 575.9,114.8 578.2,114.8 580.4,114.8 582.7,114.8 585.0,114.8 587.2,114.8 589.5,114.8 591.8,114.8 594.1,114.8 596.4,114.8 598.6,114.8 600.9,114.8 603.2,114.8 605.5,114.8 607.7,114.8 610.0,114.8" class="ln s-dig w2" fill="none"/>
+<text x="618" y="144.8" class="t-dig sm">far, matched</text>
+</svg>
+<figcaption>The far end of the cable driven through 10&#8239;&Omega; and through 50&#8239;&Omega;, and the near end of the first, from the run. Each step of the unmatched line is two thirds of the one before.</figcaption>
+</figure>
+
+<p>Every number of the table follows from the two rules. The driver's 10&nbsp;&Omega; and the line's 50&nbsp;&Omega; divide the 5&nbsp;V step: 4.167&nbsp;V enters the line. Five nanoseconds later it reaches the open end and doubles: 8.33&nbsp;V on a receiver made for 5&nbsp;V. The reflected wave travels back, finds 10&nbsp;&Omega; where it wanted 50&nbsp;&Omega;, and is reflected again, inverted, at two thirds of its size. The far end then steps to 2.78&nbsp;V, to 6.48&nbsp;V, to 4.01&nbsp;V and on, each step two thirds of the one before, around the 5&nbsp;V it finally settles at.</p>
+
+<p>The second driver has 50&nbsp;&Omega; in series. Only 2.5&nbsp;V enters the line, it doubles to 5&nbsp;V at the open end, and the wave that returns is absorbed by the 50&nbsp;&Omega;: <code>far_matched</code> steps once to 5.00&nbsp;V and stays. This is series termination, and it costs nothing but a resistor.</p>
+
+<p>The run gives <code>--max-step 0.1e-9</code>. A lossless line reads its past one delay ago, between the points the solver computed, and with large steps an edge is rounded a little more at every round trip. A cap of a fiftieth of the delay keeps the steps of this run square.</p>
+
+<h3>The lossy line</h3>
+
+<h4>Placing it, and its parameters</h4>
+
+<pre data-lang="msl">use std::spice::line::LossyTransmissionLine;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+
+/// One phase of an inverter driving a motor through 20 m of cable. The inverter steps 400 V in 50 ns; the
+/// motor winding looks like a high impedance to the edge.
+module Cable() {
+    signal inverter: Electrical;
+    signal near: Electrical;
+    signal motor: Electrical;
+    let v1 = VoltageSource(inverter, gnd) { waveform: pulse { v1: 0.0, v2: 400.0, td: 100n, tr: 50n, tf: 50n, pw: 1.0 } };
+    let r1 = Resistor(inverter, near) { r: 0.5 };
+    let cable = LossyTransmissionLine(near, gnd, motor, gnd) { r: 0.05, l: 300n, c: 120p, len: 20.0 };
+    let winding = Resistor(motor, gnd) { r: 2k };
+    let stray = Capacitor(motor, gnd) { c: 200p };
+}</pre>
+
+<p>The line is given per metre, as a cable's datasheet gives it: <code>r</code> in &Omega;/m, <code>l</code> in H/m, <code>c</code> in F/m, <code>g</code> in S/m, and its length <code>len</code> in metres. This cable has 300&nbsp;nH/m and 120&nbsp;pF/m: a characteristic impedance of 50&nbsp;&Omega; and a delay of 6&nbsp;ns/m, 120&nbsp;ns for its 20&nbsp;m.</p>
+
+<p>The model treats four cases, by which of the four numbers are not zero: <code>l</code> and <code>c</code> alone (a lossless line), <code>r</code>, <code>l</code> and <code>c</code> (the usual cable), <code>r</code> and <code>c</code> (no inductance), and <code>r</code> and <code>g</code> (a leaky resistor, DC only). Any other combination is refused. The remaining params control how the past of the line is stored and read; the defaults are ngspice's, and the reference chapter lists them.</p>
+
+<h4>Use case: overvoltage at a motor on a long cable</h4>
+
+<p>An inverter switches its output between the rails in tens of nanoseconds. The cable to the motor is a transmission line, the inverter is a short circuit to the returning wave, and the motor winding, an inductance, is an open circuit to a fast edge. The edge doubles at the motor.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run cable.msl --analysis transient --stop 1e-6 --print-step 50e-9 --print near --print motor</pre>
+<pre data-lang="text">run cable: transient, top Cable
+
+time         Cable.near   Cable.motor
+0.000000e0   -0.000000e0  0.000000e0
+5.000000e-8  0.000000e0   0.000000e0
+1.000000e-7  0.000000e0   0.000000e0
+1.500000e-7  3.960478e2   0.000000e0
+2.000000e-7  3.960640e2   0.000000e0
+2.500000e-7  3.960801e2   3.165067e2
+3.000000e-7  3.960962e2   7.576527e2
+3.500000e-7  3.958324e2   7.643724e2
+4.000000e-7  4.022436e2   7.643790e2
+4.500000e-7  4.033974e2   7.643499e2
+5.000000e-7  4.033884e2   5.966421e2
+5.500000e-7  4.033735e2   9.138120e1
+6.000000e-7  4.038577e2   6.715402e1
+6.500000e-7  3.988240e2   6.696149e1
+7.000000e-7  3.967312e2   6.885547e1
+7.500000e-7  3.967146e2   1.256385e2
+8.000000e-7  3.967283e2   6.460665e2
+8.500000e-7  3.963943e2   7.023396e2
+9.000000e-7  3.996237e2   7.032939e2
+9.500000e-7  4.027245e2   7.005672e2
+1.000000e-6  4.028083e2   7.111802e2</pre>
+</div>
+
+
+<figure class="fig" id="fig-spice-line-cable">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-line-cable-t">
+<title id="fig-spice-line-cable-t">The voltage at a motor on 20 m and on 2 m of cable</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">time, µs</text>
+<text x="70" y="16" class="mu sm">volts</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="132.2" y1="248" x2="132.2" y2="253" class="ax"/>
+<text x="132.2" y="268" class="mu sm" text-anchor="middle">0.25</text>
+<line x1="200.5" y1="248" x2="200.5" y2="253" class="ax"/>
+<text x="200.5" y="268" class="mu sm" text-anchor="middle">0.5</text>
+<line x1="268.8" y1="248" x2="268.8" y2="253" class="ax"/>
+<text x="268.8" y="268" class="mu sm" text-anchor="middle">0.75</text>
+<line x1="337.0" y1="248" x2="337.0" y2="253" class="ax"/>
+<text x="337.0" y="268" class="mu sm" text-anchor="middle">1</text>
+<line x1="405.2" y1="248" x2="405.2" y2="253" class="ax"/>
+<text x="405.2" y="268" class="mu sm" text-anchor="middle">1.25</text>
+<line x1="473.5" y1="248" x2="473.5" y2="253" class="ax"/>
+<text x="473.5" y="268" class="mu sm" text-anchor="middle">1.5</text>
+<line x1="541.8" y1="248" x2="541.8" y2="253" class="ax"/>
+<text x="541.8" y="268" class="mu sm" text-anchor="middle">1.75</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">2</text>
+<line x1="59" y1="235.9" x2="64" y2="235.9" class="ax"/>
+<text x="55" y="239.9" class="mu sm" text-anchor="end">0</text>
+<line x1="64" y1="235.9" x2="610" y2="235.9" class="gr da"/>
+<line x1="59" y1="183.4" x2="64" y2="183.4" class="ax"/>
+<text x="55" y="187.4" class="mu sm" text-anchor="end">200</text>
+<line x1="59" y1="130.9" x2="64" y2="130.9" class="ax"/>
+<text x="55" y="134.9" class="mu sm" text-anchor="end">400</text>
+<line x1="59" y1="78.3" x2="64" y2="78.3" class="ax"/>
+<text x="55" y="82.3" class="mu sm" text-anchor="end">600</text>
+<line x1="59" y1="25.8" x2="64" y2="25.8" class="ax"/>
+<text x="55" y="29.8" class="mu sm" text-anchor="end">800</text>
+<polyline points="64.0,235.9 65.4,235.9 66.7,235.9 68.1,235.9 69.5,235.9 70.8,235.9 72.2,235.9 73.6,235.9 74.9,235.9 76.3,235.9 77.7,235.9 79.0,235.9 80.4,235.9 81.7,235.9 83.1,235.9 84.5,235.9 85.8,235.9 87.2,235.9 88.6,235.9 89.9,235.9 91.3,235.9 92.7,235.9 94.0,235.9 95.4,235.9 96.8,235.9 98.1,235.9 99.5,235.9 100.9,235.9 102.2,235.9 103.6,235.9 104.9,235.9 106.3,235.9 107.7,235.9 109.0,235.9 110.4,235.9 111.8,235.9 113.1,235.9 114.5,235.9 115.9,235.9 117.2,235.9 118.6,235.9 120.0,235.9 121.3,235.9 122.7,235.9 124.1,235.9 125.4,231.5 126.8,220.9 128.2,206.4 129.5,189.7 130.9,171.6 132.2,152.8 133.6,133.4 135.0,113.8 136.3,94.0 137.7,74.1 139.1,58.5 140.4,49.1 141.8,43.5 143.2,40.2 144.5,38.2 145.9,37.0 147.3,36.3 148.6,35.8 150.0,35.6 151.4,35.4 152.7,35.3 154.1,35.3 155.5,35.2 156.8,35.2 158.2,35.2 159.6,35.2 160.9,35.2 162.3,35.2 163.6,35.2 165.0,35.2 166.4,35.2 167.7,35.2 169.1,35.2 170.5,35.2 171.8,35.2 173.2,35.2 174.6,35.2 175.9,35.2 177.3,35.2 178.7,35.2 180.0,35.2 181.4,35.2 182.8,35.2 184.1,35.2 185.5,35.2 186.9,35.2 188.2,35.2 189.6,34.9 190.9,34.6 192.3,34.4 193.7,34.1 195.0,35.4 196.4,40.6 197.8,49.7 199.1,62.7 200.5,78.4 201.9,95.6 203.2,114.3 204.6,134.2 206.0,153.6 207.3,170.2 208.7,183.8 210.1,194.6 211.4,202.9 212.8,209.1 214.2,213.3 215.5,215.6 216.9,216.6 218.2,217.3 219.6,217.8 221.0,218.1 222.3,218.2 223.7,218.2 225.1,218.3 226.4,218.3 227.8,218.3 229.2,218.3 230.5,218.3 231.9,218.3 233.3,218.3 234.6,218.3 236.0,218.3 237.4,218.3 238.7,218.3 240.1,218.3 241.5,218.3 242.8,218.3 244.2,218.3 245.5,218.3 246.9,218.3 248.3,218.3 249.6,218.3 251.0,218.3 252.4,218.3 253.7,218.3 255.1,218.3 256.5,218.3 257.8,218.3 259.2,218.7 260.6,220.1 261.9,222.0 263.3,222.9 264.7,222.6 266.0,220.2 267.4,214.7 268.8,205.9 270.1,193.7 271.5,178.9 272.8,163.0 274.2,146.0 275.6,127.9 276.9,110.2 278.3,95.0 279.7,82.4 281.0,72.6 282.4,65.1 283.8,59.4 285.1,55.6 286.5,53.5 287.9,52.7 289.2,52.2 290.6,51.9 292.0,51.7 293.3,51.5 294.7,51.4 296.1,51.3 297.4,51.3 298.8,51.2 300.1,51.2 301.5,51.2 302.9,51.2 304.2,51.2 305.6,51.2 307.0,51.2 308.3,51.2 309.7,51.2 311.1,51.2 312.4,51.2 313.8,51.2 315.2,51.2 316.5,51.2 317.9,51.2 319.3,51.2 320.6,51.2 322.0,51.3 323.4,51.4 324.7,51.5 326.1,51.5 327.4,51.2 328.8,50.8 330.2,49.8 331.5,47.7 332.9,45.9 334.3,45.7 335.6,47.0 337.0,50.2 338.4,55.6 339.7,63.9 341.1,75.0 342.5,88.8 343.8,103.7 345.2,118.8 346.6,134.1 347.9,149.4 349.3,163.3 350.7,174.8 352.0,183.9 353.4,190.6 354.7,195.6 356.1,199.2 357.5,201.5 358.8,202.4 360.2,202.8 361.6,203.1 362.9,203.3 364.3,203.5 365.7,203.5 367.0,203.6 368.4,203.6 369.8,203.7 371.1,203.7 372.5,203.7 373.9,203.7 375.2,203.7 376.6,203.7 378.0,203.7 379.3,203.7 380.7,203.7 382.0,203.7 383.4,203.7 384.8,203.7 386.1,203.7 387.5,203.7 388.9,203.7 390.2,203.7 391.6,203.7 393.0,203.6 394.3,203.2 395.7,202.8 397.1,202.5 398.4,203.0 399.8,204.8 401.2,207.3 402.5,209.4 403.9,210.8 405.3,210.7 406.6,208.9 408.0,205.2 409.3,199.6 410.7,191.6 412.1,181.4 413.4,169.0 414.8,155.0 416.2,141.2 417.5,127.6 418.9,114.2 420.3,101.7 421.6,91.2 423.0,82.9 424.4,76.7 425.7,72.5 427.1,69.8 428.5,68.1 429.8,66.9 431.2,66.0 432.6,65.6 433.9,65.2 435.3,65.0 436.6,64.8 438.0,64.7 439.4,64.7 440.7,64.6 442.1,64.6 443.5,64.6 444.8,64.6 446.2,64.6 447.6,64.6 448.9,64.6 450.3,64.6 451.7,64.6 453.0,64.6 454.4,64.6 455.8,64.6 457.1,64.5 458.5,64.6 459.9,64.8 461.2,64.9 462.6,65.0 463.9,65.6 465.3,66.2 466.7,66.3 468.0,65.8 469.4,64.1 470.8,61.9 472.1,59.9 473.5,58.2 474.9,57.4 476.2,57.4 477.6,59.4 479.0,62.8 480.3,68.1 481.7,75.3 483.1,84.7 484.4,96.2 485.8,109.0 487.2,121.7 488.5,134.2 489.9,146.1 491.2,157.7 492.6,167.2 494.0,174.6 495.3,179.9 496.7,183.4 498.1,185.8 499.4,187.6 500.8,188.9 502.2,189.7 503.5,190.3 504.9,190.7 506.3,191.0 507.6,191.2 509.0,191.3 510.4,191.4 511.7,191.5 513.1,191.5 514.5,191.5 515.8,191.5 517.2,191.5 518.5,191.5 519.9,191.5 521.3,191.5 522.6,191.5 524.0,191.5 525.4,191.6 526.7,191.7 528.1,191.7 529.5,191.8 530.8,191.5 532.2,190.9 533.6,190.3 534.9,189.8 536.3,189.4 537.7,190.0 539.0,191.5 540.4,193.3 541.8,195.5 543.1,197.5 544.5,199.1 545.8,199.8 547.2,199.3 548.6,197.3 549.9,193.5 551.3,187.7 552.7,180.0 554.0,171.1 555.4,161.0 556.8,149.9 558.1,137.8 559.5,126.4 560.9,116.1 562.2,106.7 563.6,98.5 565.0,91.8 566.3,86.7 567.7,83.3 569.0,81.1 570.4,79.6 571.8,78.5 573.1,77.7 574.5,77.0 575.9,76.6 577.2,76.3 578.6,76.1 580.0,75.9 581.3,75.8 582.7,75.8 584.1,75.7 585.4,75.7 586.8,75.7 588.2,75.7 589.5,75.7 590.9,75.7 592.3,75.7 593.6,75.7 595.0,75.6 596.4,75.6 597.7,75.8 599.1,76.1 600.4,76.3 601.8,76.6 603.2,77.3 604.5,78.0 605.9,78.1 607.3,77.6 608.6,76.6 610.0,74.9" class="ln s-ana w2" fill="none"/>
+<text x="618" y="78.9" class="t-ana sm">20 m</text>
+<polyline points="64.0,235.9 65.4,235.9 66.7,235.9 68.1,235.9 69.5,235.9 70.8,235.9 72.2,235.9 73.6,235.9 74.9,235.9 76.3,235.9 77.7,235.9 79.0,235.9 80.4,235.9 81.7,235.9 83.1,235.9 84.5,235.9 85.8,235.9 87.2,235.9 88.6,235.9 89.9,235.9 91.3,235.9 92.7,235.9 94.0,235.9 95.4,234.2 96.8,225.6 98.1,212.3 99.5,196.2 100.9,178.5 102.2,157.5 103.6,134.4 104.9,113.7 106.3,97.1 107.7,84.2 109.0,74.8 110.4,76.3 111.8,87.6 113.1,104.0 114.5,121.7 115.9,140.4 117.2,160.0 118.6,175.7 120.0,182.8 121.3,180.7 122.7,172.8 124.1,161.9 125.4,144.6 126.8,124.0 128.2,104.9 129.5,92.2 130.9,85.8 132.2,82.8 133.6,86.8 135.0,98.7 136.3,116.6 137.7,134.3 139.1,149.4 140.4,163.4 141.8,174.2 143.2,178.2 144.5,172.6 145.9,161.8 147.3,148.9 148.6,133.7 150.0,116.6 151.4,100.4 152.7,91.3 154.1,88.9 155.5,91.2 156.8,97.5 158.2,109.3 159.6,126.4 160.9,142.8 162.3,155.6 163.6,164.5 165.0,170.7 166.4,171.5 167.7,164.3 169.1,151.8 170.5,137.9 171.8,124.8 173.2,111.2 174.6,99.2 175.9,92.7 177.3,93.4 178.7,99.5 180.0,107.9 181.4,119.3 182.8,134.0 184.1,148.6 185.5,159.1 186.9,164.0 188.2,165.8 189.6,163.6 190.9,156.0 192.3,143.2 193.7,129.5 195.0,117.9 196.4,108.1 197.8,100.2 199.1,96.2 200.5,99.0 201.9,107.2 203.2,117.0 204.6,127.8 206.0,139.7 207.3,151.5 208.7,159.8 210.1,162.1 211.4,160.3 212.8,155.7 214.2,147.9 215.5,136.1 216.9,123.5 218.2,113.3 219.6,106.5 221.0,102.5 222.3,101.2 223.7,105.1 225.1,114.0 226.4,124.7 227.8,134.7 229.2,144.0 230.5,152.8 231.9,158.6 233.3,159.2 234.6,154.8 236.0,148.3 237.4,140.3 238.7,130.2 240.1,119.5 241.5,110.6 242.8,106.4 244.2,105.4 245.5,106.8 246.9,111.6 248.3,120.1 249.6,130.6 251.0,139.9 252.4,147.0 253.7,152.6 255.1,156.0 256.5,155.1 257.8,149.5 259.2,141.8 260.6,133.8 261.9,125.3 263.3,117.0 264.7,110.1 266.0,107.3 267.4,108.7 268.8,112.5 270.1,117.8 271.5,125.6 272.8,135.0 274.2,143.5 275.6,148.9 276.9,151.5 278.3,152.4 279.7,150.5 281.0,144.7 282.4,136.5 283.8,128.6 285.1,121.7 286.5,115.7 287.9,111.1 289.2,109.6 290.6,112.3 292.0,117.5 293.3,123.6 294.7,130.5 296.1,138.0 297.4,144.9 298.8,149.1 300.1,149.9 301.5,148.5 302.9,145.4 304.2,139.9 305.6,132.4 307.0,125.0 308.3,119.2 309.7,115.4 311.1,113.0 312.4,112.9 313.8,116.1 315.2,121.9 316.5,128.3 317.9,134.3 319.3,139.9 320.6,145.2 322.0,148.1 323.4,148.0 324.7,145.0 326.1,140.8 327.4,135.5 328.8,129.2 330.2,122.8 331.5,117.8 332.9,115.5 334.3,115.2 335.6,116.6 337.0,119.9 338.4,125.4 339.7,131.7 341.1,137.3 342.5,141.6 343.8,144.7 345.2,146.2 346.6,145.3 347.9,141.7 349.3,136.8 350.7,131.7 352.0,126.5 353.4,121.5 354.7,117.8 356.1,116.4 357.5,117.5 358.8,120.1 360.2,123.8 361.6,128.7 362.9,134.2 364.3,139.0 365.7,142.4 367.0,143.9 368.4,143.9 369.8,142.3 371.1,138.6 372.5,133.7 373.9,128.8 375.2,124.5 376.6,121.1 378.0,118.6 379.3,118.1 380.7,119.9 382.0,123.2 383.4,127.2 384.8,131.4 386.1,136.0 387.5,139.9 388.9,142.3 390.2,142.6 391.6,141.5 393.0,139.2 394.3,135.7 395.7,131.2 397.1,126.8 398.4,123.1 399.8,121.0 401.2,119.9 402.5,120.3 403.9,122.3 405.3,125.7 406.6,129.8 408.0,133.7 409.3,137.1 410.7,139.9 412.1,141.4 413.4,141.2 414.8,139.3 416.2,136.4 417.5,133.0 418.9,129.3 420.3,125.6 421.6,122.7 423.0,121.3 424.4,121.3 425.7,122.4 427.1,124.7 428.5,128.0 429.8,131.8 431.2,135.1 432.6,137.9 433.9,139.5 435.3,140.1 436.6,139.4 438.0,137.2 439.4,134.2 440.7,130.9 442.1,127.7 443.5,125.2 444.8,122.9 446.2,122.2 447.6,122.6 448.9,124.4 450.3,126.9 451.7,129.9 453.0,133.0 454.4,135.9 455.8,138.1 457.1,139.0 458.5,138.8 459.9,137.5 461.2,135.4 462.6,132.5 463.9,129.4 465.3,126.9 466.7,124.6 468.0,123.5 469.4,123.3 470.8,124.2 472.1,126.2 473.5,128.7 474.9,131.5 476.2,134.1 477.6,136.2 479.0,137.8 480.3,138.1 481.7,137.5 483.1,135.8 484.4,133.6 485.8,131.0 487.2,128.5 488.5,126.2 489.9,124.7 491.2,124.1 492.6,124.5 494.0,125.7 495.3,127.7 496.7,130.2 498.1,132.6 499.4,134.8 500.8,136.4 502.2,137.2 503.5,137.2 504.9,136.1 506.3,134.4 507.6,132.1 509.0,129.9 510.4,127.9 511.7,126.3 513.1,125.0 514.5,124.9 515.8,125.6 517.2,127.1 518.5,129.0 519.9,131.2 521.3,133.2 522.6,134.8 524.0,136.2 525.4,136.5 526.7,136.0 528.1,134.9 529.5,133.2 530.8,131.1 532.2,129.2 533.6,127.4 534.9,126.2 536.3,125.7 537.7,125.9 539.0,126.8 540.4,128.3 541.8,130.2 543.1,132.0 544.5,133.7 545.8,135.1 547.2,135.8 548.6,135.7 549.9,135.0 551.3,133.7 552.7,132.1 554.0,130.3 555.4,128.6 556.8,127.4 558.1,126.4 559.5,126.2 560.9,126.7 562.2,127.8 563.6,129.3 565.0,131.0 566.3,132.5 567.7,134.0 569.0,134.9 570.4,135.2 571.8,135.0 573.1,134.1 574.5,132.8 575.9,131.2 577.2,129.7 578.6,128.4 580.0,127.3 581.3,126.8 582.7,126.9 584.1,127.6 585.4,128.7 586.8,130.2 588.2,131.6 589.5,132.9 590.9,134.0 592.3,134.6 593.6,134.7 595.0,134.2 596.4,133.3 597.7,132.0 599.1,130.6 600.4,129.2 601.8,128.3 603.2,127.5 604.5,127.3 605.9,127.6 607.3,128.3 608.6,129.5 610.0,130.8" class="ln s-acc w2" fill="none"/>
+<text x="618" y="134.8" class="t-acc sm">2 m</text>
+</svg>
+<figcaption>The motor terminal after a 400&#8239;V step of 50&#8239;ns at the inverter, for two cable lengths, from the two runs.</figcaption>
+</figure>
+
+<p>The inverter steps to 400&nbsp;V at 150&nbsp;ns. The motor terminal follows 120&nbsp;ns later and stands at 764&nbsp;V in the rows from 350&nbsp;ns to 450&nbsp;ns, 1.91 times the step. Then it swings down to 67&nbsp;V and up again, with a period of four delays. That peak is across the first turns of the winding, at every edge of every switching cycle, and it is what ages the insulation of a motor on a long cable.</p>
+
+<p>The length matters only against the rise time. The overshoot is complete when the edge is shorter than the trip there and back, twice the delay. Run the same file with a cable of 2&nbsp;m, by <code>--param cable.len=2.0</code>: the delay is 12&nbsp;ns, the edge of 50&nbsp;ns is now longer than the round trip, and the peak is lower, 614&nbsp;V in the run behind the figure, and the ringing ten times faster. To bring the peak down on a long cable you slow the edge with a filter at the inverter or match the cable at the motor, and both are a few parts added to this file.</p>
+
+<h3>The single lossy line</h3>
+
+<pre data-lang="msl">use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, pulse};
+
+/// A 30 cm trace with loss, matched at both ends.
+module Trace() {
+    signal drive: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(drive, gnd) { waveform: pulse { v1: 0.0, v2: 2.0, td: 0.5n, tr: 0.2n, tf: 0.2n, pw: 1.0 } };
+    let rs = Resistor(drive, a) { r: 50.0 };
+    let y1 = SingleLossyTransmissionLine(a, b) { r: 20.0, l: 300n, g: 0.0, c: 120p, length: 0.3 };
+    let rl = Resistor(b, gnd) { r: 50.0 };
+}</pre>
+
+<p><code>SingleLossyTransmissionLine</code> takes the same four numbers per metre, and <code>length</code>. It has two ports only: the return of each end is ground. All five params are required.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run trace.msl --analysis transient --stop 6e-9 --print-step 0.5e-9 --print a --print b</pre>
+<pre data-lang="text">run trace: transient, top Trace
+
+time          Trace.a      Trace.b
+0.000000e0    -0.000000e0  0.000000e0
+5.000000e-10  0.000000e0   0.000000e0
+1.000000e-9   1.006622e0   -2.533164e-12
+1.500000e-9   1.014777e0   -2.574161e-12
+2.000000e-9   1.022798e0   -2.614652e-12
+2.500000e-9   1.030689e0   9.358749e-1
+3.000000e-9   1.038451e0   9.422771e-1
+3.500000e-9   1.046087e0   9.426270e-1
+4.000000e-9   1.053600e0   9.429087e-1
+4.500000e-9   1.056580e0   9.431244e-1
+5.000000e-9   1.056590e0   9.432761e-1
+5.500000e-9   1.056596e0   9.433657e-1
+6.000000e-9   1.056600e0   9.433956e-1</pre>
+</div>
+
+<p>The trace is matched at both ends, so there is one edge and no ringing. It arrives 1.8&nbsp;ns after it was sent, the 0.3&nbsp;m at 6&nbsp;ns/m. The near end starts at 1.00&nbsp;V, half of the source, as for a lossless line. Then both ends drift to where the 6&nbsp;&Omega; of the trace's resistance puts them at DC: 1.057&nbsp;V and 0.943&nbsp;V.</p>
+
+<h3>Coupled lines</h3>
+
+<p><code>CoupledTransmissionLines</code> is generic over the number of lines, from 1 to 8, and has two ports, each an array of nodes: the near ends and the far ends, in the same order. <code>CoupledTransmissionLines::&lt;2&gt;([a1, a2], [b1, b2])</code> is a pair. Its params are four matrices per metre and a length: <code>r</code>, <code>l</code>, <code>g</code> and <code>c</code>, each <code>N</code> by <code>N</code>, written in full where an ngspice card gives the upper triangle. On the diagonal of <code>l</code> and <code>c</code> are each line's own inductance and its total capacitance. Off the diagonal are the mutual inductance and the capacitance between two lines, the latter with a minus sign.</p>
+
+<h3>The uniform RC line</h3>
+
+<pre data-lang="msl">use std::spice::line::UniformRcLine;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+
+/// A long resistive track with capacitance all along it, 10 kΩ and 1 pF in total, beside the same resistance
+/// and capacitance as one lump.
+module RcLine() {
+    signal drive: Electrical;
+    signal end: Electrical;
+    signal lump: Electrical;
+    let v1 = VoltageSource(drive, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 10p, tf: 10p, pw: 1.0 } };
+    let u1 = UniformRcLine(drive, end, gnd) { l: 1m, rperl: 1e7, cperl: 1e-9, n: 12 };
+    let r1 = Resistor(drive, lump) { r: 10k };
+    let c1 = Capacitor(lump, gnd) { c: 1p };
+}</pre>
+
+<p><code>UniformRcLine</code> has three ports: the two ends, and the reference its capacitance goes to. Its params are the length <code>l</code>, the resistance and capacitance per metre <code>rperl</code> and <code>cperl</code>, and the number of lumps <code>n</code>. Left out, the number of lumps is computed from <code>fmax</code>, the highest frequency you care about. The lumps are not equal: each is <code>k</code> times as long as its neighbour toward the ends, so the line is finest where the signal changes fastest.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run rcline.msl --analysis transient --stop 21e-9 --print-step 2e-9 --print end --print lump</pre>
+<pre data-lang="text">run rcline: transient, top RcLine
+
+time         RcLine.end   RcLine.lump
+0.000000e0   -0.000000e0  0.000000e0
+2.000000e-9  5.361287e-2  9.470377e-2
+4.000000e-9  3.929095e-1  2.587743e-1
+6.000000e-9  6.284939e-1  3.931542e-1
+8.000000e-9  7.728168e-1  5.031465e-1
+1.000000e-8  8.611110e-1  5.932191e-1
+1.200000e-8  9.150741e-1  6.669528e-1
+1.400000e-8  9.480773e-1  7.273269e-1
+1.600000e-8  9.682531e-1  7.767544e-1
+1.800000e-8  9.805891e-1  8.172221e-1
+2.000000e-8  9.881325e-1  8.503560e-1</pre>
+</div>
+
+
+<figure class="fig" id="fig-spice-line-rc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-line-rc-t">
+<title id="fig-spice-line-rc-t">The step response of a distributed RC line and of one lump</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">time, ns</text>
+<text x="70" y="16" class="mu sm">volts</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="129.0" y1="248" x2="129.0" y2="253" class="ax"/>
+<text x="129.0" y="268" class="mu sm" text-anchor="middle">2.5</text>
+<line x1="194.0" y1="248" x2="194.0" y2="253" class="ax"/>
+<text x="194.0" y="268" class="mu sm" text-anchor="middle">5</text>
+<line x1="259.0" y1="248" x2="259.0" y2="253" class="ax"/>
+<text x="259.0" y="268" class="mu sm" text-anchor="middle">7.5</text>
+<line x1="324.0" y1="248" x2="324.0" y2="253" class="ax"/>
+<text x="324.0" y="268" class="mu sm" text-anchor="middle">10</text>
+<line x1="389.0" y1="248" x2="389.0" y2="253" class="ax"/>
+<text x="389.0" y="268" class="mu sm" text-anchor="middle">12.5</text>
+<line x1="454.0" y1="248" x2="454.0" y2="253" class="ax"/>
+<text x="454.0" y="268" class="mu sm" text-anchor="middle">15</text>
+<line x1="519.0" y1="248" x2="519.0" y2="253" class="ax"/>
+<text x="519.0" y="268" class="mu sm" text-anchor="middle">17.5</text>
+<line x1="584.0" y1="248" x2="584.0" y2="253" class="ax"/>
+<text x="584.0" y="268" class="mu sm" text-anchor="middle">20</text>
+<line x1="59" y1="235.9" x2="64" y2="235.9" class="ax"/>
+<text x="55" y="239.9" class="mu sm" text-anchor="end">0</text>
+<line x1="64" y1="235.9" x2="610" y2="235.9" class="gr da"/>
+<line x1="59" y1="195.2" x2="64" y2="195.2" class="ax"/>
+<text x="55" y="199.2" class="mu sm" text-anchor="end">0.2</text>
+<line x1="59" y1="154.4" x2="64" y2="154.4" class="ax"/>
+<text x="55" y="158.4" class="mu sm" text-anchor="end">0.4</text>
+<line x1="59" y1="113.7" x2="64" y2="113.7" class="ax"/>
+<text x="55" y="117.7" class="mu sm" text-anchor="end">0.6</text>
+<line x1="59" y1="73.0" x2="64" y2="73.0" class="ax"/>
+<text x="55" y="77.0" class="mu sm" text-anchor="end">0.8</text>
+<line x1="59" y1="32.2" x2="64" y2="32.2" class="ax"/>
+<text x="55" y="36.2" class="mu sm" text-anchor="end">1</text>
+<polyline points="64.0,235.9 66.6,235.9 69.2,235.9 71.8,235.9 74.4,235.9 77.0,235.9 79.6,235.9 82.2,235.9 84.8,235.9 87.4,235.9 90.0,235.9 92.6,235.9 95.2,235.9 97.8,235.8 100.4,235.6 103.0,234.9 105.6,233.9 108.2,232.3 110.8,230.2 113.4,227.8 116.0,225.0 118.6,221.9 121.2,218.6 123.8,215.1 126.4,211.5 129.0,207.9 131.6,204.2 134.2,200.4 136.8,196.7 139.4,193.0 142.0,189.4 144.6,185.7 147.2,182.2 149.8,178.7 152.4,175.2 155.0,171.8 157.6,168.5 160.2,165.2 162.8,162.0 165.4,158.9 168.0,155.9 170.6,152.9 173.2,150.0 175.8,147.1 178.4,144.3 181.0,141.6 183.6,139.0 186.2,136.4 188.8,133.9 191.4,131.4 194.0,129.0 196.6,126.6 199.2,124.3 201.8,122.1 204.4,119.9 207.0,117.8 209.6,115.7 212.2,113.7 214.8,111.7 217.4,109.8 220.0,107.9 222.6,106.1 225.2,104.2 227.8,102.5 230.4,100.8 233.0,99.1 235.6,97.5 238.2,95.9 240.8,94.4 243.4,92.9 246.0,91.4 248.6,90.0 251.2,88.5 253.8,87.2 256.4,85.8 259.0,84.5 261.6,83.3 264.2,82.0 266.8,80.8 269.4,79.6 272.0,78.5 274.6,77.4 277.2,76.3 279.8,75.2 282.4,74.2 285.0,73.1 287.6,72.1 290.2,71.2 292.8,70.2 295.4,69.3 298.0,68.4 300.6,67.5 303.2,66.7 305.8,65.8 308.4,65.0 311.0,64.2 313.6,63.4 316.2,62.7 318.8,61.9 321.4,61.2 324.0,60.5 326.6,59.8 329.2,59.1 331.8,58.5 334.4,57.9 337.0,57.2 339.6,56.6 342.2,56.0 344.8,55.4 347.4,54.9 350.0,54.3 352.6,53.8 355.2,53.3 357.8,52.8 360.4,52.3 363.0,51.8 365.6,51.3 368.2,50.8 370.8,50.4 373.4,49.9 376.0,49.5 378.6,49.1 381.2,48.7 383.8,48.3 386.4,47.9 389.0,47.5 391.6,47.1 394.2,46.8 396.8,46.4 399.4,46.1 402.0,45.7 404.6,45.4 407.2,45.1 409.8,44.8 412.4,44.5 415.0,44.2 417.6,43.9 420.2,43.6 422.8,43.3 425.4,43.1 428.0,42.8 430.6,42.5 433.2,42.3 435.8,42.0 438.4,41.8 441.0,41.6 443.6,41.3 446.2,41.1 448.8,40.9 451.4,40.7 454.0,40.5 456.6,40.3 459.2,40.1 461.8,39.9 464.4,39.7 467.0,39.5 469.6,39.4 472.2,39.2 474.8,39.0 477.4,38.8 480.0,38.7 482.6,38.5 485.2,38.4 487.8,38.2 490.4,38.1 493.0,37.9 495.6,37.8 498.2,37.7 500.8,37.5 503.4,37.4 506.0,37.3 508.6,37.1 511.2,37.0 513.8,36.9 516.4,36.8 519.0,36.7 521.6,36.6 524.2,36.5 526.8,36.4 529.4,36.3 532.0,36.2 534.6,36.1 537.2,36.0 539.8,35.9 542.4,35.8 545.0,35.7 547.6,35.6 550.2,35.5 552.8,35.5 555.4,35.4 558.0,35.3 560.6,35.2 563.2,35.2 565.8,35.1 568.4,35.0 571.0,35.0 573.6,34.9 576.2,34.8 578.8,34.8 581.4,34.7 584.0,34.6 586.6,34.6 589.2,34.5 591.8,34.5 594.4,34.4 597.0,34.4 599.6,34.3 602.2,34.3 604.8,34.2 607.4,34.2 610.0,34.1" class="ln s-ana w2" fill="none"/>
+<text x="618" y="38.1" class="t-ana sm">line</text>
+<polyline points="64.0,235.9 66.6,235.9 69.2,235.9 71.8,235.9 74.4,235.9 77.0,235.9 79.6,235.9 82.2,235.9 84.8,235.9 87.4,235.9 90.0,235.9 92.6,234.0 95.2,232.0 97.8,230.0 100.4,228.0 103.0,226.1 105.6,224.1 108.2,222.2 110.8,220.3 113.4,218.5 116.0,216.6 118.6,214.8 121.2,213.0 123.8,211.2 126.4,209.4 129.0,207.6 131.6,205.9 134.2,204.1 136.8,202.4 139.4,200.7 142.0,199.1 144.6,197.4 147.2,195.8 149.8,194.1 152.4,192.5 155.0,190.9 157.6,189.3 160.2,187.8 162.8,186.2 165.4,184.7 168.0,183.2 170.6,181.7 173.2,180.2 175.8,178.7 178.4,177.3 181.0,175.8 183.6,174.4 186.2,173.0 188.8,171.6 191.4,170.2 194.0,168.8 196.6,167.5 199.2,166.1 201.8,164.8 204.4,163.5 207.0,162.2 209.6,160.9 212.2,159.6 214.8,158.3 217.4,157.1 220.0,155.8 222.6,154.6 225.2,153.4 227.8,152.2 230.4,151.0 233.0,149.8 235.6,148.6 238.2,147.5 240.8,146.3 243.4,145.2 246.0,144.1 248.6,142.9 251.2,141.8 253.8,140.8 256.4,139.7 259.0,138.6 261.6,137.5 264.2,136.5 266.8,135.5 269.4,134.4 272.0,133.4 274.6,132.4 277.2,131.4 279.8,130.4 282.4,129.4 285.0,128.5 287.6,127.5 290.2,126.6 292.8,125.6 295.4,124.7 298.0,123.8 300.6,122.9 303.2,122.0 305.8,121.1 308.4,120.2 311.0,119.3 313.6,118.5 316.2,117.6 318.8,116.7 321.4,115.9 324.0,115.1 326.6,114.2 329.2,113.4 331.8,112.6 334.4,111.8 337.0,111.0 339.6,110.2 342.2,109.5 344.8,108.7 347.4,107.9 350.0,107.2 352.6,106.4 355.2,105.7 357.8,105.0 360.4,104.2 363.0,103.5 365.6,102.8 368.2,102.1 370.8,101.4 373.4,100.7 376.0,100.1 378.6,99.4 381.2,98.7 383.8,98.0 386.4,97.4 389.0,96.7 391.6,96.1 394.2,95.5 396.8,94.8 399.4,94.2 402.0,93.6 404.6,93.0 407.2,92.4 409.8,91.8 412.4,91.2 415.0,90.6 417.6,90.0 420.2,89.4 422.8,88.9 425.4,88.3 428.0,87.8 430.6,87.2 433.2,86.7 435.8,86.1 438.4,85.6 441.0,85.0 443.6,84.5 446.2,84.0 448.8,83.5 451.4,83.0 454.0,82.5 456.6,82.0 459.2,81.5 461.8,81.0 464.4,80.5 467.0,80.0 469.6,79.5 472.2,79.1 474.8,78.6 477.4,78.1 480.0,77.7 482.6,77.2 485.2,76.8 487.8,76.3 490.4,75.9 493.0,75.5 495.6,75.0 498.2,74.6 500.8,74.2 503.4,73.8 506.0,73.4 508.6,72.9 511.2,72.5 513.8,72.1 516.4,71.7 519.0,71.4 521.6,71.0 524.2,70.6 526.8,70.2 529.4,69.8 532.0,69.4 534.6,69.1 537.2,68.7 539.8,68.3 542.4,68.0 545.0,67.6 547.6,67.3 550.2,66.9 552.8,66.6 555.4,66.2 558.0,65.9 560.6,65.6 563.2,65.2 565.8,64.9 568.4,64.6 571.0,64.3 573.6,63.9 576.2,63.6 578.8,63.3 581.4,63.0 584.0,62.7 586.6,62.4 589.2,62.1 591.8,61.8 594.4,61.5 597.0,61.2 599.6,60.9 602.2,60.6 604.8,60.4 607.4,60.1 610.0,59.8" class="ln s-acc w2" fill="none"/>
+<text x="618" y="63.8" class="t-acc sm">one lump</text>
+</svg>
+<figcaption>The end of the uniform RC line and the single lump with the same total resistance and capacitance, from the run.</figcaption>
+</figure>
+
+<p>Both circuits have 10&nbsp;k&Omega; and 1&nbsp;pF in total, a time constant of 10&nbsp;ns, and the step comes at 1&nbsp;ns. The single lump is the familiar exponential: 0.593&nbsp;V at 10&nbsp;ns. The distributed line starts later, because the charge has to diffuse along it, and then rises faster: 0.861&nbsp;V at 10&nbsp;ns. It crosses half of the step about 3.8&nbsp;ns after the edge where the lump needs 6.9&nbsp;ns. A wire modelled as one resistor and one capacitor is too slow by nearly a factor of two, and that is the reason this model exists.</p>
+
+<p>With <code>isperl</code> given, each capacitor of the ladder becomes a reverse-biased diode, for a resistor diffused into silicon.</p>
+
+<h3>Limits</h3>
+
+<ul>
+<li>A line holds the time step. A lossy line with inductance takes no step longer than its delay, so a short line in a long run makes the run slow. If the line is much shorter than every edge, replace it with a capacitor.</li>
+<li>In DC and at the operating point a lossless line is a wire, and a lossy line is its series resistance.</li>
+<li><code>SingleLossyTransmissionLine</code> approximates the line with a rational function, and some lines have no good approximation: a heavy loss, of more than about 3 nepers along the line, a line whose loss comes from its conductance alone, and the special case <code>G/C = R/L</code>. These are refused by name when the design is built. ngspice runs the first two, with a result that grows without bound, and stops at the third. Use <code>LossyTransmissionLine</code> for such a line.</li>
+<li>ngspice 47 has no working small-signal model of the <code>Y</code> and <code>P</code> lines: its AC analysis of the first prints nearly zero at every frequency, and of the second stops. Here both have their AC model, the line's own, so an AC result with these two lines differs from ngspice's on purpose.</li>
+<li>ngspice starts the <code>Y</code> and <code>P</code> lines of a transient with an empty past, so a line that carries current at the operating point jumps at the first step. Here the past of a line is its operating point, and the transient starts in equilibrium. The same holds for the lossy line, whose initial conditions <code>v1</code>, <code>i1</code>, <code>v2</code>, <code>i2</code> set the wave that arrives during the first delay.</li>
+<li><code>LossyTransmissionLine</code> with <code>r</code>, <code>l</code> and <code>c</code> integrates the line's impulse responses exactly where ngspice interpolates them. The two differ by the interpolation error of ngspice's method, which shrinks with the square of the time step.</li>
+</ul>
+
+</section>
