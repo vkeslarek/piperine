@@ -9,6 +9,7 @@ use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
+use crate::port_path::{PortPath, PortTarget};
 use crate::table::TableCell;
 use crate::held::Held;
 use crate::session::paths::PrunedPlacement;
@@ -29,6 +30,8 @@ pub enum Probe {
         path: String,
         /// Type used to decode the net's value.
         value_type: ValueType,
+        /// The path of the port the entry named, when it is a port of a placed instance and not the net's own path.
+        written: Option<String>,
     },
     /// The value of the discrete net at `path` when it holds an enum, a tuple, an array, a struct or an
     /// `Option`, read by `shape`; with `leaf`, the one leaf of it the entry named (`Top.st.n`,
@@ -243,8 +246,7 @@ impl Probe {
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
             if ir.is_ground_alias(&path) {
-                let why = "a fixed zero-potential branch joins it to ground, so it has no unknown of its own: its potential is 0";
-                return Err(Failure::Host { code: "E0801", message: format!("`{entry}` is a node the design merges with ground: {why}") });
+                return Err(Probe::merged_with_ground(entry));
             }
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
@@ -283,10 +285,36 @@ impl Probe {
                 }
             }
         }
+        for path in full(entry) {
+            if let Some(target) = PortPath::target(ir, &path) {
+                return Probe::of_port(ir, top, (entry, path.clone()), target);
+            }
+        }
         if let Some(why) = Probe::absent_node(ir, top, entry) {
             return Err(Probe::nothing(entry, &why));
         }
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+    }
+
+    /// The refusal of `entry`, a node that is ground.
+    fn merged_with_ground(entry: &str) -> Failure {
+        let why = "a fixed zero-potential branch joins it to ground, so it has no unknown of its own: its potential is 0";
+        Failure::Host { code: "E0801", message: format!("`{entry}` is a node the design merges with ground: {why}") }
+    }
+
+    /// The probe of the port at `path` that `entry` names, which stands for `target`: its column is named by the port.
+    fn of_port(ir: &Ir, top: &str, (entry, path): (&str, String), target: PortTarget) -> Result<Probe, Failure> {
+        match target {
+            PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), path }),
+            PortTarget::Ground => Err(Failure::Host { code: "E0801", message: format!("`{entry}` is a port connected to ground: its potential is 0, and it has no unknown of its own") }),
+            PortTarget::Net(net) => match Probe::resolve(ir, top, &net) {
+                Ok(Probe::Net { path: net, value_type, .. }) => Ok(Probe::Net { path: net, value_type, written: Some(path) }),
+                Ok(found) => Ok(found.written_as(path)),
+                Err(_) => Err(Probe::nothing(entry, &format!("it is the port that `{net}` is connected to, and nothing has that path"))),
+            },
+            PortTarget::Elements(subscripts) => Err(Probe::nothing(entry, &format!("the port is a part of an array, read by its elements {}", subscripts.join(", ")))),
+            PortTarget::Absent(why) => Err(Probe::nothing(entry, &why)),
+        }
     }
 
     /// The probe of the composite param, or of a leaf of it, that `path` names (`Top.p`, `Top.p.x`, `Top.num[2]`): a
@@ -399,7 +427,7 @@ impl Probe {
     }
 
     /// The instance that declares the net `net` and the carrier it is there.
-    fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
+    pub(crate) fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
         let declared = net.declared_by();
         let at = (0..declared.body().carriers().len()).find(|c| declared.net(*c).is_some_and(|n| n.path() == net.path()))?;
         Some((declared, &declared.body().carriers()[at]))
@@ -443,6 +471,14 @@ impl Probe {
                 let elements = Probe::signal_elements(found.body(), name);
                 if !elements.is_empty() {
                     return elements.into_iter().map(|element| Probe::resolve(ir, top, &format!("{instance}.{element}"))).collect();
+                }
+            }
+        }
+        // a port that is a row of an array has no value as a whole either
+        if Probe::resolve(ir, top, entry).is_err() {
+            for path in [entry.to_string(), format!("{top}.{entry}")] {
+                if let Some(PortTarget::Elements(subscripts)) = PortPath::target(ir, &path) {
+                    return subscripts.iter().map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
                 }
             }
         }
@@ -529,7 +565,7 @@ impl Probe {
         let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_));
         match CellShape::of(ir, ty) {
             Some(shape) if !scalar => Probe::Shaped { path, shape, leaf, written: None },
-            _ => Probe::Net { value_type: ir.carried(ty), path },
+            _ => Probe::Net { value_type: ir.carried(ty), path, written: None },
         }
     }
 
@@ -628,8 +664,8 @@ impl Probe {
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
+            Probe::Shaped { written: Some(written), .. } | Probe::Net { written: Some(written), .. } => written.clone(),
             Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::OperatingPointVariable { path, .. } => path.clone(),
-            Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
             Probe::Term { path, .. } => format!("i({path})"),
@@ -662,7 +698,7 @@ impl Probe {
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
-            Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
+            Probe::Net { path, value_type: ty, .. } | Probe::Param { path, value_type: ty } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }

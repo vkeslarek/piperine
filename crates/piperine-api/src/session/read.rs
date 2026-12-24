@@ -86,7 +86,7 @@ impl Session {
         };
         let circuit = self.circuit.as_ref().ok_or_else(unknown)?;
         match probe {
-            Probe::Net { path, value_type } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
+            Probe::Net { path, value_type, .. } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
             Probe::Shaped { path, shape, leaf, .. } => Probe::shown(shape, leaf.as_deref(), &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
             _ => Err(unknown()),
         }

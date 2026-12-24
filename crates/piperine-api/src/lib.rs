@@ -66,6 +66,7 @@ mod json_record;
 pub mod param_text;
 pub mod params;
 pub mod plot;
+mod port_path;
 pub mod probe;
 pub mod project;
 pub mod record;
