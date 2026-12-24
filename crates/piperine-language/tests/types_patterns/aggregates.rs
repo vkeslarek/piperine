@@ -517,3 +517,11 @@ fn two_sites_giving_a_field_two_composite_types_is_e0605() {
     assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0605"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     assert!(found[0].diagnostic.message.contains("`v`"), "{}", found[0].diagnostic.message);
 }
+
+#[test]
+fn a_pattern_that_names_a_float_constant_says_which_name_is_the_constant() {
+    // §1.6.2 (question 78): `inf` is a constant of the prelude, so `let inf = 3.0;` binds nothing. The message was "expected `f64`, found `f64`"
+    for source in [CheckedSource::source("", "let inf = 3.0;"), CheckedSource::source("fn f(x: f64) -> f64 { match x { inf => 1.0, _ => 0.0 } }", "let y = f(1.0);"), CheckedSource::source("const LIMIT: f32 = 2.0;", "let LIMIT = true;")] {
+        CheckedSource::assert_refused(&source, "E0180", "names a constant in scope, so it is that constant and no new name");
+    }
+}

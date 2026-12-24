@@ -333,6 +333,9 @@ impl PatternTyping<'_, '_> {
                 DeclarationKind::Const(c) => {
                     self.reach(d);
                     let found = self.expressions().lower_type(c.value_type)?;
+                    if found.is_float() {
+                        return self.float_constant_pattern(file, span, d);
+                    }
                     if found != *scrut {
                         self.mismatch(file, span, scrut, &found);
                         return None;
@@ -353,6 +356,16 @@ impl PatternTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// `E0180` for the float constant `constant` as a pattern (§1.6.2): the name is the constant wherever it is in scope, so it binds
+    /// no new name, and a float constant is no pattern. The message says which constant the name is, `inf` of the prelude among them.
+    fn float_constant_pattern(&mut self, file: FileId, span: Span, constant: crate::pom::DeclarationId) -> Option<Matched> {
+        let name = self.state.design.declaration_data(constant).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let message = format!("mismatched types: `{name}` names a constant in scope, so it is that constant and no new name, and a float constant is not a pattern (§1.6.2)");
+        let diagnostic = crate::msl::Diagnostic::new("E0180", message, span, "a float constant, not a new name").with_help("to bind the value, write another name; to compare with the constant, write `==`");
+        self.report(file, diagnostic);
+        None
     }
 
     /// The name of the unit struct `declaration` as a pattern (§1.6.6): it matches the one value of that struct.
