@@ -1,6 +1,6 @@
 //! `RunCommand`: `piperine run`. Discover the project, take the run, open the
-//! session, print the header, every record as it arrives, an empty line and the result table, then one block for each
-//! Fourier table of the run.
+//! session, print the header, every record as it arrives, an empty line and the result table, then the gradient table of a
+//! run with `gradients` and one block for each Fourier table of the run.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
 use std::io::{self, Write};
@@ -13,6 +13,7 @@ use crate::commands::{Locate, Warnings};
 use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
+use crate::render::gradients::GradientTable;
 use crate::render::record::RecordLine;
 use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
@@ -204,7 +205,7 @@ impl RunCommand {
     }
 
     /// The table of the run as the request asks: the CSV file (already written as the run went when the options named it), else
-    /// the text table, then the plot.
+    /// the text table; then the gradients, the Fourier tables and the plot.
     fn write_result(spec: &RunSpec, session: &Session, table: &Table, base: &Path, out: &Out) -> Result<(), CommandRunStop> {
         let mut out = out.borrow_mut();
         writeln!(out)?;
@@ -222,6 +223,10 @@ impl RunCommand {
                     TextTable::write_summary(&Table::summary(report), &mut *out)?;
                 }
             }
+        }
+        // after the table or the `wrote` line, never in the CSV: the derivatives of the run's records
+        if let Some(gradients) = &session.outcome().gradients {
+            GradientTable::write(gradients, &mut *out)?;
         }
         // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
         Self::write_fourier(&session.outcome().fourier, &mut *out)?;
