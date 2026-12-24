@@ -2597,3 +2597,4 @@ piperine-api	params	a_draw_is_centred_on_the_value_of_the_option	kept: a distrib
 piperine-api	params	a_search_moves_the_value_of_the_option	kept: a search moves the `Some` of an `Option`
 piperine-api	params	an_option_that_holds_no_value_is_neither_drawn_nor_searched	kept: `none` is refused by name as a centre and as a start
 piperine-api	params	an_option_has_no_gradient	kept: a gradient with respect to an `Option` is `E0809`
+piperine	tests/book	the_isolated_declaration_checks	kept: asserts that the declaration of mcu-time#10, an `extern "cosim"` module with `isolated: bool = true`, passes the check; its nearest test in the file, the_echoes_and_the_watchdog_lines_compile, asserts that the Rust fragments of the chapter compile
