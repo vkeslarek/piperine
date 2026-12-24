@@ -483,7 +483,8 @@ impl AccessUse {
         let mut shape = SpecifiedShape::valid();
         shape.terms[0].operator = term_operator::DELAY;
         let read = RawRead { aspect: self.aspect, index: 0, element: 0 };
-        let write = RawWrite { aspect: self.aspect, index: 0 };
+        // discrete pin 0 is a parameter, which nothing writes (ABI §5.2): the write of a discrete pin is of the flag
+        let write = RawWrite { aspect: self.aspect, index: u32::from(self.aspect == aspect::DISCRETE_PIN_VALUE) };
         let pins = matches!(self.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED);
         let firing = Rows::write(aspect::EVENT_PIN_FIRED, 0);
         if Self::is_kernel_aspect(self.aspect) {
@@ -591,6 +592,27 @@ fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
     assert!(tried >= 100 && refused > 50, "the cells were tried: {tried}, of which {refused} refused");
     let named: usize = specification.access_rows.iter().map(|row| row.aspect_names.len()).sum();
     assert_eq!(named, 28, "every aspect is in a row of the table");
+}
+
+#[test]
+fn a_write_or_a_commit_site_on_a_parameter_is_refused() {
+    // ABI §5.2, chapter 10 V8: only the host writes a parameter; the same write and the same site on the flag are valid
+    let written = |index: u32| {
+        let mut shape = SpecifiedShape::valid();
+        shape.functions.push(Rows::function("d", "t.msl:21:1", vec![], vec![Rows::write(aspect::DISCRETE_PIN_VALUE, index)], vec![]));
+        shape.refusal()
+    };
+    let committed = |index: u32| {
+        let site = RawCommitSite { target: Rows::write(aspect::DISCRETE_PIN_VALUE, index), offset: 0, length: 1, flags: 0, minimum_delay: 0.0 };
+        Cases::changed(|s| s.reactions[0].commit_sites = Leaked::list(vec![site])).refusal()
+    };
+    assert_eq!((written(1), committed(1)), (None, None), "the flag is a private pin");
+    let refused = [(written(0), "functions", "d", "t.msl:21:1"), (committed(0), "reactions", "react", "t.msl:10:1")];
+    for (refusal, table, name, origin) in refused {
+        let refusal = refusal.unwrap_or_else(|| panic!("{name} targets the parameter r"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str(), refusal.origin.as_str()), (Rule::AccessNotAllowed, table, name, origin), "{refusal}");
+        assert!(refusal.to_string().contains("the parameter r, which only the host writes"), "{refusal}");
+    }
 }
 
 #[test]
