@@ -87,6 +87,16 @@ impl Ir {
         &self.aggregates
     }
 
+    /// The levels of the `Repr` the author of the struct or enum `value_type` wrote by hand (§2 rule 2); `None` for every other
+    /// type, a derived layout included.
+    pub fn hand_written_levels(&self, value_type: &ValueType) -> Option<u32> {
+        let (ValueType::Struct(id) | ValueType::Enum(id)) = value_type else { return None };
+        match self.types.get(id.index())?.repr {
+            ReprForm::HandWritten { width, .. } => Some(width),
+            ReprForm::Derived => None,
+        }
+    }
+
     /// The value type a pin carries: an enum with a handwritten representation of at most 64 bits
     /// uses that width; otherwise a fieldless enum with a tag of 1 to 64 levels uses its tag.
     /// All remaining types remain unchanged.

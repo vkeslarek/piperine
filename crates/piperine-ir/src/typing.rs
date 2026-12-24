@@ -7,7 +7,7 @@
 //! or `bool`: these rules apply once an operand is an integer, or for the operators M1 does not
 //! have.
 
-use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, PresencePart, UnaryOp, ValueType};
+use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, PresencePart, ReprForm, UnaryOp, ValueType};
 
 /// Checks value-form operand types and derives their result types.
 pub(crate) struct Typing;
@@ -118,9 +118,14 @@ impl Typing {
 
     /// How many levels a value of this type has in the type arena `types` (§2 table): the scalars as
     /// `levels`, a tuple, an array and a struct from their parts, an enum its tag then
-    /// its widest payload. `None` for an unsupported layout, invalid type reference or overflow.
+    /// its widest payload, a struct or an enum whose `Repr` the author wrote the `WIDTH` of that `Repr`. `None` for an unsupported layout, invalid type reference or overflow.
     pub(crate) fn levels_in(t: &ValueType, types: &[TypeData]) -> Option<u32> {
         let sum = |parts: &[ValueType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(Typing::levels_in(part, types)?));
+        if let ValueType::Struct(id) | ValueType::Enum(id) = t
+            && let ReprForm::HandWritten { width, .. } = types.get(id.index())?.repr
+        {
+            return Some(width);
+        }
         match t {
             // `()` adds no level (§2)
             ValueType::Unit => Some(0),

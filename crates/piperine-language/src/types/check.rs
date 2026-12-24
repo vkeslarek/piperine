@@ -313,11 +313,17 @@ impl<'d> Checker<'d> {
         }
     }
 
-    /// Check the worklist until it is empty, then the conflicts between definitions and the coercions of a closure that captures to a
+    /// Check the worklist until it is empty, and with it the hand-written layout of every type the check of a top used; then the conflicts between definitions and the coercions of a closure that captures to a
     /// function pointer, which wait for every value of the check.
     fn drain(&mut self) {
-        while let Some(decl) = self.worklist.queue.pop_front() {
-            self.declaration(decl);
+        loop {
+            while let Some(decl) = self.worklist.queue.pop_front() {
+                self.declaration(decl);
+            }
+            // a check that judges declarations is seeded with the ones it judges, every `impl` among them
+            if self.judges_declarations || !self.trait_typing().reach_hand_written_reprs() {
+                break;
+            }
         }
         self.modules().record_conflicts();
         self.expressions().refuse_capturing_pointers();
