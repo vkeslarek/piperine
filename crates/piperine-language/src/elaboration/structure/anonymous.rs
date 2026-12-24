@@ -121,6 +121,13 @@ impl WrittenPlacements {
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// The placement of `module` whose component, the indexes of the loops around it aside, is `component` (`gate`, `init#[0]`).
+    pub(super) fn placement_named(&mut self, module: DeclarationId, component: &str) -> Option<BodyExpressionId> {
+        let design = self.state.design;
+        let written = self.state.structure.written_placements.entry(module).or_insert_with(|| WrittenPlacements::of(design, module));
+        written.components.iter().find(|(_, named)| named.to_string() == component).map(|(call, _)| *call)
+    }
+
     /// The name of the instance the placement `call` of `module` makes in the instance of `module`, `loops` the index in each loop
     /// unrolled around it, outermost first.
     pub(super) fn instance_name(&mut self, module: DeclarationId, call: BodyExpressionId, loops: Vec<u64>) -> String {

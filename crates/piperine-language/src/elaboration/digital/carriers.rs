@@ -177,9 +177,9 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) analog_begun: bool,
     /// For a reach frame (`reach/fields.rs`), the index of the child it stands for in the body's children.
     pub(in crate::elaboration) child: Option<u32>,
-    /// For a reach frame below another (`reach/fields.rs`), the placement it stands for in the parent reach frame and the ordinals of its
+    /// For a reach frame below another (`reach/fields.rs`), the call that places it in the module of the parent reach frame and the ordinals of its
     /// iteration there: a child of a child, reached through the chain of `parent`s up to the frame of a child of the body.
-    pub(in crate::elaboration) placement: Option<(DeclarationId, Vec<u64>)>,
+    pub(in crate::elaboration) placement: Option<(BodyExpressionId, Vec<u64>)>,
     /// For a reach frame, the call that places its module: what its node ports are connected to (`reach/port_nodes.rs`).
     pub(in crate::elaboration) connection: Option<BodyExpressionId>,
     /// The node ports of a reach frame whose connection is being read, which no other read of it goes through.
@@ -405,8 +405,8 @@ impl DigitalLowering<'_, '_, '_> {
             _ => true,
         };
         let init = match init {
-            // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
-            Some(expr) if self.state.structure.generated.of(decl).is_some() => {
+            // an array made by a generation `for`: the initial value is one element's, folded for each iteration (§8.2.23)
+            Some(expr) if array.is_some() && self.state.structure.generated.of(decl).is_some() => {
                 let shape = array.clone()?;
                 Some(self.generated_array_initial_value(decl, expr, &shape, &ty)?)
             }

@@ -54,6 +54,15 @@ digital for Top {
 }
 ";
 
+/// A counter of a placed digital module, 1, 2 and 3 from 5 ns, 15 ns and 25 ns, beside a value nothing changes, one that follows the
+/// counter and one that follows the time.
+const COUNTED: &str = "module Clock(out clk: Bit = false) {}
+digital for Clock { on clk.changed() { clk <- !clk after 5n; } }
+module Cell(in clk: Bit, out q: Bit<u8> = 0) { signal d: Bit<u8> = 3; let fixed = d as f64 * 2.0; let follows = q as f64 * 2.0; let time = 1e9 * now(); }
+digital for Cell { on clk.rise() { q <- q + 1; } on settle() { emit(\"point\", t: now()); } }
+module Top() { signal clk: Bit; signal q: Bit<u8>; let clock = Clock(clk); let cell = Cell(clk, q); }
+";
+
 /// The same value beside an unknown, in a design whose equations read nothing of `n`.
 const BESIDE_AN_UNKNOWN: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
 analog for Top { i(a, gnd) +> 1n * ddt(a) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
@@ -234,6 +243,30 @@ fn a_printed_let_has_a_row_where_it_changes() {
     }
     let beside = Observation::of(BESIDE_AN_UNKNOWN, &["twice"]);
     assert_eq!((beside.row_at(0.0), beside.row_at(30e-9)), (0.0, 10.0), "{:?}", beside.table.rows);
+}
+
+#[test]
+fn a_printed_let_makes_no_step_of_its_own() {
+    // nothing continuous: the run has its start and its stop, and a row more only where the printed value changes
+    assert_eq!(Observation::unmoved(COUNTED, "q").field("point", "t").len(), 2);
+    assert_eq!(Observation::of(COUNTED, &["q"]).table.rows.len(), 2);
+    assert_eq!(Observation::unmoved(COUNTED, "cell.fixed").field("point", "t").len(), 2);
+    assert_eq!(Observation::of(COUNTED, &["cell.fixed"]).table.rows.len(), 2);
+    assert_eq!(Observation::unmoved(COUNTED, "cell.follows").field("point", "t").len(), 2);
+    let followed = Observation::of(COUNTED, &["cell.follows"]);
+    assert_eq!(followed.table.rows.len(), 5, "{:?}", followed.table.rows);
+    for (time, value) in [(0.0, 0.0), (5e-9, 0.0), (15e-9, 2.0), (25e-9, 4.0), (30e-9, 6.0)] {
+        assert_eq!(followed.row_at(time), value, "at {time:e}: {:?}", followed.table.rows);
+    }
+}
+
+#[test]
+fn a_printed_let_that_follows_the_time_has_the_rows_of_a_waveform() {
+    let run = Observation::unmoved(COUNTED, "cell.time");
+    assert_eq!(run.field("point", "t").len(), 2, "its steps are no time points");
+    let printed = Observation::of(COUNTED, &["cell.time"]);
+    assert!(printed.table.rows.len() > 10, "{:?}", printed.table.rows);
+    assert!((printed.row_at(30e-9) - 30.0).abs() < 1e-9);
 }
 
 #[test]

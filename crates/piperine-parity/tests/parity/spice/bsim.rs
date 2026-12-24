@@ -357,7 +357,7 @@ fn the_bsim3_v32_writes_a_record_for_each_bound_ngspice_warns_of() {
 }
 
 /// The relaxation constant of the non-quasi-static charge node of `Bsim3V32`, `tconst` (the operating-point variable
-/// `relaxation_constant`), against the formula of `b3v32temp.c` 689-690 as the model defines it (deviation BSIM3V32-2):
+/// `relaxation_constant`), against the formula of `b3v32temp.c` 689-690 as the model defines it:
 /// `u0temp mulu0 elm / (cox weffCV leffCV^3)`. ngspice's instance copy (873) divides by a stale `sqrt(1 + nlx/leff)`
 /// where `leffCV^2` is meant, so ngspice is no oracle of it; the cells compare it only through cards that compensate.
 struct RelaxationConstant;

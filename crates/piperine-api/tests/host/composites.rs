@@ -306,3 +306,39 @@ fn core03_ac2_host_sets_param_no_device_pin_nothing() {
     session.set("Top.spare", HostValue::Real(2.0), At::Start).expect("a param no pin holds and nothing derives from");
     assert_eq!(Printed::rows(session), [("Top.spare".to_string(), TableCell::Real(2.0))]);
 }
+
+/// A child whose params hold a value of parts of each kind, and which reads none of them.
+const PARTS: &str = "enum Drive { Off, Level(f64) }\n\
+module Load(a: Electrical) {\n    limit: Option<f64> = Some(2.0);\n    drive: Drive = Drive::Level(0.5);\n    window: (f64, bool) = (1.0, true);\n    steps: [f64; 2] = [3.0, 4.0];\n}\n\
+analog for Load { i(a, gnd) +> 1e-3 * v(a, gnd); }\n\
+module Top() {\n    signal a: Electrical;\n    let load = Load(a);\n}\n";
+
+#[test]
+fn a_param_of_parts_of_a_child_prints_its_value() {
+    // §21, part VIII: a param is read by its path whatever its type, whole or by one leaf
+    let rows = Printed::rows(Printed::open(PARTS, &["load.limit", "load.drive", "load.window", "load.steps", "load.window.1", "load.steps[1]"]));
+    let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Top.load.limit", "Top.load.drive", "Top.load.window", "Top.load.steps", "Top.load.window.1", "Top.load.steps[1]"]);
+    for (name, cell) in &rows[..4] {
+        assert!(matches!(cell, TableCell::Composite(_)), "`{name}` is a value of parts: {cell:?}");
+    }
+    assert_eq!(rows[4].1, TableCell::Bool(true));
+    assert_eq!(rows[5].1, TableCell::Real(4.0));
+}
+
+#[test]
+fn a_print_entry_of_no_name_is_refused_by_the_name_it_was_given() {
+    // §23.1, E0801: every analysis refuses the entry before it runs, and says which entry it is
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, PARTS).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    for entry in ["nowhere", "load.nowhere", "nowhere.limit", "load.steps[2]", "i(nowhere)"] {
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        match Session::open(&project, &spec, &CompileCache::shared().settings()) {
+            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(&format!("`{entry}`")), "{entry}: {message}"),
+            other => panic!("{entry}: E0801 expected, found {:?}", other.map(|_| "a session")),
+        }
+    }
+}

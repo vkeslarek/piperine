@@ -12,7 +12,7 @@
 use super::FunctionLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
+use piperine_ir::{FunctionId, BuildFunctionSpec, ExpressionId as LoweredExpr, GenericInstance, IrBuilder, ValueType};
 
 use super::instances::{ConcreteValue, FunctionInstance};
 use crate::evaluation::LeafArguments;
@@ -47,6 +47,13 @@ impl Variants {
     /// Whether the variant `id` reads a continuous value; `false` while it is being lowered.
     pub(in crate::elaboration) fn continuous(&self, id: FunctionId) -> bool {
         self.continuous.get(id.index()).copied().unwrap_or(false)
+    }
+
+    /// The body of the function `id`: of a variant lowered and still to be added to the IR, or of a function `builder` holds;
+    /// `None` while it is being lowered or after it failed.
+    pub(in crate::elaboration) fn body(&self, builder: &IrBuilder, id: FunctionId) -> Option<LoweredExpr> {
+        let waiting = self.specs.get(id.index()).and_then(Option::as_ref);
+        waiting.map(|spec| spec.body).or_else(|| builder.function_code(id))
     }
 
     /// Takes the next id for a function no source `fn` stands for, of result `result`, whose body is lowered after: a call in

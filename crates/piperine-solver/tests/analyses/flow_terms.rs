@@ -209,6 +209,12 @@ fn a_term_the_circuit_does_not_have_fails_the_sweep_by_name() {
 fn a_sweep_asked_for_no_term_gives_none() {
     let (mut circuit, ..) = FlowCircuits::low_pass();
     let result = circuit.ac(AnalysisContext::default()).expect("ac").solve_sweep(FlowCircuits::sweep()).expect("sweep");
+    // the three points asked for, a hundredfold apart from 1 kHz to 10 MHz: `all` below is not one of no points
+    let frequencies: Vec<f64> = result.iter().map(|step| step.frequency).collect();
+    assert_eq!(frequencies.len(), 3, "{frequencies:?}");
+    for (frequency, expected) in frequencies.iter().zip([1.0e3, 1.0e5, 1.0e7]) {
+        assert!((frequency / expected - 1.0).abs() <= 1.0e-12, "{frequencies:?}");
+    }
     assert!(result.iter().all(|step| step.term_phasor(&FlowCircuits::term("r1", "i")).is_none()));
 }
 

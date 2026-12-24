@@ -96,7 +96,7 @@ impl<'d> Elaborator<'d> {
 pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
     /// lacked (a hop through a type-parameter template, `reach/demands.rs`) or a `let` a reader cannot compute
-    /// (`reach/published_lets.rs`); zero when the type check refused the design.
+    /// (`reach/published_lets.rs`), or an explicit node of an operator that a reader of a child's value reaches; zero when the type check refused the design.
     pub passes: usize,
     /// How many statements the inputs of the sites of the `analog` blocks added, written again ahead of the arm or the inlined call
     /// their site stands in (§14 rule 9): at most one for each statement of the source.
@@ -209,7 +209,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         let reprs = self.values().lower_hand_written_reprs();
         self.functions().add_functions();
         self.values().set_hand_written_reprs(reprs);
-        self.hold_what_was_deferred();
+        // the arguments of an instance nest as deep as the chain of instances does
+        crate::stack::Stack::wide(|| self.hold_what_was_deferred());
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);

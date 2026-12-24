@@ -115,6 +115,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `p.inflow()` as a value: the flow of the ammeter branch of `p`, into one copy of an instance that stands for several.
     pub(in crate::elaboration) fn lower_inflow(&mut self, scope: &mut ElaboratorScope, receiver: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        // the ammeter of a placed child is of the child's body (`reach/published_lets.rs`)
+        if self.state.structure.frames[scope.values.frame].is_reached() {
+            if !self.structure().child_alone_computes(scope.values.frame) {
+                let span = self.state.design.expression_node(receiver).span;
+                self.refuse_unheld_flow(scope, span);
+            }
+            return None;
+        }
         let inside = self.lower_terminal(scope, receiver)?;
         self.open_ammeters(scope);
         let ammeter = self.state.analog.ammeters.iter().find(|ammeter| ammeter.inside == inside).copied();

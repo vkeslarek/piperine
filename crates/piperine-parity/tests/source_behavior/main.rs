@@ -18,6 +18,7 @@ mod local_values;
 mod multiplicity;
 mod nested_derivative;
 mod limited_exponential;
+mod limited_linearization;
 mod loop_exits;
 mod noise_density;
 mod operands;

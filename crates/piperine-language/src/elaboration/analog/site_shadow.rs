@@ -519,6 +519,15 @@ impl AnalogLowering<'_, '_, '_> {
         self.report(file, diagnostic);
     }
 
+    /// Refuses `call`, which the value of a body `let` holds that a loop of the run reads and that may not be evaluated ahead of the loop,
+    /// under the code [`Self::refuse_repeated`] gives a call written in the loop.
+    pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { site, file, span }: SiteCall) {
+        let name = site.name();
+        let code = if site.unrolls_its_loop() { "E0416" } else { "P0001" };
+        let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
+        self.report(file, Diagnostic::new(code, message, span, format!("a `{name}` read inside a loop")).with_help("bind the call alone to a name, and compute the rest of the value in the loop"));
+    }
+
     /// `P0001` for `call`, which stands in a closure the code calls through its value: the limiter of a `limit`, a kernel of a `convolve`.
     fn refuse_in_function_value(&mut self, call: Option<SiteCall>) {
         let Some(SiteCall { site, file, span }) = call else {
@@ -673,7 +682,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
         let given = self.state.digital.structure.convolutions[k as usize].clone();
         // an arm that is off for the whole analysis asks for no past and no kernel: one that is not finite there is none of its own (§14.14.11)
-        let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &scope.values).holds_local(*on));
+        let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values).holds_local(*on));
         let past = if never.is_some() { WhereOff::Zero } else { WhereOff::Finite };
         let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), past));
         let steady = inputs.next().map(|steady| {

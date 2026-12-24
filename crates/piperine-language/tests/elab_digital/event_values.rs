@@ -29,6 +29,11 @@ impl EventValueSource {
     fn events(printed: &str) -> Vec<&str> {
         printed.lines().map(str::trim).filter(|line| line.starts_with("event E")).collect()
     }
+
+    /// The kind of each event of `printed`, in order: `cross`, `changed` or `at`.
+    fn kinds(printed: &str) -> Vec<&str> {
+        EventValueSource::events(printed).into_iter().filter_map(|event| event.split_whitespace().nth(2)).collect()
+    }
 }
 
 #[test]
@@ -221,40 +226,68 @@ impl WatchedValue {
 #[test]
 fn a_watched_node_whose_definition_binds_a_name_is_watched() {
     // §13 rules 1, 3 and 12: `above` and `cross` watch the definition of an explicit node; what the
-    // definition binds is the event's own, in the table the drives of the body share. `SourceElaboration::ir` checks the `Ir`.
+    // definition binds is the event's own, in the table the drives of the body share. `above` is the crossing or the start with the
+    // potential above 0, so it has the event of its `init()` beside the crossing. `SourceElaboration::ir` checks the `Ir`.
     for value in WatchedValue::VALUES {
-        for event in ["above", "cross"] {
+        for (event, watched) in [("above", &["cross", "changed"][..]), ("cross", &["cross"])] {
             let source = WatchedValue::source(value, &format!("{event}(t)"));
             let printed = SourceElaboration::ir(&source, "Top").print_structural();
-            assert_eq!(EventValueSource::events(&printed).len(), 1, "{source}\n{printed}");
+            assert_eq!(EventValueSource::kinds(&printed), watched, "{source}\n{printed}");
         }
     }
 }
 
 #[test]
 fn a_watched_derivative_is_taken() {
-    // §10: a `ddx` is the derivative it names wherever it is written, a watched definition included
-    let source = WatchedValue::source("ddx(v(a) * v(a), v(a)) - 1.0", "above(t)");
-    let printed = SourceElaboration::ir(&source, "Top").print_structural();
-    assert_eq!(EventValueSource::events(&printed).len(), 1, "{printed}");
+    // §14.2.1: a `ddx` is the derivative it names wherever it is written, a watched definition included, in the crossing and in the
+    // test of the start `above` makes of the same potential, alone, under another guard and in a choice between events
+    let choice = "fn chosen(e: Event, f: Event, x: f64) -> Event { if x > 0.0 { e } else { f } }\n";
+    for (head, watched) in [
+        ("above(t)", &["cross", "changed"][..]),
+        ("above(t) && n == 0", &["cross", "changed"]),
+        ("n.changed() && potential(t) > 0.0", &["changed"]),
+        ("chosen(cross(a), n.changed(), potential(t))", &["cross", "changed"]),
+    ] {
+        let source = format!("{choice}{}", WatchedValue::source("ddx(v(a) * v(a), v(a)) - 1.0", head));
+        let printed = SourceElaboration::ir(&source, "Top").print_structural();
+        assert_eq!(EventValueSource::kinds(&printed), watched, "{source}\n{printed}");
+        assert!(!printed.contains("ddx("), "a derivative was not taken: {source}\n{printed}");
+    }
 }
 
 #[test]
 fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
-    // §13 rules 3 and 4: the argument of `at` and a tolerance of `cross` are any expression, named by a `let` of the module or not
-    let values = [
-        "[1n, 2n].iter().map(|k| k * (c as f64)).sum()",
-        "{ let s = 1n; for k in 0..3 { s += (c as f64) * 1n; } s }",
+    // §13 rules 3, 4 and 21: the argument of `at` is any expression of stage `discrete`, and a tolerance of `cross` one of stage `param`,
+    // named by a `let` of the module or not; a tolerance that reads a carrier through the `let` is `E0444`
+    let values: [fn(&str) -> String; 2] = [
+        |read| format!("[1n, 2n].iter().map(|k| k * {read}).sum()"),
+        |read| format!("{{ let s = 1n; for k in 0..3 {{ s += {read} * 1n; }} s }}"),
     ];
     for value in values {
-        for (name, head) in [("", format!("at({value})")), (value, "at(z)".to_string()), (value, "cross(t, etol: z)".to_string())] {
+        let (discrete, fixed) = (value("(c as f64)"), value("gain"));
+        let clean: &[&str] = &["at"];
+        for (name, head, watched) in [
+            ("", format!("at({discrete})"), Ok(clean)),
+            (&discrete, "at(z)".to_string(), Ok(clean)),
+            ("", format!("cross(t, etol: {fixed})"), Ok(&["cross"][..])),
+            (&fixed, "cross(t, etol: z)".to_string(), Ok(&["cross"])),
+            (&fixed, "cross(t, ttol: z)".to_string(), Ok(&["cross"])),
+            (&discrete, "cross(t, etol: z)".to_string(), Err("E0444")),
+        ] {
             let named = if name.is_empty() { String::new() } else { format!("let z = {name};") };
             let source = format!(
-                "module Top() {{ signal a: Electrical; signal t: Tracked; signal c: Bit<u8> = 3; signal n: Bit<u8> = 0; {named} }}\n\
+                "module Top() {{ gain: f64 = 3.0; signal a: Electrical; signal t: Tracked; signal c: Bit<u8> = 3; signal n: Bit<u8> = 0; {named} }}\n\
                  analog for Top {{ v(a) +> now(); potential(t) +> v(a) - 1.0; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
             );
-            let printed = SourceElaboration::ir(&source, "Top").print_structural();
-            assert_eq!(EventValueSource::events(&printed).len(), 1, "{source}\n{printed}");
+            match (SourceElaboration::run(&source, "Top"), watched) {
+                (Ok(ir), Ok(watched)) => {
+                    assert!(ir.check().is_empty(), "{:?}", ir.check());
+                    let printed = ir.print_structural();
+                    assert_eq!(EventValueSource::kinds(&printed), watched, "{source}\n{printed}");
+                }
+                (found, Err(code)) => assert_eq!(found.err().map(|found| SourceElaboration::codes(&found)), Some(vec![code.to_string()]), "{source}"),
+                (Err(found), Ok(_)) => panic!("{source}: {found:?}"),
+            }
         }
     }
 }

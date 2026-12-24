@@ -121,7 +121,7 @@ impl Session {
             Probe::Param { path, value_type } => {
                 let (instance, param) = path.rsplit_once('.')?;
                 if let Some(bytes) = table.exact_bytes(instance, param) {
-                    return Some(TableCell::decode_param(value_type, bytes));
+                    return Some(TableCell::of_param(path, value_type, bytes));
                 }
                 let value = table.get(instance, param);
                 Some(Ok(value.map_or(TableCell::Absent, |value| Held::new(path.clone(), value_type.clone(), value, Vec::new()).cell_at(0.0))))

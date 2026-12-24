@@ -181,11 +181,10 @@ impl Recorder {
     /// `from`.
     pub(crate) fn new(columns: Vec<Column>, labels: Vec<String>, from: f64) -> Recorder {
         let mut by_path: HashMap<String, Vec<usize>> = HashMap::new();
-        for (at, (column, label)) in columns.iter().zip(&labels).enumerate() {
+        for (at, column) in columns.iter().enumerate() {
             match column {
-                Column::Net { .. } | Column::Param { .. } => by_path.entry(label.clone()).or_default().push(at),
-                // a column showing one leaf of a net is still changed by the net's path
-                Column::Shaped { path, .. } | Column::Array { path, .. } => by_path.entry(path.clone()).or_default().push(at),
+                // a change names the net, whatever the column is labelled: a port of a child, or one leaf of the value
+                Column::Net { path, .. } | Column::Param { path, .. } | Column::Shaped { path, .. } | Column::Array { path, .. } => by_path.entry(path.clone()).or_default().push(at),
                 Column::Unknown { .. } | Column::Held { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. } => {}
             }
         }
@@ -523,7 +522,7 @@ impl Tap {
     pub(crate) fn cell(column: &Column, step: &StepView<'_>) -> Result<Option<TableCell>, Failure> {
         match column {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
-            Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
+            Column::Net { id, value_type: ty, .. } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
             Column::Shaped { id, shape, leaf, .. } => step.net(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose(),
             Column::Array { id, shape, leaf, .. } => {
                 // the bytes of the elements the column shows and no other; a change names them by their place in the whole
@@ -531,7 +530,7 @@ impl Tap {
                 let read = step.net_window(NetId(*id), part.range().start, part.shape.width());
                 read.map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()
             }
-            Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
+            Column::Param { id, path, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::of_param(path, ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),
             Column::Constant { cell } => Ok(Some(cell.clone())),
@@ -570,7 +569,7 @@ impl StepObserver for SinkTap<'_> {
         let steps = self.recorder.borrow().accepted_steps();
         // the start of the run is a row and no step
         if steps > 0 {
-            self.sink.progress(&Progress { at: Instant { time: step.time(), microstep: step.microstep() }, stop: self.stop, steps });
+            self.sink.progress(&Progress { at: Instant { time: step.instant_time(), microstep: step.microstep() }, stop: self.stop, steps });
         }
     }
 }
@@ -592,7 +591,8 @@ mod tests {
         }
 
         fn net(id: u32, ty: ValueType) -> Column {
-            Column::Net { id, value_type: ty }
+            let path = if id == 0 { "T.q" } else { "T.r" };
+            Column::Net { id, path: path.into(), value_type: ty }
         }
 
         /// The net `T.r`, an array of `length` carriers of shape `part`: whole, or its one `leaf`.
@@ -1302,10 +1302,10 @@ mod tests {
 
     #[test]
     fn a_leaf_of_an_element_the_value_does_not_hold_is_absent_until_it_does() {
-        // part VIII, the absent cell: `T.r[1].value` of an array of `Option<u8>` is absent while the element is `None`, 4
+        // part VIII, the absent cell: `T.r[1].Some.0` of an array of `Option<u8>` is absent while the element is `None`, 4
         // once it is `Some(4)` at 0.3, and absent again after the `None` at 0.8
         let option = CellShape::Option(Box::new(CellShape::Scalar(ValueType::UnsignedInteger(8))));
-        let mut recorder = Recorder::new(vec![ColumnSample::array(0, option, 2, Some("[1].value"))], vec!["T.r[1].value".into()], 0.0).with_grid(0.25, 1.0);
+        let mut recorder = Recorder::new(vec![ColumnSample::array(0, option, 2, Some("[1].Some.0"))], vec!["T.r[1].Some.0".into()], 0.0).with_grid(0.25, 1.0);
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Absent]));
         recorder.change("T.r[1]", 0.3, &[1, 4]);
         recorder.change("T.r[1]", 0.8, &[0, 0]);
@@ -1319,7 +1319,7 @@ mod tests {
     fn a_param_a_net_holds_is_held_between_two_steps() {
         // LR-05 AC 4: a param's net set at 0.6, between the steps at 0 and 1, shows 2 at 0.5 and 5 from 1.0 on
         let ty = ValueType::F64;
-        let mut recorder = Recorder::new(vec![Column::Param { id: 0, value_type: ty }], vec!["T.k".into()], 0.0).with_grid(0.5, 1.0);
+        let mut recorder = Recorder::new(vec![Column::Param { id: 0, path: "T.k".into(), value_type: ty }], vec!["T.k".into()], 0.0).with_grid(0.5, 1.0);
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Real(2.0)]));
         recorder.change("T.k", 0.6, &5.0f64.to_le_bytes());
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Real(5.0)]));
