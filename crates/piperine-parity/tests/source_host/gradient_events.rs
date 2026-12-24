@@ -437,12 +437,13 @@ fn a_grazing_crossing_in_the_step_that_reads_a_jump_is_e0807() {
 
 #[test]
 fn a_peak_just_under_its_level_in_the_step_that_reads_a_jump_is_e0808() {
-    // the peak, at 500.15 us, is inside the step from 500 to 500.25 us. It misses by 5e-7 V, and vth moves by 1e-6: the crossing would appear
-    let appearing = GrazingAfterAJump::at(500.15e-6, 1.0000005).finish();
+    // the peak, at 500.22 us, is inside the step from 500 to 500.25 us, after the middle of its last two stages (0.586 of the step and its end, so 500.198 us):
+    // an extremum before that is not looked for (D55). It misses by 5e-7 V, and vth moves by 1e-6: the crossing would appear
+    let appearing = GrazingAfterAJump::at(500.22e-6, 1.0000005).finish();
     assert_eq!(appearing.value(GrazingAfterAJump::SEEN), 0.0, "the crossing does not fire");
     EventNames::appears(appearing.missing(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD), "GradientGraze");
     // 1 mV short of the threshold no such change makes it fire: a true 0
-    let absent = GrazingAfterAJump::at(500.15e-6, 1.001).finish();
+    let absent = GrazingAfterAJump::at(500.22e-6, 1.001).finish();
     assert_eq!(absent.derivative(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD), 0.0);
 }
 
