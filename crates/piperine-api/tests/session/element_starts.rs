@@ -25,6 +25,8 @@ impl ElementStarts {
         let circuit = session.circuit().expect("a circuit");
         let mut analysis = circuit.transient(TransientAnalysisOptions::new(3e-6, 1e-7), AnalysisContext::default()).expect("a transient");
         let result = analysis.solve().unwrap_or_else(|error| panic!("{error}"));
+        let times = [result.get(0), result.last()].map(|step| step.expect("a point").time());
+        assert!(times[0] == 0.0 && (times[1] - 3e-6).abs() < 1e-12, "the points are the start and the stop: {times:?}");
         let at = |point: usize| {
             let step = result.get(point).expect("a point");
             let read = |net: &&str| {
