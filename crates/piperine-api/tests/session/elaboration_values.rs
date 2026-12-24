@@ -524,7 +524,7 @@ fn a_chain_of_module_body_lets_drives_a_signal_with_its_value() {
 
 #[test]
 fn a_function_left_without_a_node_takes_the_way_written_for_it() {
-    // GAPS L119 (§3.2.8): `p` is at 5 V, `q` at 2 V and `r` at 1 V, so with the node given each function reads 5 - 2 = 3. Left out:
+    // §3.2.8: `p` is at 5 V, `q` at 2 V and `r` at 1 V, so with the node given each function reads 5 - 2 = 3. Left out:
     // the `None` arm adds 100 to 5; `?` leaves with `None`, read as -1; the `else` block returns 7; `is_some` gives 9; and
     // `unwrap_or(c)` reads v(q, p) = 2 - 5 = -3 where the node is left out and v(q, r) = 2 - 1 = 1 where it is given.
     let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
