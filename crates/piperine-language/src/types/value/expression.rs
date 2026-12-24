@@ -57,7 +57,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `check` of an argument no `Lift` applies to: a mismatch carries the code of the call's form (`misfit_code`).
-    pub(in crate::types) fn check_unlifted(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
+    pub(in crate::types) fn check_without_lift(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let code = self.misfit_code(expr);
         self.check_as(expr, expected, code);
     }
