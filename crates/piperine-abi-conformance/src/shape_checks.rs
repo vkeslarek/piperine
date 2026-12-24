@@ -6,7 +6,9 @@
 use piperine_abi::raw::{RawDeviceType, RawShape};
 use piperine_abi::shape::specification::{DiscretePinSpecification, LinkageKind};
 use piperine_abi::shape::view::ShapeView;
+use piperine_abi::validate::Validator;
 
+use crate::entry_trial::InstanceTrial;
 use crate::instance::{CreationFailure, DescriptorFields, InstanceRecipe};
 use crate::parameter_cone::PointSource;
 use crate::{CheckOutcome, ConformanceCheck};
@@ -16,6 +18,7 @@ pub const CHECKS: &[ConformanceCheck] = &[
     ConformanceCheck { section: "2.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::default_shape(device_type) },
     ConformanceCheck { section: "2.3", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::entry_fields(device_type) },
     ConformanceCheck { section: "2.5", entries: ShapeRules::parameters, judge: ShapeRules::parameter_value },
+    ConformanceCheck { section: "3.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::shape_in_use(device_type) },
     ConformanceCheck { section: "3.3", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::created_parameters(device_type) },
     ConformanceCheck { section: "8.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::creation(device_type) },
 ];
@@ -109,6 +112,27 @@ impl ShapeRules {
         forms
     }
 
+    /// ABI §3.2: the shape of a living instance stays valid while its entries are called and once another instance is destroyed.
+    fn shape_in_use(device_type: &'static RawDeviceType) -> CheckOutcome {
+        Self::shape_after_use(device_type).unwrap_or_else(|outcome| outcome)
+    }
+
+    /// The outcome of a look at the shape after each of the two.
+    fn shape_after_use(device_type: &'static RawDeviceType) -> Result<CheckOutcome, CheckOutcome> {
+        let recipe = InstanceRecipe::working(device_type)?;
+        let instance = || recipe.create().map_err(|failure| CheckOutcome::NotExercised(failure.reason()));
+        let mut kept = InstanceTrial::of(instance()?, &recipe)?;
+        kept.steady_entries();
+        if let Err(refusal) = Validator::check(kept.handle().shape()) {
+            return Ok(CheckOutcome::Failed(format!("once its entries were called, the shape of an instance is no longer valid: {refusal}")));
+        }
+        drop(instance()?);
+        Ok(match Validator::check(kept.handle().shape()) {
+            Err(refusal) => CheckOutcome::Failed(format!("once another instance was destroyed, the shape of a living one is no longer valid: {refusal}")),
+            Ok(()) => CheckOutcome::Passed,
+        })
+    }
+
     /// ABI §3.3: every shape `create` gives has the parameters of the default shape.
     fn created_parameters(device_type: &'static RawDeviceType) -> CheckOutcome {
         match Self::created_instances(device_type) {
@@ -120,15 +144,34 @@ impl ShapeRules {
         }
     }
 
-    /// ABI §8.2: `create` answers `OK` or `FAULT`, and on `OK` gives an instance and a valid shape.
+    /// ABI §8.2: `create` answers `OK` or `FAULT`, on `OK` gives an instance and a valid shape, and keeps no pointer into the values.
     fn creation(device_type: &'static RawDeviceType) -> CheckOutcome {
-        match Self::created_instances(device_type) {
+        let answered = match Self::created_instances(device_type) {
             Ok(creations) => Self::judge(&creations, |failure| match failure {
                 CreationFailure::BadAnswer(cause) => Some(cause.clone()),
                 _ => None,
             }),
-            Err(outcome) => outcome,
+            Err(outcome) => return outcome,
+        };
+        match Self::kept_values(device_type) {
+            Some(cause) if answered == CheckOutcome::Passed => CheckOutcome::Failed(cause),
+            _ => answered,
         }
+    }
+
+    /// How an instance created with every default value answers otherwise once the bytes of those values are changed; `None` when it does not, or when there
+    /// is no such instance.
+    fn kept_values(device_type: &'static RawDeviceType) -> Option<String> {
+        let working = InstanceRecipe::working(device_type).ok()?;
+        let defaults = Self::parameter_pins(device_type).into_iter().filter_map(|(position, pin)| Some((position, pin.initial_value?.to_vec())));
+        let mut recipe = defaults.fold(working, |recipe, (position, bytes)| recipe.with(position, bytes));
+        let mut instance = InstanceTrial::of(recipe.create().ok()?, &recipe).ok()?;
+        let steady = instance.steady_entries();
+        recipe.change_values();
+        steady.iter().find_map(|(entry, reference)| {
+            let difference = instance.departure(*entry, reference)?;
+            Some(format!("the instance keeps a pointer into the values `create` was given: once their bytes changed, {}: {difference}", instance.entries()[*entry].name()))
+        })
     }
 
     /// The outcome of `creations`: the first cause `breaks` finds; a pass when some creation gave an instance.
@@ -195,7 +238,7 @@ mod tests {
     #[test]
     fn a_sound_device_passes_every_shape_check() {
         let report = SampleReport::of(SampleDefect::None);
-        for section in ["2.2", "2.3", "2.5", "3.3", "8.2"] {
+        for section in ["2.2", "2.3", "2.5", "3.2", "3.3", "8.2"] {
             assert!(report.outcomes(section).iter().all(|outcome| **outcome == CheckOutcome::Passed), "{section}: {:?}", report.outcomes(section));
         }
         assert_eq!(report.failed_sections(), Vec::<&str>::new());

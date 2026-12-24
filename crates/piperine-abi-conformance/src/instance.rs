@@ -80,6 +80,11 @@ impl InstanceRecipe {
         DeviceHandle::create(self.device_type, &values).map_err(|error| CreationFailure::of(self.device_type.name().as_str(), &error))
     }
 
+    /// Changes every byte of the values in place, where the last instance made by this recipe saw them.
+    pub fn change_values(&mut self) {
+        self.values.iter_mut().flat_map(|(_, bytes)| bytes.iter_mut()).for_each(|byte| *byte = !*byte);
+    }
+
     /// The values given, by the names of their parameters.
     pub fn given(&self) -> Vec<(String, Vec<u8>)> {
         let name = |pin: u32| self.device_type.default_shape().discrete_pins.get(pin as usize).map(|pin| pin.name.as_str().to_string());

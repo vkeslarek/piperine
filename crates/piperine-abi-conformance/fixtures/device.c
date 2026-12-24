@@ -10,7 +10,11 @@
  *   BREAK_MINOR      11.3   `Library.minor` is one no loader knows
  *   BREAK_CONSTANT   2.2    the default shape breaks rule V2 of section 10: the term's `interpolation` is left at 0, which no enumeration has
  *   BREAK_ENTRY      2.3    `react` is null
+ *   BREAK_SHAPE      3.2    `destroy` spoils the shape every instance has, the living ones too
  *   BREAK_PARAMETER  3.3    the shape `create` returns has no parameter `threshold`: its pin is a private one
+ *   BREAK_CREATE     8.2    `create` answers OK with a null instance
+ *   BREAK_VALUES     8.2    `create` keeps a pointer into the values it was given, and `current` reads the conductance there
+ *   BREAK_MESSAGE    8.1.4  the text `current` leaves with a FAULT is not UTF-8
  *   BREAK_PURITY     8.4    `current` uses the voltage the last call of `margins` left in the instance
  *   BREAK_PARTIAL    8.4    the partial of the current against `n` has the wrong sign
  *   BREAK_BUFFER     8.1.3  `current` changes the byte after its write buffer
@@ -335,13 +339,15 @@ static const struct Shape DEFAULT_SHAPE = SHAPE(DEFAULT_DISCRETE_PINS);
 #ifdef BREAK_PARAMETER
 static const struct DiscretePin CREATED_DISCRETE_PINS[] = DISCRETE_PINS(LINKAGE_PRIVATE);
 static const struct Shape CREATED_SHAPE = SHAPE(CREATED_DISCRETE_PINS);
+#elif defined(BREAK_SHAPE)
+static struct Shape CREATED_SHAPE;
 #else
 #define CREATED_SHAPE DEFAULT_SHAPE
 #endif
 
 /* 8.1.4: a failure, with a code of this library's own. */
 
-enum { FAILURE_VALUE = 1, FAILURE_MEMORY, FAILURE_INDEX, FAILURE_NOT_FINITE, FAILURE_COMMIT };
+enum { FAILURE_VALUE = 1, FAILURE_MEMORY, FAILURE_INDEX, FAILURE_NOT_FINITE, FAILURE_RANGE, FAILURE_COMMIT };
 
 static uint32_t fault(struct FailureMessage *message, uint32_t code, const char *text) {
     size_t length = strlen(text);
@@ -365,6 +371,7 @@ static void write_real(uint8_t *bytes, double value) { memcpy(bytes, &value, siz
 struct Instance {
     int remembers;
     double voltage;
+    const uint8_t *given_conductance;
 };
 
 /* 2.5: a value names a parameter of the default shape and has the size of its layout. The value itself changes no structure, so nothing of it is kept. */
@@ -395,15 +402,45 @@ static struct Created create(const struct DeviceType *device_type, struct List v
         fault(message, FAILURE_MEMORY, "no memory for an instance");
         return failed;
     }
+#ifdef BREAK_CREATE
+    free(instance);
+    instance = NULL;
+#endif
+#ifdef BREAK_VALUES
+    for (size_t i = 0; i < values.length; i++) {
+        const struct ParameterValue *value = (const struct ParameterValue *)((const char *)values.pointer + i * values.stride);
+        if (value->discrete_pin == PIN_CONDUCTANCE) instance->given_conductance = value->bytes.pointer;
+    }
+#endif
+#ifdef BREAK_SHAPE
+    CREATED_SHAPE = DEFAULT_SHAPE;
+#endif
     return (struct Created){ STATUS_OK, instance, &CREATED_SHAPE };
 }
 
-static void destroy(struct Instance *instance) { free(instance); }
+static void destroy(struct Instance *instance) {
+#ifdef BREAK_SHAPE
+    CREATED_SHAPE.size = 0;
+#endif
+    free(instance);
+}
+
+/* The voltage the resistor stands, in volts, and what it says beyond: a failure some operands reach, for 8.1.1 and 8.1.4. */
+static const double HIGHEST_VOLTAGE = 1.0;
+#ifdef BREAK_MESSAGE
+#define OUT_OF_RANGE "the voltage is over 1 \xff"
+#else
+#define OUT_OF_RANGE "the voltage is over 1 V"
+#endif
 
 /* i = G (V(p) - V(n)), out of `p` and into `n`, with its three derivatives. */
 static uint32_t current(const struct Instance *instance, const struct FunctionFrame *frame) {
     double voltage = real_at(frame->reads[0]) - real_at(frame->reads[1]);
+#ifdef BREAK_VALUES
+    const double conductance = real_at(instance->given_conductance ? instance->given_conductance : frame->reads[2]);
+#else
     const double conductance = real_at(frame->reads[2]);
+#endif
 #ifdef BREAK_PROCESS
     abort();
 #endif
@@ -412,6 +449,7 @@ static uint32_t current(const struct Instance *instance, const struct FunctionFr
 #else
     (void)instance;
 #endif
+    if (fabs(voltage) > HIGHEST_VOLTAGE) return fault(frame->message, FAILURE_RANGE, OUT_OF_RANGE);
     const double value = conductance * voltage;
     if (!isfinite(value)) return fault(frame->message, FAILURE_NOT_FINITE, "the current is not finite");
     write_real(frame->writes[0], value);

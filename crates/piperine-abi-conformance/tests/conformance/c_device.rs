@@ -1,5 +1,5 @@
 //! The C device library, built with `cc` and opened as a file. `fixtures/device.c` is written from `docs/abi/` alone: built with no switch it conforms, and
-//! each of its ten switches breaks one section, which the loader or one check reports and no other check does.
+//! each of its fourteen switches breaks one section, which the loader or one check reports and no other check does.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -128,7 +128,7 @@ fn a_device_in_c_keeps_the_abi() {
     // CONF-17 AC 7: a device type written in C keeps every section; the ones the switches break are seen to pass, so a switch's failure is the switch's
     let lines = CDeviceLibrary::with_no_switch().checked();
     assert!(lines.failures().is_empty(), "{:#?}", lines.failures());
-    for section in ["2.2", "2.3", "3.3", "8.1.3", "8.4", "8.5"] {
+    for section in ["2.2", "2.3", "3.2", "3.3", "8.1.3", "8.1.4", "8.2", "8.4", "8.5"] {
         assert!(lines.passed(section), "§{section} is seen to pass: {:#?}", lines.finished);
     }
 }
@@ -164,6 +164,30 @@ fn a_constant_left_at_zero_fails_the_default_shape() {
 fn a_null_entry_fails() {
     // ABI §2.3
     BrokenSection { switch: "BREAK_ENTRY", section: "2.3", entry: None }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_shape_broken_while_an_instance_uses_it_fails() {
+    // ABI §3.2
+    BrokenSection { switch: "BREAK_SHAPE", section: "3.2", entry: None }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_null_instance_answered_with_ok_fails() {
+    // ABI §8.2
+    BrokenSection { switch: "BREAK_CREATE", section: "8.2", entry: None }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_pointer_kept_into_the_values_of_create_fails() {
+    // ABI §8.2, preconditions: the values live for the call
+    BrokenSection { switch: "BREAK_VALUES", section: "8.2", entry: None }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_message_that_is_no_text_fails() {
+    // ABI §8.1.4
+    BrokenSection { switch: "BREAK_MESSAGE", section: "8.1.4", entry: Some("current") }.is_the_only_one_reported();
 }
 
 #[test]

@@ -180,7 +180,7 @@ impl InstanceRules {
         })
     }
 
-    /// ABI §8.3: an instance destroyed takes nothing with it that another one uses, and its shape is its own.
+    /// ABI §8.3: an instance destroyed takes nothing with it that another one uses.
     fn destroyed(device_type: &'static RawDeviceType) -> CheckOutcome {
         Self::destroyed_beside_another(device_type).unwrap_or_else(|outcome| outcome)
     }
@@ -188,14 +188,14 @@ impl InstanceRules {
     /// The outcome of instances created, called and destroyed beside a living one.
     fn destroyed_beside_another(device_type: &'static RawDeviceType) -> Result<CheckOutcome, CheckOutcome> {
         let (recipe, mut living, steady) = Self::with_answers(device_type)?;
-        for count in 1..=Self::OTHER_INSTANCES {
+        for _ in 0..Self::OTHER_INSTANCES {
             let mut other = living.of_another(Self::create(&recipe)?);
             if let Some((entry, _)) = steady.first() {
                 other.answer(*entry, 0, PartialDemand::Every);
             }
             drop(other);
             if ShapeView::of(living.handle().shape()).is_err() {
-                return Ok(CheckOutcome::Failed(format!("once {count} other instances were destroyed, the shape of a living one can no longer be read")));
+                return Err(CheckOutcome::NotExercised("the shape of a living instance can no longer be read: section 3.2 fails".to_string()));
             }
         }
         Ok(match Self::departure(&mut living, &steady) {
