@@ -1,7 +1,7 @@
 //! The `size` of a function frame, of a reaction frame and of a commit queue (ABI §8.1.5, §10, §11.2): one that stops before the last field the device
 //! reads is answered `FAULT`, and neither the device nor the queue's `commit` is reached. The raw-pointer calls here stand in for an older solver.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::mem::offset_of;
 use std::sync::OnceLock;
@@ -16,7 +16,7 @@ use piperine_device_fixtures::examples::ShapeParts;
 
 thread_local! {
     /// How many times a function or a reaction of `FiringDevice` ran on this thread.
-    static ENTERED: Cell<usize> = const { Cell::new(0) };
+    static ENTERED: RefCell<usize> = const { RefCell::new(0) };
 }
 
 /// A device of one private event pin, which its function fires by a write and its reaction by a commit.
@@ -49,12 +49,12 @@ impl DeviceImplementation for FiringDevice {
     }
 
     fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
-        ENTERED.with(|entered| entered.set(entered.get() + 1));
+        ENTERED.with_borrow_mut(|entered| *entered += 1);
         frame.write(WritePosition::at(0), &1u8)
     }
 
     fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
-        ENTERED.with(|entered| entered.set(entered.get() + 1));
+        ENTERED.with_borrow_mut(|entered| *entered += 1);
         frame.commit_site(CommitSiteIndex::at(0)).fire(0.0)?;
         Ok(ReactionOutcome::Continue)
     }
@@ -112,7 +112,7 @@ impl SizedCalls {
 
     /// The function, called with a frame that says it is `size` bytes long.
     fn evaluate(&self, size: usize) -> CallTrace {
-        ENTERED.with(|entered| entered.set(0));
+        ENTERED.set(0);
         let mut fired = [0u8; 1];
         let writes = [fired.as_mut_ptr()];
         let mut message = RawFailureMessage::EMPTY;
@@ -126,12 +126,12 @@ impl SizedCalls {
         };
         // SAFETY: ABI §8.4: the function has no read and no partial, and its one write has a buffer of one byte.
         let status = unsafe { (self.device_type.evaluate())(self.created.instance, 0, &frame) };
-        CallTrace { status, entered: ENTERED.with(Cell::get), effects: usize::from(fired[0]), message: Self::text(&message) }
+        CallTrace { status, entered: ENTERED.with_borrow(|entered| *entered), effects: usize::from(fired[0]), message: Self::text(&message) }
     }
 
     /// The reaction, called with a frame and a commit queue that say they are `frame_size` and `queue_size` bytes long.
     fn react(&self, frame_size: usize, queue_size: usize) -> CallTrace {
-        ENTERED.with(|entered| entered.set(0));
+        ENTERED.set(0);
         let mut commits = 0usize;
         let queue = RawCommitQueue { size: queue_size as u32, commit: Self::count_commit };
         let mut message = RawFailureMessage::EMPTY;
@@ -144,7 +144,7 @@ impl SizedCalls {
         };
         // SAFETY: ABI §8.5: the reaction has no read; the queue and its context outlive the call.
         let status = unsafe { (self.device_type.react())(self.created.instance, 0, &frame) };
-        CallTrace { status, entered: ENTERED.with(Cell::get), effects: commits, message: Self::text(&message) }
+        CallTrace { status, entered: ENTERED.with_borrow(|entered| *entered), effects: commits, message: Self::text(&message) }
     }
 
     /// The `commit` of the queue: counts the call in its context.

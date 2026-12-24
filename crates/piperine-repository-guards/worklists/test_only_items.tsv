@@ -151,3 +151,4 @@ crates/piperine-conformance/src/ledger.rs::RuleLedger::row_faults	kept: the crat
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: the BSIM tests of `tests/parity/spice/bsim.rs` take the slope of a twin's operating points through it, where ngspice's own derivative is no oracle
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives
+crates/piperine-conformance/src/expressions.rs::ExpressionSet::smallest_difference	kept: the search for the smallest expression that still differs, which the conformance target runs on a failure; `piperine-conformance` is a test crate

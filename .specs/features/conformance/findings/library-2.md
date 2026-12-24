@@ -33,7 +33,7 @@ Each of these rows says so in its note.
 
 ## Sides proved in part (low)
 
-The tests are in `crates/piperine-api/tests/library_rules.rs`.
+The tests are in `crates/piperine-api/tests/host/library_rules.rs`.
 
 - 23.1/11, "otherwise it is an initial value of the next analysis": a session of this base runs one analysis (a second one is `P0012`), so the only analysis a drive can be an
   initial value of is the session's first.

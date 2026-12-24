@@ -1,7 +1,7 @@
 //! The failure message as a device left it (ABI §8.1.4): the caller hands it out whole, whatever the entry answered, and an error made of one that breaks
 //! the rule says how. The device is written against the raw contract, for the thunks of the authoring surface never break it.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
@@ -14,7 +14,7 @@ use piperine_abi::shape::specification::{EventPinSpecification, FunctionSpecific
 
 thread_local! {
     /// The status the next entry of `MessageDevice` returns, and the message it leaves.
-    static ANSWER: Cell<(u32, RawFailureMessage)> = const { Cell::new((status::OK, RawFailureMessage::EMPTY)) };
+    static ANSWER: RefCell<(u32, RawFailureMessage)> = const { RefCell::new((status::OK, RawFailureMessage::EMPTY)) };
 }
 
 /// A device type whose entries answer `ANSWER`, one function and one reaction with no read.
@@ -41,7 +41,7 @@ impl MessageDevice {
     ///
     /// `message` is the message of a live call.
     unsafe fn answer(message: *mut RawFailureMessage) -> u32 {
-        let (returned, left) = ANSWER.with(Cell::get);
+        let (returned, left) = ANSWER.with_borrow(|answer| *answer);
         if left.is_written() {
             // SAFETY: the caller of this function passes the message of a live call.
             unsafe { message.write(left) };
@@ -94,14 +94,14 @@ impl MessageDevice {
 
     /// An instance, made with no message.
     fn instance() -> DeviceHandle {
-        ANSWER.with(|answer| answer.set((status::OK, RawFailureMessage::EMPTY)));
+        ANSWER.set((status::OK, RawFailureMessage::EMPTY));
         DeviceHandle::create(MessageDevice::device_type(), &[]).expect("create")
     }
 
     /// What `create`, the function and the reaction give when each answers `returned` and leaves `message`: whether it was done, or why not, and the message.
     fn answers(returned: u32, message: RawFailureMessage) -> [(Result<(), CallError>, RawFailureMessage); 3] {
         let mut handle = MessageDevice::instance();
-        ANSWER.with(|answer| answer.set((returned, message)));
+        ANSWER.set((returned, message));
         let (created, of_create) = DeviceHandle::create_with_message(MessageDevice::device_type(), &[]);
         let evaluated = handle.function_call(0).expect("the function").run_with_message(&[], &mut []);
         let (reacted, of_react) = handle.reaction_call(0).expect("the reaction").run_with_message(&mut |_| status::OK);
@@ -164,7 +164,7 @@ fn a_message_left_with_ok_is_handed_out_and_changes_no_answer() {
 #[test]
 fn a_call_that_was_not_made_has_no_message() {
     let mut handle = MessageDevice::instance();
-    ANSWER.with(|answer| answer.set((status::FAULT, RawFailureMessage::of(7, "no"))));
+    ANSWER.set((status::FAULT, RawFailureMessage::of(7, "no")));
     let (first, left) = handle.function_call(0).expect("the function").run_with_message(&[], &mut []);
     assert!(first.is_err() && left.is_written());
     let mut call = handle.function_call(0).expect("the function");

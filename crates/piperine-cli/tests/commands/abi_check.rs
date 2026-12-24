@@ -71,7 +71,7 @@ impl CheckedLibrary {
 }
 
 #[test]
-fn a_device_in_c_keeps_the_abi() {
+fn a_library_in_c_that_keeps_the_abi_exits_0() {
     // CONF-17 AC 1 and 7
     let lines = CheckedLibrary::in_c(&[]).lines_of_kept_sections();
     assert!(lines.iter().any(|line| line.starts_with("§8.4 comparing_resistor `current`: ")), "a line for each function: {lines:#?}");
