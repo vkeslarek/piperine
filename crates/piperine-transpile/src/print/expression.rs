@@ -75,14 +75,24 @@ impl ExpressionPiece {
     /// block's tail, Rust would read it as a statement and the operator as a leading one (`match m { .. } + 1e-9`), so it is
     /// parenthesized wherever it is an operand.
     pub(crate) fn new(text: String, precedence: Precedence) -> ExpressionPiece {
-        let statement_like = ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head));
-        let precedence = if statement_like { Precedence::Low } else { precedence };
+        let precedence = if ExpressionPiece::is_statement_like(&text) { Precedence::Low } else { precedence };
         ExpressionPiece { text, precedence }
     }
 
     /// The text, parenthesized when it binds weaker than `at_least`.
     pub(crate) fn at(self, at_least: Precedence) -> String {
         if self.precedence < at_least { format!("({})", self.text) } else { self.text }
+    }
+
+    /// The text as what a `match` reads. No statement begins there, so a text that begins as one stands bare (`match match ..`,
+    /// `match { .. }`): rustc warns of parentheses around it.
+    pub(crate) fn scrutinee(self) -> String {
+        if ExpressionPiece::is_statement_like(&self.text) { self.text } else { self.at(Precedence::Atom) }
+    }
+
+    /// Whether `text` begins as a Rust statement does: a block, a `match`, an `if` or a loop.
+    fn is_statement_like(text: &str) -> bool {
+        ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head))
     }
 }
 
