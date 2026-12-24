@@ -55,6 +55,10 @@ impl AnalogLowering<'_, '_, '_> {
             self.bind_unread_explicit_nodes(scope);
             all.extend(scope.values.named.take_statements());
         }
+        let published = self.contribute_published_body_lets(scope);
+        if !published.is_empty() {
+            stmts.get_or_insert_with(Vec::new).extend(published);
+        }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
         // The statements that add to a flow sum run ahead of those that read it (`flow_order.rs`).
@@ -132,11 +136,19 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution (amendment A5), negated when the read names the branch the other way round.
     /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a flow a placed child contributes to is a sum or an unknown of the child's body (`reach/published_lets.rs`)
+        let frame = scope.values.frame;
+        if self.state.structure.frames[frame].is_reached() && self.contributes_to(scope, (plus, minus)) {
+            if !self.structure().child_alone_computes(frame) {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse_unheld_flow(scope, span);
+            }
+            return None;
+        }
         if self.state.digital.structure.solved_branches.is_some() {
             return self.solved_flow(scope, plus, minus, origin);
         }
         let span = self.state.design.expression_node(expr).span;
-        let frame = scope.values.frame;
         let (flow, reversed) = match self.potential_branch(scope, plus, minus) {
             Some((branch, reversed)) => (self.read_branch_flow(scope, frame, branch, origin.clone())?, reversed),
             None => return self.flow_sum(scope, frame, (plus, minus), span, &origin),

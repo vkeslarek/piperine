@@ -103,3 +103,30 @@ fn each_placement_reads_the_flow_it_contributes_itself() {
         assert_eq!(EmptyFlow::potential(module, placements, "f + 10.0 * h"), 52.0, "{placements}");
     }
 }
+
+#[test]
+fn a_parent_reads_the_flow_a_placed_child_contributes() {
+    // §8.2.8: `R` stands at 1 V and draws 2 · v(p) + 1 = 3
+    let child = |items: &str| format!("module H(x: f64) -> f64 {{ 3.0 * x }}\nmodule R(p: Electrical) {{ {items} }}\nanalog for R {{ i(p) +> 2.0 * v(p); i(p) +> 1.0; }}");
+    let reads = [
+        ("pub let z = i(p);", "r.z", 3.0),
+        ("pub let z = i(gnd, p);", "5.0 + r.z", 2.0),
+        ("let part = i(p); pub let z = part * part;", "r.z + r.z", 18.0),
+        ("pub let z = (i(p), 7.0);", "r.z.0 + r.z.1", 10.0),
+        ("pub let (x, y) = (i(p), 7.0);", "r.x", 3.0),
+        ("pub let h = H(i(p));", "r.h", 9.0),
+        ("for k in 0..3 { pub let z = i(p) * (k as f64); }", "r.z[2] - r.z[1]", 3.0),
+        ("pub let z = p.inflow();", "r.z", 3.0),
+    ];
+    for (items, read, wanted) in reads {
+        let found = EmptyFlow::potential(&child(items), "let r = R(a);", read);
+        assert!((found - wanted).abs() < 1e-9, "{items} {read}: {found}, by hand {wanted}");
+    }
+    // the flow of a branch the child gives a potential is an unknown of the child: 2 V over the 4 S beside it, entering the source as -8
+    let source = "module G(p: Electrical) {}\nanalog for G { i(p) +> 4.0 * v(p); }\nmodule R(p: Electrical) { signal n: Electrical; let load = G(n); pub let z = i(n); }\nanalog for R { v(n) +> 2.0; }";
+    let found = EmptyFlow::potential(source, "let r = R(a);", "r.z");
+    assert!((found + 8.0).abs() < 1e-9, "{found}, by hand -8");
+    // through a child of the child
+    let nested = format!("{}\nmodule M(p: Electrical) {{ pub let r = R(p); pub let w = 2.0 * r.z; }}", child("pub let z = i(p);"));
+    assert!((EmptyFlow::potential(&nested, "let m = M(a);", "m.w + m.r.z") - 9.0).abs() < 1e-9);
+}

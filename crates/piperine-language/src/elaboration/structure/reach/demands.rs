@@ -46,10 +46,12 @@ pub(in crate::elaboration) struct NestedDemands {
     known: Vec<NestedDemand>,
     /// The demands a read met that `known` lacks.
     wanted: Vec<NestedDemand>,
-    /// The `analog` `let`s their modules give the readers as potentials (`published_lets.rs`).
+    /// The `let`s their modules give the readers as potentials (`published_lets.rs`).
     published: BTreeSet<DeclarationId>,
     /// Those a read met that `published` lacks.
     unpublished: BTreeSet<DeclarationId>,
+    /// The body `let`s of placed children being computed by their readers, the innermost last.
+    reading: Vec<DeclarationId>,
 }
 
 impl NestedDemands {
@@ -65,22 +67,44 @@ impl NestedDemands {
         self
     }
 
-    /// Records the `analog` `let` `binding` as one to publish: the run is made again with it.
+    /// Records the `let` `binding` as one to publish: the run is made again with it.
     pub(in crate::elaboration) fn publish(&mut self, binding: DeclarationId) {
         if !self.published.contains(&binding) {
             self.unpublished.insert(binding);
         }
     }
 
-    /// Whether the `analog` `let` `binding` is read from nodes.
+    /// Notes that a reader computes the body `let` `binding` of a placed child, until [`Self::end_reading`].
+    pub(super) fn begin_reading(&mut self, binding: DeclarationId) {
+        self.reading.push(binding);
+    }
+
+    /// The reader is done with the `let` begun last: gives whether its value met what the child alone computes.
+    pub(super) fn end_reading(&mut self) -> bool {
+        self.reading.pop().is_some_and(|binding| self.unpublished.contains(&binding))
+    }
+
+    /// Asks for the body `let` a reader computes to be published: its value reads what the child alone has. False when none is being
+    /// computed.
+    pub(super) fn publish_the_let_read(&mut self) -> bool {
+        let Some(binding) = self.reading.last().copied() else { return false };
+        self.publish(binding);
+        true
+    }
+
+    /// Whether the `let` `binding` is read from nodes.
     pub(in crate::elaboration) fn publishes(&self, binding: DeclarationId) -> bool {
         self.published.contains(&binding)
     }
 
-    /// The published `let`s of the `analog` blocks of `module`.
+    /// The published `let`s of `module`, of its body and of its `analog` blocks.
     pub(in crate::elaboration) fn published_of(&self, design: &Design, module: DeclarationId) -> Vec<DeclarationId> {
         let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return Vec::new() };
-        self.published.iter().copied().filter(|binding| design.analog_let_block(*binding).is_some_and(|block| data.behaviors.contains(&block))).collect()
+        let is_held = |binding: &DeclarationId| match design.analog_let_block(*binding) {
+            Some(block) => data.behaviors.contains(&block),
+            None => std::iter::successors(design.declaration_data(*binding).parent, |around| design.declaration_data(*around).parent).any(|around| around == module),
+        };
+        self.published.iter().copied().filter(is_held).collect()
     }
 
     /// The demands of `module`, in the order they were found.
@@ -236,6 +260,13 @@ impl StructureLowering<'_, '_, '_> {
         let Some((first, rest)) = path.split_first() else { return };
         let Some(next) = self.item_named(self.state.structure.frames[frame].module, first) else { return };
         let item = match rest {
+            // a `let` of the body the grandchild computes; any other is computed by its reader and is no slot of this body
+            [] if self.state.structure.nested_demands.publishes(next) => {
+                if kinds.contains(&ReachedKind::Node) {
+                    self.published_nodes(frame, next);
+                }
+                return;
+            }
             [] => next,
             _ if self.state.design.is_bundle_owner(next) => match self.state.design.leaf_at(next, &rest.join(".")) {
                 Some(leaf) => leaf,

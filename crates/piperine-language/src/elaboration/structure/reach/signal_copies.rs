@@ -50,6 +50,14 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn copy_signal(&mut self, scope: &mut ElaboratorScope, (frame, signal, node): (usize, DeclarationId, u32), (calls, in_block): (&[UndifferentiatedCall], bool)) -> Option<Option<SignalCopyCode>> {
         let module = self.state.structure.frames[frame].module;
         let part = self.published_part(node);
+        // a published `let` of the body reads what its module alone has
+        if part.is_some_and(|(binding, _)| self.state.design.analog_let_block(binding).is_none()) {
+            if self.state.structure.frames[frame].is_reached() {
+                self.refuse_through_an_instance(calls);
+                return None;
+            }
+            return Some(None);
+        }
         let copied = match part {
             Some((binding, _)) => CopiedSignalCode { blocks: self.state.design.analog_let_block(binding).map(|block| (block, BTreeSet::new())).into_iter().collect(), part },
             None => {
