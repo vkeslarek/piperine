@@ -744,11 +744,11 @@ family table of phase 6 and the re-pins.
 
 ### T559. Every operator is the call of its impl: the plan
 
-Written 2026-12-24 from the source at `28a5b0613`, before any code. **The task is not started: as written it makes the code larger**
-(finding 1). What follows is what was found, the smaller form that is worth doing, and the two questions that decide it.
+Written 2026-12-24 from the source at `28a5b0613`, before any code. As the task was written it made the code larger (finding 1). What
+follows is what was found, the smaller form, which is the one built, and the two decisions behind it.
 
-**What an operator is today.** `binary` and `infer_kind` (`types/value/expression.rs`) and `operator_by_trait` (`types/value/operators.rs`)
-choose by the category of the left type. A struct, an enum or a type parameter is typed by `operator_call`, the call of the `impl`, and
+**What an operator was.** `binary` and `infer_kind` (`types/value/expression.rs`) and `operator_by_trait` (`types/value/operators.rs`)
+chose by the category of the left type. A struct, an enum or a type parameter is typed by `operator_call`, the call of the `impl`, and
 the callee is recorded. Any other type is typed by the built-in rule (`operands_of`, `shift_amount`), and no callee is recorded. The
 choice among `impl`s already reads the table for a primitive, once for each operator (`has_composite_right_operand`).
 
@@ -787,12 +787,26 @@ check goes from 0.38 s to 0.57 s, near 0.1 ms for each operator, and 1000 more `
 not once per instance, so the cost follows the source and not the size of the design. Recording a callee would add an entry of a
 `BTreeMap` for each operator and buy nothing.
 
-**Questions.**
+**Decisions** (PARA REVISÃO, 2026-12-24).
 
-1. The criterion says "an operator on `f64`, `u8`, a struct and a type parameter is recorded as the call of its impl". Proposed instead: no
-   test of the category of a type chooses how an operator is typed; an operator whose `impl` has a body, or that goes through a bound,
-   is recorded as the call; one the engine runs has no callee.
-2. The task keeps codes and places, and finding 4 asks to move six places to follow H.10 rule 1. Proposed: follow the rule.
+1. The criterion is: no test of the category of a type chooses how an operator is typed; an operator whose `impl` has a body, or that goes
+   through a bound, is recorded as the call; one the engine runs has no callee.
+2. A refusal follows H.10 rule 1: one `E0180`, at the operation, naming the missing `impl`.
+
+**What was built.** `binary_operation` and `unary_operation` (`types/value/operators.rs`) are the one entry. `engine_runs` asks the table
+whether an `impl` with an intrinsic body, or a derive, gives the operator for the type; `engine_takes` adds the right operand where the type
+has a written `impl` as well (`impl BitAnd<Logic> for bool`). What it does not take is `operator_call`, which calls or refuses. `operands_of`
+went too: with one rule, "the second operand is checked against the first" is one line. `||` and `&&` on any type but `bool` and
+`Event` take the same refusal, by `LogicalOr` and `LogicalAnd`.
+
+Three things the table does not say, and what was done:
+
+- `std` has no `impl Neg for UInt<N>`, and §1.5.2, §1.5.20 and the paragraph before §1.5.1 give an unsigned integer a `-`; §22.7 lists
+  `Neg` for `Int` and `Float` only. §1.5.20 defines it as `0 - x`, so `engine_runs` takes `-` where the engine runs `Sub`. The rule is
+  better written as the missing `impl`, which needs the text of §22.7 changed: an open question.
+- `impl LogicalOr for bool` has a body in MSL and no callee is recorded: a `bool` keeps its entry in `logical`, whose lowering is the
+  short circuit.
+- A bare integer literal on the left of a written `impl` (`3 & l`, `l: Logic<4>`) is refused as before (`E0180`).
 
 ---
 
