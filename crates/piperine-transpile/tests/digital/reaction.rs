@@ -509,8 +509,8 @@ struct SourceOrderDesign;
 
 impl SourceOrderDesign {
     /// ```text
-    /// module Top() {
-    ///     signal clk: Bit = false;  signal other: Bit<u8>;  signal q: Bit<u8>;
+    /// module Top(out other: Bit<u8>, out q: Bit<u8>) {
+    ///     signal clk: Bit = false;
     /// }
     /// digital for Top {
     ///     on clk.changed() { other <- 1; q <- 1; }
@@ -521,12 +521,12 @@ impl SourceOrderDesign {
         let origin = IrOrigin { file: F.to_string(), line: 1, column: 1 };
         let mut b = IrBuilder::new();
         let top_body = b.body(Buck::spec("Top", F, 1));
-        for (name, ty, init) in [
-            ("clk", ValueType::Bool, Some(TypeConstant::Bool(false))),
-            ("other", ValueAliases::unsigned(8), None),
-            ("q", ValueAliases::unsigned(8), None),
+        for (name, ty, role, init) in [
+            ("clk", ValueType::Bool, CarrierRole::Signal, Some(TypeConstant::Bool(false))),
+            ("other", ValueAliases::unsigned(8), CarrierRole::Out, None),
+            ("q", ValueAliases::unsigned(8), CarrierRole::Out, None),
         ] {
-            b.carrier(top_body, Carrier { name: name.into(), value_type: ty, role: CarrierRole::Signal, initial_value: init, origin: origin.clone(), count: None })
+            b.carrier(top_body, Carrier { name: name.into(), value_type: ty, role, initial_value: init, origin: origin.clone(), count: None })
                 .expect("a body this builder handed out");
         }
         let changed = b.event(top_body, Event { source: EventSource::Changed(0), guard: None, origin: origin.clone() }).expect("a body this builder handed out");
