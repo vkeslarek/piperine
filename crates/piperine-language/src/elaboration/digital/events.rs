@@ -455,11 +455,12 @@ impl DigitalLowering<'_, '_, '_> {
         loop {
             let first = self.state.digital.structure.drive_locals.len();
             let outer = std::mem::replace(&mut scope.values.locals, self.state.digital.structure.drive_locals.clone());
-            let initializers = std::mem::take(&mut scope.values.local_initializers);
+            // the indexes are those of the table: a name the value binds is no local of the code around it, nor the other way
+            let (index, initializers) = (std::mem::take(&mut scope.values.local_index), std::mem::take(&mut scope.values.local_initializers));
             let rules = (std::mem::replace(&mut scope.values.inline_lets, !runs), std::mem::replace(&mut scope.digital.no_locals, !runs));
             let lowered = self.analog().lower_differentiated(scope, &lower);
             (scope.values.inline_lets, scope.digital.no_locals) = rules;
-            scope.values.local_initializers = initializers;
+            (scope.values.local_index, scope.values.local_initializers) = (index, initializers);
             let own = std::mem::replace(&mut scope.values.locals, outer);
             let lowered = lowered?;
             // a placement in the value was hoisted while it was lowered, and its own drives took the indexes of these locals:
@@ -513,9 +514,15 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The index among the params of the body of the param a receiver names, when it is one of the
     /// body's own (frame 0): `r.changed()` and `r.prev()` read its pin (§5.3.1).
-    pub(super) fn param_of(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.named_place(scope, expr)).kind else { return None };
+    pub(super) fn param_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
+        // an element of an array of param names written in place is the name written there (§3.1.6)
+        let named = self.written_element(scope, expr);
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(named).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+        // a reference parameter of an inlined function names the param the call gives it (§3.1.6)
+        if let Some(bound) = scope.digital.handles.get(&decl).copied() {
+            return self.param_of(scope, bound);
+        }
         if scope.values.frame != 0 || !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_)) {
             return None;
         }

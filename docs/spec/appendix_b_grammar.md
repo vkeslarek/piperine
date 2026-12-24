@@ -162,8 +162,9 @@ Which expression forms stand in which position is a consequence of the stage of 
    `continuous`, `discrete` and `solve` that §3 gives them, so a definition (row 12, `discrete`) reads no probe and a
    reaction (row 22, `continuous`) reads them. `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` are
    `analysis`, so they stand wherever `analysis` or later is admitted and in no `const` position (rows 1 to 7).
-2. `ddx`, `ac_stim` and `bound_step` stand in the `analog` block, written there (row 23); a body `let`, an operand of a module placed in a module body, a
-   reaction and the body of a `fn` admit at most `continuous` (row 20, 22, 24), and the `fn` row excludes a `ddx` .
+2. `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value: the `analog` block (row 23), a body
+   `let`, an operand of a module placed in a module body (row 20), and a `fn` or closure as its call site admits (row 24). A
+   reaction admits at most `continuous` (row 22) and refuses them (`E0450`) (§14.2.1).
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
    `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `at` in an
    `analog` block is a placement like any other there; in a reaction body it is `E0350`; in the body of a `fn` whose result is `Event` it is placed
@@ -173,6 +174,8 @@ Which expression forms stand in which position is a consequence of the stage of 
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.
+
+> **Amendment.** (question 18, decided 2026-12-24 by delegation) B.2.2 rule 2: the rule follows §14.2.1. *(PARA REVISÃO)*
 
 ### B.2.3 Notes
 
@@ -292,12 +295,15 @@ Classification that the grammar leaves to name resolution:
 Constraints on the productions that are checked after parsing; item 7 is checked at parse and items 8 to 13 at elaboration, during name resolution:
 
 8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`); a forwarded `..name` is not a positional argument (§3.2.15).
-9. A param block `{ … }` after an argument list is allowed only on an `instance` (elaboration, at name resolution).
+9. A param block `{ … }` after an argument list is allowed only on an `instance` (elaboration, at name resolution; `E0180` on a function call).
 10. The body of an `extern` module holds `param` items only, and no result; the body of an `extern "intrinsic"` module is empty (§8.5). An `extern "intrinsic"` item of any kind, and `#[stage]`, stand in the crate `std` alone (`E0125`) (elaboration, at name resolution).
 11. `dir` on a `port` or `struct_field` is allowed only on a carrier of a one-driver discrete nature, or on a bundle as `in` (§7, §8.1) (elaboration, at name resolution).
-12. `= expr` on a `port` is allowed only on a carrier the module drives (§8.1) (elaboration, at name resolution).
+12. `= expr` on a `port` is allowed where §8.1.7 allows it: an `out` port, a port of a resolved nature and an `in` port
+    (`E0311`, `E0264`) (elaboration, at name resolution).
 13. The left side of a `contribution` is a probe call (§11 rule 1) (elaboration, at name resolution).
 14. `names` repeats the generic names of the module, the same names in the same order; bounds come from the module (§10 rule 1, rule 6) (elaboration, at name resolution).
+
+> **Amendment.** (question 19, decided 2026-12-24 by delegation) B.3.3 rules 9 and 12 and B.3.7 rule 11: rules 9 (question 41), 12 (question 19) and 11 of B.3.7 (question 20) state what §8.1.7 and B.3.2 give. *(PARA REVISÃO)*
 
 ### B.3.4 Statements inside behavior blocks
 
@@ -517,7 +523,7 @@ Reading the value grammar:
 9. `(e)` is a parenthesized expression, `(e,)` a tuple of one field, and `(,)` is `E0900`. `(T)` is the type `T`, `(T,)` a tuple type. `(p)` is the pattern `p`.
 10. `range_expr` derives no `a..=` without an upper bound: `1..=` is `E0900`.
 10. In a `stmt`, the `;` after an expression may be left out only before the `}` that closes the block: the expression is then the value of the block (§1.7.1).
-11. `signal` and `on` are items of a module body and of a `digital` block (B.3.2), never statements; written in another block they are reported by §10 rule 8.
+11. `signal` is an item of a module body and `on` of a `digital` block (B.3.2), never statements; written elsewhere they are reported by §10 rule 8.
 12. A `value_item` in a `stmt` carries its own `attrs`.
 
 > **Resolution.** B.3.7 writes out the grammar of every value form the parts use. It adds no construct: each production is a form of Part I.

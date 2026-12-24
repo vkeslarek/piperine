@@ -28,7 +28,7 @@ A descriptive field that says nothing is empty: an empty `unit` or `origin`, a n
 **1.5 Names.** Every entry of a table begins with `name: Str` and `origin: Str`. `origin` is a source
 position, `file:line:column`, and MAY be empty.
 
-**1.6 Primitive views.** The primitive views are:
+**1.6 Primitive views.** The pointer of a `Bytes` or a `List` whose length is 0 MAY be null; the `stride` of such a list still obeys V1. The primitive views are:
 
 | Struct | Fields | Size |
 | --- | --- | --- |
@@ -98,8 +98,8 @@ trace. Its fields are the leaves of the record, each named by its path in the va
                                        pub text: [u8; 248] /* @8 */ }                              // size 256
 ```
 
-**2.1** A library MUST export the symbol `piperine_abi_1`, a function of no argument that returns a
-pointer to a `Library`. The library, its device types and their default shapes MUST stay valid and
+**2.1** A library MUST export the symbol `piperine_abi_1`, a function of no argument, with the C calling convention
+(`extern "C"`), that returns a pointer to a `Library`. The library, its device types and their default shapes MUST stay valid and
 unwritten until the process ends. A library MAY export symbols of other contracts; the transpiler's
 `piperine_derive_3` is one, and is not part of this specification.
 

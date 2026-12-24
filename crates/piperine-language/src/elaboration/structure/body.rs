@@ -54,6 +54,8 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) port_carriers: usize,
     /// The `where` of each signal that starts at a value, judged over the params of each instance (`initial_values.rs`).
     pub(super) initial_conditions: Vec<crate::elaboration::digital::signal_where::InitialCondition>,
+    /// The `where`s its hoisted placements defer, judged over the params of each instance (`deferred_where.rs`).
+    pub(super) placed_conditions: Vec<super::deferred_where::PlacedCondition>,
     /// What the body says of each of its resolved carriers (`resolvers.rs`).
     pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolved_drives::ResolvedPlan>,
     pub(in crate::elaboration) children: Vec<ChildPlan>,
@@ -181,6 +183,7 @@ impl StructureLowering<'_, '_, '_> {
         self.state.analog.probe_readers.clear();
         self.state.structure.frames = vec![CarrierFrame::root(module)];
         self.state.structure.deferred_conditions.clear();
+        self.state.structure.placed_conditions.clear();
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
@@ -265,6 +268,7 @@ impl StructureLowering<'_, '_, '_> {
         let port_carriers = self.state.digital.structure.port_carriers;
         let resolved = self.digital().resolved_plans();
         let initial_conditions = self.take_initial_conditions();
+        let placed_conditions = std::mem::take(&mut self.state.structure.placed_conditions);
         let (children, child_plans) = self.take_children();
         let reached = std::mem::take(&mut self.state.digital.structure.reaches);
         let operator_ports = self.operator_ports();
@@ -300,7 +304,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
@@ -363,7 +367,12 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
-        let structural = ty == ValueType::Text || self.state.structure.keys.is_key(module, param);
+        let is_key = self.state.structure.keys.is_key(module, param);
+        let is_initial = is_key && self.state.structure.keys.is_initial(param);
+        let structural = ty == ValueType::Text || (is_key && !is_initial);
+        if is_initial {
+            self.state.digital.structure.initial_params.push(plan.name.clone());
+        }
         // a default that reads earlier params reads key params only, which the body fixes (§8.1.16)
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
             Ok(default) => default,
@@ -490,7 +499,7 @@ impl StructureLowering<'_, '_, '_> {
             (init, false) => init,
         };
         let init = match init {
-            Some(expr) => match self.elaboration.state.constants.value(expr, &self.frame_bindings(frame)) {
+            Some(expr) => match self.elaboration.state.constants.value(expr, &self.frame_bindings(frame).for_initial_values()) {
                 Ok(TypeConstant::Real(value)) => Some(value),
                 // the checker holds the initial value of a node to `f64` (`E0210`)
                 Ok(_) => {

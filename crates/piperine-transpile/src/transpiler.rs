@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use piperine_ir::{Body, BodyId, Broken, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, FusionPlan};
+use piperine_ir::{Body, BodyId, Broken, CompileStack, Ir};
+use piperine_plan::{BodyPlan, DerivePlan, FusionPlan, GradientReads};
 
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
@@ -33,6 +33,8 @@ pub struct Transpiler {
     pub(crate) units: FusedUnits,
     /// The params the design derives from others: computed once, read by the print, the load and the bind.
     pub(crate) derived: DerivePlan,
+    /// The reads the design is differentiated against; empty for a run with no gradient.
+    reads: GradientReads,
     /// How long planning the bodies took, carried into every `CompiledReport` this transpiler makes.
     planned: Duration,
     /// The design as printed by the first print that succeeded: the text the cache is keyed by and `rustc` builds.
@@ -51,29 +53,43 @@ impl Transpiler {
     /// its device judges at every value the param takes, read by no other function or not (§23.1 rule 6); an external body is
     /// planned as its interface.
     pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
+        Transpiler::differentiated(ir, GradientReads::default())
+    }
+
+    /// [`Transpiler::new`] for a run with gradients: the functions declare partials against `reads` too. With no read it is
+    /// `new`, to the byte.
+    pub fn differentiated(ir: Arc<Ir>, reads: GradientReads) -> Result<Transpiler, TranspileError> {
+        CompileStack::run(|| Transpiler::planned(ir, reads))
+    }
+
+    /// [`Transpiler::differentiated`], on the stack of a compile.
+    fn planned(ir: Arc<Ir>, reads: GradientReads) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
             return Err(TranspileError::Rejected(entries));
         }
         let planning = Instant::now();
-        let plans = ir.bodies().map(Transpiler::plan_of).collect::<Result<Vec<Option<BodyPlan>>, TranspileError>>()?;
+        let plans = ir.bodies().map(|body| Transpiler::plan_of(body, &reads)).collect::<Result<Vec<Option<BodyPlan>>, TranspileError>>()?;
         let units = FusedUnits::of(&ir, &plans);
         let derived = DerivePlan::of(&ir);
-        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
+        Ok(Transpiler { ir, plans, units, derived, reads, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
     }
 
     /// The plan of `body`: the interface of an external body (its code is the library it links), the full plan of a
-    /// body that runs, none for any other.
-    fn plan_of(body: Body<'_>) -> Result<Option<BodyPlan>, TranspileError> {
+    /// body that runs, differentiated against what `reads` has of it, none for any other.
+    fn plan_of(body: Body<'_>, reads: &GradientReads) -> Result<Option<BodyPlan>, TranspileError> {
         let observed = !BodyPlan::carried_observables(body).is_empty();
         let checked = body.params().iter().any(|param| param.check.is_some());
         let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
         let planned = match body.external() {
             Some(_) => BodyPlan::interface(body),
-            None if runs => BodyPlan::build(body),
+            None if runs => BodyPlan::differentiated(body, &reads.body(body.id())),
             None => return Ok(None),
         };
         planned.map(Some).map_err(|refused| {
+            if refused.is_without_gradient() {
+                return TranspileError::WithoutGradient { refused, origin: body.origin().clone() };
+            }
             TranspileError::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
         })
     }
@@ -92,6 +108,11 @@ impl Transpiler {
     /// The params the design derives from others, computed once when the transpiler was made.
     pub fn derive_plan(&self) -> &DerivePlan {
         &self.derived
+    }
+
+    /// The reads the design is differentiated against; empty for a run with no gradient.
+    pub fn gradient_reads(&self) -> &GradientReads {
+        &self.reads
     }
 
     /// The plan of every body, by body index; `None` for a body with nothing to run.
@@ -128,7 +149,7 @@ impl Transpiler {
             return Ok(printed.clone());
         }
         self.prints.fetch_add(1, Ordering::Relaxed);
-        let printed = LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound)?;
+        let printed = CompileStack::run(|| LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound))?;
         Ok(self.printed.get_or_init(|| printed).clone())
     }
 

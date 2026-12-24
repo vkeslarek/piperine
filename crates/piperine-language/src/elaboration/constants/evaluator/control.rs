@@ -882,7 +882,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let Some(instantiation) = self.types.instantiation(expr).cloned() else { return Ok(None) };
         // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
         crate::stack::Stack::wide(|| {
-            let substitution = self.instantiation_substitution(&instantiation)?;
+            let substitution = self.instantiation_substitution(expr, &instantiation)?;
             // an associated function of a generic `impl` with parameters of its own reads both (§3.8.5)
             let substitution = match self.types.callee(expr) {
                 Some(Callee::Function(function)) => self.method_own_substitution(expr, function, Some(substitution.clone())).unwrap_or(substitution),
@@ -949,7 +949,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         if self.types.instance_has_more_parts_than(self.limits.type_parts, function, &self.substitution) {
             let name = data.name.as_ref().map_or_else(String::new, |written| written.text.clone());
-            return Err(ConstFault::Coded { expression: expr, code: "E0106", message: self.limits.instance_type_message(&name), label: "an instance with a type past the limit" });
+            return Err(ConstFault::Coded { expression: expr, code: ConstFault::PAST_A_LIMIT, message: self.limits.instance_type_message(&name), label: "an instance with a type past the limit" });
         }
         self.types.note_evaluated(function, &self.substitution);
         self.enter(expr)?;
@@ -1013,17 +1013,18 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// What the parameters of the item of `instantiation` are replaced by: each argument under the substitution of the
+    /// What the parameters of the item of `instantiation`, made at `site`, are replaced by: each argument under the substitution of the
     /// instance being evaluated, a const expression folded to its value.
-    pub(super) fn instantiation_substitution(&mut self, instantiation: &crate::types::Instantiation) -> Result<crate::types::Substitution, ConstFault> {
-        self.substitution_here(instantiation.item, &instantiation.arguments)
+    pub(super) fn instantiation_substitution(&mut self, site: BodyExpressionId, instantiation: &crate::types::Instantiation) -> Result<crate::types::Substitution, ConstFault> {
+        self.substitution_here(site, instantiation.item, &instantiation.arguments)
     }
 
     /// The substitution that gives the generic parameters of `item` the `arguments` the check recorded, each read under the
     /// instance being evaluated: a const argument the check wrote over the enclosing instance's parameters (`M = N` of an `impl`
-    /// over `Int<M>` called inside `fn w<const N: usize>`) is the value it has here (§3.8.5).
-    pub(super) fn substitution_here(&mut self, item: DeclarationId, arguments: &[GenericValue]) -> Result<crate::types::Substitution, ConstFault> {
-        let arguments = arguments
+    /// over `Int<M>` called inside `fn w<const N: usize>`) is the value it has here (§3.8.5). `E0180` for one the type of its parameter
+    /// does not take, at the argument or else at the use `site`.
+    pub(super) fn substitution_here(&mut self, site: BodyExpressionId, item: DeclarationId, arguments: &[GenericValue]) -> Result<crate::types::Substitution, ConstFault> {
+        let given = arguments
             .iter()
             .map(|argument| match self.substitution.apply_value(argument) {
                 GenericValue::Const(ConstTerm::Expression(expr)) => self.const_argument(expr).map(GenericValue::Const),
@@ -1031,7 +1032,16 @@ impl<'d, 't> ConstEval<'d, 't> {
                 other => Ok(other),
             })
             .collect::<Result<Vec<GenericValue>, ConstFault>>()?;
-        Ok(crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, item), &arguments))
+        let signature = crate::types::GenericSignature::of(self.design, item);
+        // what the check left to the instantiation: an item read through a template has its type here (§8.4.8)
+        if let Some((index, message)) = signature.refused_constant(&given) {
+            let expression = match arguments.get(index) {
+                Some(GenericValue::Const(ConstTerm::Expression(expression))) => *expression,
+                _ => site,
+            };
+            return Err(ConstFault::Coded { expression, code: "E0180", message, label: "a const argument of another type" });
+        }
+        Ok(crate::types::Substitution::of(&signature, &given))
     }
 
     /// The value the const expression `expr` has in the instance being evaluated (§3.8.5), the one rule for a const argument
@@ -1041,10 +1051,13 @@ impl<'d, 't> ConstEval<'d, 't> {
         if let Some(count) = self.integer(expr).and_then(|count| i128::try_from(count).ok()) {
             return Ok(ConstTerm::Value(count));
         }
-        match self.fold(expr, &Bindings::new()) {
+        // a param of the module is read as the frame binds it, a `bool` and a negative number too
+        let bindings = self.frame_params().clone();
+        match self.fold(expr, &bindings) {
             Ok(TypeConstant::Integer(value)) => Ok(ConstTerm::Value(value)),
             Ok(TypeConstant::Bool(flag)) => Ok(ConstTerm::Bool(flag)),
-            Ok(_) | Err(ConstFault::UnboundParam { .. }) => Ok(ConstTerm::Expression(expr)),
+            Ok(_) => Err(ConstFault::mistyped(expr, "a const argument or a width is an integer or a `bool`, and this one is neither (§3.8.3)")),
+            Err(ConstFault::UnboundParam { .. }) => Ok(ConstTerm::Expression(expr)),
             Err(fault) => Err(fault),
         }
     }

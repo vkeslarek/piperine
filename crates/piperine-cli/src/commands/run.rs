@@ -1,6 +1,6 @@
 //! `RunCommand`: `piperine run`. Discover the project, take the run, open the
-//! session, print the header, every record as it arrives, an empty line and the result table, then one block for each
-//! Fourier table of the run.
+//! session, print the header, every record as it arrives, an empty line and the result table, then the gradient table of a
+//! run with `gradients` and one block for each Fourier table of the run.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
 use std::cell::RefCell;
@@ -17,6 +17,7 @@ use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::delivery::Delivery;
+use crate::render::gradients::GradientTable;
 use crate::render::record::RecordLine;
 use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
@@ -227,7 +228,7 @@ impl RunCommand {
     }
 
     /// The table of the run as the request asks: the CSV table (already written as the run went when the options named a
-    /// file for it), else the text table, then the plot, then the raw file.
+    /// file for it), else the text table; then the gradients, the Fourier tables, the plot and the raw file.
     fn write_result(spec: &RunSpec, session: &Session, table: &Table, delivery: &Delivery, report: &Out) -> Result<(), CommandRunStop> {
         let mut out = report.borrow_mut();
         writeln!(out)?;
@@ -246,6 +247,11 @@ impl RunCommand {
                     TextTable::write_summary(&Table::summary(noise), &mut *out)?;
                 }
             }
+        }
+        // after the table or the `wrote` line, never in the CSV: the derivatives of the run's records
+        if let Some(gradients) = &session.outcome().gradients {
+            GradientTable::write_lost(gradients, table, &mut *out)?;
+            GradientTable::write(gradients, &mut *out)?;
         }
         // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
         Self::write_fourier(&session.outcome().fourier, &mut *out)?;

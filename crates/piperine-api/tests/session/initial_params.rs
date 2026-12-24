@@ -1,0 +1,150 @@
+//! A param an initial value reads (Part III §8.1.2, Part II §5.1.9, Part V §16.1): the initial value is the one of the params the
+//! analysis starts with, a write during the run changes every other read of the param and commits no initial value again, and the param
+//! is not structural. A write between the open and the start is refused, since the design holds the initial value.
+
+use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, Session, Table, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+
+/// The signal `a` starts at `p + 10`. The node `n` holds `p`; `o` holds `a`, and `a + 100` where `p > 2.5`, both by a flow, so the choice
+/// fixes no structure; `k` holds the number of changes of `a`.
+const TOP: &str = "module Top() { p: f64 = 1.0; signal a: Bit<f64> = p + 10.0; signal changes: Bit<u8> = 0;\n\
+                   signal n: Electrical; signal o: Electrical; signal k: Electrical; }\n\
+                   analog for Top { v(n) +> p; v(k) +> changes as f64;\n\
+                   if p > 2.5 { i(o, gnd) +> v(o, gnd) - a - 100.0; } else { i(o, gnd) +> v(o, gnd) - a; } }\n\
+                   digital for Top { on a.changed() { changes <- changes + 1; } }\n";
+
+/// `TOP` with the signal in a child, whose param `q` the top gives as `p`.
+const CHILD: &str = "module Cell(o: Electrical, k: Electrical) { q: f64 = 7.0; signal a: Bit<f64> = q + 10.0; signal changes: Bit<u8> = 0; }\n\
+                     analog for Cell { v(k) +> changes as f64;\n\
+                     if q > 2.5 { i(o, gnd) +> v(o, gnd) - a - 100.0; } else { i(o, gnd) +> v(o, gnd) - a; } }\n\
+                     digital for Cell { on a.changed() { changes <- changes + 1; } }\n\
+                     module Top() { p: f64 = 1.0; signal n: Electrical; signal o: Electrical; signal k: Electrical; let c = Cell(o, k) { q: p }; }\n\
+                     analog for Top { v(n) +> p; }\n";
+
+/// The runs of a design whose param `p` an initial value reads.
+struct InitialParam;
+
+impl InitialParam {
+    /// The request of a `dc` sweep of `p` over `from` to `to` by 1.
+    fn sweep(from: f64, to: f64) -> RequestOverrides {
+        RequestOverrides { analysis: Some("dc".into()), sweep: Some("p".into()), from: Some(from), to: Some(to), step: Some(1.0), ..RequestOverrides::default() }
+    }
+
+    /// A session of `source` for `request`, printing `n`, `o` and `k`.
+    fn open(source: &str, request: RequestOverrides) -> Result<Session, Failure> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("initial_params.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), print: vec!["n".into(), "o".into(), "k".into()], ..request };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings())
+    }
+
+    /// The table of `source` run for `request`.
+    fn run(source: &str, request: RequestOverrides) -> Table {
+        Self::open(source, request).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{source}: {f}"))
+    }
+
+    /// The reals of `row`.
+    fn reals(row: &[TableCell]) -> Vec<f64> {
+        row.iter().filter_map(|cell| if let TableCell::Real(value) = cell { Some(*value) } else { None }).collect()
+    }
+
+    /// Asserts that the last three columns of each row of `table` are `expected`: `n`, `o` and `k`.
+    fn assert_points(table: &Table, expected: &[[f64; 3]]) {
+        assert_eq!(table.rows.len(), expected.len(), "{table:?}");
+        for (row, point) in table.rows.iter().zip(expected) {
+            let found = Self::reals(row);
+            for (value, wanted) in found[found.len() - 3..].iter().zip(point) {
+                assert!((value - wanted).abs() < 1e-9, "{point:?}, found {found:?}");
+            }
+        }
+    }
+
+    /// The code and the message of the refusal `failure` is.
+    fn refusal(failure: Failure) -> (String, String) {
+        match failure {
+            Failure::Host { code, message } => (code.to_string(), message),
+            Failure::Diagnostics { found, .. } => (found[0].diagnostic.code.to_string(), found[0].diagnostic.message.clone()),
+            other => panic!("a coded refusal, found {other}"),
+        }
+    }
+}
+
+#[test]
+fn a_dc_sweep_of_a_param_an_initial_value_reads_keeps_the_initial_value() {
+    // p = 1, 2, 3 over n; the signal starts at 1 + 10 = 11 and stays, having changed once; at p = 3 the condition reads the point's
+    // value, so o is 11 + 100
+    for source in [TOP, CHILD] {
+        let table = InitialParam::run(source, InitialParam::sweep(1.0, 3.0));
+        InitialParam::assert_points(&table, &[[1.0, 11.0, 1.0], [2.0, 11.0, 1.0], [3.0, 111.0, 1.0]]);
+    }
+}
+
+#[test]
+fn a_sweep_starts_from_the_initial_value_of_its_first_point() {
+    // §5.1.9: the params in force when the analysis starts are those of the first point, p = 2 and not the default 1 nor the 5 of the
+    // request: 2 + 10 = 12
+    for source in [TOP, CHILD] {
+        let request = RequestOverrides { params: vec![("p".into(), 5.0)], ..InitialParam::sweep(2.0, 3.0) };
+        InitialParam::assert_points(&InitialParam::run(source, request), &[[2.0, 12.0, 1.0], [3.0, 112.0, 1.0]]);
+    }
+}
+
+#[test]
+fn a_request_value_of_a_param_an_initial_value_reads_is_in_the_initial_value() {
+    // p = 2 before the run: n = 2 and a = 12
+    let request = RequestOverrides { analysis: Some("dc".into()), sweep: Some("unread".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), params: vec![("p".into(), 2.0)], ..RequestOverrides::default() };
+    for source in [TOP, CHILD] {
+        let source = source.replace("p: f64 = 1.0;", "p: f64 = 1.0; unread: f64 = 0.0;");
+        InitialParam::assert_points(&InitialParam::run(&source, request.clone()), &[[2.0, 12.0, 1.0]]);
+    }
+}
+
+#[test]
+fn an_operator_reads_its_param_in_place_beside_the_initial_value_it_gives() {
+    // `Keep` starts its signal at `start` = p + 10 = 11 and gives it plus `start` as it is at the point: 11 + 11, 11 + 12, 11 + 13
+    let source = "module Keep(x: f64) -> f64 { start: f64 = 0.0; signal s: Bit<f64> = start; s + start + 0.0 * x }\n\
+                  module Top() { p: f64 = 1.0; signal n: Electrical; signal o: Electrical; signal k: Electrical; }\n\
+                  analog for Top { v(n) +> p; v(k) +> 1.0; v(o) +> Keep(v(n)) { start: p + 10.0 }; }\n";
+    let table = InitialParam::run(source, InitialParam::sweep(1.0, 3.0));
+    InitialParam::assert_points(&table, &[[1.0, 22.0, 1.0], [2.0, 23.0, 1.0], [3.0, 24.0, 1.0]]);
+}
+
+#[test]
+fn a_set_during_the_run_keeps_the_initial_value_and_one_before_the_start_is_refused() {
+    // at 0.5 us p goes from 1 to 3: at the stop n = 3 and o = 11 + 100, `a` having changed once
+    let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-7), ..RequestOverrides::default() };
+    let mut session = InitialParam::open(TOP, transient()).unwrap_or_else(|f| panic!("{f}"));
+    let (code, message) = InitialParam::refusal(session.set("p", HostValue::Real(3.0), At::Start).expect_err("a write the initial value would miss"));
+    assert_eq!(code, "E0803", "{message}");
+    assert!(message.contains("an initial value reads `Top.p`"), "{message}");
+    session.set("p", HostValue::Real(3.0), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let last = InitialParam::reals(table.rows.iter().last().expect("a row"));
+    for (value, wanted) in last[1..].iter().zip([3.0, 111.0, 1.0]) {
+        assert!((value - wanted).abs() < 1e-9, "n = 3, o = 111, k = 1 at the stop, found {last:?}");
+    }
+}
+
+#[test]
+fn a_point_whose_value_a_where_refuses_is_e0802_at_the_first_point_too() {
+    // §23.1 rule 5: `p < 2.5` is false at p = 3, whether the sweep starts there or reaches it
+    let source = TOP.replace("p: f64 = 1.0;", "p: f64 = 1.0 where p < 2.5;");
+    for (from, to) in [(3.0, 4.0), (1.0, 3.0)] {
+        let failure = InitialParam::open(&source, InitialParam::sweep(from, to)).and_then(|mut session| session.run(&mut Ignore)).expect_err("a refused point");
+        let (code, message) = InitialParam::refusal(failure);
+        assert_eq!(code, "E0802", "from {from}: {message}");
+    }
+}
+
+#[test]
+fn a_param_that_fixes_structure_stays_structural_whatever_initial_value_reads_it() {
+    // `p` also decides the contribution of a potential, which fixes the branch: the sweep is refused
+    let source = TOP.replace("v(n) +> p;", "if p > 1.5 { v(n) +> p; } else { i(n, gnd) +> v(n, gnd) - p; }");
+    let (code, message) = InitialParam::refusal(InitialParam::open(&source, InitialParam::sweep(1.0, 3.0)).map(drop).expect_err("a structural param"));
+    assert_eq!(code, "E0803", "{message}");
+    assert!(message.contains("`Top.p` is a structural param"), "{message}");
+}

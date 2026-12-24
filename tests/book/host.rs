@@ -27,6 +27,7 @@ use support::faulty::Faulty;
 use support::model::Model;
 use support::printed::Printed;
 use support::records::{Fields, KeptRecords};
+use support::refusal::Refusal;
 
 /// The scenarios of the Book: a listing carries `data-host-run`, the text it must print `data-host-output`.
 struct Scenarios;
@@ -561,6 +562,49 @@ fn the_outcome_of_the_chapter_holds_its_fourier_tables() {
     shorter.run(&mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
     let shorter = shorter.outcome().fourier_of("Steady.vout").expect("the Fourier table of the printed signal");
     Printed::holds("13.7", shorter.thd, "the distortion of chapter 15, over five harmonics");
+}
+
+#[test]
+fn the_gradient_of_an_edge_is_listed_and_runs() {
+    // slopes#5, slopes#6 (run): the parts and the bench of `edge`, with the manifest of slopes#7, run as `fire` runs
+    // them with the gradients of the listing slopes#9. slopes~60470a4d "The capacitor follows 1 V · (1 − e−t/RC),
+    // with RC = 1 kΩ · 1 µF = 1 ms, and it passes half of its final value at RC · ln 2: 693 µs."; slopes~50dffae4
+    // "A higher threshold is reached later, by RC / (1 V − threshold), or 2 ms for each volt.": the time of the
+    // comparator's edge and its two slopes are the closed forms, to the bound of a gradient, and the digits the
+    // listing prints; the param of the detector has no gradient, and the run that asks for it is refused (E0809)
+    let chapter = Chapter::read();
+    let edge = Model::package(&chapter.text("slopes#7"))
+        .with_source("src/lib.msl", &format!("{}\n", chapter.text("slopes#5")))
+        .with_source("benches/edge.msl", &format!("{}\n", chapter.text("slopes#6")))
+        .of_run("fire");
+    let asked = |params: &[&str]| RequestOverrides { gradients: params.iter().map(|param| param.to_string()).collect(), ..RequestOverrides::default() };
+    let mut session = edge.opened(asked(&["vth.dc", "r"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let mut kept = KeptRecords::default();
+    session.run(&mut kept).unwrap_or_else(|failure| panic!("{failure}"));
+    let fired: Vec<f64> = kept.records().iter().filter(|record| record.stream == "edge").map(|record| Fields::real(record, "t")).collect();
+    let (resistance, capacitance, threshold) = (1e3_f64, 1e-6_f64, 0.5_f64);
+    let time = resistance * capacitance * (1.0 / (1.0 - threshold)).ln();
+    assert_eq!(fired.len(), 1, "the comparator fires once: {fired:?}");
+    Printed::holds("693", 1e6 * time, "the time of the edge by the closed form, in microseconds");
+    Printed::holds("693", 1e6 * fired[0], "the time of the edge of the run, in microseconds");
+    let gradients = session.outcome().gradients.as_ref().expect("a run that asks for gradients has them");
+    let slope = |param: &str| {
+        let entry = gradients.entries.iter().find(|entry| entry.stream == "edge" && entry.field == "t" && entry.param == param).unwrap_or_else(|| panic!("no slope of the edge along `{param}` among {:?}", gradients.entries));
+        match &entry.value {
+            Ok(slope) => *slope,
+            Err(why) => panic!("the edge has no slope along `{param}`: {why:?}"),
+        }
+    };
+    let along_threshold = resistance * capacitance / (1.0 - threshold);
+    assert!(ToleranceContract::GRADIENT.holds(along_threshold, slope("Edge.vth.dc")), "the edge along the threshold: the closed form {along_threshold:e}, the run {:e}", slope("Edge.vth.dc"));
+    assert!(ToleranceContract::GRADIENT.holds(time / resistance, slope("Edge.r")), "the edge along the resistor: the closed form {:e}, the run {:e}", time / resistance, slope("Edge.r"));
+    Printed::holds("2.000000e-3", slope("Edge.vth.dc"), "the slope the listing prints along the threshold, in seconds per volt");
+    Printed::holds("6.931321e-7", slope("Edge.r"), "the slope the listing prints along the resistor, in seconds per ohm");
+
+    let refused = edge.opened(asked(&["cmp.ttol"])).and_then(|mut session| session.run(&mut Unobserved).map(|_| ()));
+    let failure = refused.expect_err("a param of the detector has no gradient");
+    let reported = Refusal::reported(&failure);
+    assert!(reported.iter().any(|found| found.code == "E0809" && found.message.contains("`Edge.cmp.ttol` has no gradient")), "the refusal names the param: {failure}");
 }
 
 #[test]

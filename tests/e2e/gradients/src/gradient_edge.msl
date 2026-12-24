@@ -1,0 +1,37 @@
+//! `gradient_edge`: a ramp of slope `k` against a threshold, `t* = vth / k`.
+//!
+//! ```text
+//! dt*/dvth = 1 / k        =  1e-3 s/V
+//! dt*/dk   = -vth / k^2   = -6e-7 s^2/V
+//! ```
+//!
+//! at `k = 1 kV/s`, `vth = 0.6 V`, `t* = 0.6 ms`. The record `edge` holds `t*`. At `t*` the carrier `stamp` is committed twice, in
+//! two microsteps: `t*`, then `3 t*`. The record `stamp`, 0.1 ms later, holds the second, whose derivatives are three times these.
+
+use crate::{Detector, Ramp};
+
+/// The ramp, its detector and the two records.
+pub module GradientEdge() {
+    signal rail: Electrical;
+    signal over: Bit;
+    signal stamp: Bit<f64> = 0.0;
+    signal again: Bit = false;
+    signal late: Bit = false;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let comparator = Detector(rail, over) { vth: 0.6 };
+}
+
+digital for GradientEdge {
+    on over.rise() {
+        emit("edge", t: now());
+        stamp <- now();
+        again <- true;
+        late <- true after 100u;
+    }
+    on again.rise() {
+        stamp <- 3.0 * now();
+    }
+    on late.rise() {
+        emit("stamp", value: stamp);
+    }
+}

@@ -18,7 +18,9 @@
 //! a placement of one is an event of the enclosing body, not a frame.
 
 use super::StructureLowering;
-use piperine_ir::{CarrierWindow, Drive, Expression, ExpressionId as LoweredExpr, NodeRole, StatementId as LoweredStmt, TypeConstant, ValueType};
+use super::bundles::PlacedModule;
+use super::hoisted_ports::{GivenPort, HandedWindow, PortConnections};
+use piperine_ir::{Drive, Expression, ExpressionId as LoweredExpr, NodeRole, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
@@ -55,26 +57,10 @@ struct OpenedFrame<'a> {
     index: usize,
     /// The module the placement places.
     module: DeclarationId,
-    /// The ports of `module`.
-    ports: &'a [DeclarationId],
-    /// The argument of the placement in the slot of each port, by the checker's one binder (§3.2); `None` where none binds it.
-    bound: &'a [Option<BodyExpressionId>],
-    /// The `out` ports given part of an array of carriers of the caller.
-    windows: &'a [HandedWindow],
-    /// Each resolved port with the carriers of the caller's that stand for it.
-    resolved_ports: &'a [(DeclarationId, std::ops::Range<u32>)],
-}
-
-/// An `out` port of a hoisted placement given an element or a sub-array of an array of carriers of the caller.
-struct HandedWindow {
-    /// The port.
-    port: DeclarationId,
-    /// The argument as written.
-    argument: BodyExpressionId,
-    /// The caller's array, a carrier of the body.
-    carrier: u32,
-    /// The elements the port is given.
-    window: CarrierWindow,
+    /// The ports of `module` with what the placement gives each.
+    given: &'a [GivenPort],
+    /// What they are connected to in the caller.
+    connections: &'a PortConnections,
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -102,7 +88,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Whether `decl` is a carrier port declared `out`.
-    fn is_out_port(&self, decl: DeclarationId) -> bool {
+    pub(super) fn is_out_port(&self, decl: DeclarationId) -> bool {
         matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if self.state.types.carrier(decl).is_some() && p.direction == Some(crate::pom::Direction::Out))
     }
 
@@ -300,8 +286,7 @@ impl StructureLowering<'_, '_, '_> {
         let folded = self.hoisted_placement_params(module, &site, file, node.span);
         self.state.constants.set_substitution(outer);
         let folded = folded?;
-        let bound = folded.values;
-        let deferred_conditions = folded.deferred_conditions;
+        let (bound, deferred_conditions) = (folded.values, folded.deferred_conditions);
         // a placement in a loop is named by its iteration too: `y[1]`, `idt#[0][1]`
         let loops = key.iteration.iter().chain(&scope.values.loop_ordinals).copied().collect();
         let name = self.instance_name(self.state.structure.frames[parent].module, call, loops);
@@ -312,85 +297,28 @@ impl StructureLowering<'_, '_, '_> {
         frame.call = Some(call);
         frame.prefix = prefix;
         frame.params = bound;
+        frame.initial_params = folded.initial;
         frame.deferred_params = folded.deferred;
         frame.unrolled = scope.values.unrolled.clone();
         frame.loop_ordinals = scope.values.loop_ordinals.clone();
         frame.ordinals = scope.digital.ordinals.clone();
         frame.substitution = substitution.clone();
-        let mut node_ports = Vec::new();
-        let mut out_ports = Vec::new();
-        let mut resolved_arguments = Vec::new();
         let bound = self.placement_slots(call, args);
-        for (k, port) in ports.iter().enumerate() {
-            let argument = bound.get(k).copied().flatten();
-            if self.is_operand(*port) {
-                frame.inputs.insert(*port, argument);
-                // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
-                // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
-                if let Some(constant) = argument.and_then(|argument| self.state.constants.value(argument, &caller_values).ok()) {
-                    frame.params.insert(*port, constant);
-                }
-            } else if self.state.types.carrier(*port).is_none() || self.state.types.node_array(*port).is_some() {
-                node_ports.push((*port, argument));
-            } else if self.is_out_port(*port) {
-                out_ports.push((*port, argument));
-            } else if self.state.types.carrier(*port).is_some_and(|ty| self.state.types.resolved_nature(ty).is_some()) {
-                resolved_arguments.push((*port, argument));
-            }
-        }
+        self.hold_operand_inputs(&mut frame, (&ports, &bound), &caller_values);
         self.refuse_endless_recursion(parent, &frame, call)?;
         // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds. One given
         // an element or a sub-array of an array of carriers is a carrier of the frame, which drives those elements (`drive_window`).
-        let mut windows = Vec::new();
-        for (port, arg) in out_ports {
-            let argument = arg?;
-            match self.lower_carrier_argument(scope, &name, port, argument)? {
-                (carrier, None) => {
-                    frame.carriers.insert(port, carrier);
-                }
-                (carrier, Some(window)) => windows.push(HandedWindow { port, argument, carrier, window }),
-            }
-        }
-        // A resolved port is the caller's own carriers too: the drive the callee writes is the body's drive of the net.
-        let mut resolved_ports: Vec<(DeclarationId, std::ops::Range<u32>)> = Vec::new();
-        for (port, arg) in resolved_arguments {
-            let argument = arg?;
-            let carriers = match self.digital().separate_argument(scope, argument) {
-                Some(run) => {
-                    let run = run?;
-                    if run.shape.dims.is_empty() {
-                        frame.carriers.insert(port, run.first);
-                    } else {
-                        frame.resolved_arrays.insert(port, (run.first, run.shape.clone()));
-                    }
-                    run.carriers()
-                }
-                None => {
-                    let (carrier, _) = self.lower_carrier_argument(scope, &name, port, argument)?;
-                    frame.carriers.insert(port, carrier);
-                    carrier..carrier + 1
-                }
-            };
-            resolved_ports.push((port, carriers));
-        }
-        // A node port is the caller's terminal for its argument, read in the caller's frame; an array port of nodes the caller's
-        // terminal for each element (§8.1.10).
-        let mut array_ports = Vec::new();
-        for (port, arg) in node_ports {
-            if self.state.types.node_array(port).is_some() {
-                array_ports.push((port, self.array_port_terminals(scope, arg?)?));
-                continue;
-            }
-            let terminal = self.analog().lower_terminal(scope, arg?)?;
-            frame.nodes.insert(port, terminal);
-        }
+        // A resolved port is the caller's own carriers too, and a node port the caller's terminal, read in the caller's frame.
+        let given = self.given_ports(scope, &ports, &bound)?;
+        let placed = PlacedModule { name: &name, substitution: &substitution };
+        let connections = self.connect_given_ports(scope, (placed, through.is_some()), &mut frame, &given)?;
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.deferred_conditions.extend(deferred_conditions.into_iter().map(|condition| (index, condition)));
         self.state.structure.frames[parent].placements.insert(key.clone(), index);
-        let outer = self.state.constants.set_substitution(substitution);
-        for (port, terminals) in array_ports {
-            if self.connect_array_port(index, port, terminals).is_none() {
+        let outer = self.state.constants.set_substitution(substitution.clone());
+        for (port, terminals) in &connections.node_arrays {
+            if self.connect_array_port(index, *port, terminals.clone()).is_none() {
                 self.state.constants.set_substitution(outer);
                 return None;
             }
@@ -399,18 +327,39 @@ impl StructureLowering<'_, '_, '_> {
         let params = self.frame_bindings(index);
         // what the placement gives is read as the caller reads it
         let placed = self.state.constants.set_substitution(outer.clone());
-        let mut given = self.state.constants.given_lengths(&values, &caller_values);
+        let mut lengths = self.state.constants.given_lengths(&values, &caller_values);
         // a template fixed the lengths of its values where it was folded
-        given.extend(through.iter().flat_map(|template| template.lengths_beside(&fields)));
-        let lengths_agree = self.functions().given_lengths_agree((module, instance.as_ref()), &params, &given);
+        lengths.extend(through.iter().flat_map(|template| template.lengths_beside(&fields)));
+        let shapes_agree = ports.iter().zip(&bound).all(|(port, argument)| argument.is_none_or(|argument| self.argument_shape_agrees(scope, (*port, &substitution), argument, &params)));
+        let lengths_agree = shapes_agree && self.functions().given_lengths_agree((module, instance.as_ref()), &params, &lengths);
         self.state.constants.set_substitution(placed);
         if !lengths_agree {
             self.state.constants.set_substitution(outer);
             return None;
         }
-        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, ports: &ports, bound: &bound, windows: &windows, resolved_ports: &resolved_ports });
+        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, given: &given, connections: &connections });
         self.state.constants.set_substitution(outer);
         hoisted
+    }
+
+    /// Holds in `frame`, the frame of a hoisted placement not open yet, the argument of each operand of `ports` as the slots `bound` give
+    /// it, read in the caller (`value_inputs.rs`).
+    fn hold_operand_inputs(&mut self, frame: &mut CarrierFrame, (ports, bound): (&[DeclarationId], &[Option<BodyExpressionId>]), caller: &Bindings) {
+        for (slot, port) in ports.iter().enumerate() {
+            if !self.is_operand(*port) {
+                continue;
+            }
+            let argument = bound.get(slot).copied().flatten();
+            frame.inputs.insert(*port, argument);
+            // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
+            // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
+            let Some(argument) = argument else { continue };
+            if let Ok(constant) = self.state.constants.value(argument, caller) {
+                frame.params.insert(*port, constant);
+            } else if let Ok(constant) = self.state.constants.value(argument, &caller.for_initial_values()) {
+                frame.initial_params.insert(*port, constant);
+            }
+        }
     }
 
     /// The array port of nodes `port` of the frame `index`, connected element by element to `terminals`, the caller's: its shape is
@@ -461,40 +410,22 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What the frame `index` holds: its nodes, carriers, drives, definitions, placements and reactions.
     fn hoist_contents(&mut self, scope: &mut ElaboratorScope, opened: &OpenedFrame, caller: &crate::types::Substitution) -> Option<usize> {
-        let OpenedFrame { index, module, ports, bound, windows, resolved_ports } = *opened;
-        let caller = caller.clone();
+        let OpenedFrame { index, module, given, connections } = *opened;
         self.hoist_nodes(index, module);
         let mut metered = ElaboratorScope::sub_scope(scope);
         metered.values.frame = index;
         self.analog().place_ammeters(&metered, module);
-        for (port, carriers) in resolved_ports {
+        for (port, carriers) in &connections.resolved {
             self.digital().adopt_drives(index, *port, carriers.clone());
         }
+        // the types of the module's carriers read its own params
+        let outer_params = self.elaboration.state.constants.set_frame_params(self.frame_bindings(index));
         self.digital().lower_carriers(index, module);
-        for handed in windows {
+        self.state.constants.set_frame_params(outer_params);
+        for handed in &connections.windows {
             self.drive_window(scope, index, handed);
         }
-        // A discrete `in` value input: the hoisted carrier, driven by the caller's expression.
-        for (position, port) in ports.iter().enumerate() {
-            let Some(arg) = bound.get(position).copied().flatten() else { continue };
-            // an `out` port is the caller's carrier itself, driven by the callee alone
-            if self.is_out_port(*port) {
-                continue;
-            }
-            // a resolved port is the caller's carriers themselves, which both drive
-            if resolved_ports.iter().any(|(resolved, _)| resolved == port) {
-                continue;
-            }
-            let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };
-            let origin = self.expression_origin(arg);
-            // the caller's expression reads the caller's generic names, not the callee's
-            let callee = self.state.constants.set_substitution(caller.clone());
-            let value = self.digital().lower_drive_value(scope, arg, None);
-            self.state.constants.set_substitution(callee);
-            if let Some((value, _)) = value {
-                self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });
-            }
-        }
+        self.define_in_ports(scope, index, given, caller);
         let mut inner = ElaboratorScope::sub_scope(scope);
         inner.values.frame = index;
         // the loops around the placement are the caller's
@@ -510,12 +441,14 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The elements of the caller's array the `out` port of `handed` is given, each defined as what the port's own carrier in the frame
-    /// `frame` holds: the instance holds their drive, and they start at the port's initial value (§5.2.6).
+    /// `frame` holds: the instance holds their drive, and they start at the port's initial value (§5.2.6), or at the one the field of
+    /// the caller's bundle they are writes (§7 rule 10).
     fn drive_window(&mut self, scope: &ElaboratorScope, frame: usize, handed: &HandedWindow) {
         // a port of length 0 holds no element
         let Some(own) = self.state.structure.frames[frame].carriers.get(&handed.port).copied() else { return };
         let HandedWindow { argument, carrier, window, .. } = *handed;
         let span = self.state.design.expression_node(argument).span;
+        self.digital().keep_initial_value_of_window(own, (carrier, window));
         self.state.digital.structure.handed.push((carrier, Some(window)));
         let reach = ElementReach::of_window(Some(window));
         self.state.digital.structure.drive_sites.push(DriveSite { carrier, reach, fields: Vec::new(), way: DriveWay::Handed, file: scope.values.file, span });
@@ -601,7 +534,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(scope.values.enter_callee(file, node.span))
     }
 
-    /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
+    /// The `where` of every param a hoisted placement deferred, kept for each instance of the body to judge (`deferred_where.rs`) and
     /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params): once for each placer
     /// param it reads, whose check holds it, with the index of that param and the name of the param it judges. The run makes the
     /// check when it starts (`E0317`, §8.1.1).
@@ -609,7 +542,8 @@ impl StructureLowering<'_, '_, '_> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
         let mut lowered_conditions = Vec::new();
         for (frame, deferred) in conditions {
-            self.judge_deferred_condition(frame, &deferred);
+            let placed = self.placed_condition(frame, &deferred);
+            self.state.structure.placed_conditions.extend(placed);
             let Some(first) = self.lower_in_frame(scope, frame, deferred.condition) else { continue };
             // the check belongs to every placer param that makes the condition true or false: each one it reads
             let mut blamed: Vec<u32> = self.body_params_read(first).into_iter().collect();

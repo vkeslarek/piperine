@@ -6,6 +6,10 @@
 //! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
+mod crossing_motion;
+mod reached;
+mod tangent;
+
 use num_complex::Complex64;
 use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
@@ -76,6 +80,11 @@ pub(crate) struct FnState {
 }
 
 impl FnState {
+    /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
+    pub fn answers(&self, bytes: &[u8]) -> bool {
+        self.valid && self.read == bytes
+    }
+
     /// The `F64` at byte 0 of write `w`.
     pub fn f64(&self, w: usize) -> f64 {
         RealCell::read(&self.out[w])
@@ -153,7 +162,7 @@ impl InstanceState {
 
     /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite.
     fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator)) {
+        for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator) && (need.unlinked || !t.unlinked)) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
             let v = fs.f64(w);
@@ -298,6 +307,17 @@ pub struct Rising {
     pub etol: Option<f64>,
 }
 
+/// A crossing of the circuit: which it is, the event pin it fires and its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossingPlace {
+    /// The instance and the crossing's index in its table, as [`Rising`] names a watch.
+    pub watch: (usize, usize),
+    /// The event pin of the instance it fires.
+    pub event: EventPinIndex,
+    /// `<instance path>.<crossing>`: what a report names.
+    pub path: String,
+}
+
 /// What a rejected step must undo (ABI Annex D): every term history and
 /// every limit's held state.
 #[derive(Clone, Debug, PartialEq)]
@@ -431,6 +451,26 @@ impl Assembly {
         Ok(())
     }
 
+    /// Evaluates every function a tangent reads at the solution `x`: every limit at its unlimited input, as in
+    /// [`push_stage`](Self::push_stage), and the watches when `watch`. These calls belong to no iteration of the run, so a trace
+    /// they write is no record.
+    pub(super) fn evaluate_at_solution(&mut self, x: &[f64], amb: SolveEnvironment, watch: bool) -> Result<(), AnalogError> {
+        self.evaluate_unrecorded(x, amb, Need { watch, small_signal: true, ..Need::NEWTON })
+    }
+
+    /// [`evaluate_for`](Self::evaluate_for) that records no trace.
+    pub(super) fn evaluate_unrecorded(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
+        let recorded = self.traces.len();
+        let evaluated = self.evaluate_for(x, amb, need);
+        self.traces.truncate(recorded);
+        evaluated
+    }
+
+    /// What the functions of an instance with the limits `held` read at the solution `solution`.
+    pub(super) fn reads_at<'a>(&'a self, solution: &'a [f64], ambient: SolveEnvironment, held: &'a [AssemblyHeld]) -> AssemblyReads<'a> {
+        AssemblyReads { solution, ambient, slots: &self.slots, previous: &self.previous, held, lag: 0.0 }
+    }
+
     /// Why a transient cannot run the circuit, when a differentiating `ddt` reads the derivative another forms
     /// (§17.2 Resolution "a derivative of a derivative"): the report names both, by instance and source position.
     /// `None` in every other circuit.
@@ -544,6 +584,15 @@ impl Assembly {
         self.plan.instances.iter().any(|inst| inst.crossings.iter().any(|w| w.value.is_some()))
     }
 
+    /// The crossings an analog function writes, in instance and table order: what [`Assembly::crossing_motion`] is asked of.
+    pub fn crossings(&self) -> Vec<CrossingPlace> {
+        let of_instance = |(instance, plan): (usize, &DeviceInstancePlan)| {
+            let written = plan.crossings.iter().enumerate().filter(|(_, crossing)| crossing.value.is_some());
+            written.map(|(index, crossing)| CrossingPlace { watch: (instance, index), event: crossing.event, path: format!("{}.{}", plan.path, crossing.name) }).collect::<Vec<_>>()
+        };
+        self.plan.instances.iter().enumerate().flat_map(of_instance).collect()
+    }
+
     /// The `CROSS` watches that went from `≤ 0` at the last accepted solution to `> 0` at `x`,
     /// evaluated as `accept` evaluates them, with nothing accepted: no watch, limit or history
     /// moves (docs/spec §17.3: the locator reads a step before it is accepted). A tolerance pin
@@ -585,7 +634,7 @@ impl Assembly {
     /// declaration order; `None` for an unknown instance.
     pub fn observable_names(&self, path: &str) -> Option<(Vec<&str>, Vec<&str>)> {
         let inst = self.plan.instances.iter().find(|inst| inst.path == path)?;
-        let terms = inst.terms.iter().map(|t| t.name.as_str()).collect();
+        let terms = inst.terms.iter().filter(|t| !t.unlinked).map(|t| t.name.as_str()).collect();
         let vars = inst.variables.iter().map(|w| w.name.as_str()).collect();
         Some((terms, vars))
     }
@@ -828,7 +877,8 @@ impl Assembly {
         term: &str,
     ) -> Result<TermLinearization, AnalogError> {
         let (index, term_index) = self.term_index(instance, term)?;
-        self.evaluate_for(operating_point, ambient, Need { small_signal: true, response: true, ..Need::NEWTON })?;
+        let need = Need { small_signal: true, response: true, ..Need::NEWTON }.with_term(&self.plan.instances[index].terms[term_index]);
+        self.evaluate_for(operating_point, ambient, need)?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_linearization(&instance_plan.terms[term_index]))
@@ -846,7 +896,7 @@ impl Assembly {
         solution: &[Complex64],
     ) -> Result<Complex64, AnalogError> {
         let (index, term_index) = self.term_index(instance, term)?;
-        self.evaluate_for(operating_point, ambient, Need::AC)?;
+        self.evaluate_for(operating_point, ambient, Need::AC.with_term(&self.plan.instances[index].terms[term_index]))?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_phasor(&instance_plan.terms[term_index], solution))
@@ -861,7 +911,7 @@ impl Assembly {
     }
 
     /// The position of the instance at `path` in the plan.
-    fn instance_index(&self, path: &str) -> Result<usize, AnalogError> {
+    pub(super) fn instance_index(&self, path: &str) -> Result<usize, AnalogError> {
         self.plan
             .instances
             .iter()
@@ -959,7 +1009,7 @@ impl Assembly {
 
     /// The relative step of every central difference a parameter's derivative takes: the steady gain of a
     /// `CONVOLUTION` term here, and the sensitivity's fallback over a param (`.sens`'s step). A step, not a tolerance.
-    pub const RELATIVE_DIFFERENCE_STEP: f64 = 1e-6;
+    pub const RELATIVE_DIFFERENCE_STEP: f64 = piperine_abi::difference::CentralDifference::RELATIVE_STEP;
 
     /// Whether `param_stamps` of instance `instance` against the pins `wrt` takes a central difference: the instance has
     /// a `CONVOLUTION` term whose steady-gain function reads a listed pin that moves with the param. Its kernel
@@ -1179,6 +1229,8 @@ pub(crate) struct Need {
     pub response: bool,
     /// The terms whose values it reads.
     pub terms: TermReads,
+    /// The unlinked terms (`TermPlan::unlinked`): one is evaluated where it is asked for alone.
+    pub unlinked: bool,
 }
 
 /// The terms an evaluation reads the values of: only they are checked to be finite (ABI §9.5).
@@ -1213,14 +1265,20 @@ impl Need {
             || (self.stimulus && function.stimulus)
             || (self.noise && function.noise)
             || (self.watch && function.watch)
+            || (self.unlinked && function.unlinked)
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
+    /// This need, and the unlinked terms when `term` is one.
+    fn with_term(self, term: &TermPlan) -> Need {
+        Need { unlinked: term.unlinked, ..self }
+    }
+
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All, unlinked: false };
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, terms: TermReads::All };
+    pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const ACCEPT: Need = Need { watch: true, ..Need::NEWTON };
 }
 
 /// Everything a read cell's bytes come from.
@@ -1235,6 +1293,15 @@ pub(crate) struct AssemblyReads<'a> {
 }
 
 impl AssemblyReads<'_> {
+    /// The bytes of every read of function `f`, one after the other.
+    pub fn bytes_of(&self, f: &FnPlan) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (source, len) in &f.reads {
+            self.push(*source, *len, &mut bytes);
+        }
+        bytes
+    }
+
     /// Appends the bytes of one read of `len` bytes to `buf`.
     fn push(&self, source: DevicePlanSource, len: usize, buf: &mut Vec<u8>) {
         let f = |v: f64| v.to_le_bytes();

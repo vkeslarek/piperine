@@ -40,6 +40,9 @@ pub struct Bindings {
     pub(super) trees: BTreeMap<DeclarationId, ConstTree>,
     /// What each operand that ran already is (`value/operand_exits.rs`): it is not evaluated again.
     held: BTreeMap<BodyExpressionId, HeldConstant>,
+    /// The params bound for the initial values of the body alone (`structure/initial_params.rs`), each with its constant and, for a
+    /// composite, its tree: no other fold reads one, since a host writes it during a run.
+    initial: BTreeMap<DeclarationId, (TypeConstant, Option<ConstTree>)>,
     /// The lengths read through the instances of the body (`structure/reach/placed_lengths.rs`).
     /// Every binding of the body has them, so the copies share one table.
     placed: std::rc::Rc<PlacedLengths>,
@@ -67,6 +70,28 @@ impl Bindings {
         self.trees.insert(param, tree);
     }
 
+    /// Binds the param `param` to `value`, with its `tree` when it is a composite, for the folds of initial values alone.
+    pub(in crate::elaboration) fn bind_initial(&mut self, param: DeclarationId, value: TypeConstant, tree: Option<ConstTree>) {
+        self.initial.insert(param, (value, tree));
+    }
+
+    /// The bindings an initial value folds over: these, with the params bound for the initial values alone.
+    pub(in crate::elaboration) fn for_initial_values(&self) -> Bindings {
+        let mut bindings = self.clone();
+        for (param, (value, tree)) in std::mem::take(&mut bindings.initial) {
+            match tree {
+                Some(tree) => bindings.bind_composite(param, value, tree),
+                None => bindings.bind(param, value),
+            }
+        }
+        bindings
+    }
+
+    /// The constant bound to the key param `param` of a body, whether every fold reads it or those of initial values alone.
+    pub(in crate::elaboration) fn key_value(&self, param: DeclarationId) -> Option<TypeConstant> {
+        self.get(param).or_else(|| self.initial.get(&param).map(|(value, _)| *value))
+    }
+
     /// Each name bound, with its constant.
     pub(in crate::elaboration) fn constants(&self) -> impl Iterator<Item = (DeclarationId, TypeConstant)> + '_ {
         self.values.iter().map(|(name, value)| (*name, *value))
@@ -78,6 +103,20 @@ impl Bindings {
             TypeConstant::Integer(number) => Some((*param, *number)),
             _ => None,
         }).collect()
+    }
+
+    /// The params whose value any evaluator reads: a number of up to 64 bits, a `bool`, and a composite of such values. A wider integer, a text and a
+    /// function are entries of the evaluator that folded them, which another would misread.
+    pub(crate) fn self_contained(&self) -> Bindings {
+        let mut contained = Bindings::new();
+        for (param, value) in &self.values {
+            match (value, self.trees.get(param)) {
+                (_, Some(tree)) if tree.is_self_contained() => contained.bind_composite(*param, *value, tree.clone()),
+                (value, None) if ConstTree::Scalar(*value).is_self_contained() => contained.bind(*param, *value),
+                _ => {}
+            }
+        }
+        contained
     }
 
     /// The value of the composite param `param`, taken apart.
@@ -101,6 +140,7 @@ impl Bindings {
         merged.names_nodes |= other.names_nodes;
         merged.values.extend(other.values.iter().map(|(decl, value)| (*decl, *value)));
         merged.trees.extend(other.trees.iter().map(|(decl, tree)| (*decl, tree.clone())));
+        merged.initial.extend(other.initial.iter().map(|(decl, value)| (*decl, value.clone())));
         merged.held.extend(other.held.iter().map(|(operand, held)| (*operand, held.clone())));
         if merged.placed.is_empty() {
             merged.placed = std::rc::Rc::clone(&other.placed);

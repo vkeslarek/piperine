@@ -693,6 +693,34 @@ fn ref08_ac1_row_generics_family_reached_run_form_default() {
     }
 }
 
+#[test]
+fn an_expected_type_never_beats_an_argument_that_has_its_own() {
+    // §1.4.4, §3.8.7: the type a position expects helps an argument that is open; one that has its type and misses it is the mismatch,
+    // once, at that argument, and no function is blamed for a bound the expected type wrote
+    let held = "held: [u8; 3], x0: u16, up: fn(u16, u8) -> u16, small: fn(u8, u8) -> u8, flag: fn(bool, u8) -> bool";
+    let body = |written: &str| format!("fn result<T, F: Fn(u8) -> T>(g: F) -> T {{ g(1) }}\nfn f({held}, of: fn(u8) -> u16) {{ {written} }}\nmodule Top() {{ }}");
+    // nothing calls `f`, so the whole model is checked
+    let found_in = |written: &str| CheckedSource::messages(&GenericSources::standard_found(&body(written)));
+    let refused = [
+        ("let given: bool = held.iter().fold(x0, up);", "E0180", "expected `bool`, found `u16`"),
+        ("let given: bool = held.iter().fold(x0, |sum, x| sum + x as u16);", "E0180", "expected `bool`, found `u16`"),
+        ("let given: bool = held.iter().fold(x0, flag);", "E0180", "expected `bool`, found `u16`"),
+        // a literal takes the `u16`, the function has its `u8`
+        ("let given: u16 = held.iter().fold(0, small);", "E0180", "expected `fn(u16, u8) -> u16`, found `fn(u8, u8) -> u8`"),
+        ("let given: bool = result(of);", "E0180", "expected `fn(u8) -> bool`, found `fn(u8) -> u16`"),
+        // the other argument gives the `u16` too, so the function is at fault, and once
+        ("let given: u16 = held.iter().fold(x0, flag);", "E0187", "`fn(bool, u8) -> bool` does not satisfy the bound"),
+        ("let given = held.iter().fold(x0, flag);", "E0187", "`fn(bool, u8) -> bool` does not satisfy the bound"),
+    ];
+    for (written, code, words) in refused {
+        let found = found_in(written);
+        assert!(found.len() == 1 && found[0].0 == code && found[0].1.contains(words), "{written}\nwanted one {code} saying {words:?}, found {found:?}");
+    }
+    for written in ["let given: u16 = held.iter().fold(x0, up);", "let given: u16 = held.iter().fold(0, up);", "let given: u8 = held.iter().fold(0, small);", "let given: u16 = result(of);"] {
+        assert_eq!(found_in(written), [], "{written}");
+    }
+}
+
 impl Declarations<'_> {
     /// The `let` binding named `name`.
     fn binding(&self, name: &str) -> DeclarationId {
@@ -977,4 +1005,19 @@ fn a_generic_function_with_no_receiver_finds_the_parameters_of_its_impl_and_its_
     // and lowered, one function for each pair of arguments
     let printed = SourceElaboration::ir(&ElaborationForms::reacting(PATHS, "let n = 5u8; q <- G::make(n, n).b + G::make(1u16, n).b;"), "Top").print_structural();
     assert_eq!(printed.lines().filter(|line| line.starts_with("fn ") && line.contains("make")).count(), 2, "{printed}");
+}
+
+#[test]
+fn the_arguments_of_a_bundle_are_judged_at_the_port_and_the_signal_that_write_them() {
+    // §3.8.7: a wrong number of arguments and an argument of the wrong kind are `E0187`, whether or not a field has an initial value
+    for initial in ["", " = 1"] {
+        for written in ["P", "P<2, 3>", "P<u8>", "[P<u8>; 2]"] {
+            for module in [format!("module Top() {{ signal p: {written}; }}"), format!("module Top(p: {written}) {{ }}")] {
+                let found = CheckedSource::standard_outcome(&format!("struct P<const N: usize> {{ in a: Bit<u8>{initial} }}\n{module}\n"));
+                assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{module}: {found:?}");
+            }
+        }
+    }
+    let typed = CheckedSource::standard_outcome("struct P<T: Repr> { in a: Bit<T> }\nmodule Top() { n: usize = 2; signal p: P<n>; }\n");
+    assert!(matches!(typed.as_slice(), [(code, message)] if code == "E0187" && message.contains("`T` takes a type here, found the constant `n`")), "{typed:?}");
 }

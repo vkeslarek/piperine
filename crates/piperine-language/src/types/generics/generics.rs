@@ -4,8 +4,11 @@
 //! bound names a trait (§3.8.6, `E0161`), and a use writes as many arguments as the list takes
 //! (§3.8.7, `E0187`).
 
+use std::collections::BTreeSet;
+
 use crate::msl::Span;
 use crate::pom::{DeclarationId, NumberFamily, PrimitiveType, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
+use crate::types::{ConstTerm, GenericValue};
 use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
@@ -29,6 +32,50 @@ pub enum ConstType {
     Integer(String),
     /// `bool`.
     Bool,
+}
+
+impl ConstType {
+    /// The name of the type.
+    fn name(&self) -> &str {
+        match self {
+            ConstType::Integer(name) => name,
+            ConstType::Bool => "bool",
+        }
+    }
+
+    /// Whether the type is `bool`, an integer type otherwise.
+    pub(super) fn is_bool(&self) -> bool {
+        *self == ConstType::Bool
+    }
+
+    /// Whether the type written is one no const parameter has: its declaration is refused (`E0187`), and no argument is judged by it.
+    pub(super) fn is_refused(&self) -> bool {
+        self.name().is_empty()
+    }
+
+    /// Whether the integer type holds `value`; no value of a `bool` is an integer.
+    fn holds(&self, value: i128) -> bool {
+        let ConstType::Integer(name) = self else { return false };
+        let Ok(width) = name[1..].parse::<u32>() else { return false };
+        let magnitude = value.unsigned_abs();
+        match name.starts_with('u') {
+            true => value >= 0 && (width >= 128 || magnitude >> width == 0),
+            false if width >= 128 => true,
+            false => (if value < 0 { magnitude - 1 } else { magnitude }) >> (width - 1) == 0,
+        }
+    }
+
+    /// What the const argument `term` is that a parameter of the type does not take (§3.8.3): a value of the other kind, or an integer the
+    /// type does not hold. `None` for one it takes, and for one whose value is not known.
+    fn refusal_of(&self, term: &ConstTerm) -> Option<String> {
+        match term {
+            _ if self.is_refused() => None,
+            ConstTerm::Bool(_) if !self.is_bool() => Some("a `bool`".to_string()),
+            ConstTerm::Value(_) if self.is_bool() => Some("an integer".to_string()),
+            ConstTerm::Value(value) if !self.holds(*value) => Some(format!("{value}, which the type does not hold")),
+            _ => None,
+        }
+    }
 }
 
 /// One bound of a type parameter (§3.8.6).
@@ -166,6 +213,15 @@ impl GenericSignature {
         })
     }
 
+    /// The list with the bounds by the trait `bound` taken from the parameters `parameters`.
+    pub(in crate::types) fn without_bound(&self, parameters: &BTreeSet<DeclarationId>, bound: DeclarationId) -> GenericSignature {
+        let mut signature = self.clone();
+        for parameter in signature.parameters.iter_mut().filter(|parameter| parameters.contains(&parameter.declaration)) {
+            parameter.bounds.retain(|written| !matches!(written, GenericBound::Trait { declaration, .. } if *declaration == bound));
+        }
+        signature
+    }
+
     /// The parameters, in source order.
     pub fn parameters(&self) -> &[GenericParameter] {
         &self.parameters
@@ -220,18 +276,6 @@ impl GenericSignature {
         }
     }
 
-    /// The constant a type node spells when it is a single name (§3.8.5): `M` of `A<M, u8>` naming a const parameter, or
-    /// `K` naming a `const` item. The parser reads a lone name as a type; it is a const argument all the same.
-    pub fn constant_named_by(design: &Design, ty: BodyTypeId) -> Option<DeclarationId> {
-        let crate::pom::BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return None };
-        let segment = design.path_node(*path).segments.last()?;
-        if segment.arguments.is_some() {
-            return None;
-        }
-        let PomResolution::Declaration(decl) = segment.resolution else { return None };
-        matches!(design.declaration_data(decl).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. }) | DeclarationKind::Const(_)).then_some(decl)
-    }
-
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
     fn const_type(design: &Design, ty: BodyTypeId) -> Option<ConstType> {
         let resolution = design.type_resolution(ty);
@@ -242,6 +286,28 @@ impl GenericSignature {
             }
             _ => None,
         }
+    }
+}
+
+impl GenericParameter {
+    /// The message of a const argument of the parameter that is `found`, which its type does not take (§3.8.3).
+    pub(super) fn mistyped(&self, found: &str) -> String {
+        let wanted = if let ParameterKind::Const(wanted) = &self.kind { wanted.name() } else { "type" };
+        format!("mismatched types: the const parameter `{}` is a `{wanted}`, and its argument is {found} (§3.8.3)", self.name)
+    }
+
+    /// The message of `value` as an argument of the parameter, when it is a constant its type does not take.
+    pub(super) fn refused_constant(&self, value: &GenericValue) -> Option<String> {
+        let (ParameterKind::Const(wanted), GenericValue::Const(term)) = (&self.kind, value) else { return None };
+        wanted.refusal_of(term).map(|found| self.mistyped(&found))
+    }
+}
+
+impl GenericSignature {
+    /// The first of `arguments`, in the order of the parameters, that is a constant the type of its parameter does not take: its place and
+    /// the message (`E0180`). What a check cannot tell of an argument only elaboration knows is told here.
+    pub fn refused_constant(&self, arguments: &[GenericValue]) -> Option<(usize, String)> {
+        self.parameters.iter().zip(arguments).enumerate().find_map(|(index, (parameter, value))| Some((index, parameter.refused_constant(value)?)))
     }
 }
 

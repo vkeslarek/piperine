@@ -404,7 +404,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let span = self.checker.state.design.expression_node(site.expression).span;
         self.checker.state.diagnostics.list.iter().any(|found| {
             let primary = found.diagnostic.span();
-            found.file == file && found.diagnostic.code == "E0601" && span.start <= primary.start && primary.end <= span.end
+            found.file == file && found.diagnostic.code == EmissionJudge::OUT_OF_PLACE && span.start <= primary.start && primary.end <= span.end
         })
     }
 
@@ -423,7 +423,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     fn emission_said_around(&self, site: &PositionSite) -> bool {
         let file = self.checker.file_of_expression(site.expression);
         let span = self.checker.state.design.expression_node(site.expression).span;
-        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && found.diagnostic.code == "E0601" && found.diagnostic.primary.0.start <= span.start && span.end <= found.diagnostic.primary.0.end)
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && found.diagnostic.code == EmissionJudge::OUT_OF_PLACE && found.diagnostic.primary.0.start <= span.start && span.end <= found.diagnostic.primary.0.end)
     }
 
     /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own

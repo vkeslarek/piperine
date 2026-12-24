@@ -90,9 +90,10 @@ fn parentheses_around_a_node_argument_lower_to_the_node() {
 
 #[test]
 fn a_node_chosen_at_run_time_is_e0133_not_an_elaboration_refusal() {
-    // §1.4.7: `let y = if v(x) > 0.5 { x } else { p };` is refused by the checker with `E0133` at the `if`, never with the
-    // elaborator's `P0001` for a node argument that is not a name
-    let src = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let y = if v(x) > 0.5 { x } else { p }; i(p, gnd) +> v(y); }";
+    // §1.4.7: `let y = if v(x) > 0.5 { x } else { p };` whose name is one end of a contribution is refused by the checker with `E0133` at
+    // the `if`, never with the elaborator's `P0001` for a node argument that is not a name (re-pinned from the read `v(y)`, which is
+    // accepted by the decision of 2026-12-24)
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let y = if v(x) > 0.5 { x } else { p }; i(y, gnd) +> v(p); }";
     let diagnostics = SourceElaboration::run(src, "Top").expect_err("a node chosen at run time");
     assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert_eq!(&src[diagnostics[0].diagnostic.span().range()], "if v(x) > 0.5 { x } else { p }");
@@ -218,7 +219,7 @@ fn a_let_assigned_only_values_of_elaboration_folds_to_the_node_it_holds_there() 
         assert!(printed.contains(&format!("b2.flow +> direct probe({node}, gnd)")), "{analog}: {printed}");
     }
     // assigned from a probe: the checker's `E0133` naming the read, and nothing from the elaborator
-    let src = "module Top() { signal x: Electrical; signal p: Electrical; sel: bool = false; }\nanalog for Top { let s = sel; s = v(x) > 0.5; let y = if s { x } else { p }; i(p, gnd) +> v(y); }";
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; sel: bool = false; }\nanalog for Top { let s = sel; s = v(x) > 0.5; let y = if s { x } else { p }; i(y, gnd) +> v(p); }";
     let diagnostics = SourceElaboration::run(src, "Top").expect_err("a node chosen at run time");
     assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert!(diagnostics[0].diagnostic.message.contains("the variable `s`, whose value depends on the run: it reads a probe"), "{}", diagnostics[0].diagnostic.message);
@@ -372,6 +373,31 @@ fn elab02_ac1_a_node_chosen_at_run_time_is_probed_and_differentiated_by_arm() {
     let chosen = &text[text.find("b2.flow +>").unwrap_or_else(|| panic!("the contribution to `o`:\n{text}"))..];
     assert!(chosen.contains("probe(a, gnd)") && chosen.contains("probe(b, gnd)"), "{text}");
     assert_eq!(chosen.matches("if ").count(), 2, "one choice for the probe and one for the derivative:\n{text}");
+}
+
+#[test]
+fn a_probe_of_the_name_of_a_node_chosen_at_run_time_is_the_probe_of_the_choice() {
+    // §1.4.7 (decision of 2026-12-24): naming the choice changes nothing of what the probe reads, so the design is the one whose probe
+    // holds the choice, for a `let` of the block, a second name, a `let` of the body and a function that gives the name
+    let ir = |items: &str, body: &str, block: &str| {
+        let src = format!("{items}module Top() {{ signal x: Electrical; signal p: Electrical; signal o: Electrical; {body} }}\nanalog for Top {{ i(x, gnd) +> v(x); i(p, gnd) +> v(p); {block} }}");
+        SourceElaboration::ir(&src, "Top").print_structural()
+    };
+    const CHOICE: &str = "if v(x) > 0.5 { x } else { p }";
+    let written = ir("", "", &format!("i(o, gnd) +> v({CHOICE});"));
+    assert!(written.contains("probe(x, gnd)") && written.contains("probe(p, gnd)"), "{written}");
+    for (items, body, block) in [
+        ("", String::new(), format!("let y = {CHOICE}; i(o, gnd) +> v(y);")),
+        ("", String::new(), format!("let y = {CHOICE}; let z = y; i(o, gnd) +> v(z);")),
+        ("", format!("let y = {CHOICE};"), "i(o, gnd) +> v(y);".to_string()),
+        ("fn chosen(x: Electrical, p: Electrical) -> Electrical { let y = if v(x) > 0.5 { x } else { p }; y }\n", String::new(), "i(o, gnd) +> v(chosen(x, p));".to_string()),
+    ] {
+        assert_eq!(ir(items, &body, &block), written, "{items}{body} {block}");
+    }
+    // the condition reads the local as the `let` left it: assigned again before the read, the choice is refused, never read anew
+    let moved = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let s = v(x) > 0.5; let y = if s { x } else { p }; s = true; i(p, gnd) +> v(y); }";
+    let refused = SourceElaboration::run(moved, "Top").expect_err("a choice whose condition moved");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0133"]);
 }
 
 #[test]

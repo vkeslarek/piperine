@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use piperine_plan::PinLayout;
 use piperine_solver::prelude::{CircuitInstance, LiveTransient};
 
 use super::Session;
@@ -53,11 +54,18 @@ impl Session {
     /// `E0801` when `probe`, which `path` names, is a `let` the run does not print: the design was built to compute the
     /// ones it prints and no other (§21 rule 6).
     pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
-        let Probe::OperatingPointVariable { instance, name, .. } = probe else { return Ok(()) };
+        match probe {
+            Probe::OperatingPointVariable { instance, name, .. } => self.require_printed(path, instance, name),
+            _ => Ok(()),
+        }
+    }
+
+    /// `E0801` when the run does not print the operating-point variable `name` of `instance`, which `path` names.
+    pub(crate) fn require_printed(&self, path: &str, instance: &str, name: &str) -> Result<(), Failure> {
         if self.probes.iter().any(|printed| matches!(printed, Probe::OperatingPointVariable { instance: i, name: n, .. } if i == instance && n == name)) {
             return Ok(());
         }
-        let message = format!("`{path}` is a `let` the run does not print, so its value is not computed: add it to the run's `print`");
+        let message = format!("`{path}` is a `let`, or a signal the solver holds no unknown for, that the run does not print, so its value is not computed: add it to the run's `print`");
         Err(Failure::Host { code: "E0801", message })
     }
 
@@ -89,7 +97,10 @@ impl Session {
         };
         let circuit = self.circuit.as_ref().ok_or_else(unknown)?;
         match probe {
-            Probe::Net { path, value_type, .. } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path, None).ok_or_else(unknown)?),
+            Probe::Net { path, value_type, .. } => {
+                let bytes = Session::bytes_before_run(circuit, path, None).or_else(|| self.declared_bytes(path)).ok_or_else(unknown)?;
+                TableCell::decode(value_type, &bytes)
+            }
             Probe::Shaped { path, shape, leaf, .. } => {
                 let part = ArrayPart::of(shape, leaf.as_deref());
                 let bytes = Session::bytes_before_run(circuit, path, Some(part.range())).ok_or_else(unknown)?;
@@ -113,6 +124,23 @@ impl Session {
             return None;
         }
         Session::discrete(circuit, path, range)
+    }
+
+    /// The initial value the design declares for the single carrier at `path`, in its pin's bytes: a fused unit keeps a
+    /// carrier only it reads in its own block, so the net of the circuit holds none before the run (§5.3.8). `None` for a
+    /// resolved net, whose value comes from its drives, and for a carrier no instance starts.
+    fn declared_bytes(&self, path: &str) -> Option<Vec<u8>> {
+        let ir = self.ir();
+        let net = ir.net_at(path).filter(|net| net.resolution().is_none())?;
+        for instance in ir.instances() {
+            for (place, carrier) in instance.body().carriers().iter().enumerate() {
+                let holds = carrier.count.is_none() && instance.net(place).is_some_and(|held| held.id() == net.id());
+                if let Some(value) = carrier.initial_value.filter(|_| holds) {
+                    return PinLayout::bytes_in(ir, &carrier.value_type, value);
+                }
+            }
+        }
+        None
     }
 
     /// The value `table` gives `probe` when it is a param or part of one, and the value of one fixed at elaboration; `None` for anything else.

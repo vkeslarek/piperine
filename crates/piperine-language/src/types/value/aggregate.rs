@@ -76,17 +76,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it, and the
-    /// initial value of a field, a position of row 10 used or not. One of a field over a parameter of the bundle is of the type each
-    /// use gives it, so it is judged there.
+    /// initial value of a field, a position of row 10 used or not. One that reads no parameter, of a field over a parameter of the
+    /// bundle, is of the type each use gives it (`Bit<T> = 0`), so it is judged there.
     fn declared_bundle(&mut self, decl: DeclarationId) {
         for child in self.state.design.declaration_data(decl).children.clone() {
             if let DeclarationKind::Field(field) = &self.state.design.declaration_data(child).kind {
                 let (written, initial, directed) = (field.value_type, field.initial_value, field.direction.is_some());
                 let ty = self.modules().bundle_type(written);
-                if let (true, Some(initial)) = (directed && ty.is_some_and(|ty| !ty.has_param()), initial)
-                    && let Some(carrier) = self.carriers().port_type(written)
-                {
-                    self.modules().signal_initial_value(child, &carrier, initial);
+                let is_judged_here = |initial| ty.as_ref().is_some_and(|ty| !ty.has_param() || ConstantReads::of(self.state.design, initial).reads_a_generic_parameter());
+                if directed && initial.is_some_and(is_judged_here) {
+                    self.modules().field_initial_value(child);
                 }
             }
         }
@@ -224,7 +223,7 @@ impl ExpressionTyping<'_, '_> {
         }
         match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
             EvaluatedInteger::Value(count) => self.length_within_limit(file, len, count).map(Some),
-            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
+            EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
             EvaluatedInteger::Reported => None,
         }
     }
@@ -259,10 +258,12 @@ impl ExpressionTyping<'_, '_> {
     fn deferred_length(&mut self, len: BodyExpressionId) -> Option<Option<Length>> {
         let file = self.file_of_expression(len);
         self.type_deferred(file, len);
-        // the length wants a count of the item of an instance placed through a template (§8.4.8)
-        self.modules().fix_template_read(len, &CheckedType::UnsignedInteger(64));
+        // an item of an instance placed through a template has the type its module gives it (§8.4.8): elaboration, which folds the length,
+        // knows the module
+        let counted = self.state.design.same_value(len);
+        let is_template_read = self.modules().template_read_of(counted).is_some();
         let typed = self.state.result.value_type(len);
-        if typed.is_some_and(|ty| !ty.is_integer()) {
+        if !is_template_read && typed.is_some_and(|ty| !ty.is_integer()) {
             return Some(None);
         }
         let is_typed = typed.is_some();

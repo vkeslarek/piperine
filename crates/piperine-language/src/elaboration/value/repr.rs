@@ -118,7 +118,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded
     /// `expr`, run for the arguments of its `impl`. `None` after a diagnostic.
     pub(in crate::elaboration) fn encoded_initial_value(&mut self, expr: crate::pom::BodyExpressionId, encode: DeclarationId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
-        let bindings = self.frame_bindings(frame);
+        let bindings = self.frame_bindings(frame).for_initial_values();
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(encode, arguments));
         let word = self.state.constants.encoded_word(expr, encode, &bindings);
         self.state.constants.set_substitution(outer);

@@ -18,6 +18,9 @@ pub(in crate::types) struct ModuleTables {
     /// The `let`s of module bodies already typed: a `let` is typed where it is first read, whatever its place in the body
     /// (§8.2: the items of a body appear in any order), and once.
     pub(super) lets_typed: BTreeSet<DeclarationId>,
+    /// The generations of module bodies whose range or condition is typed already: one is typed where the body reaches it, or earlier where a
+    /// `let` inside it is read, and once.
+    pub(super) headers_typed: BTreeSet<DeclarationId>,
     /// The placements whose arguments are being typed, innermost last.
     pub(super) placing: Vec<OpenPlacement>,
     /// The module-body `let`s read in their own value through an instance (§8.3.5, §14.15.3), each read typed as an `f64`:
@@ -31,6 +34,9 @@ pub(in crate::types) struct ModuleTables {
     pub(super) open_template_reads: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `let`s with no type bound to a read through a template, by binding: the first use that wants a value types them.
     pub(super) template_locals: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The const expressions of the declaration being checked that count something (a length, a width, a const argument) and that the
+    /// elaborator folds, settled when the rest of the declaration is typed (`ModuleTyping::settle_counts`).
+    pub(in crate::types) counts: Vec<BodyExpressionId>,
     /// The components of the tuples a `let` takes apart name by name, each with the tuple and its place in it.
     pub(super) template_components: BTreeMap<BodyExpressionId, (BodyExpressionId, usize)>,
     /// The `if`s, `match`es and blocks refused for choosing a node (`E0133`, `handles.rs`): an operand that is one is no second
@@ -45,6 +51,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) owned_nodes: Option<Rc<OwnedNodes>>,
     /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
+    /// The bundle ports and signals whose type is refused: their fields are typed by nothing.
+    pub(super) refused_bundles: BTreeSet<DeclarationId>,
     /// The instances of generic modules written so far, whose carriers' `Default`s are reached (`instance_defaults.rs`).
     pub(super) instances: Vec<super::instance_defaults::PlacedInstance>,
     /// The `emit` sites seen so far.
@@ -78,6 +86,8 @@ pub(in crate::types) struct SavedModules {
     lets_open: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The placements whose arguments were being typed.
     placing: Vec<OpenPlacement>,
+    /// The counts left to settle.
+    counts: Vec<BodyExpressionId>,
 }
 
 impl ModuleTables {
@@ -119,14 +129,15 @@ impl ModuleTables {
         self.records.emitting()
     }
 
-    /// Take the `let`s and placements of the declaration being checked.
+    /// Take the `let`s, placements and counts of the declaration being checked.
     pub(in crate::types) fn save(&mut self) -> SavedModules {
-        SavedModules { lets_open: std::mem::take(&mut self.lets_open), placing: std::mem::take(&mut self.placing) }
+        SavedModules { lets_open: std::mem::take(&mut self.lets_open), placing: std::mem::take(&mut self.placing), counts: std::mem::take(&mut self.counts) }
     }
 
     /// Put back what [`ModuleTables::save`] took.
     pub(in crate::types) fn restore(&mut self, saved: SavedModules) {
         self.lets_open = saved.lets_open;
         self.placing = saved.placing;
+        self.counts = saved.counts;
     }
 }

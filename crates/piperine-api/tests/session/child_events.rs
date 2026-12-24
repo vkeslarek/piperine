@@ -40,7 +40,8 @@ module Top() {
     for i in 0..2 { let row = Child(x) { delay: (i as f64 + 1.0) * 7n }; }
     for i in 0..2 { let own = at(11n * (i as f64 + 1.0)); }
     let named = child.analog.timer;
-    let (first, second) = both(3n);
+    let taken = both(3n);
+    let (first, second) = taken;
 }
 digital for Top {
     on at(1n) { open <- true; }

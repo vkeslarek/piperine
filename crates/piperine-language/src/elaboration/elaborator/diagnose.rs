@@ -7,7 +7,7 @@ use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, DesignDiagnostic, FileId};
-use crate::types::CheckedType;
+use crate::types::{CheckedType, RangeLength};
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// The name of the `const` item `fault` sits in and what is wrong with it, when the fault is
@@ -140,6 +140,13 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// `E0188` for `constant`, an array length or a const argument of a type, which has no value in the body being lowered: the message
     /// says what it reads. A fault of the evaluation itself keeps its own code.
     fn refuse_constant_with_no_value(&mut self, constant: BodyExpressionId) {
+        let constant = match RangeLength::of(self.state.design, constant) {
+            Some(range) => match range.bounds().find(|bound| self.state.constants.integer(*bound).is_none()) {
+                Some(bound) => bound,
+                None => return self.refuse_range_outside(constant),
+            },
+            None => constant,
+        };
         let params = self.state.constants.frame_params().clone();
         let reason = match self.state.constants.value(constant, &params) {
             Ok(_) => "it counts nothing".to_string(),
@@ -153,6 +160,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         let node = self.state.design.expression_node(constant);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
         self.report(file, Diagnostic::new("E0188", format!("a length or a const argument of a type is a constant, and this expression is not one: {reason} (§1.2.5, §8.1.2)"), span, "not a constant"));
+    }
+
+    /// `E0104` for the range `range` of an array, whose bounds are numbers here and leave the array, or start after their end (§1.5.25).
+    fn refuse_range_outside(&mut self, range: BodyExpressionId) {
+        let node = self.state.design.expression_node(range);
+        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        let message = "the range is outside its array for these arguments, or starts after its end (§1.5.25)".to_string();
+        self.report(file, Diagnostic::new("E0104", message, span, "range index out of bounds"));
     }
 
     /// What the builder gave back, or `P0004` for a body id it never handed out (a bug of the elaborator, not of the model);

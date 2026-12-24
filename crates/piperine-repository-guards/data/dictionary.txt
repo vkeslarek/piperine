@@ -52,6 +52,7 @@ addresses
 addressing
 adds
 adjacency
+admission
 admit
 admits
 admittance
@@ -141,10 +142,12 @@ anonymous
 another
 answer
 answered
+answering
 answers
 any
 anything
 apart
+appear
 appears
 append
 appended
@@ -185,6 +188,7 @@ aside
 ask
 asked
 asker
+asking
 asks
 aspects
 assemble
@@ -221,6 +225,7 @@ augment
 authored
 authoring
 authors
+availability
 available
 averages
 await
@@ -258,6 +263,7 @@ beats
 because
 become
 becomes
+been
 before
 began
 begin
@@ -440,13 +446,16 @@ cell
 cells
 celsius
 census
+central
 centre
 centred
 centring
 centroid
+certain
 chain
 chained
 chains
+chances
 change
 changed
 changes
@@ -514,6 +523,7 @@ clean
 clear
 clears
 climb
+climbed
 climbs
 clip
 clipper
@@ -568,6 +578,7 @@ combined
 combines
 come
 comes
+coming
 comma
 command
 commands
@@ -579,6 +590,7 @@ committed
 committer
 committing
 compact
+compacted
 compaction
 companion
 comparator
@@ -852,6 +864,7 @@ depleted
 depth
 depths
 derivable
+derivation
 derivative
 derivatives
 derive
@@ -954,6 +967,8 @@ disk
 dispatch
 dispatched
 dispatches
+displace
+displaced
 display
 displays
 disputed
@@ -994,6 +1009,8 @@ double
 doubled
 doubles
 doubling
+doubt
+doubted
 down
 download
 downloaded
@@ -1049,6 +1066,7 @@ elaborates
 elaborating
 elaboration
 elaborator
+elapsed
 electrical
 element
 elementary
@@ -1137,8 +1155,10 @@ exception
 exceptions
 excerpt
 excerpts
+excess
 exchange
 excites
+exclude
 excluded
 excludes
 exclusion
@@ -1189,13 +1209,17 @@ extra
 extract
 extractor
 extrapolation
+extrema
 extreme
 extremes
+extremum
 facade
 facet
 fact
 factor
+factored
 factorization
+factorizations
 factors
 factory
 facts
@@ -1205,8 +1229,10 @@ failing
 fails
 failure
 failures
+faint
 fall
 fallback
+fallible
 falling
 falls
 fallthrough
@@ -1263,6 +1289,7 @@ findable
 findings
 finds
 fine
+finer
 fingerprint
 finish
 finishing
@@ -1316,6 +1343,7 @@ folder
 folds
 follow
 followed
+follower
 following
 follows
 for
@@ -1390,6 +1418,7 @@ gave
 generalized
 generate
 generated
+generates
 generation
 generations
 generator
@@ -1412,17 +1441,21 @@ globs
 glossary
 go
 goes
+going
 golden
 goldens
 gone
 good
 got
 gradient
+gradients
 grammar
 grandchild
 graph
 graphical
 graphs
+grazes
+grazing
 greater
 greatest
 green
@@ -1453,6 +1486,7 @@ halton
 halve
 halves
 halving
+halvings
 hand
 handed
 handle
@@ -1498,6 +1532,7 @@ hierarchy
 high
 higher
 highest
+hill
 hint
 hire
 hired
@@ -1554,6 +1589,7 @@ ill
 image
 images
 imaginary
+immediate
 immutable
 impedance
 impedances
@@ -1712,6 +1748,7 @@ job
 jobs
 join
 joined
+joining
 joins
 joint
 journal
@@ -1722,6 +1759,7 @@ judged
 judges
 judging
 jump
+jumped
 jumps
 junction
 just
@@ -1907,6 +1945,7 @@ looper
 looping
 loops
 looser
+lose
 loses
 loss
 lossless
@@ -1986,6 +2025,8 @@ member
 members
 memo
 memory
+mended
+mending
 mentions
 merge
 merged
@@ -2029,6 +2070,7 @@ misfit
 mismatch
 mismatched
 misplaced
+miss
 missed
 misses
 missing
@@ -2050,6 +2092,7 @@ module
 modules
 modulo
 modulus
+moment
 monitor
 monitors
 monodromy
@@ -2060,6 +2103,7 @@ mos
 mosfet
 mosfets
 most
+motion
 motor
 move
 moved
@@ -2090,6 +2134,7 @@ nanosecond
 nanoseconds
 narrow
 narrowed
+narrower
 narrows
 native
 nature
@@ -2097,6 +2142,7 @@ natures
 navigate
 navigation
 near
+nearer
 nearest
 nearly
 need
@@ -2119,6 +2165,7 @@ network
 never
 new
 newer
+newest
 newton
 newtypes
 next
@@ -2174,6 +2221,7 @@ observe
 observed
 observer
 observes
+obstacle
 occupies
 odd
 of
@@ -2294,6 +2342,7 @@ panels
 panic
 panicked
 panics
+paper
 parabola
 parabolas
 paragraph
@@ -2373,6 +2422,7 @@ pinned
 pins
 pipeline
 pivot
+pivots
 place
 placed
 placeholder
@@ -2486,6 +2536,8 @@ progress
 project
 projected
 projection
+promise
+promised
 proof
 proofs
 propagates
@@ -2570,6 +2622,7 @@ raphson
 rate
 rates
 rather
+rating
 ratio
 rational
 rationale
@@ -2638,6 +2691,7 @@ recovery
 rectangle
 recurs
 recurse
+recursed
 recursing
 recursion
 recursions
@@ -2665,12 +2719,14 @@ reflect
 reflected
 reflection
 reflects
+refresh
 refs
 refusal
 refusals
 refuse
 refused
 refuses
+regain
 regions
 register
 registered
@@ -2873,6 +2929,7 @@ rusts
 s
 safe
 said
+saltation
 same
 sample
 sampled
@@ -2920,6 +2977,7 @@ seam
 search
 searched
 searches
+secant
 second
 secondary
 seconds
@@ -2970,6 +3028,7 @@ serves
 session
 sessions
 set
+setback
 sets
 settable
 setter
@@ -3023,6 +3082,7 @@ shrink
 shrinks
 shunt
 shunted
+shunts
 sibling
 side
 sides
@@ -3079,6 +3139,7 @@ small
 smaller
 smallest
 smoke
+smooth
 snake
 snap
 snaps
@@ -3144,6 +3205,7 @@ stage
 stages
 staging
 staged
+stairs
 stale
 stamp
 stamped
@@ -3174,6 +3236,7 @@ status
 stay
 stays
 steady
+steepness
 steers
 stem
 stems
@@ -3230,6 +3293,7 @@ substituted
 substitution
 substrate
 subtract
+subtracts
 succeed
 succeeds
 success
@@ -3316,6 +3380,7 @@ task
 td
 teaches
 teardown
+tells
 temp
 temperature
 temperatures
@@ -3450,6 +3515,7 @@ transport
 transported
 transports
 transpose
+transposed
 transresistance
 trapezoid
 trapezoidal
@@ -3579,6 +3645,7 @@ unreachable
 unreached
 unread
 unreadable
+unrecorded
 unreferenced
 unregistered
 unrelated
@@ -3799,6 +3866,7 @@ untracked
 relaxed
 accumulate
 aspect
+assembled
 triggered
 triggering
 offsets
@@ -3813,11 +3881,13 @@ numbering
 bijection
 condescending
 region
+relations
 rose
 fell
 wake
 anode
 cathode
+caution
 conduct
 kilohm
 manual
@@ -3843,6 +3913,8 @@ flattened
 flowing
 grows
 unbounded
+uncarried
+uncertain
 x
 bins
 squares
@@ -3860,6 +3932,7 @@ radian
 radians
 rotate
 rotated
+roundings
 survey
 surveyed
 ternary
@@ -3888,7 +3961,10 @@ undifferentiated
 parked
 firmware
 lookahead
+loses
+losses
 hang
+hardly
 spinning
 spawn
 pause
@@ -3909,13 +3985,17 @@ echo
 adjust
 greeter
 threads
+thrown
+throws
 busy
 blink
 led
+lengthened
 hello
 spinner
 heartbeat
 mock
+motions
 board
 presses
 firmwares
@@ -3925,10 +4005,12 @@ dependents
 simulator
 inexact
 common
+confirmed
 decimals
 misanswered
 toggled
 clauses
+clearly
 quantize
 precedes
 detach
@@ -3941,6 +4023,9 @@ slopes
 forwarded
 performs
 reopens
+reseed
+reseeded
+restamped
 reword
 conjuncts
 efforts
@@ -3958,6 +4043,7 @@ amendment
 md
 unheld
 unmarked
+unseen
 unstated
 ammeter
 delete

@@ -8,7 +8,10 @@
 //! present value and the factor on its partials. The history part is computed once per solve time.
 //! An equilibrium solve adds `g·x`.
 
+use piperine_abi::difference::{CentralDifference, ReadRise};
+
 use super::flow::{FlowStamp, Linear};
+use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 use crate::error::AnalogError;
 use crate::math::linear::Stamp;
@@ -46,6 +49,120 @@ pub(crate) struct ConvolutionStep {
     pub past: f64,
     /// `K(h)/h`: the weight of the present value.
     pub weight: f64,
+}
+
+/// What recording one accepted value does to the samples of a `Convolved`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ConvolutionAdmission {
+    /// The history starts over with it.
+    Restarts,
+    /// It takes the place of the second sample of a jump at its time.
+    ReplacesNewest,
+    /// It joins the newest sample at that one's time, as the value after a jump.
+    JoinsNewest,
+    /// It joins the newest sample at that one's time, and follows at its own: the step read a jump.
+    FollowsJump,
+    /// It follows the newest sample.
+    Follows {
+        /// The newest sample is dropped first.
+        drops_newest: bool,
+        /// The corridor of the samples dropped since the one before it.
+        corridor: (f64, f64),
+    },
+}
+
+/// How what a convolution stands on moves at a transient solve.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ConvolutionMotion<'a> {
+    /// Of the time of the solve and of the present value.
+    pub(super) now: SampleTangent,
+    /// Of the steady gain.
+    pub(super) gain: f64,
+    /// Of each kept sample, oldest first.
+    pub(super) samples: &'a [SampleTangent],
+}
+
+/// The second integral of a kernel at one lag.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct KernelValue {
+    /// `K`.
+    pub(super) value: f64,
+    /// Its derivative against the param with the lag held.
+    pub(super) moved: f64,
+}
+
+/// The second integral `K` of a kernel, as a motion reads it.
+pub(super) trait KernelRead {
+    /// `K(lag)`.
+    fn value(&self, lag: f64) -> Result<f64, AnalogError>;
+
+    /// `K(lag)` and its derivative, the lag held.
+    fn moved(&mut self, lag: f64) -> Result<KernelValue, AnalogError>;
+
+    /// The refusal of a derivative of the kernel, which `detail` explains.
+    fn refusal(&self, detail: &str) -> AnalogError;
+}
+
+/// A kernel read along a motion: its second integral at a lag and the slope of that, and how both move with the lag and the param.
+struct KernelMotion<K> {
+    /// The kernel.
+    kernel: K,
+}
+
+impl<K: KernelRead> KernelMotion<K> {
+    /// `K(lag)` and its derivative, the lag moving by `motion`.
+    fn value(&mut self, lag: f64, motion: f64) -> Result<KernelValue, AnalogError> {
+        let KernelValue { value, moved } = self.kernel.moved(lag)?;
+        let along = if motion == 0.0 { 0.0 } else { self.lag_slope(lag)? * motion };
+        Ok(KernelValue { value, moved: moved + along })
+    }
+
+    /// The slope over the piece of a jump, the difference [`Convolved::derivative`] takes, and its derivative, the lag moving by
+    /// `motion`.
+    fn slope(&mut self, lag: f64, motion: f64) -> Result<KernelValue, AnalogError> {
+        let delta = Convolved::JUMP_DIFFERENCE * lag;
+        let (above, below) = (self.kernel.moved(lag + delta)?, self.kernel.moved(lag - delta)?);
+        let curvature = if motion == 0.0 { 0.0 } else { self.curvature(lag)? };
+        Ok(KernelValue { value: (above.value - below.value) / (2.0 * delta), moved: (above.moved - below.moved) / (2.0 * delta) + curvature * motion })
+    }
+
+    /// `K'(lag)`; an error where `K` has none, as at the delay of an impulse in the kernel.
+    fn lag_slope(&self, lag: f64) -> Result<f64, AnalogError> {
+        let middle = self.kernel.value(lag)?;
+        let first = CentralDifference::RELATIVE_STEP * lag;
+        let ends = |step: f64| match (self.kernel.value(lag + step), self.kernel.value(lag - step)) {
+            (Ok(ahead), Ok(behind)) => Ok((ahead, behind)),
+            // a kernel may refuse a lag far from this one: that step then tells nothing
+            _ if step > first => Ok((f64::NAN, f64::NAN)),
+            (Err(error), _) | (_, Err(error)) => Err(error),
+        };
+        let reads = |step: f64| Ok(vec![ReadRise { rise: self.kernel.value(lag + step)? - middle, value: lag, change: step }]);
+        let slope = CentralDifference { step: first, middle }.slope(ends, reads)?;
+        slope.ok_or_else(|| self.kernel.refusal(&format!("has no derivative along its lag, which moves, at {lag}")))
+    }
+
+    /// `K''(lag)`, the bend over the width of [`Convolved::derivative`]; an error where a corner or a jump lies inside that width.
+    ///
+    /// A corner `c` of the way from the lag to the width `d`, by which `K'` changes by `D`, adds `D (1 - c) / d` to the bend over `d`,
+    /// `D (8 - c) / (64 d)` to that over `8 d` and `D / (2 d)` to the change of `K'` from end to end. The first is within a factor of 2 of
+    /// the third only for `c` up to 3/4, and of the second only from 24/31 on: one of the two always tells it from a curve, where all
+    /// three are `K''`.
+    fn curvature(&self, lag: f64) -> Result<f64, AnalogError> {
+        let delta = Convolved::JUMP_DIFFERENCE * lag;
+        let middle = self.kernel.value(lag)?;
+        let bend = |width: f64| Ok::<f64, AnalogError>((self.kernel.value(lag + width)? - 2.0 * middle + self.kernel.value(lag - width)?) / (width * width));
+        let (narrow, wide) = (bend(delta)?, bend(8.0 * delta)?);
+        let (above, below) = (self.lag_slope(lag + delta)?, self.lag_slope(lag - delta)?);
+        let ends = (above - below) / (2.0 * delta);
+        // each slope is told to a part of 1e-6, and a bend to 16 roundings in each of its four values
+        let rounding = CentralDifference::AGREES * above.abs().max(below.abs()) / delta + 64.0 * f64::EPSILON * middle.abs() / (delta * delta);
+        let agrees = |other: f64| (narrow - other).abs() <= 0.5 * narrow.abs().max(other.abs()) + rounding;
+        if agrees(wide) && agrees(ends) {
+            Ok(narrow)
+        } else {
+            Err(self.kernel.refusal(&format!("has a corner or a jump beside the lag {lag} of a jump of its input, and that lag moves")))
+        }
+    }
 }
 
 /// The accepted samples of one `CONVOLUTION` term, in time order, the first at the operating point.
@@ -91,50 +208,72 @@ impl Convolved {
     /// it jumped: the history keeps that jump as a pair of samples at the newest one's time.
     pub fn accept(&mut self, t: f64, x: f64, equilibrium: bool, jump: bool, tolerances: CompactionTolerances) {
         self.step = None;
-        if equilibrium || self.samples.is_empty() {
-            self.samples = vec![(t, x)];
-            self.corridor = Self::OPEN;
-            return;
-        }
-        let count = self.samples.len();
-        if self.samples[count - 1].0 >= t {
-            if count > 1 && self.samples[count - 2].0 >= t {
-                self.samples[count - 1].1 = x;
-            } else {
-                self.samples.push((self.samples[count - 1].0, x));
-                self.corridor = Self::OPEN;
+        let admission = self.admission(t, x, equilibrium, jump, tolerances);
+        match admission {
+            ConvolutionAdmission::Restarts => self.samples = vec![(t, x)],
+            ConvolutionAdmission::ReplacesNewest => {
+                if let Some(newest) = self.samples.last_mut() {
+                    newest.1 = x;
+                }
+                return;
             }
-            return;
+            ConvolutionAdmission::JoinsNewest => self.join_newest(x),
+            ConvolutionAdmission::FollowsJump => {
+                self.join_newest(x);
+                self.samples.push((t, x));
+            }
+            ConvolutionAdmission::Follows { drops_newest, corridor } => {
+                if drops_newest {
+                    self.samples.pop();
+                }
+                self.corridor = corridor;
+                self.samples.push((t, x));
+                return;
+            }
         }
-        if jump {
-            self.samples.push((self.samples[count - 1].0, x));
-            self.corridor = Self::OPEN;
-        } else if count >= 2 {
-            self.compact(t, x, tolerances);
-        }
-        self.samples.push((t, x));
+        self.corridor = Self::OPEN;
     }
 
-    /// Drops the newest sample when the line from the one before it to `(t, x)` stays within the
-    /// corridor narrowed by the newest sample's own tolerance; else that sample becomes the anchor.
-    fn compact(&mut self, t: f64, x: f64, tolerances: CompactionTolerances) {
+    /// Adds `x` as a second sample at the time of the newest one.
+    fn join_newest(&mut self, x: f64) {
+        if let Some(&(newest, _)) = self.samples.last() {
+            self.samples.push((newest, x));
+        }
+    }
+
+    /// What recording the value `x` of a solution accepted at `t` does to the samples: [`accept`](Self::accept) does it to the
+    /// values, and a tangent of the history to its own samples.
+    pub(super) fn admission(&self, t: f64, x: f64, equilibrium: bool, jump: bool, tolerances: CompactionTolerances) -> ConvolutionAdmission {
+        let count = self.samples.len();
+        if equilibrium || count == 0 {
+            ConvolutionAdmission::Restarts
+        } else if self.samples[count - 1].0 >= t {
+            let paired = count > 1 && self.samples[count - 2].0 >= t;
+            if paired { ConvolutionAdmission::ReplacesNewest } else { ConvolutionAdmission::JoinsNewest }
+        } else if jump {
+            ConvolutionAdmission::FollowsJump
+        } else if count >= 2 {
+            self.compacted(t, x, tolerances)
+        } else {
+            ConvolutionAdmission::Follows { drops_newest: false, corridor: self.corridor }
+        }
+    }
+
+    /// Whether the newest sample is dropped, as the line from the one before it to `(t, x)` stays within the corridor
+    /// narrowed by the newest sample's own tolerance; else that sample becomes the anchor.
+    fn compacted(&self, t: f64, x: f64, tolerances: CompactionTolerances) -> ConvolutionAdmission {
         let count = self.samples.len();
         let ((anchor_time, anchor_value), (newest_time, newest_value)) = (self.samples[count - 2], self.samples[count - 1]);
         let allowed = tolerances.allowed(newest_value);
         let span = newest_time - anchor_time;
         if span <= 0.0 {
-            self.corridor = Self::OPEN;
-            return;
+            return ConvolutionAdmission::Follows { drops_newest: false, corridor: Self::OPEN };
         }
         let low = self.corridor.0.max((newest_value - allowed - anchor_value) / span);
         let high = self.corridor.1.min((newest_value + allowed - anchor_value) / span);
         let slope = (x - anchor_value) / (t - anchor_time);
-        if low <= slope && slope <= high {
-            self.samples.pop();
-            self.corridor = (low, high);
-        } else {
-            self.corridor = Self::OPEN;
-        }
+        let drops_newest = low <= slope && slope <= high;
+        ConvolutionAdmission::Follows { drops_newest, corridor: if drops_newest { (low, high) } else { Self::OPEN } }
     }
 
     /// The step computed for a transient solve at `now`, if the last one was.
@@ -185,6 +324,55 @@ impl Convolved {
         Ok(step)
     }
 
+    /// The derivative of what a transient solve at `now` adds, `past + weight * x`, along `motion`: of [`step`](Self::step) as it
+    /// is computed, in the samples, in their times and in `kernel`, which gives `K` at a lag. `jump` as there.
+    pub(super) fn motion(
+        &self,
+        now: f64,
+        (gain, x): (f64, f64),
+        jump: bool,
+        motion: &ConvolutionMotion<'_>,
+        kernel: impl KernelRead,
+    ) -> Result<f64, AnalogError> {
+        let Some(&(_, origin)) = self.samples.first() else { return Ok(gain * motion.now.value + motion.gain * x) };
+        let mut kernel = KernelMotion { kernel };
+        let mut used = self.samples.len();
+        while used > 1 && self.samples[used - 1].0 >= now {
+            used -= 1;
+        }
+        let (last, last_moves) = (self.samples[used - 1], motion.samples[used - 1]);
+        let (h, h_moves) = (now - last.0, motion.now.time - last_moves.time);
+        let newest = if h > 0.0 { kernel.value(h, h_moves)? } else { KernelValue::default() };
+        let mut moved = gain * motion.samples[0].value + motion.gain * origin;
+        let mut later = newest;
+        for j in (1..used).rev() {
+            let ((start, from), (end, to)) = (self.samples[j - 1], self.samples[j]);
+            let (start_moves, end_moves) = (motion.samples[j - 1], motion.samples[j]);
+            let (lag, lag_moves) = (now - start, motion.now.time - start_moves.time);
+            let earlier = kernel.value(lag, lag_moves)?;
+            let width = end - start;
+            let slope = if width > 0.0 {
+                Self::secant_motion((earlier, later), (width, end_moves.time - start_moves.time))
+            } else {
+                kernel.slope(lag, lag_moves)?
+            };
+            moved += slope.moved * (to - from) + slope.value * (end_moves.value - start_moves.value);
+            later = earlier;
+        }
+        let weight = match (h > 0.0, jump) {
+            (false, _) => KernelValue::default(),
+            (true, false) => Self::secant_motion((newest, KernelValue::default()), (h, h_moves)),
+            (true, true) => kernel.slope(h, h_moves)?,
+        };
+        Ok(moved + weight.moved * (x - last.1) + weight.value * (motion.now.value - last_moves.value))
+    }
+
+    /// The secant of the kernel from `later` to `earlier`, `width.0` apart, and its derivative, that width moving by `width.1`.
+    fn secant_motion((earlier, later): (KernelValue, KernelValue), width: (f64, f64)) -> KernelValue {
+        let value = (earlier.value - later.value) / width.0;
+        KernelValue { value, moved: (earlier.moved - later.moved - value * width.1) / width.0 }
+    }
+
     /// `K'(lag)` by a central difference of relative width `JUMP_DIFFERENCE`: the slope of `K` over the
     /// piece of a jump, whose two samples share the lag `lag > 0`.
     fn derivative(kernel: &mut impl FnMut(f64) -> Result<f64, AnalogError>, lag: f64) -> Result<f64, AnalogError> {
@@ -213,5 +401,71 @@ impl ConvolutionStamp<'_> {
     pub fn equilibrium(&self, gain: f64, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
         let at = self.linear.scaled(gain * self.linear.value, gain);
         FlowStamp::new(self.term, at).norton(x, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AnalogError, KernelMotion, KernelRead, KernelValue};
+
+    /// A second integral written by hand, which no param moves.
+    struct Written<F>(F);
+
+    impl<F: Fn(f64) -> f64> KernelRead for Written<F> {
+        fn value(&self, lag: f64) -> Result<f64, AnalogError> {
+            Ok((self.0)(lag))
+        }
+
+        fn moved(&mut self, lag: f64) -> Result<KernelValue, AnalogError> {
+            Ok(KernelValue { value: (self.0)(lag), moved: 0.0 })
+        }
+
+        fn refusal(&self, detail: &str) -> AnalogError {
+            AnalogError::without_gradient(detail)
+        }
+    }
+
+    impl<F: Fn(f64) -> f64> Written<F> {
+        /// How the slope over the piece of a jump at `lag` moves with that lag.
+        fn curvature(self, lag: f64) -> Result<f64, AnalogError> {
+            KernelMotion { kernel: self }.slope(lag, 1.0).map(|slope| slope.moved)
+        }
+
+        /// `K(lag)` with the lag moving by `motion`.
+        fn along(self, lag: f64, motion: f64) -> Result<f64, AnalogError> {
+            KernelMotion { kernel: self }.value(lag, motion).map(|value| value.moved)
+        }
+    }
+
+    /// An impulse at a delay of 1, integrated twice.
+    const IMPULSE: fn(f64) -> f64 = |lag| (lag - 1.0).max(0.0);
+
+    #[test]
+    fn an_impulse_beside_the_lag_of_a_jump_is_refused_wherever_it_lies() {
+        // the difference reads 1e-4 of the lag to either side
+        for part in [-0.95, -0.9, -0.77, -0.5, -0.2, 0.0, 0.2, 0.5, 0.76, 0.9, 0.95] {
+            let refused = Written(IMPULSE).curvature(1.0 + 1e-4 * part).expect_err("an impulse inside the width").to_string();
+            assert!(refused.contains("P0010"), "{refused}");
+        }
+        assert_eq!(Written(IMPULSE).curvature(1.5).expect("past the impulse"), 0.0);
+    }
+
+    #[test]
+    fn a_smooth_kernel_has_its_curvature_at_any_lag() {
+        // exp(-lag) integrates twice to lag - 1 + exp(-lag)
+        for lag in [1e-3_f64, 0.1, 1.0, 5.0, 30.0] {
+            let found = Written(|lag: f64| lag + (-lag).exp_m1()).curvature(lag).expect("a smooth kernel");
+            // off by the square of the width, 1e-4 of the lag, and by the rounding of the four values over that square
+            let rounding = 4.0 * f64::EPSILON * lag / (1e-4 * lag).powi(2);
+            assert!((found - (-lag).exp()).abs() <= 1e-8 * (1.0 + lag * lag) * (-lag).exp() + rounding, "{found:e} at {lag:e}");
+        }
+    }
+
+    #[test]
+    fn a_value_moves_with_its_lag_but_not_at_a_corner() {
+        assert!((Written(IMPULSE).along(1.5, 2.0).expect("past the impulse") - 2.0).abs() <= 1e-8);
+        let refused = Written(IMPULSE).along(1.0, 2.0).expect_err("at the impulse").to_string();
+        assert!(refused.contains("P0010"), "{refused}");
+        assert_eq!(Written(IMPULSE).along(1.0, 0.0).expect("a lag that stands still"), 0.0);
     }
 }

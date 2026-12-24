@@ -7,6 +7,7 @@
 use piperine_analog_solver::error::Result;
 
 use super::cancel::CancelFlags;
+use super::gradient::{InstantMotion, Motion, PointMotions, RecordMotion, SlotMotion, TangentSolve};
 use super::sink::SinkInterest;
 
 /// A discrete instant's time in session ticks.
@@ -390,6 +391,8 @@ pub struct SideObservations {
     filled: Vec<SideObservation>,
     /// Observations delivered before, kept for their room.
     spare: Vec<SideObservation>,
+    /// The derivatives of the records among `filled`, each with the position of its record there, in order.
+    motions: Vec<(usize, RecordMotion)>,
 }
 
 impl SideObservations {
@@ -421,8 +424,21 @@ impl SideObservations {
         self.filled.drain(..)
     }
 
+    /// Adds the derivatives `motions` of the record pushed last.
+    pub fn push_motions(&mut self, motions: impl IntoIterator<Item = RecordMotion>) {
+        if let Some(record) = self.filled.len().checked_sub(1) {
+            self.motions.extend(motions.into_iter().map(|motion| (record, motion)));
+        }
+    }
+
+    /// Takes the derivatives of the records drained so far, each with the position of its record among the observations.
+    pub fn take_motions(&mut self) -> std::vec::Drain<'_, (usize, RecordMotion)> {
+        self.motions.drain(..)
+    }
+
     /// Drops the observations drained so far, keeping their room.
     pub fn clear(&mut self) {
+        self.motions.clear();
         self.spare.append(&mut self.filled);
     }
 
@@ -622,6 +638,24 @@ pub trait DigitalSide {
     fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
     }
+    /// How the time of the earliest pending commit moves, by param; `None` with none pending, and for a side that carries no
+    /// derivative.
+    fn due_motion(&self) -> Option<Vec<Motion>> {
+        None
+    }
+    /// Says how the instant about to run, and the samples it reads, move. Given before every call that runs one.
+    fn give_motion(&mut self, _motion: &InstantMotion) -> Result<()> {
+        Ok(())
+    }
+    /// The reals of the analog copy that move, by param: of the values the last instant passed through (`passed`), or of what
+    /// the copy holds once everything is delivered. A slot that is not here does not move.
+    fn slot_motions(&self, _passed: bool) -> Result<Vec<Vec<SlotMotion>>> {
+        Ok(Vec::new())
+    }
+    /// The derivative of the real at byte `leaf` of `net` with respect to param `param`; `None` when the side carries none.
+    fn real_motion(&self, _param: usize, _net: NetId, _leaf: u32) -> Option<Motion> {
+        None
+    }
     /// The `length` bytes of [`net_bytes`](DigitalSide::net_bytes) from byte `offset` on; `None` past their end. A side
     /// that keeps the elements of an array apart reads the ones the range covers and no other.
     fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
@@ -738,6 +772,19 @@ pub trait AnalogSide {
     /// The flow of term `term` of instance `instance` at the last accepted solution, which the host's step observer
     /// reads by path; `None`: the side knows no such term.
     fn term_value(&self, _instance: &str, _term: &str) -> Option<f64> {
+        None
+    }
+    /// Differentiates the solve `solve`, accepted last, and says how the instant at its end moves. `due` is how the commits due at that
+    /// instant move, when there are any. It writes the side's derivatives alone: no value a later solve reads.
+    fn differentiate(&mut self, _solve: TangentSolve, _due: Option<&[Motion]>) -> Result<InstantMotion> {
+        Ok(InstantMotion::default())
+    }
+    /// Takes how the discrete values move from now on, by param (`DigitalSide::slot_motions`), once `changed` was delivered.
+    fn take_motions(&mut self, _changed: &[DeliveredChange], _motions: &[Vec<SlotMotion>]) -> Result<()> {
+        Ok(())
+    }
+    /// The derivatives of the last accepted point; `None` for a side that carries none.
+    fn point_motions(&self) -> Option<PointMotions> {
         None
     }
     /// Moves the origin of the side's clock: every time it holds, and every time it is given from

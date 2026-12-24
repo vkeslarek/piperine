@@ -9,6 +9,7 @@
 //! the next flush whatever their time and whatever the sink's interest. With no
 //! sink nothing is kept.
 
+use super::gradient::{RecordGradient, RecordMotion};
 use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, SideObservations, Tick};
 
 /// What a sink reads of the observations. A sink that says nothing reads everything, and then nothing is filtered;
@@ -48,6 +49,10 @@ pub trait Sink {
     /// Receives an observation once the protocol delivers it.
     fn observe(&mut self, o: &SideObservation);
 
+    /// Receives a derivative of `record`, right after the record itself: one call per param and real of the record, in a run asked
+    /// for gradients. A sink that reads none takes them and does nothing.
+    fn record_gradient(&mut self, _record: &SideObservation, _gradient: RecordGradient<'_>) {}
+
     /// What the sink reads; by default everything. Asked once, when the sink is set, before the run.
     fn interest(&self) -> SinkInterest {
         SinkInterest::Everything
@@ -67,6 +72,8 @@ pub(super) struct DeliveryBuffers {
     /// Whether the sink reads the trace records of the analog side.
     reads_traces: bool,
     pending: Vec<SideObservation>,
+    /// The derivatives of the records in `pending`, each with the position of its record there, in order.
+    motions: Vec<(usize, RecordMotion)>,
     /// Trace records not yet reached by an acceptance; a restore keeps them.
     traces: Vec<SideObservation>,
     /// The trace records the analog side drains, before they join `traces`.
@@ -83,6 +90,17 @@ pub(super) struct DeliveryBuffers {
     /// The seconds of one tick while a step with no unknown runs its look-ahead: each finished instant is flushed as it
     /// ends. `None` in a step with unknowns, where an instant may still be undone and observations wait for the acceptance.
     per_instant_seconds: Option<f64>,
+    /// The stop the run goes to; `None` before it is told one.
+    stop: Option<ToldStop>,
+}
+
+/// The stop of a run: a run ends at the stop itself (§15), and the product of its tick may differ from it in the last bit.
+#[derive(Clone, Copy, Debug)]
+struct ToldStop {
+    /// The time of the tick of the stop, as the product every instant's time is.
+    clock: f64,
+    /// The stop.
+    seconds: f64,
 }
 
 impl<'s> SinkDelivery<'s> {
@@ -108,6 +126,16 @@ impl<'s> SinkDelivery<'s> {
         self.buffers.per_instant_seconds = seconds_per_tick;
     }
 
+    /// The run goes to the stop `seconds`, whose tick is at `clock` seconds.
+    pub(super) fn end_at(&mut self, clock: f64, seconds: f64) {
+        self.buffers.stop = Some(ToldStop { clock, seconds });
+    }
+
+    /// The time told of the instant at `clock` seconds, the product of its tick: the stop itself at the tick of the stop.
+    pub(super) fn told_time(&self, clock: f64) -> f64 {
+        self.buffers.stop.filter(|stop| stop.clock == clock).map_or(clock, |stop| stop.seconds)
+    }
+
     /// The checkpoint of the buffer.
     pub(super) fn mark(&self) -> usize {
         self.buffers.pending.len()
@@ -116,6 +144,7 @@ impl<'s> SinkDelivery<'s> {
     /// Drops what was buffered after `mark` (an undone instant), keeping its room, and the warnings of the undone solution.
     pub(super) fn restore(&mut self, mark: usize) {
         self.revoke_warnings();
+        self.buffers.motions.retain(|(record, _)| *record < mark);
         for o in self.buffers.pending.drain(mark.min(self.buffers.pending.len())..) {
             self.buffers.drained.reuse(o);
         }
@@ -128,6 +157,8 @@ impl<'s> SinkDelivery<'s> {
             self.buffers.drained.clear();
             return;
         }
+        let first = self.buffers.pending.len();
+        self.buffers.motions.extend(self.buffers.drained.take_motions().map(|(record, motion)| (first + record, motion)));
         for mut o in self.buffers.drained.drain() {
             o.analysis = analysis;
             self.buffers.pending.push(o);
@@ -184,20 +215,38 @@ impl<'s> SinkDelivery<'s> {
         for o in self.buffers.warnings.drain(..) {
             stream.push((1, stream.len(), o));
         }
-        for o in self.buffers.pending.drain(..) {
+        let first_pending = stream.len();
+        let stop = self.buffers.stop;
+        for mut o in self.buffers.pending.drain(..) {
+            if let Some(stop) = stop.filter(|stop| stop.clock == o.time) {
+                o.time = stop.seconds;
+            }
             stream.push((2, stream.len(), o));
         }
         // by time, traces first at one time, then in the order they were buffered: the order of a stable sort
         stream.sort_unstable_by(|a, b| a.2.time.total_cmp(&b.2.time).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
         if let Some(sink) = self.sink.as_mut() {
-            for (_, _, o) in &stream {
+            for (source, place, o) in &stream {
                 sink.observe(o);
+                if *source == 2 {
+                    SinkDelivery::hand_motions(sink.as_mut(), o, &self.buffers.motions, *place - first_pending);
+                }
             }
         }
+        self.buffers.motions.clear();
         for (_, _, o) in stream.drain(..) {
             self.buffers.drained.reuse(o);
         }
         self.buffers.stream = stream;
+    }
+
+    /// Hands `sink` the derivatives of `record`, the pending observation at `position`, out of `motions`.
+    fn hand_motions(sink: &mut (dyn Sink + '_), record: &SideObservation, motions: &[(usize, RecordMotion)], position: usize) {
+        let first = motions.partition_point(|(of, _)| *of < position);
+        for (_, motion) in motions[first..].iter().take_while(|(of, _)| *of == position) {
+            let value = motion.value.as_ref().map(|value| *value);
+            sink.record_gradient(record, RecordGradient { param: motion.param, leaf: motion.leaf, value });
+        }
     }
 
     /// Delivers everything left at the end of an analysis.

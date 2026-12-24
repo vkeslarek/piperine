@@ -1,0 +1,24 @@
+//! `gradient_last_accepted`: a ramp read at the time point before, `v(follower)(t_n) = k t_(n-1)`.
+//!
+//! ```text
+//! dv(follower)(t_n) / dk = t_(n-1)
+//! ```
+//!
+//! so each row's derivative is the time of the accepted point before it. The step is `max_step` from the second one on.
+
+use crate::Ramp;
+
+/// Follows `a` one accepted time point late; 0 while there is none.
+pub module Previous(a: Electrical, b: Electrical) {}
+
+analog for Previous {
+    v(b) +> last_accepted(a).unwrap_or(0.0);
+}
+
+/// The ramp and its follower.
+pub module GradientLastAccepted() {
+    signal rail: Electrical;
+    signal follower: Electrical;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let previous = Previous(rail, follower);
+}

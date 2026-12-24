@@ -51,7 +51,16 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type a parameter of type `ty` has inside its function (§3.2.8): the optional of a discrete reference is read as the
     /// optional of the value its carrier holds, since the caller passes what it reads (`lift_read_reference`); every other
-    /// type is itself.
+    /// type is itself. A parameter read so is noted, as it stands for the reference the call names.
+    pub(super) fn parameter_in_the_body(&mut self, parameter: DeclarationId, ty: CheckedType) -> CheckedType {
+        let read = self.read_in_the_body(ty.clone());
+        if read != ty {
+            self.state.result.handles.insert_optional(parameter);
+        }
+        read
+    }
+
+    /// The type a parameter of type `ty` is read as, noting nothing ([`Self::parameter_in_the_body`]).
     pub(super) fn read_in_the_body(&self, ty: CheckedType) -> CheckedType {
         let design = self.state.design;
         let read = match ty.optional_payload(design) {

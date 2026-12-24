@@ -201,6 +201,21 @@ fn a_carrier_declared_in_a_generation_for_is_an_array_of_one_element_per_iterati
 }
 
 #[test]
+fn a_generic_argument_over_the_index_of_a_generation_is_its_value_in_each_iteration() {
+    // §3.9.2, §8.1.2: `M::<{ k }>` places the instance of the iteration's `k`, an ordinary placement and one with a result
+    let module = "module M<const N: usize>(in x: [Bit; N], out q: Bit<usize>) { q = N; }\n";
+    let ir = GenerationSources::ir(&format!("{module}module Top(in a: [Bit; 1], in b: [Bit; 2]) {{ signal y: [Bit<usize>; 3]; for k in 1..3 {{ if k == 1 {{ let m = M::<{{ k }}>(a, y[k]); }} else {{ let n = M::<{{ k }}>(b, y[k]); }} }} y[0] = 0; }}\n"));
+    let text = ir.to_string();
+    assert!(text.contains("M::<1>") && text.contains("M::<2>"), "one body for each argument: {text}");
+    let result = "module R<const N: usize>(x: usize) -> usize { x * N }\nmodule Top(in c: Bit<usize>) { signal y: [Bit<usize>; 3]; for k in 0..3 { y[k] = R::<{ k + 1 }>(c); } }\n";
+    let ir = GenerationSources::ir(result);
+    assert_eq!(TopBody::defined_elements(&ir, "y"), [Some(0), Some(1), Some(2)]);
+    let other = format!("{module}module Top(in b: [Bit; 2]) {{ signal y: [Bit<usize>; 3]; for k in 0..3 {{ let m = M::<{{ k }}>(b, y[k]); }} }}\n");
+    let refused = GenerationSources::run(&other).expect_err("a port of 0, then of 1, given 2 elements");
+    assert!(SourceElaboration::codes(&refused).iter().all(|code| code == "E0313"), "{:?}", SourceElaboration::codes(&refused));
+}
+
+#[test]
 fn a_definition_in_generation_is_one_drive_per_iteration_its_arm_takes() {
     // §8.2.23, §8.2.24: `y[k] = ..` in `for k in 0..3` drives elements 0, 1 and 2; an `if` inside the loop gives each
     // iteration the arm its condition takes, and an `if` outside a loop elaborates the taken arm's definition only
@@ -505,4 +520,13 @@ fn a_carrier_of_the_taken_arm_is_a_carrier_of_the_body() {
     assert_eq!((carrier.count, carrier.initial_value), (None, Some(piperine_ir::TypeConstant::Bool(true))));
     let ir = GenerationSources::ir(&ArmCarrier::design(("signal p: Bit = true;", "y = c;", ""), true).replace("if fitted {", "if !fitted { } else {"));
     assert_eq!(TopBody::carrier(&ir, "p").initial_value, Some(piperine_ir::TypeConstant::Bool(true)), "the `else` arm");
+}
+
+#[test]
+fn a_type_over_the_index_of_its_loop_is_said_once() {
+    // §8.2.23: the elaboration adds no fault of the width or of the length to the one that says why the signal has no one type
+    for written in ["signal s: Bit<UInt<{ i }>> = 0;", "signal s: [Bit; i] = [false; i];"] {
+        let found = GenerationSources::refused(&format!("module Top() {{ for i in 1..3 {{ {written} }} }}\n"));
+        assert!(matches!(&found[..], [(code, message)] if code == "E0188" && message.contains("the type of `s` reads `i`")), "{written}: {found:?}");
+    }
 }

@@ -89,7 +89,7 @@ pub struct Types<'d> {
     /// where the module is placed.
     pub(super) given_terms: BTreeMap<BodyExpressionId, Vec<super::PlacedTerm>>,
     /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
-    pub(super) handles: std::collections::BTreeSet<DeclarationId>,
+    pub(super) handles: super::reference_handles::ReferenceHandles,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
     pub(super) drive_impls: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `impl Resolve`s the drives of each carrier of a resolved nature picked, in source order.
@@ -321,7 +321,7 @@ impl<'d> Types<'d> {
             given_obligations: BTreeMap::new(),
             placed_terms: BTreeMap::new(),
             given_terms: BTreeMap::new(),
-            handles: BTreeSet::new(),
+            handles: super::reference_handles::ReferenceHandles::default(),
             drive_impls: BTreeMap::new(),
             carrier_drive_impls: BTreeMap::new(),
             resolve_tables: BTreeMap::new(),
@@ -364,7 +364,7 @@ impl<'d> Types<'d> {
             let diagnostic = Diagnostic::new("P0003", format!("`{top}` is not a module of the root crate"), Span::new(0, 0), "no such top module");
             return Err(vec![DesignDiagnostic { file: FileId(0), diagnostic }]);
         };
-        check::Checker::new(design).run(module.declaration().id())
+        piperine_ir::CompileStack::run(|| check::Checker::new(design).run(module.declaration().id()))
     }
 
     /// Check every module, function, `const` and `impl` function of every crate, `std` included, reached
@@ -379,7 +379,7 @@ impl<'d> Types<'d> {
         if !design.diagnostics().is_empty() {
             return Err(design.diagnostics().to_vec());
         }
-        CrateCheck::new(design).run()
+        piperine_ir::CompileStack::run(|| CrateCheck::new(design).run())
     }
 
     /// The warnings of the check of the top, in source order (§0.2).
@@ -832,6 +832,16 @@ impl<'d> Types<'d> {
     /// Whether the function parameter `param` is a handle: it stands for the carrier the caller passes (§3.1.5).
     pub fn handle(&self, param: DeclarationId) -> bool {
         self.handles.contains(&param)
+    }
+
+    /// Whether the parameter `param` takes a discrete reference that may be left out (§3.2.8): its body reads an optional value.
+    pub fn optional_reference(&self, param: DeclarationId) -> bool {
+        self.handles.contains_optional(&param)
+    }
+
+    /// Whether the array `array` written in place is one of references to params (§3.1.6, §3.7.7), not of the values they hold.
+    pub fn is_param_array(&self, array: BodyExpressionId) -> bool {
+        self.handles.contains_param_array(array)
     }
 
     /// What the definition of the generic function `item` defers to each instantiation: its

@@ -1,7 +1,7 @@
 //! `IrBuilder`: the only writer of an [`Ir`]. Ids are handed out in call order, which makes
 //! equal call sequences give equal IRs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod error;
 pub(crate) mod fault_free;
@@ -267,6 +267,7 @@ impl IrBuilder {
             node_arrays: Vec::new(),
             empty_arrays: Vec::new(),
             element_names: Vec::new(),
+            kept_initial_values: BTreeSet::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
             drive_locals: Vec::new(),
@@ -289,6 +290,7 @@ impl IrBuilder {
             merges: Vec::new(),
             reaches: Vec::new(),
             frozen_params: Vec::new(),
+            initial_params: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
@@ -368,6 +370,12 @@ impl IrBuilder {
     /// Records how the elements of an array of carriers of `body` are named, when its element `k` is not `name[k]`.
     pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
         self.body_data(body)?.element_names.push(names);
+        Ok(())
+    }
+
+    /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).
+    pub fn keep_initial_value(&mut self, body: BodyId, carrier: u32) -> Result<(), BuildError> {
+        self.body_data(body)?.kept_initial_values.insert(carrier);
         Ok(())
     }
 
@@ -475,6 +483,12 @@ impl IrBuilder {
     /// Records that a read of `body` took the value of a child's param at elaboration.
     pub fn frozen_param(&mut self, body: BodyId, frozen: FrozenParam) -> Result<(), BuildError> {
         self.body_data(body)?.frozen_params.push(frozen);
+        Ok(())
+    }
+
+    /// Records that an initial value of `body` took the value of its param `param` at elaboration.
+    pub fn initial_param(&mut self, body: BodyId, param: String) -> Result<(), BuildError> {
+        self.body_data(body)?.initial_params.push(param);
         Ok(())
     }
 

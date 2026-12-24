@@ -12,7 +12,7 @@ use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
 use crate::pom::{DeclarationId, DeclarationKind, DesignDiagnostic, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, EvaluatedInstance, FoldValues, GenericSignature, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, CheckedType};
+use crate::types::{ConstTerm, EvaluatedInstance, FoldValues, GenericSignature, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, CheckedType, RangeLength};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
@@ -40,6 +40,17 @@ impl ConcreteValue {
             GenericValue::Const(_) => None,
             GenericValue::Function(function) => Some(ConcreteValue::Function(*function)),
             GenericValue::Closure(closure) => Some(ConcreteValue::Closure(*closure)),
+        }
+    }
+
+    /// The argument as the generic argument it is.
+    pub(in crate::elaboration) fn generic_value(&self) -> GenericValue {
+        match self {
+            ConcreteValue::Type(ty) => GenericValue::Type(ty.clone()),
+            ConcreteValue::Const(value) => GenericValue::Const(ConstTerm::Value(*value)),
+            ConcreteValue::Bool(value) => GenericValue::Const(ConstTerm::Bool(*value)),
+            ConcreteValue::Function(function) => GenericValue::Function(*function),
+            ConcreteValue::Closure(closure) => GenericValue::Closure(*closure),
         }
     }
 }
@@ -93,6 +104,12 @@ impl FunctionLowering<'_, '_, '_> {
         for value in &recorded.arguments {
             arguments.push(self.fold_argument(value, file, span)?);
         }
+        // an item read through a template has its type here, not where the call is checked (§8.4.8)
+        let given: Vec<GenericValue> = arguments.iter().map(ConcreteValue::generic_value).collect();
+        if let Some((_, message)) = GenericSignature::of(self.state.design, recorded.item).refused_constant(&given) {
+            self.report(file, Diagnostic::new("E0180", message, span, "a const argument of another type"));
+            return None;
+        }
         let instance = FunctionInstance { item: recorded.item, arguments };
         let bindings = self.instance_bindings(&instance);
         self.discharge(&instance, &bindings)?;
@@ -129,7 +146,7 @@ impl FunctionLowering<'_, '_, '_> {
         match self.state.constants.substitution().apply_term(term) {
             ConstTerm::Value(value) => Some(ConcreteValue::Const(value)),
             ConstTerm::Bool(value) => Some(ConcreteValue::Bool(value)),
-            ConstTerm::Expression(expr) => {
+            ConstTerm::Expression(expr) if RangeLength::of(self.state.design, expr).is_none() => {
                 let bindings = self.enclosing_bindings();
                 match ConstPosition::ConstArgument.evaluate_here(&mut Evaluator::over(&mut self.elaboration.state.constants), expr, &bindings).map(|known| known.scalar()) {
                     Ok(Some(TypeConstant::Integer(value))) => Some(ConcreteValue::Const(value)),
@@ -144,7 +161,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
-            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => {
+            given @ (ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => {
                 let folded = self.number_of(&given, &self.enclosing_values());
                 if folded.is_none() {
                     self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it is negative, divides by zero or panics for these arguments".to_string(), span, "panics"));
@@ -182,9 +199,7 @@ impl FunctionLowering<'_, '_, '_> {
                 u128::try_from(*number).into_iter().for_each(|number| values.bind_number(parameter, number));
             }
         }
-        for (param, number) in self.state.structure.body_keys.integers() {
-            u128::try_from(number).into_iter().for_each(|number| values.bind_number(param, number));
-        }
+        values.bind_params(&self.state.structure.body_keys);
         values
     }
 
@@ -373,15 +388,22 @@ impl FunctionLowering<'_, '_, '_> {
                 (wanted != given).then(|| (*file, Self::lengths_differ_in((*meeting, *measure), name, (wanted, given), *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
-                let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
-                    // a length or a width: `N - 1` wraps to one past the limit where `N` is 0 (§1 rule 6, Appendix C.2.1)
-                    Some(value) if value > u128::from(Length::LIMIT) => format!("a length or a width of `{name}` is {value} for these arguments, past the limit of 2^32 (Appendix C.2.1)"),
-                    Some(_) => return None,
-                    None => format!("a const expression of `{name}` does not fold: it is negative, divides by zero or panics for these arguments"),
-                };
-                Some((*file, Diagnostic::new("E0104", message, *span, "panics")))
+                let value = self.state.types.fold_with(*expression, self.values_under(under, values));
+                Self::constant_fault(name, (*file, *span), value)
             }
         }
+    }
+
+    /// `E0104` at `span` for `value`, what a const expression of `name` that is a length or a width folds to, when it has none or one
+    /// past the limit.
+    pub(super) fn constant_fault(name: &str, (file, span): (FileId, Span), value: Option<u128>) -> Option<(FileId, Diagnostic)> {
+        let message = match value {
+            // `N - 1` wraps to one past the limit where `N` is 0 (§1 rule 6, Appendix C.2.1)
+            Some(value) if value > u128::from(Length::LIMIT) => format!("a length or a width of `{name}` is {value} for these arguments, past the limit of 2^32 (Appendix C.2.1)"),
+            Some(_) => return None,
+            None => format!("a const expression of `{name}` does not fold: it is negative, divides by zero or panics for these arguments"),
+        };
+        Some((file, Diagnostic::new("E0104", message, span, "panics")))
     }
 
     /// The two values a comparison of lengths or widths met at `span` in `name` reads, `expected` and `found`, each with the value it
@@ -412,6 +434,14 @@ impl FunctionLowering<'_, '_, '_> {
     pub(super) fn lengths_differ_in((meeting, measure): (LengthMeeting, LengthMeasure), name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
         match meeting {
             LengthMeeting::Value => Self::lengths_differ(measure, name, (wanted, given), span),
+            LengthMeeting::Connection => {
+                let counted = match measure {
+                    LengthMeasure::Elements => "a length or a const argument",
+                    LengthMeasure::Bits => "a width",
+                };
+                let message = format!("a carrier of another type is connected to a port in `{name}`: the port has {counted} of {wanted} where the carrier has {given} (§6.1.3, §8.1.10)");
+                Diagnostic::new("E0251", message, span, "carrier of another type")
+            }
             LengthMeeting::InitialValue if measure == LengthMeasure::Bits => Diagnostic::new("E0210", format!("an initial value of {given} bits for a carrier of {wanted} bits: the widths differ (§5.1.5)"), span, "another width"),
             LengthMeeting::InitialValue => Diagnostic::new("E0210", format!("an initial value of [{given}] for an array of [{wanted}]: the lengths differ (§5.1.5)"), span, "another length"),
         }
@@ -433,11 +463,12 @@ impl FunctionLowering<'_, '_, '_> {
         self.number_of(term, values).is_none() && !given.reads_module_param(self.state.design)
     }
 
-    /// The number of elements `length` stands for when the const parameters have `values`, a type parameter its level count (§2);
-    /// `None` when it does not fold.
+    /// The number of elements `length` stands for when the const parameters have `values`, a type parameter its level count (§2) and a
+    /// `bool` 0 or 1; `None` when it does not fold.
     pub(super) fn length_value(&self, length: &Length, values: &FoldValues) -> Option<i128> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
+            Length::Generic(ConstTerm::Bool(flag)) => Some(i128::from(*flag)),
             Length::Generic(term) => self.number_of(term, values),
         }
     }

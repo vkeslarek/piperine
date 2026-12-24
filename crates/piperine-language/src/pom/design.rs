@@ -655,6 +655,11 @@ impl DesignBuilder {
     /// then the files it loads), then the standard library's. A parse error never stops the build:
     /// the recovered tree is kept and each diagnostic is listed with its file.
     pub fn build(self) -> Design {
+        piperine_ir::CompileStack::run(|| self.build_on_its_stack())
+    }
+
+    /// [`build`](Self::build), on the stack of a compile.
+    fn build_on_its_stack(self) -> Design {
         let mut design = Design {
             files: Vec::new(),
             crates: Vec::new(),
@@ -671,6 +676,7 @@ impl DesignBuilder {
             expression_parent: Vec::new(),
             expression_statement: Vec::new(),
             bundle_leaves: Default::default(),
+            constant_names: Default::default(),
             names: NameTables::default(),
             language_items: LanguageItemCell::default(),
             implementations: ImplementationCell::default(),

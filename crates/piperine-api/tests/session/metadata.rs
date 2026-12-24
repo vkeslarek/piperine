@@ -107,7 +107,7 @@ fn metadata_lists_every_param_with_type_value_where_and_structural() {
     let r1 = find("Top.r1.r");
     assert_eq!((r1.name.as_str(), r1.value_type.as_str(), r1.structural), ("r", "f64", false));
     assert_eq!(r1.value, TableCell::Real(2000.0), "a set value shows");
-    assert!(r1.check.as_deref().is_some_and(|c| c.contains('r') && c.contains("0.0")), "{:?}", r1.check);
+    assert_eq!(r1.check.as_deref(), Some("r > 0.0"));
     assert_eq!(find("Top.r2.r").value, TableCell::Real(3000.0));
     assert_eq!(find("Top.v1.dc").check, None, "no `where` is none");
     assert_eq!(find("Top.v1.dc").value, TableCell::Real(10.0));
@@ -284,6 +284,9 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
 /// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
 const VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
 
+/// A device whose `analog` block defines a signal, and no `let`.
+const DEFINED: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Cap(a: Electrical) { signal held: Tracked; }\nanalog for Cap { potential(held) +> 2.0 * v(a); i(a) +> 1u * ddt(held); }\nmodule Top() {\n    signal x: Electrical;\n    let v1 = Vsource(x, gnd) { dc: 1.5 };\n    let c = Cap(x);\n}\n";
+
 /// A device whose `analog` block binds a `let` with the name of one of its params.
 const SHADOWED: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { gm: f64 = 1e-3; }\nanalog for G { let gm = 2.0 * v(d, s); i(d, s) +> gm * 1e-3; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g = G(a, gnd);\n}\n";
 
@@ -309,6 +312,14 @@ fn operating_point_variables_are_listed_in_instance_order_with_their_types() {
 }
 
 #[test]
+fn a_signal_the_analog_block_defines_is_listed() {
+    // §21, the operating-point variables: a signal defined in `analog` is one, of the type of a potential, and a `print` reads it
+    assert_eq!(ListedVariables::of(DEFINED), [("Top.c.held", "f64")].map(|(path, ty)| (path.to_string(), ty.to_string())));
+    let table = MetadataRun::run_text(DEFINED, MetadataRun::op(&["Top.c.held"])).unwrap_or_else(|f| panic!("{f}"));
+    assert!((RealCell::real(&table.rows[0][1]) - 3.0).abs() < 1e-9, "twice 1.5 V: {:?}", table.rows);
+}
+
+#[test]
 fn a_shadowing_analog_let_is_listed_under_analog() {
     // HAN-10 AC 2: `Top.g.gm` is the param, so the `let` is `Top.g.analog.gm`
     assert_eq!(ListedVariables::of(SHADOWED), [("Top.g.analog.gm".to_string(), "f64".to_string())]);
@@ -329,12 +340,8 @@ fn every_listed_operating_point_variable_prints() {
 
 #[test]
 fn a_design_without_variables_lists_none() {
-    // HAN-10 AC 5: the parts of `tran_rc` bind no `let` in their bodies or their `analog` blocks
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { top: Some("TranRc".into()), ..MetadataRun::op(&[]) };
-    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    // HAN-10 AC 5: the parts of the design bind no `let` and define no signal in their bodies or their `analog` blocks
+    let session = MetadataRun::opened(DESIGN, MetadataRun::op(&[]));
     assert_eq!(session.metadata().operating_point_variables, []);
 }
 
@@ -348,7 +355,11 @@ module Res(\n\
     /// Resistance in ohms.\n\
     r: f64 = 1.0 where r > 0.0;\n\
 }\n\
-analog for Res { i(a, b) +> v(a, b) / r; }\n\
+analog for Res {\n\
+    /// The current through it.\n\
+    let through = v(a, b) / r;\n\
+    i(a, b) +> through;\n\
+}\n\
 module Src(a: Electrical) { dc: f64 = 1.0; }\n\
 analog for Src { v(a) +> dc; }\n\
 /// A copy of the input.\n\
@@ -403,6 +414,15 @@ fn every_item_of_the_metadata_carries_its_doc_comments_as_written() {
     assert_eq!(documented("Reaction"), [" Each rise."]);
     assert_eq!(documented("Definition"), [" Follows the input."]);
     assert_eq!(documented("Port"), [" First end."]);
+}
+
+#[test]
+fn each_let_is_documented_under_its_own_name() {
+    // §21 rule 5, A.4 rule 2: a named `let` is listed under the name it binds, one of an `analog` block included
+    let found = MetadataRun::opened(DOCUMENTED, MetadataRun::op(&[])).metadata();
+    let lets: Vec<(&str, &str)> = found.documentation.iter().filter(|item| item.kind == "Let").map(|item| (item.name.as_str(), item.docs[0].as_str())).collect();
+    assert_eq!(lets, [("analog for Res.through", " The current through it."), ("Top.s", " The source,"), ("Top.load", " The load resistor."), ("Top.twice", " Twice the node.")]);
+    assert_eq!(found.operating_point_variables.iter().find(|variable| variable.path == "Top.load.through").expect("the analog let").docs, [" The current through it."]);
 }
 
 #[test]

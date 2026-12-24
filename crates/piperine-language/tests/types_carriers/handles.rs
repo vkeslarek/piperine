@@ -57,11 +57,11 @@ fn a_handle_handed_back_as_a_value_is_e0112() {
         ("fn f(a: Electrical, k: bool) -> f64 { if k { a } else { 1.0 } }", 1),
         ("fn f(a: Electrical, k: bool) -> f64 { if k { return a; } a }", 2),
     ] {
-        let found = CheckedSource::standard_findings(&format!("{function}\nmodule Top() {{ }}\n"));
+        let found = CheckedSource::standard_model_findings(&format!("{function}\nmodule Top() {{ }}\n"));
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), vec!["E0112"; count], "{function}: {found:?}");
     }
     let kept = "fn f(a: Electrical) -> Electrical { a }\nfn g(a: Bit<f64>) -> f64 { a }\nmodule Top() { }\n";
-    assert_eq!(CheckedSource::standard_findings(kept), [], "a reference as a reference, and the value a carrier holds");
+    assert_eq!(CheckedSource::standard_model_findings(kept), [], "a reference as a reference, and the value a carrier holds");
 }
 
 #[test]
@@ -285,7 +285,8 @@ fn parentheses_around_a_node_argument_name_the_node() {
 fn a_node_chosen_by_the_run_is_e0133() {
     // §1.4.7 (user decision of 2026-11-24): an `if` or a `match` whose result is a node and whose choice reads a probe, a primitive
     // of the run or a variable whose value depends on the run chooses hardware at run time: `E0133` alone, naming the form and
-    // what it reads
+    // what it reads, where the node it names makes structure: here the target of a contribution (re-pinned from the read `v(y)`, which
+    // makes none and is accepted by the decision of 2026-12-24)
     for (statement, form) in [
         ("let y = if v(x) > 0.5 { x } else { p };", "an `if`"),
         ("let c = v(x) > 0.0; let y = if c { x } else { p };", "an `if`"),
@@ -294,11 +295,30 @@ fn a_node_chosen_by_the_run_is_e0133() {
         ("let y = match n { 0 if v(x) > 0.0 => x, _ => p };", "a `match`"),
         ("let y = if now() > 1.0 { x } else { p };", "an `if`"),
     ] {
-        let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; k: f64 = 1.0; n: u8 = 0; }}\nanalog for Top {{ {statement} i(p, gnd) +> v(y); }}");
+        let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; k: f64 = 1.0; n: u8 = 0; }}\nanalog for Top {{ {statement} i(y, gnd) +> v(p); }}");
         let found = CheckedSource::standard_findings(&src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{statement}: {found:?}");
         assert!(found[0].1.starts_with(&format!("{form} whose result is a node chooses it by")), "{statement}: {found:?}");
     }
+}
+
+#[test]
+fn a_name_of_a_node_the_run_chooses_is_read_and_makes_no_structure() {
+    // §1.4.7, P2.4 (decision of 2026-12-24): the name of a node chosen by the run is read as the choice written in the probe is, by a
+    // probe, through a second name, by a function and by an arm of another choice; one use that makes structure is `E0133` alone at the
+    // choice, and so is a choice that assigns as it chooses, which a read of the name would run again
+    let codes = |body: &str| {
+        let src = format!("fn volts(n: Electrical) -> f64 {{ v(n) }}\nmodule Top() {{ signal x: Electrical; signal p: Electrical; }}\nanalog for Top {{ let y = if v(x) > 0.5 {{ x }} else {{ p }}; {body} }}");
+        CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect::<Vec<_>>()
+    };
+    for read in ["i(p, gnd) +> v(y);", "i(p, gnd) +> v(y, x);", "let z = y; i(p, gnd) +> v(z);", "i(p, gnd) +> volts(y);", "i(p, gnd) +> v(if v(p) > 1.0 { y } else { p });", ""] {
+        assert_eq!(codes(read), Vec::<String>::new(), "{read}");
+    }
+    for structure in ["i(y, gnd) +> 1.0;", "v(y) +> 1.0;", "i(p, gnd) +> v(y); i(p, y) +> 1.0;", "let z = y; i(z, gnd) +> 1.0;"] {
+        assert_eq!(codes(structure), ["E0133"], "{structure}");
+    }
+    let assigns = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let s = false; let y = if { s = v(x) > 0.5; s } { x } else { p }; i(p, gnd) +> v(y); }";
+    assert_eq!(CheckedSource::standard_findings(assigns).iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"]);
 }
 
 #[test]
@@ -350,7 +370,8 @@ fn a_let_assigned_only_values_of_elaboration_chooses_a_node() {
         ("let s = sel; s = now() > 1.0;", "it reads `now()`"),
         ("let t = v(x) > 0.5; let s = sel; s = t;", "it reads the variable `t`, whose value depends on the run: it reads a probe"),
     ] {
-        let src = format!("{module}\nanalog for Top {{ {statement} let y = if s {{ x }} else {{ p }}; i(p, gnd) +> v(y); }}");
+        // the node named is one end of a contribution; read by a probe alone it is accepted (decision of 2026-12-24)
+        let src = format!("{module}\nanalog for Top {{ {statement} let y = if s {{ x }} else {{ p }}; i(y, gnd) +> v(p); }}");
         let found = CheckedSource::standard_findings(&src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{statement}: {found:?}");
         assert!(found[0].1.contains(&format!("by the variable `s`, whose value depends on the run: {read}")), "{statement}: {found:?}");

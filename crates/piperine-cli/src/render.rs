@@ -9,6 +9,7 @@
 //! - [`png`]: a plot as an image; [`raster`]: its canvas; [`bitmap_font`]: the glyphs drawn on it.
 //! - [`text_plot`]: a plot in characters.
 //! - [`table`]: a result table as aligned text.
+//! - [`gradients`]: the table of a run's gradients.
 //! - [`record`]: an `emit` record as one line.
 //! - [`diagnostic`]: a failure with its code, file, line and excerpt.
 
@@ -16,6 +17,7 @@ pub mod batch;
 pub mod bitmap_font;
 pub mod delivery;
 pub mod diagnostic;
+pub mod gradients;
 pub mod plot_output;
 pub mod png;
 pub mod raster;

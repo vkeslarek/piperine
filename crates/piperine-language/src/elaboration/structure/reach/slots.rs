@@ -85,7 +85,8 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn operator_ports(&self) -> Vec<(String, OwnItem)> {
         let mut names = Vec::new();
         for frame in self.state.structure.frames.iter().skip(1).filter(|frame| !frame.is_reached()) {
-            for port in &self.state.design.declaration_data(frame.module).children {
+            // a bundle port is each of its fields
+            for port in &self.state.design.module_items(&self.state.design.declaration_data(frame.module).children) {
                 let data = self.state.design.declaration_data(*port);
                 if !matches!(data.kind, DeclarationKind::Port(_)) {
                     continue;

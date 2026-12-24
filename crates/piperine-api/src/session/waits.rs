@@ -190,14 +190,15 @@ impl WaitReading<'_> {
         Ok(FoundWait::Cross { plus, minus, level, direction })
     }
 
-    /// The node `path` of `probe`; `None` for `gnd`, `E0801` for a path that names no node.
+    /// The node `path` of `probe`; `None` for `gnd` and for a node that is ground, `E0801` for a path that names no node.
     fn node(&self, probe: &str, path: &str) -> Result<Option<NodeIdentifier>, Failure> {
         if GroundName::names(path) {
             return Ok(None);
         }
         let ir = self.session.ir();
         match Probe::resolve(ir, ir.top().path(), path).map_err(|refused| self.placed(refused))? {
-            Probe::Node { id, .. } => Ok(Some(id)),
+            Probe::Node { id, .. } => Ok((!id.is_ground()).then_some(id)),
+            found if found.is_explicit_node() => Err(self.refused("E0801", format!("`{path}` in `{probe}` has no unknown in the solver, its value follows from others: wait on a node"))),
             _ => Err(self.refused("E0801", format!("`{path}` in `{probe}` names no node of the design"))),
         }
     }

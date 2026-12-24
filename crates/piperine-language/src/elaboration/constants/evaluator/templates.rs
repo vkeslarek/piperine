@@ -119,7 +119,13 @@ impl ConstEval<'_, '_> {
     /// a template of a module that is not generic.
     pub(in crate::elaboration) fn template_arguments(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Vec<ConcreteValue>, ConstFault> {
         let Some(recorded) = self.types.instantiation(expr).cloned() else { return Ok(Vec::new()) };
-        recorded.arguments.iter().map(|value| self.concrete_generic_value(expr, value, bindings)).collect()
+        let arguments = recorded.arguments.iter().map(|value| self.concrete_generic_value(expr, value, bindings)).collect::<Result<Vec<ConcreteValue>, ConstFault>>()?;
+        // an item read through a template has its type here, not where the arguments are checked (§8.4.8)
+        let given: Vec<GenericValue> = arguments.iter().map(ConcreteValue::generic_value).collect();
+        match crate::types::GenericSignature::of(self.design, recorded.item).refused_constant(&given) {
+            Some((_, message)) => Err(ConstFault::Coded { expression: expr, code: "E0180", message, label: "a const argument of another type" }),
+            None => Ok(arguments),
+        }
     }
 
     /// The argument `value` of the template `expr` with the substitution of the instance being lowered applied and every const folded.

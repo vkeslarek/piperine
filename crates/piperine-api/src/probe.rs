@@ -5,6 +5,7 @@
 
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
+use piperine_plan::BodyPlan;
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
@@ -18,11 +19,12 @@ use crate::session::paths::PrunedPlacement;
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
-    /// The potential of the node at `path`.
+    /// The potential of the node at `path`. A node the design merges with ground is probed as any other (§21): its
+    /// potential is 0, and no solution holds it (`Probe::is_ground`).
     Node {
         /// Full node path.
         path: String,
-        /// Node identifier used by the solver.
+        /// Node identifier used by the solver, ground for a node that is ground.
         id: NodeIdentifier,
     },
     /// The value of the discrete net at `path`, of type `ty`.
@@ -95,6 +97,9 @@ pub enum Probe {
         value_type: ValueType,
         /// The shape of a composite value (a tuple, an array, a struct, an enum, an `Option`); `None` for a scalar.
         shape: Option<CellShape>,
+        /// Whether it is the potential of an explicit node (Part II §6 rule 19) and no `let`: the solver holds no unknown for it, and
+        /// a small-signal analysis gives of it what it gives of a node, from its value at the solution.
+        is_signal: bool,
     },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
     /// row.
@@ -253,7 +258,7 @@ impl Probe {
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
             if ir.is_ground_alias(&path) {
-                return Err(Probe::merged_with_ground(entry));
+                return Ok(Probe::Node { id: NodeIdentifier::Gnd, path });
             }
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
@@ -303,17 +308,22 @@ impl Probe {
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
-    /// The refusal of `entry`, a node that is ground.
-    fn merged_with_ground(entry: &str) -> Failure {
-        let why = "a fixed zero-potential branch joins it to ground, so it has no unknown of its own: its potential is 0";
-        Failure::Host { code: "E0801", message: format!("`{entry}` is a node the design merges with ground: {why}") }
+    /// Whether this is a node that is ground, by a merge or by the connection of its port: its potential is 0 at every solution,
+    /// and it is no unknown of one.
+    pub(crate) fn is_ground(&self) -> bool {
+        matches!(self, Probe::Node { id, .. } if id.is_ground())
+    }
+
+    /// What a solution holds for the node `id`: the zero of `T` for ground, which no solution holds, else `held`.
+    pub(crate) fn potential_at<T: Default>(id: &NodeIdentifier, held: Option<T>) -> Option<T> {
+        if id.is_ground() { Some(T::default()) } else { held }
     }
 
     /// The probe of the port at `path` that `entry` names, which stands for `target`: its column is named by the port.
     fn of_port(ir: &Ir, top: &str, (entry, path): (&str, String), target: PortTarget) -> Result<Probe, Failure> {
         match target {
             PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), path }),
-            PortTarget::Ground => Err(Failure::Host { code: "E0801", message: format!("`{entry}` is a port connected to ground: its potential is 0, and it has no unknown of its own") }),
+            PortTarget::Ground => Ok(Probe::Node { id: NodeIdentifier::Gnd, path }),
             PortTarget::Net(net) => match Probe::resolve(ir, top, &net) {
                 Ok(Probe::Net { path: net, value_type, .. }) => Ok(Probe::Net { path: net, value_type, written: Some(path) }),
                 Ok(found) => Ok(found.written_as(path)),
@@ -701,6 +711,16 @@ impl Probe {
             .collect()
     }
 
+    /// What a probe that shows whole an array of more carriers than the default table does, with a float in each, shows: its path
+    /// and length. `None` for any other probe.
+    pub(crate) fn long_array_of_reals(&self, ir: &Ir) -> Option<String> {
+        let Probe::Shaped { path, leaf: None, shape, .. } = self else { return None };
+        let net = ir.net_at(path)?;
+        let (_, carrier) = Probe::declaration(&net)?;
+        let long = Probe::is_too_long_for_defaults(carrier) && shape.holds_float();
+        long.then(|| format!("`{path}`, an array of {} elements (more than {}),", carrier.count.unwrap_or_default(), Probe::MOST_DEFAULT_ELEMENTS))
+    }
+
     /// Whether `carrier` is an array of more carriers than the default table shows.
     fn is_too_long_for_defaults(carrier: &piperine_ir::Carrier) -> bool {
         carrier.count.is_some_and(|count| count > Probe::MOST_DEFAULT_ELEMENTS)
@@ -728,6 +748,16 @@ impl Probe {
         matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
     }
 
+    /// Whether this is an operating-point variable whose value a small-signal analysis holds as it is: any but an explicit node.
+    pub(crate) fn is_held_variable(&self) -> bool {
+        matches!(self, Probe::OperatingPointVariable { is_signal: false, .. })
+    }
+
+    /// Whether this is the potential of an explicit node.
+    pub(crate) fn is_explicit_node(&self) -> bool {
+        matches!(self, Probe::OperatingPointVariable { is_signal: true, .. })
+    }
+
     /// Why an `ac` run prints no column of this probe: a discrete net or a param has no phasor (`E0801`); `None` for
     /// anything it prints.
     pub(crate) fn without_phasor(&self) -> Option<Failure> {
@@ -739,17 +769,17 @@ impl Probe {
     /// Why a `noise` run prints no column of this probe, which `entry` of `print` names: it prints its densities and
     /// operating-point variables only (`P0010`); `None` for an operating-point variable.
     pub(crate) fn outside_noise(&self, entry: &str) -> Option<Failure> {
-        if matches!(self, Probe::OperatingPointVariable { .. }) {
+        if self.is_held_variable() {
             return None;
         }
         let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
         Some(Failure::Host { code: "P0010", message })
     }
 
-    /// Why a `sens` run prints no column of this probe: it differentiates what the solver solves for, a node or a flow (`P0010`);
+    /// Why a `sens` run prints no column of this probe: it differentiates a node, an explicit one included, or a flow (`P0010`);
     /// `None` for one of them.
     pub(crate) fn without_derivative(&self) -> Option<Failure> {
-        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) {
+        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) || self.is_explicit_node() {
             return None;
         }
         let path = self.label();
@@ -807,6 +837,7 @@ impl Probe {
     pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
+            Probe::Node { id, .. } if id.is_ground() => Ok(Column::Constant { cell: TableCell::Real(0.0) }),
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
             Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
@@ -864,6 +895,15 @@ impl Probe {
     pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
         let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
         Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
+    }
+
+    /// The terms a small-signal analysis is asked for to give the phasor of this probe, which add up to it: [`Probe::flow_outputs`],
+    /// and the readout of an explicit node. Empty for a probe that is an unknown of the solution or that has no phasor.
+    pub(crate) fn phasor_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
+        match self {
+            Probe::OperatingPointVariable { instance, name, is_signal: true, .. } => Ok(vec![FlowTerm { instance: instance.clone(), term: BodyPlan::signal_term(name) }]),
+            _ => self.flow_outputs(circuit),
+        }
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.
