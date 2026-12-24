@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyGradientReads, BodyPlan, FunctionPlan, GradientObstacle, GradientReach, GradientReads, PlanError, PlanMode, PlanSource, ReadPartial};
+use piperine_plan::{BodyGradientReads, BodyPlan, FunctionPlan, GradientObstacle, GradientReach, GradientReads, PlanError, PlanMode, PlanSource, ReadPartial, RoundedRead, RoundingCall};
 
 /// A small design and what is asked of its params, by path.
 struct GradientDesign {
@@ -338,5 +338,69 @@ fn a_function_value_that_casts_nothing_of_a_param_keeps_its_partial() {
         let against: Vec<PlanSource> = terms.read_partials.iter().map(|partial| terms.reads[partial.read]).collect();
         assert_eq!(against, [PlanSource::Param(0)], "{before} {value}");
         assert_eq!(HiddenCast::commit_refusal(before, &value), None, "{before} {value}");
+    }
+}
+
+/// A net that two sources drive, combined by a `resolve` of the author's.
+struct ResolvedNet;
+
+impl ResolvedNet {
+    /// The drives whose way to the value of the net, `resolve` being `body`, has a cast to a float of another width.
+    fn rounded(body: &str) -> Vec<PlanSource> {
+        let source = format!(
+            "fn narrow(x: f64) -> f64 {{ (x as f32) as f64 }}
+nature Total;
+impl Discrete<f64> for Total {{}}
+impl Resolve<f64> for Total {{ fn resolve<const N: usize>(d: [f64; N]) -> f64 {{ {body} }} }}
+module Source(net: Total) {{ level: f64 = 1.0; net = level; }}
+module Top() {{ signal net: Total; let first = Source(net); let second = Source(net); }}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        let resolver = ir.bodies().find(|held| held.name().contains("$resolve~2")).expect("the resolver of two drives");
+        let plan = BodyPlan::build(resolver).expect("the resolver plans");
+        let marks = RoundedRead::of_digital(resolver, &plan);
+        let source_of = |mark: &RoundedRead| match mark.call {
+            RoundingCall::Function(function) => plan.functions()[function as usize].reads[mark.read as usize],
+            RoundingCall::Reaction(reaction) => panic!("a resolver has no reaction {reaction}"),
+        };
+        marks.iter().map(source_of).collect()
+    }
+}
+
+#[test]
+fn a_cast_inside_a_resolve_rounds_every_drive_of_the_net() {
+    // the difference of the resolver reads the rounding, 0 for a small move of a drive: the run must know it to give no derivative
+    for body in ["((d.iter().sum()) as f32) as f64", "narrow(d.iter().sum())"] {
+        assert_eq!(ResolvedNet::rounded(body), [PlanSource::Carrier(0), PlanSource::Carrier(1)], "{body}");
+    }
+    assert!(ResolvedNet::rounded("d.iter().sum()").is_empty(), "a sum casts nothing");
+}
+
+/// A load on a convolution whose kernel reads no param.
+struct KernelLoad;
+
+impl KernelLoad {
+    /// The plan of the load against its param `r`, the kernel, the steady gain and the response of its convolution being `parts`.
+    fn against_the_load(parts: &str) -> Result<BodyPlan, PlanError> {
+        let source = format!("fn narrow(x: f64) -> f64 {{ (x as f32) as f64 }}\npub module M(p: Electrical) {{ r: f64 = 2.0; }}\nanalog for M {{ i(p) +> convolve(p, {parts}) / r; }}");
+        ModulePlan::of(&source).against("r")
+    }
+}
+
+#[test]
+fn a_kernel_that_rounds_its_lag_is_refused_by_name() {
+    // an event that moves the end of a step moves the lag, and the kernel is differenced along it
+    for kernel in ["|lag| (lag as f32) as f64", "narrow"] {
+        let refused = KernelLoad::against_the_load(&format!("{kernel}, 1.0, |f| (1.0, 0.0)")).expect_err(kernel).to_string();
+        assert!(refused.starts_with("body M: no gradient: ") && refused.contains("the kernel of convolution 0"), "{kernel}: {refused}");
+    }
+}
+
+#[test]
+fn a_kernel_whose_lag_is_not_rounded_is_no_refusal() {
+    // the second rounds the frequency, which no param and no event moves
+    for parts in ["|lag| lag * 2.0, 1.0, |f| (1.0, 0.0)", "|lag| lag, 1.0, |f| (1.0, (f as f32) as f64)"] {
+        assert!(KernelLoad::against_the_load(parts).is_ok(), "{parts}");
     }
 }
