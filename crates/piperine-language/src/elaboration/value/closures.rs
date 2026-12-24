@@ -332,7 +332,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Array(elements) => Some(elements.clone()),
             BodyExpressionKind::Path(path) => {
                 let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-                let bound = scope.digital.handles.get(&named).copied().filter(|bound| *bound != arg)?;
+                let bound = self.named_hardware(scope, named).filter(|bound| *bound != arg)?;
                 self.written_elements(scope, bound)
             }
             _ => None,
