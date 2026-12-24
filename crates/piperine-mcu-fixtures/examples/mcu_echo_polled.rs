@@ -1,13 +1,17 @@
 //! The fixture library `mcu_echo_polled`: the serial echo by polled calls. With pad 8 high at the start it echoes nothing: it
 //! starts the watchdog and feeds it no more after 1 ms.
 
+use std::fmt::Write;
+
 use piperine_embedded::bus::{UartConfig, UartPins};
-use piperine_embedded::chip::{ProvidesGpio, ProvidesUart};
-use piperine_embedded::configuration::Pull;
+use piperine_embedded::chip::{ProvidesGpio, ProvidesUart, ProvidesWatchdog};
+use piperine_embedded::configuration::{Duration, Level, Pull};
 use piperine_embedded::description::{ChipDescription, PinId};
-use piperine_embedded::hal::digital::InputPin;
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::digital::{InputPin, OutputPin};
 use piperine_embedded::hal_nb::serial;
 use piperine_embedded::nb;
+use piperine_embedded::watchdog::Watchdog;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::piperine_abi::raw::RawLibrary;
 use piperine_mcu::simulated::Simulated;
@@ -30,9 +34,19 @@ impl PolledEcho {
         }
     }
 
-    /// Starves the watchdog.
-    fn starve(_chip: Simulated) -> ! {
-        panic!("not built yet (mcu-toolkit T55): a firmware that does not feed the watchdog")
+    /// Starts a watchdog of 1 ms, feeds it after 0.9 ms, and never again.
+    fn starve(mut chip: Simulated) -> ! {
+        let mut console = chip.console();
+        let mut led = chip.output(PinId(0), Level::High).expect("pad 0 is an output");
+        led.set_high().expect("a write cannot fail");
+        let mut watchdog = chip.watchdog(Duration::milliseconds(1)).expect("the chip has a watchdog");
+        writeln!(console, "started").expect("a line cannot fail");
+        chip.delay_us(900);
+        watchdog.feed();
+        writeln!(console, "fed").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(10);
+        }
     }
 }
 

@@ -106,3 +106,20 @@ fn one_echo_in_three_styles_gives_the_same_bytes() {
         assert_eq!(received, expected, "{library}");
     }
 }
+
+#[test]
+fn a_watchdog_not_fed_starts_the_firmware_again() {
+    // the watchdog of 1 ms starts within the first calls, of 1 µs each, and is fed 0.9 ms later: the restart is 1 ms after the
+    // feed, at 1.9 ms and a few calls, and the second run feeds it at 2.8 ms. Not fed at all, it would restart at 1 ms
+    let records = StylesBench::of(McuFixtureLibrary::ECHO_POLLED, [true, false]).run(3e-3).unwrap_or_else(|report| panic!("{report}"));
+    let of = |stream: &str| -> Vec<&Record> { records.iter().filter(|record| record.stream == stream).collect() };
+    let [reset] = of("reset")[..] else { panic!("one restart: {records:?}") };
+    let at = reset.time.expect("a transient has a time");
+    assert!((1.9e-3..1.92e-3).contains(&at), "the restart is at {at:e} s");
+    let text = |name: &str| reset.fields.iter().find(|(field, _)| field == name).map(|(_, value)| value.clone());
+    assert_eq!(text("cause"), Some(RecordField::Text("watchdog".into())));
+    assert_eq!(text("statics"), Some(RecordField::Text("kept".into())));
+    let lines: Vec<(bool, &RecordField)> = of("serial").iter().map(|record| (record.time.is_some_and(|time| time > at), &record.fields[0].1)).collect();
+    let line = |text: &str| RecordField::Text(text.into());
+    assert_eq!(lines, [(false, &line("started")), (false, &line("fed")), (true, &line("started")), (true, &line("fed"))]);
+}

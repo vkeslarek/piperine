@@ -11,8 +11,9 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use piperine_embedded::adc::{AdcConfig, AsyncOneShot};
+use piperine_embedded::calendar::Calendar;
 use piperine_embedded::bus::{I2cConfig, I2cPins, SpiConfig, SpiPins, UartConfig, UartPins};
-use piperine_embedded::chip::{Chip, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesSpi, ProvidesUart};
+use piperine_embedded::chip::{Chip, ProvidesAdc, ProvidesCalendar, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesRandom, ProvidesSpi, ProvidesUart};
 use piperine_embedded::configuration::{Edge, Hertz, Level, Pull};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
@@ -20,6 +21,7 @@ use piperine_embedded::hal::spi::{Operation, SpiBus};
 use piperine_embedded::hal_async::digital::Wait;
 use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
 use piperine_embedded::hal_nb::spi::FullDuplex;
+use piperine_embedded::random::RandomSource;
 use piperine_embedded::{hal, hal_async, io, io_async, io_async_06, nb};
 use piperine_mcu::clock::FirmwareClock;
 use piperine_mcu::drivers::i2c::SimulatedI2c;
@@ -28,7 +30,10 @@ use piperine_mcu::drivers::spi_device::SimulatedSpiDevice;
 use piperine_mcu::drivers::uart::SimulatedUart;
 use piperine_mcu::executor::TaskSet;
 use piperine_mcu::firmware::SimulatedFirmware;
-use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, Peripheral, PeripheralBus};
+use piperine_mcu::link::{ADC_CHANNELS, Cause, PAD_COUNT, Resume};
+use piperine_mcu::peripheral::{Attention, BusOutputs, DriveCode, PadIndex, Peripheral, PeripheralBus};
+use piperine_mcu::peripherals::watchdog::WatchdogTimer;
+use piperine_mcu::reset::ResetCause;
 use piperine_mcu::serial::Console;
 use piperine_mcu::shape::McuShape;
 use piperine_mcu::simulated::Simulated;
@@ -859,4 +864,82 @@ fn a_polled_call_would_block_and_costs_a_poll() {
     // the assertions are the firmware's own: a false one fails the run with its message
     let lines = Diary::texts(&LoopedDrivers::run::<PolledWord>(100_000));
     assert!(matches!(lines.as_slice(), [line] if line.starts_with("done at ")), "{lines:?}");
+}
+
+/// A watchdog run by hand.
+struct TimeoutProbe(WatchdogTimer);
+
+impl TimeoutProbe {
+    /// The instant the watchdog asks for at `now`, and the restart it asks for.
+    fn at(&mut self, now: u64) -> (Option<Tick>, Option<ResetCause>) {
+        let inputs = Resume {
+            now: Tick(now),
+            cause: Cause::default(),
+            levels: [0; PAD_COUNT],
+            edges: [0; PAD_COUNT],
+            done: [0; ADC_CHANNELS],
+            codes: [0; ADC_CHANNELS],
+            horizon: Tick(now),
+        };
+        let mut outputs = BusOutputs::default();
+        let attention = self.0.advance(&mut PeripheralBus::new(Tick(now), Tick(now), &inputs, &mut outputs));
+        (attention.at, outputs.reset)
+    }
+}
+
+#[test]
+fn a_watchdog_fed_on_its_last_tick_does_not_reset() {
+    // started at 100 with 1000 ticks, it ends at 1100; fed at 1099 it ends at 2099 and not a tick before
+    let mut probe = TimeoutProbe(WatchdogTimer::new(Tick(100), Tick(1_000)));
+    assert_eq!(probe.at(100), (Some(Tick(1_100)), None));
+    probe.0.feed(Tick(1_099));
+    assert_eq!(probe.at(1_099), (Some(Tick(2_099)), None));
+    assert_eq!(probe.at(1_100), (Some(Tick(2_099)), None));
+    assert_eq!(probe.at(2_099), (None, Some(ResetCause::Watchdog)));
+}
+
+/// Reads the calendar around its alarm, sets it, and draws random bytes.
+struct CalendarReader;
+
+impl SimulatedFirmware for CalendarReader {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let mut calendar = chip.calendar().expect("the chip has a calendar");
+        diary.enable(&mut chip, &[(InterruptSource::Alarm, "alarm")]);
+        assert_eq!(calendar.alarm(2), InterruptSource::Alarm);
+        chip.delay_ms(1_999);
+        assert_eq!(calendar.seconds(), 1);
+        chip.delay_ms(1);
+        assert_eq!(calendar.seconds(), 2);
+        calendar.alarm(100);
+        calendar.set_seconds(99);
+        diary.note("set");
+        chip.delay_ms(1_100);
+        assert_eq!(calendar.seconds(), 100);
+        let mut random = chip.random().expect("the chip has a random source");
+        let mut bytes = [0; 11];
+        random.fill(&mut bytes);
+        diary.note(&format!("{bytes:02x?}"));
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn a_calendar_counts_simulated_seconds_and_raises_its_alarm() {
+    let run = || {
+        let mut bench = Bench::with(vec![Core::of::<CalendarReader>("top.mcu", &[]).expect("the core creates")]);
+        bench.start(true).expect("the transient starts");
+        bench.run_until(3_200_000_000).expect("the firmware runs");
+        Diary::texts(&bench)
+    };
+    let lines = run();
+    // the call that sets the alarm costs 10 ticks, the delay of 1999 ms and the question 10 more: the second 2 comes in the
+    // delay of 1 ms after them, which ends at 2 000 000 020; the question, the alarm and the set cost 30, and the second
+    // 99 begins at the set, at 2 000 000 040, so the 100th is a second after it
+    assert_eq!(lines[..3], ["alarm at 2000000000", "set at 2000000050", "alarm at 3000000040"]);
+    assert_eq!(lines.len(), 4);
+    assert_ne!(lines[3], format!("{:02x?}", [0; 11]), "random bytes");
+    assert_eq!(run(), lines, "a second run draws the same bytes");
 }
