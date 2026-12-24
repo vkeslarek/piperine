@@ -1854,7 +1854,8 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
 - **§3.7.9** A function whose first parameter is `self` is a method. One without `self` is an
   associated function and is called by a path, `Logic::wired(d)`. `self` is written first and
-  only in an `impl` or a trait. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
+  only in an `impl` or a trait. An inherent method of any type, a primitive included, is also called by the path of its type, the
+  receiver as the first argument: `f64::sqrt(2.0)` is `2.0.sqrt()`, and `P::norm(p)` is `p.norm()`. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
   `Self::f(..)`, by the lookup, the dispatch and the instance a trait's constant is read by (§3.7.1): the candidates the
   one call check leaves (§3.2.18), two of them `E0164`, and in each instance the function of the one `impl` chosen or the trait's
   default for it. `Tr::f(..)`, called through the trait itself, takes `Self` from the type its position expects, as
@@ -2028,6 +2029,8 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
   is `E0188`, the message naming the chain).
 - **§3.9.6** A use of a constant is a copy of its value. A constant has no storage and is not
   a place ([§1.5.12](#15-expressions)).
+
+> **Amendment.** (question 45, decided 2026-12-24 by delegation) §3.7.9: an inherent method of any type is called by the path of its type, `f64::sqrt(2.0)` as `P::norm(p)`. *(PARA REVISÃO)*
 
 **Dynamic semantics**
 

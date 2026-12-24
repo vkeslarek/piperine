@@ -436,13 +436,28 @@ impl ExpressionTyping<'_, '_> {
             }
             MethodCandidates::None => return None,
         };
-        let trait_declaration = self.trait_of_function(function)?;
+        let Some(trait_declaration) = self.trait_of_function(function) else {
+            return Some(self.inherent_path_call(expr, callee, &own, function, args));
+        };
         let declared = self.state.traits.item(trait_declaration, &last.name.text)?;
         if self.takes_self(declared) {
             return Some(self.trait_path_call(expr, callee, declared, args));
         }
         // a function with no `self` is called through the primitive as through any type (`associated_items.rs`)
         Some(self.function_call(expr, callee, declared, args))
+    }
+
+    /// `f64::sqrt(x)`, `u8::pow(x, 2)`: the function `function` of an inherent `impl` of the primitive `own`, called by the path of the
+    /// type (§3.7.9). A method is the call the dot makes on its first argument, checked against `own`; a call that gives no receiver, or
+    /// of a function with no `self`, is the call of a function.
+    fn inherent_path_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, own: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        match args.split_first().filter(|_| self.takes_self(function)) {
+            Some((first, rest)) => {
+                self.check(first.value, own);
+                self.found_method_call(expr, (first.value, own), function, rest)
+            }
+            None => self.function_call(expr, callee, function, args),
+        }
     }
 
     /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called
