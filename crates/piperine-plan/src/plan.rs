@@ -550,7 +550,7 @@ pub struct PlanPins {
     /// The drive pin and the others pin of each carrier of a resolved nature, parallel to the carriers, after the element
     /// drive pins; `None` for any other carrier.
     pub resolved: Vec<Option<ResolvedPins>>,
-    /// The `TRACE` watch of each trace site, after the `CAP` watches.
+    /// The `TRACE` watch of each trace site, or the one log of them all (`TraceLog`), after the `CAP` watches.
     pub traces: Vec<u32>,
     /// The `GLOBAL NAMED` pin of each session parameter the body reads, named the parameter,
     /// after every pin but the prepared one.
@@ -626,7 +626,7 @@ impl PlanPins {
         self.derivatives.get(k as usize).copied().unwrap_or(GROUND)
     }
 
-    /// The `TRACE` watch of trace site `k`; `GROUND` for a site the body does not have.
+    /// `TRACE` watch `k`: that of trace site `k`, or the log at 0; `GROUND` for a watch the body does not have.
     pub fn trace(&self, k: u32) -> u32 {
         self.traces.get(k as usize).copied().unwrap_or(GROUND)
     }
@@ -851,7 +851,7 @@ impl BodyPlan {
         let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
-        writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
+        writes.extend((0..pins.traces.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
         let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
         plan.affine = terms
             .iter()
@@ -863,7 +863,7 @@ impl BodyPlan {
                 PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) | PlanTerm::LastAcceptedOutput(_) => true,
                 PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) | PlanTerm::LastAcceptedHistory(_) => false,
             })
-            .chain(std::iter::repeat_n(false, times.len() + traced.len()))
+            .chain(std::iter::repeat_n(false, times.len() + pins.traces.len()))
             .collect();
         Self::declare(s, pins, terms, body, "terms", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);

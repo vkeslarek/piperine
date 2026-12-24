@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, StatementId, Stream, ValueType};
-use piperine_plan::RecordLayout;
+use piperine_plan::{RecordLayout, TraceLog};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
 use crate::composite::{CellShape, CompositeCell};
@@ -181,6 +181,8 @@ pub struct Streams {
     /// `<instance path>.trace:<k>` to the path of the instance of the body, the site and the site's stream in that body, for every
     /// trace site (`emit` in `analog`).
     traces: HashMap<String, (String, u32, String)>,
+    /// `<instance path>.trace:log` to the instance path and the layout of its log, for every instance whose loops write traces.
+    logs: HashMap<String, (String, Arc<TraceLog>)>,
     /// Per pin path, the `emit` statement of each site `(reaction, statement)` that writes the pin's stream: what
     /// `Ir::record_at` finds, found once.
     sites: HashMap<String, HashMap<(u32, u32), StatementId>>,
@@ -193,7 +195,14 @@ impl Streams {
     pub fn of(ir: Arc<Ir>) -> Streams {
         let mut pins = HashMap::new();
         let mut traces = HashMap::new();
+        let mut logs = HashMap::new();
+        // instances of one body share its log
+        let mut known: HashMap<usize, Option<Arc<TraceLog>>> = HashMap::new();
         for instance in ir.instances() {
+            let log = known.entry(instance.body().id().index()).or_insert_with(|| TraceLog::of(instance.body()).map(Arc::new));
+            if let Some(log) = log {
+                logs.insert(format!("{}.{}", instance.path(), TraceLog::NAME), (instance.path().to_string(), log.clone()));
+            }
             for (site, trace) in instance.body().traces().iter().enumerate() {
                 if let Some(stream) = instance.body().streams().get(trace.stream as usize) {
                     traces.insert(format!("{}.trace:{site}", instance.path()), (instance.path().to_string(), site as u32, stream.name.clone()));
@@ -211,7 +220,7 @@ impl Streams {
             }
         }
         let sites = Streams::sites_of(&ir);
-        Streams { ir, pins, kept: None, traces, sites, external: ExternalRecords::default() }
+        Streams { ir, pins, kept: None, traces, logs, sites, external: ExternalRecords::default() }
     }
 
     /// Per pin path, the `emit` of each site that writes the pin's stream, for every instance with a stream.
@@ -347,13 +356,48 @@ impl Streams {
 
     /// The record `o` holds; `None` when `o` is no record, or one the host is not shown. A force and a release of the host are records of `sim`.
     /// A record of a pin no stream has, of a site that is no `emit` of that stream, or of bytes that are not its layout's size is a
-    /// `Failure`, never a guessed or truncated record.
+    /// `Failure`, never a guessed or truncated record; so is an observation that holds several records, which [`Self::records`] reads.
     pub fn decode(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
+        if self.logs.contains_key(&o.path) {
+            let mut records = self.records(o);
+            return match records.len() {
+                0 | 1 => records.pop(),
+                several => Some(Err(Failure::Backend(format!("the log `{}` at {} holds {several} records, read as one", o.path, o.time)))),
+            };
+        }
         let mut record = Record::empty();
         match self.decode_into(o, &mut record)? {
             Ok(shown) => shown.then_some(Ok(record)),
             Err(failure) => Some(Err(failure)),
         }
+    }
+
+    /// Every record `o` holds, in the order they were written: one evaluation of an `analog` block whose loops write traces gives
+    /// them all in one observation (`TraceLog`), any other observation holds one at most. As [`Self::decode`] otherwise.
+    pub fn records(&self, o: &SideObservation) -> Vec<Result<Record, Failure>> {
+        match self.traces_of(o) {
+            Some(Ok(traces)) => traces.iter().filter_map(|trace| self.decode(trace)).collect(),
+            Some(Err(failure)) => vec![Err(failure)],
+            None => self.decode(o).into_iter().collect(),
+        }
+    }
+
+    /// The traces of the log `o`, each as the observation its site would give in a block with no loop, in order; `None` when `o` is
+    /// no log.
+    fn traces_of(&self, o: &SideObservation) -> Option<Result<Vec<SideObservation>, Failure>> {
+        let ObservationKind::Trace { iteration, bytes } = &o.kind else { return None };
+        let (instance, log) = self.logs.get(&o.path)?;
+        let Some(records) = log.records(bytes) else {
+            return Some(Err(Failure::Backend(format!("the log `{}` at {}: {} bytes that are not a log of its {}", o.path, o.time, bytes.len(), log.size))));
+        };
+        let trace = |(site, bytes): (u32, Vec<u8>)| SideObservation {
+            path: format!("{instance}.trace:{site}"),
+            analysis: o.analysis,
+            time: o.time,
+            microstep: o.microstep,
+            kind: ObservationKind::Trace { iteration: *iteration, bytes },
+        };
+        Some(Ok(records.into_iter().map(trace).collect()))
     }
 
     /// As `decode`, into `record`, whose room it reuses: decoding a record with no composite or variant field
@@ -589,6 +633,17 @@ impl RecordDelivery<'_> {
         }
         Ok(())
     }
+
+    /// Hands the record `o` holds, when it holds one, to the run.
+    fn deliver_record_of(&mut self, o: &SideObservation) {
+        match self.streams.decode_into(o, &mut self.decoded) {
+            Some(Ok(shown)) => self.deliver(shown),
+            Some(Err(failure)) => {
+                self.failure.borrow_mut().get_or_insert(failure);
+            }
+            None => {}
+        }
+    }
 }
 
 impl Sink for RecordDelivery<'_> {
@@ -628,12 +683,12 @@ impl Sink for RecordDelivery<'_> {
             let message = format!("`{}` at {at}: {message} (denied by --deny-warnings)", o.path);
             self.failure.borrow_mut().get_or_insert(Failure::Host { code: *code, message });
         }
-        match self.streams.decode_into(o, &mut self.decoded) {
-            Some(Ok(shown)) => self.deliver(shown),
+        match self.streams.traces_of(o) {
+            Some(Ok(traces)) => traces.iter().for_each(|trace| self.deliver_record_of(trace)),
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
             }
-            None => {}
+            None => self.deliver_record_of(o),
         }
     }
 }

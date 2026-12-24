@@ -162,3 +162,26 @@ fn a_contribution_to_a_flow_a_primitive_reads_may_bind_a_local() {
     let (add, density) = (text.find("flow$0 += term").expect(&text), text.find("let noise0_density = flow$0").expect(&text));
     assert!(add < density, "{text}");
 }
+
+#[test]
+fn a_local_assigned_again_holds_two_values_and_closes_no_cycle() {
+    // `i(o)` reads the first `x`, and the flow it reads takes the second: the first stands in a local of its own
+    let ir = SourceElaboration::ir(&Sources::design("let x = k; i(o, gnd) +> i(a, gnd) * x; x = 3.0; i(a, gnd) +> x;"), "Top");
+    let text = ir.to_string();
+    let (add, read) = (text.find("flow$0 += ").expect(&text), text.find("(flow$0 * ").expect(&text));
+    assert!(add < read, "the contribution to the flow, then its read: {text}");
+    // a value that depends on the flow, overwritten before the contribution to it
+    let overwritten = "let x = 2.0 * i(a, gnd); i(o, gnd) +> x; x = 3.0; i(a, gnd) +> x;";
+    // a conditional write starts from what the local held, and a local of the block around an arm keeps its last value
+    let conditional = "let x = 1.0; i(o, gnd) +> i(a, gnd) * x; if v(a, gnd) > 0.5 { x = 3.0; } i(a, gnd) +> x;";
+    let around = "let x = 1.0; if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd) * x; x = 3.0; i(a, gnd) +> x; } v(o, a) +> x;";
+    for body in [overwritten, conditional, around] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top");
+        assert!(found.is_ok(), "`{body}`: {:?}", found.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+    }
+    // the second value depends on the flow it is contributed to: a cycle, whatever the local held before
+    for body in ["let x = 1.0; x = i(a, gnd) * x; i(a, gnd) +> x;", "let x = i(a, gnd); i(o, gnd) +> x; x += 1.0; i(a, gnd) +> x;"] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err(body);
+        assert_eq!(SourceElaboration::codes(&found), ["E0353"], "`{body}`");
+    }
+}
