@@ -15,7 +15,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
-use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BodyId, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
