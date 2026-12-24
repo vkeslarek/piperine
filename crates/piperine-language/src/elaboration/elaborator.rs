@@ -305,7 +305,7 @@ mod tests {
         let design = Design::builder().source("top.msl", "module Top() { }").build();
         let types = Types::check(&design, "Top").expect("a clean model");
         let top = types.reached()[0];
-        let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), Vec::new());
+        let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), NestedDemands::default());
         elaboration.state.structure.frames = vec![CarrierFrame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
         let origin = piperine_ir::IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
