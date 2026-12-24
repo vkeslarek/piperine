@@ -134,9 +134,12 @@ impl<'d> ReflectedModule<'d> {
         self.deep().into_iter().filter_map(|c| c.as_let()).collect()
     }
 
-    /// The named expression `name` introduced by a body `let`.
+    /// The named expression `name` introduced by a body `let`: of a name the alternatives of an or-pattern bind, the declaration
+    /// a read of it resolves to.
     pub fn named(self, name: &str) -> Option<ReflectedBinding<'d>> {
-        self.lets().into_iter().flat_map(|l| l.bindings()).find(|b| b.name() == Some(name))
+        let design = self.declaration.design();
+        let (_, binding) = self.lets().into_iter().flat_map(|l| design.names_defined_by(l.data().pattern)).find(|(bound, _)| bound == name)?;
+        Declaration::new(design, binding).as_binding()
     }
 
     /// The definitions in source order, including those inside generation.
@@ -377,7 +380,7 @@ impl<'d> Let<'d> {
         self.declaration.design().expression(self.data().value)
     }
 
-    /// The names the pattern introduces, in source order.
+    /// The names the pattern introduces as written, in source order: one for each alternative of an or-pattern.
     pub fn bindings(self) -> Vec<ReflectedBinding<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_binding()).collect()
     }

@@ -1,0 +1,153 @@
+//! Scope: arguments of a parameter whose written type names a reference over an open type (§3.1.6, §3.8.7): `Bit<T>` takes the reference the
+//! argument names and `T` from what it holds; a plain `T` takes the value.
+
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::Design;
+
+/// A `Top` with carriers of a `u8`, a `bool`, an option, a tuple and an array, the arguments of the calls below.
+struct ReferenceArguments;
+
+impl ReferenceArguments {
+    /// The carriers of `Top`.
+    const SIGNALS: &str = "signal b: Bit<u8> = 3; signal c: Bit<u8> = 4; signal w: Bit<u16> = 5; signal clk: Bit = false; \
+        signal o: Bit<Option<u8>> = None; signal t: Bit<(u16, bool)> = (1, true); signal m: [Bit<u8>; 3] = [1, 2, 3];";
+
+    /// The codes, each with its message, of the items `items` and a `Top` that holds the carriers and `body`.
+    fn found(items: &str, body: &str) -> Vec<(String, String)> {
+        let source = format!("{items}\nmodule Top() {{ {} {body} }}\n", Self::SIGNALS);
+        let design = Design::builder().source("top.msl", &source).build();
+        let mut found: Vec<(String, String)> = design.diagnostics().iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.to_string())).collect();
+        if found.is_empty() {
+            match Elaborator::new(&design).run("Top") {
+                Ok(ir) => assert!(ir.check().is_empty(), "{items} {body}: {:?}", ir.check()),
+                Err(refused) => found.extend(refused.into_iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.to_string()))),
+            }
+        }
+        found
+    }
+
+    /// Asserts that `call`, over `items`, gives a value of the type `held`: a carrier of `held` takes it.
+    fn gives(items: &str, call: &str, held: &str) {
+        assert_eq!(Self::found(items, &format!("signal q: Bit<{held}>; q = {call};")), [], "{items} {call}");
+    }
+
+    /// Asserts that `call`, over `items`, is refused with `code` alone.
+    fn refused(items: &str, call: &str, code: &str) {
+        let found = Self::found(items, &format!("let k = {call};"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{items} {call}: {found:?}");
+    }
+}
+
+#[test]
+fn a_parameter_of_a_carrier_of_an_open_type_learns_it_from_the_carrier() {
+    for (items, call, held) in [
+        ("fn f<T: Repr>(a: Bit<T>) -> T { a }", "f(b)", "u8"),
+        ("fn f<T: Repr>(a: Bit<T>) -> T { a }", "f((w))", "u16"),
+        ("fn f<T: Repr>(a: Bit<T>) -> T { a }", "f(m[1])", "u8"),
+        ("fn f<T: Repr>(a: Bit<T>) -> T { a }", "f(if clk { b } else { c })", "u8"),
+        ("fn f<T: Repr>(a: Bit<Option<T>>, x: T) -> T { match a { Some(held) => held, None => x } }", "f(o, 4)", "u8"),
+        ("fn f<T: Repr, U: Repr>(a: Bit<(T, U)>) -> U { a.1 }", "f(t)", "bool"),
+        ("fn f<T: Repr, U: Repr>(a: Bit<T>, d: Bit<U>) -> (U, T) { (d, a) }", "f(b, w)", "(u16, u8)"),
+        // a generic function hands its own reference on
+        ("fn g<T: Repr>(a: Bit<T>) -> T { a }\nfn f<U: Repr>(a: Bit<U>) -> U { g(a) }", "f(b)", "u8"),
+    ] {
+        ReferenceArguments::gives(items, call, held);
+    }
+}
+
+#[test]
+fn a_literal_beside_a_carrier_takes_the_type_the_carrier_holds() {
+    // §1.4.4: in either order
+    ReferenceArguments::gives("fn f<T: Repr>(a: Bit<T>, x: T) -> T { if true { x } else { a } }", "f(b, 4)", "u8");
+    ReferenceArguments::gives("fn f<T: Repr>(x: T, a: Bit<T>) -> T { if true { x } else { a } }", "f(4, b)", "u8");
+}
+
+#[test]
+fn a_parameter_of_an_array_of_carriers_learns_from_a_named_and_a_written_array() {
+    let items = "fn f<T: Repr, const N: usize>(a: [Bit<T>; N]) -> T { a[0] }";
+    for call in ["f(m)", "f([b, c])", "f([b; 2])"] {
+        ReferenceArguments::gives(items, call, "u8");
+    }
+}
+
+#[test]
+fn a_parameter_of_a_carrier_that_may_be_left_out_learns_from_the_carrier() {
+    ReferenceArguments::gives("fn f<T: Repr>(x: T, a: Bit<T>?) -> T { match a { Some(held) => held, None => x } }", "f(1u8, b)", "u8");
+    ReferenceArguments::gives("fn f<T: Repr>(a: Bit<T>?) -> bool { true }", "f(b)", "bool");
+}
+
+#[test]
+fn a_nature_parameter_bounded_by_discrete_is_a_carrier_of_its_value() {
+    // §4 rule 11: as at a port of a module, `a` reads a `T`
+    for (items, call, held) in [
+        ("fn f<N: Discrete<u8>>(a: N) -> u8 { a }", "f(b)", "u8"),
+        ("fn f<T: Repr, N: Discrete<T>>(a: N) -> T { a }", "f(b)", "u8"),
+        ("fn f<T: Repr, N: Discrete<T>>(a: N) -> T { a }", "f(w)", "u16"),
+        ("fn f<T: Repr, N: Discrete<T>>(a: [N; 3]) -> T { a[1] }", "f(m)", "u8"),
+        ("fn g<T: Repr, M: Discrete<T>>(a: M) -> T { a }\nfn f<T: Repr, N: Discrete<T>>(a: N) -> T { g(a) }", "f(b)", "u8"),
+    ] {
+        ReferenceArguments::gives(items, call, held);
+    }
+}
+
+#[test]
+fn a_port_of_a_carrier_of_an_open_type_learns_it_from_the_carrier() {
+    for (items, connected) in [
+        ("module M<T: Repr>(in a: Bit<T>, out q: Bit<T>) { q = a; }", "M(b, q)"),
+        ("module M<T: Repr>(in a: Bit<Option<T>>, in d: Bit<T>, out q: Bit<T>) { q = d; }", "M(o, b, q)"),
+        ("module M<T: Repr, const N: usize>(in a: [Bit<T>; N], out q: Bit<T>) { q = a[0]; }", "M(m, q)"),
+        ("module M<T: Repr, D: Discrete<T>>(in a: D, out q: Bit<T>) { q = a; }", "M(b, q)"),
+    ] {
+        assert_eq!(ReferenceArguments::found(items, &format!("signal q: Bit<u8>; let k = {connected};")), [], "{items}");
+    }
+}
+
+#[test]
+fn a_method_learns_from_its_receiver_and_from_its_arguments() {
+    for (items, call) in [
+        // the receiver is the reference
+        ("trait Read<T> { fn take(self) -> T; }\nimpl<T: Repr> Read<T> for Bit<T> { fn take(self) -> T { self } }", "b.take()"),
+        // the method's own parameter
+        ("struct G { }\nimpl G { fn g<T: Repr>(self, a: Bit<T>) -> T { a } }", "G { }.g(b)"),
+        // the parameter of the `impl`, by the receiver and by the argument
+        ("struct G<T> { v: T }\nimpl<T: Repr> G<T> { fn two(self, a: Bit<T>) -> T { a } }", "G { v: 1u8 }.two(b)"),
+        ("struct G<T> { v: T }\nimpl<T: Repr> G<T> { fn mk(a: Bit<T>) -> T { a } }", "G::mk(b)"),
+        ("trait K<T: Repr> { fn k(self, a: Bit<T>) -> T; }\nimpl<T: Repr> K<T> for u8 { fn k(self, a: Bit<T>) -> T { a } }", "1u8.k(b)"),
+        // the default a trait gives
+        ("trait K<T: Repr> { fn k(self, a: Bit<T>) -> T { a } }\nimpl<T: Repr> K<T> for u8 { }", "1u8.k(b)"),
+    ] {
+        ReferenceArguments::gives(items, call, "u8");
+    }
+}
+
+#[test]
+fn an_impl_is_chosen_by_what_the_carrier_given_holds() {
+    let items = "trait Tr<X, R> { fn m(self, a: X) -> R; }\nstruct G { }\n\
+        impl Tr<Bit<u8>, u8> for G { fn m(self, a: Bit<u8>) -> u8 { a } }\nimpl Tr<Bit<u16>, u16> for G { fn m(self, a: Bit<u16>) -> u16 { a } }\n";
+    ReferenceArguments::gives(items, "G { }.m(b)", "u8");
+    ReferenceArguments::gives(items, "G { }.m(w)", "u16");
+    // beside an `impl` for the value, a carrier is its value
+    let both = "trait Tr<X, R> { fn m(self, a: X) -> R; }\nstruct G { }\n\
+        impl Tr<Bit<u8>, u8> for G { fn m(self, a: Bit<u8>) -> u8 { a } }\nimpl Tr<u8, bool> for G { fn m(self, a: u8) -> bool { true } }\n";
+    ReferenceArguments::gives(both, "G { }.m(b)", "bool");
+}
+
+#[test]
+fn a_plain_parameter_takes_the_value_a_carrier_holds() {
+    // `T` is `u8` and never `Bit<u8>`: a tuple holds the value and a `u8` beside it is of the same type
+    ReferenceArguments::gives("fn f<T: Repr>(x: T) -> (T, bool) { (x, true) }", "f(b)", "(u8, bool)");
+    ReferenceArguments::gives("fn f<T: Repr>(x: T, y: T) -> T { if true { x } else { y } }", "f(b, 7u8)", "u8");
+    ReferenceArguments::gives("fn f<T: Repr>(x: [T; 2]) -> T { x[0] }", "f([b, c])", "u8");
+}
+
+#[test]
+fn a_value_is_no_carrier_of_an_open_type() {
+    let items = "fn f<T: Repr>(a: Bit<T>) -> T { a }";
+    ReferenceArguments::refused(items, "f(b + 1)", "E0180");
+    ReferenceArguments::refused(items, "f(3u8)", "E0180");
+    ReferenceArguments::refused("fn f<T: Repr>(a: [Bit<T>; 2]) -> T { a[0] }", "f([b, 4])", "E0180");
+    ReferenceArguments::refused("fn f<T: Repr, U: Repr>(a: Bit<(T, U)>) -> T { a.0 }", "f(b)", "E0180");
+    ReferenceArguments::refused("fn f<N: Discrete<u8>>(a: N) -> u8 { a }", "f(b + 1)", "E0180");
+    // two carriers that hold different types give one `T`
+    ReferenceArguments::refused("fn f<T: Repr>(a: Bit<T>, d: Bit<T>) -> T { a }", "f(b, w)", "E0180");
+}

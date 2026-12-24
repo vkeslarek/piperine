@@ -105,6 +105,18 @@ fn a_body_let_pattern_takes_each_name_out_of_one_value() {
 }
 
 #[test]
+fn each_name_of_any_body_let_pattern_is_listed() {
+    // §21 rule 5 with §1.6: a struct, an array, `name @ pattern` and an or-pattern list their names, each once; `_` has none
+    let source = "\
+                  struct P { a: f64, b: f64 }\n\
+                  module M(a: Electrical) { g: f64 = 2.0; let P { a: x, b } = P { a: g, b: 3.0 }; let [first, .., last] = [g, 4.0, 5.0]; let whole @ (left, _) = (g, 6.0); let ((one, _) | (_, one)) = (g, 7.0); let _ = g * 8.0; }\n\
+                  analog for M { i(a, gnd) +> v(a) * (x + b + first + last + left + one); }\nmodule Top() { signal a: Electrical; let m = M(a); }";
+    let (_, observables) = ObservableLines::split(&SourceElaboration::ir(source, "Top").print_structural());
+    let names: Vec<&str> = observables.iter().filter_map(|line| line.split('"').nth(1)).collect();
+    assert_eq!(names, ["x", "b", "first", "last", "whole", "left", "one"], "{observables:?}");
+}
+
+#[test]
 fn a_body_let_pattern_in_generation_gives_each_iteration_its_part() {
     // §8.2.13 with §8.2.23: each iteration takes its names out of its own value
     let source = "fn parts(x: f64) -> (f64, f64) { (x * 2.0, x * 3.0) }\n\

@@ -248,6 +248,8 @@ impl<'d> Checker<'d> {
         let mut result = self.state.result;
         result.warnings = warnings;
         result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
+        // the largest type of an item was read while some of its expressions had none
+        result.counted_parts = super::type_parts::CountedParts::default();
         result.stages = stages;
         result.structural_params = structural_params;
         result.template_params = template_params;
@@ -336,7 +338,8 @@ impl<'d> Checker<'d> {
                 self.declaration(decl);
             }
             // a check that judges declarations is seeded with the ones it judges, every `impl` among them
-            if self.judges_declarations || !self.trait_typing().reach_hand_written_reprs() {
+            let reprs = !self.judges_declarations && self.trait_typing().reach_hand_written_reprs();
+            if !self.modules().reach_instance_defaults() && !reprs {
                 break;
             }
         }
@@ -362,6 +365,11 @@ impl<'d> Checker<'d> {
         let result = body(self);
         self.state.values.set_context(outer);
         result
+    }
+
+    /// The declaration whose check is the innermost one open.
+    pub(super) fn innermost_open(&self) -> Option<DeclarationId> {
+        self.worklist.open.last().copied()
     }
 
     /// Put a declaration on the worklist the first time it is reached.
@@ -567,9 +575,10 @@ impl Diagnostics {
         self.list.len()
     }
 
-    /// Whether a diagnostic is reported at `span` of `file`: a second judgement of the same construct reports nothing more.
-    pub(super) fn is_reported_at(&self, file: FileId, span: Span) -> bool {
-        self.reported_spans.contains(&(file, span.start, span.end))
+    /// Whether something inside `span` of `file` is refused, by this typing of it or by an earlier one, whose diagnostic
+    /// [`Diagnostics::report`] says once.
+    pub(super) fn refuses_inside(&self, file: FileId, span: Span) -> bool {
+        self.reported_spans.range((file, span.start, 0)..=(file, span.end, usize::MAX)).any(|(_, _, end)| *end <= span.end)
     }
 
     /// Appends `note` to the message of each diagnostic coded `code` reported after `mark`.

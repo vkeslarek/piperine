@@ -454,7 +454,7 @@ impl StructureLowering<'_, '_, '_> {
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let substitution = self.placed_substitution(instance.as_ref());
-        self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller);
+        let wanted_lengths = self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller);
         let (mut given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, &fields, ok), index, (file, node.span))?;
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
@@ -482,7 +482,10 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone().reading_the_instances_of(&caller), frames: self.operator_params(scope.values.frame), multipliers }))
+        // a value over the parent's params is folded again for each instance, in the lengths and the widths its placement gives it
+        let mut unrolled = scope.values.unrolled.clone().reading_the_instances_of(&caller);
+        unrolled.hold_placed(wanted_lengths);
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled, frames: self.operator_params(scope.values.frame), multipliers }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).
@@ -688,6 +691,8 @@ impl StructureLowering<'_, '_, '_> {
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
     pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
+        let (root, _) = self.digital().indexed_name(scope, arg);
+        self.elaborated_name(scope, root)?;
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();
         // a field of a bundle of this module (`column.wl`) is a carrier of its own (`pom/bundles.rs`); a field of an element of an
@@ -695,7 +700,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(place) = self.bundle_leaf(scope, arg)
             && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&place.declaration)).copied()
         {
-            if place.elements.is_empty() {
+            if place.elements.is_empty() && !generated {
                 return self.digital().whole_array(scope.values.frame, place.declaration, scope.values.file, node.span).map(|()| (index, None));
             }
             // an index into the value of the element (`lanes[k].a[0]`, `a` a carrier of an array) is an expression, below

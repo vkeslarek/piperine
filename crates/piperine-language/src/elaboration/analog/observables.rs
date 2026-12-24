@@ -139,7 +139,16 @@ impl AnalogLowering<'_, '_, '_> {
     /// operating-point variable.
     fn list_body_lets(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, lets: &mut BodyLets) {
         let declared = self.state.design.declaration_data(module).children.clone();
-        let bindings: Vec<DeclarationId> = declared.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
+        let design = self.state.design;
+        let bindings: Vec<DeclarationId> = declared
+            .iter()
+            .filter_map(|item| match &design.declaration_data(*item).kind {
+                DeclarationKind::Let(item) => Some(design.names_defined_by(item.pattern)),
+                _ => None,
+            })
+            .flatten()
+            .map(|(_, binding)| binding)
+            .collect();
         let prefix = self.state.structure.frames[scope.values.frame].prefix.clone();
         for child in bindings {
             // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a type with no `Repr`
@@ -180,17 +189,15 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value of the variable `name`, checked as `checked` (a type with `Repr`) and lowered with `lower` in the root `scope` has open:
     /// a read of the local that holds it, or its value where no local does; `None` after a diagnostic, never silently. A type with
     /// `Repr` has a stored value type and lowers to an IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either
-    /// is a broken invariant, `P0004`; a lowering that gives no value has reported why, and one that has not is `P0004` too.
+    /// is a broken invariant, `P0004`; a lowering that gives no value is explained by a diagnostic of the run, here or at an
+    /// earlier read of the same value, and one that is not is `P0004` too.
     fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, checked: &CheckedType, lower: impl FnOnce(&mut ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
         if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
         }
-        let reported = self.state.diagnostics.len();
         let Some(expression) = lower(&mut self.values(), scope) else {
-            if self.state.diagnostics.len() == reported {
-                self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
-            }
+            self.unexplained(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
             return None;
         };
         if !Self::has_repr(&self.type_of(expression)) {

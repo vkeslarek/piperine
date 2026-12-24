@@ -17,7 +17,7 @@ use crate::pom::{DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyE
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
 use crate::types::GenericBound;
-use crate::types::CheckedType;
+use crate::types::{CheckedType, Length};
 
 /// The expressions and statements of each declaration, in the order of the design's arenas, found by one walk of them: the
 /// uses of a function's handles are read from its own, not from every node of the design.
@@ -80,13 +80,45 @@ impl ModuleTyping<'_, '_> {
     /// type it reads as.
     pub(in crate::types) fn infer_carrier(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let read = self.expressions().infer(expr)?;
-        match self.carrier_named(expr) {
+        match self.reference_given(expr) {
             Some(carrier) if matches!(carrier.innermost(), CheckedType::Carrier { .. }) => {
                 self.state.result.expressions[expr.index()] = Some(Self::handle_read_type(&carrier));
                 Some(carrier)
             }
             _ => Some(read),
         }
+    }
+
+    /// The type of the reference `expr`, already typed, stands for: the one it names, an array written in place of references of one
+    /// type (`[b, c]`, `[b; 2]`), or the one type of the references a block or a choice may give. `None` when a part of it names none.
+    fn reference_given(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        if let Some(named) = self.carrier_named(expr) {
+            return Some(named);
+        }
+        let design = self.state.design;
+        match &design.expression_node(expr).kind {
+            BodyExpressionKind::Array(items) => {
+                let element = self.one_reference(items)?;
+                Some(CheckedType::Array(Box::new(element), Length::Fixed(u64::try_from(items.len()).ok()?)))
+            }
+            BodyExpressionKind::ArrayRepeat { element, .. } => {
+                let element = self.reference_given(*element)?;
+                let Some(CheckedType::Array(_, length)) = &self.state.result.expressions[expr.index()] else { return None };
+                Some(CheckedType::Array(Box::new(element), length.clone()))
+            }
+            _ => {
+                let mut sources = crate::pom::BodyWalk::new(design).value_sources(expr);
+                sources.retain(|source| self.state.result.value_type(*source) != Some(&CheckedType::Never));
+                self.one_reference(&sources)
+            }
+        }
+    }
+
+    /// The type each of `expressions` stands for a reference of ([`Self::reference_given`]), when it is one type.
+    fn one_reference(&mut self, expressions: &[BodyExpressionId]) -> Option<CheckedType> {
+        let (first, rest) = expressions.split_first()?;
+        let given = self.reference_given(*first)?;
+        rest.iter().all(|expr| self.reference_given(*expr).as_ref() == Some(&given)).then_some(given)
     }
 
     /// The handle parameter `expr` names, through parentheses.
@@ -124,7 +156,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0112` for each handle the body of `function` hands back, by its tail or a `return`, where its result `ret` is of a type with
     /// `Repr`: a reference is no value of one (§3 rule 7, P2.9). Whether `ret` is such a type.
     fn check_handles_handed_back(&mut self, function: DeclarationId, ret: Option<&CheckedType>) -> bool {
-        let Some(ret) = ret.filter(|ret| self.trait_typing().repr_levels(ret).is_some()) else { return false };
+        let Some(ret) = ret.filter(|ret| self.trait_typing().has_repr(ret)) else { return false };
         let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &self.state.design.declaration_data(function).kind else { return true };
         let values: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.state.design.block_tail(body)).collect();
         let held: Vec<BodyExpressionId> = values.into_iter().flat_map(|value| self.handles_held(value)).collect();
@@ -155,6 +187,8 @@ impl ModuleTyping<'_, '_> {
     /// An argument for a parameter of a nature type: the carrier it names (a port, a signal or a handle of the
     /// same nature and value) is passed on as it is (§3.1.5); anything else is the plain mismatch.
     pub(in crate::types) fn handle_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
+        // what a literal beside it fixed stands for its type (`f(4, b)` with `x: T, a: Bit<T>`, §1.4.4)
+        let expected = &self.state.literals.resolved(expected);
         let passed = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(_) | BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Index { .. } => self.carrier_named(expr),
             _ => None,

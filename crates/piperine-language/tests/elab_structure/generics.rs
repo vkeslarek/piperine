@@ -219,6 +219,70 @@ fn an_endless_instantiation_chain_is_e0106() {
     assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`deep`")), "{found:?}");
 }
 
+#[test]
+fn an_instantiation_chain_whose_type_doubles_is_e0106() {
+    // Appendix C.2: `grow::<(f64, f64)>`, `grow::<((f64, f64), (f64, f64))>`, ... has 2^k values at its k-th level, so memory ends
+    // long before 1 024 specialisations: the limit on the parts of a type ends it, naming the function. The chain goes
+    // through a function, a method and two functions in turn
+    let chains = [
+        ("grow", "fn grow<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { grow((x, x), n - 1) } }", "grow(1.0, 3)"),
+        ("grow", "trait Grow { fn grow(self, n: u32) -> u32; }\nimpl<T> Grow for T { fn grow(self, n: u32) -> u32 { if n == 0 { 0 } else { (self, self).grow(n - 1) } } }", "1.0.grow(3)"),
+        ("turn", "fn turn_one<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { turn_two((x, x), n - 1) } }\nfn turn_two<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { turn_one([(x, x); 2], n - 1) } }", "turn_one(1.0, 3)"),
+    ];
+    for (name, items, call) in chains {
+        let found = GenericCall::found(items, &format!("let k = {call}; v(o) +> k as f64;"));
+        assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains(name) && message.contains("65536 parts")), "{name}: {found:?}");
+        assert!(found.iter().all(|(code, _)| code == "E0106"), "{name}: {found:?}");
+    }
+}
+
+/// Types that double at each step.
+struct DoublingSource;
+
+impl DoublingSource {
+    /// `let`s that bind `a0` to a pair of `first` and each next name, up to `a{last}`, to a pair of the one before: with a `first` of one part,
+    /// `a{k}` has 2^(k + 2) - 1.
+    fn pairs(first: &str, last: usize) -> String {
+        std::iter::once(format!("let a0 = ({first}, {first}); ")).chain((1..=last).map(|step| format!("let a{step} = (a{0}, a{0}); ", step - 1))).collect()
+    }
+
+    /// Structs `S0` to `S{last}`: `S0` holds two `f64` and each next one two of the one before.
+    fn structs(last: usize) -> String {
+        std::iter::once("struct S0 { a: f64, b: f64 }\n".to_string()).chain((1..=last).map(|step| format!("struct S{step} {{ a: S{0}, b: S{0} }}\n", step - 1))).collect()
+    }
+}
+
+#[test]
+fn a_type_has_at_most_65536_parts() {
+    // Appendix C.2: `a14` has 65 535 parts, so a tuple of it alone has 65 536 and one more field is past the limit. Pairs of pairs with no
+    // end in sight are the one `E0106` of the first type past it
+    let names = DoublingSource::pairs("1.0", 14);
+    let found = |last: &str| GenericCall::found("", &format!("{names}let whole = {last}; v(o) +> 1.0;"));
+    assert_eq!(found("(a14,)"), Vec::<(String, String)>::new());
+    let past = vec![("E0106".to_string(), "this type has more than 65536 parts (Appendix C.2)".to_string())];
+    assert_eq!(found("(a14, 1.0)"), past);
+    assert_eq!(GenericCall::found("", &format!("{}v(o) +> 1.0;", DoublingSource::pairs("1.0", 60))), past);
+}
+
+#[test]
+fn the_fields_of_a_structure_are_parts_of_it() {
+    // Appendix C.2: a struct of 2 000 fields is a type of 2 001 parts; structs that each hold two of the one before have 2^k values
+    let fields: String = (0..2000).map(|index| format!("f{index}: f64, ")).collect();
+    assert_eq!(GenericCall::found(&format!("struct Wide {{ {fields} }}\nfn first(w: Wide) -> f64 {{ w.f0 + w.f1999 }}"), "v(o) +> 1.0;"), Vec::<(String, String)>::new());
+    let found = GenericCall::found(&format!("{}fn last(s: S60) -> f64 {{ 1.0 }}", DoublingSource::structs(60)), "v(o) +> 1.0;");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0106"], "{found:?}");
+}
+
+#[test]
+fn a_type_the_code_of_an_instance_makes_is_held_to_the_limit() {
+    // Appendix C.2: the argument has 2 047 parts and, for a `T` of one part, the largest type of `widen` 2 047 too: each is within the
+    // limit and the type the instance makes of them is not
+    let items = format!("fn widen<T>(x: T) -> f64 {{ {}1.0 }}", DoublingSource::pairs("x", 9));
+    assert_eq!(GenericCall::found(&items, "v(o) +> widen(1.0);"), Vec::<(String, String)>::new());
+    let found = GenericCall::found(&items, &format!("{}v(o) +> widen(a9);", DoublingSource::pairs("1.0", 9)));
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`widen`")), "{found:?}");
+}
+
 /// The declarations of a design named `name`, with whether each writes a `<..>` list.
 struct Declarations;
 
