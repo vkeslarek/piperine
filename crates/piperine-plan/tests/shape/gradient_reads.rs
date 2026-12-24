@@ -218,6 +218,14 @@ fn a_param_that_passes_through_a_narrower_float_is_refused_by_name() {
     }
 }
 
+#[test]
+fn a_param_rebuilt_from_its_own_levels_is_refused_and_not_a_silent_zero() {
+    // the value is `r` itself, so its derivative is 1: the integer takes the levels one by one, each by a choice
+    let design = ModulePlan::of("pub module M(p: Electrical) { r: f64 = 2.0; }\nanalog for M { i(p) +> v(p) * cast::<u64, f64>(cast::<f64, u64>(r).unwrap_or(0_u64)).unwrap_or(0.0); }");
+    let refused = design.against("r").expect_err("the derivative is lost").to_string();
+    assert!(refused.starts_with("body M: no gradient: param `r` reaches the contributions of branch 0"), "{refused}");
+}
+
 /// A module `M` with a param `r`, whose casts a run by `r` is told of.
 struct RoundedModule;
 

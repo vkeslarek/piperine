@@ -147,12 +147,13 @@ impl ReadFlow {
     }
 
     /// The levels of the value read as a value of `kind`: the bits of a float are no function a tangent follows, and an integer
-    /// that holds them gives the float back, so what a float is made of from levels is lost, not discrete.
+    /// that holds them gives the float back, so what a float is made of from levels is lost, not discrete. What only chose them is lost
+    /// too: an integer is put together from the levels of a float by a choice for each.
     pub(super) fn levels_as(mut self, kind: CarriedKind) -> ReadFlow {
         match kind {
             CarriedKind::Discrete => self.held_as(kind),
             CarriedKind::Real | CarriedKind::OtherFloat => {
-                self.lost = self.reaching();
+                self.lost = self.all();
                 (self.carried, self.discrete) = (SourceBits::default(), SourceBits::default());
                 if kind == CarriedKind::OtherFloat {
                     // the integer between forgot that its levels were those of a rounded value; an `f64` keeps every digit
