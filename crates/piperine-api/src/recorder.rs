@@ -520,8 +520,8 @@ impl Tap {
         match column {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
             Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
-            Column::Shaped { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
-            Column::Array { id, shape, leaf } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
+            Column::Shaped { id, shape, leaf, .. } => step.net(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose(),
+            Column::Array { id, offset, shape, leaf } => step.net_window(NetId(*id), *offset, shape.width()).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
             Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),

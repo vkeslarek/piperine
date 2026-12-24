@@ -7,7 +7,7 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
-use crate::composite::CellShape;
+use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
 use crate::table::TableCell;
 use crate::held::Held;
@@ -127,14 +127,16 @@ pub enum Column {
         /// Selected leaf, or none for the whole value.
         leaf: Option<String>,
     },
-    /// A net of an array of carriers, by its id in the digital plan: read at every step as the bytes of its elements one after
-    /// another, since a change of one element names no element to a recorder.
+    /// A net of an array of carriers, by its id in the digital plan: read at every step as the bytes of the elements the column
+    /// shows, since a change of one element names no element to a recorder.
     Array {
         /// Net identifier in the digital plan.
         id: u32,
-        /// Shape used to decode the array.
+        /// Where the bytes the column reads start among the elements' bytes, one element after another.
+        offset: u64,
+        /// Shape of those bytes: the array, or each array the leaf subscripts down to its one element (`ArrayPart`).
         shape: CellShape,
-        /// Selected leaf, or none for the whole array.
+        /// Selected leaf within those bytes, or none for the whole array.
         leaf: Option<String>,
     },
     /// A param, by the id of its net in the digital plan, with its type: the value only.
@@ -550,16 +552,22 @@ impl Probe {
 
     /// The value a shaped probe shows from the bytes of its net: the whole value, or the one leaf.
     pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<TableCell, Failure> {
-        let value = shape.decode(bytes)?;
-        match (leaf, value) {
+        // of an array, an element asked for is decoded alone
+        let part = ArrayPart::of(shape, leaf);
+        let value = match part.within(bytes) {
+            Some(read) => part.shape.decode(read)?,
+            None => shape.decode(bytes)?,
+        };
+        let (shape, asked) = (part.shape.as_ref(), leaf);
+        match (part.leaf.as_deref(), value) {
             (None, value) => Ok(value),
             // a leaf of a variant the value does not hold, or the `value` of an absent `Option`, is the absent cell at this row
             (Some(leaf), TableCell::Composite(whole)) => match whole.leaf(leaf) {
                 Some(cell) => Ok(cell),
                 None if shape.can_hold_leaf(leaf) => Ok(TableCell::Absent),
-                None => Err(Failure::Backend(format!("the value has no leaf `{leaf}`"))),
+                None => Err(Failure::Backend(format!("the value has no leaf `{}`", asked.unwrap_or(leaf)))),
             },
-            (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{leaf}`"))),
+            (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{}`", asked.unwrap_or(leaf)))),
         }
     }
 
@@ -683,7 +691,8 @@ impl Probe {
             Probe::Shaped { path, shape, leaf, .. } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 if plan.nets[at as usize].count > 0 {
-                    return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
+                    let part = ArrayPart::of(shape, leaf.as_deref());
+                    return Ok(Column::Array { id: at, offset: part.offset as u64, shape: part.shape.into_owned(), leaf: part.leaf });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }

@@ -149,6 +149,8 @@ fn the_default_table_leaves_out_an_array_too_long_to_print_and_says_so() {
     let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[1..], ["Bench.four".to_string()]);
     let named = Run::session_over(HUGE, "Bench", &["Bench.huge[1000000]"]).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(Run::last(&named)[1], TableCell::Integer(7), "one element of the array is read, and no other");
+    let named = Run::session_over(HUGE, "Bench", &["Bench.huge[1000000]"]).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(named.rows[0][1], TableCell::Integer(7));
 }
 

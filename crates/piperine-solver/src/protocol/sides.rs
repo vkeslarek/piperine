@@ -600,12 +600,21 @@ pub trait DigitalSide {
     fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
     }
-    /// Whether `place` has the value `bytes` now, in the net's layout.
+    /// The `length` bytes of [`net_bytes`](DigitalSide::net_bytes) from byte `offset` on; `None` past their end. A side
+    /// that keeps the elements of an array apart reads the ones the range covers and no other.
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        let start = usize::try_from(offset).ok()?;
+        self.net(id)?.get(start..start.checked_add(length)?).map(std::borrow::Cow::Borrowed)
+    }
+    /// Whether `place` has the value `bytes` now, in the net's layout. Of one element of an array, that element alone is read.
     fn holds(&self, place: HostPlace, bytes: &[u8]) -> bool {
-        self.net_bytes(place.net).is_some_and(|whole| match place.element {
-            None => *whole == *bytes,
-            Some(element) => whole.chunks(bytes.len().max(1)).nth(element as usize) == Some(bytes),
-        })
+        match place.element {
+            None => self.net_bytes(place.net).is_some_and(|whole| *whole == *bytes),
+            Some(element) => {
+                let offset = element.checked_mul(bytes.len() as u64);
+                offset.and_then(|offset| self.net_window(place.net, offset, bytes.len())).is_some_and(|read| *read == *bytes)
+            }
+        }
     }
 }
 
