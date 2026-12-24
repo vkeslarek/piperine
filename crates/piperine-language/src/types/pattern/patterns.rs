@@ -196,6 +196,17 @@ impl PatternTyping<'_, '_> {
         Some(matched)
     }
 
+    /// Whether `first` and `other`, the names of two alternatives in order, are the same names of the same types: an open literal type
+    /// of one takes the type of the other (§1.4.4), `one` of `((one, _) | (_, one)) = (g, 7.0)`, and one its name has already settled
+    /// at `f64` is that `f64` (§1.4.2).
+    fn binds_alike(&mut self, first: &[PatternBound], other: &[PatternBound]) -> bool {
+        first.len() == other.len()
+            && first.iter().zip(other).all(|(first, other)| {
+                let met = self.state.literals.meet(&other.value_type, &first.value_type).is_ok();
+                met && first.name == other.name && self.state.literals.read_for_choice(&first.value_type) == self.state.literals.read_for_choice(&other.value_type)
+            })
+    }
+
     /// `p | q`: matches when one alternative does, and every alternative binds the same names with
     /// the same types (§1.6.8), else `E0184`.
     fn or_pattern(&mut self, file: FileId, span: Span, alternatives: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
@@ -208,7 +219,7 @@ impl PatternTyping<'_, '_> {
             names.sort_by(|a, b| a.name.cmp(&b.name));
             match &first {
                 None => first = Some(names),
-                Some(expected) if *expected != names => {
+                Some(expected) if !self.binds_alike(expected, &names) => {
                     let message = "the alternatives of an or-pattern bind different names or types: each binds the same names with the same types (§1.6.8)".to_string();
                     self.coded(file, "E0184", span, message, "alternatives bind differently");
                     return None;
