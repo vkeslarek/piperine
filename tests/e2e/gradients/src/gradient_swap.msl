@@ -7,8 +7,10 @@
 //! dx/d(late)  =  0.5 exp(-(T - late)/tau) / tau      =  1.3626589652e+2 V/s
 //! ```
 //!
-//! at `k = 1 kV/s`, `vth = 0.4 V`, `late = 0.7 ms`, `tau = 1 ms`, `T = 2 ms`. With `late = 0.4 ms` both events are at one instant, and a
-//! change of either param swaps them: `E0808`. The record `end` holds `x(T)`.
+//! at `k = 1 kV/s`, `vth = 0.4 V`, `late = 0.7 ms`, `tau = 1 ms`, `T = 2 ms`. The record `end` holds `x(T)`.
+//!
+//! With `late = 0.4 ms` and `vth` a tenth of a tick of the ramp under 0.4 V (`0.3999999999999`) both events are at one instant, and a change of
+//! either param swaps them: `E0808`. With `vth = 0.4025` and `late = 0.4026 ms` the timer, at a fixed time, ends a step just after the jump.
 
 use crate::{Capacitor, Detector, Ramp, Resistor};
 

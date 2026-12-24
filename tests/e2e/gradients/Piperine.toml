@@ -3,12 +3,24 @@ name = "gradients"
 version = "0.1.0"
 description = "The designs of the gradient tests: small circuits whose derivatives are known"
 
-# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives. A test adds the key `gradients`. The largest
+# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows` and the three
+# `cast_*` are further runs of `gradient_divider`, `gradient_rc` and `gradient_cast`). A test adds the key `gradients`. The largest
 # step is the stop over 200 or finer, the step ToleranceContract::GRADIENT is stated for.
 
 [run.divider]
 top = "GradientDivider"
 analysis = "op"
+print = ["GradientDivider.mid"]
+streams = ["ratio"]
+
+# The divider at three values of `r2`: 1k, 2k and 3k.
+[run.divider_sweep]
+top = "GradientDivider"
+analysis = "dc"
+sweep = "GradientDivider.r2.r"
+from = 1e3
+to = 3e3
+step = 1e3
 print = ["GradientDivider.mid"]
 streams = ["ratio"]
 
@@ -32,6 +44,15 @@ analysis = "transient"
 stop = 2.2e-3
 max_step = 1e-5
 print_step = 1e-4
+print = ["GradientRc.cap"]
+streams = ["edge", "end"]
+
+# No print_step: a row per accepted point, the one right after the jump among them.
+[run.rc_rows]
+top = "GradientRc"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 5e-6
 print = ["GradientRc.cap"]
 streams = ["edge", "end"]
 
@@ -66,7 +87,7 @@ analysis = "transient"
 stop = 1e-4
 max_step = 5e-7
 print = ["GradientParabola.wave"]
-streams = ["edge"]
+streams = ["edge", "seen"]
 
 [run.swap]
 top = "GradientSwap"
@@ -77,11 +98,73 @@ print_step = 1e-4
 print = ["GradientSwap.cap"]
 streams = ["end"]
 
+[run.close]
+top = "GradientClose"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientClose.cap"]
+streams = ["end"]
+
+[run.sine]
+top = "GradientSine"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 2e-6
+print_step = 1e-4
+print = ["GradientSine.cap"]
+streams = ["rail", "cap", "end"]
+
+[run.tie]
+top = "GradientTie"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print = ["GradientTie.one"]
+streams = ["left", "right"]
+
+[run.transition]
+top = "GradientTransition"
+analysis = "transient"
+stop = 2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientTransition.cap"]
+streams = ["on_ramp", "after_ramp"]
+
+[run.zero]
+top = "GradientZero"
+analysis = "transient"
+stop = 1.2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientZero.node"]
+streams = ["edge", "cube", "sum", "late"]
+
+[run.cast_block]
+top = "GradientCastBlock"
+analysis = "op"
+print = ["GradientCastBlock.mid"]
+
+[run.cast_carrier]
+top = "GradientCastCarrier"
+analysis = "transient"
+stop = 3e-6
+max_step = 1e-7
+print = ["GradientCastCarrier.mid"]
+streams = ["held"]
+
+[run.cast_integer]
+top = "GradientCastInteger"
+analysis = "op"
+print = ["GradientCastInteger.out_node"]
+
 [run.buck]
 top = "GradientBuck"
 analysis = "transient"
 stop = 51e-6
-max_step = 1e-8
+max_step = 2e-9
 print_step = 1e-6
 print = ["GradientBuck.output"]
 streams = ["output"]

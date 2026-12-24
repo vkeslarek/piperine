@@ -10,9 +10,12 @@
 //!
 //! at `peak = 1 V`, `vth = 0.99 V`, `a = 1e8 V/s^2`, `t0 = 50 us`. The same design has no derivative at other params:
 //!
-//! - `E0807` when `sqrt(eps / a) <= ttol`: `vth = 0.9999` and `ttol = 2u` (1 us against 2 us); with `ttol = 0.5u` it is a number.
-//! - `E0808` when the peak is within `1e-6 |vth|` of the threshold and does not reach it: `vth = 1.0000005`; with `vth = 1.00001` the
-//!   run has no event and no diagnostic.
+//! - `E0807` when `sqrt(eps / a) <= ttol`: `vth = 0.9999` and `ttol = 2u` (1 us against 2 us); with `ttol = 0.1u` it is a number.
+//! - `E0808` when the peak is within `1e-6 |vth|` of the threshold, on either side: `vth = 1.0000005`, which it does not reach, and
+//!   `vth = 0.9999995`, which it passes. With `vth = 1.00001` the run has no event and no diagnostic.
+//!
+//! The record `edge` holds `t*` and exists only where the crossing fires. The record `seen`, at 90 us, holds the carrier the crossing writes,
+//! 0 where it never fired: its derivative is that of `t*`, a true 0, or the diagnostic of an event that would appear.
 
 /// The parabola as a voltage.
 pub module Parabola(p: Electrical) {
@@ -36,6 +39,7 @@ pub module GradientParabola() {
     ttol: f64 = 1p where ttol > 0.0;
     signal wave: Electrical;
     signal over: Tracked;
+    signal stamp: Bit<f64> = 0.0;
     pub let source = Parabola(wave);
 }
 
@@ -46,5 +50,9 @@ analog for GradientParabola {
 digital for GradientParabola {
     on cross(over, ttol: ttol) {
         emit("edge", t: now());
+        stamp <- now();
+    }
+    on at(90u) {
+        emit("seen", value: stamp);
     }
 }

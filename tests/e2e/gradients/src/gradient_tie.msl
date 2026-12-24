@@ -1,0 +1,36 @@
+//! `gradient_tie`: two commits one reaction queues, due after `left` and after `right`. The records `left` and `right` hold the instants they come at,
+//! `first + left` and `first + right`:
+//!
+//! ```text
+//!               d/d(first)   d/d(left)   d/d(right)
+//! t(left)           1            1            0
+//! t(right)          1            0            1
+//! ```
+//!
+//! at `first = 0.2 ms`, `left = 0.1 ms`, `right = 0.15 ms`. With `right = 0.1 ms` both commits are due at one tick. Their order does not depend on
+//! `first`, which moves both alike and keeps its derivative of 1; a change of `left` or of `right` puts one before the other: `E0808`.
+
+/// The timer and the two commits it queues.
+pub module GradientTie() {
+    /// The time the commits are queued at, in seconds.
+    first: f64 = 200u where first > 0.0;
+    /// The delay of the first commit, in seconds.
+    left: f64 = 100u where left > 0.0;
+    /// The delay of the second commit, in seconds.
+    right: f64 = 150u where right > 0.0;
+    signal one: Bit = false;
+    signal two: Bit = false;
+}
+
+digital for GradientTie {
+    on at(first) {
+        one <- true after left;
+        two <- true after right;
+    }
+    on one.rise() {
+        emit("left", t: now());
+    }
+    on two.rise() {
+        emit("right", t: now());
+    }
+}

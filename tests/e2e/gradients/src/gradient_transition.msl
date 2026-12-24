@@ -1,0 +1,47 @@
+//! `gradient_transition`: a `D2A` driving an RC, the way a converter drives a switch. `go` rises at `start`, and the ramp of the `transition`
+//! inside the `D2A` goes from 0 to `V = supply.dc` in `tr`. Its state is the real carriers `t0`, `dt`, `y0` and `y1`, so `start` and `tr` reach the circuit
+//! only through a commit at a moving instant, and through the far corner `at(t0 + dt)`, which moves with both.
+//!
+//! With `s = V / tr`, `u = t - start` and `tau = (rout + r) C`, the source behind `rout` is `e = s u` on the ramp and `V` after it, and:
+//!
+//! ```text
+//! on the ramp, u <= tr:
+//!   x          = s (u - tau (1 - exp(-u/tau)))
+//!   dx/dstart  = -s (1 - exp(-u/tau))          dx/dV = x / V       dx/dtr = -x / tr
+//!   de/dstart  = -s                            de/dV = u / tr      de/dtr = -e / tr
+//!   drive      = (r e + rout x) / (rout + r)   and so do its derivatives
+//! after it, with E1 = exp(-(u - tr)/tau) and E0 = exp(-u/tau):
+//!   x          = V - s tau (E1 - E0)
+//!   dx/dstart  = -s (E1 - E0)                  dx/dV = x / V       dx/dtr = s tau (E1 - E0) / tr - s E1
+//! ```
+//!
+//! at `start = 0.3 ms`, `tr = 0.4 ms`, `V = 2 V`, `rout = 100`, `r = 900`, `C = 1u`, `tau = 1 ms`. The records `on_ramp` (0.5 ms) and `after_ramp`
+//! (1.5 ms) hold `x`, the voltage of the capacitor; `on_ramp` holds `drive` too, the output of the `D2A`.
+
+use crate::{Capacitor, Resistor, Vdc};
+
+/// The timer, the converter and the RC.
+pub module GradientTransition() {
+    /// The instant of the edge, in seconds.
+    start: f64 = 300u where start > 0.0;
+    signal go: Bit = false;
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical = 0.0;
+    pub let supply = Vdc(rail) { dc: 2.0 };
+    pub let converter = D2A(go, drive, rail) { rout: 100.0, tr: 400u };
+    pub let series = Resistor(drive, cap) { r: 900.0 };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientTransition {
+    on at(start) {
+        go <- true;
+    }
+    on at(500u) {
+        emit("on_ramp", drive: v(drive), cap: v(cap));
+    }
+    on at(1500u) {
+        emit("after_ramp", cap: v(cap));
+    }
+}

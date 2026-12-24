@@ -1,8 +1,18 @@
-//! `gradient_buck`: an open-loop buck, a 1 MHz pulse of width `duty / f` through a driver into an LC filter and a load. The record
-//! `output` holds `v(out)` at 50 us, inside the settling of the filter, so that it depends on every param: `l`, `c`, the load `r`, the
-//! supply and `duty`, which moves an edge in every period.
+//! `gradient_buck`: a voltage-mode buck closed by a sampled, real-valued regulator, 5 V in at 500 kHz into an LC filter and a load.
+//! At the start of each period the regulator reads the output, `error = reference - v(output)`, turns the switch on and turns it off
+//! after `duty` of the period:
 //!
-//! No closed form: the oracle is the finite difference of design.md on whole runs, whose own error the test bounds first.
+//! ```text
+//! duty     = kp error + integral
+//! integral = integral + ki error        after it is read
+//! ```
+//!
+//! so every param of the filter reaches the output twice: through the filter, and through the real carrier `integral` and the edge the
+//! duty moves in each period. The record `output` holds `v(output)` at 50 us, inside the settling.
+//!
+//! No closed form: the oracle is the finite difference of design.md on whole runs, whose own error the test bounds first. The duty
+//! stays between 0.34 and 0.41, so nothing clips. The switch is a level and not a ramp, and `max_step` is 2 ns: a step that
+//! reads a jump is of first order, and its length moves with the edges, which is the noise of a difference of two runs.
 
 use crate::{Capacitor, Resistor, Vdc};
 
@@ -10,7 +20,7 @@ use crate::{Capacitor, Resistor, Vdc};
 pub module Inductor(p: Electrical, n: Electrical) {
     signal phi: Flux;
     /// Inductance, in henries.
-    l: f64 = 10u where l > 0.0;
+    l: f64 = 22u where l > 0.0;
 }
 
 analog for Inductor {
@@ -18,17 +28,39 @@ analog for Inductor {
     v(p, n) +> ddt(phi);
 }
 
-/// High for `duty` of each period; the first period starts one period after time 0, from a filter at rest.
-pub module Pulse(out gate: Bit = false) {
-    /// Frequency, in hertz.
-    f: f64 = 1M where f > 0.0;
-    /// The share of a period the gate is high.
-    duty: f64 = 0.3 where duty > 0.0 && duty < 1.0;
+/// Connects `out_node` to `rail` while `gate` is high and to ground while it is low, through `rout`.
+pub module HalfBridge(in gate: Bit, out_node: Electrical, rail: Electrical) {
+    /// Resistance of either switch, in ohms.
+    rout: f64 = 100m where rout > 0.0;
+}
+
+analog for HalfBridge {
+    i(out_node) +> (v(out_node) - if gate {
+        v(rail)
+    } else {
+        0.0
+    }) / rout;
+}
+
+/// The regulator: one sample, one duty and one pulse per period; the first period starts one period after time 0.
+pub module Regulator(sense: Electrical, out gate: Bit = false) {
+    /// Switching frequency, in hertz.
+    f: f64 = 500k where f > 0.0;
+    /// The voltage the output is held at, in volts.
+    reference: f64 = 1.5;
+    /// Proportional gain, in duty per volt.
+    kp: f64 = 50m;
+    /// Integral gain, in duty per volt and period.
+    ki: f64 = 5m;
+    signal integral: Bit<f64> = 0.3;
     signal turn: Bit = false;
 }
 
-digital for Pulse {
+digital for Regulator {
     on at(1.0 / f) || turn.rise() {
+        let error = reference - v(sense);
+        let duty = kp * error + integral;
+        integral <- integral + ki * error;
         gate <- true;
         gate <- false after duty / f;
         turn <- false after 0.5 / f;
@@ -43,10 +75,10 @@ pub module GradientBuck() {
     signal switch: Electrical;
     signal output: Electrical;
     pub let supply = Vdc(rail) { dc: 5.0 };
-    pub let pulse = Pulse(gate) { f: 1M, duty: 0.3 };
-    pub let driver = D2A(gate, switch, rail) { rout: 100m, tr: 20n };
-    pub let filter = Inductor(switch, output) { l: 10u };
-    pub let storage = Capacitor(output, gnd) { c: 10u };
+    pub let regulator = Regulator(output, gate);
+    pub let bridge = HalfBridge(gate, switch, rail);
+    pub let filter = Inductor(switch, output) { l: 22u };
+    pub let storage = Capacitor(output, gnd) { c: 22u };
     pub let load = Resistor(output, gnd) { r: 2.0 };
 }
 
