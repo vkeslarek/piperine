@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
@@ -299,17 +299,14 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `let x = value;` in a module body: the binding takes the type of the value (a placement
-    /// gives it the placed module).
+    /// gives it the placed module). Any other pattern takes the value apart as every `let` does, and is
+    /// irrefutable (§1.6.11).
     pub(super) fn module_let(&mut self, decl: DeclarationId, data: &LetData) {
         let pat = self.state.design.pattern_node(data.pattern).clone();
         let file = self.state.design.declaration_data(pat.owner).file;
-        if matches!(pat.kind, BodyPatternKind::Tuple(_)) {
-            self.patterns().let_pattern(file, data.pattern, None, Some(data.value), None);
-            return;
-        }
         let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
-            self.coded(file, "E0180", pat.span, "a `let` of a module body takes a name or a tuple of names (§8.2.13)".to_string(), "no other pattern here");
-            self.carriers().infer_event_position(data.value);
+            self.patterns().let_pattern(file, data.pattern, None, Some(data.value), None);
+            self.hold_generated_names(decl, data.pattern);
             return;
         };
         // `let g = idf;` of a generic function waits for its first call, as in a body (§1.4.4)
@@ -344,6 +341,18 @@ impl ModuleTyping<'_, '_> {
             }
             None => {
                 self.state.values.poison(*binding);
+            }
+        }
+    }
+
+    /// Each name the pattern `pattern` of the `let` `decl` took out of the value of one iteration is, in the tables, the array of
+    /// them over the generation `for`s around the `let` (§8.2.23), as a plain name is.
+    fn hold_generated_names(&mut self, decl: DeclarationId, pattern: PatternId) {
+        for binding in self.state.design.pattern_bindings(pattern) {
+            let Some(element) = self.state.result.locals.get(&binding).cloned() else { continue };
+            if !self.is_bundle_type(&element) {
+                let held = self.generated_type(decl, element);
+                self.state.result.locals.insert(binding, held);
             }
         }
     }

@@ -1,6 +1,7 @@
 //! A bundle signal written inside generation (§7 rule 7, §8.2.23): it stands for its fields in each iteration, a name inside the
 //! `for`s is the iteration's bundle and a name outside is the array of them, whatever declares, drives, connects or reads it, and
-//! a bundle of an arm that was not elaborated is `E0342` (§8.2.24). The values are worked out by hand.
+//! a bundle of an arm that was not elaborated is `E0342` (§8.2.24). An array of bundles starts, element by element, as a bundle alone
+//! does. The values are worked out by hand.
 #![cfg(unix)]
 
 use piperine_api::{Failure, Project, RequestOverrides, Session, TableCell};
@@ -114,6 +115,20 @@ fn a_bundle_is_connected_inside_its_loop_and_outside() {
         &[6, 11],
     );
     GeneratedBundles::values("module Top() { for k in 0..2 { signal s: Cable; } let b = Bank(s); signal y0: Bit<u8>; signal y1: Bit<u8>; y0 = s[0].q; y1 = s[1].q; }", &[21, 22]);
+    GeneratedBundles::values("module Top() { for k in 0..2 { signal s: [Cable; 2]; let b = Bank(s); } signal y0: Bit<u8>; signal y1: Bit<u8>; y0 = s[1][0].q; y1 = s[0][1].q; }", &[21, 22]);
+}
+
+#[test]
+fn an_element_of_an_array_of_bundles_starts_as_a_bundle_alone_does() {
+    // `q` starts at 9 and `d` at 4 in `one` and in every element; the commit moves `s[1][0].q` alone; a field that is an array starts at its own
+    GeneratedBundles::values(
+        "struct Row { out w: [Bit<u8>; 2] = [5, 6], out v: Bit<u8> = 3 }
+module Top() { signal one: Pipe; signal s: [[Pipe; 2]; 2]; signal r: [Row; 2];
+         signal y0: Bit<u8>; signal y1: Bit<u8>; signal y2: Bit<u8>; signal y3: Bit<u8>; signal y4: Bit<u8>; signal y5: Bit<u8>; signal y6: Bit<u8>; signal y7: Bit<u8> = 0;
+         y0 = one.q; y1 = s[1][0].q; y2 = s[1][1].q; y3 = s[0][1].d; y4 = r[1].w[0]; y5 = r[1].w[1]; y6 = r[0].v; }
+digital for Top { on init() { y7 <- s[1][0].q; } on at(1n) { s[1][0].q <- 7; } }",
+        &[9, 7, 9, 4, 5, 6, 3, 9],
+    );
 }
 
 #[test]

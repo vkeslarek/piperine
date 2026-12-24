@@ -139,7 +139,16 @@ impl AnalogLowering<'_, '_, '_> {
     /// operating-point variable.
     fn list_body_lets(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, lets: &mut BodyLets) {
         let declared = self.state.design.declaration_data(module).children.clone();
-        let bindings: Vec<DeclarationId> = declared.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
+        let design = self.state.design;
+        let bindings: Vec<DeclarationId> = declared
+            .iter()
+            .filter_map(|item| match &design.declaration_data(*item).kind {
+                DeclarationKind::Let(item) => Some(design.names_defined_by(item.pattern)),
+                _ => None,
+            })
+            .flatten()
+            .map(|(_, binding)| binding)
+            .collect();
         let prefix = self.state.structure.frames[scope.values.frame].prefix.clone();
         for child in bindings {
             // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a type with no `Repr`

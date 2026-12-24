@@ -373,6 +373,17 @@ fn edge4_generated_array_has_no_element_k_0() {
 }
 
 #[test]
+fn an_element_no_iteration_takes_out_of_a_pattern_is_refused() {
+    // §8.2.24: a name a pattern takes in an arm of some iterations has their elements alone, as a plain `let` has, whether the
+    // body reads it, a param or the parent
+    let made = "module Load(out q: Bit<u8>) { k: u8; q = k; }\nmodule Made() { for k in 0..3 { if k != 1 { pub let (c, _) = (k as u8, 0u8); } } }\n";
+    for reads in ["signal z: Bit<u8>; z = c[1];", "signal z: Bit<u8>; z = c[3];", "signal z: Bit<u8>; let load = Load { k: c[1] }(z);", "signal z: Bit<u8>; let made = Made(); z = made.c[1];"] {
+        let found = GenerationSources::refused(&format!("{made}module Top() {{ for k in 0..3 {{ if k != 1 {{ let (c, _) = (k as u8, 0u8); }} }} {reads} }}\n"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0342"], "{reads}: {found:?}");
+    }
+}
+
+#[test]
 fn a_generated_let_that_reads_another_reads_its_own_iteration() {
     // §8.2.23: `b` of iteration `k` reads `c` of iteration `k`: c = 1, 2, 3 and b = 2, 4, 6, so 2 + 10 * 4 + 100 * 6 = 642
     let src = "module Top(a: E) { for k in 0..3 { let c = (k as f64) + 1.0; let b = c * 2.0; } let r = Resistor(a, gnd) { r: b[0] + 10.0 * b[1] + 100.0 * b[2] }; }\n";
