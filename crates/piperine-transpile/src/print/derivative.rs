@@ -36,7 +36,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
     /// The `let` of each site's state, in site order, and what they read.
     pub fn states(&self) -> Result<InputBindings, TranspileError> {
         let mut states = InputBindings::default();
-        for (k, site) in self.printer.body.derivatives().iter().enumerate() {
+        for (k, site) in self.printer.body.derivatives().iter().enumerate().filter(|(k, _)| self.printer.is_solved(PlanSource::Derivative(*k as u32))) {
             states.bind(self.printer, &Self::state_name(k as u32), &[], site.state)?;
         }
         Ok(states)

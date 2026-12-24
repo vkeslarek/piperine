@@ -26,6 +26,11 @@ pub(in crate::elaboration) type HistoryBranch = (Terminal, Terminal);
 pub(in crate::elaboration) struct CarrierHistories {
     /// The derivative site of each branch read by a `ddt` that is no whole addend.
     pub(in crate::elaboration) derivatives: BTreeMap<HistoryBranch, u32>,
+    /// The derivative site of each branch whose rate the host reads. It is no site of the model: a solve reads none of them, so what is
+    /// printed keeps no state of the model awake (`idle_rates.rs`).
+    pub(in crate::elaboration) observed_derivatives: BTreeMap<HistoryBranch, u32>,
+    /// Whether what is lowered now is what the host observes.
+    pub(in crate::elaboration) observing: bool,
     /// The derivative sites code outside the `analog` blocks reads (`idle_rates.rs`).
     pub(in crate::elaboration) rates_read_outside: BTreeSet<u32>,
     /// The last-accepted site of each branch read by a `last_accepted`.

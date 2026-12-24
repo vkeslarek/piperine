@@ -11,7 +11,7 @@
 
 use super::AnalogLowering;
 use super::histories::HistoryBranch;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Derivative, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
@@ -80,9 +80,9 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// A `ddt` call that is no whole addend, over the branch `branch`: `Expr::Derivative(k)` of the branch's site. The site is made
-    /// the first time the branch is read in the body; `None` after a diagnostic.
+    /// the first time the branch is read in the model, and once more for the host; `None` after a diagnostic.
     pub(super) fn lower_derivative(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, origin: IrOrigin) -> Option<LoweredExpr> {
-        if let Some(site) = self.state.digital.structure.histories.derivatives.get(&branch).copied() {
+        if let Some(site) = self.derivative_sites().get(&branch).copied() {
             self.note_rate_read(scope, site);
             return Some(self.emit(Expression::Derivative(site), ValueType::F64, origin));
         }
@@ -92,14 +92,20 @@ impl AnalogLowering<'_, '_, '_> {
         let abstol = self.state_tolerance(branch).map(|tolerance| self.tolerance_constant(tolerance, origin.clone()));
         let site = self.state.digital.structure.derivatives.len() as u32;
         self.state.digital.structure.derivatives.push(Derivative { name: format!("d{site}"), state, abstol, origin: origin.clone() });
-        self.state.digital.structure.histories.derivatives.insert(branch, site);
+        self.derivative_sites().insert(branch, site);
         self.note_rate_read(scope, site);
         Some(self.emit(Expression::Derivative(site), ValueType::F64, origin))
     }
 
-    /// Notes a read of the derivative site `site` in code outside the `analog` blocks.
+    /// The derivative sites by branch: those of the model, or those of what the host observes while that is lowered.
+    fn derivative_sites(&mut self) -> &mut BTreeMap<HistoryBranch, u32> {
+        let histories = &mut self.state.digital.structure.histories;
+        if histories.observing { &mut histories.observed_derivatives } else { &mut histories.derivatives }
+    }
+
+    /// Notes a read of the derivative site `site` in code of the model outside the `analog` blocks.
     fn note_rate_read(&mut self, scope: &ElaboratorScope, site: u32) {
-        if !scope.analog.in_analog_block {
+        if !scope.analog.in_analog_block && !self.state.digital.structure.histories.observing {
             self.state.digital.structure.histories.rates_read_outside.insert(site);
         }
     }

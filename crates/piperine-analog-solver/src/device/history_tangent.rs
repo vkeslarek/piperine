@@ -93,6 +93,8 @@ pub(super) struct TermHistoryTangent {
     pub(super) samples: Vec<SampleTangent>,
     /// Of the real a `LAST_ACCEPTED` term keeps.
     pub(super) last_accepted: f64,
+    /// Of the term's output, where it keeps one beside the solve (`TermPlan::keeps_output`).
+    pub(super) output: f64,
 }
 
 impl TermHistoryTangent {
@@ -133,11 +135,12 @@ impl TermHistoryTangent {
             sample.value += factor * added.value;
         }
         self.last_accepted += factor * other.last_accepted;
+        self.output += factor * other.output;
     }
 
     /// Whether nothing of it moves.
     fn is_still(&self) -> bool {
-        self.charge.is_still() && self.last_accepted == 0.0 && self.samples.iter().all(|sample| *sample == SampleTangent::default())
+        self.charge.is_still() && self.last_accepted == 0.0 && self.output == 0.0 && self.samples.iter().all(|sample| *sample == SampleTangent::default())
     }
 }
 
@@ -183,10 +186,11 @@ impl HistoryTangents {
         Ok(())
     }
 
-    /// Adds `factor` times the charges of `other` and their currents, and leaves the samples, which move with the times they were taken at.
+    /// Adds `factor` times the charges of `other`, their currents and the outputs, and leaves the samples, which move with the times they were taken at.
     pub fn add_scaled_charges(&mut self, other: &HistoryTangents, factor: f64) {
         for (term, added) in self.terms.iter_mut().flatten().zip(other.terms.iter().flatten()) {
             term.charge.add_scaled(&added.charge, factor);
+            term.output += factor * added.output;
         }
     }
 

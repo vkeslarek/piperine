@@ -52,7 +52,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
     /// The `let`s of each site's input, time and bound, in site order, and what they read.
     pub fn states(&self) -> Result<InputBindings, TranspileError> {
         let mut states = InputBindings::default();
-        for (k, site) in self.printer.body.delays().iter().enumerate() {
+        for (k, site) in self.printer.body.delays().iter().enumerate().filter(|(k, _)| self.printer.is_solved(PlanSource::Delay(*k as u32))) {
             let k = k as u32;
             let bound = site.maximum.unwrap_or(site.time);
             for (name, expression) in [(Self::input_name(k), site.input), (Self::time_name(k), site.time), (Self::maximum_name(k), bound)] {

@@ -1,10 +1,10 @@
-//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its five conditions, and the
+//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its six conditions, and the
 //! sentence of §7.2 that a function writes pins or analog tables and not both.
 
 use super::aspect_facts::{AspectFacts, AspectTable};
 use super::entries::{AspectUse, Entry};
 use super::{ValidationRefusal, Rule, Validator};
-use crate::raw::{RawFunction, RawShape, aspect, discrete_pin_flag, term_operator};
+use crate::raw::{GROUND, RawFunction, RawShape, RawWrite, aspect, discrete_pin_flag, small_signal_source_kind, term_operator};
 
 /// Who uses an aspect: the three columns of the table of ABI §7.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,13 +74,13 @@ pub struct AccessRow {
     pub reaction: AccessCell,
 }
 
-/// The table of ABI §7.3 as data: fifteen rows.
+/// The table of ABI §7.3 as data: sixteen rows.
 #[derive(Debug)]
 pub struct AccessTable;
 
 impl AccessTable {
-    /// The fifteen rows, in the order of the specification.
-    pub const ROWS: [AccessRow; 15] = [
+    /// The sixteen rows, in the order of the specification.
+    pub const ROWS: [AccessRow; 16] = [
         Self::row(&[aspect::CONTINUOUS_PIN_VALUE], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
         Self::row(&[aspect::DISCRETE_PIN_VALUE], AccessCell::READ, AccessCell::READ_WRITE, AccessCell::READ_COMMIT),
         Self::row(&[aspect::DISCRETE_PIN_PREVIOUS], AccessCell::READ, AccessCell::READ, AccessCell::READ),
@@ -103,6 +103,7 @@ impl AccessTable {
         Self::row(&[aspect::TERM_DELAY], AccessCell::WRITE, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TERM_KERNEL_LAG], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TERM_KERNEL_VALUE, aspect::TERM_STEADY_GAIN, aspect::TERM_RESPONSE], AccessCell::WRITE, AccessCell::NONE, AccessCell::NONE),
+        Self::row(&[aspect::TERM_OUTPUT], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::LIMIT_VALUE], AccessCell::READ_WRITE, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::LIMIT_PREVIOUS, aspect::LIMIT_AGE, aspect::SMALL_SIGNAL_SOURCE_VALUE], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TIME, aspect::EQUILIBRIUM], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
@@ -201,6 +202,25 @@ impl<'s> AccessCheck<'s> {
             .or_else(|| self.delay_of_term_without_delay(&uses))
             .or_else(|| self.kernel_function_wrong(function, &uses))
             .or_else(|| Self::lag_read_without_kernel(function, &uses))
+            .or_else(|| self.output_read_by_a_solve(function, &uses))
+    }
+
+    /// Condition 6: `TERM_OUTPUT` is read of a term that names no pin and keeps a history, by a function no solve needs.
+    fn output_read_by_a_solve(&self, function: &RawFunction<'_>, uses: &[AspectUse]) -> Option<String> {
+        let output = uses.iter().find(|used| used.mode == AccessMode::Read && used.aspect == aspect::TERM_OUTPUT)?;
+        let kept = |index: u32| self.shape.terms.get(index as usize).is_some_and(|term| term.positive == GROUND && term.negative == GROUND);
+        let keeps_history = self.shape.terms.get(output.index as usize).is_some_and(|term| term.operator != term_operator::DIRECT);
+        if !kept(output.index) || !keeps_history {
+            return Some(format!("{} reads TERM_OUTPUT of a term that names a pin or keeps no history (condition 6)", output.what));
+        }
+        let is_read_after = |write: &RawWrite| match write.aspect {
+            aspect::OPERATING_POINT_VARIABLE_VALUE => true,
+            aspect::SMALL_SIGNAL_SOURCE_STRENGTH => self.shape.small_signal_sources.get(write.index as usize).is_some_and(|source| source.small_signal_source_kind == small_signal_source_kind::NOISE),
+            aspect::TERM_VALUE | aspect::TERM_DELAY => kept(write.index),
+            _ => false,
+        };
+        let written = function.writes.iter().any(|write| !is_read_after(write));
+        (written || function.writes.is_empty()).then(|| format!("{} reads TERM_OUTPUT and writes what a solve needs (condition 6)", output.what))
     }
 
     /// Condition 4: only a function that writes `TERM_KERNEL_VALUE` reads `TERM_KERNEL_LAG`.

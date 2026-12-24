@@ -80,15 +80,20 @@ impl Assembly {
         self.check_direction(at.solution, &at.reads, &[unknowns.computed, unknowns.kept])?;
         history.check_moment(self)?;
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
+        self.settle_outputs(at.solution, at.ambient, Some(at.stage))?;
         let (time, length) = (at.stage.time_motion(at.motion), at.motion.end - at.motion.start);
         let solve = (at.solution, at.ambient);
         for (index, instance) in self.plan.instances.iter().enumerate() {
-            let charges = Self::terms_of(instance, &[TermOperator::TimeDerivative]);
-            if charges.is_empty() {
+            let charges = Self::recorded_terms(instance, &[TermOperator::TimeDerivative]);
+            if charges.is_empty() && instance.output_order.is_empty() {
                 continue;
             }
             let mut computed = self.instance_motion(index, solve, at.reads.along(unknowns.computed, time))?;
             let mut kept = self.instance_motion(index, solve, at.reads.along(unknowns.kept, time))?;
+            let outputs = self.output_motions(index, &mut computed, Some(&StageMotion { stage: at.stage, now: at.ambient.time, time, length, history }))?;
+            for (term, moved) in &outputs {
+                kept.tell_output(*term, *moved);
+            }
             for (position, (function, write)) in charges {
                 let value = self.state[index].functions[function].f64(write);
                 let charge = ChargeMotion { stage: at.stage, length, value, moved: computed.derivative(function, write, 0)? };
@@ -96,6 +101,9 @@ impl Assembly {
                 let current = tangent.companion_current(&self.state[index].ddt[position], &charge);
                 let state = if unknowns.kept == unknowns.computed { charge.moved } else { kept.derivative(function, write, 0)? };
                 tangent.push(state, current);
+            }
+            for (term, moved) in outputs {
+                history.term_mut(index, term).output = moved;
             }
         }
         Ok(())
@@ -144,15 +152,19 @@ impl Assembly {
     pub fn keep_accepted_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64], history: &mut HistoryTangents) -> Result<(), AnalogError> {
         self.check_direction(at.solution, &at.reads, &[unknowns])?;
         history.check_moment(self)?;
+        if at.ambient.equilibrium {
+            self.settle_outputs(at.solution, at.ambient, None)?;
+        }
         let mut convolved = self.accepted_convolutions(at)?.into_iter();
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
         for (index, instance) in self.plan.instances.iter().enumerate() {
-            let terms = Self::terms_of(instance, &[TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted]);
+            let terms = Self::recorded_terms(instance, &[TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted]);
             if terms.is_empty() {
                 continue;
             }
-            self.refuse_moving_delays(index, at, unknowns)?;
+            self.refuse_moving_delays(index, at, unknowns, at.kept_outputs(history))?;
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(unknowns, at.time))?;
+            self.tell_outputs(index, &mut moved, at.kept_outputs(history))?;
             let (state, slots) = (&self.state[index], self.slot_view());
             for (position, (function, write)) in terms {
                 let term = &instance.terms[position];
@@ -179,11 +191,15 @@ impl Assembly {
     pub fn start_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64]) -> Result<HistoryTangents, AnalogError> {
         self.check_direction(at.solution, &at.reads, &[unknowns])?;
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
+        self.settle_outputs(at.solution, at.ambient, None)?;
         let mut history = HistoryTangents::unrecorded(self);
         for (index, instance) in self.plan.instances.iter().enumerate() {
-            self.refuse_moving_delays(index, at, unknowns)?;
+            self.refuse_moving_delays(index, at, unknowns, None)?;
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(unknowns, at.time))?;
-            for (position, term) in Self::solved_terms(instance) {
+            for (term, output) in self.output_motions(index, &mut moved, None)? {
+                history.term_mut(index, term).output = output;
+            }
+            for (position, term) in instance.terms.iter().enumerate().filter(|(_, term)| !term.unlinked || term.keeps_output()) {
                 let value = term.value.map_or(Ok(0.0), |(function, write)| moved.derivative(function, write, 0));
                 let kept = history.term_mut(index, position);
                 match term.operator {
@@ -206,14 +222,8 @@ impl Assembly {
         let mut engine = SensitivityEngine::Analytic;
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(&[], at.time))?;
-            for (position, (function, write)) in Self::terms_of(instance, &[TermOperator::Direct, TermOperator::Delay, TermOperator::Convolution]) {
-                let term = &instance.terms[position];
-                let mut flow = moved.derivative(function, write, 0)?;
-                if term.operator == TermOperator::Convolution {
-                    let (gain, gain_moves) = self.steady_gain_motion((index, position), &mut moved)?;
-                    flow = gain * flow + gain_moves * self.state[index].functions[function].f64(write);
-                }
-                side.take(term, flow);
+            for (position, _) in Self::terms_of(instance, &[TermOperator::Direct, TermOperator::Delay, TermOperator::Convolution]) {
+                side.take(&instance.terms[position], self.equilibrium_flow((index, position), &mut moved)?);
             }
             engine = engine.with(moved.engine());
         }
@@ -226,6 +236,9 @@ impl Assembly {
     /// partial: it is the central difference of its function along the unknowns, the discrete reals and the time together.
     pub fn observed_tangent(&mut self, observed: ObservedValue<'_>, at: &PointTangent<'_>, unknowns: &[f64], history: &HistoryTangents) -> Result<f64, AnalogError> {
         self.check_direction(at.solution, &at.reads, &[unknowns])?;
+        if at.ambient.equilibrium {
+            self.settle_outputs(at.solution, at.ambient, None)?;
+        }
         self.evaluate_at_solution(at.solution, at.ambient, true)?;
         let motion = at.reads.along(unknowns, at.time);
         match observed {
@@ -245,7 +258,9 @@ impl Assembly {
             ObservedValue::Variable { instance, name, byte } => {
                 let index = self.instance_index(instance)?;
                 let (function, write) = self.variable_real(index, name, byte as usize)?;
-                self.instance_motion(index, (at.solution, at.ambient), motion)?.derivative(function, write, byte as usize)
+                let mut moved = self.instance_motion(index, (at.solution, at.ambient), motion)?;
+                self.tell_outputs(index, &mut moved, at.kept_outputs(history))?;
+                moved.derivative(function, write, byte as usize)
             }
         }
     }
@@ -274,7 +289,7 @@ impl Assembly {
     /// Instance `index` along `motion` at the solution and in the environment of `solve`, for which it was evaluated.
     pub(super) fn instance_motion<'a>(&'a self, index: usize, solve: (&'a [f64], SolveEnvironment), motion: ReadMotion<'a>) -> Result<InstanceMotion<'a>, AnalogError> {
         let state = &self.state[index];
-        InstanceMotion::new(&self.plan.instances[index], state, self.reads_at(solve.0, solve.1, &state.held), motion)
+        InstanceMotion::new(&self.plan.instances[index], state, self.reads_at(solve.0, solve.1, state), motion)
     }
 
     /// The terms of `instance` that add to an equation, each with its position. An unlinked one (`TermPlan::unlinked`) moves no
@@ -287,6 +302,55 @@ impl Assembly {
     fn terms_of(instance: &DeviceInstancePlan, operators: &[TermOperator]) -> Vec<(usize, (usize, usize))> {
         let written = Self::solved_terms(instance).filter(|(_, term)| operators.contains(&term.operator));
         written.filter_map(|(position, term)| term.value.map(|value| (position, value))).collect()
+    }
+
+    /// The terms of `instance` of one of `operators`, each one that keeps a history, whose history a run records, as [`terms_of`](Self::terms_of)
+    /// gives them: those of the equations and those whose output is kept beside the solve.
+    fn recorded_terms(instance: &DeviceInstancePlan, operators: &[TermOperator]) -> Vec<(usize, (usize, usize))> {
+        let recorded = instance.terms.iter().enumerate().filter(|(_, term)| operators.contains(&term.operator));
+        recorded.filter_map(|(position, term)| term.value.map(|value| (position, value))).collect()
+    }
+
+    /// How the output of each term of instance `index` that keeps one moves, by term: in the stage of `motion`, or at an equilibrium.
+    /// `moved`, the motion of the instance, is told each before the terms that read it are asked.
+    fn output_motions(&self, index: usize, moved: &mut InstanceMotion<'_>, motion: Option<&StageMotion<'_>>) -> Result<Vec<(usize, f64)>, AnalogError> {
+        let mut outputs = Vec::new();
+        for &term in &self.plan.instances[index].output_order {
+            let flow = match motion {
+                Some(motion) => self.stage_flow((index, term), moved, motion)?,
+                None => self.equilibrium_flow((index, term), moved)?,
+            };
+            moved.tell_output(term, flow);
+            outputs.push((term, flow));
+        }
+        Ok(outputs)
+    }
+
+    /// Tells `moved`, the motion of instance `index` at a point, how its outputs move there: as `history` keeps them from the last
+    /// stage, or worked out at an equilibrium, which gives none.
+    fn tell_outputs(&self, index: usize, moved: &mut InstanceMotion<'_>, history: Option<&HistoryTangents>) -> Result<(), AnalogError> {
+        let Some(history) = history else { return self.output_motions(index, moved, None).map(drop) };
+        for &term in &self.plan.instances[index].output_order {
+            moved.tell_output(term, history.term(index, term).output);
+        }
+        Ok(())
+    }
+
+    /// How what the term at `place` gives at an equilibrium moves: its value for a `FLOW` and a `DELAY` term, that times its steady gain
+    /// for a `CONVOLUTION` term, and nothing for the others.
+    fn equilibrium_flow(&self, place: (usize, usize), moved: &mut InstanceMotion<'_>) -> Result<f64, AnalogError> {
+        let (index, position) = place;
+        let term = &self.plan.instances[index].terms[position];
+        let Some((function, write)) = term.value else { return Ok(0.0) };
+        match term.operator {
+            TermOperator::TimeDerivative | TermOperator::LastAccepted => Ok(0.0),
+            TermOperator::Direct | TermOperator::Delay => moved.derivative(function, write, 0),
+            TermOperator::Convolution => {
+                let flow = moved.derivative(function, write, 0)?;
+                let (gain, gain_moves) = self.steady_gain_motion(place, moved)?;
+                Ok(gain * flow + gain_moves * self.state[index].functions[function].f64(write))
+            }
+        }
     }
 
     /// How what the term at `place` adds to its equations in the stage of `motion` moves, `moved` being the motion of its instance.
@@ -360,7 +424,7 @@ impl Assembly {
     /// The value [`Assembly::accept`] records of each `CONVOLUTION` term at the point `at`, in instance and term order: compaction
     /// depends on it, and a tangent has to drop the samples the history drops.
     fn accepted_convolutions(&mut self, at: &PointTangent<'_>) -> Result<Vec<f64>, AnalogError> {
-        let convolutions = |instance: &DeviceInstancePlan| Self::terms_of(instance, &[TermOperator::Convolution]);
+        let convolutions = |instance: &DeviceInstancePlan| Self::recorded_terms(instance, &[TermOperator::Convolution]);
         if self.plan.instances.iter().all(|instance| convolutions(instance).is_empty()) {
             return Ok(Vec::new());
         }
@@ -373,13 +437,14 @@ impl Assembly {
     }
 
     /// Refuses a `DELAY` term of instance `index` whose delay moves with the unknowns at the point `at`.
-    fn refuse_moving_delays(&self, index: usize, at: &PointTangent<'_>, unknowns: &[f64]) -> Result<(), AnalogError> {
+    fn refuse_moving_delays(&self, index: usize, at: &PointTangent<'_>, unknowns: &[f64], history: Option<&HistoryTangents>) -> Result<(), AnalogError> {
         let instance = &self.plan.instances[index];
         if instance.terms.iter().all(|term| term.delay.is_none()) {
             return Ok(());
         }
         let alone = ReadTangents { slots: &[], scale: at.reads.scale };
         let mut moved = self.instance_motion(index, (at.solution, at.ambient), alone.along(unknowns, 0.0))?;
+        self.tell_outputs(index, &mut moved, history)?;
         for term in &instance.terms {
             let Some((function, write)) = term.delay else { continue };
             if moved.derivative(function, write, 0)? != 0.0 {

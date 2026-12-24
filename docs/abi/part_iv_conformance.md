@@ -17,11 +17,11 @@ before it is known. Each rule is one sort of defect, and the right column lists 
 | V5 | `LinkageNotAllowed` | a linkage kind is used in a table that the table of section 5 does not give it |
 | V6 | `LinkageRepeated` | (a) the port positions are not the integers from 0, each once; (b) two parameters have one name |
 | V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term (its state tolerance, maximum delay or two compaction tolerances) or of a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an initial value is not the length of one element, or, on an array pin, of every element; (e) an element count is 0 |
-| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the five conditions of 7.3, which include the one writer of each kernel aspect of a `CONVOLUTION` term (condition 5); or a function writes both a pin and an analog table (7.2) |
+| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the six conditions of 7.3, which include the one writer of each kernel aspect of a `CONVOLUTION` term (condition 5); or a function writes both a pin and an analog table (7.2) |
 | V9 | `LimitCorrection` | a function writes a limit and a term (a) without `OWNS_LIMIT_CORRECTION`, or (b) with it and a partial against that limit |
 
 That is nine rules. Eight of them have twenty-four cases between them, counting the three of V1 and the
-three of V2; the ninth, V8, is the table of 7.3, of fifteen rows and five conditions, and one
+three of V2; the ninth, V8, is the table of 7.3, of sixteen rows and six conditions, and one
 sentence of 7.2.
 
 Before V1, a shape whose `size` is under the size of the `Shape` the reader knows is refused as V1 (there is no

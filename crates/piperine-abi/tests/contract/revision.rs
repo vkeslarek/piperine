@@ -9,7 +9,7 @@ use piperine_abi::raw::{REVISION, REVISION_BUILD, RawLibrary};
 
 /// Every revision with the digest of the sources of `raw` it was recorded at, in order. Append-only: a change of the
 /// sources raises `REVISION` by one and appends its row; a row is never edited.
-const RECORDED: &[(u32, u64)] = &[(1, 0xe9c1_6d63_f63e_4eb2), (2, 0xdf4c_930d_c968_d45b)];
+const RECORDED: &[(u32, u64)] = &[(1, 0xe9c1_6d63_f63e_4eb2), (2, 0xdf4c_930d_c968_d45b), (3, 0xc437_6c9c_0c6f_72b5)];
 
 /// The FNV-1a digest (64 bits) of the sources of `raw`: each file's path under `src/`, a zero byte, its bytes and a
 /// zero byte, the files in the order of their paths.

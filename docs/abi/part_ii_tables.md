@@ -259,6 +259,16 @@ where no solution has been accepted, which the call environment tells (rule 2). 
    keeps one real per instance of the term and per param, stored and restored with the value (rule 1).
    Rule 3 is unchanged: within one solve the term has no partial.
 
+**6.1.3 Terms that name no pin.** A term whose `positive` and `negative` are both `GROUND` is in no equation, so a solve does not
+evaluate it, and its state is no part of the truncation test. A `DIRECT` one gives nothing, and is a value a consumer may ask for.
+One whose operator keeps a history gives the operator's result as `TERM_OUTPUT`: after a solution is found, and at every stage of an
+accepted step, the solver evaluates the term's function there, applies the operator to the accepted history, and keeps the result for
+the functions that read it. In a small-signal analysis the output is the operator's phasor. Such a term may read the output of
+another; a cycle of them is refused at bind. No output changes a solution, a step or a time point.
+
+> **Amendment.** (question 43, decided 2026-12-24 by delegation) Before, a term that names no pin kept its history and was tested
+> against the truncation tolerance, and what it gave could be read only through an unknown of its own. *(PARA REVISÃO)*
+
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the
 previous value and the age and writes the proposed value and the value. Every other function reads the

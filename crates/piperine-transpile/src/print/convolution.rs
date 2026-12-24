@@ -88,7 +88,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
     /// The `let` of each site's input, in site order, and what it reads.
     pub fn states(&self) -> Result<InputBindings, TranspileError> {
         let mut states = InputBindings::default();
-        for (k, site) in self.printer.body.convolutions().iter().enumerate() {
+        for (k, site) in self.printer.body.convolutions().iter().enumerate().filter(|(k, _)| self.printer.is_solved(PlanSource::Convolution(*k as u32))) {
             states.bind(self.printer, &Self::input_name(k as u32), &site.locals, site.input)?;
         }
         Ok(states)

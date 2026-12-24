@@ -22,7 +22,7 @@
 //! order: the order the assembly folds `Σ g·x` in. In a build with gradients the terms, the inputs of the limits and the
 //! crossings declare after them one partial against each real a request reads (`gradient`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::digital::{PlanDigital, ReactionPlan, TimerCause};
 use crate::error::PlanError;
@@ -40,11 +40,13 @@ mod convolutions;
 mod interface;
 mod last_accepted;
 mod observables;
+mod outputs;
 
 pub(crate) use authored::PlanShape;
 
 use builder::BodyPlanBuilder;
 pub use interface::{InterfaceDirection, InterfacePort};
+pub use outputs::OutputSites;
 
 const SESSION_VALUE: Str = Str::from_static("v");
 const SESSION_KNOWN: Str = Str::from_static("known");
@@ -128,6 +130,9 @@ pub enum PlanMode {
     /// The readout of every explicit node the host reads (`PlanTerm::Signal`), with the partials a small-signal analysis takes its
     /// phasor and its noise from: no term of it has a row, so no solve needs it (ABI §7.2).
     Signals,
+    /// The history term of a site only the host reads (`OutputSites`): the site's input with its partials, and the time of a delay. It
+    /// names no pin, so no solve needs it: the solver evaluates it at a solution and gives the output (ABI §6.1).
+    Output(PlanTerm),
     /// The `where` of param `p`: its check pin.
     Check(u32),
     /// Drive `k`: the value of its carrier, or of its undelayed pin when it has an `after`.
@@ -188,7 +193,7 @@ impl PlanMode {
     /// Whether a function of this mode reads the values the host observes, which the statements of `Body::observation` bind after
     /// those of the `analog` block.
     pub fn is_observation(self) -> bool {
-        matches!(self, PlanMode::OperatingPoint | PlanMode::Signals)
+        matches!(self, PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_))
     }
 
     /// Whether a function of this mode reads the prepared values of its body: the analog functions an analysis evaluates at a
@@ -197,7 +202,7 @@ impl PlanMode {
     pub fn reads_prepared(self) -> bool {
         matches!(
             self,
-            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Cap(_) | PlanMode::Noise | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
+            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Cap(_) | PlanMode::Noise | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
         )
     }
 }
@@ -614,6 +619,10 @@ pub struct PlanPins {
     /// The private pin `prepared:values` of the values params alone give, after every other pin; `None` for a body that
     /// prepares none.
     pub prepared: Option<u32>,
+    /// The history sites only the host reads, which have no output pin.
+    pub outputs: OutputSites,
+    /// The position in the shape of the history term of each of them, by the read of its output.
+    pub output_terms: BTreeMap<PlanSource, u32>,
 }
 
 /// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
@@ -808,13 +817,16 @@ impl BodyPlan {
         format!("{}:{}:{}", origin.file, origin.line, origin.column)
     }
 
-    /// One private output pin per delay site, after the rate pins (ABI §6.1).
-    fn delay_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
+    /// One private output pin per delay site, after the rate pins (ABI §6.1); `GROUND` for one of `outputs`.
+    fn delay_pins(s: &mut PlanShape, body: Body<'_>, outputs: &OutputSites) -> Vec<u32> {
         body
             .delays()
             .iter()
             .enumerate()
             .map(|(k, site)| {
+                if outputs.holds(PlanSource::Delay(k as u32)) {
+                    return GROUND;
+                }
                 let at = Self::origin_text(&site.origin);
                 s.continuous_pin(ContinuousPinSpecification::new(&format!("delay{k}.value"), Linkage::private()).origin(&at))
             })
@@ -834,17 +846,20 @@ impl BodyPlan {
                 operator: TermOperator::Delay,
                 planned: [PlanTerm::DelayOutput(k), PlanTerm::DelayHistory(k)],
             };
-            Self::history_terms(s, terms, pair, |term| term.maximum_delay(maximum).interpolation(interpolation));
+            Self::history_terms(s, pins, terms, pair, |term| term.maximum_delay(maximum).interpolation(interpolation));
         }
     }
 
     /// The two terms of a site that has a history: the output `u` (`<name>.value`) and the history `-x`
-    /// (`<name>.history`), which `carried` completes with what its operator takes.
-    fn history_terms(s: &mut PlanShape, terms: &mut Vec<PlanTerm>, site: HistorySite, carried: impl for<'a> FnOnce(TermSpecification<'a>) -> TermSpecification<'a>) {
+    /// (`<name>.history`), which `carried` completes with what its operator takes. A site only the host reads has the history alone, of
+    /// value `x`, which names no pin.
+    fn history_terms(s: &mut PlanShape, pins: &PlanPins, terms: &mut Vec<PlanTerm>, site: HistorySite, carried: impl for<'a> FnOnce(TermSpecification<'a>) -> TermSpecification<'a>) {
         let (value, history) = (format!("{}.value", site.name), format!("{}.history", site.name));
         let [output_term, history_term] = site.planned;
-        s.term(TermSpecification::new(&value, TermOperator::Direct, site.output, TermEnd::Ground).origin(&site.origin));
-        terms.push(output_term);
+        if !pins.is_output(history_term) {
+            s.term(TermSpecification::new(&value, TermOperator::Direct, site.output, TermEnd::Ground).origin(&site.origin));
+            terms.push(output_term);
+        }
         s.term(carried(TermSpecification::new(&history, site.operator, site.output, TermEnd::Ground).origin(&site.origin)));
         terms.push(history_term);
     }
@@ -899,8 +914,9 @@ impl BodyPlan {
     /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
     /// runs the statements that can fault.
     fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, gradient: &GradientPartials<'_>, functions: &mut Vec<FunctionPlan>) {
-        // the readouts of the explicit nodes the host reads are the business of `signals`
-        let solved: Vec<PlanTerm> = terms.iter().copied().filter(|term| !matches!(term, PlanTerm::Signal(_))).collect();
+        // the readouts of the explicit nodes the host reads are the business of `signals`, and the sites it reads that of their own
+        // functions
+        let solved: Vec<PlanTerm> = terms.iter().copied().filter(|term| !matches!(term, PlanTerm::Signal(_)) && !pins.is_output(*term)).collect();
         if solved.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
@@ -912,15 +928,9 @@ impl BodyPlan {
         }
         // `terms` also writes the `TIME` of each delay, `min(td, max)`: it reads what `td` and
         // `max` read, like any other input
-        let times: Vec<ReadSet> = (0..body.delays().len() as u32)
-            .map(|k| {
-                let mut set = ReadSet::target(body, Query::DelayTime(k));
-                set.union(&ReadSet::target(body, Query::DelayMaximum(k)));
-                set
-            })
-            .collect();
-        for set in &times {
-            all.union(set);
+        let times: Vec<u32> = (0..body.delays().len() as u32).filter(|k| !pins.is_output(PlanTerm::DelayHistory(*k))).collect();
+        for k in &times {
+            all.union(&Self::delay_time_set(body, *k));
         }
         // and the record of each trace site, which reads what its fields and the conditions it stands under read
         let traced: Vec<ReadSet> = (0..body.traces().len() as u32).map(|k| ReadSet::target(body, Query::Trace(k))).collect();
@@ -934,7 +944,7 @@ impl BodyPlan {
         // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
         let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = solved.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
-        writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
+        writes.extend(times.iter().map(|k| (PlanTarget::DelayTime(*k), None)));
         writes.extend((0..pins.traces.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
         let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
         plan.affine = solved
@@ -967,6 +977,13 @@ impl BodyPlan {
                 s.discrete_pin(DiscretePinSpecification::new(&parameter.name, &SESSION_PARAMETER, linkage).origin(&at))
             })
             .collect()
+    }
+
+    /// What the delay of site `k`, `min(td, max)`, reads.
+    fn delay_time_set(body: Body<'_>, k: u32) -> ReadSet {
+        let mut set = ReadSet::target(body, Query::DelayTime(k));
+        set.union(&ReadSet::target(body, Query::DelayMaximum(k)));
+        set
     }
 
     /// What term `t` reads, each target's reads given by `reads` (`ReadSet::target`, or `ReadSet::partials` for what flows into it).
@@ -1100,6 +1117,9 @@ impl BodyPlan {
     /// The read a source names, in the authoring surface's terms; `limits` is the body's count of `limit` sites (the
     /// `STIM` inputs follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
     pub(crate) fn read(s: &PlanShape, pins: &PlanPins, limits: u32, stims: u32, r: PlanSource) -> Read {
+        if let Some(term) = pins.output_term(r) {
+            return Read::term_output(TermIndex::at(term));
+        }
         match r {
             PlanSource::Node(i) => s.pin_read(pins.node(i), aspect::DISCRETE_PIN_VALUE),
             PlanSource::BranchFlow(b) => s.pin_read(pins.branches[b as usize].unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
