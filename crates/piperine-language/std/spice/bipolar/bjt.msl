@@ -1014,17 +1014,10 @@ analog for Bjt {
     } else {
         v(e, ep) +> 0.0;
     }
-    // the base resistance: in the small-signal sweep ngspice stamps the conductance `gx` of the operating point as a constant
-    // (`bjtload.c` 619-626 store it, `bjtacld.c` 64 stamps it), so the sweep reads the `ddx` of the large-signal current
-    // against its own branch, which is `m gx` (§14.2.3: `cb` and `qb` read no probe of `v(b, bp)`) and a constant there
-    // (§16.2, the `ddx` row); outside the sweep, its operating point included, the large-signal current
-    let base_resistance_small_signal = ddx(multiplier * base_resistance_conductance * v(b, bp), v(b, bp));
+    // the base resistance: a sweep reads the slope of this current, the crowding of `gx` with the base current included;
+    // `bjtacld.c` 64 stamps `gx` alone (deviation BJT-5)
     if base_resistance != 0.0 {
-        if (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static() {
-            i(b, bp) +> base_resistance_small_signal * v(b, bp) + base_resistance_noise;
-        } else {
-            i(b, bp) +> multiplier * base_resistance_conductance * v(b, bp) + base_resistance_noise;
-        }
+        i(b, bp) +> multiplier * base_resistance_conductance * v(b, bp) + base_resistance_noise;
     } else {
         v(b, bp) +> 0.0;
     }
