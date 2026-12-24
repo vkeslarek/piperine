@@ -67,6 +67,10 @@ impl<'a> JointParams<'a> {
             Some(leaf) => Session::give_leaf(&mut self.write, &target.param, leaf, &LeafInput::Number(value)),
             None => {
                 self.write.table().refuse_unfit(instance, param, value)?;
+                // a param that selects the body was read at elaboration: the design already holds this value
+                if target.param.selects_body(self.ir) {
+                    return Ok(());
+                }
                 Session::give_number(&mut self.write, &target.param, value)
             }
         }

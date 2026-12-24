@@ -70,12 +70,6 @@ impl TypeArena {
         self.instances.iter().filter(|(nominal, _)| nominal.declaration == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
     }
 
-    /// The declaration of the arena entry `id`: the struct or enum it is, or the generic one it is an instance of.
-    pub(in crate::elaboration) fn declaration_of(&self, id: IrTypeId) -> Option<DeclarationId> {
-        let own = self.ids.iter().find(|(_, entry)| **entry == id).map(|(decl, _)| *decl);
-        own.or_else(|| self.instances.iter().find(|(_, entry)| **entry == id).map(|(nominal, _)| nominal.declaration))
-    }
-
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.
     pub(super) fn id_of(&self, decl: DeclarationId) -> Option<IrTypeId> {
         self.ids.get(&decl).copied()

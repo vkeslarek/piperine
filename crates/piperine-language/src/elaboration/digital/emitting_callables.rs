@@ -197,11 +197,6 @@ impl CapturedNames {
         CapturedNames { names: Environment::of(scope), ..self.clone() }
     }
 
-    /// The frame of the code.
-    pub(in crate::elaboration) fn frame(&self) -> usize {
-        self.frame
-    }
-
     /// The generic arguments the code stands under.
     pub(in crate::elaboration) fn substitution(&self) -> &Substitution {
         &self.substitution

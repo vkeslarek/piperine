@@ -408,7 +408,7 @@ fn a_verdict_lent_to_every_piece_judges_the_whole_run() {
     assert_eq!((verdict.checks(), verdict.passed()), (2, false), "the check that passes later forgives nothing");
     assert_eq!(verdict.requires(), [("low".to_string(), false), ("high".to_string(), true)]);
     let [failed] = verdict.failed() else { panic!("one failed check, found {:?}", verdict.failed()) };
-    assert!(Pieces::is_at(failed.time, 1e-6), "{failed:?}");
+    assert!(Pieces::is_at(failed.time.expect("a time"), 1e-6), "{failed:?}");
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn an_action_after_a_finish_is_p0012_before_the_host_was_told_too() {
     Pieces::assert_not_taken(actions(&mut session), "`finish`");
     assert_eq!(session.read("level").unwrap_or_else(|f| panic!("{f}")), TableCell::Integer(0));
     let end = Pieces::until(&mut session, &[], None, &mut Ignore);
-    assert!(matches!(&end.reason, StopReason::Finished { record } if record.time == 0.0), "{end:?}");
+    assert!(matches!(&end.reason, StopReason::Finished { record } if record.time == Some(0.0)), "{end:?}");
     assert_eq!(session.state(), SessionState::Finished(end.at));
     Pieces::assert_not_taken(actions(&mut session), "`finish`");
 }
@@ -517,7 +517,7 @@ fn an_action_between_two_runs_is_a_commit() {
     let table = Pieces::run(&mut session, &mut records);
     let heard = Pieces::on(&records.0, "heard");
     let [heard] = heard.as_slice() else { panic!("one record, found {heard:?}") };
-    assert!(Pieces::is_at(heard.time, 1.03e-6), "{heard:?}");
+    assert!(Pieces::is_at(heard.time.expect("a time"), 1.03e-6), "{heard:?}");
     assert_eq!(heard.fields, [("level".to_string(), RecordField::Integer(7))]);
     assert!(table.rows.iter().take(first.rows.len()).eq(&first.rows));
     // seven time constants after the source went to 2 V
