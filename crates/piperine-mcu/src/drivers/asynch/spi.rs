@@ -18,6 +18,7 @@ use piperine_embedded::hal::spi::{ErrorKind, Operation};
 use piperine_embedded::hal_async::delay::DelayNs;
 use piperine_embedded::hal_async::spi::{SpiBus, SpiDevice};
 
+use crate::drivers::DriverHandle;
 use crate::drivers::asynch::UnfinishedWork;
 use crate::drivers::spi::{SimulatedSpi, SpiWord};
 use crate::drivers::spi_device::SimulatedSpiDevice;

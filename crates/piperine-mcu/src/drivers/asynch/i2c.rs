@@ -7,6 +7,7 @@ use piperine_embedded::configuration_error::ConfigError;
 use piperine_embedded::hal::i2c::{ErrorKind, Operation, SevenBitAddress, TenBitAddress};
 use piperine_embedded::hal_async::i2c::I2c;
 
+use crate::drivers::DriverHandle;
 use crate::drivers::asynch::UnfinishedWork;
 use crate::drivers::i2c::SimulatedI2c;
 use crate::peripherals::i2c_controller::{I2cAddress, I2cController, I2cOperation};
