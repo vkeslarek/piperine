@@ -66,56 +66,56 @@ note 22.4.1/1	refusable	272dace76dab05ad	case:library_2/converters_22_4.msl	case
 22.5.8/7	refusable	63ba0e00d12f653d	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses	test:piperine-parity/source_stdlib::standard_library_generic::inertial_at_a_type_without_default_is_refused	
 22.5.9/1	value	d0f722b158f334c9	case:library_2/inertial_22_5.msl	value	
 22.5.9/2	value	4eb439e445952b71	case:library_2/inertial_22_5.msl	value	
-22.6.1/1		2f5565d2a15413b7			
-22.6.1/2		b739fea5e3c50f12			
-22.6.1/3		50ec66da75846c6f			
-22.6.1/4		9ec820948a8866de			
-22.6.1/5		9b9df7a471dfd11b			
-22.6.2/1		34f1abcf7904427c			
-22.6.2/2		7dfa6c21e0e12195			
-22.6.2/3		9eb7b33449c57e46			proposed: test:piperine-api/records::records::a_stream_filter_never_hides_a_fatal;test:piperine-cli/commands::run::a_stream_filter_never_changes_the_exit_status
-22.6.2/4		021bc5e00b2848a0			
-22.6.2/5		b6c990b215d540c0			
-22.6.3/1		4ff116a7e35242b2			
-22.6.3/2		ea1844a7b97dbd4f			
-22.6.3/3		dca480eda92d6fe9			
-22.6.3/4		124fffb6d26de7f1			
-22.6.3/5		3ab74d66503366ee			
-22.6.3/6		9230ad6467f193fe			
-22.6.4/1		887c5e8445b9ccdf			proposed: test:piperine-api/session::a_parsed_array_is_read_wherever_its_call_stands;test:piperine-parity/source_values::fixes::a_parser_through_a_generic_fn_runs_in_a_body
-22.6.4/2		00bacb929aa5976c			
-22.6.4/3		07adc2cad975a59f			proposed: test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order
-22.6.4/4		b57fd403b92486d7			
-22.6.4/5		bca7ee56ad1c803c			proposed: test:piperine-language/elab_structure::files::a_table_of_the_wrong_shape_is_e0614_naming_file_and_row
-22.6.4/6		d4ecabe743de99d7			proposed: test:piperine-language/elab_structure::files::a_cell_that_does_not_parse_at_its_type_is_e0706;test:piperine-language/elab_structure::files::a_token_that_is_not_a_real_is_e0706
-22.6.4/7		7c0df8ac5dad8a47			proposed: test:piperine-language/elab_structure::files::an_option_of_no_column_is_no_table_row;test:piperine-language/types_generics::traits::name08_ac2_give_derivable_trait_repr_width_0_so
-note 22.6.4/1		d58fc7de569f7c96			
-note 22.6.4/2		4619b3c779cce442			
-note 22.6.4/3		35b4c4600c05ffee			
-note 22.6.4/4		e4f5012d35ddbe9b			
-22.7/1		126dbe87d3bec14b			
-22.7/2		3cc30aaee6a61881			
-22.7/3		81bf1190e143c828			
-22.7/4		d50e300dccaf07bc			
-22.7/5		f7611d82ad9c04bc			
-22.7/6		4ea2eeaa22f15c07			
-22.7/7		c7d24dcc0344fed6			
-22.7/8		9f6e1cf98d33c70f			
-22.7/9		e0a80b6c358d018d			
-22.8/1		7c2d7d34eb9e4792			
-22.8/2		1a7851a4c3275b41			
-22.8/3		951727b6ecdeac9d			
-22.8/4		b95bc949f5ea659d			
-22.8/5		69039b68e5a210e9			
-22.8/6		bc8a76a2865fa93f			proposed: test:piperine-language/std_declarations::a_stage_on_a_trait_declares_in_std_and_only_there
-22.8/7		af126311b04ba453			
-22.8/8		c80b5be90b15b1a1			
-22.9.1/1		71dcc57014e3ab40			
-22.9.1/2		4832796584bba588			
-22.9.1/3		894898ae7ca56169			proposed: test:piperine-api/session::elaboration_values::a_text_the_run_chooses_is_the_text_of_its_record;test:piperine-api/records::records::elab08_ac2_text_chosen_run_time_field_emit_m;test:piperine-language/elab_digital::results::a_text_chosen_at_run_time_passed_to_an_inlined_function_is_a_field
-22.9.2/1		de997e5660210aea			
-22.9.2/2		33c1975d0dd9e92d			
-22.9.2/3		669ea82ecefc2a4b			
+22.6.1/1	value	2f5565d2a15413b7	test:piperine-parity/source_execution::records::log_carries_its_severity_and_its_text;test:piperine/book::core_std::the_probe_writes_a_check_and_a_log_record	value	
+22.6.1/2	refusable	b739fea5e3c50f12	test:piperine/book::analog::the_diode_with_a_trace_runs	case:library_2/log_position_22_6.msl	
+22.6.1/3	value	50ec66da75846c6f	test:piperine/book::analog::the_diode_with_a_trace_runs	value	
+22.6.1/4	value	9ec820948a8866de	test:piperine-api/records::records::an_emit_gives_one_record_with_time_instance_stream_and_fields	value	
+22.6.1/5	value	9b9df7a471dfd11b	test:piperine-api/records::records::diag03_ac3_warning_raised_run_write_record_sim	value	the rule contradicts §19 rule 2 (findings/library-2.md)
+22.6.2/1	value	34f1abcf7904427c	test:piperine-api/records::records::a_run_ended_by_finish_gives_its_rows_to_the_instant	value	
+22.6.2/2	value	7dfa6c21e0e12195	test:piperine-api/records::records::a_run_ended_by_finish_gives_its_rows_to_the_instant	value	
+22.6.2/3	value	9eb7b33449c57e46	test:piperine-api/records::records::a_fatal_record_ends_the_run;test:piperine-api/records::records::a_stream_filter_never_hides_a_fatal	value	
+22.6.2/4	refusable	021bc5e00b2848a0	test:piperine-api/records::records::a_run_ended_by_finish_gives_its_rows_to_the_instant	test:piperine/book::core_std::e0603_the_reserved_streams_take_records_from_reactions_only;test:piperine/book::core_std::e0603_an_emit_to_a_reserved_stream_is_refused	
+22.6.2/5	value	b6c990b215d540c0	test:piperine-api/host::sequencing::a_finished_or_failed_run_is_not_continued	value	
+22.6.3/1	refusable	4ff116a7e35242b2	test:piperine-parity/source_values::value_semantics::the_reporting_functions_emit_the_same_records	test:piperine/book::core_std::e0603_an_emit_to_a_reserved_stream_is_refused;test:piperine/book::core_std::e0603_the_reserved_streams_take_records_from_reactions_only	
+22.6.3/2	value	ea1844a7b97dbd4f	test:piperine/book::digital::require_writes_to_checks_as_a_pass_or_a_failure	value	
+22.6.3/3	value	dca480eda92d6fe9	test:piperine-api/records::records::a_require_is_a_pass_or_a_fail	value	
+22.6.3/4	value	124fffb6d26de7f1	test:piperine-api/lib::verdict::tests::the_last_record_of_each_target_is_kept_in_first_seen_order	value	
+22.6.3/5	value	3ab74d66503366ee	test:piperine-parity/source_host::batches::smo14_ac12_size_rc_reaches_its_closed_form_optimum	value	
+22.6.3/6	value	9230ad6467f193fe	test:piperine-api/records::records::an_sp_run_delivers_the_records_of_its_operating_point	value	
+22.6.4/1	value	887c5e8445b9ccdf	test:piperine-api/session::bound_dispatch::a_literal_include_str_reads_the_file_anywhere;test:piperine-api/session::bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands	value	
+22.6.4/2	value	00bacb929aa5976c	test:piperine-api/session::bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands;test:piperine-parity/source_values::fixes::a_parser_through_a_generic_fn_runs_in_a_body	value	
+22.6.4/3	value	07adc2cad975a59f	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	value	
+22.6.4/4	value	b57fd403b92486d7	test:piperine-language/elab_structure::files::parse_hex_reads_words_at_their_addresses	value	
+22.6.4/5	refusable	bca7ee56ad1c803c	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	test:piperine-language/elab_structure::files::a_table_of_the_wrong_shape_is_e0614_naming_file_and_row	
+22.6.4/6	refusable	d4ecabe743de99d7	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	test:piperine-language/elab_structure::files::a_token_that_is_not_a_real_is_e0706	
+22.6.4/7	refusable	7c0df8ac5dad8a47	test:piperine-language/elab_structure::files::each_cell_of_a_table_row_is_read_at_its_own_type	test:piperine-language/elab_structure::files::an_option_of_no_column_is_no_table_row	
+note 22.6.4/1	value	d58fc7de569f7c96	test:piperine-api/session::bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands	value	
+note 22.6.4/2	value	4619b3c779cce442	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order;test:piperine-language/elab_structure::files::a_float_cell_with_no_digit_is_e0706	value	
+note 22.6.4/3	refusable	35b4c4600c05ffee	test:piperine-language/elab_structure::files::each_cell_of_a_table_row_is_read_at_its_own_type;test:piperine-language/elab_structure::files::an_option_cell_of_several_columns_is_none_in_each_or_none_in_all	test:piperine-language/elab_structure::files::a_cell_that_does_not_parse_at_its_type_is_e0706	
+note 22.6.4/4	refusable	e4f5012d35ddbe9b	test:piperine-language/elab_structure::files::parse_hex_reads_words_at_their_addresses	test:piperine-language/elab_structure::files::unknown_and_high_impedance_digits_are_e0706_integers_hold_no_unknown	
+22.7/1	value	126dbe87d3bec14b	test:piperine-language/elab_structure::generics::encode_of_a_concrete_built_in_or_derived_value_lowers_as_a_parameter_does	value	
+22.7/2	value	3cc30aaee6a61881	test:piperine-language/types_patterns::aggregates::derived_traits_give_comparison_and_default	value	
+22.7/3	value	81bf1190e143c828	test:piperine-language/types_patterns::aggregates::derived_traits_give_comparison_and_default	value	
+22.7/4	value	d50e300dccaf07bc	test:piperine-language/std_declarations::a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default;test:piperine-language/std::library::the_operator_traits_are_declared_with_their_signatures;test:piperine-language/elab_analog::operators::a_user_operator_impl_differentiates	value	
+22.7/5	value	f7611d82ad9c04bc	test:piperine-parity/source_carriers::nets::a_typed_bus_resolves_to_free_byte_or_contended	value	
+22.7/6	value	4ea2eeaa22f15c07	test:piperine-language/std::library::every_iterator_method_of_a_range_is_declared_in_std;test:piperine-language/std::library::reversible_is_declared_with_its_impls	value	
+22.7/7	value	c7d24dcc0344fed6	test:piperine-language/elab_values::control::name12_ac4_model_implements_try_type_crate_value_type	value	
+22.7/8	value	9f6e1cf98d33c70f	test:piperine-language/types_values::calls::call01_ac2_optional_parameter_left_out_value_omittable_omitted	value	
+22.7/9	value	e0a80b6c358d018d	test:piperine-language/types_patterns::compound::a_value_for_an_option_parameter_is_some_of_it	value	
+22.8/1	refusable	7c2d7d34eb9e4792	test:piperine-language/types_analog::analog::a_declared_stage_is_the_result_stage	test:piperine-language/types_analog::positions::pos01_ac4_argument_include_str_later_than_const_report	
+22.8/2	refusable	1a7851a4c3275b41	test:piperine-language/types_modules::modules::a_core_primitive_is_checked_where_it_is_written	test:piperine-language/types_analog::analog::a_core_primitive_in_a_fn_is_e0450;test:piperine-language/types_modules::results::a_placement_in_a_const_context_is_e0352	
+22.8/3	value	951727b6ecdeac9d	test:piperine-language/types_analog::events::event_expressions_are_typed	value	
+22.8/4	refusable	b95bc949f5ea659d	test:piperine-language/types_analog::analog::name03_ac5_probe_call_checked_against_p_probe_bound	test:piperine-language/types_analog::analog_operators::ddx_against_a_non_probe_is_e0451	
+22.8/5	refusable	69039b68e5a210e9	test:piperine-language/std_declarations::an_analysis_kind_is_written_with_its_enum	test:piperine-language/std_declarations::an_analysis_kind_is_written_with_its_enum	
+22.8/6	refusable	bc8a76a2865fa93f	test:piperine-language/std_declarations::a_stage_on_a_trait_declares_in_std_and_only_there	test:piperine-language/std_declarations::a_stage_on_a_trait_declares_in_std_and_only_there	
+22.8/7	refusable	af126311b04ba453	test:piperine-language/elab_values::values::a_panic_takes_the_type_of_its_position	test:piperine-language/types_analog::stages::a_panic_takes_the_type_written_or_expected	
+22.8/8	value	c80b5be90b15b1a1	test:piperine-language/elab_analog::multiplicity::inst01_ac1_module_implements_instancemultiplicity_multiply_m_flow_noise	value	
+22.9.1/1	value	71dcc57014e3ab40	test:piperine-language/types_values::records::name03_ac3_tuple_array_struct_enum_has_part_implementing;test:piperine-language/types_values::records::a_generic_struct_is_a_record_field_under_its_arguments	value	
+22.9.1/2	value	4832796584bba588	test:piperine-language/named_variadics::a_user_wrapper_forwards_its_fields;test:piperine-language/named_variadics::a_named_variadic_must_be_last_and_bounded_by_record_fields	value	
+22.9.1/3	refusable	894898ae7ca56169	test:piperine-api/records::records::elab08_ac2_text_chosen_run_time_field_emit_m	test:piperine-language/types_generics::traits::name03_ac1_crate_other_than_std_writes_impl_intrinsic;test:piperine-language/types_generics::traits::name08_ac4_recordvalue_written_derive_report_e0904	
+22.9.2/1	value	de997e5660210aea	test:piperine-api/records::records::an_emit_gives_one_record_with_time_instance_stream_and_fields	value	
+22.9.2/2	refusable	33c1975d0dd9e92d	test:piperine-language/types_values::streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept	test:piperine-language/types_values::streams::pos01_ac3_stream_name_emit_later_than_const_report;test:piperine/book::errors::e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration	
+22.9.2/3	value	669ea82ecefc2a4b	test:piperine-api/records::records::an_emit_gives_one_record_with_time_instance_stream_and_fields	value	
 22.11/1		ed57b236e47daae3			
 22.11/2		ab41672f5e571d1a			
 22.11/3		e55dfbe9c28289f0			

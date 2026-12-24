@@ -1,0 +1,6 @@
+//! items: 22.6.1/2
+//! expect: refuse E0601 at 5:13
+
+module Top() {
+    let x = log(Severity::Info, "placed where nothing runs");
+}
