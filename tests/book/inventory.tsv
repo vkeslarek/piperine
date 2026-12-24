@@ -323,13 +323,13 @@ block	cli#47	6efeae12cbda8791	run	piperine/book::cli::the_sp_run_of_the_chapter_
 block	cli#48	cbb817f0ebdb130f	shown	-	-	-
 block	cli#49	ebf1abf63b5d07d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1
 block	cli#50	e8e019a529e3ef4a	shown	-	-	-
-block	cli#51	6128c5579d01e169	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
+block	cli#51	bf39fec8df9a3fac	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
 block	cli#52	e5d067b48dd6f379	shown	-	-	-
 block	cli#53	6898027b369c52cb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --print r1.power --print r2.power
 block	cli#54	e8e019a529e3ef4a	shown	-	-	-
 block	cli#55	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	cli#56	260e4e2a975a052f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#57	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#57	0eba9ec395f9f312	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#58	d33cdd3e7bd19ce0	shown	-	-	-
 block	cli#59	00774e3a8eaf4965	shown	-	-	-
 block	cli#60	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
@@ -1647,7 +1647,7 @@ block	slopes#9	57a0506cc1796d72	held	piperine-cli/book::every_cli_listing_of_the
 block	slopes#10	d9a5f0a0b886cf28	shown	-	-	-
 block	slopes#11	2ff8f2d92a3626e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run fire --gradients cmp.ttol
 block	slopes#12	f7723336fb3a1485	shown	-	-	-
-block	slopes#13	57b20fbc6c6c7a7a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info fire
+block	slopes#13	3a172e15b79dce34	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info fire
 block	sizing#1	adac17518403bed6	fragment	exploring#2	-	-
 block	sizing#2	557a1e5375c117db	shown	-	-	-
 block	sizing#3	ad4ff5aa7e597129	shown	-	-	-
@@ -2999,6 +2999,7 @@ claim	spice-reference~eafb816b	eafb816b8be03278	prose	-	-	A card that gives k va
 claim	spice-reference~fd96574f	fd96574f36ca5641	prose	-	-	A card giving one, two or three values gives the first one, two or three elements (b3v1par.c 88-106).
 claim	spice-reference~11c8792a	11c8792a7b00cd34	prose	-	-	Length dependence of etab [1/V µm, or 1/V m when binunit is not 1].
 claim	spice-reference~4a20ca45	4a20ca45c126f140	prose	-	-	Length dependence of etab [1/V·µm; m in place of µm with binunit other than 1].
+claim	spice-reference~b3e7e2e5	b3e7e2e5cbbcfbd3	prose	-	-	Relative tolerance of the straight-line check that gives the safe step of an RLC line; the history is not compacted; left out, the run's relative tolerance (ngspice: compactrel, zero standing for left out).
 claim	exploring~2fbf59b5	2fbf59b558bc5f01	prose	-	-	You know what a grid costs, and when it stops being the right tool.
 claim	exploring~679e6812	679e681210658832	prose	-	-	The bench places the stage and gives the gate a step of 1 mV, so that there is something to amplify:
 claim	exploring~d87f30d5	d87f30d549b6c129	holds	piperine/book::sizing::the_first_guess_of_the_stage_misses_its_gain_and_the_run_passes_all_the_same	-	The values vg = 0.9 V and rd = 5 kΩ are a first guess, the kind you make to see the circuit work.

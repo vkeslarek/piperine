@@ -8562,11 +8562,11 @@ freq        mag(S11)     phase(S11)    mag(S12)     phase(S12)   mag(S21)     ph
 <pre data-lang="text" data-cli-output="piperine info lowpass.msl">info lowpass: top Lowpass
 
 params
-path           type  value        where       origin     structural
-Lowpass.v1.dc  f64   1.000000e1   -           placement  false
-Lowpass.r1.r   f64   1.000000e3   (r > 0.0)   placement  false
-Lowpass.r2.r   f64   3.000000e3   (r > 0.0)   placement  false
-Lowpass.c1.c   f64   1.000000e-6  (c >= 0.0)  placement  false
+path           type  value        where     origin     structural  gradient
+Lowpass.v1.dc  f64   1.000000e1   -         placement  false       yes
+Lowpass.r1.r   f64   1.000000e3   r &gt; 0.0   placement  false       yes
+Lowpass.r2.r   f64   3.000000e3   r &gt; 0.0   placement  false       yes
+Lowpass.c1.c   f64   1.000000e-6  c &gt;= 0.0  placement  false       yes
 
 ports
 name  direction  type
@@ -8581,6 +8581,7 @@ opvars
 path              type
 Lowpass.r1.power  f64
 Lowpass.r2.power  f64
+Lowpass.c1.q      f64
 
 items
 item  kind  type
@@ -8590,7 +8591,7 @@ site  fields</pre>
 
 <p>The top of <code>lowpass.msl</code> has no ports, and the design writes no records, places nothing through an alias and has no <code>pub</code> item, so those five tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
 
-<p>The last table is the one to look at when a model has more to tell than its voltages. <code>opvars</code> lists the <strong>operating-point variables</strong>: every <code>let</code> with a name at the top level of an <code>analog</code> block. The model computes it on the way to its currents, and a run prints it by its path, like any signal. Here is the <code>power</code> of the two resistors:</p>
+<p>The last table is the one to look at when a model has more to tell than its voltages. <code>opvars</code> lists the <strong>operating-point variables</strong>: every <code>let</code> with a name at the top level of an <code>analog</code> block, and every signal such a block defines, as the charge <code>c1.q</code> of the capacitor. The model computes it on the way to its currents, and a run prints it by its path, like any signal. Here is the <code>power</code> of the two resistors:</p>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis op --print r1.power --print r2.power</pre>
 
@@ -8630,9 +8631,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <p>The metadata has the seven tables of <code>info</code> as seven lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>operating_point_variables</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
-Lowpass.r1.r: f64, where (r > 0.0)
-Lowpass.r2.r: f64, where (r > 0.0)
-Lowpass.c1.c: f64, where (c >= 0.0)</pre>
+Lowpass.r1.r: f64, where r > 0.0
+Lowpass.r2.r: f64, where r > 0.0
+Lowpass.c1.c: f64, where c >= 0.0</pre>
 
 <h3>Always compiled</h3>
 
@@ -25847,8 +25848,8 @@ time         RcLine.end   RcLine.lump
 <tr><td><code>nocontrol</code></td><td><code>bool</code></td><td><code>false</code></td><td>No truncation-error step control (ngspice: <code>nocontrol</code>). ngspice-47 has no form that turns that control on (<code>ltraset.c</code> keeps it off unless full or half control is set, which no parameter sets), so the flag changes nothing.</td></tr>
 <tr><td><code>truncnr</code></td><td><code>bool</code></td><td><code>false</code></td><td>Newton iterations for the step of the truncation-error control (ngspice: <code>truncnr</code>); read by that control only.</td></tr>
 <tr><td><code>truncdontcut</code></td><td><code>bool</code></td><td><code>false</code></td><td>Do not hold the step of an RLC line below the step that keeps its impulse responses near straight (ngspice: <code>truncdontcut</code>).</td></tr>
-<tr><td><code>compactrel</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Relative tolerance of the straight-line checks: the safe step of an RLC line and the compaction of the history; left out, the run's relative tolerance (ngspice: <code>compactrel</code>, zero standing for left out).</td></tr>
-<tr><td><code>compactabs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Absolute tolerance of the same checks [V or A]; left out, the run's absolute tolerance (ngspice: <code>compactabs</code>, zero standing for left out, <code>ltraset.c</code> 49-52).</td></tr>
+<tr><td><code>compactrel</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Relative tolerance of the straight-line check that gives the safe step of an RLC line; the history is not compacted; left out, the run's relative tolerance (ngspice: <code>compactrel</code>, zero standing for left out).</td></tr>
+<tr><td><code>compactabs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Absolute tolerance of the same check [V or A]; left out, the run's absolute tolerance (ngspice: <code>compactabs</code>, zero standing for left out, <code>ltraset.c</code> 49-52).</td></tr>
 <tr><td><code>rel</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Relative tolerance of the test of a changing wave slope that places a step one delay later with <code>nosteplimit</code> (ngspice: <code>rel</code>; <code>ltratrun.c</code> 75-78, <code>ltraacct.c</code> 228-235).</td></tr>
 <tr><td><code>abs</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Absolute tolerance of the same test [V/s or A/s] (ngspice: <code>abs</code>).</td></tr>
 <tr><td><code>v1</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial voltage at end 1 [V] (ngspice: <code>v1</code>, or the first of <code>ic</code>): given, any of the four, the far wave before one delay is the one the initial conditions say, as ngspice's <code>uic</code> holds it (<code>ltraload.c</code> 711-721; a missing one is 0). ngspice also uses them as the baseline of the RLC and RC convolutions; <code>convolve</code>'s baseline is the solved start (deviation LTRA-2).</td></tr>
@@ -27580,13 +27581,13 @@ record                    field   param        value
 <pre data-lang="text" data-cli-output="piperine info fire" data-cli-project="edge" data-cli-lines="1-10">info fire: top Edge
 
 params
-path           type  value         where                             origin     structural  gradient
-Edge.r         f64   1.000000e3    ((r &gt;= 100.0) &amp;&amp; (r &lt;= 10000.0))  default    false       yes
-Edge.v1.dc     f64   1.000000e0    -                                 placement  false       yes
-Edge.r1.r      f64   1.000000e3    (r &gt; 0.0)                         placement  false       yes
-Edge.c1.c      f64   1.000000e-6   (c &gt; 0.0)                         placement  false       yes
-Edge.vth.dc    f64   5.000000e-1   -                                 placement  false       yes
-Edge.cmp.ttol  f64   1.000000e-12  -                                 default    true        structural
+path           type  value         where                   origin     structural  gradient
+Edge.r         f64   1.000000e3    r &gt;= 100.0 &amp;&amp; r &lt;= 10k  default    false       yes
+Edge.v1.dc     f64   1.000000e0    -                       placement  false       yes
+Edge.r1.r      f64   1.000000e3    r &gt; 0.0                 placement  false       yes
+Edge.c1.c      f64   1.000000e-6   c &gt; 0.0                 placement  false       yes
+Edge.vth.dc    f64   5.000000e-1   -                       placement  false       yes
+Edge.cmp.ttol  f64   1.000000e-12  -                       default    true        structural
 
 ports
 name  direction  type
