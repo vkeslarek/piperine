@@ -8,7 +8,7 @@ use piperine_solver::prelude::NodeIdentifier;
 
 use super::{ParamPath, ParamTarget, Session, Transfer};
 use crate::failure::Failure;
-use crate::gradients::GradientParams;
+use crate::gradients::{GradientParams, SignalNames};
 use crate::noise::NoiseProbe;
 use crate::probe::Probe;
 use crate::record::Streams;
@@ -46,6 +46,7 @@ impl<'r> ResolvedRequest<'r> {
         let gradients = GradientParams::of(ir, spec)?;
         let top = ir.top().path();
         let probes = if spec.print.is_empty() { Probe::printed_by_default(&spec.analysis, probes) } else { probes };
+        SignalNames::refuse_long(ir, &probes, &gradients)?;
         let mut streams = Streams::of(ir.clone());
         // an extern device's streams are known once its library is open: `Session::bound` keeps the request's then
         if !streams.awaits_external() {
