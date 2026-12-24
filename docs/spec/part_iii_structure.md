@@ -252,6 +252,14 @@ argument, a generation range or condition, an array length, a param default and 
 > breaks it is `E0317` at elaboration. Decided under the user's delegation, 2026-12-24;
 > pending user review.
 
+> **Amendment.** §8.1.2: an initial value is no position that makes a param structural. A param that only an
+> initial value reads may be swept by a `Dc` analysis and `set` during a run; neither commits the initial
+> value again (§9 rule 4, §16.1 rule 2). The initial value is the one of the params the analysis starts with
+> (§5.1.9), which in a sweep are those of its first point. An implementation computes it at elaboration, so a
+> `set` made between the elaboration and the start of the run would not reach it and is refused with `E0803`;
+> the value is given before the elaboration. Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
 > **Resolution.** §8.1.2 adds array lengths and instance-placing trip counts to the structural
 > params. Both change the elaborated netlist, as generation does.
 

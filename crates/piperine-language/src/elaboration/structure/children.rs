@@ -272,7 +272,7 @@ impl StructureLowering<'_, '_, '_> {
         for key in self.state.structure.keys.of(module).to_vec() {
             let given = fields.iter().find(|f| f.resolution == PomResolution::Declaration(key)).map(|field| field.value);
             let written = match given {
-                Some(value) => match self.fold_param_value(value, &scope.values.keys.overlaid(&scope.values.unrolled)) {
+                Some(value) => match self.fold_param_value(value, &self.key_bindings(scope, key)) {
                     Ok(value) => Some(value),
                     Err(fault) => {
                         self.const_fault(&fault, "the value of a param that fixes structure");
@@ -282,7 +282,7 @@ impl StructureLowering<'_, '_, '_> {
                 None => None,
             };
             let value = self.key_value((module, instance), key, written, &values, (file, span))?;
-            self.bind_param(&mut values, key, value);
+            self.bind_key(&mut values, key, value);
         }
         Some(values)
     }
@@ -419,7 +419,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut keys = Bindings::new();
         for key in self.state.structure.keys.of(template.module).to_vec() {
             let written = match fields.iter().find(|field| field.resolution == PomResolution::Declaration(key)) {
-                Some(field) => match self.fold_param_value(field.value, &scope.values.keys.overlaid(&scope.values.unrolled)) {
+                Some(field) => match self.fold_param_value(field.value, &self.key_bindings(scope, key)) {
                     Ok(value) => Some(value),
                     Err(fault) => {
                         self.const_fault(&fault, "the value of a param that fixes structure");
@@ -429,7 +429,7 @@ impl StructureLowering<'_, '_, '_> {
                 None => constants.iter().find(|(param, _, _)| *param == key).map(|(_, value, _)| *value),
             };
             let value = self.key_value((template.module, instance), key, written, &keys, (file, span))?;
-            self.bind_param(&mut keys, key, value);
+            self.bind_key(&mut keys, key, value);
         }
         Some((given, keys))
     }

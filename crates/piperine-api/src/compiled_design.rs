@@ -15,9 +15,9 @@ use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
 use crate::project::Project;
-use crate::request::RunSpec;
+use crate::request::{RequestAnalysis, RunSpec};
 use crate::session::observables::ObservablePath;
-use crate::session::{FrontEnd, LinkFailure, ParamTarget, ResolvedRequest, Session, SessionBuilt};
+use crate::session::{FrontEnd, LinkFailure, ParamPath, ParamTarget, ResolvedRequest, Session, SessionBuilt};
 
 /// A design elaborated, compiled and loaded once. `Send + Sync`; a clone is another handle on the same design.
 #[derive(Clone)]
@@ -244,6 +244,13 @@ impl DesignStructure {
             let target = ParamTarget::resolve_text(ir, top, entry)?;
             if target.param.fixes_design(ir) {
                 bound.insert(target.label(), text.trim().to_string());
+            }
+        }
+        // the run starts at the first point of its sweep, whose value an initial value that reads the param holds
+        if let RequestAnalysis::Dc { sweep, from, .. } = &spec.analysis {
+            let swept = ParamPath::resolve(ir, top, sweep)?;
+            if swept.gives_an_initial_value(ir) {
+                bound.insert(swept.label(), HostValue::Real(*from).shown());
             }
         }
         Ok(DesignStructure { structural: bound.into_iter().collect(), ..DesignStructure::named(spec) })

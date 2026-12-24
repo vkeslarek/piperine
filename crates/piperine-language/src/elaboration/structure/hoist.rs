@@ -297,6 +297,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.call = Some(call);
         frame.prefix = prefix;
         frame.params = bound;
+        frame.initial_params = folded.initial;
         frame.deferred_params = folded.deferred;
         frame.unrolled = scope.values.unrolled.clone();
         frame.loop_ordinals = scope.values.loop_ordinals.clone();
@@ -352,8 +353,11 @@ impl StructureLowering<'_, '_, '_> {
             frame.inputs.insert(*port, argument);
             // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
             // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
-            if let Some(constant) = argument.and_then(|argument| self.state.constants.value(argument, caller).ok()) {
+            let Some(argument) = argument else { continue };
+            if let Ok(constant) = self.state.constants.value(argument, caller) {
                 frame.params.insert(*port, constant);
+            } else if let Ok(constant) = self.state.constants.value(argument, &caller.for_initial_values()) {
+                frame.initial_params.insert(*port, constant);
             }
         }
     }

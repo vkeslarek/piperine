@@ -259,9 +259,25 @@ impl ParamPath {
         }
     }
 
-    /// Whether another value of this param is another design: it selects the body at elaboration, or a read took it there (§8.2.8).
+    /// Whether another value of this param before a run is another design: it selects the body at elaboration, an initial value reads it,
+    /// or a read took it there (§8.2.8).
     pub(crate) fn fixes_design(&self, ir: &Ir) -> bool {
-        self.selects_body(ir) || self.reader(ir).is_some()
+        self.selects_body(ir) || self.gives_an_initial_value(ir) || self.reader(ir).is_some()
+    }
+
+    /// Whether an initial value reads this param, which is not structural (§8.1.2): the design holds the initial value of the param's
+    /// value at elaboration, and the param is written during a run as any other.
+    pub(crate) fn gives_an_initial_value(&self, ir: &Ir) -> bool {
+        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().initial_params().contains(&self.param))
+    }
+
+    /// `E0803` for a write of a param an initial value reads made between the open of a session and the start of its run: the analysis
+    /// starts from the initial value of the params in force then (§5.1.9), and the design holds the one of the open.
+    pub(crate) fn refuse_before_the_start(&self, ir: &Ir) -> Result<(), Failure> {
+        if !self.gives_an_initial_value(ir) {
+            return Ok(());
+        }
+        Err(Failure::Host { code: "E0803", message: format!("an initial value reads `{}` and was computed when the design was elaborated, so a write between the open and the start of the run would leave it as it was: give the value as a request param (before `open`), or write it once the run has begun", self.label()) })
     }
 
     /// Whether this param's value selects the body at elaboration (the IR marks it a key param): the elaborator takes a
@@ -863,10 +879,33 @@ impl Session {
     fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts).with_observed(&spec.print);
         let bound = bound.with_read_nodes(spec.named_nodes().map(|(_, entry)| entry), spec.print.is_empty());
-        match Elaborator::new(&design).run_with(&top, &bound) {
+        let bound = match &spec.analysis {
+            RequestAnalysis::Dc { sweep, from, .. } => bound.with_first_point(sweep, *from),
+            _ => bound,
+        };
+        match Session::elaborated_ir(&design, &top, bound) {
             Ok(ir) => Ok((Arc::new(ir), top, DeclaredItems::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
         }
+    }
+
+    /// The IR of `design` at `top` for the bindings `bound`. A design only the first point of its `dc` sweep breaks is refused by the
+    /// code of a point (§23.1 rule 5): a `where` it makes false is `E0802`.
+    fn elaborated_ir(design: &Design, top: &str, bound: piperine_language::elaboration::StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+        let refused = match Elaborator::new(design).run_with(top, &bound) {
+            Ok(ir) => return Ok(ir),
+            Err(refused) => refused,
+        };
+        Elaborator::new(design).run_with(top, &bound.without_first_point())?;
+        Err(refused
+            .into_iter()
+            .map(|mut found| {
+                if found.diagnostic.code == "E0317" {
+                    found.diagnostic.code = Cow::Borrowed("E0802");
+                }
+                found
+            })
+            .collect())
     }
 
     /// The stages of an open up to `last` and no further: what a bench that times one stage runs at a size whose later

@@ -367,7 +367,12 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
-        let structural = ty == ValueType::Text || self.state.structure.keys.is_key(module, param);
+        let is_key = self.state.structure.keys.is_key(module, param);
+        let is_initial = is_key && self.state.structure.keys.is_initial(param);
+        let structural = ty == ValueType::Text || (is_key && !is_initial);
+        if is_initial {
+            self.state.digital.structure.initial_params.push(plan.name.clone());
+        }
         // a default that reads earlier params reads key params only, which the body fixes (§8.1.16)
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
             Ok(default) => default,
@@ -494,7 +499,7 @@ impl StructureLowering<'_, '_, '_> {
             (init, false) => init,
         };
         let init = match init {
-            Some(expr) => match self.elaboration.state.constants.value(expr, &self.frame_bindings(frame)) {
+            Some(expr) => match self.elaboration.state.constants.value(expr, &self.frame_bindings(frame).for_initial_values()) {
                 Ok(TypeConstant::Real(value)) => Some(value),
                 // the checker holds the initial value of a node to `f64` (`E0210`)
                 Ok(_) => {

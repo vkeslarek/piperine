@@ -9,6 +9,8 @@
 //!   condition that depends on params only and encloses a contribution to a branch that has a
 //!   potential contribution (*structural*), and, transitively, a param read by the value a
 //!   placement gives a key param of its child (a fixpoint), through the `let`s, the conditions and the arms of that value.
+//! * A param that only an initial value reads is a key and is not structural (§8.1.2): the initial value is folded, and every other read
+//!   of the param reads it in place, so a host writes it during a run (`initial_params.rs`).
 //! * A module with no key param has one body, its id the position of the module among the
 //!   unkeyed modules in first-reach order, as before this feature: no existing body moves.
 //! * A keyed module's variants take their ids on request after every unkeyed body
@@ -60,6 +62,10 @@ impl BodyKey {
 #[derive(Default)]
 pub(in crate::elaboration) struct KeyParams {
     by_module: BTreeMap<DeclarationId, Vec<DeclarationId>>,
+    /// The keys that are so for an initial value alone (`initial_params.rs`).
+    initial: BTreeSet<DeclarationId>,
+    /// Whether the initial values are being classified: a key found from now on is one of `initial`.
+    reads_initial_values: bool,
 }
 
 impl KeyParams {
@@ -73,6 +79,11 @@ impl KeyParams {
         self.of(module).contains(&param)
     }
 
+    /// Whether the key param `param` is one for an initial value alone: the body folds it there and reads it in place elsewhere.
+    pub(in crate::elaboration) fn is_initial(&self, param: DeclarationId) -> bool {
+        self.initial.contains(&param)
+    }
+
     /// Records `param` as a key of `module`; `true` when it was not one.
     fn add(&mut self, module: DeclarationId, param: DeclarationId, order: &[DeclarationId]) -> bool {
         let keys = self.by_module.entry(module).or_default();
@@ -81,6 +92,9 @@ impl KeyParams {
         }
         keys.push(param);
         keys.sort_by_key(|k| order.iter().position(|p| p == k));
+        if self.reads_initial_values {
+            self.initial.insert(param);
+        }
         true
     }
 }
@@ -574,12 +588,6 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        // A param read by the initial value of a node or a carrier is structural too: the body folds it.
-        for module in with_generic {
-            for param in self.params_read_by_initial_values(*module) {
-                self.add_key(*module, param);
-            }
-        }
         // A param read by the range of an `analog` loop that is unrolled is structural too: each iteration is lowered at elaboration (§11 rule 12).
         for module in modules {
             let mut read = Vec::new();
@@ -601,7 +609,25 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        // A param read by the value a placement gives a key param of its child is a key too.
+        self.add_keys_that_feed_keys(with_generic);
+        // A param read by the initial value of a node or a carrier is a key and is not structural (§8.1.2): the body folds it there. What
+        // was found so far is structural, whatever initial value reads it too. A function value is fixed at elaboration (§8.1.19).
+        self.state.structure.keys.reads_initial_values = true;
+        for module in with_generic {
+            for param in self.params_read_by_initial_values(*module) {
+                self.add_key(*module, param);
+            }
+        }
+        self.add_keys_that_feed_keys(with_generic);
+        self.state.structure.keys.reads_initial_values = false;
+        let functions: Vec<DeclarationId> = self.state.structure.keys.initial.iter().copied().filter(|param| self.is_module_param(*param)).collect();
+        for function in functions {
+            self.state.structure.keys.initial.remove(&function);
+        }
+    }
+
+    /// Adds the params read by the value a placement gives a key param of its child to the keys, through any number of placements.
+    fn add_keys_that_feed_keys(&mut self, with_generic: &[DeclarationId]) {
         let mut changed = true;
         while changed {
             changed = false;
@@ -766,12 +792,14 @@ impl StructureLowering<'_, '_, '_> {
     /// Whether the operator `module` folds its operand `input` at elaboration: the initial value of one of
     /// its nodes or carriers reads it, or it gives it to an operand of an operator it places that is folded the same way. An
     /// operator that folds an operand has each argument given to it read as a constant, so the params the argument reads are
-    /// structural in the placer. `visited` are the modules being asked, so a placement cycle ends.
+    /// structural in the placer, or keys for its initial values alone when only an initial value folds the operand, which is asked once
+    /// the initial values are classified. `visited` are the modules being asked, so a placement cycle ends.
     fn operator_folds_operand(&self, module: DeclarationId, input: DeclarationId, visited: &mut Vec<DeclarationId>) -> bool {
         if !self.state.design.declares_result(module) || visited.contains(&module) {
             return false;
         }
-        if self.params_read_by_initial_values(module).contains(&input) || self.operands_read_by_optional_inputs(module).contains(&input) {
+        let reads_initial_values = self.state.structure.keys.reads_initial_values;
+        if (reads_initial_values && self.params_read_by_initial_values(module).contains(&input)) || self.operands_read_by_optional_inputs(module).contains(&input) {
             return true;
         }
         visited.push(module);
@@ -796,7 +824,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params of the operator `module` that decide the body of an instance it places (§8.3: a child of an operator is a child of
     /// the body that holds it, which is lowered once for each value of them): those a value it gives a key param reads, and those the
-    /// default of one of them reads. `visited` are the operators being asked, so a placement cycle ends.
+    /// default of one of them reads; and, once the initial values are classified, those its own initial values read, which the body
+    /// that holds it folds. `visited` are the operators being asked, so a placement cycle ends.
     fn operator_keys(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> Vec<DeclarationId> {
         if visited.contains(&module) {
             return Vec::new();
@@ -804,6 +833,9 @@ impl StructureLowering<'_, '_, '_> {
         visited.push(module);
         let mut keys: Vec<DeclarationId> = self.params_that_feed_keys_within(module, visited).into_iter().map(|(_, param)| param).collect();
         visited.pop();
+        if self.state.structure.keys.reads_initial_values {
+            keys.extend(self.params_read_by_initial_values(module));
+        }
         let mut next = 0;
         while let Some(key) = keys.get(next).copied() {
             next += 1;
@@ -873,7 +905,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let mut keyed = Bindings::new();
         for key in &keys {
-            self.bind_param(&mut keyed, *key, values.get(*key)?);
+            self.bind_key(&mut keyed, *key, values.key_value(*key)?);
         }
         let key = BodyKey { host: host.map(str::to_string), ..self.body_key(module, instance, values, multipliers)? };
         if let Some(id) = self.state.structure.body_variants.ids.get(&key) {
@@ -889,7 +921,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The key of the body the instances of `module` share under `multipliers` when its params hold `values`. `None` when a key param has no value in `values`.
     pub(super) fn body_key(&self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<BodyKey> {
-        let texts = self.state.structure.keys.of(module).iter().map(|key| values.get(*key).map(|value| self.key_text(value))).collect::<Option<Vec<_>>>()?;
+        let texts = self.state.structure.keys.of(module).iter().map(|key| values.key_value(*key).map(|value| self.key_text(value))).collect::<Option<Vec<_>>>()?;
         Some(BodyKey { module, instance: instance.cloned(), values: texts, multipliers: multipliers.to_vec(), host: None })
     }
 
@@ -1163,6 +1195,8 @@ pub struct StructuralOverrides {
     read_nodes: Vec<String>,
     /// Whether the host reads the top's own signals.
     reads_top: bool,
+    /// The param a `dc` run sweeps and its value at the first point (`with_first_point`).
+    first_point: Option<(String, f64)>,
 }
 
 /// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
@@ -1200,6 +1234,19 @@ impl StructuralOverrides {
     /// unit enum's variant name, `None` and `Some(value)` select the variant of their value.
     pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {
         self.entries.extend(texts.iter().map(|(entry, text)| (entry.clone(), StructuralGiven::Text(text.clone()))));
+        self
+    }
+
+    /// These bindings of a host whose `dc` run sweeps the param `entry` from `value`: the analysis starts with the param there, so an
+    /// initial value that reads it does too (§5.1.9), over any other binding of it. A param no initial value reads ignores it.
+    pub fn with_first_point(mut self, entry: &str, value: f64) -> StructuralOverrides {
+        self.first_point = Some((entry.to_string(), value));
+        self
+    }
+
+    /// These bindings with no first point of a sweep.
+    pub fn without_first_point(mut self) -> StructuralOverrides {
+        self.first_point = None;
         self
     }
 
@@ -1268,10 +1315,19 @@ impl StructuralOverrides {
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
     /// `top` (the first segment of every instance path); a name with no dot is a param of `top` itself.
     fn value(&self, top: &str, instance: &str, param: &str) -> Option<&StructuralGiven> {
-        self.entries.iter().rev().find_map(|(entry, value)| {
-            let (path, name) = entry.rsplit_once('.').unwrap_or((top, entry));
-            (name == param && (path == instance || format!("{top}.{path}") == instance)).then_some(value)
-        })
+        self.entries.iter().rev().find_map(|(entry, value)| Self::names(entry, (top, instance, param)).then_some(value))
+    }
+
+    /// The value the first point of a `dc` sweep gives `param` of the instance at `instance`, when it is the param swept.
+    fn at_first_point(&self, top: &str, instance: &str, param: &str) -> Option<StructuralGiven> {
+        let (entry, value) = self.first_point.as_ref()?;
+        Self::names(entry, (top, instance, param)).then_some(StructuralGiven::Number(*value))
+    }
+
+    /// Whether `entry` names `param` of the instance at `instance`, in full or relative to `top`.
+    fn names(entry: &str, (top, instance, param): (&str, &str, &str)) -> bool {
+        let (path, name) = entry.rsplit_once('.').unwrap_or((top, entry));
+        name == param && (path == instance || format!("{top}.{path}") == instance)
     }
 }
 
@@ -1311,7 +1367,11 @@ impl StructureLowering<'_, '_, '_> {
         if !self.state.structure.keys.is_key(module, key) {
             return None;
         }
-        let given = self.host_given(path, &plans[index].name)?;
+        let first_point = match self.state.structure.keys.is_initial(key) {
+            true => self.state.overrides.at_first_point(path.split('.').next().unwrap_or(path), path, &plans[index].name),
+            false => None,
+        };
+        let given = first_point.or_else(|| self.host_given(path, &plans[index].name))?;
         if self.refuse_fixed_param(path, &plans[index], &given, at) {
             return None;
         }
