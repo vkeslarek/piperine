@@ -138,7 +138,7 @@ impl KeywordOverrides {
             "simparam" => request.simparam = KeywordOverrides::numbers(py, key, value)?,
             "table_file" => request.table_file = Some(KeywordOverrides::path(py, key, value)?),
             "record_file" => request.record_file = Some(KeywordOverrides::path(py, key, value)?),
-            "csv" | "records" | "plot" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
+            "csv" | "records" | "plot" | "raw" | "raw_format" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
             "resolution" | "time_resolution" => KeywordOverrides::resolution(py, request, state, key, value)?,
             // the batch flags; `optimize` has no flag, so it is a key of a run table and the arguments of `Project.optimize`
             "sweeps" => request.sweeps = KeywordOverrides::strings(py, key, value)?,
