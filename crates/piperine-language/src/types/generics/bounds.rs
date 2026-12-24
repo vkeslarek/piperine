@@ -838,7 +838,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The connections of a placement through a template param bounded by `Fn(P)` (§8.4.5): a node input takes what a port of
     /// that nature takes at a placement, a node of a compatible nature or `gnd` (§8.1.10, `connect`); any other input is an
-    /// argument of its type. `None` after an arity mismatch.
+    /// argument of its type, and a carrier given to one may be the instance's to drive. `None` after an arity mismatch.
     fn connect_through_bound(&mut self, expr: BodyExpressionId, params: &[CheckedType], views: &[BundleView], args: &[BodyArgument]) -> Option<()> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -853,7 +853,10 @@ impl GenericsSolver<'_, '_> {
                     self.modules().connect(arg.value, &format!("the node input {} of the `Fn` bound", position + 1), ty, &found);
                 }
                 _ if self.modules().is_bundle_type(ty) => self.modules().connect_bundle_input(arg.value, ty, views.get(position).copied().unwrap_or(BundleView::Producer), position),
-                _ => self.expressions().check_argument(arg.value, ty),
+                _ => {
+                    self.expressions().check_argument(arg.value, ty);
+                    self.modules().hand_over_by_instance(arg.value);
+                }
             }
         }
         Some(())

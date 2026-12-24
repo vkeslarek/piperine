@@ -694,6 +694,24 @@ impl ModuleTyping<'_, '_> {
         self.state.carriers.hand_over(decl, element, span, file);
     }
 
+    /// The connection `arg` to an input of an `Fn(P)` bound (§8.4.5). `P` writes the type of a carrier and no direction: the module
+    /// each instance places has it, and at an `out` port the carrier's drive is that instance's (§5.2.6). So the carrier is handed
+    /// over as one only elaboration knows the elements of, and what follows from it (`E0187`, `E0223`, `E0220`) is judged per
+    /// instance; what may not be handed over (an `in` port, a signal with a `where`) is judged there too, where a port is `out`.
+    pub(in crate::types) fn hand_over_by_instance(&mut self, arg: BodyExpressionId) {
+        let Some((decl, held)) = self.carriers().declared_port(arg) else { return };
+        let kept = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(port) => port.direction == Some(Direction::In),
+            DeclarationKind::Signal(signal) => signal.where_.is_some(),
+            _ => true,
+        };
+        if kept || !matches!(held.innermost(), CheckedType::Carrier { .. }) || self.is_field_of_a_bundle_reference(arg) {
+            return;
+        }
+        let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
+        self.state.carriers.hand_over(decl, crate::types::carrier::element_target::Element::Unfolded, span, file);
+    }
+
     /// [`ModuleTyping::hand_over`] of the elements `element` of a carrier no expression names: a field of a bundle given whole
     /// (`s.valid`), or of an element of an array of bundles (`lanes[k]` hands the element `k` of the leaf `lanes.a`). `place` is
     /// the expression that names the bundle: one written inside generation reaches the carrier in the iterations elaboration
