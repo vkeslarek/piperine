@@ -342,6 +342,41 @@ impl Design {
         read
     }
 
+    /// The names the pattern `pattern` defines, in source order, each with the declaration a read of it resolves to: a name the
+    /// alternatives of an or-pattern all bind is one name (§1.6.8), that of the last alternative. A name bound twice where no
+    /// alternative stands between (§1.6.10), or by some alternatives alone, stays as often as it is written there.
+    pub fn names_defined_by(&self, pattern: PatternId) -> Vec<(String, DeclarationId)> {
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { name, sub, binding, .. } => {
+                let inside = sub.iter().flat_map(|sub| self.names_defined_by(*sub));
+                std::iter::once((name.text.clone(), *binding)).chain(inside).collect()
+            }
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => items.iter().flat_map(|item| self.names_defined_by(*item)).collect(),
+            BodyPatternKind::Struct { fields, .. } => fields
+                .iter()
+                .flat_map(|field| {
+                    let own = field.binding.map(|binding| (field.name.text.clone(), binding));
+                    own.into_iter().chain(field.pattern.iter().flat_map(|inner| self.names_defined_by(*inner)))
+                })
+                .collect(),
+            BodyPatternKind::Or(alternatives) => self.names_of_alternatives(alternatives),
+            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => Vec::new(),
+        }
+    }
+
+    /// The names the or-pattern of `alternatives` defines: those of the last one, then each an earlier one binds that no later one
+    /// does, or binds more often.
+    fn names_of_alternatives(&self, alternatives: &[PatternId]) -> Vec<(String, DeclarationId)> {
+        let mut defined: Vec<(String, DeclarationId)> = Vec::new();
+        for alternative in alternatives.iter().rev() {
+            let bound = self.names_defined_by(*alternative);
+            let times = |names: &[(String, DeclarationId)], name: &str| names.iter().filter(|(other, _)| other == name).count();
+            let more: Vec<(String, DeclarationId)> = bound.iter().enumerate().filter(|(at, (name, _))| times(&bound[..*at], name) >= times(&defined, name)).map(|(_, entry)| entry.clone()).collect();
+            defined.extend(more);
+        }
+        defined
+    }
+
     /// Whether the bound `path` names a trait that is `Nature` or reaches it through its supertraits, however far
     /// (`Continuous: Nature`, `Flow<Q>: Continuous`): the parameter it bounds stands for a nature (§3.7.3, §4).
     pub fn bound_gives_nature(&self, path: PathId) -> bool {

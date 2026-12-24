@@ -462,6 +462,25 @@ fn a_continuation_variable_of_a_model_shadows_the_core_one() {
 }
 
 #[test]
+fn a_name_the_alternatives_of_a_body_let_bind_is_one_name() {
+    // §1.6.8 with §8.2.11: each alternative binds the name, so it is defined once, by the declaration a read resolves to, that of the
+    // last alternative; the pattern keeps both as they are written
+    let design = PomSource::build("module M() { let ((a, _) | (_, a)) = (1, 2); let b = a; }");
+    assert!(PreludeDesign::with_code(&design, "E0330").is_empty(), "{:?}", design.diagnostics());
+    let module = design.module("M").expect("M");
+    let written: Vec<_> = module.lets()[0].bindings().iter().map(|binding| binding.declaration().id()).collect();
+    assert_eq!(written.len(), 2);
+    assert_eq!(module.named("a").map(|binding| binding.declaration().id()), Some(written[1]));
+    let PomResolution::Declaration(read) = NameResolutions::one(&design, "a")[0] else { panic!("`a` resolves to its declaration") };
+    assert_eq!(read, written[1]);
+    // a name twice in one alternative, whichever it is, and a name another item has stay `E0330`, reported once
+    for items in ["let ((a, a) | (a, _)) = (1, 2);", "let ((a, _) | (a, a)) = (1, 2);", "let a = 3; let ((a, _) | (_, a)) = (1, 2);", "let ((a, _) | (_, a)) = (1, 2); signal a: f64;"] {
+        let design = PomSource::build(&format!("module M() {{ {items} }}"));
+        assert_eq!(PreludeDesign::with_code(&design, "E0330").len(), 1, "{items}: {:?}", design.diagnostics());
+    }
+}
+
+#[test]
 fn duplicate_member_name_is_e0330() {
     let src = "module M(a: Electrical, a: Electrical) { p: f64 = 1.0; signal p: f64; let q = 1; let q = 2; }\nmodule N() { x: f64; signal y: f64; signal z: f64; }\n";
     let design = PomSource::build(src);

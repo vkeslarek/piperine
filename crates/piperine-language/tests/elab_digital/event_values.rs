@@ -171,6 +171,21 @@ fn an_or_pattern_takes_an_event_from_one_part_of_the_value() {
 }
 
 #[test]
+fn an_or_pattern_of_a_module_body_let_takes_an_event_from_one_part_of_the_value() {
+    // as in a function (Appendix B.2.1, row 4), of a `let` of the module body (§8.2.13): alternatives that take the name from one part
+    // name its event, and from different parts are `E0188`
+    let source = |pattern: &str| {
+        format!("module Top(in clk: Bit, out q: Bit = false) {{ wide: bool = true; let {pattern} = (wide, clk.rise(), clk.fall()); }}\ndigital for Top {{ on e {{ q <- true; }} }}\n")
+    };
+    let printed = EventValueSource::printed(&source("((true, _, e) | (_, _, e))"));
+    let written = EventValueSource::printed("module Top(in clk: Bit, out q: Bit = false) { }\ndigital for Top { on clk.fall() { q <- true; } }\n");
+    assert_eq!(EventValueSource::events(&printed), EventValueSource::events(&written));
+    let found = SourceElaboration::run(&source("((true, e, _) | (_, _, e))"), "Top").expect_err("different parts");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"]);
+    assert!(found[0].diagnostic.message.contains("different parts of the value"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
 fn an_event_held_in_a_reaction_is_whether_it_fired() {
     // §13 rule 2: in a reaction body an `Event` reads as a `bool`, so one stored in a struct there is that `bool`, read once
     let source = "struct Pair { a: Event, b: Event }\n\

@@ -180,6 +180,23 @@ fn a_function_body_reads_the_name_that_matched() {
 }
 
 #[test]
+fn a_module_body_let_reads_the_name_that_matched() {
+    // `a` is always the first part; `b` is the third part of `t` until `t` starts with `true`, then the second; `d` is 8, the second;
+    // the parent reads 6 of the child; iteration 1 gives 1
+    OrPatterns::digital(
+        "k: bool = true; signal t: Bit<(bool, u8, u8)> = (false, 3, 4);
+         let ((a, _) | (_, a)) = (1u8, 5u8); let ((true, b, _) | (_, _, b)) = t; let (c, ((true, d, _) | (_, _, d))) = (7u8, (k, 8u8, 9u8));
+         let child = Child();
+         for g in 0..2 { let ((e, _) | (_, e)) = (g as u8, 9u8); signal made: Bit<u8>; made = e; }
+         signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8>; signal s3: Bit<u8> = 0; signal s4: Bit<u8>; signal s5: Bit<u8>;
+         s0 = a; s1 = b; s2 = c + d; s4 = child.m; s5 = made[1]; }
+module Child() { pub let ((m, _) | (_, m)) = (6u8, 2u8); }
+digital for Top { on at(1n) { s3 <- b; } on at(2n) { t <- (true, 3, 4); } }",
+        &[1, 3, 15, 4, 6, 1],
+    );
+}
+
+#[test]
 fn a_constant_reads_the_name_that_matched() {
     OrPatterns::digital("signal s0: Bit<u8> = FIRST; signal s1: Bit<u8> = SECOND; signal s2: Bit<u8> = THIRD; signal s3: Bit<u8> = PAYLOAD; signal s4: Bit<u8> = pick((1, 5)); }", &[1, 5, 4, 6, 5]);
 }

@@ -28,3 +28,14 @@ fn ref02_ac1_row_pattern_family_reached_match_pattern_pattern() {
     let (_, found) = CheckedSource::body_diagnostics("", "let (a, b): (u8, u8);");
     assert_eq!(CheckedSource::codes(&found), ["E0183"]);
 }
+
+#[test]
+fn an_or_pattern_of_a_module_body_let_binds_the_same_names_and_takes_every_value() {
+    // §1.6.8 and §1.6.11 in a `let` of a module body: alternatives that bind different names, or that together leave a value out, are `E0184`
+    let source = |pattern: &str| format!("module Top() {{ let {pattern} = (1u8, 2u8); }}");
+    assert_eq!(CheckedSource::outcome(&source("((a, _) | (_, a))")), []);
+    for pattern in ["((a, _) | (_, b))", "((a, b) | (a, _))", "((1, a) | (a, 2))"] {
+        let codes: Vec<String> = CheckedSource::outcome(&source(pattern)).into_iter().map(|(code, _)| code).collect();
+        assert_eq!(codes, ["E0184"], "{pattern}");
+    }
+}

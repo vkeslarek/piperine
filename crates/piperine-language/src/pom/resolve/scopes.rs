@@ -201,7 +201,8 @@ impl<'design> ScopeCollector<'design> {
 
     /// The ports, params, signals and `let` names under `parent`, entering
     /// generations (their loop bindings are not members). A `let` contributes
-    /// the names of its pattern, not those bound inside its value.
+    /// the names of its pattern, not those bound inside its value; a name the alternatives of an
+    /// or-pattern bind is one (§1.6.8).
     fn collect_members(&self, parent: DeclarationId, out: &mut Named) {
         for child in &self.design.declaration_data(parent).children {
             let data = self.design.declaration_data(*child);
@@ -214,16 +215,7 @@ impl<'design> ScopeCollector<'design> {
                 DeclarationKind::Let(l) => {
                     // Only the names the `let`'s own pattern binds: a `match` arm or an `if let` in
                     // its value binds names of that arm alone, which are no members.
-                    let pat = self.design.pattern_node(l.pattern).span;
-                    for binding in &data.children {
-                        let b = self.design.declaration_data(*binding);
-                        if let (DeclarationKind::Binding(_), Some(name)) = (&b.kind, &b.name)
-                            && b.span.start >= pat.start
-                            && b.span.end <= pat.end
-                        {
-                            out.push((name.text.clone(), *binding));
-                        }
-                    }
+                    self.design.names_defined_by(l.pattern).into_iter().for_each(|entry| out.push(entry));
                 }
                 DeclarationKind::Generation(_) => self.collect_members(*child, out),
                 _ => {}

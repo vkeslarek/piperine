@@ -299,16 +299,16 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `let x = value;` in a module body: the binding takes the type of the value (a placement
-    /// gives it the placed module).
+    /// gives it the placed module). A tuple and an or-pattern take the value apart as any `let` does.
     pub(super) fn module_let(&mut self, decl: DeclarationId, data: &LetData) {
         let pat = self.state.design.pattern_node(data.pattern).clone();
         let file = self.state.design.declaration_data(pat.owner).file;
-        if matches!(pat.kind, BodyPatternKind::Tuple(_)) {
+        if matches!(pat.kind, BodyPatternKind::Tuple(_) | BodyPatternKind::Or(_)) {
             self.patterns().let_pattern(file, data.pattern, None, Some(data.value), None);
             return;
         }
         let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
-            self.coded(file, "E0180", pat.span, "a `let` of a module body takes a name or a tuple of names (§8.2.13)".to_string(), "no other pattern here");
+            self.coded(file, "E0180", pat.span, "a `let` of a module body takes a name, a tuple or an or-pattern (§8.2.13)".to_string(), "no other pattern here");
             self.carriers().infer_event_position(data.value);
             return;
         };
