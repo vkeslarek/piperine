@@ -18,7 +18,8 @@ use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservedEvent, WatchSet};
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, RecordPlace, RecordTangent, RoundedCall, RoundedSite, SampleTangents, Tangent, TangentCause, TangentSeed};
+use piperine_digital_solver::tangent::rounding::{RoundedCall, RoundedSite};
+use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, RecordPlace, RecordTangent, SampleTangents, Tangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 use crate::analyses::gradient::{GradientRequest, ParamTangent, RoundedPlace};
