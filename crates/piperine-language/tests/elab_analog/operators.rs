@@ -370,3 +370,19 @@ fn a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value() {
         assert_eq!(ir.to_string().contains("bound_step("), statements.contains("capped"), "{statements}: {ir}");
     }
 }
+
+#[test]
+fn a_rate_a_reaction_of_an_operator_reads_first_keeps_its_input_over_the_locals_of_the_body() {
+    // §14.5: the state of a `ddt` is one of the body, whoever reads it first. The reaction of a hoisted operator is lowered before
+    // the `analog` block of the body, and the value its site reads binds a local (`step`): the local has a number of its own, beside
+    // the one the `match` of the block binds (`Ir::check` refuses two values of different types in one)
+    let operator = "#[derive(Repr, PartialEq)]\nenum Way { Follow, Hold }\n\
+        module Follower(x: f64) -> f64 { signal way: Bit<Way> = Way::Follow; signal held: Tracked; signal out: Tracked; let rate = ddt(held); potential(out) }\n\
+        analog for Follower { potential(held) +> x; match way { Way::Follow => { potential(out) +> x; }, Way::Hold => { potential(out) +> 1.0; }, } }\n\
+        digital for Follower { on above(out) { way <- if rate > 1.0 { Way::Hold } else { Way::Follow }; } }\n";
+    let top = |placement: &str| format!("module Top() {{ signal go: Bit = true; let step = if go {{ 1.0 }} else {{ 0.0 }}; let y = {placement}; }}\n");
+    let ir = SourceElaboration::ir(&format!("{operator}{}", top("Follower(step)")), "Top");
+    let body = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert_eq!(body.derivatives().len(), 1, "{ir}");
+    SourceElaboration::ir(&top("slew(step, Some(1.0), Some(1.0))"), "Top");
+}
