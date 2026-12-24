@@ -12,7 +12,7 @@ use piperine_ir::TypeConstant;
 
 use super::reach::placement_params::DeferredParam;
 use super::StructureLowering;
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::Bindings;
 use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::types::Substitution;
 
@@ -90,40 +90,16 @@ impl StructureLowering<'_, '_, '_> {
             self.bind_param(&mut bound, *param, *value);
         }
         for (param, deferred) in &frame.deferred {
-            let value = self.deferred_value(frame, deferred, caller, &bound).map_err(|fault| self.const_fault(&fault, "a param value")).ok()?;
+            let (expression, read, substitution) = match deferred {
+                DeferredParam::Given(expression) => (*expression, caller.overlaid(&frame.unrolled), &frame.caller),
+                DeferredParam::Default(expression) => (*expression, bound.clone(), &frame.own),
+            };
+            let outer = self.state.constants.set_substitution(substitution.clone());
+            let folded = self.fold_param_value(expression, &read);
+            self.state.constants.set_substitution(outer);
+            let value = folded.map_err(|fault| self.const_fault(&fault, "a param value")).ok()?;
             self.bind_param(&mut bound, *param, value);
         }
         Some(bound)
-    }
-
-    /// [`StructureLowering::values_in_frames`] with each value that does not fold left unbound, and no diagnostic.
-    pub(super) fn known_values_in_frames(&mut self, parent: &Bindings, frames: &[FrameParams]) -> Bindings {
-        let mut read = parent.clone();
-        for frame in frames {
-            let mut bound = Bindings::new();
-            for (param, value) in &frame.constants {
-                self.bind_param(&mut bound, *param, *value);
-            }
-            for (param, deferred) in &frame.deferred {
-                if let Ok(value) = self.deferred_value(frame, deferred, &read, &bound) {
-                    self.bind_param(&mut bound, *param, value);
-                }
-            }
-            read = bound;
-        }
-        read
-    }
-
-    /// The value of the param of `frame` read as `deferred`: over `caller`, the params of its placer, or over `bound`, the params of
-    /// `frame` before it.
-    fn deferred_value(&mut self, frame: &FrameParams, deferred: &DeferredParam, caller: &Bindings, bound: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let (expression, read, substitution) = match deferred {
-            DeferredParam::Given(expression) => (*expression, caller.overlaid(&frame.unrolled), &frame.caller),
-            DeferredParam::Default(expression) => (*expression, bound.clone(), &frame.own),
-        };
-        let outer = self.state.constants.set_substitution(substitution.clone());
-        let folded = self.fold_param_value(expression, &read);
-        self.state.constants.set_substitution(outer);
-        folded
     }
 }

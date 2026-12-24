@@ -129,7 +129,6 @@ impl StructureLowering<'_, '_, '_> {
         }
         let plan = self.instance_plan(&placing, &bindings)?;
         self.judge_initial_values(&plan.initial_conditions, &bindings, &placing.path);
-        self.judge_placed_conditions(&plan.placed_conditions, &bindings);
         let declared_by = self.state.builder.next_instance_id();
         let mut ports = placing.ports.iter().copied();
         let mut nodes = Vec::new();
