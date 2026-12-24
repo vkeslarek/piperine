@@ -249,7 +249,11 @@ impl<'a> PlanNetlist<'a> {
         // a drive of one element writes a scalar pin bound to that element of the array net (`PlanPins::element_drives`)
         for drive in body.drives().iter().filter(|d| d.element.is_some() && d.after.is_none()) {
             let window = match (instance.net(drive.carrier as usize), drive.element) {
-                (Some(net), Some(first)) => BindPort::Window { net: net.path().to_string(), first, length: 1 },
+                (Some(net), Some(element)) => {
+                    // the element counts from the first one the parent gives the carrier
+                    let start = Self::window_of(instance, drive.carrier as usize, index).map_or(0, |window| window.first);
+                    BindPort::Window { net: net.path().to_string(), first: start + element, length: 1 }
+                }
                 _ => BindPort::Open,
             };
             ports.push(window);
@@ -323,13 +327,23 @@ impl<'a> PlanNetlist<'a> {
         ports
     }
 
-    /// The window of an array of carriers the parent of `instance` gives carrier `c` of it (an `in` or `out` port),
-    /// `None` when it is given the whole net, or `c` is no port the parent binds.
+    /// The window of its array net carrier `c` of `instance` stands for (an `in` or `out` port), `None` when it is the whole
+    /// net, or `c` is no port the parent binds. The parent gives it a window of a carrier of its own, which may itself stand for
+    /// a window its parent gives: the elements count from the start of that one.
     fn window_of(instance: piperine_ir::InstanceHandle<'_>, c: usize, index: &BindIndex) -> Option<piperine_ir::CarrierWindow> {
         let parent = instance.parent()?;
         let child = index.child_position(instance.id())?;
+        if !matches!(instance.body().carriers().get(c)?.role, CarrierRole::In | CarrierRole::Out) {
+            return None;
+        }
         let slot = index.port_slot(instance.body().id(), c)?;
-        parent.body().child_windows(child).get(slot).copied().flatten()
+        let given = parent.body().child_windows(child).get(slot).copied().flatten();
+        let carrier = parent.body().child_carriers(child).get(slot).copied().flatten();
+        let outer = carrier.and_then(|carrier| Self::window_of(parent, carrier as usize, index));
+        match (outer, given) {
+            (Some(outer), Some(given)) => Some(piperine_ir::CarrierWindow { first: outer.first + given.first, length: given.length }),
+            (outer, given) => given.or(outer),
+        }
     }
 
     /// The wiring this netlist cannot give the solver, as an error naming it (see `circuit`).

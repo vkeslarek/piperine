@@ -123,3 +123,27 @@ digital for Top { on at(1u) { go <- true; } }
     let (_, last) = ElementStarts::first_and_last(text, &["Top.seen"]);
     assert!((last[0] - 5.0).abs() < 1e-9, "5 V, found {}", last[0]);
 }
+
+#[test]
+fn a_row_handed_down_keeps_its_place_in_the_array() {
+    // `Middle` holds the second row of `grid` and hands its second element to `Leaf`, which starts it at 5 and makes it 9 at
+    // 1 us; `Middle` defines the first element as 2. The first row, which no port holds, stays at 7
+    let text = "module Leaf(out q: Bit<f64> = 5.0) { }
+digital for Leaf { on at(1u) { q <- 9.0; } }
+module Middle(out row: [Bit<f64>; 2]) { row[0] = 2.0; let leaf = Leaf(row[1]); }
+module Top() {
+    signal grid: [[Bit<f64>; 2]; 2] = [[7.0; 2]; 2];
+    signal first: Bit<f64>;
+    signal second: Bit<f64>;
+    signal third: Bit<f64>;
+    signal fourth: Bit<f64>;
+    first = grid[0][0];
+    second = grid[0][1];
+    third = grid[1][0];
+    fourth = grid[1][1];
+    let middle = Middle(grid[1]);
+}
+";
+    let nets = ["Top.first", "Top.second", "Top.third", "Top.fourth"];
+    assert_eq!(ElementStarts::first_and_last(text, &nets), (vec![7.0, 7.0, 2.0, 5.0], vec![7.0, 7.0, 2.0, 9.0]));
+}
