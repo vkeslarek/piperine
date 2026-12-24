@@ -1127,3 +1127,4 @@ piperine-solver	(unit tests) analyses/pencil.rs	a_capacitance_across_a_source_gi
 piperine-solver	(unit tests) analyses/pencil.rs	a_floating_capacitance_is_one_state	kept: asserts that two rows dependent in `C` leave one state; its nearest test, a_capacitance_across_a_source_gives_no_root, has a row with no derivative
 piperine-solver	(unit tests) analyses/pencil.rs	a_pencil_of_no_determinant_is_refused	kept: asserts the refusal of a pencil whose determinant is 0 at every frequency; its neighbours have roots
 piperine-solver	(unit tests) analyses/pz.rs	a_pencil_of_one_or_two_rows_has_its_roots	kept: asserts the roots of the two smallest pencils; its neighbours have three rows
+piperine-solver	(unit tests) analyses/pencil.rs	a_charge_that_is_off_is_no_state	kept: asserts that a slope of 1e-60 F gives no root and leaves the digits of the others; its neighbours have capacitances of a circuit
