@@ -3,7 +3,7 @@
 //! list its fields, so a field added later does not compile until it is placed.
 
 use super::super::sides::{AnalogSide, DigitalSide, InstantOutcome, Tick};
-use super::super::sink::SinkDelivery;
+use super::super::sink::{DeliveryBuffers, SinkDelivery};
 use super::super::statistics::StepStatistics;
 use super::host_run::RunHost;
 use super::instant_stage::StepInProgress;
@@ -16,7 +16,7 @@ pub(crate) struct ProtocolParts<D, A> {
     now: f64,
     now_tick: Tick,
     epoch: Tick,
-    delivery: SinkDelivery<'static>,
+    delivery: DeliveryBuffers,
     finished: Option<f64>,
     started: bool,
     samples: Vec<f64>,
@@ -36,7 +36,7 @@ impl<D, A> ProtocolParts<D, A> {
             now: 0.0,
             now_tick: 0,
             epoch: 0,
-            delivery: SinkDelivery::default(),
+            delivery: DeliveryBuffers::default(),
             finished: None,
             started: false,
             samples: Vec::new(),
@@ -97,7 +97,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             now_tick,
             epoch,
             in_transient: false,
-            delivery,
+            delivery: SinkDelivery::resumed(delivery),
             finished,
             started,
             samples,
@@ -137,7 +137,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             step,
             host,
         } = self;
-        let delivery = delivery.without_sink();
+        let delivery = delivery.into_buffers();
         let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host };
         (discrete, analog, parts)
     }

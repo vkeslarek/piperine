@@ -158,7 +158,7 @@ impl PartFive {
         // T4: the ramp passes 2.3 V at 2.3 ticks; the crossing is rounded up to tick 3, where the ramp is at 3 V
         let crossed = run.stream("crossed");
         assert_eq!(crossed.len(), 1, "{crossed:?}");
-        assert!(PartFive::is_ticks(crossed[0].time, 3.0), "{crossed:?}");
+        assert!(PartFive::is_ticks(crossed[0].time.expect("a time"), 3.0), "{crossed:?}");
         assert!((SourceOutcome::real(crossed[0], "level") - 3.0).abs() < 1e-6, "{crossed:?}");
         // T2: a commit due between two ticks is due at the nearest one: 1 + 2.6 = 3.6 is tick 4, 1 + 2.4 = 3.4 tick 3
         let (up, down) = (run.times("up"), run.times("down"));
