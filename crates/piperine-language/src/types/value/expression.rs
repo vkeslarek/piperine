@@ -397,11 +397,17 @@ impl ExpressionTyping<'_, '_> {
     /// The type of `init`, the value of a `let` that writes no type: in a `fn` and a module body a name may hold an `Event` (§13
     /// rule 8), so the value stands in an event position there; in a reaction body an event is read (§13 rule 2).
     pub(in crate::types) fn infer_let_value(&mut self, init: BodyExpressionId) -> Option<CheckedType> {
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
-            self.state.values.set_event_slot(init);
-        }
         self.modules().note_bundle_position(init);
-        self.infer(init)
+        self.infer_held(init)
+    }
+
+    /// The type of `held`, a value a name takes or a part of one, which no type is expected of: an `Event` may be one where a name
+    /// may hold it, in a `fn` and in a module body (§13 rule 8).
+    pub(super) fn infer_held(&mut self, held: BodyExpressionId) -> Option<CheckedType> {
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
+            self.state.values.set_event_slot(held);
+        }
+        self.infer(held)
     }
 
     /// The type of `expr` read off the kind of its node, with no type expected of it.

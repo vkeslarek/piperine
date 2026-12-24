@@ -47,7 +47,7 @@ impl ModuleTyping<'_, '_> {
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 let value = array.read_value();
                 self.state.positions.note(default, 10, "the initial value of a port");
-                self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
+                self.array_initial_value(default, &value);
             }
             (Some(value), _) if !matches!(value.innermost(), CheckedType::Node(_) | CheckedType::Carrier { .. }) && !self.is_nature_parameter(value.innermost()) => {
                 let span = self.state.design.expression_node(default).span;
@@ -210,7 +210,17 @@ impl ModuleTyping<'_, '_> {
             _ => CheckedType::F64,
         };
         self.state.positions.note(init, 10, "the initial value of a signal");
+        if matches!(ty, CheckedType::Array(..)) {
+            return self.array_initial_value(init, &value);
+        }
         self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, &value, "E0210"));
+    }
+
+    /// The initial value `init` of an array of carriers or of nodes, of the type `value` (§5.1.5). A length of it that a param gives is
+    /// compared where the param has its value, and one that differs is `E0210` there as here.
+    fn array_initial_value(&mut self, init: BodyExpressionId, value: &CheckedType) {
+        self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, value, "E0210"));
+        self.generics().meet_as_initial_value(init);
     }
 
     /// Types the `let` item `decl` of a module body once: in the body's order, or earlier where a read of its name needs its

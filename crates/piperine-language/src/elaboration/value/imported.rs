@@ -15,9 +15,13 @@ use crate::evaluation::Evaluator;
 
 impl ValueLowering<'_, '_, '_> {
     /// The constant a composite-typed const expression `expr` folds to over `bindings`, added to
-    /// the IR's composite constants.
+    /// the IR's composite constants. A length its type holds reads the params of `bindings`, as its value does.
     pub(in crate::elaboration) fn composite_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(ty) = self.typed(expr).and_then(|t| self.values().value_type(&t)) else {
+        let params = self.state.constants.frame_params().overlaid(bindings);
+        let outer = self.state.constants.set_frame_params(params);
+        let held = self.typed(expr).and_then(|t| self.values().value_type(&t));
+        self.state.constants.set_frame_params(outer);
+        let Some(ty) = held else {
             return Err(ConstFault::mistyped(expr, "a composite value whose type has no form a run holds"));
         };
         self.composite_constant_as(expr, bindings, &ty)

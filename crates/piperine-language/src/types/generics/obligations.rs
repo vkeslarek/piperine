@@ -39,6 +39,8 @@ pub enum Obligation {
         /// What the callee's const params stand for in the definition, when `expected` is a length of the module a generic module
         /// places (`Tri::<M>`): the callee's own params are not the definition's (`GenericsTables::length_under`).
         under: Vec<(DeclarationId, ConstTerm)>,
+        /// Which rule compares them.
+        meeting: LengthMeeting,
     },
     /// A const expression over const parameters (an array length `N + 1`), which must fold for the
     /// instantiation.
@@ -53,6 +55,15 @@ pub enum Obligation {
         /// places (`Tri::<M>`).
         under: Vec<(DeclarationId, ConstTerm)>,
     },
+}
+
+/// The rule that compares two array lengths once they have their values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthMeeting {
+    /// A value where a type is wanted: two that differ are `E0180`.
+    Value,
+    /// The initial value of an array of carriers or of nodes: two that differ are `E0210` (§5.1.5).
+    InitialValue,
 }
 
 impl Obligation {
@@ -102,6 +113,21 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
+    /// Marks the lengths of `value` that a param gives as those of an initial value: one that differs is `E0210` (§5.1.5).
+    pub(in crate::types) fn meet_as_initial_value(&mut self, value: BodyExpressionId) {
+        let at = (self.file_of_expression(value), self.state.design.expression_node(value).span);
+        let (module, item) = (self.state.generics.module(), self.state.generics.generic_item());
+        let of_the_bodies = module.and_then(|module| self.state.result.body_obligations.get_mut(&module));
+        let of_the_instances = item.and_then(|item| self.state.result.obligations.get_mut(&item));
+        for obligation in of_the_bodies.into_iter().chain(of_the_instances).flatten() {
+            if let Obligation::SameLength { file, span, meeting, .. } = obligation
+                && (*file, *span) == at
+            {
+                *meeting = LengthMeeting::InitialValue;
+            }
+        }
+    }
+
     /// Whether a value of type `found` may stand where `expected` is wanted ([`CheckedType::fits`]); each pair
     /// of lengths the definition could only accept, not decide, is recorded as an obligation at `at`.
     pub(in crate::types) fn compatible(&mut self, at: BodyExpressionId, found: &CheckedType, expected: &CheckedType) -> bool {
@@ -120,7 +146,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (found, expected) in deferred {
             let under = self.state.generics.length_under.clone();
-            self.defer(Obligation::SameLength { file, span, expected, found, under });
+            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value });
         }
         true
     }
