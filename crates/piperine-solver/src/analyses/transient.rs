@@ -679,7 +679,14 @@ impl TransientSolver<'_> {
     /// discrete state of its end. Such an end holds no flow of a term: no function was evaluated there, and what an earlier evaluation
     /// left is of another time. `time` is where the protocol ended.
     fn keep_end(&mut self, run: &mut DeviceRun, time: f64) {
-        let time = if self.device_has_unknowns() { run.time_loop.origin + run.time_loop.current_time } else { time };
+        let time = if self.device_has_unknowns() {
+            run.time_loop.origin + run.time_loop.current_time
+        } else if self.stop().reaches(time, run.time_loop.stop_instant) {
+            // §15: a run ends at the stop itself, not at the product of its tick
+            self.stop().seconds()
+        } else {
+            time
+        };
         if self.options.keep == Keep::Last {
             run.steps.push(self.full_snapshot(time));
             if self.device_has_unknowns() {
