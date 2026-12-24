@@ -3,6 +3,10 @@
 
 use std::task::Waker;
 
+// The crate that calls the two symbols, and the clock they read.
+use embassy_time_driver as _;
+use piperine_mcu as _;
+
 /// The simulated microseconds since the firmware started.
 #[unsafe(no_mangle)]
 fn _embassy_time_now() -> u64 {

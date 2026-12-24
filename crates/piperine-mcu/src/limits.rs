@@ -4,8 +4,11 @@
 //! and the heap from `FirmwareHeap`, where the library declares it; each is a record of `limits`, written at the start
 //! and whenever it rises, so the last one of a resource is its row of the table.
 
+// Read by `LimitMarks::start`: the symbols of the library, and their names.
+use object as _;
 use piperine_abi::layout::TextLeaf;
 use piperine_embedded::description::ChipDescription;
+use rustc_demangle as _;
 
 /// The bytes of the texts `resource` and `state` of a record of `limits`.
 pub const LIMIT_TEXT_BYTES: usize = 24;

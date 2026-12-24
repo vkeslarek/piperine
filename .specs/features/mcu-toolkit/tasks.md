@@ -2273,8 +2273,45 @@ Each has a default the plan runs on. The rest of design §13 is mechanical.
 
 ## Handoff
 
-**Settled mid-build:** none yet.
-**Dispatched:** nothing yet.
-**Next step:** T1, on `feature/mcu-toolkit` in `/home/keslarek/Git/piperine-plan-mcu`. T1 needs the network once.
-**Lane head:** written at T9.
-**Note:** `spec.md` is approved; this breakdown is not, and no `**Approved**` line is written here: `validate_tasks.py --execute` will ask for one.
+**Settled mid-build:** R1 to R22 and U1 to U4 are accepted under the delegation of 2026-12-24; all stay marked PARA REVISÃO.
+**Dispatched:** phase 1, T1 to T9, written on `feature/mcu-toolkit` (T1 to T3 also resolved and locked the crates).
+**Lane head:** the commit of T9, `build(mcu): the contract of the toolkit type-checks`.
+**Next step:** the verification of phase 1 by another author, and the lanes of phase 2, cut from the lane head.
+**Proved, and not:** `cargo check --workspace --all-targets --offline` passes with no warning. **Nothing was built or run**: no test, no guard. The MSL of `std/mcu`, `std/bus` and `examples/bench_supply/board` passes `piperine check` of the trunk's binary as a copy in a package, and not yet as `std`. The feature `chip` of `piperine-embedded-esp32` and `examples/bench_supply/esp32` were not compiled by anything.
+**Red on purpose** until the lanes merge: `findings/ported-tests.md` says which test waits for which task. The guards that will ask for a lane's change are listed at the end of this section.
+
+### Signatures that are not those of the design or of "The seams"
+
+| Where | What it is now | Why |
+| --- | --- | --- |
+| `clock::FirmwareClock` | also `on_bus`, `ticks`, `timing`, `interrupts`, `is_released`, `current`, `wake_at` | `on_bus` reads and writes the pads at the firmware time with no peripheral (a plain pin, a DAC, the console); `current` serves the exports with no handle (critical section, Embassy); `wake_at` serves an awaited delay |
+| `clock::FirmwareClock::block_until` | asks `done` first, and stops at each instant a peripheral asks for, a watched crossing, the end of a conversion, the horizon, and a `deadline` of now; a `deadline` ahead with none before it costs no yield | the level of this microstep is `block_until(Some(now), …)` with a `done` that says no the first time |
+| `peripheral::PeripheralBus` | also `sense` and `output` (a DAC code); `reset` takes a `ResetCause` | an ADC input turns the pad's receiver off; the DAC goes the same way as the pads |
+| `peripheral::Attention` | also `conversions` | a sequencer waits for a conversion, not for a pad |
+| `peripheral::EventListener` | `on_event(event, at)`, given to `PwmTimer::subscribe` | the trigger of the ADC, with no arrow from the timer to the sequencer |
+| `link::{Yield, Resume, Commit}` | `Yield { commits, wake }`, `Wake { at, pads, conversions }`; `Resume` has `edges`, `done`, `codes` and `cause` of five flags | what the ports of `McuIo` carry; the core commits `watch` from `Wake::pads` |
+| `tick::CallCosts::cost` | at least one tick; no refusal | KER-06; the refusal `UnderOneTick` left |
+| `drivers::DriverHandle<P>` | `ask`, `change` (then `touch`), `wait`; each driver has `handle()` | the async and the polled forms are written by another lane on the same handle |
+| `simulated::Simulated` | `shared_peripheral::<P>(index, make)`, `claim(Claim, user)`, `flex`, `i2c_target`, `spi_target`, `console`, `block_on`, `run_tasks` | several channels share one timer, several inputs one sequencer |
+| `drivers::power_pwm::SimulatedPowerPwm::add_leg` | the second leg and the third | `ProvidesPowerPwm` takes leg 0 alone |
+| `piperine_embedded::asynch` | the same method names as `chip` | a firmware names one of the two; a file that names both calls `ProvidesI2c::i2c(&mut chip, …)` |
+| `configuration_error::ConfigError` | `NoSuchPin`, `PinCannot`, `NoSuchInstance`, `AlreadyTaken`, `OutOfRange`, `ReferenceCannot`, `Native` | R10 |
+| `adc::TriggeredAdc`, `encoder::QuadratureEncoder`, `timer::PeriodicTimer` | the names of the traits | the guard of duplicate type names |
+| `std::mcu::Mcu` | `Mcu(pad, adc, dac, reference, vdd, vss)`; the ADC and DAC nodes are lists the package ties to pads | an index of a node array must fold at elaboration |
+| `std::mcu`, `std::bus` | their items are re-exported by name (`use std::mcu::{Mcu, McuIo}`), those of `esp32` not | the paths of the approved artifact and of the designs written before |
+| `ChipDescription::generic(pads, adc, dac)` | ADC input `k` on pin `k`, DAC output `k` on pin `16 + k` | a channel is one node |
+
+### For every lane
+
+- A skeleton's struct has no field, so that nothing is dead: give it its fields, and keep its methods' names and types.
+- Replace the whole of a file of your row; the files of phase 1 (`peripheral.rs`, `peripherals.rs`, `drivers.rs`, the `lib.rs`, the manifests, each `main.rs`) need nothing.
+- The capability `impl`s of `Simulated` are in the driver's file. `Simulated::claim` (T14) is what they call first.
+- `tests/device/bench.rs`: `bench::CHIP`'s costs are 10 ticks a call and 3 a pass; `Core::tied(count, offset)` ties pad `k` to pad `k + offset` as an open-drain wire with a pull-up; without it the test sets the levels.
+- `use object as _;` and its like in `piperine-mcu/src/limits.rs` and `piperine-mcu-embassy/src/time_driver.rs` only hold the dependency until the task that uses it.
+
+### What the guards will ask
+
+- `worklists/single_implementor_traits.tsv` has a row for each capability, whose implementor is `Simulated` alone. The second chip of T56 makes most of them stale: T65 deletes them after the merge.
+- The proofs of `mcu-cosim` name tests that left (`findings/ported-tests.md`), so the guards `proof_ledger` and `worklists` (the unnamed tests) are red until those names are back or re-pointed: T65 to T67.
+- A type name is unique in the workspace's product code and fixtures; a new word of a name needs its row in `data/glossary.tsv`: a lane writes the words it needs in its findings, and T65 adds them.
+- **Note:** `spec.md` is approved; this breakdown runs on the delegation, and no `**Approved**` line is written here: `validate_tasks.py --execute` will ask for one.

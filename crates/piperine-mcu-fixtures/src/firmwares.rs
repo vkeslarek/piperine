@@ -17,7 +17,7 @@ use std::fmt::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_embedded::adc::{AdcConfig, OneShot};
-use piperine_embedded::chip::{Chip, ProvidesAdc, ProvidesDac, ProvidesGpio, ProvidesPwm};
+use piperine_embedded::chip::{ProvidesAdc, ProvidesDac, ProvidesGpio, ProvidesPwm};
 use piperine_embedded::configuration::{Level, Pull, PwmConfig};
 use piperine_embedded::dac::{AnalogOutput, DacConfig};
 use piperine_embedded::description::{ChipDescription, PinId};
