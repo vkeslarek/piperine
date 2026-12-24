@@ -153,6 +153,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         if self.analog().refuse_value_inputs(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
+        self.state.structure.top = Some(top);
         // A module with a result gets no body: it is hoisted into each body that places it. A module with a value input gets a
         // body only for a placement that keeps an instance of its own (`hoist.rs`), on request. Its natures are still the IR's
         // before any body.

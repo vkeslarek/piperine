@@ -1,5 +1,6 @@
-//! What an element of an array of carriers starts at when an `out` port of an instance holds its drive (§5.2.6): the initial
-//! value the port gives, and the array's own for the elements no port holds. Values worked out by hand.
+//! What a carrier, or an element of an array of them, starts at when an `out` port of an instance holds its drive (§5.2.3,
+//! §5.2.6): the initial value the port gives, never the `Default` of the type; an array's own value is that of the elements no
+//! port holds. Values worked out by hand.
 #![cfg(unix)]
 
 use std::fs;
@@ -146,4 +147,33 @@ module Top() {
 ";
     let nets = ["Top.first", "Top.second", "Top.third", "Top.fourth"];
     assert_eq!(ElementStarts::first_and_last(text, &nets), (vec![7.0, 7.0, 2.0, 5.0], vec![7.0, 7.0, 2.0, 9.0]));
+}
+
+#[test]
+fn the_value_an_out_port_writes_comes_before_the_default_of_the_type() {
+    // the `Default` of an `Option` is `None`, which reads as 9: no carrier here starts there, for the port of `Source` gives
+    // `Some(1.0)`. `d` has its reader placed before its driver; `e` is driven through `Relay`; `held` is one element
+    let text = "module Read(in d: Bit<Option<f64>>, out r: Bit<f64>) { r = d.unwrap_or(9.0); }
+module Source(out d: Bit<Option<f64>> = Some(1.0)) { }
+digital for Source { on at(1u) { d <- Some(5.0); } }
+module Relay(out d: Bit<Option<f64>>) { let s = Source(d); }
+module Top() {
+    signal d: Bit<Option<f64>>;
+    signal e: Bit<Option<f64>>;
+    signal held: [Bit<Option<f64>>; 2];
+    signal direct: Bit<f64>;
+    signal relayed: Bit<f64>;
+    signal element: Bit<f64>;
+    signal undriven: Bit<f64>;
+    let read_d = Read(d, direct);
+    let source = Source(d);
+    let relay = Relay(e);
+    let read_e = Read(e, relayed);
+    let read_held = Read(held[1], element);
+    let of_held = Source(held[1]);
+    let read_other = Read(held[0], undriven);
+}
+";
+    let nets = ["Top.direct", "Top.relayed", "Top.element", "Top.undriven"];
+    assert_eq!(ElementStarts::first_and_last(text, &nets), (vec![1.0, 1.0, 1.0, 9.0], vec![5.0, 5.0, 5.0, 9.0]));
 }

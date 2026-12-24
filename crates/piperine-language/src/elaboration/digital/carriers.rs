@@ -332,6 +332,9 @@ impl DigitalLowering<'_, '_, '_> {
             None if frame == 0 || matches!(data.kind, DeclarationKind::Signal(_)) => self.default_initial_value(decl, &ty),
             None => None,
         };
+        // the connection of an `in` port gives its value and discards what the port declares: the top alone has none (§8.1.7)
+        let is_top = self.state.structure.top == Some(self.state.structure.frames[0].module);
+        let init = init.filter(|_| role != CarrierRole::In || is_top);
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
         Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.declaration(decl), count: array.map(|shape| shape.count()) })
     }

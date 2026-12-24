@@ -253,6 +253,7 @@ impl StructureLowering<'_, '_, '_> {
         let (children, child_plans): (Vec<Child>, Vec<ChildPlan>) = self.lower_children(&mut scope, module).into_iter().unzip();
         self.digital().lower_digital(&mut scope, module);
         self.digital().judge_element_coverage(module, &name);
+        self.digital().release_handed_initial_values();
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);
         let carriers = self.state.digital.structure.carriers.clone();
