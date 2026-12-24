@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::Span;
-use piperine_language::refusal::forms::{AnalogForm, ValueForm};
+use piperine_language::refusal::forms::ValueForm;
 use piperine_language::refusal::{Refusal, RefusalOwner, RefusalRow, RefusedForm};
 
 /// The sources of this crate, read as text.
@@ -65,7 +65,6 @@ impl RefusalTable {
     fn entries() -> Vec<(RefusedForm, &'static RefusalRow)> {
         let mut entries = Vec::new();
         entries.extend(ValueForm::ALL.iter().map(|form| (RefusedForm::Value(*form), form.row())));
-        entries.extend(AnalogForm::ALL.iter().map(|form| (RefusedForm::Analog(*form), form.row())));
         entries
     }
 
@@ -316,9 +315,10 @@ impl RefusalLedger {
     /// seven forms of a statement the checker types or the parser refuses, and the seventeen operators, which are trait calls.
     /// Less what phase 6 emptied at its end (T297 to T304): the forms of the syntax the checker types, the values, places, names, types
     /// and events the check refuses with the code of their rule, and the forms that run. Plus the optional node a function reads in
-    /// its body (GAPS L119).
-    fn family_sums() -> [(&'static str, usize); 2] {
-        [("Value", 6), ("Analog", 1)]
+    /// its body (GAPS L119). Less the last of the `Analog` family, the record that reads a flow a statement with a later record adds to:
+    /// the records leave their statements (`record_order.rs`).
+    fn family_sums() -> [(&'static str, usize); 1] {
+        [("Value", 6)]
     }
 }
 
@@ -335,7 +335,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 7, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 6, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -347,7 +347,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 7, "the two sums add up to 7 = 6 + 1; the table had 510 rows");
+    assert_eq!(total, 6, "the one sum is 6; the table had 510 rows");
 }
 
 /// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows

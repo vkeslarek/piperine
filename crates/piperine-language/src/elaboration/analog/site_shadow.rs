@@ -119,19 +119,62 @@ struct ShadowWalk<'a> {
     origin: IrOrigin,
 }
 
+/// What of a code is copied.
+enum CopiedPart<'a> {
+    /// The value of an input: a write of a local that is not among these, which the inputs depend on, is left out, and so is a
+    /// contribution, a record or a step bound.
+    Input(&'a BTreeSet<u32>),
+    /// The records, with what they need (`record_order.rs`).
+    Records(CopiedRecords<'a>),
+}
+
+/// The records a copy is made for.
+pub(super) struct CopiedRecords<'a> {
+    /// The statements copied.
+    pub(super) kept: &'a BTreeSet<LoweredStmt>,
+    /// The locals that are flow sums, which the copy adds nothing to.
+    pub(super) flows: &'a [u32],
+}
+
 /// The code a copy is made of: the locals it binds take new places.
-struct CopiedCode<'a> {
+pub(super) struct CopiedCode<'a> {
     /// What the locals hold where the copy stands.
     shadows: &'a BTreeMap<u32, u32>,
-    /// The locals the inputs depend on: a write of any other is left out.
-    needed: &'a BTreeSet<u32>,
+    /// What of the code is copied.
+    part: CopiedPart<'a>,
     /// The new place of each local the code binds itself.
     bound: BTreeMap<u32, u32>,
     /// How many statements were copied.
     statements: usize,
 }
 
-impl CopiedCode<'_> {
+impl<'a> CopiedCode<'a> {
+    /// The copy of the value of an input over `shadows`, with the writes of the locals `needed`.
+    fn of_input(shadows: &'a BTreeMap<u32, u32>, needed: &'a BTreeSet<u32>) -> CopiedCode<'a> {
+        CopiedCode { shadows, part: CopiedPart::Input(needed), bound: BTreeMap::new(), statements: 0 }
+    }
+
+    /// The copy of `records` over `shadows`.
+    pub(super) fn of_records(shadows: &'a BTreeMap<u32, u32>, records: CopiedRecords<'a>) -> CopiedCode<'a> {
+        CopiedCode { shadows, part: CopiedPart::Records(records), bound: BTreeMap::new(), statements: 0 }
+    }
+
+    /// Whether the statement `id` has a part in the copy.
+    fn takes(&self, id: LoweredStmt) -> bool {
+        match &self.part {
+            CopiedPart::Input(_) => true,
+            CopiedPart::Records(records) => records.kept.contains(&id),
+        }
+    }
+
+    /// Whether a statement of the copy writes `local`.
+    fn writes(&self, local: u32) -> bool {
+        match &self.part {
+            CopiedPart::Input(needed) => needed.contains(&local),
+            CopiedPart::Records(records) => !records.flows.contains(&local),
+        }
+    }
+
     /// The place of `local` in the copy.
     fn place(&self, local: u32) -> u32 {
         self.bound.get(&local).or_else(|| self.shadows.get(&local)).copied().unwrap_or(local)
@@ -775,7 +818,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A copy of `id` over the shadows of `arm`.
     fn copied(&mut self, scope: &mut ElaboratorScope, walk: &ShadowWalk, arm: &ShadowArm, id: LoweredExpr) -> LoweredExpr {
-        let mut code = CopiedCode { shadows: &arm.shadows, needed: walk.uses.needed(), bound: BTreeMap::new(), statements: 0 };
+        let mut code = CopiedCode::of_input(&arm.shadows, walk.uses.needed());
         let copy = self.copy_expression(scope, &mut code, id);
         let statements = code.statements;
         self.state.statistics.shadow_statements += statements;
@@ -817,18 +860,19 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The copies in `code` of the statements among `statements` that compute what an input reads: a contribution, a record and
-    /// a step bound are written once, where they stand.
-    fn copy_statements(&mut self, scope: &mut ElaboratorScope, code: &mut CopiedCode, statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
+    /// a step bound are written once, where they stand. In a copy of the records they are the records, what computes what those read,
+    /// and what holds one of them, evaluated for it alone.
+    pub(super) fn copy_statements(&mut self, scope: &mut ElaboratorScope, code: &mut CopiedCode, statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
         let mut copies = Vec::new();
         for id in statements {
-            let Some(statement) = self.state.builder.statement_kind(*id).cloned() else { continue };
+            let Some(statement) = self.state.builder.statement_kind(*id).cloned().filter(|_| code.takes(*id)) else { continue };
             let copy = match statement {
-                Statement::Let { local, initial_value } if code.needed.contains(&local) => {
+                Statement::Let { local, initial_value } if code.writes(local) => {
                     let initial_value = self.copy_expression(scope, code, initial_value);
                     code.statements += 1;
                     Statement::Let { local: self.copy_local(scope, code, local), initial_value }
                 }
-                Statement::Assign { place, operator, value } if code.needed.contains(&place.local) => {
+                Statement::Assign { place, operator, value } if code.writes(place.local) => {
                     let value = self.copy_expression(scope, code, value);
                     let path = place.path.iter().map(|step| match step {
                         Projection::Field(field) => Projection::Field(*field),
@@ -838,6 +882,19 @@ impl AnalogLowering<'_, '_, '_> {
                     Statement::Assign { place: Place { local: code.place(place.local), path }, operator, value }
                 }
                 Statement::Expression(expression) => Statement::Expression(self.copy_expression(scope, code, expression)),
+                mut record @ Statement::Trace { .. } if matches!(code.part, CopiedPart::Records(_)) => {
+                    for field in record.operands_mut() {
+                        *field = self.copy_expression(scope, code, *field);
+                    }
+                    record
+                }
+                other if matches!(code.part, CopiedPart::Records(_)) => {
+                    for operand in other.operands().into_iter().filter(|operand| self.writes_record(*operand)).collect::<Vec<_>>() {
+                        let copy = self.copy_expression(scope, code, operand);
+                        copies.push(self.evaluated(scope, copy));
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             copies.push(self.statement(copy));
@@ -856,7 +913,7 @@ impl AnalogLowering<'_, '_, '_> {
     // ---- locals and nodes ---------------------------------------------------------------------
 
     /// A new local with the name and the type of `local`.
-    fn like_local(&mut self, scope: &mut ElaboratorScope, local: u32, mutable: bool) -> u32 {
+    pub(super) fn like_local(&mut self, scope: &mut ElaboratorScope, local: u32, mutable: bool) -> u32 {
         let Local { name, value_type, .. } = scope.values.locals[local as usize].clone();
         self.new_local(scope, name, value_type, mutable)
     }
@@ -868,7 +925,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `form` with the type and the origin of `id`.
-    fn like(&mut self, id: LoweredExpr, form: Expression) -> LoweredExpr {
+    pub(super) fn like(&mut self, id: LoweredExpr, form: Expression) -> LoweredExpr {
         let value_type = self.type_of(id);
         let origin = self.state.values.expression_origins[id.index()].clone();
         self.emit(form, value_type, origin)
