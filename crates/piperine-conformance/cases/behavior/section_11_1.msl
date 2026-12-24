@@ -1,7 +1,7 @@
 //! items: 11.1.1, 11.1.3, 11.1.6
 //! expect: run transient stop=5n max_step=1n
 //! checks: 11.1.1 start, 11.1.1 step, 11.1.3 start, 11.1.3 step, 11.1.6, 11.1.1 bare
-//! record: 11.1.3 jump: static_later count 0
+//! record: 11.1.3: static_later count 0
 
 use std::core::Analysis::*;
 

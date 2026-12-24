@@ -12,7 +12,7 @@
 //! record: 13/19: settled count 1
 //! record: 13/19: timed count 0
 //! checks: 11.1.5 held, 11/17
-//! row: 14.3.2 operating point: mag(Top.weighted) at 1k is 2 within AC_MAGNITUDE
+//! row: 14.3.2: mag(Top.weighted) at 1k is 2 within AC_MAGNITUDE
 
 // p: 1 at 30 degrees and 1 at 90 degrees add to sqrt(3) at 60. d: 100 us times `ddt` is j 2 pi 1000 1e-4. s: the arm of the sweep, where
 // `is_static()` is false (the equilibrium's arm would give 5). g: the discrete state the sweep is taken around, 2 since (0, 0). n: `idt`
