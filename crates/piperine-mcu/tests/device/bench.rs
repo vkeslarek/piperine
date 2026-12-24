@@ -206,6 +206,17 @@ impl Bench {
         self.engine.host_commit_element(net, pin, 0, &[level], DigitalTick(at as i64)).expect("the level is an element of `level`");
     }
 
+    /// Sets the count of the crossings of pad `pin` of the core at `path` to `count` from tick `at`, as the circuit would.
+    pub(crate) fn set_edge(&mut self, path: &str, pin: u64, count: u32, at: u64) {
+        let net = self.net(&format!("{path}.edge"));
+        self.engine.host_commit_element(net, pin, 0, &count.to_le_bytes(), DigitalTick(at as i64)).expect("the count is an element of `edge`");
+    }
+
+    /// The wakes the core at `path` asked for: made and due ticks.
+    pub(crate) fn wakes(&self, path: &str) -> Vec<(u64, u64)> {
+        self.commits_through(path, McuShape::get().pins.sites.wake.position())
+    }
+
     /// The net called `name`.
     fn net(&self, name: &str) -> DigitalNetId {
         PlanBinding::net_named(self.engine.plan(), name)
