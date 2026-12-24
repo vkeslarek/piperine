@@ -54,7 +54,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 101 | 101 | 0 | 4885 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 91 | 63 | 0 | 2926 | 0 |
-| `piperine-api` | 6 | 1075 | 210 | 0 | 30875 | 172 |
+| `piperine-api` | 6 | 1075 | 210 | 0 | 30882 | 172 |
 | `piperine-cli` | 3 | 173 | 19 | 0 | 4460 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 561 | 0 |
 | `piperine-digital-solver` | 3 | 250 | 10 | 0 | 7781 | 0 |
@@ -62,7 +62,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 252 | 1 | 0 | 12873 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2530 | 18 | 0 | 60677 | 249 |
+| `piperine-language` | 17 | 2530 | 18 | 0 | 60683 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 442 | 48 | 1 | 14505 | 1 |
 | `piperine-transpile` | 6 | 243 | 97 | 1 | 14099 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **7293** | **902** | **5** | **221679** | **1377** |
+| **total** | **84** | **7293** | **902** | **5** | **221692** | **1377** |
 
 ## Difference
 
