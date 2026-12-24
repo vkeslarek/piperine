@@ -37,7 +37,8 @@ analog for Load {
 }
 
 /// A synchronous buck stage with its gate driver: `high` and `low` are logic-level gate commands,
-/// `enable` gates both; each switch is a resistance that follows its command smoothly.
+/// `enable` gates both; each switch is a resistance that follows its command smoothly, and has a body diode, which carries
+/// the current of the coil through the dead time.
 pub module SynchronousBuck(
     input: Electrical,
     output: Electrical,
@@ -51,16 +52,21 @@ pub module SynchronousBuck(
     ron: f64 = 20m where ron > 0.0;
     roff: f64 = 1e7 where roff > 0.0;
     vth: f64 = 1.65;
+    vf: f64 = 0.7 where vf > 0.0;
     signal switch_node: Electrical;
     signal linkage: Flux;
     let enabled = 0.5 + 0.5 * ((v(enable, vss) - vth) * 20.0).tanh();
     let upper = enabled * (0.5 + 0.5 * ((v(high, vss) - vth) * 20.0).tanh());
     let lower = enabled * (0.5 + 0.5 * ((v(low, vss) - vth) * 20.0).tanh());
+    let above_input = v(switch_node, input) - vf;
+    let below_ground = v(vss, switch_node) - vf;
 }
 
 analog for SynchronousBuck {
     i(input, switch_node) +> v(input, switch_node) * (upper / ron + (1.0 - upper) / roff);
     i(switch_node, vss) +> v(switch_node, vss) * (lower / ron + (1.0 - lower) / roff);
+    i(switch_node, input) +> 0.5 / ron * (above_input + (above_input * above_input + 2.5e-5).sqrt());
+    i(vss, switch_node) +> 0.5 / ron * (below_ground + (below_ground * below_ground + 2.5e-5).sqrt());
     flux(linkage) +> l * i(switch_node, output);
     v(switch_node, output) +> ddt(linkage);
     i(output, vss) +> c * ddt(output, vss);
