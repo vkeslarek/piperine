@@ -5,8 +5,8 @@
 //! A difference over a jump or a corner is a number and no derivative: [`CentralDifference`] tells them from a slope, one real at a
 //! time, by steps that shrink. What a call rounds has none either ([`rounding`](super::rounding)).
 //!
-//! A read with no derivative takes the derivative from what it moves and from nothing else: it is moved alone, by a step of its
-//! own size, and what stays the same keeps the derivative the other reads give it.
+//! A read with no derivative may be another value altogether after any move of the param, so no step of it proves anything: the
+//! call may then give anything else, and nothing it gives has a derivative.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -22,6 +22,7 @@ use crate::plan::{DigitalBinding, DigitalPlan};
 use crate::reading::{CellReading, CellSource, PinAspect};
 use crate::run::Planned;
 use crate::store::Store;
+use crate::tick::DigitalTick;
 
 use super::held::ParamTangents;
 use super::leaves::{RealBytes, RealPlace, RealTable};
@@ -47,9 +48,9 @@ pub(crate) enum MovedSource {
 /// What a call reads that moves with one param.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CallReads {
-    /// The reals that move, each once.
-    moved: BTreeMap<MovedSource, Tangent>,
-    /// Why something else it reads may be another value after any move of the param: a value that is not real, or a change.
+    /// The derivatives of the reals that move, each once.
+    moved: BTreeMap<MovedSource, f64>,
+    /// Why something it reads may be another value after any move of the param.
     doubt: Option<TangentCause>,
     /// The positions of the reads that move or may be another value, in order.
     cells: Vec<u32>,
@@ -70,33 +71,20 @@ impl CallReads {
         &self.cells
     }
 
-    /// Adds a read of `source`, when it moves.
+    /// Adds a read of `source`, when it moves; one with no derivative leaves the call in doubt.
     fn add(&mut self, source: MovedSource, tangent: Tangent) {
-        if !tangent.is_zero() {
-            self.moved.insert(source, tangent);
+        match tangent {
+            Tangent::Known(slope) if slope != 0.0 => {
+                self.moved.insert(source, slope);
+            }
+            Tangent::Known(_) => {}
+            Tangent::Missing(cause) => self.doubt = self.doubt.or(Some(cause)),
         }
     }
 
     /// Whether nothing it reads moves.
     pub(crate) fn is_still(&self) -> bool {
         self.moved.is_empty() && self.doubt.is_none()
-    }
-
-    /// The reals with a derivative, and it.
-    fn known(&self) -> Vec<(MovedSource, f64)> {
-        let known = |(source, tangent): (&MovedSource, &Tangent)| match tangent {
-            Tangent::Known(tangent) => Some((*source, *tangent)),
-            Tangent::Missing(_) => None,
-        };
-        self.moved.iter().filter_map(known).collect()
-    }
-
-    /// The reals with none, and why.
-    fn missing(&self) -> impl Iterator<Item = (MovedSource, TangentCause)> + '_ {
-        self.moved.iter().filter_map(|(source, tangent)| match tangent {
-            Tangent::Missing(cause) => Some((*source, *cause)),
-            Tangent::Known(_) => None,
-        })
     }
 }
 
@@ -114,6 +102,10 @@ pub(crate) struct ReadScope<'s> {
     pub(crate) samples: &'s [Tangent],
     /// That of the time of the instant.
     pub(crate) time: Tangent,
+    /// The tick of the instant.
+    pub(crate) at: DigitalTick,
+    /// The cause of a change of what the call gives, when it reads a change that has no cause of its own.
+    pub(crate) changes: TangentCause,
 }
 
 impl ReadScope<'_> {
@@ -161,22 +153,33 @@ impl ReadScope<'_> {
     /// Adds the read of `aspect` of the elements `elements` of `net`.
     fn add_net(&self, reads: &mut CallReads, net: DigitalNetId, elements: Range<u64>, aspect: PinAspect) {
         let previous = aspect == PinAspect::Previous;
-        let held = if previous { &self.held.previous } else { &self.held.now };
-        let array = self.reals.is_array(net);
-        let cause = if array { held.cause_within(net, &elements) } else { held.cause(net, None) };
-        if aspect == PinAspect::Changed {
-            reads.doubt = reads.doubt.or(cause.filter(|_| self.store.changed_at(net, None)));
-            return;
+        reads.doubt = reads.doubt.or(self.doubt(net, &elements, aspect));
+        if aspect != PinAspect::Changed {
+            let held = if previous { &self.held.previous } else { &self.held.now };
+            held.moving(net, elements).for_each(|(place, tangent)| reads.add(MovedSource::Net { place, previous }, tangent));
         }
-        match cause {
-            Some(cause) if array || self.reals.leaves(net).is_discrete() => reads.doubt = Some(cause),
-            Some(cause) => {
-                for leaf in self.reals.leaves(net).carried(0..u32::MAX) {
-                    reads.add(MovedSource::Net { place: RealPlace { net, element: 0, leaf }, previous }, Tangent::Missing(cause));
-                }
+    }
+
+    /// Why what a read of `aspect` of the elements `elements` of `net` gives may be another value. A net that may have been written at
+    /// another moment may have changed at another too, and then `prev()` is another value as well.
+    fn doubt(&self, net: DigitalNetId, elements: &Range<u64>, aspect: PinAspect) -> Option<TangentCause> {
+        // `changed()` of an array net is that of any element
+        let every = 0..u64::MAX;
+        let elements = if aspect == PinAspect::Changed { &every } else { elements };
+        let now = self.held.now.doubt_within(net, elements);
+        let mut missed = self.held.missed_within(net, elements).map(|change| (change, change.cause.unwrap_or(self.changes)));
+        let doubt = match aspect {
+            PinAspect::Value => return now.map(|doubt| doubt.cause),
+            PinAspect::Previous => {
+                let before = self.held.previous.doubt_within(net, elements).or(now.filter(|doubt| doubt.is_of_the_commit()));
+                (before, missed.next())
             }
-            None => held.moving(net, elements).for_each(|(place, tangent)| reads.add(MovedSource::Net { place, previous }, tangent)),
-        }
+            PinAspect::Changed => {
+                let changes = now.filter(|doubt| doubt.is_of_the_commit() || self.store.changed_at(net, None));
+                (changes, missed.find(|(change, _)| change.may_be_at(self.at)))
+            }
+        };
+        doubt.0.map(|doubt| doubt.cause).or(doubt.1.map(|(_, cause)| cause))
     }
 }
 
@@ -222,8 +225,17 @@ pub(crate) struct OutputTangent {
     pub(crate) after: Tangent,
     /// That of each real of it, one that does not move included, by its byte in the value or in the element.
     pub(crate) leaves: Vec<(u32, Tangent)>,
-    /// Why a move of the param may leave no such thing, or another one in its place.
+    /// Why something it holds that is not a real with a derivative may be another after a move of the param.
     pub(crate) doubt: Option<TangentCause>,
+    /// Whether it is there after any small move of the param: when not, `doubt` says why.
+    pub(crate) certain: bool,
+}
+
+impl OutputTangent {
+    /// Whether its delay jumps where the param is: the commit may be due at another time altogether.
+    pub(crate) fn jumps_in_time(&self) -> bool {
+        matches!(self.after, Tangent::Missing(TangentCause::NoSlope { .. }))
+    }
 }
 
 /// How everything one call gave moves with one param.
@@ -267,10 +279,7 @@ impl CallDifference<'_> {
         if let Some(cause) = reads.doubt {
             return Ok(self.doubted(cause));
         }
-        let mut call = self.along(reads, &mut *point)?;
-        for (source, cause) in reads.missing() {
-            self.probe((source, cause), &mut *point, &mut call);
-        }
+        let mut call = self.along(reads, point)?;
         for rounded in self.rounded {
             self.lose_rounded(rounded, &mut call);
         }
@@ -284,14 +293,14 @@ impl CallDifference<'_> {
 
     /// Everything the call gave, each derivative `tangent`.
     fn all(&self, tangent: Tangent, doubt: Option<TangentCause>) -> CallTangents {
-        let of = |output: &CallOutput| OutputTangent { after: tangent, leaves: output.carried(self.reals).into_iter().map(|leaf| (leaf, tangent)).collect(), doubt };
+        let of = |output: &CallOutput| OutputTangent { after: tangent, leaves: output.carried(self.reals).into_iter().map(|leaf| (leaf, tangent)).collect(), doubt, certain: doubt.is_none() };
         CallTangents { outputs: self.base.iter().map(of).collect(), doubt }
     }
 
     /// The derivatives the reads that have one give. Nothing the call gives has one when, at every step, it gives another number of
     /// things or things that differ in more than reals.
     fn along(&self, reads: &CallReads, point: &mut dyn CallPoint) -> Result<CallTangents, DigitalError> {
-        let motion = reads.known();
+        let motion: Vec<(MovedSource, f64)> = reads.moved.iter().map(|(source, slope)| (*source, *slope)).collect();
         if motion.is_empty() {
             return Ok(self.all(Tangent::Known(0.0), None));
         }
@@ -318,6 +327,7 @@ impl CallDifference<'_> {
             after: self.slope(steps, first, position, &|output| output.after),
             leaves: base.carried(self.reals).into_iter().map(|leaf| (leaf, self.slope(steps, first, position, &|output| output.real(leaf)))).collect(),
             doubt: self.in_variant(position, ends),
+            certain: true,
         };
         CallTangents { outputs: self.base.iter().enumerate().map(of).collect(), doubt: None }
     }
@@ -371,28 +381,6 @@ impl CallDifference<'_> {
         (differs(ahead) || differs(behind)).then_some(TangentCause::InVariant { net: net.0 })
     }
 
-    /// Takes from `call` the derivatives of what `source`, which has none for `cause`, moves.
-    fn probe(&self, (source, cause): (MovedSource, TangentCause), point: &mut dyn CallPoint, call: &mut CallTangents) {
-        let size = point.value(source).abs();
-        let step = CentralDifference::RELATIVE_STEP * if size > 0.0 && size.is_finite() { size } else { 1.0 };
-        let Some(ends) = self.both(&[(source, step)], point) else {
-            *call = self.doubted(cause);
-            return;
-        };
-        for (position, (output, base)) in call.outputs.iter_mut().zip(self.base).enumerate() {
-            let moves = |of: &dyn Fn(&CallOutput) -> f64| [&ends.0, &ends.1].iter().any(|moved| of(&moved[position]).to_bits() != of(base).to_bits());
-            if moves(&|output| output.after) {
-                output.after = Tangent::Missing(cause);
-            }
-            for (leaf, tangent) in &mut output.leaves {
-                if moves(&|output| output.real(*leaf)) {
-                    *tangent = Tangent::Missing(cause);
-                }
-            }
-            output.doubt = output.doubt.or(self.in_variant(position, &ends));
-        }
-    }
-
     /// Takes from `call` the derivative of what `rounded` names: a delay, or the reals written and the whole net when it holds anything
     /// else.
     fn lose_rounded(&self, rounded: &RoundedWrite, call: &mut CallTangents) {
@@ -404,15 +392,20 @@ impl CallDifference<'_> {
             }
             output.leaves.iter_mut().for_each(|(_, tangent)| *tangent = Tangent::Missing(rounded.cause));
             if base.net.is_some_and(|net| self.reals.leaves(net).is_discrete()) {
-                output.doubt = Some(rounded.cause);
+                output.doubt = output.doubt.or(Some(rounded.cause));
             }
         }
     }
 
     /// The cause of a call that gives another number of things, or things that differ in more than reals.
     fn changes(&self) -> TangentCause {
-        let instance = self.call.0 as u32;
-        match self.call.1 {
+        CallDifference::changes_of(self.call)
+    }
+
+    /// The cause of a change of what `call`, the position of an instance and its call, gives.
+    pub(crate) fn changes_of(call: (usize, RoundedCall)) -> TangentCause {
+        let instance = call.0 as u32;
+        match call.1 {
             RoundedCall::Function(function) => TangentCause::OutputChanges { instance, function },
             RoundedCall::Reaction(reaction) => TangentCause::CommitsChange { instance, reaction },
         }

@@ -305,6 +305,7 @@ impl EngineDigital {
     fn begin_motion(&mut self, at: DigitalTick, lookahead: bool) -> Result<(), DigitalError> {
         let Some(tangents) = &mut self.tangents else { return Ok(()) };
         let goes_on = !lookahead && (self.suspended.is_some_and(|(tick, _)| tick == at) || self.opened_by_settle.is_some_and(|(tick, _)| tick == at));
+        tangents.meet_coming(&self.plan, at);
         let next = self.queue.next_due().filter(|(tick, _)| *tick == at);
         let due = lookahead.then(|| tangents.motions(&self.plan, &self.queue, next));
         tangents.begin_instant(due, goes_on)

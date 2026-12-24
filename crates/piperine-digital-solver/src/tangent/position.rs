@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use crate::net::DigitalNetId;
 
+use super::doubt::ImmediateStatement;
 use super::held::{HeldReals, ParamTangents};
 use super::leaves::RealTable;
 use super::rounding::ToldRounding;
-use super::{CarrierTangents, ParamSeeds, SampleTangents, Tangent};
+use super::{CarrierTangents, ParamSeeds, SampleTangents, Tangent, TangentCause};
 
 /// The tangents of an engine at one point. What is large is shared until it is written, so taking one copies little.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -36,6 +37,10 @@ pub(crate) struct TangentState {
     pub(super) rounded: Arc<ToldRounding>,
     /// The nets whose seeds were replaced since the last walk of the order: their readers are stale.
     pub(super) reseeded: Vec<DigitalNetId>,
+    /// The statements that never delay a commit, as the owner told them.
+    pub(super) immediate: Arc<BTreeSet<ImmediateStatement>>,
+    /// The events that may fire at the next instant to run, by param and cause, as the owner said.
+    pub(super) coming: Vec<(DigitalNetId, usize, TangentCause)>,
 }
 
 /// The derivatives of the values the analog-read nets passed through within one instant: `PassingValues`, for the tangents.

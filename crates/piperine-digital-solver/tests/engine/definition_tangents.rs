@@ -14,6 +14,7 @@ use piperine_abi::shape::specification::{
     CommitSiteSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
 };
 use piperine_device_fixtures::examples::ShapeParts;
+use piperine_digital_solver::tangent::doubt::ImmediateStatement;
 use piperine_digital_solver::tangent::{ParamSeeds, Tangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::DigitalTick;
 
@@ -244,7 +245,8 @@ fn a_relaxing_cycle_repeats_its_tangents_as_its_values() {
 
 #[test]
 fn an_event_that_did_not_fire_loses_what_it_would_have_written() {
-    let mut run = TangentRun::of(Relations::handle());
+    let at_once = ImmediateStatement { instance: 0, reaction: 0, statement: 0 };
+    let mut run = TangentRun::asking(Relations::handle(), |request| request.with_immediate([at_once]));
     let (go, cause) = (EngineBinding::net(&run.engine, "m.go"), TangentCause::Given(7));
     run.engine.lose_writes(go, 0, cause).expect("the engine carries tangents");
     for net in ["held", "seen"] {
@@ -253,9 +255,9 @@ fn an_event_that_did_not_fire_loses_what_it_would_have_written() {
     TangentRun::assert_near(run.tangent("sum"), 4.0);
     run.instant(DigitalTick(5), 0.0).expect("the instant runs");
     assert_eq!(run.tangent("seen"), Tangent::Missing(cause), "it adds what is missing");
-    assert_eq!(run.tangent("masked"), Tangent::Known(0.0), "0 times what is missing is 0 whatever that is");
+    assert_eq!(run.tangent("masked"), Tangent::Missing(cause), "what multiplies it is 0 here, and nothing proves it is after a move");
     run.fire("go", 10);
-    assert_eq!((run.tangent("held"), run.tangent("seen")), (Tangent::Known(0.0), Tangent::Known(0.0)), "a commit ends the doubt");
+    assert_eq!((run.tangent("held"), run.tangent("seen")), (Tangent::Known(0.0), Tangent::Known(0.0)), "a commit made later ends the doubt");
 }
 
 #[test]

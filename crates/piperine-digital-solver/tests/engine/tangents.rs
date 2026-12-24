@@ -226,7 +226,7 @@ impl TangentRun {
     }
 
     /// See [`of`](Self::of), with the request as `told` leaves it.
-    fn asking(device: DeviceHandle, told: impl FnOnce(CarrierTangents) -> CarrierTangents) -> TangentRun {
+    pub(crate) fn asking(device: DeviceHandle, told: impl FnOnce(CarrierTangents) -> CarrierTangents) -> TangentRun {
         let mut engine = EngineBinding::engine(vec![("m", device, vec![])]);
         let request = told(TangentRun::request(&engine));
         engine.carry_tangents(request).expect("the design carries tangents");
