@@ -1,0 +1,33 @@
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+/// A constant voltage from `p` to `n`.
+module Vsource(p: Electrical, n: Electrical) {
+    dc: f64 = 1.0;
+}
+
+analog for Vsource {
+    v(p, n) +> dc;
+}
+
+/// A 2 V source over 1 ohm, a level that goes from 3 to 5 at 1.5 us, and a flag.
+module Top() {
+    signal load: Electrical;
+    signal level: Bit<UInt<8>> = 3;
+    signal ready: Bit = true;
+    let v1 = Vsource(load, gnd) { dc: 2.0 };
+    let r1 = Resistor(load, gnd) { r: 1.0 };
+}
+
+digital for Top {
+    on at(1.5u) {
+        level <- 5;
+        emit("now", volts: v(load));
+    }
+}
