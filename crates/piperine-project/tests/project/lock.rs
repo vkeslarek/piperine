@@ -10,7 +10,7 @@ use crate::support;
 use std::fs;
 use std::path::Path;
 
-use piperine_project::{ResolverOptions, Resolver};
+use piperine_project::{LockUpdate, ResolverOptions, Resolver};
 use support::{PackageDirectory, GitRepository};
 
 /// The lockfile a resolution wrote beside an application.
@@ -122,7 +122,7 @@ fn update_moves_the_lock_to_the_new_commit() {
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&util))], "");
     ResolvedGraph::ok(&app);
     let second = GitRepository::commit(&util, &[("src/lib.msl", "// second\n")], "second");
-    let graph = Resolver::resolve(&app, ResolverOptions { update: true }).unwrap();
+    let graph = Resolver::resolve(&app, ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() }).unwrap();
     assert_eq!(graph.packages[1].commit, Some(second.to_string()));
     assert_eq!(fs::read_to_string(&graph.graph.crates()[1].root).unwrap(), "// second\n");
     assert!(LockFile::lock_of(&app).contains(&second.to_string()) && !LockFile::lock_of(&app).contains(&first.to_string()));
@@ -171,7 +171,7 @@ fn an_invalid_lockfile_is_e0176() {
         assert!(error.diagnostic.span().end <= text.len() + 1);
         assert!(!app.join("target/deps").exists(), "{text}: something was fetched");
     }
-    let error = Resolver::resolve(&app, ResolverOptions { update: true }).err().unwrap().remove(0);
+    let error = Resolver::resolve(&app, ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() }).err().unwrap().remove(0);
     assert_eq!(error.code(), "E0176");
 }
 
@@ -186,7 +186,7 @@ fn a_lockfile_commit_must_be_forty_lowercase_hex_digits() {
     for bad in ["zz", "main", "..", "", upper.as_str(), short.as_str()] {
         let text = format!("version = 1\n\n[[package]]\nname = \"util\"\nversion = \"1.0.0\"\nsource = \"{source}\"\ncommit = \"{bad}\"\n");
         PackageDirectory::write(&app.join("Piperine.lock"), &text);
-        for options in [ResolverOptions::default(), ResolverOptions { update: true }] {
+        for options in [ResolverOptions::default(), ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() }] {
             let mut errors = Resolver::resolve(&app, options).err().expect("the lockfile was accepted");
             assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
             let error = errors.remove(0);

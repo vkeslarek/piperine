@@ -10,14 +10,30 @@ use piperine_language::pom::{CrateGraph, CrateId, GraphError};
 
 use crate::error::PackageError;
 use crate::git::{GitCheckout, GitError};
-use crate::lockfile::{LOCKFILE, LockedPackage, Lockfile};
+use crate::lockfile::{LOCKFILE, LockChange, LockedPackage, Lockfile};
 use crate::manifest::{Dependency, GitRef, MANIFEST, ProjectManifest, ManifestSource};
 
+/// Which recorded commits a resolution ignores.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum LockUpdate {
+    /// None: every recorded commit is used (§3.6.13).
+    #[default]
+    Keep,
+    /// Every one: each reference is resolved again.
+    All,
+    /// Those of the lockfile's packages of this name.
+    Package(String),
+}
+
 /// What a resolution may do beyond reading.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ResolverOptions {
-    /// Resolve every reference again, ignoring the recorded commits, and rewrite the lockfile.
-    pub update: bool,
+    /// The recorded commits to ignore, resolving those references again and rewriting the lockfile.
+    pub update: LockUpdate,
+    /// The lockfile is never written: a resolution that would change or create it is `E0176`.
+    pub locked: bool,
+    /// No repository is fetched: a commit that is not cached is `E0172`.
+    pub offline: bool,
 }
 
 /// The packages of a project as a crate graph, and what each crate was read from.
@@ -27,6 +43,8 @@ pub struct PackageGraph {
     pub graph: CrateGraph,
     /// One per crate of `graph`, in crate order.
     pub packages: Vec<ResolvedPackage>,
+    /// What this resolution changed in the lockfile, sorted by name, then source; empty when nothing changed.
+    pub lock_changes: Vec<LockChange>,
 }
 
 /// A package the walk located.
@@ -201,6 +219,7 @@ impl Resolver {
 
     /// Resolve the package at `dir` and everything it depends on.
     pub fn resolve(dir: &Path, options: ResolverOptions) -> Result<PackageGraph, Vec<PackageError>> {
+        Resolver::refuse_unbuilt(dir, &options)?;
         let manifest = ProjectManifest::load(dir)?;
         let root = dir.canonicalize().map_err(|e| {
             let message = format!("cannot read the package directory `{}`: {e}", dir.display());
@@ -208,7 +227,7 @@ impl Resolver {
         })?;
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
         let mut walk = ResolverWalk {
-            lock: lock.packages.iter().filter(|_| !options.update).map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            lock: lock.packages.iter().filter(|_| options.update != LockUpdate::All).map(|p| (p.source.clone(), p.commit.clone())).collect(),
             recorded: BTreeSet::new(), dependencies: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
         if !Resolver::crate_root(&root).is_file() {
             let message = format!("the package `{}` has no crate root `{}`", manifest.package.name, Resolver::crate_root(&root).display());
@@ -216,7 +235,24 @@ impl Resolver {
         }
         walk.enter(&root, Identity::Path(root.clone()), manifest, None)?;
         Resolver::write_lockfile(&root, &Lockfile { packages: walk.recorded.into_iter().collect() })?;
-        Ok(PackageGraph { graph: walk.graph, packages: walk.packages })
+        Ok(PackageGraph { graph: walk.graph, packages: walk.packages, lock_changes: Vec::new() })
+    }
+
+    /// Refuses by name the options the resolver does not act on yet.
+    fn refuse_unbuilt(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
+        let unbuilt = if options.locked {
+            Some(("E0176", "`--locked` is not built yet (cli-packages T12)"))
+        } else if options.offline {
+            Some(("E0172", "`--offline` is not built yet (cli-packages T13)"))
+        } else if matches!(options.update, LockUpdate::Package(_)) {
+            Some(("E0176", "the update of one package is not built yet (cli-packages T14)"))
+        } else {
+            None
+        };
+        match unbuilt {
+            Some((code, message)) => Err(vec![Resolver::fault(dir, Span::new(0, 0), code, message.to_string(), "not built yet", None)]),
+            None => Ok(()),
+        }
     }
 
     /// A package error in the manifest of the package at `dir`.

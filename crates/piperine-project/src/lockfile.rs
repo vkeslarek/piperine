@@ -26,6 +26,19 @@ pub struct LockedPackage {
     pub commit: String,
 }
 
+/// One difference between two lockfiles: a package added, removed, or moved to another commit.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LockChange {
+    /// The package's name.
+    pub name: String,
+    /// The package's source, as the lockfile writes it.
+    pub source: String,
+    /// The commit before; `None` for an entry that is new.
+    pub before: Option<String>,
+    /// The commit after; `None` for an entry that is gone.
+    pub after: Option<String>,
+}
+
 /// A lockfile as read, or as the resolver will write it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lockfile {
@@ -101,6 +114,13 @@ impl Lockfile {
             }
         }
         Ok(Lockfile { packages })
+    }
+
+    /// The entries of `after` that `before` lacks or holds at another commit, and those of `before` that `after` lacks,
+    /// keyed by name and source.
+    pub fn changes(_before: &Lockfile, _after: &Lockfile) -> Vec<LockChange> {
+        // not built yet (cli-packages T12): no caller reads a change before then
+        Vec::new()
     }
 
     /// The file's text: `version = 1`, then each entry sorted by `name`, then `source`.

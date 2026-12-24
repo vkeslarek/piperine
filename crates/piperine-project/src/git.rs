@@ -84,6 +84,12 @@ impl GitCheckout {
         }
     }
 
+    /// Whether the repository at `repository` exists and holds the commit `commit`, read without any remote.
+    pub fn holds(_repository: &Path, _commit: &str) -> bool {
+        // not built yet (cli-packages T13): no caller asks before then
+        false
+    }
+
     /// Clones or fetches a repository, then checks out the commit `reference` names.
     /// If `dest` does not exist, it clones `url` to `dest`; the heads and the tags are then fetched.
     /// A branch is `refs/remotes/origin/<b>`, a tag `refs/tags/<t>`, a revision as given, and none
