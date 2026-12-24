@@ -704,12 +704,14 @@ impl Place {
 
 impl Statement {
     /// The expressions the statement evaluates directly, in evaluation order: a commit's value
-    /// before its delay, an emit's values in field order.
+    /// before its delay, an emit's values in field order, the value of `place = value` before the indexes of its place, and
+    /// those of `place op= value` before its value, for it is `place = place op value` (§1.5.12, §1.5.18).
     pub fn operands(&self) -> Vec<ExpressionId> {
         match self {
             Statement::Let { initial_value, .. } => vec![*initial_value],
             Statement::Expression(e) => vec![*e],
-            Statement::Assign { place, value, .. } => [*value].into_iter().chain(place.index_operands()).collect(),
+            Statement::Assign { place, operator: None, value } => [*value].into_iter().chain(place.index_operands()).collect(),
+            Statement::Assign { place, operator: Some(_), value } => place.index_operands().chain([*value]).collect(),
             Statement::Contribute { addends, .. } => addends.iter().map(|a| a.value).collect(),
             Statement::Commit { value, after, target, .. } => {
                 [*value].into_iter().chain(*after).chain(target.iter().flat_map(CommitTarget::index_operands)).collect()
@@ -732,7 +734,8 @@ impl Statement {
         match self {
             Statement::Let { initial_value, .. } => vec![initial_value],
             Statement::Expression(expression) => vec![expression],
-            Statement::Assign { place, value, .. } => [value].into_iter().chain(Projection::indexes_mut(&mut place.path)).collect(),
+            Statement::Assign { place, operator: None, value } => [value].into_iter().chain(Projection::indexes_mut(&mut place.path)).collect(),
+            Statement::Assign { place, operator: Some(_), value } => Projection::indexes_mut(&mut place.path).chain([value]).collect(),
             Statement::Contribute { addends, .. } => addends.iter_mut().map(|addend| &mut addend.value).collect(),
             Statement::Commit { value, after, target, .. } => {
                 let target = target.iter_mut().flat_map(|target| target.element.iter_mut().chain(Projection::indexes_mut(&mut target.path)));

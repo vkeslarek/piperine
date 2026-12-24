@@ -258,10 +258,11 @@ impl AnalogLowering<'_, '_, '_> {
             }
             Statement::Assign { place, operator, value } => {
                 let shadowed = arm.nested && walk.uses.needs(place.local);
-                let operands: Vec<LoweredExpr> = [*value].into_iter().chain(place.index_operands()).collect();
+                let operands = statement.operands();
                 let values = self.walk_values(scope, walk, arm, &operands, shadowed);
-                if let (true, Some((value, indexes))) = (shadowed, values.as_deref().and_then(<[LoweredExpr]>::split_first)) {
-                    self.shadow_assignment(scope, walk, arm, (place, indexes), *operator, *value);
+                if let (true, Some(mut indexes), Some(at)) = (shadowed, values, operands.iter().position(|operand| operand == value)) {
+                    let value = indexes.remove(at);
+                    self.shadow_assignment(scope, walk, arm, (place, &indexes), *operator, value);
                 }
             }
             _ => {
