@@ -29,6 +29,12 @@ impl ExpressionTyping<'_, '_> {
             self.checker.mismatch_text(file, base_span, "an array", &found.name(self.checker.state.design));
             return None;
         };
+        // the elements of an array of nodes are nodes, which have no value (§6)
+        if matches!(element.innermost(), CheckedType::Node(_)) {
+            let base_span = self.state.design.expression_node(base).span;
+            self.checker.mismatch_text(file, base_span, "an array of values", &found.name(self.checker.state.design));
+            return None;
+        }
         let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(range).kind.clone() else { return None };
         let low = self.range_bound(file, lo, 0)?;
         let high = match hi {
@@ -55,9 +61,8 @@ impl ExpressionTyping<'_, '_> {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
             EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {
-                let span = self.state.design.expression_node(bound).span;
                 let name = self.expression_name(bound);
-                self.coded(file, "E0188", span, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
+                self.checker.does_not_fold(file, "E0188", bound, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
                 None
             }
         }

@@ -10,6 +10,7 @@ use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
 use crate::port_path::{PortPath, PortTarget};
+use crate::request::RequestAnalysis;
 use crate::table::TableCell;
 use crate::held::Held;
 use crate::session::paths::PrunedPlacement;
@@ -476,15 +477,62 @@ impl Probe {
                 }
             }
         }
-        // a port that is a row of an array has no value as a whole either
-        if Probe::resolve(ir, top, entry).is_err() {
-            for path in [entry.to_string(), format!("{top}.{entry}")] {
-                if let Some(PortTarget::Elements(subscripts)) = PortPath::target(ir, &path) {
-                    return subscripts.iter().map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
-                }
+        Probe::resolve(ir, top, entry).map(|probe| vec![probe]).or_else(|refused| {
+            // a row of an array has no value as a whole either
+            let row = Probe::row(ir, top, entry);
+            if row.is_empty() {
+                return Err(refused);
+            }
+            row.iter().map(|subscripts| Probe::resolve(ir, top, &format!("{entry}{subscripts}"))).collect()
+        })
+    }
+
+    /// The subscripts that name each element of the row of an array `entry` names, after what `entry` writes: `[0]`, `[1]` for
+    /// `x[1]` of a nested array, for the same row of one field of an array of bundles (`lanes[1].bits`), and for a port that is
+    /// given a row. None when `entry` names no row.
+    fn row(ir: &Ir, top: &str, entry: &str) -> Vec<String> {
+        for path in [entry.to_string(), format!("{top}.{entry}")] {
+            let below = Probe::elements_below(ir, &path);
+            if !below.is_empty() {
+                return below;
+            }
+            match PortPath::target(ir, &path) {
+                Some(PortTarget::Elements(subscripts)) => return subscripts,
+                // the row of an array handed down whole is the row of the net
+                Some(PortTarget::Net(net)) if net != path => return Probe::row(ir, top, &net),
+                _ => {}
             }
         }
-        Probe::resolve(ir, top, entry).map(|probe| vec![probe])
+        Probe::field_first(ir, top, entry).map(|field_first| Probe::row(ir, top, &field_first)).unwrap_or_default()
+    }
+
+    /// The subscripts that name each element below `path`, a full path that ends with a subscript: of the net of an array of
+    /// carriers, or of the elements that are each a node, a resolved carrier or a signal of their own.
+    fn elements_below(ir: &Ir, path: &str) -> Vec<String> {
+        if !path.ends_with(']') {
+            return Vec::new();
+        }
+        if let Some((net, leaf)) = Probe::leaf_of(ir, path).filter(|(net, _)| !Probe::is_internal(net)) {
+            let held: Vec<String> = match Probe::gapped(&net) {
+                Some(names) => Probe::subscripts(names).filter_map(|subscripts| subscripts.strip_prefix(leaf.as_str()).map(str::to_string)).filter(|rest| !rest.is_empty()).collect(),
+                None => CellShape::of(ir, &Probe::net_type(&net)).map(|shape| shape.elements_below(&leaf)).unwrap_or_default(),
+            };
+            if !held.is_empty() {
+                return held;
+            }
+        }
+        let mut separate = path.rmatch_indices('.').filter_map(|(dot, _)| Some(Probe::separate_below(ir.instance_at(&path[..dot])?.body(), &path[dot + 1..])));
+        separate.find(|below| !below.is_empty()).unwrap_or_default()
+    }
+
+    /// The subscripts that follow `row` in the names of the nodes, the resolved carriers and the signals of `body`, in order.
+    fn separate_below(body: piperine_ir::Body<'_>, row: &str) -> Vec<String> {
+        let below = |name: &str| name.strip_prefix(row).filter(|rest| rest.starts_with('[') && !rest.contains('.')).map(str::to_string);
+        let mut found: Vec<String> = body.nodes().iter().filter_map(|node| below(&node.name)).collect();
+        found.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).filter_map(|value| below(&value.name)));
+        found.extend(Probe::separate_elements(body.carriers(), row).into_iter().map(str::to_string));
+        found.sort_by_key(|subscripts| Probe::element_indexes(subscripts));
+        found
     }
 
     /// The names of the elements of the array of signals `name` of `body`, in order, when one of them is an explicit node (Part II §6
@@ -692,6 +740,43 @@ impl Probe {
         }
         let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
         Some(Failure::Host { code: "P0010", message })
+    }
+
+    /// Why a `sens` run prints no column of this probe: it differentiates what the solver solves for, a node or a flow (`P0010`);
+    /// `None` for one of them.
+    pub(crate) fn without_derivative(&self) -> Option<Failure> {
+        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) {
+            return None;
+        }
+        let path = self.label();
+        let message = format!("`{path}` is a discrete net, a param or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
+        Some(Failure::Host { code: "P0010", message })
+    }
+
+    /// Why a run of `analysis` prints no column of this probe, which `entry` names; `None` for one it prints. The analyses whose
+    /// table is no list of signals (`tf`, `pz`, `sp`) judge the `print` of the request themselves.
+    pub(crate) fn outside(&self, analysis: &RequestAnalysis, entry: &str) -> Option<Failure> {
+        match analysis {
+            RequestAnalysis::Ac { .. } => self.without_phasor(),
+            RequestAnalysis::Noise { .. } => self.outside_noise(entry),
+            RequestAnalysis::Sensitivity { .. } => self.without_derivative(),
+            RequestAnalysis::Op
+            | RequestAnalysis::Dc { .. }
+            | RequestAnalysis::Transient { .. }
+            | RequestAnalysis::Pss { .. }
+            | RequestAnalysis::Tf { .. }
+            | RequestAnalysis::Pz { .. }
+            | RequestAnalysis::Sp { .. } => None,
+        }
+    }
+
+    /// Those of `defaults`, the signals of the top, that a run of `analysis` with no `print` gives: every one it can print, and
+    /// none where the table is no list of signals.
+    pub(crate) fn printed_by_default(analysis: &RequestAnalysis, defaults: Vec<Probe>) -> Vec<Probe> {
+        if matches!(analysis, RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sp { .. }) {
+            return Vec::new();
+        }
+        defaults.into_iter().filter(|probe| probe.outside(analysis, &probe.label()).is_none()).collect()
     }
 
     /// The column's name: the full path, `i(<full instance path>)` for a flow.

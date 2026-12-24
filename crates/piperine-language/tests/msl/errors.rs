@@ -872,6 +872,34 @@ fn one_fault_is_one_diagnostic() {
 }
 
 #[test]
+fn fields_in_the_head_of_a_body_are_one_e0900_at_the_colon() {
+    // §1.5.17: a struct expression or a param block in a head is written in parentheses; the parser reads on at the brace of the
+    // body, so the `else` and the rest of the condition are no second fault
+    // (`@` marks the `:` of the field)
+    for marked in [
+        "fn f(a: A) -> u8 { if a == A { x@ 1 } { 1 } else { 0 } }",
+        "analog for Line { if Gain(v(a)) { k@ 2.0 } > 0.0 { i(a, gnd) +> v(a); } }",
+        "fn f(a: A) -> u8 { if a == A { x@ B { y: 1 } } { 1 } else { 0 } }",
+        "fn f(a: A) { while a == A { x@ 1 } { g(); } }",
+        "fn f(a: A) { for k in A { x@ 1 } { g(k); } }",
+        "fn f(a: A) -> u8 { match A { x@ 1 } { _ => 1 } }",
+        "module M() { if n == A { x@ 1 } { signal s: Bit; } else { signal t: Bit; } }",
+        "module M() { for k in A { x@ 1 } { signal s: Bit; } }",
+        "digital for M { if n == A { x@ 1 } { on e { } } }",
+        "digital for M { on changed(A { x: 1 }) { q <- 1; } on rise(c) == A { x@ 1 } { q <- 1; } }",
+    ] {
+        let colon = marked.find('@').expect("the mark");
+        let form = marked.replace('@', ":");
+        assert_eq!(ParsedFaults::codes(&form), [("E0900", Span::new(colon, colon + 1))], "{form}");
+    }
+    // in parentheses it is a value, and a fault inside the body is still that fault alone
+    assert!(ParsedFaults::codes("fn f(a: A) -> u8 { if (a == A { x: 1 }) { 1 } else { 0 } }").is_empty());
+    assert_eq!(ParsedFaults::codes("fn f(a: bool) { if a { x: 1 } }").len(), 1);
+    // a param in a generation is a body that begins the same way: the checker refuses it (`E0322`, §8.1.20), not the parser
+    assert!(ParsedFaults::codes("module M() { if n == 2 { x: f64 = 1.0; } else { y: f64 = 1.0; } }").is_empty());
+}
+
+#[test]
 fn comparisons_do_not_chain() {
     // Rust 2024 makes `==`, `!=`, `<`, `<=`, `>`, `>=` one non-associative
     // level: a chain is an error, a parenthesized one is not.
@@ -1603,38 +1631,4 @@ fn diag04_ac1_a_function_expanded_for_ddx_labels_the_call() {
     let helpers = format!("pub fn bad(x: f64) -> f64 {{ {} }}\n", FaultInAnotherFile::BAD_TABLE);
     let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> ddx(bad(v(a)), v(a)); }";
     FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> ddx(bad(v(a)), v(a));");
-}
-
-#[test]
-fn a_param_block_after_a_head_is_one_e0900_and_the_rest_is_read() {
-    // §8.3.11: "A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block": the block of `Gain(x) { k: 2.0 }` there
-    // is one fault, at its `:`, whatever follows it in the head; the statements after it are read, their own faults included
-    let analog = |text: &str| format!("module Line(a: Electrical) {{ }}\nanalog for Line {{ {text} i(a) +> v(a); }}\n");
-    let digital = |text: &str| format!("module Line(a: Electrical) {{ }}\ndigital for Line {{ {text} }}\n");
-    for source in [
-        analog("if Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; }"),
-        analog("if v(a) > 1.0 { } else if Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; } else { i(a) +> 2.0; }"),
-        analog("if v(a) > 0.0 && Gain(v(a)) { k: 2.0, m: 1.0 } > 0.0 { i(a) +> 1.0; }"),
-        analog("if let x = Gain(v(a)) { k: 2.0 } { i(a) +> x; }"),
-        analog("let y = if Gain(v(a)) { k: 2.0 } > 0.0 { 1.0 } else { 2.0 };"),
-        analog("while Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; }"),
-        analog("for x in Gain(v(a)) { k: 2.0 }..3 { i(a) +> 1.0; }"),
-        analog("match Gain(v(a)) { k: 2.0 } { _ => 1.0 };"),
-        digital("on above(v(a)) { etol: 1.0 } { let x = 1; }"),
-        digital("on above(v(a)) { etol: 1.0 }.rise() { let x = 1; }"),
-        "module Line(a: Electrical) { if Gain(1.0) { k: 2.0 } > 0.0 { signal q: Electrical; } }\n".to_string(),
-        "module Line(a: Electrical) { for j in Gain(1.0) { k: 2.0 }..3 { signal q: Electrical; } }\n".to_string(),
-        "fn f() -> f64 { if Point { x: 1.0 }.x > 0.0 { 1.0 } else { 2.0 } }\n".to_string(),
-    ] {
-        let found = ParsedFaults::faults(&source);
-        assert_eq!(found.iter().map(|(code, at, _)| (code.as_str(), at.as_str())).collect::<Vec<_>>(), [("E0900", ":")], "{source}: {found:?}");
-        assert!(ParsedFaults::only(&source).2, "the help says to parenthesize: {source}");
-    }
-    // a fault of the statement after it is still told, and the parenthesized form has none
-    let two = ParsedFaults::faults(&analog("if Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; } let = 3.0;"));
-    assert_eq!(two.iter().map(|(_, at, _)| at.as_str()).collect::<Vec<_>>(), [":", "="], "{two:?}");
-    assert_eq!(ParsedFaults::faults(&analog("if (Gain(v(a)) { k: 2.0 }) > 0.0 { i(a) +> 1.0; }")), []);
-    // a body whose own item lacks its `;` is no param block: nothing of the head follows it
-    let body = ParsedFaults::faults("module Line<const N: u32>(a: Electrical) where M { k: f64 }\n");
-    assert!(body.iter().all(|(_, _, message)| !message.contains("after the head")), "{body:?}");
 }

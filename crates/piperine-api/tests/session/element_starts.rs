@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use piperine_api::{Advanced, Project, RequestOverrides, Session};
+use piperine_api::{Advanced, Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 
@@ -197,4 +197,63 @@ module Top() {
 }
 ";
     assert_eq!(ElementStarts::first_and_last(text, &["Top.other", "Top.held"]), (vec![1.0, 5.0], vec![1.0, 8.0]));
+}
+
+#[test]
+fn an_element_reached_by_any_way_starts_at_the_port_that_holds_it() {
+    // §5.2.6: `split[0]` is given to the port itself, `far[1]` through two modules between, `lanes[0].level` is a field of an
+    // element of an array of bundles and `cube[1][0]` a row whose second element a module below holds. Each starts at 42, and
+    // the element beside it, which no port holds, at the 7 of its array or the value its own definition gives
+    let text = "struct Lane { out level: Bit<f64> }
+module Source(out q: Bit<f64> = 42.0) { }
+module Middle(out q: Bit<f64>) { let source = Source(q); }
+module Far(out q: Bit<f64>) { let middle = Middle(q); }
+module Row(out row: [Bit<f64>; 2]) { row[0] = 1.0; let far = Far(row[1]); }
+module Top() {
+    signal split: [Bit<f64>; 2] = [7.0; 2];
+    signal far: [Bit<f64>; 2] = [7.0; 2];
+    signal lanes: [Lane; 2];
+    signal cube: [[[Bit<f64>; 2]; 2]; 2] = [[[7.0; 2]; 2]; 2];
+    signal seen: [Bit<f64>; 8];
+    let source = Source(split[0]);
+    let through = Far(far[1]);
+    let lane = Source(lanes[0].level);
+    lanes[1].level = 3.0;
+    let row = Row(cube[1][0]);
+    seen = [split[0], split[1], far[0], far[1], lanes[0].level, lanes[1].level, cube[1][0][1], cube[1][1][1]];
+    signal first: Bit<f64>; first = seen[0];
+    signal second: Bit<f64>; second = seen[1];
+    signal third: Bit<f64>; third = seen[2];
+    signal fourth: Bit<f64>; fourth = seen[3];
+    signal fifth: Bit<f64>; fifth = seen[4];
+    signal sixth: Bit<f64>; sixth = seen[5];
+    signal seventh: Bit<f64>; seventh = seen[6];
+    signal eighth: Bit<f64>; eighth = seen[7];
+}
+";
+    let nets = ["Top.first", "Top.second", "Top.third", "Top.fourth", "Top.fifth", "Top.sixth", "Top.seventh", "Top.eighth"];
+    let expected = vec![42.0, 7.0, 7.0, 42.0, 42.0, 3.0, 42.0, 7.0];
+    assert_eq!(ElementStarts::first_and_last(text, &nets), (expected.clone(), expected));
+}
+
+#[test]
+fn an_element_is_read_before_the_run_at_the_value_its_port_gives() {
+    // §5.2.6: each element of `held` starts at the 42 of the instance that holds it, and the array says nothing of its own
+    let text = "module Source(out q: Bit<f64> = 42.0) { }
+module Top() {
+    signal held: [Bit<f64>; 2];
+    let low = Source(held[0]);
+    let high = Source(held[1]);
+}
+";
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = directory.path().join("before_the_run.msl");
+    fs::write(&file, text).expect("the design is written");
+    let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
+    for element in ["held[0]", "held[1]"] {
+        assert_eq!(session.read(element).unwrap_or_else(|failure| panic!("{failure}")), TableCell::Real(42.0), "{element}");
+    }
 }

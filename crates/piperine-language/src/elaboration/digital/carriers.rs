@@ -396,6 +396,11 @@ impl DigitalLowering<'_, '_, '_> {
             true => Some(self.carrier_array_shape(decl, frame)?.0),
             false => None,
         };
+        // an `in` port of a hoisted module is the caller's expression, and starts at what that gives
+        let holds_its_start = match &data.kind {
+            DeclarationKind::Port(port) => frame == 0 || port.direction == Some(Direction::Out),
+            _ => true,
+        };
         let init = match init {
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
@@ -416,14 +421,14 @@ impl DigitalLowering<'_, '_, '_> {
             // a type with a hand-written `Repr` and a `Default` starts at the levels `encode` gives for its default (GN-32 AC 2); a
             // type with no `Default` has none to start at: the carrier takes its value from what drives it
             None if let Some((encode, arguments)) = self.values().hand_written_encode(decl)
-                && (frame == 0 || matches!(data.kind, DeclarationKind::Signal(_))) =>
+                && holds_its_start =>
             {
                 match self.default_initial_value(decl, &ty) {
                     Some(default) => Some(self.values().encoded_default(encode, &arguments, default)?),
                     None => None,
                 }
             }
-            None if frame == 0 || matches!(data.kind, DeclarationKind::Signal(_)) => self.default_initial_value(decl, &ty),
+            None if holds_its_start => self.default_initial_value(decl, &ty),
             None => None,
         };
         // the connection of an `in` port gives its value and discards what the port declares: the top alone has none (§8.1.7)
@@ -460,7 +465,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
     fn default_initial_value(&mut self, decl: DeclarationId, stored: &ValueType) -> Option<TypeConstant> {
-        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else { return None };
         self.default_constant(&value, stored)
     }
 
@@ -486,29 +491,38 @@ impl DigitalLowering<'_, '_, '_> {
         Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored.clone(), variant, parts })))
     }
 
-    /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: the tail of its `default`,
-    /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
+    /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: what its `default` returns
+    /// for the arguments of the `impl` (`N` of a `Logic<N>`). `None` after a diagnostic, for a body that does not fold.
     fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         // the impl the type's own choice gives (`chosen_impl`), as the value path reads it: never the first impl of the head
         let function = self.state.constants.written_default(ty)?.item;
         let arguments = nominal.arguments.iter().map(crate::elaboration::functions::instances::ConcreteValue::of).collect::<Option<Vec<_>>>()?;
         let substitution = self.instance_substitution(function, &arguments);
-        self.tail_constant(function, substitution, stored)
+        self.returned_constant(function, substitution, stored)
     }
 
-    /// The constant the function `function` of no parameter returns under `substitution`, held as `stored`: its tail, folded.
-    /// `None` when the body is no tail expression that folds.
-    pub(in crate::elaboration) fn tail_constant(&mut self, function: DeclarationId, substitution: crate::types::Substitution, stored: &ValueType) -> Option<TypeConstant> {
-        let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
-        let body = data.body.clone()?;
-        let expr = self.state.design.block_tail(&body)?;
+    /// The constant the function `function` of no parameter returns under `substitution`, held as `stored`: the value of a call of
+    /// it, whatever its body does before it returns. `None` after a diagnostic, for a body that does not fold.
+    pub(in crate::elaboration) fn returned_constant(&mut self, function: DeclarationId, substitution: crate::types::Substitution, stored: &ValueType) -> Option<TypeConstant> {
+        let data = self.state.design.declaration_data(function);
+        let (file, span) = (data.file, data.span);
+        let DeclarationKind::Fn(written) = &data.kind else { return None };
+        let last = written.body.as_ref().and_then(|body| body.statements.last()).map(|statement| self.state.design.statement_node(*statement).kind.clone());
+        let Some(crate::pom::BodyStatementKind::Expression { expression: at, .. }) = last else {
+            self.broken_invariant(file, span, "a function of no parameter whose body ends in no expression gives no constant");
+            return None;
+        };
         let outer = self.elaboration.state.constants.set_substitution(substitution);
-        // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
-        // its own, and an enum is a composite whatever its variant holds
-        let folded = if stored.is_composite() || matches!(stored, ValueType::Enum(_)) { self.values().composite_constant_as(expr, &Bindings::new(), stored) } else { self.state.constants.value(expr, &Bindings::new()) };
+        let tree = self.state.constants.returned_tree(at, function);
         self.state.constants.set_substitution(outer);
-        let value = folded.ok()?;
-        Some(self.values().ir_constant(value, stored))
+        // the value is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of its own
+        match tree.and_then(|tree| self.values().import_tree(at, &tree, stored)) {
+            Ok(value) => Some(value),
+            Err(fault) => {
+                self.const_fault(&fault, "the value a type gives by itself");
+                None
+            }
+        }
     }
 
     /// Add the gathered structure of the body `body` to the IR, in the order it was numbered.

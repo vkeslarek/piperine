@@ -123,6 +123,8 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// The parameters of functions that choose structure where the function is written out (`stage/structural_arguments.rs`).
+    pub(super) structural_arguments: BTreeSet<DeclarationId>,
     /// The params the head of a placement through a template reads, those of the block of the template included (`stage/structural.rs`).
     pub(super) template_params: BTreeSet<DeclarationId>,
     /// What the positions that need a constant read of placed instances (§8.2.8, `stage/structural.rs`).
@@ -327,6 +329,7 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            structural_arguments: BTreeSet::new(),
             template_params: BTreeSet::new(),
             instance_reads: super::stage::InstanceReads::default(),
             assigned: BTreeSet::new(),
@@ -528,6 +531,12 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether the parameter `parameter` of a function chooses structure where the function is written out: the index of a node or the
+    /// trip count of a loop that builds reads it (Appendix B.2.1, rows 4 and 18), so its argument is folded there.
+    pub fn is_structural_argument(&self, parameter: DeclarationId) -> bool {
+        self.structural_arguments.contains(&parameter)
     }
 
     /// Whether elaboration folds `param` with the template at the head of a placement: the head reads it, or the block of a template

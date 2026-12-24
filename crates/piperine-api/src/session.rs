@@ -721,9 +721,8 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => Some(path.clone()), Probe::OperatingPointVariable { path, .. } => Some(path.clone()), _ => None }) {
-                    let message = format!("`{path}` is a discrete net, a param or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
-                    return Err(Failure::Host { code: "P0010", message });
+                if let Some(refusal) = probes.iter().find_map(Probe::without_derivative) {
+                    return Err(refusal);
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
                 for param in &params {
@@ -1252,13 +1251,13 @@ impl Session {
     }
 
     /// The run's `print` entries resolved against `ir` (`E0801` for one that names nothing),
-    /// or the top's defaults.
+    /// or the top's own signals. Whichever analysis asks, they are the same: they are what the design is built to give, and a
+    /// design is opened again for any analysis of the same `print`. `ResolvedRequest::of` leaves out of the second what the
+    /// analysis cannot print.
     pub(crate) fn probes_of(ir: &Ir, spec: &RunSpec) -> Result<Vec<Probe>, Failure> {
         let top = ir.top().path();
         if spec.print.is_empty() {
-            // an `sp` run's table is the S-matrix: the default probes do not apply to it
-            let sp = matches!(spec.analysis, RequestAnalysis::Sp { .. });
-            return Ok(if sp { Vec::new() } else { Probe::defaults(ir, top) });
+            return Ok(Probe::defaults(ir, top));
         }
         spec.print.iter().map(|entry| Probe::resolve_all(ir, top, entry)).collect::<Result<Vec<_>, Failure>>().map(|all| all.into_iter().flatten().collect())
     }

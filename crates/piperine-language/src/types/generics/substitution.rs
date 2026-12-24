@@ -668,7 +668,7 @@ impl GenericsSolver<'_, '_> {
                 ConstPosition::Width => format!("the width of a number type must be a constant the checker folds, and {what} is not (Appendix B.2.1 row 2)"),
                 _ => format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"),
             };
-            self.coded(file, code, node.span, message, "not a constant");
+            self.checker.does_not_fold(file, code, expr, message, "not a constant");
         }
         None
     }

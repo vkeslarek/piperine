@@ -227,8 +227,10 @@ impl TraitTyping<'_, '_> {
                 let table = std::rc::Rc::clone(&self.state.traits);
                 // every impl the type's head has (one per float width of an open field): the elaborator runs the one its type settled to
                 let written = table.library_functions(LanguageItem::EqualFunction, ty);
-                if !written.is_empty() {
-                    written.into_iter().for_each(|function| self.reach(function));
+                let is_written = !written.is_empty();
+                written.into_iter().for_each(|function| self.reach(function));
+                // an `impl` with another `Rhs` (`impl PartialEq<u8> for S`) stands beside the derive, which compares the parts
+                if is_written && !self.expressions().derives(nominal.declaration, LanguageItem::PartialEq) {
                     return;
                 }
                 let design = self.state.design;

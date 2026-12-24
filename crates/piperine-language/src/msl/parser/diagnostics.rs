@@ -29,13 +29,16 @@ impl ParseDiagnostics {
         Custom { code: "E0900", message: "`..=` takes an upper bound".into(), help: Some("write `a..=b`, or `a..` for a range with no end".into()) }
     }
 
-    /// The diagnostic of a param block or a struct literal after a head whose `{` opens the block (§8.3.11).
-    pub(crate) fn param_block_after_head() -> Custom {
-        Custom {
-            code: "E0900",
-            message: "a `{` after the head opens the block, so `name: value` is not read there".into(),
-            help: Some("put the placement or the struct literal in parentheses: `(Gain(x) { k: 2.0 })`".into()),
-        }
+    /// The `E0900` at `colon`, in the fields of a struct literal or of a param block written in the head of a form with a
+    /// body: the brace after a head opens the body (§1.5.17).
+    pub(crate) fn fields_in_a_head(colon: Span) -> Err<'static> {
+        let help = "the `{` after the head of an `if`, a `while`, a `for`, a `match` or an `on` opens its body: write the value in parentheses, `if (a == A { x: 1 }) { .. }`, or bind it by a `let` before";
+        Rich::custom(colon, Custom { code: "E0900", message: "a struct literal or a param block in the head of a form with a body".into(), help: Some(help.into()) })
+    }
+
+    /// The failure at `span` of a look ahead: it expects nothing, so it adds nothing to the message of the alternatives beside it.
+    pub(crate) fn nothing_expected<'a, I: In<'a>>(span: Span) -> Err<'a> {
+        <Err<'a> as chumsky::label::LabelError<'a, I, chumsky::DefaultExpected<'a, Token>>>::expected_found(std::iter::empty(), None, span)
     }
 
     /// The diagnostic of a left side that is not a `place`.
