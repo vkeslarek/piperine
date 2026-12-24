@@ -5,10 +5,10 @@ module SizeRc() {
     r: f64 = 2e3 where r >= 100.0 && r <= 1e5;
     c: f64 = 2e-10 where c >= 1e-12 && c <= 1e-8;
     signal vin: Electrical;
-    signal out: Electrical;
+    signal r#out: Electrical;
     let v1 = Vsource(vin, gnd) { dc: 1.0 };
-    let r1 = Resistor(vin, out) { r: r };
-    let c1 = Capacitor(out, gnd) { c: c };
+    let r1 = Resistor(vin, r#out) { r: r };
+    let c1 = Capacitor(r#out, gnd) { c: c };
 }
 
 digital for SizeRc {

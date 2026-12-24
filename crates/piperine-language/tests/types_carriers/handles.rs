@@ -504,7 +504,8 @@ fn a_reference_through_a_match_a_method_and_an_early_return_names_its_carriers()
     // T881 (C123, P2.8): the carriers a commit through the reference may write are those of each arm, of each `return` and of the
     // final expression of the function called, a guard and a `let` on the way
     let items = "fn early(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n > 2 { return x; } let z: Bit<u8> = y; z }\n\
-                 impl Bit<u8> { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8> { match n { 0 => self, k if k > 2 => other, _ => return self } } }\n";
+                 trait Picked { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8>; }\n\
+                 impl Picked for Bit<u8> { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8> { match n { 0 => self, k if k > 2 => other, _ => return self } } }\n";
     let reacting = |body: &str| format!("{items}module Top(in clk: Bit, in n: Bit<u8>, in a: Bit<u8>, out d: Bit<u8> = 0, out e: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}\n");
     for body in [
         "let c: Bit<u8> = early(n, d, e); c <- 1;",

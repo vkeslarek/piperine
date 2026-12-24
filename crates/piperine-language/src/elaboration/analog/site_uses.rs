@@ -10,7 +10,7 @@ use crate::stack::Stack;
 
 /// The sites of one statement and the locals their inputs depend on.
 #[derive(Default)]
-pub(super) struct SiteUses {
+pub(in crate::elaboration) struct SiteUses {
     /// The first marked call met.
     first: Option<LoweredExpr>,
     /// The expressions a marked call is, or stands under.
@@ -88,7 +88,7 @@ impl SiteUses {
     }
 
     /// `id` and every expression under it, the statements of its blocks included.
-    pub(super) fn expressions_in(builder: &IrBuilder, id: LoweredExpr) -> Vec<LoweredExpr> {
+    pub(in crate::elaboration) fn expressions_in(builder: &IrBuilder, id: LoweredExpr) -> Vec<LoweredExpr> {
         let mut inside = Vec::new();
         let mut pending = vec![id];
         while let Some(at) = pending.pop() {

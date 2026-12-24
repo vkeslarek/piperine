@@ -345,7 +345,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
         let (fired, guard, origin, what) = self.event_source(k, f)?;
         let condition = match guard {
             Some(g) => Some(values.condition(g)?),

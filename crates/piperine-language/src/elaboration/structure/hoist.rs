@@ -446,6 +446,9 @@ impl StructureLowering<'_, '_, '_> {
         let OpenedFrame { index, module, ports, bound, windows, resolved_ports } = *opened;
         let caller = caller.clone();
         self.hoist_nodes(index, module);
+        let mut metered = ElaboratorScope::sub_scope(scope);
+        metered.values.frame = index;
+        self.analog().place_ammeters(&metered, module);
         for (port, carriers) in resolved_ports {
             self.digital().adopt_drives(index, *port, carriers.clone());
         }
@@ -534,6 +537,7 @@ impl StructureLowering<'_, '_, '_> {
                 self.state.structure.frames[frame].nodes.insert(signal, terminal);
             }
         }
+        self.open_published_lets(frame);
     }
 
     /// The `analog` blocks of every hoisted frame, lowered in frame order after the body's own
@@ -549,6 +553,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             let module = self.state.structure.frames[frame].module;
+            self.analog().open_ammeters(scope);
             let entry = self.enter_frame(scope, frame);
             // the block is read in the module's own file; a fault in a `std` one is labelled with the placement
             let file = self.state.design.declaration_data(module).file;

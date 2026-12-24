@@ -2,6 +2,7 @@
 
 
 mod analog;
+mod analog_forms;
 mod branch_flows;
 mod closure_params;
 mod convolve;

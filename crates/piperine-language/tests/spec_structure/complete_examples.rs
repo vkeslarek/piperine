@@ -37,6 +37,14 @@ impl ExampleCheck {
             .collect()
     }
 
+    /// What the plain fences of `blocks` use that is refused as not supported (`P0001`), sorted.
+    fn unsupported(blocks: &[SpecBlock]) -> Vec<String> {
+        let plain = blocks.iter().filter(|block| block.class == BlockClass::Valid && !block.complete);
+        let mut found: Vec<String> = plain.flat_map(|block| Self::diagnostics(&block.text)).filter_map(|line| line.strip_prefix("P0001: ").map(str::to_string)).collect();
+        found.sort();
+        found
+    }
+
     /// The marked examples that do not check, each as `file:line: diagnostics`.
     fn failures(blocks: &[SpecBlock]) -> Vec<String> {
         blocks
@@ -77,4 +85,11 @@ fn no_complete_example_is_unmarked() {
     assert_eq!(ExampleCheck::unmarked(&SpecCorpus::corpus()), Vec::<String>::new(), "a ```rust fence that checks is a complete program: mark it ```rust,complete");
     let planted = SpecCorpus::extract("demo.md", "```rust\nmodule M() { }\n```\n```rust\nmodule N() { signal s: NoSuchType; }\n```\n```rust,complete\nmodule O() { }\n```\n");
     assert_eq!(ExampleCheck::unmarked(&planted), ["demo.md:1"], "the first checks and has no mark, the second does not check, the third is marked");
+}
+
+#[test]
+fn the_plain_examples_use_no_unsupported_form_but_the_foreign_models() {
+    // GAPS L12 and L33, both owned by `foreign-models`: each stands in a fence of its own, so what stood beside it is checked
+    let unsupported = ExampleCheck::unsupported(&SpecCorpus::corpus());
+    assert_eq!(unsupported, ["`extern \"osdi\" module` is not supported yet", "`extern` function is not supported yet"]);
 }

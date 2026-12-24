@@ -20,8 +20,7 @@ use piperine_ir::{Differentiation, Expression, ExpressionId as LoweredExpr, IrOr
 use super::site_uses::SiteUses;
 use super::state::UndifferentiatedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::{Diagnostic, Span};
-use crate::refusal::forms::AnalogForm;
+use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
@@ -68,14 +67,11 @@ impl AnalogLowering<'_, '_, '_> {
         if calls.is_empty() || !self.state.diagnostics.is_empty() {
             return Some(statements);
         }
-        self.functions().flush_functions();
         // a reaction holds none of the code that contributes to a signal
-        let (statements, signals) = if scope.digital.in_reaction {
-            let reached = self.expressions_of_statements(&statements);
-            (statements, self.signals_out_of_reach(scope, &reached))
-        } else {
-            self.bind_signal_values(scope, statements)
-        };
+        let in_block = !scope.digital.in_reaction;
+        let (statements, signals) = self.bind_signal_values(scope, statements, &calls, in_block)?;
+        self.functions().flush_functions();
+        let results = signals.results.clone();
         let reached = self.expressions_of_statements(&statements);
         self.read_flow_sums_as_leaves(scope, &reached);
         let locals = std::mem::take(&mut scope.values.locals);
@@ -93,6 +89,7 @@ impl AnalogLowering<'_, '_, '_> {
         self.state.statistics.tangent_statements += code.tangent_statements;
         let reached = self.expressions_of_statements(&code.statements);
         self.read_leaves_as_flow_sums(scope, &reached);
+        self.read_results_as_nodes(&reached, &results);
         Some(code.statements)
     }
 
@@ -127,10 +124,10 @@ impl AnalogLowering<'_, '_, '_> {
         self.differentiate_value(scope, lowered, &calls)
     }
 
-    /// The body of a closure held as a value, whose parameters are `parameters`, as a root of its own. A `ddx` in it is
-    /// differentiated in it alone, so one in a body that reads a local of the code around the closure is refused: the pass has no
-    /// tangent of what a closure captured. `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_closure_root(&mut self, scope: &mut ElaboratorScope, span: Span, parameters: &[u32], lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+    /// The body of a closure of the IR, whose parameters are `parameters`, as a root of its own. A `ddx` in it is differentiated in it
+    /// alone, so it reads no local of the code around the closure: one that does is held as a number, and its body is written out where
+    /// it is called (`value/numbered_functions.rs`). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_closure_root(&mut self, scope: &mut ElaboratorScope, parameters: &[u32], lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
         let lowered = self.values().lower_from_root(scope, lower);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
@@ -139,7 +136,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(lowered);
         }
         if self.values().free_locals(lowered).iter().any(|local| !parameters.contains(local)) {
-            self.refuse(scope.values.file, span, AnalogForm::DdxInClosureValueThatCapturesLocal);
+            self.internal_error("a closure of the IR that differentiates reads a local of the code around it");
             return None;
         }
         self.differentiate_value(scope, lowered, &calls)
@@ -147,10 +144,15 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `value` with the `ddx` calls `calls` in it replaced by the derivatives they are; `None` after a diagnostic.
     fn differentiate_value(&mut self, scope: &mut ElaboratorScope, value: LoweredExpr, calls: &[UndifferentiatedCall]) -> Option<LoweredExpr> {
+        let last = self.statement(piperine_ir::Statement::Expression(value));
+        let (mut statements, signals) = self.bind_signal_values(scope, vec![last], calls, false)?;
+        let at = statements.iter().position(|statement| *statement == last).unwrap_or(statements.len());
+        statements.truncate(at);
+        let value = self.values().after_statements(statements, value);
         self.functions().flush_functions();
+        let results = signals.results.clone();
         let reached = SiteUses::expressions_in(&self.state.builder, value);
         self.read_flow_sums_as_leaves(scope, &reached);
-        let signals = self.signals_out_of_reach(scope, &reached);
         let locals = std::mem::take(&mut scope.values.locals);
         let code = Differentiation::of_value(&mut self.state.builder, locals.clone(), value, signals);
         self.learn_what_the_pass_built();
@@ -170,11 +172,12 @@ impl AnalogLowering<'_, '_, '_> {
         let value = self.values().after_statements(code.statements, value);
         let reached = SiteUses::expressions_in(&self.state.builder, value);
         self.read_leaves_as_flow_sums(scope, &reached);
+        self.read_results_as_nodes(&reached, &results);
         Some(value)
     }
 
     /// Every expression under `statements`.
-    fn expressions_of_statements(&self, statements: &[LoweredStmt]) -> Vec<LoweredExpr> {
+    pub(super) fn expressions_of_statements(&self, statements: &[LoweredStmt]) -> Vec<LoweredExpr> {
         let roots = statements.iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(piperine_ir::Statement::operands);
         roots.flat_map(|root| SiteUses::expressions_in(&self.state.builder, root)).collect()
     }
@@ -195,7 +198,6 @@ impl AnalogLowering<'_, '_, '_> {
             Differentiation::FN_POINTER_CALL => ("E0459", "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)", "a call through a `fn` pointer"),
             Differentiation::RATE_OF_A_MOVING_VALUE => ("E0459", "the first argument of `ddx` depends on the probe through a `ddt`: a time derivative has no derivative against the present value of the probe alone (§14.2.3)", "a `ddt` of a value that depends on the probe"),
             Differentiation::UNBOUNDED_ORDER => ("E0416", "a `ddx` in a loop reads, through a local the loop assigns, a value made from its own result: its order grows with the iterations (§14.2.3, \"The loop rule\")", "a derivative of its own result"),
-            Differentiation::SIGNAL_OUT_OF_REACH => return self.refuse(call.file, call.span, AnalogForm::DdxThroughSignalOutOfReach),
             Differentiation::ORDER_ABOVE_HIGHEST => return self.refuse_order(&call, refused.pass),
             form => return self.internal_error(&format!("the differentiator has no rule for {form} in the first argument of `ddx`")),
         };
@@ -229,7 +231,7 @@ impl AnalogLowering<'_, '_, '_> {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::ProbeOfMoreThanTwoNodes);
+                self.broken_invariant(scope.values.file, node.span, "a probe of more than two nodes reached lowering");
                 return None;
             }
         };

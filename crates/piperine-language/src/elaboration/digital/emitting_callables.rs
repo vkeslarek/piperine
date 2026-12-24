@@ -18,7 +18,6 @@ use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::structure::callables::CallableBody;
 use crate::elaboration::structure::multipliers::InstanceReceiver;
 use crate::pom::{BodyClosureParam, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, FileId, PatternId, PomResolution};
-use crate::refusal::forms::ValueForm;
 use crate::types::{CheckedType, Substitution};
 
 /// A function value that writes records, and what a call of it runs.
@@ -48,6 +47,8 @@ pub(in crate::elaboration) enum EmittingCallable {
 pub(in crate::elaboration) struct CapturedNames {
     /// The file of the code.
     file: FileId,
+    /// The frame of the code (`StructureTables::frames`).
+    frame: usize,
     /// What each name stands for.
     names: Environment,
     /// The generic arguments the code stands under.
@@ -188,7 +189,17 @@ impl InlinedArgument {
 impl CapturedNames {
     /// What the names of `scope` stand for now, under the generic arguments `substitution`.
     pub(in crate::elaboration) fn of(scope: &ElaboratorScope, substitution: Substitution) -> Self {
-        CapturedNames { file: scope.values.file, names: Environment::of(scope), substitution }
+        CapturedNames { file: scope.values.file, frame: scope.values.frame, names: Environment::of(scope), substitution }
+    }
+
+    /// These, each name standing for what it stands for in `scope` now.
+    pub(in crate::elaboration) fn renamed(&self, scope: &ElaboratorScope) -> Self {
+        CapturedNames { names: Environment::of(scope), ..self.clone() }
+    }
+
+    /// The frame of the code.
+    pub(in crate::elaboration) fn frame(&self) -> usize {
+        self.frame
     }
 
     /// The generic arguments the code stands under.
@@ -214,7 +225,8 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn is_emitting_callable(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
         let expression = self.peel_parentheses(expression);
         match &self.state.design.expression_node(expression).kind {
-            BodyExpressionKind::Closure { .. } => !Self::closures_write_records(scope) && self.functions().expression_emits(scope, expression),
+            // a closure of a type held as a number is written out where a name that stands for it is called (`value/numbered_functions.rs`)
+            BodyExpressionKind::Closure { .. } => self.is_numbered(expression) || !Self::closures_write_records(scope) && self.functions().expression_emits(scope, expression),
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(named)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return false };
                 if scope.digital.emitting.contains_key(&named) || self.is_emitting_function_name(expression) || self.is_emitting_param(scope, named) {
@@ -318,19 +330,34 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The body of the closure at `site`, which captured `names`, run where its call with `arguments` stands, after the statements
     /// `out`. `None` after a diagnostic.
-    fn inline_closure(&mut self, scope: &mut ElaboratorScope, mut out: Vec<LoweredStmt>, (site, names): (BodyExpressionId, &CapturedNames), arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
-        // the right operand of `||` or `&&` is the closure `|| rhs` (H.10)
-        let (params, body) = match self.state.design.expression_node(site).kind.clone() {
+    pub(in crate::elaboration) fn inline_closure(&mut self, scope: &mut ElaboratorScope, mut out: Vec<LoweredStmt>, (site, names): (BodyExpressionId, &CapturedNames), arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        let (params, _) = self.closure_parts(site);
+        let given = self.closure_arguments(scope, &mut out, site, &params, arguments)?;
+        self.run_closure(scope, out, (site, names), given, origin)
+    }
+
+    /// The parameters and the body of the closure at `site`: the right operand of `||` or `&&` is the closure `|| rhs` (H.10).
+    pub(in crate::elaboration) fn closure_parts(&self, site: BodyExpressionId) -> (Vec<BodyClosureParam>, BodyExpressionId) {
+        match self.state.design.expression_node(site).kind.clone() {
             BodyExpressionKind::Closure { params, body, .. } => (params, body),
             _ => (Vec::new(), site),
-        };
-        let given = self.closure_arguments(scope, &mut out, site, &params, arguments)?;
+        }
+    }
+
+    /// The body of the closure at `site`, which captured `names`, with its parameters bound as `given`, after the statements `out`, read
+    /// in the frame the closure was written in. `None` after a diagnostic.
+    pub(in crate::elaboration) fn run_closure(&mut self, scope: &mut ElaboratorScope, mut out: Vec<LoweredStmt>, (site, names): (BodyExpressionId, &CapturedNames), given: Vec<InlinedArgument>, origin: IrOrigin) -> Option<LoweredExpr> {
+        let (_, body) = self.closure_parts(site);
         let caller = CapturedNames::of(scope, Substitution::new());
+        let entry = (scope.values.frame != names.frame).then(|| self.structure().enter_frame(scope, names.frame));
         names.restore(scope);
         for argument in given {
             argument.bind(scope);
         }
         let lowered = self.under_instance(Some(&names.substitution), |this| this.values().lower_inlined_closure(scope, site, body, origin.clone()));
+        if let Some(entry) = entry {
+            self.structure().leave_frame(scope, entry);
+        }
         caller.restore(scope);
         let (statements, value) = lowered?;
         out.extend(statements);
@@ -342,7 +369,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// second parameter standing for the closure `|| right` (H.10). `None` for any other operator; `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn inline_logical_call(&mut self, scope: &mut ElaboratorScope, (function, under): (DeclarationId, &Substitution), (left, right): (BodyExpressionId, BodyExpressionId), origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         let writes = self.under_instance(Some(under), |this| this.functions().call_reach(function)).emits;
-        if !writes && (Self::closures_write_records(scope) || !self.functions().expression_emits(scope, right)) {
+        // an operand that differentiates or holds a site belongs to the code around the operator, and so does one held as a number
+        let belongs_here = self.expression_reach(right).any() || self.typed(right).is_some_and(|given| self.numbers_functions_of(&CheckedType::Fn(Vec::new(), Box::new(given), crate::types::Capture::nothing())));
+        if !writes && !belongs_here && (Self::closures_write_records(scope) || !self.functions().expression_emits(scope, right)) {
             return None;
         }
         Some(self.logical_call_in_place(scope, (function, under), (left, right), origin))
@@ -414,12 +443,27 @@ impl DigitalLowering<'_, '_, '_> {
                     self.closure_argument(scope, out, (site, name), element, given)?;
                 }
             }
+            // any other pattern takes the argument apart, and each of its names is a local of its part (§1.6.11)
             _ => {
+                let value = self.values().lower_expression(scope, argument)?;
+                self.take_parameter_apart(scope, out, (site, pattern), value, given)?;
+            }
+        }
+        Some(())
+    }
+
+    /// The names of the parameter `pattern` of the closure at `site`, each a local of its part of `value`, added to `given`; their
+    /// `let`s join `out`. `None` after a diagnostic.
+    pub(in crate::elaboration) fn take_parameter_apart(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (site, pattern): (BodyExpressionId, PatternId), value: LoweredExpr, given: &mut Vec<InlinedArgument>) -> Option<()> {
+        self.values().bind_pattern(scope, pattern, value, out)?;
+        for name in self.state.design.pattern_bindings(pattern) {
+            let Some(local) = scope.values.local_index.get(&name).copied() else {
                 let node = self.state.design.expression_node(site);
                 let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                self.refuse(file, span, ValueForm::ClosureParameterThatIsNotName);
+                self.broken_invariant(file, span, "a name of a closure parameter has no local");
                 return None;
-            }
+            };
+            given.push(InlinedArgument::Value { parameter: name, local });
         }
         Some(())
     }
@@ -436,12 +480,17 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(instance) = self.analog().instance_receiver(scope, argument) {
             return Some(InlinedArgument::Instance { parameter, instance });
         }
-        if let Some(callable) = self.emitting_callable(scope, out, argument) {
+        // a parameter the body assigns holds a value of the run, never one source
+        let is_assigned = self.state.types.is_assigned(parameter);
+        if !is_assigned && let Some(callable) = self.emitting_callable(scope, out, argument) {
             return Some(InlinedArgument::Callable { parameter, callable });
         }
-        if self.analog().intrinsic_callable(scope, argument).is_some() {
+        if !is_assigned && self.analog().intrinsic_callable(scope, argument).is_some() {
             let (source, environment) = self.analog().callable_environment(scope, out, argument);
             return Some(InlinedArgument::Intrinsic { parameter, source, environment });
+        }
+        if self.state.types.handle(parameter) && matches!(taken, Some(CheckedType::Array(..))) {
+            return Some(InlinedArgument::Handle { parameter, target: self.array_reference(scope, argument)? });
         }
         if self.state.types.handle(parameter) {
             let target = self.functions().handle_argument_target(scope, argument);

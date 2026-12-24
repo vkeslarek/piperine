@@ -217,7 +217,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), or a function value whose body belongs to the code that calls it (§14.2.1), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |
@@ -952,7 +952,7 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
-| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt` and the order)* | elaboration |
+| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or through a value of an instance that reads a branch flow or places a module, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt`, the signal and the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an `at` included (`E0350`) | elaboration |
@@ -1001,12 +1001,24 @@ entering the module at its port `p`.
   that reads it differentiates it as any value of the iterate, which gives the second derivative (§14.2.3). Exception 12 is gone
   (SM-23, user-approved 2026-12-22: "ddx no let do corpo analog é ok!", "os métodos intrinsec analog são permitidos em qualquer lugar do
   método").
+  **A function or a closure that holds one of the three, limits, reads the past of a carrier or writes a record is a value like any
+  other** (§1.5.14): stored in a tuple, an array, a struct or an enum, chosen by an `if` or a `match`, assigned, returned or handed
+  to a function. Wherever the value is called, the body of the function it is runs where the call stands: its sites are those of that
+  `analog` block, each reached under the condition that the value is that function, its records are written by the code that calls, and
+  a `ddx` in it reads the tangents of what the closure captured, which holds what it held where the closure was made. One made in a loop
+  whose trip count is not a constant, where it captures a value of the run or is called by an earlier pass, is `E0416`; a function whose
+  body calls it through its value is `E0126` (§3 rule 12). *(PARA REVISÃO)*
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of this module. A probe call
   checked against a `P: Probe` bound is the reference to the branch (P1.4). `p.inflow()` is not accepted. `let x = v(a);` binds an
   `f64`, so `ddx(e, x)` is `E0451`.
 - **§14.2.3** **`ddx` is the forward tangent of the residual.** One rule replaces the list of forms.
   - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; a probe of an explicit node (§6 rule 19) moves as
-    the value contributed to it, whether or not the solver holds an unknown for it; any other probe, a value of the environment
+    the value contributed to it, whether or not the solver holds an unknown for it and wherever the code of the module stands: in an
+    `analog` block, a body `let`, a reaction or a closure. A module that reads a `let` of an instance (`inst.analog.name`) follows the
+    signals that `let` reads in the same way; what it reads of a signal of the instance itself (`v(inst.w)`) is a result of that instance,
+    a leaf that moves with itself alone. A value of an instance, contributed to a signal of it or read as `inst.analog.name`, that reads the
+    flow of a branch of the instance or places a module is computed by the instance alone, and a `ddx` of another module through it is `E0459`. Where the value is made from
+    a flow the statement of the `ddx` contributes to, neither comes first: `E0353` (§11 rule 1). *(PARA REVISÃO)* Any other probe, a value of the environment
     (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
     the flow of a branch that has no potential contribution is a probe like any other, contributing 1 against itself; a value fixed
     during the solve (stage `solve` or earlier, `last_accepted(x)` included) has the tangent 0. A `delay` by zero is its operand and
@@ -1055,7 +1067,7 @@ entering the module at its port `p`.
 
 **Static semantics**
 
-- **§14.3.1** `ac_stim` is allowed where `ddx` is (§14.2.1). `phase` is in radians; left out, it is 0. Its result is of stage `linearized` (`#[stage(linearized)]`, §3 rule 10): it has a value in a small-signal sweep alone, and 0 in every other solve (§16.2), so read at an accepted solution, by `last_accepted` among others, it is 0.
+- **§14.3.1** `ac_stim` is allowed where `ddx` is (§14.2.1). `phase` is in radians; left out or `None`, it is 0, an `Option` only the run settles included *(PARA REVISÃO)*. Its result is of stage `linearized` (`#[stage(linearized)]`, §3 rule 10): it has a value in a small-signal sweep alone, and 0 in every other solve (§16.2), so read at an accepted solution, by `last_accepted` among others, it is 0.
 - **§14.3.2** Several calls in one contribution add as phasors.
 
 **Dynamic semantics.** Per solve: the `ac_stim` row of §16.2. The phasor is `mag·exp(j·phase)`,

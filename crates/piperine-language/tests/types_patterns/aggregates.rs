@@ -146,7 +146,7 @@ fn payload_enums_build_and_match() {
     // a fieldless enum converts to an integer (its discriminant), a payload enum does not
     CheckedSource::assert_clean(&CheckedSource::source("#[derive(Repr)]\nenum M { A, B }\nfn f(m: M) -> u8 { m as u8 }", "let h = f;"));
     // a variant with fields used as a bare name needs its fields
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Data(u8) }", "let t = Tx::Data;"), "P0001", "has fields");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Data(u8) }", "let t = Tx::Data;"), "E0186", "has fields");
     // a field the variant lacks, and a payload that does not contain the enum (§1.3.8)
     assert_eq!(PomSource::codes(&PomSource::with_traits(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Frame { n: u3 } }", "let t = Tx::Frame { m: 1 };"))), ["E0186"]);
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum L { Nil, Cons(u8, L) }\nfn f(l: L) {}", "let h = f;"), "E0186", "contains itself");
@@ -418,12 +418,12 @@ fn deriving_repr_with_a_field_without_repr_is_e0110() {
 
 #[test]
 fn generic_arguments_on_a_plain_type_are_refused() {
-    // A struct or an enum with no generic parameter takes no generic argument: `Pair<4>` is `P0001` naming `Pair`, never
+    // A struct or an enum with no generic parameter takes no generic argument: `Pair<4>` is `E0187` (§3.8.5) naming `Pair`, never
     // read as `Pair` with the `4` silently ignored.
     for written in ["Bit<Pair<4>>", "Bit<Tx<4>>"] {
         let src = format!("#[derive(Repr, PartialEq)]\nstruct Pair {{ a: u8 }}\n#[derive(Repr, PartialEq)]\nenum Tx {{ Idle, Busy }}\nmodule Top() {{ signal s: {written}; }}");
         let found = Types::check(&CheckedSource::standard_design_of(&src), "Top").err().unwrap_or_default();
-        assert!(found.iter().any(|d| d.diagnostic.code == "P0001" && d.diagnostic.message.contains("generic arguments on")), "{written}: {:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>());
+        assert!(found.iter().any(|d| d.diagnostic.code == "E0187" && d.diagnostic.message.contains("takes no generic argument")), "{written}: {:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>());
     }
 }
 

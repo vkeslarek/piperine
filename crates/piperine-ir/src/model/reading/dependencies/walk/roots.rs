@@ -219,29 +219,31 @@ impl<'a> DependencyWalk<'a> {
     /// What each event's `cross`, tolerances, `at` and guard read.
     fn event_sources(&mut self, data: &BodyData, owner: &str) -> EventSources {
         let count = data.events.len();
+        let locals = data.locals_of_drives().len();
+        let mut read = |root: Option<ExpressionId>| root.map_or_else(Sources::default, |root| self.closure_sources(owner, root, locals));
         let mut events = EventSources { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
         for event in &data.events {
             let cross = match event.source {
                 EventSource::Cross { expression: e, .. } => Some(e),
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.crosses.push(self.root_sources(data, owner, cross));
+            events.crosses.push(read(cross));
             let ttol = match event.source {
                 EventSource::Cross { ttol, .. } => ttol,
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.time_tolerances.push(self.root_sources(data, owner, ttol));
+            events.time_tolerances.push(read(ttol));
             let etol = match event.source {
                 EventSource::Cross { etol, .. } => etol,
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.error_tolerances.push(self.root_sources(data, owner, etol));
+            events.error_tolerances.push(read(etol));
             let at = match event.source {
                 EventSource::At(e) => Some(e),
                 EventSource::Changed(_) | EventSource::Cross { .. } | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.times.push(self.root_sources(data, owner, at));
-            events.guards.push(self.root_sources(data, owner, event.guard));
+            events.times.push(read(at));
+            events.guards.push(read(event.guard));
         }
         events
     }

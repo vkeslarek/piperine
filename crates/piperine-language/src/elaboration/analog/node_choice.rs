@@ -334,7 +334,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let bound = match self.bound_node(scope, at) {
             Some(bound) => bound,
-            None if call.function.is_some() && self.state.types.handle(name) => self.let_initializer(name)?,
+            None if call.function.is_some() && self.names_hardware(self.typed_local(name).as_ref()) => self.let_initializer(name)?,
             None => return None,
         };
         self.chooses_as_bound(bound).then(|| (bound, Rc::clone(call)))
@@ -372,7 +372,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// [`Self::chosen_node`] with no diagnostic: `Some(None)` for a choice that does not fold.
     pub(in crate::elaboration) fn folded_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
-        let chooses = matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_));
+        let chooses = matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. });
         if !chooses && self.node_function(expr).is_none() {
             return None;
         }

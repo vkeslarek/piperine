@@ -429,9 +429,9 @@ impl WatchSet {
             .zip(&names.pins)
             .map(|(path, pins)| pins.map(|pin| stream_paths.contains(format!("{path}.{pin}").as_str())))
             .collect();
-        for (instance, pin, name) in &names.streams {
-            if let Some(watched) = records.get_mut(*instance as usize).and_then(|table| table.get_mut(*pin)) {
-                *watched = stream_paths.contains(name.as_str());
+        for stream in &names.streams {
+            if let Some(watched) = records.get_mut(stream.instance as usize).and_then(|table| table.get_mut(stream.pin)) {
+                *watched = stream_paths.contains(stream.name.as_str());
             }
         }
         WatchSet { everything: false, nets, records, commits }

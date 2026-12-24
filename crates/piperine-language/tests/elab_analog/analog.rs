@@ -299,6 +299,28 @@ fn potential_and_flow_on_one_branch_is_e0415() {
 }
 
 #[test]
+fn a_selector_with_a_match_runs() {
+    // EVAL-05 (§11 rules 2 and 3): what selects a contribution is any expression of the block's stage: a `match` that gives the
+    // condition of an `if`, with a guard and a name it binds, and a `match` whose arms contribute
+    let design = |body: &str| {
+        format!("module M(a: Electrical, k: Electrical, in c: Bit<u8>) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; signal c: Bit<u8> = 0; let m = M {{ }}(s, gnd, c); }}")
+    };
+    let arms = "match c { 0 => { i(a, k) +> 1.0; } n if n < 9 => { v(a, k) +> 2.0; } _ => { i(a, k) +> 3.0; } }";
+    for body in ["if match c { 0 => false, n if n < 9 => { let m = n + 1; m > 4 }, _ => false } { v(a, k) +> 1.0; } else { i(a, k) +> 0.0; }", arms] {
+        let text = SourceElaboration::ir(&design(body), "Top").print_structural();
+        assert_eq!(Block::branches(&text, "M"), ["branch b0 (a, k) switch"], "{body}\n{text}");
+    }
+    // one that reads a probe is no selector of a branch with a potential, wherever the `match` reads it
+    for body in [
+        "if match c { 0 => v(a) > 0.0, _ => false } { v(a, k) +> 1.0; } else { i(a, k) +> 0.0; }",
+        "match v(a) > 0.0 { true => { v(a, k) +> 1.0; } false => { i(a, k) +> 0.0; } }",
+    ] {
+        let found = SourceElaboration::run(&design(body), "Top").expect_err(body);
+        assert!(SourceElaboration::codes(&found).iter().all(|code| code == "E0414"), "{body}: {found:?}");
+    }
+}
+
+#[test]
 fn a_single_addend_is_one_direct_addend() {
     let src = "
 module M(p: Electrical, n: Electrical) { r: f64 = 1.0; }

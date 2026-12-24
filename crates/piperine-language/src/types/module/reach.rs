@@ -4,7 +4,6 @@
 //! definition of a child's carrier is `E0222` (`definition.rs`). A field of anything else keeps
 //! the `field access` refusal.
 
-use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ModuleTyping;
@@ -46,10 +45,8 @@ impl ModuleTyping<'_, '_> {
             self.infer_receiver(read.instance)?;
             return self.item_type_of(read.instance, read.binding, file, node.span);
         }
-        if self.is_analog_path_through_template(*receiver) {
-            self.refuse(file, node.span, StructureForm::AnalogLetThroughTemplate);
-            return None;
-        }
+        // an `analog` `let` of one placed through a template is an item only the folded module names, as any other is
+        let receiver = &self.instance_read_through_template(*receiver);
         match res {
             // a node of an instance whose `let` is being typed (`let p = D2(q.sn); let q = D2(p.sn);`, `let p = D2(p.sn);`): a
             // connection is hardware, not a value (§8.2.14), so the cycle it closes holds an unknown, the node (§8.3.5)
@@ -82,12 +79,12 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Whether `receiver` is the `analog` component of an instance whose module only the folded template names: its
-    /// `analog` `let`s are not known while the module is typed.
-    fn is_analog_path_through_template(&mut self, receiver: BodyExpressionId) -> bool {
-        match self.state.design.expression_node(receiver).kind.clone() {
-            BodyExpressionKind::Field { expression: instance, name, .. } if name.text == crate::pom::Design::ANALOG_COMPONENT => self.placed_through_callable(instance),
-            _ => false,
+    /// The instance the field read of `receiver` names an item of: that of `inst.analog` when only the folded template names its module
+    /// (its `analog` `let`s are not known while the reader is typed), else `receiver`.
+    pub(super) fn instance_read_through_template(&mut self, receiver: BodyExpressionId) -> BodyExpressionId {
+        match self.state.design.analog_component_of(receiver) {
+            Some(instance) if self.placed_through_callable(instance) => instance,
+            _ => receiver,
         }
     }
 

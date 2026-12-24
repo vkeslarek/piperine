@@ -149,6 +149,17 @@ fn no_top_or_several_is_p0011_with_candidates() {
 }
 
 #[test]
+fn a_module_with_a_result_is_no_candidate_top() {
+    // §23.1 rule 1: `ramp` has no ports and a result, so the lone `Only` is the top; alone, it leaves no candidate
+    let ramp = "module ramp() -> f64 { 1.0 }";
+    let text = format!("{DEVICES}\n{ramp}\n{}", LoneSource::portless("Only"));
+    let session = SessionOpening::open(&text, &SessionOpening::flags("op", None), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(session.top(), "Only");
+    let none = SessionOpening::p0011(SessionOpening::open(ramp, &SessionOpening::flags("op", None), &SessionOpening::shared()));
+    assert!(none.contains("no module without ports"), "{none}");
+}
+
+#[test]
 fn a_missing_rustc_names_rustc() {
     // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no other way to run the design
     let cache = tempfile::tempdir().expect("tmp");
@@ -944,7 +955,7 @@ fn a_looser_ttol_locates_a_crossing_later() {
     // stops once the bracket is under 10 ns, past the crossing by more than 1 ns and by no more than 10 ns
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
-    let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{}}\ndigital for Watch {{ on cross(v(a) - 0.321) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
+    let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{ signal over: Tracked; }}\nanalog for Watch {{ potential(over) +> v(a) - 0.321; }}\ndigital for Watch {{ on cross(over) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
     let found = |ttol: Option<f64>| {
         let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
         let mut session = SessionOpening::open(&source, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));

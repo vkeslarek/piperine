@@ -66,7 +66,7 @@ impl TypeCheck<'_> {
             self.findings.report(item.to_string(), data.origin.clone(), format!("a tag of {tag_levels} levels is outside 1..=128 for {count} variants (none only for one variant)"));
             return;
         }
-        let mut seen: BTreeSet<i128> = BTreeSet::new();
+        let mut seen: BTreeSet<u128> = BTreeSet::new();
         for (name, discriminant) in variants {
             // a negative discriminant is the pattern of its levels, its low `tag_levels` bits (§1.3.7)
             // from 127 levels up every non-negative `i128` is below `2^N`

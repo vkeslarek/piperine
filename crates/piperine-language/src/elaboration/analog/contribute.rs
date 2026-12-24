@@ -16,7 +16,6 @@ use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, Expression, ExpressionId
 use super::derivatives::LeafRules;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::selectors::ContributionRecord;
-use crate::refusal::forms::AnalogForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{self, BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem, SyntaxUnaryOperator};
 
@@ -35,9 +34,9 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(lowered) = self.lower_explicit_definition(scope, out, lhs) {
             return lowered;
         }
-        // a parent that reads a `let` of the block takes the value and contributes nothing (`signal_values.rs`)
+        // code that computes a part of the block again contributes nothing (`signal_values.rs`)
         if scope.analog.slice.is_some() {
-            return self.hold_signal_value(scope, out, lhs, rhs);
+            return self.assign_signal_copy(scope, out, lhs, rhs);
         }
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
         if plus == minus {
@@ -98,11 +97,11 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn contribution_target(&mut self, scope: &ElaboratorScope, lhs: BodyExpressionId) -> Option<(QuantityRole, Terminal, Terminal)> {
         let node = self.state.design.expression_node(lhs).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else {
-            self.refuse(scope.values.file, node.span, AnalogForm::ContributionTargetThatIsNotProbe);
+            self.broken_invariant(scope.values.file, node.span, "a contribution target that is not a probe reached lowering");
             return None;
         };
         let Some(role) = self.quantity_role(*callee) else {
-            self.refuse(scope.values.file, node.span, AnalogForm::ContributionTargetThatIsNotProbe);
+            self.broken_invariant(scope.values.file, node.span, "a contribution target that is not a probe reached lowering");
             return None;
         };
         let role = match role {
@@ -117,7 +116,7 @@ impl AnalogLowering<'_, '_, '_> {
             [plus] => Some((role, plus, Terminal::Ground)),
             [plus, minus] => Some((role, plus, minus)),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::ContributionToProbeOfMoreThanTwo);
+                self.broken_invariant(scope.values.file, node.span, "a contribution to a probe of more than two nodes reached lowering");
                 None
             }
         }

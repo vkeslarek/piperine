@@ -609,7 +609,7 @@ On a `Bit<Logic>`: a rise is a change that ends at 1 from 0, X or Z; a fall is a
 
 Fires once per analysis, at `(0, 0)`.
 
-```rust
+```rust,complete
 pub module init() -> Event {
     signal up: Bit = true;
     up.changed()

@@ -8,7 +8,6 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind};
 use crate::types::CheckedType;
-use crate::refusal::forms::ValueForm;
 
 
 impl ValueLowering<'_, '_, '_> {
@@ -22,11 +21,11 @@ impl ValueLowering<'_, '_, '_> {
             false => self.inlined_result_type(scope),
         };
         let Some(result) = result else {
-            self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);
+            self.broken_invariant(scope.values.file, span, "`?` outside a function that returns an `Option` reached lowering");
             return None;
         };
         let Some((continues_at, breaks_at)) = self.control_flow_variants(function) else {
-            self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);
+            self.broken_invariant(scope.values.file, span, "`?` outside a function that returns an `Option` reached lowering");
             return None;
         };
         let flow = self.lower_method_call(scope, expr, function, operand, &[], origin.clone())?;

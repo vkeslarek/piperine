@@ -9,7 +9,7 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
 
 /// The `pss_rc` circuit: a 0 to 1 V square wave of period 4 us through 1 kohm (`r1`) into 1 nF.
-const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
+const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
 
 /// The runs of the flow term tests and what is read of them.
 struct FlowRun;
@@ -183,7 +183,7 @@ fn noise_tf_and_pz_keep_their_refusal_of_a_flow_term() {
 
 /// 3 V over 1 kohm (`r1`) into a leaky capacitor of 2 kohm and 1 nF in one branch (`leak`) beside an ideal 1 nF (`c1`):
 /// the node between them sits at 2 V at an operating point.
-const CHARGES: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\npub module Leaky(p: Electrical, n: Electrical) { r: f64 where r > 0.0; c: f64 where c >= 0.0; }\nanalog for Leaky { i(p, n) +> v(p, n) / r + ddt(c * v(p, n)); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource { dc: 3.0 }(vin, gnd);\n    let r1 = Resistor { r: 1k }(vin, mid);\n    let leak = Leaky { r: 2k, c: 1n }(mid, gnd);\n    let c1 = Capacitor { c: 1n }(mid, gnd);\n}\n";
+const CHARGES: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\npub module Leaky(p: Electrical, n: Electrical) { signal q: Charge; r: f64 where r > 0.0; c: f64 where c >= 0.0; }\nanalog for Leaky { charge(q) +> c * v(p, n); i(p, n) +> v(p, n) / r + ddt(q); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource { dc: 3.0 }(vin, gnd);\n    let r1 = Resistor { r: 1k }(vin, mid);\n    let leak = Leaky { r: 2k, c: 1n }(mid, gnd);\n    let c1 = Capacitor { c: 1n }(mid, gnd);\n}\n";
 
 /// The operating points of `CHARGES`.
 struct ChargeRun;
@@ -227,7 +227,7 @@ fn a_dc_sweep_prints_i_of_a_charge_branch_and_of_a_mixed_one() {
 
 /// A branch with a flow and a charge term, `m` of each in parallel, the charge contributed to the branch reversed:
 /// `r` of 2 kohm, `c` of 1 nF and `m` of 3 give the current `m (v / r + c dv/dt)` from `p` to `n`.
-const PARALLEL: &str = "pub module Parallel(p: Electrical, n: Electrical) { r: f64 where r > 0.0; c: f64 where c >= 0.0; m: f64 where m > 0.0; }\nanalog for Parallel { i(p, n) +> m * v(p, n) / r; i(n, p) +> ddt(m * c * v(n, p)); }\n";
+const PARALLEL: &str = "pub module Parallel(p: Electrical, n: Electrical) { signal q: Charge; r: f64 where r > 0.0; c: f64 where c >= 0.0; m: f64 where m > 0.0; }\nanalog for Parallel { charge(q) +> m * c * v(n, p); i(p, n) +> m * v(p, n) / r; i(n, p) +> ddt(q); }\n";
 
 /// The runs of `PARALLEL` and of the diode, and their closed forms.
 struct ParallelRun;
@@ -329,7 +329,7 @@ fn i_of_a_branch_of_a_flow_and_a_charge_has_the_sensitivities_of_its_flow() {
 }
 
 /// A diode by its own law, `isat (exp(v / vt) - 1)` beside 1 nF of charge, biased at 0.6 V with 1 V of `ac_stim`.
-const DIODE: &str = "pub module Diode(p: Electrical, n: Electrical) { isat: f64 where isat > 0.0; vt: f64 where vt > 0.0; c: f64 where c >= 0.0; }\nanalog for Diode { i(p, n) +> isat * ((v(p, n) / vt).exp() - 1.0) + ddt(c * v(p, n)); }\npub module Drive(p: Electrical, n: Electrical) { }\nanalog for Drive { v(p, n) +> 0.6 + ac_stim(1.0); }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Drive(a, gnd);\n    let d = Diode { isat: 1.0e-14, vt: 0.025, c: 1n }(a, gnd);\n}\n";
+const DIODE: &str = "pub module Diode(p: Electrical, n: Electrical) { signal q: Charge; isat: f64 where isat > 0.0; vt: f64 where vt > 0.0; c: f64 where c >= 0.0; }\nanalog for Diode { charge(q) +> c * v(p, n); i(p, n) +> isat * ((v(p, n) / vt).exp() - 1.0) + ddt(q); }\npub module Drive(p: Electrical, n: Electrical) { }\nanalog for Drive { v(p, n) +> 0.6 + ac_stim(1.0); }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Drive(a, gnd);\n    let d = Diode { isat: 1.0e-14, vt: 0.025, c: 1n }(a, gnd);\n}\n";
 
 #[test]
 fn i_of_a_diode_in_ac_is_its_conductance_beside_its_charge() {

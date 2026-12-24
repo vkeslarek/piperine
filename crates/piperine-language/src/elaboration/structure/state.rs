@@ -14,7 +14,7 @@ use super::generation::GeneratedItems;
 use super::hoist::PlacementKey;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::reach::block_dependencies::BlockTables;
-use super::reach::demands::{ItemNames, NestedDemand, NestedDemands};
+use super::reach::demands::{ItemNames, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -73,8 +73,6 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) explicit_signals: BTreeMap<DeclarationId, std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
     /// The signals each module asked about contributes, found once (`contributed_signals.rs`).
     pub(in crate::elaboration) contributed_signals: BTreeMap<DeclarationId, std::rc::Rc<crate::elaboration::analog::contributed_signals::ContributedSignals>>,
-    /// Whether the code of each module asked about reaches a `ddx`, answered once (`contributed_signals.rs`).
-    pub(in crate::elaboration) differentiating: BTreeMap<DeclarationId, bool>,
     /// What the field reads of the design name, gathered once (`explicit_nodes.rs`).
     pub(in crate::elaboration) reached_items: Option<std::rc::Rc<crate::elaboration::analog::explicit_nodes::ReachedItems>>,
     /// The def-use table and the slices of each `analog` block a parent reads `let`s of (`reach/block_dependencies.rs`).
@@ -85,7 +83,7 @@ pub(in crate::elaboration) struct StructureTables {
 
 impl StructureTables {
     /// The empty tables of a run that knows `demands`, the reads through a child of a child found by the runs before it.
-    pub(in crate::elaboration) fn new(demands: Vec<NestedDemand>) -> Self {
+    pub(in crate::elaboration) fn new(demands: NestedDemands) -> Self {
         StructureTables {
             body_ids: BTreeMap::new(),
             plans: BTreeMap::new(),
@@ -103,7 +101,7 @@ impl StructureTables {
             generated: GeneratedItems::default(),
             body_keys: Bindings::new(),
             reach_frames: BTreeMap::new(),
-            nested_demands: NestedDemands::known(demands),
+            nested_demands: demands,
             refused_modules: BTreeSet::new(),
             operators_opening: BTreeSet::new(),
             structural_choices: BTreeMap::new(),
@@ -111,7 +109,6 @@ impl StructureTables {
             deferred_conditions: Vec::new(),
             explicit_signals: BTreeMap::new(),
             contributed_signals: BTreeMap::new(),
-            differentiating: BTreeMap::new(),
             reached_items: None,
             blocks: BlockTables::default(),
             item_names: ItemNames::default(),

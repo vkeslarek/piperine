@@ -14,7 +14,6 @@ use super::compound::EnumLayout;
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::patterns::{PatternTest, PatternSubject};
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
 use crate::types::{Length, Nominal, CheckedType};
 
@@ -76,7 +75,7 @@ impl ValueLowering<'_, '_, '_> {
             _ => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(variant)) if matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
                 _ => {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::StructExpressionThatNamesNeitherStructNor);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a struct expression that names neither a struct nor a variant reached lowering");
                     return None;
                 }
             },
@@ -158,7 +157,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
-    pub(super) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
+    pub(in crate::elaboration) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
         match ty {
             ValueType::Tuple(parts) => parts.clone(),
             ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),
@@ -198,7 +197,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Field { expression: expr, name, .. } => {
                 let index = self.field_index(&self.typed(*expr)?, &name.text);
                 let Some(index) = index else {
-                    self.refuse(scope.values.file, node.span, ValueForm::AssignmentToFieldOfTypeThatHas);
+                    self.broken_invariant(scope.values.file, node.span, "an assignment to a field of a type that has none reached lowering");
                     return None;
                 };
                 let mut place = self.place_of(scope, *expr)?;
@@ -207,7 +206,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Index { expression: expr, index } => {
                 if matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) {
-                    self.refuse(scope.values.file, node.span, ValueForm::AssignmentToRangeIndex);
+                    self.broken_invariant(scope.values.file, node.span, "an assignment to a range index reached lowering");
                     return None;
                 }
                 let mut place = self.place_of(scope, *expr)?;
@@ -268,7 +267,7 @@ impl ValueLowering<'_, '_, '_> {
         match self.state.constants.integer(expr).and_then(|count| u64::try_from(count).ok()) {
             Some(count) => Some(count),
             None => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::LengthOrBoundThatIsNotInteger);
+                self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a length or a bound that is not an integer constant reached lowering");
                 None
             }
         }
@@ -292,7 +291,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let whole = self.lower_expression(scope, base)?;
         let ValueType::Array(element, length) = self.type_of(whole) else {
-            self.refuse(scope.values.file, span, ValueForm::IndexOfValueThatIsNotArray);
+            self.broken_invariant(scope.values.file, span, "an index of a value that is not an array reached lowering");
             return None;
         };
         if let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(index).kind.clone() {
@@ -376,7 +375,7 @@ impl ValueLowering<'_, '_, '_> {
         let variant = match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Variant(_)) => d,
             _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::PatternWithFieldsThatNamesNoVariant);
+                self.broken_invariant(scope.values.file, node.span, "a pattern with fields that names no variant reached lowering");
                 return None;
             }
         };
@@ -453,7 +452,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether `pat` is `..` or `name @ ..`.
-    fn is_rest(&self, pat: PatternId) -> bool {
+    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
         match &self.state.design.pattern_node(pat).kind {
             BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),

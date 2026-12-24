@@ -11,8 +11,8 @@ use piperine_parity::sinks::{Ignore, Kept};
 /// The devices of both circuits.
 const DEVICES: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
 analog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\n\
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\n\
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
 module Source(p: Electrical) { }\n\
 analog for Source { v(p) +> 1.0; }\n\
 module Jump(p: Electrical) { }\n\

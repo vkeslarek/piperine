@@ -989,15 +989,33 @@ fn a_probe_of_a_signal_moves_as_the_local_that_holds_its_value() {
 }
 
 #[test]
-fn a_signal_whose_value_has_no_name_is_refused() {
-    let unnamed = SignalValues { out_of_reach: [1].into(), ..SignalValues::default() };
-    // read before the local is bound; and a signal the block does not contribute
-    for (signals, late) in [(HeldSignal::values(), true), (unnamed.clone(), false)] {
-        let refused = HeldSignal::pass(signals, &[TangentPass::OWN], late).err().expect("refused");
-        assert_eq!(refused.form, Differentiation::SIGNAL_OUT_OF_REACH);
-    }
-    let own = HeldSignal::pass(unnamed, &[TangentPass::OTHER], false).expect("the variable needs no value");
+fn a_signal_read_ahead_of_its_value_is_refused() {
+    let refused = HeldSignal::pass(HeldSignal::values(), &[TangentPass::OWN], true).err().expect("refused");
+    assert_eq!(refused.form, Differentiation::SIGNAL_NOT_BOUND);
+    // the variable needs no value
+    let own = HeldSignal::pass(HeldSignal::values(), &[TangentPass::OTHER], true).expect("differentiable");
     own.locals_at(0.7)[1].assert_close(&Value::Real(0.6), 1e-12, "the variable itself");
+}
+
+#[test]
+fn a_signal_named_as_the_result_of_an_instance_moves_against_itself_alone() {
+    // `d(r + b)/dv`, `r` the node `b` under the number 9, a result: against `a` only `b` moves, as `a²`; against `b` both are the variable
+    for (variable, closed) in [(TangentPass::OWN, 2.0 * 0.7), (TangentPass::OTHER, 2.0)] {
+        let signals = SignalValues { results: [(9, 1)].into(), ..HeldSignal::values() };
+        let pass = TangentPass::run_over(signals, |builder| {
+            let mut s = Writer::new(builder);
+            let (left, right) = (s.variable(), s.variable());
+            let square = s.binary(BinaryOp::Mul, left, right);
+            let held = s.bind(0, square);
+            let [result, own] = [9, 1].map(|node| s.add(Expression::Probe { plus: Terminal::Node(node), minus: Terminal::Ground }, ValueType::F64));
+            let value = s.binary(BinaryOp::Add, result, own);
+            let derivative = s.add(Expression::Ddx { value, variable }, ValueType::F64);
+            let derived = s.bind(1, derivative);
+            (["q", "g"].map(|name| Program::local(name, ValueType::F64, false)).to_vec(), vec![held, derived])
+        })
+        .expect("differentiable");
+        pass.locals_at(0.7)[1].assert_close(&Value::Real(closed), 1e-12, &format!("{variable:?}"));
+    }
 }
 
 #[test]

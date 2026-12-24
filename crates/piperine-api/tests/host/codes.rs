@@ -18,8 +18,8 @@ module Top() {\n signal a: Electrical;\n signal b: Electrical;\n\
  let v1 = Source(a);\n let r1 = Resistor(a, b) { r: 1k };\n let r2 = Resistor(b, gnd) { r: 1k };\n}\n";
 
 /// A node only a capacitor touches: its operating point is singular (§17.1).
-const FLOATING: &str = "pub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\n\
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+const FLOATING: &str = "pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\n\
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
 module Top() { signal a: Electrical; signal b: Electrical; let c = Capacitor(a, b); }\n";
 
 /// A net that toggles itself with no delay, so its instant never goes quiet (§15).

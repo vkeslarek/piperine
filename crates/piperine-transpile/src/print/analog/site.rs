@@ -185,7 +185,8 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: its {name}", self.body.name()), &event.origin);
         t.line(&format!("fn {name}{e}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
-        let value = self.values_in(f.mode).expression(value)?;
+        // the locals it binds are the drives' (`Body::drive_locals`)
+        let value = self.site_values(self.body.drive_locals()).expression(value)?;
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");

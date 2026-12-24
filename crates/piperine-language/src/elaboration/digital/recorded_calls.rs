@@ -132,9 +132,9 @@ impl RecordedFunctions {
 impl DigitalLowering<'_, '_, '_> {
     /// Whether `function` has a part only the body that calls it can hold, itself or in a function it calls: a handle, a session
     /// parameter, a site, or the fields of a named variadic. A recursion through one is no function of its own.
-    pub(super) fn needs_calling_body(&mut self, function: DeclarationId) -> bool {
+    pub(in crate::elaboration) fn needs_calling_body(&mut self, function: DeclarationId) -> bool {
         let reach = self.functions().call_reach(function);
-        reach.reads_session || reach.intrinsics.any() || reach.makes_structure || self.takes_handle(function) || self.state.design.named_variadic(function).is_some()
+        reach.reads_session || reach.intrinsics.any() || reach.makes_structure || self.takes_handle(function) || self.passes_numbered_functions(function) || self.state.design.named_variadic(function).is_some()
     }
 
     /// The call `inlined` of a function on a recursion that emits: its statements, which deliver what it emits, and its value.

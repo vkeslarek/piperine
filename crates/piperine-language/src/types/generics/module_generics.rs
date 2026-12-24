@@ -134,7 +134,7 @@ impl GenericsSolver<'_, '_> {
         Some(())
     }
 
-    /// Learns a parameter bound by `Fn(P)` from the template a param block binds to a param of its type
+    /// Learns a parameter bound by `Fn(P)` from the template or the function value a param block binds to a param of its type
     /// (`MemoryBank(wl, bl) { cell: Dram1T1C { cs: 30f } }` gives `C = Dram1T1C`, §8.4.1).
     fn learn_from_templates(&mut self, inference: &mut Inference<'_>, module: DeclarationId, fields: &[BodyFieldInitializer]) -> Option<()> {
         for field in fields {
@@ -142,16 +142,35 @@ impl GenericsSolver<'_, '_> {
             let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { continue };
             let outer = std::mem::replace(&mut self.state.generics.generic_item, Some(module));
             let declared = self.expressions().lower_type(data.value_type);
+            let callable = match &declared {
+                Some(CheckedType::Param(parameter)) => self.callable_of(*parameter),
+                _ => None,
+            };
             self.state.generics.generic_item = outer;
             let Some(declared @ CheckedType::Param(parameter)) = declared else { continue };
             if !self.bounds_of(parameter).iter().any(|bound| matches!(bound, crate::types::GenericBound::Callable { .. })) {
                 continue;
             }
-            // a template that did not type was refused where it is written: nothing is left to infer from it
-            let given = self.expressions().infer(field.value)?;
+            // a value that did not type was refused where it is written: nothing is left to infer from it
+            let given = self.callable_param_value(inference, callable.as_ref(), field.value)?;
             inference.unify(&declared, &given);
         }
         Some(())
+    }
+
+    /// The type of `value`, bound to a param whose type parameter the bound `callable` limits: a closure is typed against the
+    /// bound, as one passed to a function is (§1.4.4, §3.8.6), so a parameter of no written type and a literal result take the
+    /// types it writes, once the connections and the written arguments close them; any other value gives its own type.
+    fn callable_param_value(&mut self, inference: &Inference<'_>, callable: Option<&CheckedType>, value: BodyExpressionId) -> Option<CheckedType> {
+        let closure = self.expressions().closure_expression(value);
+        let (Some(closure), Some(callable)) = (closure, callable) else { return self.expressions().infer(value) };
+        let CheckedType::Fn(parameters, result, _) = inference.found().apply(callable) else { return self.expressions().infer(value) };
+        if parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) {
+            return self.expressions().infer(value);
+        }
+        let result = (!self.mentions_open_parameter(&result, inference)).then_some(&*result);
+        self.expressions().closure_typed(closure, &parameters, result)?;
+        self.state.result.expressions[closure.index()].clone()
     }
 
     /// The type of a port as a placement sees it: its declared type under the arguments the placement gives.

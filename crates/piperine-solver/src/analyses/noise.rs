@@ -276,7 +276,7 @@ impl<'a> NoiseSolver<'a> {
     /// - Integrated RMS noise voltage (V)
     pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
         // a `finish` at the operating point ends the analysis there: no sweep is performed (§19 rule 5)
-        let frequencies = if self.dc_point.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
+        let frequencies = if self.point.solution.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
         let referred = self.options.input_source_name.is_some();
         let mut out_noise_sq = Vec::with_capacity(frequencies.len());
         let mut psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)> = HashMap::new();

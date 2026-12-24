@@ -96,6 +96,8 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Derivative(site), ValueType::F64, origin));
         }
         let state = self.lower_site_inputs(scope, |this, scope| this.carrier_potential(scope, call, branch, origin.clone()))?;
+        // the state is the carrier's, whichever module reads it first
+        self.read_by_every_module(state);
         let abstol = self.state_tolerance(branch).map(|tolerance| self.tolerance_constant(tolerance, origin.clone()));
         let site = self.state.digital.structure.derivatives.len() as u32;
         self.state.digital.structure.derivatives.push(Derivative { name: format!("d{site}"), state, abstol, origin: origin.clone() });
