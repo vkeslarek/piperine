@@ -1,6 +1,8 @@
-//! The ADC and the DAC of `std::mcu` through `Session`.
+//! The ADC and the DAC of `std::mcu` through `Session`: the cells driven by hand, and the firmware library
+//! `mcu_converters` in the generic chip.
 
 use piperine_api::{Project, Record, RecordField, RequestOverrides, Session, Table, TableCell, Verdict};
+use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -20,6 +22,25 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 module Capacitor(p: Electrical, n: Electrical) { c: f64; }
 analog for Capacitor { i(p, n) +> c * ddt(p, n); }
 ";
+
+    /// The firmware library `mcu_converters` in the generic chip of 17 pads, 8 ADC inputs and 1 DAC output, both
+    /// converters against the supply of 3.3 V, with the circuit `circuit` over the signals `gpio`, `adc`, `dac` and `vdd`.
+    fn chip(circuit: &str) -> ConverterBench {
+        ConverterBench::of(&format!(
+            "use std::mcu::{{Mcu, McuIo}};
+#[link(\"{path}\")]
+extern \"cosim\" module Firmware(io: McuIo) {{}}
+module Top() {{
+    signal gpio: [Electrical; 17];
+    signal adc: [Electrical; 8];
+    signal dac: [Electrical; 1];
+    signal vdd: Electrical;
+    let supply = Supply(vdd) {{ volts: 3.3 }};
+    let mcu = Mcu(gpio, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};
+{circuit}}}",
+            path = McuFixtureLibrary::path(McuFixtureLibrary::CONVERTERS).display()
+        ))
+    }
 
     /// The bench of `source`, after the parts.
     fn of(source: &str) -> ConverterBench {
@@ -247,4 +268,36 @@ digital for Top {
     let volts = records.iter().find(|record| record.stream == "adc_reference").expect("the volts are recorded");
     assert_eq!(volts.instance, fatal.instance);
     assert_eq!(volts.fields, vec![("volts".to_string(), RecordField::Real(0.0))]);
+}
+
+/// What the firmware of a chip's bench printed.
+struct PrintedLines;
+
+impl PrintedLines {
+    /// The text of each record of the stream `serial`.
+    fn of(records: &[Record]) -> Vec<String> {
+        records
+            .iter()
+            .filter(|record| record.stream == "serial")
+            .map(|record| match record.fields.as_slice() {
+                [(_, RecordField::Text(text))] => text.clone(),
+                other => panic!("one text field, not {other:?}"),
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn the_four_traits_share_one_queue() {
+    // Each input is an ideal source, settled in the sample time of 1 us (tau = 5 ns), over 3.3 V: the codes are
+    // round(v / 3.3 * 4095): 1.0 V -> 1241 (inputs 0 and 1, read blocking and awaited), 2.0 V -> 2482 and 0.5 V -> 620 (the
+    // sequence), 1.5 V -> 1861 (triggered at the centre of the PWM), 2.5 V -> 3102 and 3.0 V -> 3723 (the stream, two
+    // rounds). Every conversion of the one converter goes through its queue: a code of another request is a wrong number.
+    let volts = [1.0, 1.0, 2.0, 0.5, 1.5, 2.5, 3.0, 0.0];
+    let mut circuit = String::from("    let select = Resistor(gpio[8], gnd) { r: 1k };\n");
+    for (input, volts) in volts.iter().enumerate() {
+        circuit.push_str(&format!("    let source_{input} = Supply(adc[{input}]) {{ volts: {volts:?} }};\n"));
+    }
+    let (_, records) = ConverterBench::chip(&circuit).run(100e-6, &[]);
+    assert_eq!(PrintedLines::of(&records), ["one=1241 async=1241 sequence=[2482, 620] triggered=1861 stream=[3102, 3723, 3102, 3723]"]);
 }
