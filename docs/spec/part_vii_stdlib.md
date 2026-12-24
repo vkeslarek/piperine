@@ -629,14 +629,15 @@ pub module init() -> Event {
 
 #### 22.1.7 `every`
 
-Fires at `t0` and every `period` after.
+Fires at `t0` and every `period` after, from the start of the run.
 
 ```rust,complete
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
     let resolution = simparam("resolution").unwrap_or(1f);
     let step = if period > 0.0 && period < resolution { panic("the period of an `every` is under one tick") } else { period };
-    let tick = at(t0 + k as f64 * step);
+    let first = if t0 < 0.0 && step > 0.0 { ((-t0 - 0.5 * resolution) / step).ceil() as u64 } else { 0 };
+    let tick = at(t0 + (first + k) as f64 * step);
     tick
 }
 
@@ -647,7 +648,8 @@ digital for every {
 }
 ```
 
-1. The `n`-th firing is at `t0 + n · period`, rounded to a tick (§15), for `n = 0, 1, …`.
+1. The firings are at `t0 + n · period`, rounded to a tick (§15), for every `n = 0, 1, …` whose tick is not before the start of the
+   run: with `t0 < 0` and `period > 0` the first firing is the first such time that is zero or later.
 2. Each firing commits `k`, which re-arms the `at` (§13 rule 4).
 3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
@@ -660,7 +662,8 @@ Consequences of §13 rule 4, stated for reference:
 | Arguments | Behavior |
 | --- | --- |
 | `t0 == 0` | the first firing is at `(0, 1)` |
-| `t0 < 0` | the first time is past; the instance never fires |
+| `t0 < 0`, `period > 0` | the first firing is at the first `t0 + n · period` that is zero or later |
+| `t0 < 0`, `period <= 0` | every time is past; the instance never fires |
 | `0 < period <` one tick | refused where it is armed (`E0105`) |
 | `period < 0` | fires once at `t0`, then never |
 | `period == 0` | fires once at `t0`, then never, as `period < 0` does |
@@ -669,9 +672,9 @@ The rule of `at` (§13 rule 4) arms the next time only when it lies after the cu
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `every(t0, period)` | never | at `t0 + n · period` | none |
+| `every(t0, period)` | never | at each `t0 + n · period` that is zero or later | none |
 
-> **Amendment.** (question 60, decided 2026-12-24 by delegation) §22.1.7: a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick. *(PARA REVISÃO)*
+> **Amendment.** (questions 5 and 60, decided 2026-12-24 by delegation) §22.1.7: with `t0 < 0` the firings not yet past are kept, where the instance never fired; a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick. *(PARA REVISÃO)*
 
 #### 22.1.8 `since`
 

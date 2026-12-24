@@ -57,6 +57,20 @@ fn a_timer_fires_once_for_each_time() {
 }
 
 #[test]
+fn every_with_a_first_time_before_the_run_fires_at_each_time_not_past() {
+    let seen = BuiltDesign::of(&TimeModels::project(), "EarlyTimerBench").run(1.55e-6, 1e-7);
+    let times = |net: &str| -> Vec<i64> { NetChanges::transient(&seen, &format!("EarlyTimerBench.{net}")).into_iter().map(|(at, _)| at).collect() };
+    // §22.1.7 rule 1: -0.5 us is past; 0.5 and 1.5 us are not
+    assert_eq!(times("half"), [US / 2, 3 * US / 2]);
+    // a time that is 0 but for the rounding of the quotient is the start of the run, whichever side it rounds to
+    let tenths: Vec<i64> = (0..=15).map(|n| n * US / 10).collect();
+    assert_eq!(times("under"), tenths);
+    assert_eq!(times("over"), tenths);
+    // with a period of 0 every time is the past one
+    assert_eq!(times("still"), [0_i64; 0]);
+}
+
+#[test]
 fn a_reaction_reads_now_and_static_from_source() {
     let seen = BuiltDesign::of(&TimeModels::project(), "StampBench").run(20e-9, 1e-9);
     // part IV §12.1.12 and ABI §7.1: `now()` in a reaction is the time of its instant, a tick
