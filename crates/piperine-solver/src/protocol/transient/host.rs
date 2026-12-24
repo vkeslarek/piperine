@@ -102,12 +102,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let tick = at.map_or(now_tick, |t| self.tick(t)).max(now_tick);
         let outcome = Self::host_write(&mut self.discrete, self.in_transient, net, offset, bytes, tick)?;
         if outcome == SetOutcome::Committed && self.started && !self.in_transient && tick == now_tick {
-            self.deliver_held_settle();
+            self.deliver_held_settle()?;
             let mode = InstantMode { is_static: false, settle: false };
             let ran = self.run_whole_instant(now_tick, SideHorizon { stop: now_tick, crossing: now_tick }, mode)?;
             if self.analog.has_unknowns() && !ran.boundary.is_empty() {
                 let restart = if ran.host_param_write { Restart::IntegratorSmall } else { Restart::Integrator };
-                self.analog.deliver(&ran.boundary, restart);
+                self.deliver(&ran.boundary, restart)?;
             }
             if ran.finish {
                 self.finished = Some(self.now);
@@ -142,6 +142,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// it fires and queues their writes at the next microstep.
     pub(super) fn run_to_quiet(&mut self, at: Tick, limit: SideHorizon, mode: InstantMode, whole: &mut InstantOutcome) -> Result<Option<HostStop>> {
         loop {
+            self.give_motion()?;
             let part = self.discrete.run_instant(at, &self.samples, limit, mode)?;
             whole.boundary.extend(part.boundary);
             whole.settle_boundary.extend(part.settle_boundary);

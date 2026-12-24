@@ -103,12 +103,13 @@ impl<'a> StepView<'a> {
         time: f64,
         discrete: &D,
         analog: &A,
+        gradients: Option<&GradientView>,
     ) {
         if let Some(observer) = observer {
             let nets = StepNets(discrete);
             let (variables, terms) = (StepVariables(analog), StepTerms(analog));
             let step = StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets);
-            observer.step(&step.with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms));
+            observer.step(&step.with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms).with_gradients(gradients));
         }
     }
 
@@ -120,6 +121,11 @@ impl<'a> StepView<'a> {
     /// The same view, of an instant whose last microstep is `microstep`.
     pub(crate) fn with_microstep(self, microstep: u32) -> StepView<'a> {
         StepView { microstep, ..self }
+    }
+
+    /// The same view, with the derivatives `gradients` of the step.
+    pub(crate) fn with_gradients(self, gradients: Option<&'a GradientView>) -> StepView<'a> {
+        StepView { gradients, ..self }
     }
 
     /// The derivatives of the step with respect to the params the run was asked for; `None` in a run asked for none.

@@ -14,6 +14,7 @@ use piperine_analog_solver::tolerances::Policy;
 use super::scheduled_sets::{ScheduledSet, ScheduledWrite};
 use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
+use crate::analyses::gradient::ForwardSensitivity;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::TransientStep;
 
@@ -44,6 +45,8 @@ pub(crate) struct SolverParts {
     /// The stop of the run.
     pub(super) tfinal: f64,
     callback_error: Option<AnalogError>,
+    /// The derivatives the run carries.
+    pub(super) gradients: Option<ForwardSensitivity>,
 }
 
 impl<'a> TransientSolver<'a> {
@@ -68,6 +71,7 @@ impl<'a> TransientSolver<'a> {
             last_read_jump,
             tfinal,
             callback_error,
+            gradients,
         } = parts;
         let system = TransientSystem {
             circuit,
@@ -92,6 +96,7 @@ impl<'a> TransientSolver<'a> {
             net_writes,
             reentry_state,
             terms_evaluated,
+            gradients,
             host: Default::default(),
         }
     }
@@ -109,6 +114,7 @@ impl<'a> TransientSolver<'a> {
             net_writes,
             reentry_state,
             terms_evaluated,
+            gradients,
             host: _,
         } = self;
         let TransientSystem {
@@ -142,6 +148,7 @@ impl<'a> TransientSolver<'a> {
             last_read_jump,
             tfinal,
             callback_error,
+            gradients,
         }
     }
 }

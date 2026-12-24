@@ -3,11 +3,12 @@
 use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
+use crate::analyses::gradient::{PointState, SolvedStage, SolvedStep};
 use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
-use crate::protocol::ProposalBound;
+use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, TangentSolve};
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
@@ -178,8 +179,15 @@ pub(super) struct PendingStep {
     pub(super) over_error_at_floor: bool,
 }
 
-/// A checkpoint of the analog side: the Newton history and the assembly's.
-pub(crate) type DeviceMark = (CircularArrayBuffer2<f64>, AssemblySnapshot);
+/// A checkpoint of the analog side.
+pub(crate) struct DeviceMark {
+    /// The Newton history.
+    newton: CircularArrayBuffer2<f64>,
+    /// The assembly's histories.
+    assembly: AssemblySnapshot,
+    /// The derivatives the run carries.
+    tangents: Option<PointState>,
+}
 
 impl TransientSolver<'_> {
     /// The solution as the Newton solver holds it (empty with no unknown), as `snapshot` reads it.
@@ -227,6 +235,9 @@ impl TransientSolver<'_> {
             dc.system.time = self.options.start_time;
             dc.apply_initial_conditions(guess);
             let solved = dc.equilibrium(true);
+            if let (Some(gradients), Ok(solution)) = (&mut self.gradients, &solved) {
+                gradients.solved_equilibrium(dc.solved_equilibrium(solution));
+            }
             self.plan = dc.into_plan();
             solved?
         };
@@ -262,10 +273,58 @@ impl TransientSolver<'_> {
                 self.push_initial(self.initial_conditions.clone())?;
                 self.push_initial(self.initial_conditions.clone())?;
             }
+            self.begin_gradients()?;
         }
         self.terms_evaluated = true;
         self.device_record_start(run);
         Ok(())
+    }
+
+    /// The derivatives of the start: those of the operating point, and 0 of an unknown whose start the host gave.
+    fn begin_gradients(&mut self) -> crate::circuit::result::Result<()> {
+        let Some(gradients) = &mut self.gradients else { return Ok(()) };
+        let given: Vec<usize> = self.initial_conditions.iter().filter_map(|initial| initial.reference.index()).collect();
+        let solution = self.solver.current_guess().map(|guess| guess.to_vec()).unwrap_or_default();
+        let ambient = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
+        gradients.begin(&solution, ambient, &given, &mut self.system.circuit.abi.analog)
+    }
+
+    /// Differentiates the solve accepted last (`AnalogSide::differentiate`).
+    pub(crate) fn device_differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>) -> crate::circuit::result::Result<InstantMotion> {
+        match &mut self.gradients {
+            Some(gradients) => gradients.differentiate(solve, due, &mut self.system.circuit.abi.analog),
+            None => Ok(InstantMotion::default()),
+        }
+    }
+
+    /// Takes how the discrete values move from now on (`AnalogSide::take_motions`).
+    pub(crate) fn device_take_motions(&mut self, changed: &[DeliveredChange], motions: &[Vec<SlotMotion>]) -> crate::circuit::result::Result<()> {
+        self.gradients.as_mut().map_or(Ok(()), |gradients| gradients.take_slots(changed, motions))
+    }
+
+    /// The assembly before a solve, for the derivatives of the solve; `None` in a run asked for none.
+    fn before_solve(&self) -> Option<AssemblySnapshot> {
+        self.gradients.is_some().then(|| self.system.circuit.abi.analog.snapshot())
+    }
+
+    /// Keeps the solve just made for its derivatives: its stages at `times`, in order, the last being the newest row of the
+    /// Newton history.
+    fn keep_solve(&mut self, before: Option<AssemblySnapshot>, times: &[(TrBdf2Phase, f64)]) {
+        let (Some(gradients), Some(before)) = (&mut self.gradients, before) else { return };
+        let rows = self.solver.state();
+        let stage = |(position, (phase, time)): (usize, &(TrBdf2Phase, f64))| {
+            let solution = rows.view(times.len() - 1 - position).map(|row| row.to_vec()).unwrap_or_default();
+            SolvedStage { phase: *phase, time: *time, solution }
+        };
+        let system = &self.system;
+        gradients.solved_step(SolvedStep {
+            before,
+            time_step: system.time_step,
+            prev_time_step: system.prev_time_step,
+            jump: system.jump,
+            ambient: system.ambient(),
+            stages: times.iter().enumerate().map(stage).collect(),
+        });
     }
 
     /// The start is recorded, and the crossings the host waits for are counted from it.
@@ -416,6 +475,7 @@ impl TransientSolver<'_> {
         self.refuse_exhausted_budget(run)?;
         let t_next = Self::target_time(run, to, landing);
         let prediction = self.predict(run, t_next)?;
+        let before = self.before_solve();
         let st = &mut run.time_loop;
         let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted);
         if let Ok(Some(snapshot)) = outcome {
@@ -426,6 +486,8 @@ impl TransientSolver<'_> {
             // is accepted and counted; a Newton failure there ends the run (below).
             let over_error_at_floor = !assessment.accept && self.is_at_floor(run, prediction.time_step_actual);
             if assessment.accept || over_error_at_floor {
+                let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
+                self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);
                 run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
@@ -627,11 +689,13 @@ impl TransientSolver<'_> {
         self.system.prev_time_step = 0.0;
         self.system.jump = JumpPosition::Reads;
         self.system.time = time;
+        let before = self.before_solve();
         let (policy, tolerances) = (self.policy.clone(), self.system.context.tolerances.clone());
         let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
         if solved.is_err() || self.system.take_callback_error().is_err() {
             return Ok(None);
         }
+        self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, time)]);
         if run.steps.last().is_some_and(|step| step.time() == time) {
             run.steps.pop();
         }
@@ -689,17 +753,20 @@ impl TransientSolver<'_> {
         }
     }
 
-    /// A checkpoint of the analog side: the Newton history and the assembly's.
+    /// A checkpoint of the analog side: the Newton history, the assembly's and the derivatives of a run that carries some.
     pub(crate) fn device_mark(&self) -> DeviceMark {
         let bound = &self.system.circuit.abi;
-        (self.solver.state_snapshot(), bound.analog.snapshot())
+        DeviceMark { newton: self.solver.state_snapshot(), assembly: bound.analog.snapshot(), tangents: self.gradients.as_ref().map(|gradients| gradients.state().clone()) }
     }
 
     /// Puts the analog side back at the checkpoint `mark`.
     pub(crate) fn device_restore(&mut self, mark: &DeviceMark) {
-        self.solver.restore_state(mark.0.clone());
+        self.solver.restore_state(mark.newton.clone());
+        if let (Some(gradients), Some(state)) = (&mut self.gradients, &mark.tangents) {
+            gradients.restore(state);
+        }
         let bound = &mut self.system.circuit.abi;
-        bound.analog.restore(&mark.1);
+        bound.analog.restore(&mark.assembly);
     }
 
     /// The bound circuit the analog side stamps.

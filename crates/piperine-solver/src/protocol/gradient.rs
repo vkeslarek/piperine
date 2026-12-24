@@ -1,6 +1,13 @@
 //! What the protocol hands a host of a run's gradients: the derivatives of a point ([`GradientView`]), those of a record
 //! ([`RecordGradient`]), and why one is missing ([`MissingGradient`]). Plain numbers, in the order the host asked for them:
 //! nothing here names a side.
+//!
+//! Between the owner and its sides a derivative travels as a [`Motion`]: a number, or the number of its reason in the one table
+//! of the run ([`MissingReasons`]), which both sides and the owner hold.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use super::sides::{AnalogCopySlot, EventNetId};
 
 /// Why a derivative does not exist (§23.3).
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +62,105 @@ impl GradientView {
             Err(reason) => self.missing.get(reason as usize).map(Err),
         }
     }
+}
+
+/// A derivative between the owner and its sides: a number, or its reason's number in the run's [`MissingReasons`].
+pub type Motion = Result<f64, u32>;
+
+/// The reasons derivatives of a run are missing for, each once: one table, which the owner and both sides hold.
+#[derive(Clone, Debug, Default)]
+pub struct MissingReasons(Arc<Mutex<Vec<MissingGradient>>>);
+
+impl MissingReasons {
+    /// The number of `reason`, which is added when the run has not had it yet.
+    pub fn number(&self, reason: MissingGradient) -> u32 {
+        let mut reasons = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let position = reasons.iter().position(|known| *known == reason).unwrap_or_else(|| {
+            reasons.push(reason);
+            reasons.len() - 1
+        });
+        position as u32
+    }
+
+    /// The reason `number` stands for.
+    pub fn reason(&self, number: u32) -> Option<MissingGradient> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(number as usize).cloned()
+    }
+
+    /// Every reason so far, by number.
+    pub fn all(&self) -> Vec<MissingGradient> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+/// Which solve the analog side is asked to differentiate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TangentSolve {
+    /// None: the run is about to start, and nothing has a derivative but the params.
+    Start,
+    /// The equilibrium of a round of an operating point.
+    Equilibrium,
+    /// The step just accepted.
+    Step,
+    /// The step just accepted in place of the one before it, to the same event (§15.2 rule 4).
+    Retake,
+    /// The zero-width solve just accepted.
+    ZeroWidth,
+}
+
+/// How an instant, and the continuous values its reactions read, move with each param.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InstantMotion {
+    /// By param: the change of it that the step of a difference is relative to, above 0.
+    pub scales: Vec<f64>,
+    /// By param: `dt/dp` of the instant.
+    pub time: Vec<Motion>,
+    /// By param and position in the samples: the derivative along the motion of the instant.
+    pub samples: Vec<Vec<Motion>>,
+    /// The crossings that did not fire and may at any move of a param.
+    pub uncertain: Vec<UncertainEvent>,
+}
+
+/// A crossing that did not fire and may at any move of a param, so what its reactions would write has no derivative.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UncertainEvent {
+    /// The event net it would fire.
+    pub event: EventNetId,
+    /// The position of the param in the request.
+    pub param: usize,
+    /// The number of the reason.
+    pub reason: u32,
+}
+
+/// The derivative of one real of a discrete value the analog side holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlotMotion {
+    /// The slot of the analog copy.
+    pub slot: AnalogCopySlot,
+    /// Where the real is in the slot's bytes.
+    pub leaf: u32,
+    /// Its derivative.
+    pub value: Motion,
+}
+
+/// The derivatives of a solved point as the analog side has them, each at the fixed time of the point.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PointMotions {
+    /// By param and unknown.
+    pub unknowns: Vec<Vec<Motion>>,
+    /// By param and position in the request's list of observed reals; 0 at the position of a net, which is the discrete side's.
+    pub observed: Vec<Vec<Motion>>,
+}
+
+/// One derivative of an observation that is a record, as the discrete side drains it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordMotion {
+    /// The position of the param in the request.
+    pub param: usize,
+    /// Where the real is in the record's bytes.
+    pub leaf: u32,
+    /// The derivative, or why there is none.
+    pub value: Result<f64, MissingGradient>,
 }
 
 /// One derivative of a record.

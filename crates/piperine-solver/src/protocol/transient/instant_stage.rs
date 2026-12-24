@@ -125,7 +125,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             return Ok(Some(PausedAt { time, tick, microstep: stop.microstep, reason: PauseReason::Wait(first) }));
         }
         let late = std::mem::take(&mut progress.arrival);
-        self.close_step(progress);
+        self.close_step(progress).map_err(|e| Self::at(time, e))?;
         Ok(late.into_iter().min().map(|first| self.paused_at(PauseReason::Wait(first))))
     }
 
@@ -215,13 +215,14 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
 
     /// Closes a step whose instant is over: what the instant changed reaches the analog side, the observations up to its
     /// time go to the sink and the step to the observer, and the clock stands at its end.
-    fn close_step(&mut self, progress: StepInProgress<D::Mark, A::Mark>) {
+    fn close_step(&mut self, progress: StepInProgress<D::Mark, A::Mark>) -> Result<()> {
         let analysis = progress.analysis();
         let StepInProgress { step, end, final_mark, checkpoint, outcome, .. } = progress;
         // an instant the host reopened and changed nothing in leaves the jump the next step reads as it was
         if end.is_some() || !outcome.boundary.is_empty() || !outcome.settle_boundary.is_empty() {
-            self.deliver_outcome(&outcome, step.unknowns);
+            self.deliver_outcome(&outcome, step.unknowns)?;
         }
+        self.move_slots(&[], false)?;
         // Step 6.
         if let Some(end) = end {
             self.statistics.record_end(end);
@@ -229,6 +230,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.collect(analysis);
         self.delivery.flush(step.time);
         if end.is_some() {
+            self.view_point()?;
             self.observe_step(step.time);
         }
         self.now = step.time;
@@ -237,19 +239,20 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if final_mark || outcome.finish {
             self.finished = Some(step.time);
         }
+        Ok(())
     }
 
     /// What the instant changed reaches the analog side: the jump the next step reads is recorded, the boundary nets are
     /// delivered with the restart it starts from, and the settle commits follow.
-    fn deliver_outcome(&mut self, outcome: &InstantOutcome, unknowns: bool) {
+    fn deliver_outcome(&mut self, outcome: &InstantOutcome, unknowns: bool) -> Result<()> {
         if unknowns {
             self.jump.delivered(&outcome.boundary, &outcome.settle_boundary);
         }
         if unknowns && !outcome.boundary.is_empty() {
             let restart = if outcome.host_param_write { Restart::IntegratorSmall } else { Restart::Integrator };
-            self.analog.deliver(&outcome.boundary, restart);
+            self.deliver(&outcome.boundary, restart)?;
         }
-        self.deliver_settle_boundary(unknowns, outcome);
+        self.deliver_settle_boundary(unknowns, outcome)
     }
 
     /// The horizon of the reactions of the instant of `step`: the stop of the run, or the instant itself for one a

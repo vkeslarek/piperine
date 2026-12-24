@@ -8,7 +8,7 @@ use piperine_digital_solver::engine::EngineCheckpoint;
 use super::digital::Settled;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
 use crate::circuit::result::{ReentryState, TransientStep};
-use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, ProposalBound, Restart, SideObservation, SideOrigin};
+use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, InstantMotion, Motion, PointMotions, ProposalBound, Restart, SideObservation, SideOrigin, SlotMotion, TangentSolve};
 
 /// The analog side of a transient: the transient driver and the assembly.
 pub(crate) struct TransientSide<'s, 'a> {
@@ -80,6 +80,18 @@ impl AnalogSide for TransientSide<'_, '_> {
         let (acc, cap) = self.tran.device_bound().accepted(x.as_slice().expect("a contiguous solution"), amb)?;
         self.run.set_cap(cap);
         Ok(acc)
+    }
+
+    fn differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>) -> Result<InstantMotion> {
+        self.tran.device_differentiate(solve, due)
+    }
+
+    fn take_motions(&mut self, changed: &[DeliveredChange], motions: &[Vec<SlotMotion>]) -> Result<()> {
+        self.tran.device_take_motions(changed, motions)
+    }
+
+    fn point_motions(&self) -> Option<PointMotions> {
+        self.tran.gradients().map(|gradients| gradients.point().clone())
     }
 
     fn mark(&self) -> DeviceMark {

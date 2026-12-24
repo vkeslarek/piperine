@@ -37,6 +37,7 @@ pub use system::TransientSystem;
 use piperine_analog_solver::device::{CompactionTolerances, JumpPosition};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
+use crate::analyses::gradient::ForwardSensitivity;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::initial_value::InitialValue;
@@ -119,6 +120,8 @@ pub struct TransientSolver<'a> {
     /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
     /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
     terms_evaluated: bool,
+    /// The derivatives the run carries; `None` in a run asked for none.
+    gradients: Option<ForwardSensitivity>,
     /// The host's sink and waiters, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
@@ -152,13 +155,13 @@ impl<'a> TransientSolver<'a> {
             ));
         }
         Self::validate_probe_selection(circuit, &options.probe_selection)?;
-        if let Some(request) = &options.gradients {
-            crate::analyses::gradient::ForwardSensitivity::new(request.clone())?;
-        }
         for asked in &options.record_terms {
             circuit.abi.analog.term_index(&asked.instance, &asked.term)?;
         }
 
+        let gshunt = context.tolerances.gshunt;
+        let request = options.gradients.clone();
+        let gradients = request.map(|request| ForwardSensitivity::new(request, circuit, gshunt, options.ttol)).transpose()?;
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
 
         let mut system = TransientSystem {
@@ -196,8 +199,14 @@ impl<'a> TransientSolver<'a> {
             net_writes: Vec::new(),
             reentry_state: None,
             terms_evaluated: false,
+            gradients,
             host: Default::default(),
         })
+    }
+
+    /// What the run carries of the derivatives; `None` in a run asked for none.
+    pub fn gradients(&self) -> Option<&ForwardSensitivity> {
+        self.gradients.as_ref()
     }
 
     /// Replace the convergence plan. The host plugs in a plan with a
@@ -439,6 +448,7 @@ impl RunStart {
             None => {
                 protocol.begin_at(start);
                 protocol.operating_point().and_then(|_| protocol.analog_mut().begin())?;
+                protocol.view_point()?;
             }
             Some((step, state)) => {
                 let samples = protocol.analog_mut().resume(step, state)?;
@@ -485,6 +495,7 @@ impl TransientSolver<'_> {
     /// in their nets' layouts and the two sides, with the digital engine taken out of the circuit.
     fn prepare(&mut self) -> Result<PreparedRun> {
         self.refuse_chain()?;
+        self.refuse_gradients()?;
         // the steps first: the default largest step is known by the stop as given
         self.round_steps()?;
         self.round_stop_time()?;
@@ -562,6 +573,21 @@ impl TransientSolver<'_> {
         }
     }
 
+    /// Refuses derivatives a run cannot carry: from a captured step, which holds none, and of a param the host gives another value
+    /// within the run, which has no one derivative.
+    fn refuse_gradients(&self) -> Result<()> {
+        let Some(gradients) = &self.gradients else { return Ok(()) };
+        let refused = |what: String| Err(ForwardSensitivity::refused(what));
+        if self.reentry_state.is_some() {
+            return refused("a transient that goes on from a captured step has no gradients: the step holds none of the derivatives it was reached with".to_string());
+        }
+        let written = |label: &str, param: &str| self.sets.iter().any(|set| set.label == label && set.param == param);
+        match gradients.request().params.iter().find(|param| param.moves.iter().any(|moved| written(&moved.label, &moved.param))) {
+            Some(param) => refused(format!("the gradients with respect to `{}` are refused: a write scheduled in the run gives it another value", param.name)),
+            None => Ok(()),
+        }
+    }
+
     /// The captured step a re-entry starts from and the state it carries; `None` for a run from an
     /// operating point, whose start time must be a finite time at or after 0.
     fn reentry_point(&mut self) -> Result<Option<(TransientStep, std::sync::Arc<ReentryState>)>> {
@@ -618,6 +644,12 @@ impl TransientSolver<'_> {
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
         let net_records: std::sync::Arc<[bool]> = digital.plan().nets.iter().map(|n| n.record).collect();
         let mut side = DigitalSolverAdapter::new(digital, bound, &[piperine_abi::shape::specification::LinkageKind::AnalysisTransient])?;
+        if let Some(gradients) = &self.gradients
+            && let Err(refused) = side.carry_gradients(&bound.names, gradients.request(), gradients.reasons(), false)
+        {
+            bound.digital = side.into_digital();
+            return Err(refused);
+        }
         let settled = Settled::default();
         if self.options.reenters_every_step() {
             side.record_settled(settled.clone());
@@ -653,8 +685,9 @@ impl TransientSolver<'_> {
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
         let options = self.protocol_options(&run);
+        let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let cancel = self.cancel_flag();
-        let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options);
+        let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options).with_gradients(run_gradients);
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
         if let Some(flag) = cancel {
             protocol = protocol.with_cancel(flag);

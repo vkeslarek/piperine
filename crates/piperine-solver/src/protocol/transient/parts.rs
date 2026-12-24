@@ -2,12 +2,14 @@
 //! one call. A protocol is made from them and taken apart into them by moves, and these two places are the only ones that
 //! list its fields, so a field added later does not compile until it is placed.
 
+use super::super::gradient::GradientView;
 use super::super::sides::{AnalogSide, DigitalSide, InstantOutcome, Tick};
 use super::super::sink::SinkDelivery;
 use super::super::statistics::StepStatistics;
 use super::host_run::RunHost;
 use super::instant_stage::StepInProgress;
 use super::retake::JumpRetake;
+use super::tangents::RunGradients;
 use super::{Protocol, ProtocolOptions};
 
 /// The state of a protocol whose sides are elsewhere; each field is the protocol's own of the same name.
@@ -26,6 +28,7 @@ pub(crate) struct ProtocolParts<D, A> {
     jump: JumpRetake,
     step: Option<StepInProgress<D, A>>,
     host: Option<RunHost>,
+    gradients: Option<RunGradients>,
 }
 
 impl<D, A> ProtocolParts<D, A> {
@@ -46,6 +49,7 @@ impl<D, A> ProtocolParts<D, A> {
             jump: JumpRetake::new(false),
             step: None,
             host: None,
+            gradients: None,
         }
     }
 
@@ -62,6 +66,16 @@ impl<D, A> ProtocolParts<D, A> {
     /// The time `time` of the tick `tick` as the analog side counts it: from the epoch, once a run past 2^52 ticks has one.
     pub(crate) fn from_epoch(&self, time: f64, tick: Tick) -> f64 {
         if self.epoch == 0 { time } else { (tick - self.epoch) as f64 * self.options.seconds_per_tick }
+    }
+
+    /// The same state, of a run that carries `gradients`.
+    pub(crate) fn with_gradients(self, gradients: Option<RunGradients>) -> ProtocolParts<D, A> {
+        ProtocolParts { gradients, ..self }
+    }
+
+    /// The derivatives of the last point; `None` in a run asked for none.
+    pub(crate) fn gradients(&self) -> Option<&GradientView> {
+        self.gradients.as_ref().map(RunGradients::view)
     }
 
     /// Whether the model finished the run.
@@ -88,7 +102,7 @@ impl<D, A> ProtocolParts<D, A> {
 impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// The protocol over its sides in the state `parts`, with no sink, waiter, observer or cancel flag.
     pub(crate) fn from_parts(discrete: D, analog: A, parts: ProtocolParts<D::Mark, A::Mark>) -> Protocol<'s, D, A> {
-        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host } = parts;
+        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host, gradients } = parts;
         Protocol {
             discrete,
             analog,
@@ -110,6 +124,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             jump,
             step,
             host,
+            gradients,
         }
     }
 
@@ -136,9 +151,10 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             jump,
             step,
             host,
+            gradients,
         } = self;
         let delivery = delivery.without_sink();
-        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host };
+        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host, gradients };
         (discrete, analog, parts)
     }
 }
