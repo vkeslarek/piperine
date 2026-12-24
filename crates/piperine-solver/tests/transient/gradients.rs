@@ -373,6 +373,39 @@ fn a_step_taken_again_starts_from_the_derivatives_before_it() {
 }
 
 #[test]
+fn a_missing_gradient_stays_in_its_block() {
+    // A sine of 1 V and 1 kHz touches a level 10 uV under its peak at 250 us. Its curvature there is (2 pi 1e3)^2 = 3.9e7 V/s2, so the
+    // crossing lies sqrt(2 * 1e-5 / 3.9e7) = 0.7 us from the peak: within its ttol of 1 us.
+    let mut bench = Bench::new();
+    let (ground, sine) = (bench.builder.ground(), bench.builder.node("sine"));
+    let wave = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))];
+    bench.builder.device(SineSource::module(), "wave", &wave, &[BindPort::Node(sine.clone()), BindPort::Node(ground)]);
+    let level = bench.held("level", 1.0 - 1.0e-5);
+    bench.latch("cmp", 1.0e-6, [&sine, &level], "touched");
+    let drive = bench.gate(1.0, ["touched", "off", "off"]);
+    let touched = bench.rc("1", &drive);
+    let supply = bench.held("supply", SUPPLY);
+    let apart = bench.rc("2", &supply);
+    let run = bench.run(5.0e-4, 1.0e-5, &[Bench::param("level", "dc", 1.0 - 1.0e-5), Bench::param("r2", "r", RESISTANCE)]);
+    let last = run.points.len() - 1;
+    for param in 0..2 {
+        match run.missing(last, param, &touched) {
+            Err(MissingGradient::Grazing { cross, time }) => {
+                assert_eq!(cross, "cmp.rise");
+                assert!((time - 2.5e-4).abs() < 1.0e-6, "the time of the event: {time}");
+            }
+            other => panic!("the capacitor behind the crossing has {other:?}"),
+        }
+    }
+    assert_eq!(run.gradient(last, 0, &apart), 0.0, "the level is nothing of the other circuit");
+    let u = run.points[last].time / TAU;
+    let (given, expected) = (run.gradient(last, 1, &apart), -SUPPLY * u * (-u).exp() / RESISTANCE);
+    assert!((given / expected - 1.0).abs() < 1.0e-3, "{given} against {expected}");
+    let before = run.points.iter().position(|point| point.time > 2.0e-4).expect("a point before the peak");
+    assert_eq!(run.missing(before, 0, &touched), Ok(0.0), "nothing is missing before the event");
+}
+
+#[test]
 fn two_crossings_of_one_instant_that_move_apart_have_no_order() {
     // A ramp of 1 V/ms crosses two levels of half a volt at once; either level moves one crossing and not the other.
     let mut bench = Bench::new();
