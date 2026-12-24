@@ -1,0 +1,125 @@
+//! `gradient_pwm`: a comparator on a ramp that a timer starts again every period, whose reaction ends the pulse that feeds an RC. Many crossings, each in or near a
+//! step that reads a jump, and each with its derivative.
+//!
+//! With `D = vc / vpk`, the pulse of the period `k` goes from `k T` to `(k + D) T`. At a time `t` outside every pulse, over the periods begun by then:
+//!
+//! ```text
+//! v(t)     = vdd sum_k [exp(-(t - (k + D) T)/tau) - exp(-(t - k T)/tau)]
+//! dv/dvc   = vdd T / (vpk tau) sum_k exp(-(t - (k + D) T)/tau)
+//! dv/dvdd  = v / vdd
+//! dv/dvpk  = -(vc / vpk) dv/dvc
+//! ```
+//!
+//! at `T = 2 us`, `vpk = 1 V`, `vc = 0.4 V`, `vdd = 5 V`, `tau = R C = 20 us`. The records `period_1`, `period_5`, `period_25` and `period_50` are at 0.9 of those
+//! periods and hold the voltage of the capacitor.
+//!
+//! - `GradientPwm`: the crossing of `v(ramp) - vc`, which ends the pulse.
+//! - `GradientPwmReversed`: the same, and beside it a watch of `vc - v(ramp)`, whose reaction counts and gives the RC nothing: the same derivatives.
+
+use crate::{Capacitor, Resistor};
+
+/// A ramp from 0 to `vpk` in each period, and the pulse from the start of the period to its crossing of `vc`.
+pub module PulseWidth(ramp: Electrical, out gate: Bit = true) {
+    /// The voltage the ramp ends a period at, in volts.
+    vpk: f64 = 1.0 where vpk > 0.0;
+    /// The voltage that ends the pulse, in volts.
+    vc: f64 = 0.4;
+    /// The period, in seconds.
+    period: f64 = 2u where period > 0.0;
+    signal began: Bit<f64> = 0.0;
+    signal over: Tracked;
+}
+
+analog for PulseWidth {
+    v(ramp) +> vpk * (now() - began) / period;
+    potential(over) +> v(ramp) - vc;
+}
+
+digital for PulseWidth {
+    on every(period, period) {
+        began <- now();
+        gate <- true;
+    }
+    on cross(over) {
+        gate <- false;
+    }
+}
+
+/// `vdd` while `gate` is high, and 0 while it is low.
+pub module PulseSource(in gate: Bit, p: Electrical) {
+    /// The voltage of the pulse, in volts.
+    vdd: f64 = 5.0;
+}
+
+analog for PulseSource {
+    v(p) +> if gate {
+        vdd
+    } else {
+        0.0
+    };
+}
+
+/// Counts the times `ramp` comes back under `vc`.
+pub module ReversedWatch(ramp: Electrical, out count: Bit<u32> = 0) {
+    /// The voltage watched, in volts.
+    vc: f64 = 0.4;
+    signal under: Tracked;
+}
+
+analog for ReversedWatch {
+    potential(under) +> vc - v(ramp);
+}
+
+digital for ReversedWatch {
+    on cross(under) {
+        count <- count + 1;
+    }
+}
+
+/// The records of the capacitor's voltage.
+pub module PwmRecords(cap: Electrical) {}
+
+digital for PwmRecords {
+    on at(1.8u) {
+        emit("period_1", cap: v(cap));
+    }
+    on at(9.8u) {
+        emit("period_5", cap: v(cap));
+    }
+    on at(49.8u) {
+        emit("period_25", cap: v(cap));
+    }
+    on at(99.8u) {
+        emit("period_50", cap: v(cap));
+    }
+}
+
+/// The modulator, its source and the RC.
+pub module GradientPwm() {
+    signal ramp: Electrical;
+    signal gate: Bit;
+    signal pulse: Electrical;
+    signal cap: Electrical = 0.0;
+    pub let modulator = PulseWidth(ramp, gate);
+    pub let source = PulseSource(gate, pulse);
+    pub let series = Resistor(pulse, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 20n };
+    pub let records = PwmRecords(cap);
+}
+
+/// The same with the second watch, which reads the same threshold.
+pub module GradientPwmReversed() {
+    /// The voltage both watches are at, in volts.
+    vc: f64 = 0.4;
+    signal ramp: Electrical;
+    signal gate: Bit;
+    signal pulse: Electrical;
+    signal count: Bit<u32>;
+    signal cap: Electrical = 0.0;
+    pub let modulator = PulseWidth(ramp, gate) { vc: vc };
+    pub let watch = ReversedWatch(ramp, count) { vc: vc };
+    pub let source = PulseSource(gate, pulse);
+    pub let series = Resistor(pulse, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 20n };
+    pub let records = PwmRecords(cap);
+}

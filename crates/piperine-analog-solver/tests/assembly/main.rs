@@ -12,3 +12,5 @@ mod assembly_noise;
 mod assembly_param;
 mod assembly_small_signal;
 mod assembly_watch;
+mod crossing_motion;
+mod stage_tangent;
