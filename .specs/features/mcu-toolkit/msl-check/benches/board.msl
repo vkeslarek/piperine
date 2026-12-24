@@ -1,0 +1,33 @@
+use kit::mcu::McuIo;
+use kit::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
+use kit::bus::{I2cMonitor, UartEnd};
+
+module Fonte(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Vdc(p: Electrical, n: Electrical) {
+    dc: f64 = 1.0;
+}
+
+analog for Vdc {
+    v(p, n) +> dc;
+}
+
+module Top() {
+    signal chip: Esp32Wroom32EPins;
+    signal v3: Electrical;
+    signal host: Bit<u8> = 0;
+    let rail = Vdc(v3, gnd) { dc: 3.3 };
+    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Fonte };
+    let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
+    let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };
+    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
+    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host);
+}

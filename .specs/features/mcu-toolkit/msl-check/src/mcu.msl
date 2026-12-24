@@ -1,0 +1,230 @@
+/// The link between the core and the cells: one fixed shape, bytes and counters on discrete carriers.
+pub struct McuIo {
+    /// What the core drives on each pad: 0 low, 1 high, 2 released.
+    out drive: [Bit<u8>; 64] = [2; 64],
+    /// The pull of each pad: 0 none, 1 up, 2 down.
+    out pull: [Bit<u8>; 64] = [0; 64],
+    /// 1 while the pad's digital input is enabled.
+    out sense: [Bit<u8>; 64] = [1; 64],
+    /// 1 while the core wants every crossing of the pad counted in `edge`.
+    out watch: [Bit<u8>; 64] = [0; 64],
+    /// The thresholded pad: 0 low, 1 high, 2 never crossed.
+    in level: [Bit<u8>; 64] = [2; 64],
+    /// A count of the crossings seen while `watch` is 1.
+    in edge: [Bit<u32>; 64] = [0; 64],
+    /// 1 while a channel's sampling switch is closed.
+    out adc_sample: [Bit<u8>; 16] = [0; 16],
+    /// A conversion's number; a change converts the held voltage.
+    out adc_convert: [Bit<u32>; 16] = [0; 16],
+    /// The number of the conversion `adc_code` belongs to.
+    in adc_done: [Bit<u32>; 16] = [0; 16],
+    /// The code of the last conversion.
+    in adc_code: [Bit<u32>; 16] = [0; 16],
+    /// The code each DAC channel holds.
+    out dac_code: [Bit<u32>; 4] = [0; 4],
+    /// What the electrical side is, for the core to compare with the firmware's description.
+    in pads: Bit<u8>,
+    in adc_channels: Bit<u8>,
+    in dac_channels: Bit<u8>,
+    in adc_bits: Bit<u8>,
+    in dac_bits: Bit<u8>,
+    /// 1 while the supply is under the brown-out level.
+    in brown_out: Bit<u8> = 0,
+}
+
+/// The arithmetic the cells share.
+pub struct McuCode {}
+
+impl McuCode {
+    /// The code of a held voltage over a reference.
+    pub fn quantize(volts: f64, vref: f64, bits: u8) -> u32 {
+        let full = McuCode::full_scale(bits);
+        ((volts / vref).clamp(0.0, 1.0) * (full as f64)).round() as u32
+    }
+
+    /// The voltage a DAC code asks for.
+    pub fn volts(code: u32, vref: f64, bits: u8) -> f64 {
+        (code as f64) / (McuCode::full_scale(bits) as f64) * vref
+    }
+
+    /// The largest code of a width.
+    pub fn full_scale(bits: u8) -> u32 {
+        (1u32 << (bits as u32)) - 1
+    }
+}
+
+/// One pad: driver, pulls, leak, thresholds from the supply, a watched edge count, a current limit check.
+pub module McuPadCell(
+    in drive: Bit<u8>,
+    in pull: Bit<u8>,
+    in sense: Bit<u8>,
+    in watch: Bit<u8>,
+    out level: Bit<u8> = 2,
+    out edge: Bit<u32> = 0,
+    pad: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    ron: f64 = 25.0 where ron > 0.0;
+    rpull: f64 = 45k where rpull > 0.0;
+    rleak: f64 = 1e12 where rleak > 0.0;
+    vil: f64 = 0.3 where vil > 0.0 && vil < 1.0;
+    vih: f64 = 0.7 where vih > vil && vih < 1.0;
+    tr: f64 = 10n where tr > 0.0;
+    imax: f64 = 20m where imax > 0.0;
+    /// The driver's target as a fraction of the supply, with its slew.
+    let ramp = transition(
+        if drive == 1 {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+    let supply = v(vdd, vss);
+    let driven = (v(pad, vss) - ramp * supply) / ron;
+}
+
+analog for McuPadCell {
+    i(pad, vss) +> v(pad, vss) / rleak;
+    if drive != 2 {
+        i(pad, vss) +> driven;
+    }
+    if pull == 1 {
+        i(pad, vdd) +> v(pad, vdd) / rpull;
+    }
+    if pull == 2 {
+        i(pad, vss) +> v(pad, vss) / rpull;
+    }
+}
+
+digital for McuPadCell {
+    on above(v(pad, vss) - vih * supply) {
+        if sense == 1 {
+            level <- 1;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    on above(vil * supply - v(pad, vss)) {
+        if sense == 1 {
+            level <- 0;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    on above(driven.abs() - imax) {
+        emit("overcurrent", amperes: driven, limit: imax);
+    }
+}
+
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser.
+pub module McuAdcInput(
+    in sample: Bit<u8>,
+    in convert: Bit<u32>,
+    out done: Bit<u32> = 0,
+    out code: Bit<u32> = 0,
+    pad: Electrical,
+    reference: Electrical,
+    vss: Electrical,
+) {
+    bits: u8 = 12 where bits >= 1 && bits <= 16;
+    csample: f64 = 10p where csample > 0.0;
+    rsample: f64 = 500.0 where rsample > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    offset: f64 = 0.0;
+    gain: f64 = 1.0 where gain > 0.0;
+    noise: f64 = 0.0 where noise >= 0.0;
+    seed: u64 = 1;
+    signal held: Electrical;
+    signal generator: Bit<u64> = seed;
+}
+
+analog for McuAdcInput {
+    i(held, vss) +> ddt(csample * v(held, vss));
+    if sample == 1 {
+        i(pad, held) +> v(pad, held) / rsample;
+    } else {
+        i(pad, held) +> v(pad, held) / roff;
+    }
+}
+
+digital for McuAdcInput {
+    on convert.changed() {
+        if convert != 0 {
+            let (error, next) = normal(generator, offset, noise);
+            generator <- next;
+            code <- McuCode::quantize(gain * v(held, vss) + error, v(reference, vss), bits);
+            done <- convert;
+        }
+    }
+}
+
+/// One DAC channel: a level behind an output resistance.
+pub module McuDacOutput(in code: Bit<u32>, pad: Electrical, reference: Electrical, vss: Electrical) {
+    bits: u8 = 8 where bits >= 1 && bits <= 16;
+    rdac: f64 = 1k where rdac > 0.0;
+    tr: f64 = 10n where tr > 0.0;
+    let fraction = transition((code as f64) / (McuCode::full_scale(bits) as f64), 0.0, tr, tr);
+}
+
+analog for McuDacOutput {
+    i(pad, vss) +> (v(pad, vss) - fraction * v(reference, vss)) / rdac;
+}
+
+/// The supply supervisor: the brown-out flag the core holds the firmware in reset on.
+pub module McuSupervisor(out brown_out: Bit<u8> = 0, vdd: Electrical, vss: Electrical) {
+    level: f64 = 2.4;
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+}
+
+digital for McuSupervisor {
+    on above(level - v(vdd, vss)) {
+        brown_out <- 1;
+    }
+    on above(v(vdd, vss) - level - hysteresis) {
+        brown_out <- 0;
+    }
+}
+
+/// The generic chip: `N` pads, every one electrical; `adc` and `dac` are the nodes the channels sit on
+/// (a package ties them to pads; an index of a node array must fold at elaboration, so it is not a param).
+pub module Mcu<F: Fn(McuIo), const N: usize, const A: usize, const D: usize>(
+    pad: [Electrical; N],
+    adc: [Electrical; A],
+    dac: [Electrical; D],
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    firmware: F;
+    adc_bits: u8 = 12 where adc_bits >= 1 && adc_bits <= 16;
+    dac_bits: u8 = 8 where dac_bits >= 1 && dac_bits <= 16;
+    csample: f64 = 10p where csample > 0.0;
+    rsample: f64 = 500.0 where rsample > 0.0;
+    ron: f64 = 25.0 where ron > 0.0;
+    rpull: f64 = 45k where rpull > 0.0;
+    tr: f64 = 10n where tr > 0.0;
+    imax: f64 = 20m where imax > 0.0;
+    brown_out: f64 = 2.4;
+    signal io: McuIo;
+    pub let core = firmware(io);
+    for k in 0..N {
+        pub let cells = McuPadCell(io.drive[k], io.pull[k], io.sense[k], io.watch[k], io.level[k], io.edge[k], pad[k], vdd, vss) { ron: ron, rpull: rpull, tr: tr, imax: imax };
+    }
+    for k in 0..A {
+        pub let inputs = McuAdcInput(io.adc_sample[k], io.adc_convert[k], io.adc_done[k], io.adc_code[k], adc[k], vdd, vss) { bits: adc_bits, csample: csample, rsample: rsample };
+    }
+    for k in 0..D {
+        pub let outputs = McuDacOutput(io.dac_code[k], dac[k], vdd, vss) { bits: dac_bits, tr: tr };
+    }
+    pub let supervisor = McuSupervisor(io.brown_out, vdd, vss) { level: brown_out };
+    io.pads = N as u8;
+    io.adc_channels = A as u8;
+    io.dac_channels = D as u8;
+    io.adc_bits = adc_bits;
+    io.dac_bits = dac_bits;
+}

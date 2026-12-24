@@ -1,0 +1,4 @@
+$ piperine run top.msl --top Top --analysis transient --stop 3e-3
+@7.000000e-6 Top.mcu.core serial text="gpio1=0 adc0=2730"
+@1.012000e-3 Top.mcu.core serial text="gpio1=0 adc0=2730"
+@2.017000e-3 Top.mcu.core serial text="gpio1=0 adc0=2730"

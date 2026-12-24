@@ -1,0 +1,42 @@
+// std::mcu -- a entrada de um canal do ADC
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser.
+pub module McuAdcInput(
+    in sample: Bit<u8>,
+    in convert: Bit<u32>,
+    out done: Bit<u32> = 0,
+    out code: Bit<u32> = 0,
+    pad: Electrical,
+    reference: Electrical,
+    vss: Electrical,
+) {
+    bits: u8 = 12 where bits >= 1 && bits <= 16;
+    csample: f64 = 10p where csample > 0.0;
+    rsample: f64 = 500.0 where rsample > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    offset: f64 = 0.0;
+    gain: f64 = 1.0 where gain > 0.0;
+    noise: f64 = 0.0 where noise >= 0.0;
+    seed: u64 = 1;
+    signal held: Electrical;
+    signal generator: Bit<u64> = seed;
+}
+
+analog for McuAdcInput {
+    i(held, vss) +> ddt(csample * v(held, vss));
+    if sample == 1 {
+        i(pad, held) +> v(pad, held) / rsample;
+    } else {
+        i(pad, held) +> v(pad, held) / roff;
+    }
+}
+
+digital for McuAdcInput {
+    on convert.changed() {
+        if convert != 0 {
+            let (error, next) = normal(generator, offset, noise);
+            generator <- next;
+            code <- McuCode::quantize(gain * v(held, vss) + error, v(reference, vss), bits);
+            done <- convert;
+        }
+    }
+}
