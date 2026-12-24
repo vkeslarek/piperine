@@ -117,8 +117,9 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn meet_as_initial_value(&mut self, value: BodyExpressionId) {
         let at = (self.file_of_expression(value), self.state.design.expression_node(value).span);
         let (module, item) = (self.state.generics.module(), self.state.generics.generic_item());
-        let of_the_bodies = module.and_then(|module| self.state.result.body_obligations.get_mut(&module));
-        let of_the_instances = item.and_then(|item| self.state.result.obligations.get_mut(&item));
+        let result = &mut self.state.result;
+        let of_the_bodies = module.and_then(|module| result.body_obligations.get_mut(&module));
+        let of_the_instances = item.and_then(|item| result.obligations.get_mut(&item));
         for obligation in of_the_bodies.into_iter().chain(of_the_instances).flatten() {
             if let Obligation::SameLength { file, span, meeting, .. } = obligation
                 && (*file, *span) == at
