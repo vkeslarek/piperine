@@ -500,7 +500,7 @@ fn the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands() {
         (structural, maximum)
     };
     // the contribution and the `if` over `r` choose nothing of the local, so `r` stays settable
-    let assigned = "let lm = Some(1u); if r > 0.0 { i(a) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
+    let assigned = "let lm = Some(1u); if r > 0.0 { i(a, o) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
     assert_eq!(site(assigned, "true"), (vec![true, false], Some(2e-6)));
     assert_eq!(site(assigned, "false"), (vec![true, false], None));
     // an assignment after the `delay` does not reach it
