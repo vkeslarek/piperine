@@ -564,7 +564,7 @@ impl StepObserver for SinkTap<'_> {
         let steps = self.recorder.borrow().accepted_steps();
         // the start of the run is a row and no step
         if steps > 0 {
-            self.sink.progress(&Progress { at: Instant { time: step.time(), microstep: step.microstep() }, stop: self.stop, steps });
+            self.sink.progress(&Progress { at: Instant { time: step.instant_time(), microstep: step.microstep() }, stop: self.stop, steps });
         }
     }
 }
