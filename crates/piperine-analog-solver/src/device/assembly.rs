@@ -594,7 +594,16 @@ impl Assembly {
     /// nothing (its positions carry 0).
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
-        self.assemble(x, amb, None, &mut out)?;
+        self.assemble(x, amb, None, Need::NEWTON, &mut out)?;
+        Ok(out)
+    }
+
+    /// The stamps of the equilibrium linearized at its solution `op`: those of [`assemble_dc`](Self::assemble_dc) with every
+    /// limit at `x̂ = x`. After an acceptance `assemble_dc` is the first iterate of a new solve, which a limit starts from its
+    /// seed: its matrix is that of the seed and not of the solution.
+    pub fn linearize_dc(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
+        let mut out = Vec::new();
+        self.assemble(op, amb, None, Need::LINEARIZATION, &mut out)?;
         Ok(out)
     }
 
@@ -640,19 +649,20 @@ impl Assembly {
         stage: DdtStage,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.assemble(x, amb, Some(stage), out)
+        self.assemble(x, amb, Some(stage), Need::NEWTON, out)
     }
 
     /// Fills `out`, emptied first, with the stamps of an equilibrium solve (`stage` `None`) or of
-    /// one transient stage.
+    /// one transient stage, evaluated for `need`.
     fn assemble(
         &mut self,
         x: &[f64],
         amb: SolveEnvironment,
         stage: Option<DdtStage>,
+        need: Need,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.evaluate(x, amb)?;
+        self.evaluate_for(x, amb, need)?;
         self.stage = stage;
         self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
@@ -788,7 +798,7 @@ impl Assembly {
     /// Newton state buffer gains its row (a stage, an operating point, an
     /// initial-condition row), so the two stay aligned.
     pub fn push_stage(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
-        self.evaluate_for(x, amb, Need { small_signal: true, ..Need::NEWTON })?;
+        self.evaluate_for(x, amb, Need::LINEARIZATION)?;
         self.iteration = 0;
         let stage = self.stage.take();
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
@@ -1069,6 +1079,7 @@ impl Need {
 
     pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, positions: false };
     pub const PATTERN: Need = Need { positions: true, ..Need::NEWTON };
+    pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::NEWTON };
     pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
     pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
     pub const ACCEPT: Need = Need { watch: true, ..Need::NEWTON };

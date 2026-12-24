@@ -380,6 +380,9 @@ impl<'a> ParamStampCollector<'a> {
         let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         if !self.force_fallback {
+            // the declared partials are read at each limit's `x̂`, which the last evaluation left: a difference over another param
+            // leaves it at the moved param and not at the solution
+            bound.analog.linearize_dc(op, amb)?;
             let (stamps, differenced) = Self::analytic_stamps(bound, net, op, amb)?;
             if !stamps.is_empty() {
                 // an instance whose steady gain was differenced is named as a fallback user, never reported analytic
@@ -415,7 +418,7 @@ impl<'a> ParamStampCollector<'a> {
             let mut moved = init.clone();
             moved[..8].copy_from_slice(&v.to_le_bytes());
             bound.analog.set_discrete(slot, &moved);
-            bound.analog.assemble_dc(op, amb)
+            bound.analog.linearize_dc(op, amb)
         };
         let (plus, minus) = (at(value + dp), at(value - dp));
         bound.analog.set_discrete(slot, &init);

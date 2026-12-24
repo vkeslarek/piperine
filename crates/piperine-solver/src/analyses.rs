@@ -15,6 +15,7 @@ pub mod adjoint;
 pub mod context;
 pub mod dc;
 pub mod noise;
+mod pencil;
 pub mod pss;
 pub mod pz;
 pub mod finite_difference_sensitivity;
