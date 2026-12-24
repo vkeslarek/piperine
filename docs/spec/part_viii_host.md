@@ -466,6 +466,14 @@ the events it causes. A param that reaches a device only through a param another
 derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
 diagnostic stands in the place of the number, and it is never 0.
 
+An entry is known only to the rounding of the run (**PARA REVISAO**). Where a change of the param by
+its own size would move a solved value by about the rounding of that value or less, the derivative of
+the value may be noise of the solve, and it is printed as computed: a value the param does not move may
+have one that is not 0. What is computed from the value carries that noise times its own slope, so a
+margin that divides a small difference of such values by a small number may have a derivative far over
+the rounding of the margin that is noise all the same. No mark tells it: compare the derivative of the
+solved value, times the param, with the rounding of the value.
+
 **Where the diagnostics apply.**
 
 - **Grazing crossing** (`E0807`): a located `cross` of `e` whose `t*` lies within its `ttol` of
@@ -499,6 +507,9 @@ diagnostic stands in the place of the number, and it is never 0.
   derivative by any param that moves the two apart.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
+- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what a reaction or a device writes
+  where it jumps or turns a corner has no derivative by a param that moves what it reads, also when
+  the param moves it by less than its rounding.
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The
   equations that a missing carrier or a missing event time reaches are those of its connected

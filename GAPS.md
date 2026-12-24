@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L121, L122, L123, L125; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
-| §7 Host surface | H10, H15, H22, H23 |
+| §7 Host surface | H10, H15, H22, H23, H24, H25 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -316,6 +316,8 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
 | H22 | A gradient through a reaction is a difference of the reaction along the motion of its reads (§23.3.4a), exact to about 1e-10, and no derivative the device states: ABI 1.0 carries no sensitivity lane of a commit. A reaction that carries `IRREVERSIBLE` cannot be called again, so one that writes a real carrier has no gradient (`P0010`). Owner: ABI 1.1 | §23.3.4 | M |
 | H23 | No gradient through an `extern "osdi"` instance: a run that asks for one is refused with `E0809` naming the instance (and the model itself does not run yet, L33). Owner: `foreign-models` | §23.3.6, §8.5 | M |
+| H24 | A clamp, a corner or a jump within about 1e-7 of the size of a node that a param moves by less than its rounding may be told as one the node stands on: the entry is `P0010`, though the node's own side has a slope. Never a wrong number. The steps of the difference go down to 2.4e-10 of the size. Owner: ABI 1.1 (H22), whose stated derivatives need no difference | §23.3.4a | S |
+| H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
 
 ---
 
