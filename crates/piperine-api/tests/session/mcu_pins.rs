@@ -1,8 +1,47 @@
 //! The pins of `std::mcu` through `Session`: levels, pulls, thresholds and currents.
 
-use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
+
+/// The records of a run, kept in the order the solver delivers them.
+#[derive(Default)]
+struct PinRecords(Vec<Record>);
+
+impl RunSink for PinRecords {
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+impl PinRecords {
+    /// The instance and time of each record of `stream`, sorted by instance.
+    fn of(&self, stream: &str) -> Vec<(String, f64)> {
+        let mut found: Vec<(String, f64)> = self
+            .0
+            .iter()
+            .filter(|record| record.stream == stream)
+            .map(|record| (record.instance.clone(), record.time.expect("a record of a transient has a time")))
+            .collect();
+        found.sort_by(|left, right| left.0.cmp(&right.0));
+        found
+    }
+
+    /// The name and verdict of each `require` record.
+    fn requires(&self) -> Vec<(String, bool)> {
+        self.0
+            .iter()
+            .filter(|record| record.stream == "checks")
+            .map(|record| {
+                let field = |name: &str| record.fields.iter().find(|(found, _)| found == name).map(|(_, value)| value.clone());
+                match (field("name"), field("pass")) {
+                    (Some(RecordField::Text(name)), Some(RecordField::Bool(pass))) => (name, pass),
+                    other => panic!("a check has a name and a pass: {other:?}"),
+                }
+            })
+            .collect()
+    }
+}
 
 /// A design of pad cells and the circuit around them, written to a directory of its own.
 struct PinBench {
@@ -35,6 +74,14 @@ analog for Supply { v(p) +> volts; }
         PinTable(session.run(&mut Ignore).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())))
     }
 
+    /// A transient to `stop` printing `print`, run to its table and its records.
+    fn run_records(&self, stop: f64, print: &[&str]) -> (PinTable, PinRecords) {
+        let mut session = self.open(stop, print);
+        let mut records = PinRecords::default();
+        let table = PinTable(session.run(&mut records).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())));
+        (table, records)
+    }
+
     /// The session of a transient to `stop` printing `print`.
     fn open(&self, stop: f64, print: &[&str]) -> Session {
         let file = self.directory.path().join("top.msl");
@@ -60,6 +107,19 @@ impl PinTable {
         let column = self.column(name);
         let row = self.0.rows.iter().take_while(|row| PinTable::real(&row[0]) <= time + 1e-15).last().expect("a row at or before the time");
         PinTable::real(&row[column])
+    }
+
+    /// The value of a discrete column `name` from its first row and at each change, with the time of the change.
+    fn changes(&self, name: &str) -> Vec<(f64, i128)> {
+        let column = self.column(name);
+        let mut found: Vec<(f64, i128)> = Vec::new();
+        for row in &self.0.rows {
+            let TableCell::Integer(value) = row[column] else { panic!("{name} is a discrete integer column: {:?}", row[column]) };
+            if found.last().is_none_or(|(_, last)| *last != value) {
+                found.push((PinTable::real(&row[0]), value));
+            }
+        }
+        found
     }
 
     /// The index of the column `name`.
@@ -223,4 +283,138 @@ module Top() {
         let seen = table.at(name, 0.5e-6);
         assert!(PadFormula::close(seen, 1.0), "{name}: {seen} V");
     }
+}
+
+/// The instants of the changes of a level, each within a nanosecond of the one wanted, and the levels.
+struct LevelChanges;
+
+impl LevelChanges {
+    /// Asserts that `seen` are the levels of `wanted`, each at its instant.
+    fn assert(what: &str, seen: &[(f64, i128)], wanted: &[(f64, i128)]) {
+        assert_eq!(seen.iter().map(|(_, level)| *level).collect::<Vec<_>>(), wanted.iter().map(|(_, level)| *level).collect::<Vec<_>>(), "{what}: {seen:?}");
+        for ((seen_at, _), (wanted_at, _)) in seen.iter().zip(wanted) {
+            assert!((seen_at - wanted_at).abs() < 1e-9, "{what}: a change at {seen_at} s, wanted at {wanted_at} s");
+        }
+    }
+}
+
+#[test]
+fn the_thresholds_follow_the_supply() {
+    // one triangle from 0 to 5 V at 2 µs and back at 4 µs on two pads, of supplies 3.3 V and 5 V. The pad of 3.3 V
+    // turns 1 at 0.7·3.3 = 2.31 V, at 2.31/5·2 µs = 0.924 µs, and 0 at 0.3·3.3 = 0.99 V falling, at
+    // 2 µs + (5 − 0.99)/5·2 µs = 3.604 µs; the pad of 5 V at 3.5 V (1.4 µs) and at 1.5 V falling (3.4 µs). The count is
+    // turned on at 0.1 µs, after the settling at 0, so each pad counts two edges.
+    // The third pad, of 3.3 V, steps to 3 V, to 2 V (under `vih`, over `vil`) and to 3 V again: one rise, counted once
+    let items = "\
+module Triangle(p: Electrical) { peak: f64; half: f64; }
+analog for Triangle { v(p) +> peak * (1.0 - (now() / half - 1.0).abs()); }
+module Follower(p: Electrical, in volts: Bit<f64>) {}
+analog for Follower { v(p) +> volts; }
+module Top() {
+    signal ramp: Electrical; signal noisy: Electrical; signal low: Electrical; signal high: Electrical;
+    signal drive: Bit<u8> = 2; signal pull: Bit<u8> = 0; signal sense: Bit<u8> = 1; signal watch: Bit<u8> = 0;
+    signal la: Bit<u8>; signal ea: Bit<u32>; signal lb: Bit<u8>; signal eb: Bit<u32>; signal lc: Bit<u8>; signal ec: Bit<u32>;
+    signal stepped: Bit<f64> = 0.0;
+    let small = Supply(low) { volts: 3.3 };
+    let large = Supply(high) { volts: 5.0 };
+    let wave = Triangle(ramp) { peak: 5.0, half: 2u };
+    let steps = Follower(noisy, stepped);
+    let first = McuPadCell(drive, pull, sense, watch, la, ea, ramp, low, gnd);
+    let second = McuPadCell(drive, pull, sense, watch, lb, eb, ramp, high, gnd);
+    let third = McuPadCell(drive, pull, sense, watch, lc, ec, noisy, low, gnd);
+}
+digital for Top {
+    on at(0.1u) { watch <- 1; }
+    on at(1u) { stepped <- 3.0; }
+    on at(2u) { stepped <- 2.0; }
+    on at(3u) { stepped <- 3.0; }
+}
+";
+    let table = PinBench::of("McuPadCell", items).run(3.9e-6, &["Top.la", "Top.lb", "Top.lc", "Top.ea", "Top.eb", "Top.ec"]);
+    LevelChanges::assert("3.3 V", &table.changes("Top.la"), &[(0.0, 0), (0.924e-6, 1), (3.604e-6, 0)]);
+    LevelChanges::assert("5 V", &table.changes("Top.lb"), &[(0.0, 0), (1.4e-6, 1), (3.4e-6, 0)]);
+    LevelChanges::assert("stepped", &table.changes("Top.lc"), &[(0.0, 0), (1e-6, 1)]);
+    for (name, edges) in [("Top.ea", 2.0), ("Top.eb", 2.0), ("Top.ec", 1.0)] {
+        assert_eq!(table.at(name, 3.9e-6), edges, "{name}");
+    }
+}
+
+#[test]
+fn an_analog_pad_has_no_digital_input() {
+    // the pad is held at 3 V, read 1. At 1 µs the digital input is turned off: unknown (2). At 2 µs the source falls to
+    // 0 V, a crossing that counts nothing and leaves the level 2. At 3 µs the input is turned on again: the pad's own
+    // level, 0, with no edge counted
+    let items = "\
+module Follower(p: Electrical, in volts: Bit<f64>) {}
+analog for Follower { v(p) +> volts; }
+module Top() {
+    signal pad: Electrical; signal vdd: Electrical;
+    signal drive: Bit<u8> = 2; signal pull: Bit<u8> = 0; signal sense: Bit<u8> = 1; signal watch: Bit<u8> = 0;
+    signal level: Bit<u8>; signal edge: Bit<u32>;
+    signal held: Bit<f64> = 3.0;
+    let rail = Supply(vdd) { volts: 3.3 };
+    let source = Follower(pad, held);
+    let cell = McuPadCell(drive, pull, sense, watch, level, edge, pad, vdd, gnd);
+}
+digital for Top {
+    on at(0.1u) { watch <- 1; }
+    on at(1u) { sense <- 0; }
+    on at(2u) { held <- 0.0; }
+    on at(3u) { sense <- 1; }
+}
+";
+    let table = PinBench::of("McuPadCell", items).run(4e-6, &["Top.level", "Top.edge"]);
+    LevelChanges::assert("the level", &table.changes("Top.level"), &[(0.0, 1), (1e-6, 2), (3e-6, 0)]);
+    assert_eq!(table.at("Top.edge", 4e-6), 0.0, "no edge counted");
+}
+
+#[test]
+fn two_pads_that_fight_are_a_divider_and_a_record_each() {
+    // two pads on one net, supply 3.3 V, one high and one low from 1 µs to 3 µs: the net sits at the divider of their
+    // `ron`, 1.65 V, and each carries 1.65/25 = 66 mA, over `imax` = 20 mA from ramp·66 mA > 20 mA, that is from 3.03 ns
+    // into the 10 ns ramp of the high pad. After `timax` = 1 µs, at 2.00303 µs, each writes one failed `require` and one
+    // `overcurrent`
+    let items = "\
+module Top() {
+    signal net: Electrical; signal vdd: Electrical;
+    signal up: Bit<u8> = 2; signal down: Bit<u8> = 2; signal pull: Bit<u8> = 0; signal sense: Bit<u8> = 1; signal watch: Bit<u8> = 0;
+    signal la: Bit<u8>; signal ea: Bit<u32>; signal lb: Bit<u8>; signal eb: Bit<u32>;
+    let rail = Supply(vdd) { volts: 3.3 };
+    let high = McuPadCell(up, pull, sense, watch, la, ea, net, vdd, gnd);
+    let low = McuPadCell(down, pull, sense, watch, lb, eb, net, vdd, gnd);
+}
+digital for Top {
+    on at(1u) { up <- 1; down <- 0; }
+    on at(3u) { up <- 2; down <- 2; }
+}
+";
+    let (table, records) = PinBench::of("McuPadCell", items).run_records(4e-6, &["Top.net"]);
+    let seen = table.at("Top.net", 2.5e-6);
+    assert!(PadFormula::close(seen, 1.65), "the divider: {seen} V");
+    let amperes = records.of("overcurrent");
+    assert_eq!(amperes.iter().map(|(instance, _)| instance.as_str()).collect::<Vec<_>>(), ["Top.high", "Top.low"], "one record a pad: {amperes:?}");
+    let wanted = 1e-6 + 10e-9 * 20.0 / 66.0 + 1e-6;
+    for (instance, time) in &amperes {
+        assert!((time - wanted).abs() < 1e-9, "{instance} reports at {time} s, wanted at {wanted} s");
+    }
+    assert_eq!(records.requires(), vec![("overcurrent".to_string(), false); 2]);
+
+    // the falling edge of an open-drain pad with 4.7 kΩ and 100 pF peaks at 3.3/25 = 132 mA and is under 20 mA after
+    // 25 Ω·100 pF·ln 6.6 = 4.7 ns: no record. A released pad on a 3.3 V source reports nothing either
+    let quiet = "\
+module Top() {
+    signal bus: Electrical; signal held: Electrical; signal vdd: Electrical;
+    signal drive: Bit<u8> = 2; signal free: Bit<u8> = 2; signal pull: Bit<u8> = 0; signal sense: Bit<u8> = 1; signal watch: Bit<u8> = 0;
+    signal la: Bit<u8>; signal ea: Bit<u32>; signal lb: Bit<u8>; signal eb: Bit<u32>;
+    let rail = Supply(vdd) { volts: 3.3 };
+    let source = Supply(held) { volts: 3.3 };
+    let edge = McuPadCell(drive, pull, sense, watch, la, ea, bus, vdd, gnd);
+    let released = McuPadCell(free, pull, sense, watch, lb, eb, held, vdd, gnd);
+    let up = Resistor(vdd, bus) { r: 4.7k };
+    let trace = Capacitor(bus, gnd) { c: 100p };
+}
+digital for Top { on at(1u) { drive <- 0; } }
+";
+    let (_, records) = PinBench::of("McuPadCell", quiet).run_records(4e-6, &["Top.bus"]);
+    assert_eq!((records.of("overcurrent"), records.requires()), (Vec::new(), Vec::new()));
 }
