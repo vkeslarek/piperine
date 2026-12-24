@@ -28,6 +28,16 @@ const NO_SUBTHRESHOLD_SLOPE: f64 = 200.0;
 /// The least subthreshold slope (`b1eval.c`: `N < 0.5` becomes 0.5).
 const LEAST_SUBTHRESHOLD_SLOPE: f64 = 0.5;
 
+/// The bound on the gate factor `e^(overdrive / (n vt0))` of the subthreshold current (deviation BSIM1-1). With
+/// `r = (6.04965 / 4.5) gate_factor (1 - e^(-vds / vt0))` that current is `ilimit r / (1 + r)`.
+/// - Lower side, the value: a bound `G` moves the current by at most `ilimit / (1 + r)` at `r` of `G`, a fraction
+///   `vt0 / (1.344 G vds)` of `ilimit` for `vds` below `vt0`. `G = 1e11` gives 2e-7 at 1 uV, a five-thousandth of the
+///   relative tolerance 1e-3 the currents are held to, and 2e-10 at 1 mV.
+/// - Upper side, the matrix: the slope at `vds = 0` is `1.344 G ilimit / vt0`, 5e6 S for `ilimit = 1 uA`. A double keeps
+///   1e-9 S beside it, so the conductance of an ohm, 1 S, keeps nine digits. Without a bound the slope is 7e40 S at an
+///   overdrive of 4 V, no resistance is left beside it, and the matrix is singular.
+const GREATEST_GATE_FACTOR: f64 = 1.0e11;
+
 /// The first iterate of the bulk-source voltage when no initial condition is given, V (`b1ld.c`, `MODEINITJCT`).
 const INITIAL_BULK_SOURCE_VOLTAGE: f64 = -1.0;
 
@@ -179,7 +189,7 @@ fn subthreshold_current(vds: f64, vbs: f64, overdrive: f64, p: Bsim1Size) -> f64
     }
     let n = (p.slope + p.slope_bulk * vbs + p.slope_drain * vds).max(LEAST_SUBTHRESHOLD_SLOPE);
     let drain_factor = 1.0 - (-vds / VT0).exp();
-    let gate_factor = (overdrive / (n * VT0)).exp();
+    let gate_factor = (overdrive / (n * VT0)).exp().min(GREATEST_GATE_FACTOR);
     let square = VT0 * VT0;
     let exponential = 6.04965 * square * p.beta_zero * gate_factor * drain_factor;
     let ceiling = 4.5 * square * p.beta_zero;

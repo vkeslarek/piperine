@@ -154,6 +154,10 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
         let cond = self.lower_expression(scope, cond)?;
+        // the first test never gives the run back: the loop is the exit it is (`operand_exits.rs`)
+        if scope.values.in_a_call && self.state.values.divergences.ends_code(cond) {
+            return Some(self.fit_to(cond, &ValueType::Unit));
+        }
         let body = self.lower_loop_body(scope, body, ValueType::Unit)?;
         Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
     }

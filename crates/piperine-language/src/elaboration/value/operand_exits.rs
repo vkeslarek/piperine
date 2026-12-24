@@ -3,6 +3,7 @@
 //!
 //! The code of a function, a reaction and a compiled loop leaves where the exit stands, so only its type is settled there: the exit
 //! takes the type its position wants (`exits.rs`), and a form whose own operand always leaves is that exit after the operands before it.
+//! So is one whose operand leaves by a decision made where the code is lowered, in a body run where its call stands (`returns.rs`).
 //!
 //! A `break` or a `continue` of an unrolled loop is a flag the code after it tests (`control.rs`). Each operand up to the last that may
 //! leave is held in a local, in order, and the code that reads them is lowered in the arms where no flag is set. The body of a
@@ -83,6 +84,70 @@ impl ValueLowering<'_, '_, '_> {
             }
             values.close_exit_arms(scope, &mut statements, arms, None);
             Some(values.emit_unrolled_exit(statements, origin))
+        })
+    }
+
+    /// The operands of `expr`, code of a body run where its call stands, that hold an exit and are not held yet: where the code is lowered
+    /// may decide the exit (`1.0 + { if b.is_none() { return 7.0; } v(a, b.unwrap()) }`), so each is lowered before what reads it. Those
+    /// of an assignment are its statement's (`end_code_of_a_call`); a text known here, an event and a choice that gives a node or a
+    /// reference are read by name, never as a value.
+    pub(super) fn operands_that_may_end_a_call(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
+        let of_a_choice = scope.values.chosen_operand.is_some() || scope.values.reference_selection.is_some();
+        if !scope.values.in_a_call || of_a_choice || matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Assign { .. }) {
+            return Vec::new();
+        }
+        let walk = BodyWalk::new(self.state.design);
+        let leaving: Vec<BodyExpressionId> = walk.operands(expr).into_iter().filter(|operand| !scope.values.held.contains_key(operand) && walk.leaves(*operand)).collect();
+        leaving.into_iter().filter(|operand| self.computes_a_value(*operand) && !self.is_read_by_name(scope, *operand)).collect()
+    }
+
+    /// Whether `operand` is a text known here or a value that holds an event.
+    fn is_read_by_name(&mut self, scope: &ElaboratorScope, operand: BodyExpressionId) -> bool {
+        match self.typed(operand) {
+            Some(CheckedType::Str) => self.digital().is_text_known(scope, operand),
+            Some(typed) => self.digital().holds_event(&typed),
+            None => false,
+        }
+    }
+
+    /// `expr`, whose operands `leaving` hold an exit: the operands before the first that never gives the run back, in order, and then
+    /// that one, for nothing after it runs (§1.5.16); else `expr`, each of `leaving` read where it stands. `None` after a diagnostic.
+    pub(super) fn lower_unless_an_operand_ends(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, leaving: &[BodyExpressionId]) -> Option<LoweredExpr> {
+        let mut ended = None;
+        for operand in leaving {
+            let Some(lowered) = self.lower_before_its_lift(scope, *operand) else {
+                ended = Some(None);
+                break;
+            };
+            if self.state.values.divergences.ends_code(lowered) {
+                ended = Some(self.lower_ended_by(scope, expr, *operand, lowered));
+                break;
+            }
+            scope.values.held.insert(*operand, HeldOperand::Value(lowered));
+        }
+        let lowered = match ended {
+            Some(exit) => exit,
+            None => self.lower_expression_unchecked(scope, expr),
+        };
+        scope.values.held.retain(|operand, _| !leaving.contains(operand));
+        lowered
+    }
+
+    /// The operands of `expr` before `last`, in order, and then `exit`, what `last` is. `None` after a diagnostic.
+    fn lower_ended_by(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, last: BodyExpressionId, exit: LoweredExpr) -> Option<LoweredExpr> {
+        let before: Vec<BodyExpressionId> = BodyWalk::new(self.state.design).operands(expr).into_iter().take_while(|operand| *operand != last).collect();
+        self.lower_in_block(scope, |values, scope| {
+            let mut statements = Vec::new();
+            for operand in before {
+                if !values.computes_a_value(operand) || values.is_read_by_name(scope, operand) {
+                    continue;
+                }
+                let start = statements.len();
+                let lowered = values.lower_expression(scope, operand);
+                values.place_declared(scope, &mut statements, start);
+                statements.push(values.statement(Statement::Expression(lowered?)));
+            }
+            Some(values.after_statements(statements, exit))
         })
     }
 

@@ -92,7 +92,7 @@ impl CarrierTyping<'_, '_> {
         self.state.values.places.leave_closure();
         if let Some(body) = self.state.result.expressions[rhs.index()].clone() {
             let (file, span) = (self.file_of_expression(rhs), self.state.design.expression_node(rhs).span);
-            self.expressions().settle_frame(file, span, body, frame);
+            self.expressions().settle_frame((rhs, file, span), body, frame);
         }
         typed
     }

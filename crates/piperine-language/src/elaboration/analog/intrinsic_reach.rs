@@ -179,9 +179,10 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// A call of a value that is a function or a closure reaching an intrinsic, inlined where it stands. `None` for any
-    /// other call, which is lowered as it always is; `Some(None)` after a diagnostic.
+    /// other call, a probe among them, whose function names the branch and is never run (§14.1): it is lowered as it always is;
+    /// `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn lower_intrinsic_value_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, arguments: &[BodyExpressionId], origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
-        if self.state.types.callee(call).is_some() {
+        if self.state.types.callee(call).is_some() || self.state.design.call_is_probe(call) {
             return None;
         }
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
@@ -227,9 +228,6 @@ impl AnalogLowering<'_, '_, '_> {
             analog.values().lower_inlined_closure(scope, source, body, origin.clone())
         })?;
         statements.extend(inner);
-        if statements.is_empty() && value.is_some() {
-            return value;
-        }
         Some(self.digital().inlined_block(statements, value, origin.clone()))
     }
 }

@@ -1,7 +1,8 @@
 //! `return` and `?` (§1.5.15, §1.8.11): the exits of the innermost function or closure.
 //! `return` and `?` outside one are `E0185`; `?` is the function of `Try` (H.10).
 
-use crate::pom::{BodyExpressionId, DeclarationId, LanguageItem};
+use crate::msl::Span;
+use crate::pom::{BodyExpressionId, DeclarationId, FileId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
 use crate::types::{Callee, GenericValue, Instantiation};
@@ -26,12 +27,9 @@ impl ExpressionTyping<'_, '_> {
             }
             Some(frame) => match (value, frame.result) {
                 (Some(value), Some(result)) => self.check(value, &result),
+                (_, None) if frame.inferred => self.return_of_an_inferred_closure(file, span, value, frame.returned),
                 (Some(value), None) => {
-                    // a closure whose result is not given: its first `return` gives it
-                    let found = self.infer(value);
-                    if let (Some(open), true) = (self.state.values.flow.exit.as_mut(), frame.inferred) {
-                        open.returned = open.returned.take().or(found);
-                    }
+                    self.infer(value);
                 }
                 (None, Some(result)) if result != CheckedType::Unit => self.mismatch(file, span, &result, &CheckedType::Unit),
                 (None, _) => {}
@@ -39,6 +37,26 @@ impl ExpressionTyping<'_, '_> {
         }
         self.state.values.flow.assigned.diverge();
         Some(CheckedType::Never)
+    }
+
+    /// `return value`, or `return` alone at `span` of `file`, in a closure whose result is not given: the first gives the type of the
+    /// closure, `returned` once it is known, and every other takes it, as the `break` values of a `loop` do (§1.2.11, §1.4.4).
+    fn return_of_an_inferred_closure(&mut self, file: FileId, span: Span, value: Option<BodyExpressionId>, returned: Option<CheckedType>) {
+        match (value, returned) {
+            (Some(value), Some(returned)) => self.check(value, &returned),
+            (None, Some(returned)) if returned != CheckedType::Unit => self.mismatch(file, span, &returned, &CheckedType::Unit),
+            (None, Some(_)) => {}
+            (value, None) => {
+                let found = match value {
+                    // a value that never is gives the closure no type (§1.5.16)
+                    Some(value) => self.infer(value).filter(|found| *found != CheckedType::Never).map(|found| self.opened(&found)),
+                    None => Some(CheckedType::Unit),
+                };
+                if let Some(open) = self.state.values.flow.exit.as_mut() {
+                    open.returned = found;
+                }
+            }
+        }
     }
 
     /// `operand?` (§1.5.15) is `match Try::branch(operand) { Continue(v) => v, Break(r) => return r }` (H.10): the `T` of the one

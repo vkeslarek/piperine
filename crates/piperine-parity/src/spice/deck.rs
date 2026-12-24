@@ -135,7 +135,7 @@ impl AnalysisCard {
     }
 }
 
-/// The convergence and truncation tolerances a deck's `.options` states. They are the run's options and belong to both sides:
+/// The convergence and truncation tolerances and the `gmin` a deck's `.options` states. They are the run's options and belong to both sides:
 /// ngspice reads the line itself and the twin's solver is given the same numbers, a tolerance the deck does not state keeping
 /// the solver's own default. What the two answers may differ by is the `ToleranceContract`'s alone.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -148,6 +148,8 @@ pub struct DeckTolerances {
     pub potential: Option<f64>,
     /// `trtol`: the factor of the truncation error of a transient step.
     pub truncation: Option<f64>,
+    /// `gmin`: the conductance the junctions add, in siemens.
+    pub gmin: Option<f64>,
 }
 
 impl DeckTolerances {
@@ -157,6 +159,7 @@ impl DeckTolerances {
         tolerances.abstol = self.flow.unwrap_or(tolerances.abstol);
         tolerances.vntol = self.potential.unwrap_or(tolerances.vntol);
         tolerances.trtol = self.truncation.unwrap_or(tolerances.trtol);
+        tolerances.gmin = self.gmin.unwrap_or(tolerances.gmin);
     }
 }
 
@@ -241,7 +244,7 @@ impl Deck {
     const ORACLE_OPTIONS: [&'static str; 6] = ["interp", "itl1", "itl2", "maxwarns", "tnom", "warn"];
 
     /// The options the twin's run is given too: the temperature and the [`DeckTolerances`].
-    const RUN_OPTIONS: [&'static str; 5] = ["temp", "reltol", "abstol", "vntol", "trtol"];
+    const RUN_OPTIONS: [&'static str; 6] = ["temp", "reltol", "abstol", "vntol", "trtol", "gmin"];
 
     /// Refuses a word of an `.options` line that is no option the walker knows: one it would leave out of the twin's run without
     /// a word.
@@ -262,7 +265,7 @@ impl Deck {
 
     /// The tolerances the deck states.
     pub fn tolerances(&self) -> Result<DeckTolerances, String> {
-        Ok(DeckTolerances { relative: self.option("reltol")?, flow: self.option("abstol")?, potential: self.option("vntol")?, truncation: self.option("trtol")? })
+        Ok(DeckTolerances { relative: self.option("reltol")?, flow: self.option("abstol")?, potential: self.option("vntol")?, truncation: self.option("trtol")?, gmin: self.option("gmin")? })
     }
 
     /// The deck as ngspice runs it: the circuit and the options, then the control block `control`.
@@ -303,19 +306,19 @@ mod tests {
 
     #[test]
     fn the_tolerances_of_a_deck_reach_the_solver_and_one_it_does_not_state_keeps_its_default() {
-        let deck = Deck::parse("* t\n.options interp\n.options reltol=1e-6 vntol=1e-9 itl1=5000\n.tran 10p 20n 0 1p uic\n").expect("a deck");
+        let deck = Deck::parse("* t\n.options interp\n.options reltol=1e-6 vntol=1e-9 gmin=1e-15 itl1=5000\n.tran 10p 20n 0 1p uic\n").expect("a deck");
         let stated = deck.tolerances().expect("numbers");
-        assert_eq!(stated, DeckTolerances { relative: Some(1e-6), flow: None, potential: Some(1e-9), truncation: None });
+        assert_eq!(stated, DeckTolerances { relative: Some(1e-6), flow: None, potential: Some(1e-9), truncation: None, gmin: Some(1e-15) });
         let (mut tolerances, default) = (Tolerances::default(), Tolerances::default());
         stated.apply(&mut tolerances);
-        assert_eq!((tolerances.reltol, tolerances.vntol), (1e-6, 1e-9));
+        assert_eq!((tolerances.reltol, tolerances.vntol, tolerances.gmin), (1e-6, 1e-9, 1e-15));
         assert_eq!((tolerances.abstol, tolerances.trtol), (default.abstol, default.trtol));
     }
 
     #[test]
     fn an_option_the_walker_does_not_know_is_refused_by_name() {
         assert!(Deck::parse(".options method=gear\n.op\n").expect_err("an unknown option").contains("`method`"));
-        assert!(Deck::parse(".options gmin=1e-14\n.op\n").expect_err("an unknown option").contains("`gmin`"));
+        assert!(Deck::parse(".options gshunt=1e-14\n.op\n").expect_err("an unknown option").contains("`gshunt`"));
     }
 
     #[test]

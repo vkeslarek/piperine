@@ -580,7 +580,8 @@ fn a_function_left_without_a_node_takes_the_way_written_for_it() {
 #[test]
 fn nothing_after_the_exit_of_a_node_left_out_reads_the_node() {
     // §1.5.16, §3.2.8: `p` is at 5 V and `q` at 2 V, so v(p, q) is 3. Left out, each body leaves with 7 before it reads the node; given, it
-    // goes on: 3 as the tail, 3 + 1 = 4 where it adds 1, 3 + 3 = 6 where it reads the node twice and 3 * 3 = 9 over three passes.
+    // goes on: 3 as the tail, 3 + 1 = 4 where it adds 1, 3 + 3 = 6 where it reads the node twice and 3 * 3 = 9 over three passes. With the
+    // exit in an operand: 1 + 3 = 4, 3 * 2 = 6, 5 + 3 + 3 = 11, 10 * 3 + 3 = 33, max(3, 1) = 3, and 7 + 3 = 10 after a block that sets 7.
     let bodies = [
         ("if b.is_none() { return 7.0; } v(a, b.unwrap())", 3.0),
         ("if b.is_none() { return 7.0; }; let n = b.unwrap(); v(a, n)", 3.0),
@@ -598,17 +599,66 @@ fn nothing_after_the_exit_of_a_node_left_out_reads_the_node() {
         ("if v(a) > 100.0 { return 1.0; } let Some(n) = b else { return 7.0; }; v(a, n)", 3.0),
         ("if v(a) > 1.0 { if b.is_none() { return 7.0; } return v(a, b.unwrap()); } 0.0", 3.0),
         ("let s = 0.0; for k in 0..3 { if b.is_none() { return 7.0; } s += v(a, b.unwrap()); } s", 9.0),
+        // the exit in an operand: of an operator, of a call, of a method, of a condition, of a `match` and of an argument a call lifts
+        ("1.0 + { if b.is_none() { return 7.0; } v(a, b.unwrap()) }", 4.0),
+        ("({ if b.is_none() { return 7.0; } v(a, b.unwrap()) }) * 2.0", 6.0),
+        ("v(a) + { if b.is_none() { return 7.0; } v(a, b.unwrap()) } + v(a, b.unwrap())", 11.0),
+        ("scaled({ if b.is_none() { return 7.0; } v(a, b.unwrap()) }, v(a, b.unwrap()))", 33.0),
+        ("({ if b.is_none() { return 7.0; } v(a, b.unwrap()) }).max(1.0)", 3.0),
+        ("if ({ if b.is_none() { return 7.0; } v(a, b.unwrap()) > 1.0 }) { v(a, b.unwrap()) } else { 0.0 }", 3.0),
+        ("match ({ if b.is_none() { return 7.0; } Some(v(a, b.unwrap())) }) { Some(x) => x + v(a, b.unwrap()), None => 0.0 }", 6.0),
+        ("or_zero(1.0 + { if b.is_none() { return 7.0; } v(a, b.unwrap()) })", 4.0),
+        // after an exit the run decides, after an operand that assigns what the exit gives, and in the condition of a loop (0, 1.5, 3)
+        ("1.0 + { if v(a) > 100.0 { return 1.0; } if b.is_none() { return 7.0; } v(a, b.unwrap()) }", 4.0),
+        ("let s = 1.0; ({ s = 7.0; s }) + { if b.is_none() { return s; } v(a, b.unwrap()) }", 10.0),
+        ("let s = 0.0; while ({ if b.is_none() { return 7.0; } s < v(a, b.unwrap()) }) { s += 1.5; } s", 3.0),
+        // a `break`, and the `return` of a closure, which leaves the closure alone (1 + 6 = 7)
+        ("let s = 1.0; loop { s = 1.0 + { if b.is_none() { s = 7.0; break; } v(a, b.unwrap()) }; break; } s", 4.0),
+        ("let g = |x: f64| x + { if b.is_none() { return x + 6.0; } v(a, b.unwrap()) }; g(1.0)", 4.0),
     ];
     let count = bodies.len();
     let functions: String = bodies.iter().enumerate().map(|(at, (body, _))| format!("fn read{at}(a: Electrical, b: Electrical?) -> f64 {{ {body} }}\n")).collect();
     let reads: String = (0..count).map(|at| format!("potential(given[{at}]) +> read{at}(p, q); potential(left[{at}]) +> read{at}(p);\n")).collect();
     let design = format!(
-        "module Source(p: Electrical) {{ volts: f64; }}\nanalog for Source {{ v(p) +> volts; }}\n{functions}\
+        "module Source(p: Electrical) {{ volts: f64; }}\nanalog for Source {{ v(p) +> volts; }}\n\
+         fn scaled(x: f64, y: f64) -> f64 {{ 10.0 * x + y }}\nfn or_zero(x: f64?) -> f64 {{ x.unwrap_or(0.0) }}\n{functions}\
          module Reads(p: Electrical, q: Electrical, given: [VSignal; {count}], left: [VSignal; {count}]) {{ }}\nanalog for Reads {{\n{reads}}}\n\
          module Top() {{ signal p: Electrical; signal q: Electrical; signal given: [VSignal; {count}]; signal left: [VSignal; {count}];\n\
          let sp = Source(p) {{ volts: 5.0 }}; let sq = Source(q) {{ volts: 2.0 }}; let reads = Reads(p, q, given, left); }}\n"
     );
     let wanted: Vec<(String, f64)> = bodies.iter().enumerate().flat_map(|(at, (_, given))| [(format!("Top.given[{at}]"), *given), (format!("Top.left[{at}]"), 7.0)]).collect();
+    ValueDesign::assert_operating_point(&design, &wanted.iter().map(|(name, value)| (name.as_str(), *value)).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_literal_an_exit_gives_has_the_type_the_closure_or_the_loop_gives() {
+    // §1.4.4, §1.8.8, §1.8.11: a literal of an early `return`, or of a `break`, takes the type of the other values, before it or after it.
+    // Each reads what is written: the literal where its exit runs and the argument where it does not.
+    let reads = [
+        ("|x: f64| { if x > 1.0 { return 7.0; } x }", [("g(2.0)", 7.0), ("g(0.5)", 0.5)]),
+        ("|x: f64| { if x > 1.0 { return x; } 7.0 }", [("g(2.0)", 2.0), ("g(0.5)", 7.0)]),
+        ("|x: f64| { if x > 1.0 { return 7.0; } 1.0 }", [("g(2.0)", 7.0), ("g(0.5)", 1.0)]),
+        ("|x: f64| { if x > 1.0 { return -7.0; } if x > 0.25 { return x; } 1.0 }", [("g(2.0)", -7.0), ("g(0.5)", 0.5)]),
+        ("|x: f32| { if x > 1.0 { return 7.0; } x }", [("g(2.0) as f64", 7.0), ("g(0.5) as f64", 0.5)]),
+        ("|x: u8| { if x > 1 { return 7; } x }", [("g(2) as f64", 7.0), ("g(1) as f64", 1.0)]),
+        ("|x: u8| { if x > 1 { return x; } 7 }", [("g(2) as f64", 2.0), ("g(1) as f64", 7.0)]),
+        ("|x: u8| { if x > 1 { return 7; } 3 }", [("g(2) as f64", 7.0), ("g(1) as f64", 3.0)]),
+        ("|x: u8| { if x > 1 { return Some(7); } Some(x) }", [("g(2).unwrap() as f64", 7.0), ("g(1).unwrap() as f64", 1.0)]),
+        ("|x: u8| { if x > 1 { return (7, 1.5); } (x, 2.5) }", [("g(2).0 as f64", 7.0), ("g(1).1", 2.5)]),
+        ("|x: f64| loop { if x > 1.0 { break 7.0; } break x; }", [("g(2.0)", 7.0), ("g(0.5)", 0.5)]),
+        ("|x: u8| loop { if x > 1 { break x; } break 7; }", [("g(2) as f64", 2.0), ("g(1) as f64", 7.0)]),
+    ];
+    let count = 2 * reads.len();
+    let mut lines = String::new();
+    let mut wanted: Vec<(String, f64)> = Vec::new();
+    for (at, (closure, calls)) in reads.iter().enumerate() {
+        for (offset, (call, value)) in calls.iter().enumerate() {
+            let place = 2 * at + offset;
+            lines.push_str(&format!("potential(x[{place}]) +> {{ let g = {closure}; {call} }};\n"));
+            wanted.push((format!("Top.x[{place}]"), *value));
+        }
+    }
+    let design = format!("module Reads(x: [VSignal; {count}]) {{ }}\nanalog for Reads {{\n{lines}}}\nmodule Top() {{ signal x: [VSignal; {count}]; let reads = Reads(x); }}\n");
     ValueDesign::assert_operating_point(&design, &wanted.iter().map(|(name, value)| (name.as_str(), *value)).collect::<Vec<_>>());
 }
 

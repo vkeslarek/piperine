@@ -296,6 +296,10 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.expression_origin(expr);
         let arguments = lift.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
         let (function, ret) = self.functions().request_instance(lift.item, arguments)?;
+        // an argument that never gives a value is lifted by no call (§1.5.16)
+        if self.state.values.divergences.ends_code(written) {
+            return Some(self.fit_to(written, &ret));
+        }
         Some(self.emit(Expression::Call { function, arguments: vec![written] }, ret, origin))
     }
 
