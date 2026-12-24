@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Derives, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
+use piperine_ir::{Derives, TagWidth, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
 
 use crate::TranspileError;
 use crate::print::{RealLift, Text, ExpressionPrinter};
@@ -418,7 +418,7 @@ impl TypeItems<'_> {
             return Err(unsupported(format!("the type {}, whose hand-written Repr has {width} levels outside 1..=64", data.path)));
         }
         let head = self.head(id);
-        let bytes = Self::tag_bytes(width);
+        let bytes = TagWidth::of(width);
         let call = |function: FunctionId, argument: &str| -> Result<String, TranspileError> {
             let callee = self.ir.function(function);
             if !ExpressionPrinter::environment_reads(self.ir, function).is_empty() {
@@ -527,7 +527,7 @@ impl TypeItems<'_> {
     fn enum_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId, tag_levels: u32, variants: &[TypeVariantData]) -> Result<(), TranspileError> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
-        let tag_bytes = Self::tag_bytes(tag_levels);
+        let tag_bytes = TagWidth::of(tag_levels);
         // a tag over 64 levels is a `u128`, the pattern of its levels (§1.3.7); a narrower one is written as its discriminant
         let wide = tag_levels > 64;
         let tag_of = |discriminant: i128| if wide { format!("{}u128", TypeVariantData::pattern_of(discriminant, tag_levels)) } else { discriminant.to_string() };
@@ -641,19 +641,6 @@ impl TypeItems<'_> {
         });
         t.line("}");
         Ok(())
-    }
-
-    /// How many bytes the tag of `levels` levels takes in the byte form: none for no levels, else the
-    /// narrowest of 1, 2, 4 and 8 (the width of an integer of that many bits, `runtime::pin`), 16 over 64 levels.
-    fn tag_bytes(levels: u32) -> usize {
-        match levels {
-            0 => 0,
-            1..=8 => 1,
-            9..=16 => 2,
-            17..=32 => 4,
-            33..=64 => 8,
-            _ => 16,
-        }
     }
 
     /// `impl Default` for a type that does not derive one: every field its default; an enum is its
