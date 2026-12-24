@@ -48,6 +48,23 @@ fn temperature_sweep_reseeds_every_element() {
     assert!((TemperatureCircuit::output_voltage(&mut circuit, &out) - nominal * 1.0e-3).abs() < 1e-9);
 }
 
+/// A temperature the host set before the first analysis is the one it runs at: the default of the context is none a run gives,
+/// and one the context gives wins.
+#[test]
+fn a_temperature_set_before_the_first_analysis_is_the_one_it_runs_at() {
+    let (mut circuit, out) = TemperatureCircuit::circuit();
+    circuit.set_temperature(400.0);
+    let v = TemperatureCircuit::output_voltage(&mut circuit, &out);
+    assert!((v - 0.4).abs() < 1e-9, "v(out) = {v}");
+
+    let (mut circuit, out) = TemperatureCircuit::circuit();
+    circuit.set_temperature(400.0);
+    let mut context = AnalysisContext::default();
+    context.tolerances.set_temperature(325.0);
+    let given = circuit.dc(context).unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(&out)).unwrap();
+    assert!((given - 0.325).abs() < 1e-9, "v(out) = {given}");
+}
+
 /// Edge case: a device with no `TEMPERATURE` pin is unaffected.
 #[test]
 fn default_set_temperature_is_noop() {

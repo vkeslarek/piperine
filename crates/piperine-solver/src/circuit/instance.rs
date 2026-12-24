@@ -44,6 +44,8 @@ pub struct CircuitInstance {
     /// The name each node was given to `CircuitBuilder::node` (ground excluded).
     pub(crate) node_names: Vec<(String, piperine_analog_solver::netlist::AnalogReference)>,
     is_set_up: bool,
+    /// Whether the host set the run's temperature.
+    is_temperature_set: bool,
 }
 
 impl CircuitInstance {
@@ -203,10 +205,13 @@ impl CircuitInstance {
     //
     // Host writes to the bound device instances, and the per-run temperature.
 
-    /// Sets the bound devices' temperature once before analysis.
+    /// Sets the bound devices' temperature once before analysis: the one `ctx` gives, else the one the host set, else the
+    /// default of `ctx`.
     pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::circuit::result::Result<()> {
         if self.is_set_up { return Ok(()); }
-        self.abi.set_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        if ctx.tolerances.temperature_given || !self.is_temperature_set {
+            self.abi.set_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        }
         self.is_set_up = true;
         Ok(())
     }
@@ -215,6 +220,7 @@ impl CircuitInstance {
     /// from the next analysis on, `TEMPERATURE_GIVEN` says the run set it, and a
     /// device that reads them recomputes.
     pub fn set_temperature(&mut self, t: f64) {
+        self.is_temperature_set = true;
         self.abi.set_temperature(t, true);
     }
 
@@ -406,6 +412,6 @@ impl CircuitInstance {
         abi: crate::circuit::bind::BindBound,
         recipe: crate::circuit::bind::Recipe,
     ) -> Self {
-        Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false }
+        Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false, is_temperature_set: false }
     }
 }
