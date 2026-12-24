@@ -84,4 +84,9 @@ analog for Held { v(p, gnd) +> (a.len() * 100 + b.len()) as f64; }
 module Bench() {
     signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let h1 = Held(a1);
     signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let h2 = Held { k: 5 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let h3 = Named(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let h4 = Named { k: 5 }(a4);
 }
+// a `let` of the module by its name alone and in an expression: 2, 4 and 7 elements where `k` is 3, 2, 6 and 11 where it is 5
+module Named(p: Electrical) { k: usize = 3; let fixed = 2; let m = k + 1; let a = [1.0; fixed]; let b = [1.0; m]; let c = [1.0; m + k]; }
+analog for Named { v(p, gnd) +> (a.len() * 10000 + b.len() * 100 + c.len()) as f64; }

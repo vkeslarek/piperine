@@ -523,6 +523,10 @@ impl ExpressionTyping<'_, '_> {
         };
         // the count of a repeat is an array length, so a param it reads is structural (Appendix B.2.1, row 1 †)
         self.state.positions.note_structural_read(len);
+        if matches!(length, Length::Generic(ConstTerm::Expression(_))) {
+            // a `let` of the module it names may read a value of the run: the judge of the row says so (`E0188`)
+            self.state.positions.note(len, 1, "the length of an array");
+        }
         let ty = ty?;
         Some(CheckedType::Array(Box::new(ty), length))
     }

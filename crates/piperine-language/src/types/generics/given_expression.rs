@@ -4,7 +4,7 @@
 
 use super::associated_length::AssociatedConstants;
 use super::constant_reads::ConstantReads;
-use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design, GenericParamData, PathNode, PomResolution};
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design, GenericParamData, PathNode, PomResolution};
 use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, Length, Substitution};
 
 /// A const expression with what each generic parameter it reads is given.
@@ -18,20 +18,24 @@ pub struct GivenExpression {
 }
 
 impl GivenExpression {
-    /// `expression` with every generic parameter it reads standing for itself. `None` for an expression that reads a param of a
-    /// module, whose value the body it is lowered for gives, not an argument.
+    /// `expression` with every generic parameter it reads standing for itself. `None` for an expression that names a param or
+    /// a `let` of a module, whose value the body it is lowered for gives, not an argument.
     pub(super) fn standing(design: &Design, expression: BodyExpressionId) -> Option<GivenExpression> {
+        let reads = ConstantReads::of(design, expression);
+        if reads.is_known_in_a_body() {
+            return None;
+        }
         let mut given = GivenExpression { expression, arguments: Vec::new() };
-        BodyWalk::new(design).paths_in(expression).into_iter().all(|path| given.reads_only_generic_parameters(design, design.path_node(path))).then_some(given)
+        reads.paths().iter().for_each(|path| given.add_parameters_of(design, design.path_node(*path)));
+        Some(given)
     }
 
-    /// Adds each generic parameter `path` names to the arguments, once, standing for itself; whether it names no param of a module.
-    fn reads_only_generic_parameters(&mut self, design: &Design, path: &PathNode) -> bool {
+    /// Adds each generic parameter `path` names to the arguments, once, standing for itself.
+    fn add_parameters_of(&mut self, design: &Design, path: &PathNode) {
         // `T::WIDTH` reads `T` in its first segment
         for segment in &path.segments {
             let PomResolution::Declaration(read) = segment.resolution else { continue };
             let itself = match &design.declaration_data(read).kind {
-                DeclarationKind::Param(_) => return false,
                 DeclarationKind::GenericParam(GenericParamData::Const { .. }) => GenericValue::Const(ConstTerm::Param(read)),
                 DeclarationKind::GenericParam(_) => GenericValue::Type(CheckedType::Param(read)),
                 _ => continue,
@@ -43,7 +47,6 @@ impl GivenExpression {
         for (parameter, itself) in constants.owner(path).map_or_else(Vec::new, |owner| constants.standing(owner)) {
             self.add_standing(parameter, itself);
         }
-        true
     }
 
     /// Adds `parameter` to the arguments, standing for `itself`, when it is not one of them.
@@ -53,7 +56,7 @@ impl GivenExpression {
         }
     }
 
-    /// Whether the expression, or one it is given, reads a param of a module.
+    /// Whether the expression, or one it is given, names a param or a `let` of a module.
     pub fn reads_module_param(&self, design: &Design) -> bool {
         let given = self.arguments().any(|argument| match argument {
             GenericValue::Const(term) => term.expressions().into_iter().any(|expression| GivenExpression::standing(design, expression).is_none()),
@@ -107,6 +110,16 @@ impl GivenExpression {
 }
 
 impl ConstTerm {
+    /// Whether an expression of the term names a param, a `let` or a generation index of a module.
+    pub(super) fn reads_a_name_of_a_module(&self, design: &Design) -> bool {
+        self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).is_known_in_a_body())
+    }
+
+    /// Whether the term reads the index of a generation, whose value each iteration gives.
+    pub fn reads_a_generation_index(&self, design: &Design) -> bool {
+        self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).reads_a_generation_index())
+    }
+
     /// The params of modules the term reads, those of the arguments it is given included.
     pub fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
         self.expressions().into_iter().flat_map(|expression| ConstantReads::of(design, expression).module_params()).collect()

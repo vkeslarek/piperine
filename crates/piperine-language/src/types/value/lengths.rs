@@ -175,7 +175,7 @@ impl ExpressionTyping<'_, '_> {
             return Some(number);
         }
         let reads = ConstantReads::of(self.state.design, expr);
-        if reads.reads_a_generic_parameter() || !reads.module_params().is_empty() || reads.names_a_value_of_a_body() {
+        if reads.reads_a_generic_parameter() || reads.is_known_in_a_body() || reads.names_a_value_of_a_body() {
             return None;
         }
         let file = self.file_of_expression(expr);
