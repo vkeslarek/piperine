@@ -157,19 +157,33 @@ fn another_extension_exits_1_naming_plot_and_the_two() {
     assert!(!project.path().join("step.jpg").exists());
 }
 
+/// An SVG plot as it is compared with a frozen one.
+struct FrozenSvg;
+
+impl FrozenSvg {
+    /// `svg` without the text of its tick labels, the one part of the file that may move.
+    fn without_tick_text(svg: &str) -> String {
+        svg.split_inclusive('\n')
+            .map(|line| match line.strip_prefix("<text class=\"tick-label").and_then(|_| line.split_once('>')) {
+                Some((open, _)) => format!("{open}></text>\n"),
+                None => line.to_string(),
+            })
+            .collect()
+    }
+
+    /// The plot written at `path` is the whole of `frozen`, tick label text aside.
+    fn holds(path: &Path, frozen: &str) {
+        assert_eq!(FrozenSvg::without_tick_text(&ProjectDirectory::read(path)), FrozenSvg::without_tick_text(frozen), "{}", path.display());
+    }
+}
+
 #[test]
 fn an_svg_plot_is_the_bytes_it_was() {
-    // CLP-08 AC 5. `options.rs::plot_writes_an_svg_and_prints_wrote` holds the series and their ends; here the lines a
-    // change of the writer would move, by hand: 800 by 480, the area 70, 20, 710 by 410, and `vin` at its top over the
-    // rows 0 to 5 us, 142 apart
+    // CLP-08 AC 5: whole files, of one run and of a sweep's family, frozen under `tests/plots`
     let project = ProjectDirectory::rc_copy();
     PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(project.path(), &["run", "step", "--plot", "step.svg"]));
-    let svg = ProjectDirectory::read(&project.path().join("step.svg"));
-    let lines: Vec<&str> = svg.lines().collect();
-    assert_eq!(lines[0], "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"480\" viewBox=\"0 0 800 480\" font-family=\"sans-serif\" font-size=\"11\">");
-    assert_eq!(lines[1], "<rect class=\"panel\" x=\"70.00\" y=\"20.00\" width=\"710.00\" height=\"410.00\" fill=\"none\" stroke=\"#888888\"/>");
-    let vin = lines.iter().find(|line| line.starts_with("<path class=\"series\" data-signal=\"Step.vin\"")).expect("a path for vin");
-    let path = "d=\"M70.00 20.00 L212.00 20.00 L354.00 20.00 L496.00 20.00 L638.00 20.00 L780.00 20.00\" fill=\"none\"";
-    assert!(vin.contains(path) && vin.ends_with("stroke-width=\"1.5\"/>"), "{vin}");
-    assert!(svg.ends_with("</svg>\n"));
+    FrozenSvg::holds(&project.path().join("step.svg"), include_str!("../plots/step.svg"));
+    let (_held, directory) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&directory, &["run", "family", "--plot", "family.svg"]));
+    FrozenSvg::holds(&directory.join("family.svg"), include_str!("../plots/family.svg"));
 }
