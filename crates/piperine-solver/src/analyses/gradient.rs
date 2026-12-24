@@ -19,7 +19,7 @@ use crate::circuit::bind::{BoundNet, NameMap};
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::{FlowTerm, Result};
 use crate::protocol::{
-    DeliveredChange, EventMotion, EventNetId, GradientView, InstantCauses, InstantMotion, MissingGradient, MissingReasons, Motion, MovedEnd, NetId, ObservedNet, PointMotions, RunGradients, SlotMotion, TangentSolve,
+    DeliveredChange, EventMotion, EventNetId, InstantCauses, InstantMotion, MissingGradient, MissingReasons, Motion, NetId, ObservedNet, PointMotions, RunGradients, SlotMotion, TangentSolve,
     UncertainEvent,
 };
 
@@ -156,7 +156,7 @@ pub enum RoundedPlace {
 pub struct GradientRequest {
     /// The params, in the order every result gives them.
     pub params: Vec<GradientParam>,
-    /// The reals read beside the unknowns, in the order [`GradientView::observed`] takes them. The records of a run need no
+    /// The reals read beside the unknowns, in the order [`GradientView::observed`](crate::protocol::GradientView::observed) takes them. The records of a run need no
     /// entry: each brings its own derivatives (`Sink::record_gradient`).
     pub observed: Vec<ObservedReal>,
     /// The reads of the design that a cast to another float rounds; the host finds them in the code.
@@ -516,7 +516,7 @@ impl ForwardSensitivity {
 
     /// The last point is now at an instant that moves by `times`.
     fn arrive(&mut self, times: Vec<Motion>) {
-        self.state.motion = self.state.motion.after(MovedEnd::Event(&times));
+        self.state.motion = EventMotion::of(&times);
         self.state.instant.clone_from(&times);
         for (direction, time) in self.state.directions.iter_mut().zip(&times) {
             direction.timed |= *time != Ok(0.0);
@@ -1034,7 +1034,7 @@ impl ForwardSensitivity {
     /// Keeps the derivatives of `walk`, whose step ends at an instant that moves by `times`. Everything in a step is linear in its
     /// length, so what its end moves by adds the end's own direction. Gives that direction back.
     fn keep(&mut self, walk: StepWalk, times: Vec<Motion>, at: (&[f64], SolveEnvironment), analog: &mut Assembly) -> Result<Option<WalkedStages>> {
-        let StepWalk { params, end } = walk;
+        let StepWalk { params, end, looks: _ } = walk;
         let starts = self.state.motion.clone();
         self.arrive(times);
         if self.casts.round_the_solution() {

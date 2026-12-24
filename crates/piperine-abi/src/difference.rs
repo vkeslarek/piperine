@@ -211,7 +211,8 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
         if let Some(ends) = self.taken.get(&level) {
             return Ok(*ends);
         }
-        let (ahead, behind) = (self.ends)(self.step(level))?;
+        let step = self.step(level);
+        let (ahead, behind) = (self.ends)(step)?;
         let ends = StepEnds { ahead, behind };
         self.taken.insert(level, ends);
         Ok(ends)

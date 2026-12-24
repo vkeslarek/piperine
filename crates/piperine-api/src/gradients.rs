@@ -18,7 +18,7 @@ use crate::table::{Table, TableCell};
 
 pub(crate) use casts::DesignCasts;
 pub(crate) use columns::{GradientColumns, GradientRows, NetTangent, RowPlace, SignalNames};
-pub(crate) use entries::{GradientEntries, RealField};
+pub(crate) use entries::{RealField, SharedEntries};
 pub(crate) use float_leaves::FloatLeaf;
 pub(crate) use params::GradientParams;
 pub(crate) use seeds::GradientSeeds;

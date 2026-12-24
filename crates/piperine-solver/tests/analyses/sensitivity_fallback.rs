@@ -143,7 +143,7 @@ impl FallbackCircuit {
         let dc = circuit.dc(AnalysisContext::default()).unwrap().solve().expect("dc solve");
         let op = Self::op_vector(&circuit, &dc);
         let mut collector = ParamStampCollector::new(&mut circuit, AnalysisContext::default());
-        let collected = collector.collect(&ParamRequest { label: "x".into(), param: param.into() }, &op).expect("the derivative");
+        let collected = collector.collect(&ParamRequest { label: "x".into(), param: param.into() }, &[], &op).expect("the derivative");
         (collected.engine, Self::right_hand_side_at(&collected.stamps, &node))
     }
 

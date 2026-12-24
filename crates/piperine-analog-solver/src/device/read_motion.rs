@@ -15,7 +15,7 @@ use piperine_abi::shape::view::ShapeView;
 
 use crate::error::{AnalogError, SolverDomain};
 
-use super::assembly::{Assembly, AssemblyReads, InstanceState};
+use super::assembly::{AssemblyReads, InstanceState};
 use super::cell::RealCell;
 use super::convolution::{KernelRead, KernelValue};
 use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole};

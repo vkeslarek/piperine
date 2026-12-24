@@ -3,14 +3,11 @@
 //! The seeds are read from the table of the session at that moment, so a param the request, a point of a batch or a `set` gave
 //! before the run has its own value in them, and so has a swept param at each point of a `dc` run.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_solver::prelude::{AnalogError, CircuitInstance, DcAnalysisResult, DcSolver, GradientRequest, GradientView};
 
 use super::Session;
 use crate::failure::Failure;
-use crate::gradients::{GradientColumns, GradientEntries, GradientSeeds, Gradients, SignalNames};
+use crate::gradients::{GradientColumns, GradientSeeds, Gradients, SharedEntries, SignalNames};
 
 /// The derivatives of one equilibrium of an `op` or a `dc` run.
 pub(super) struct PointGradients;
@@ -54,14 +51,14 @@ impl Session {
     }
 
     /// What collects the derivatives of the records of a run; `None` for one with no gradient.
-    pub(super) fn gradient_entries(&self) -> Option<Rc<RefCell<GradientEntries>>> {
-        (!self.gradients.is_empty()).then(|| Rc::new(RefCell::new(GradientEntries::new(&self.gradients))))
+    pub(super) fn gradient_entries(&self) -> Option<SharedEntries> {
+        (!self.gradients.is_empty()).then(|| SharedEntries::new(&self.gradients))
     }
 
     /// Takes into the outcome the entries `collected` since the last call, after the ones it has.
-    pub(super) fn keep_gradients(&mut self, collected: Option<&Rc<RefCell<GradientEntries>>>) {
+    pub(super) fn keep_gradients(&mut self, collected: Option<&SharedEntries>) {
         if let (Some(gradients), Some(collected)) = (self.outcome.gradients.as_mut(), collected) {
-            gradients.entries.extend(collected.borrow_mut().take());
+            gradients.entries.extend(collected.lent().take());
         }
     }
 }

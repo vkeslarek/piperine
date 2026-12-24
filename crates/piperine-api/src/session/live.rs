@@ -1,8 +1,5 @@
 //! A session that runs in pieces: where it is, what it holds of a run between two calls, and the calls that run it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{CircuitInstance, LiveTransient, Until};
 
@@ -11,7 +8,7 @@ use super::fourier_window::FourierWindow;
 use super::transient::{CallEnd, TransientCall};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
-use crate::gradients::GradientEntries;
+use crate::gradients::SharedEntries;
 use crate::held::Held;
 use crate::params::Params;
 use crate::record::Record;
@@ -57,7 +54,7 @@ pub(crate) struct LiveRun {
     /// The records file, which every call appends to; `None` when the run names none.
     pub(super) lines: Option<RecordLines>,
     /// The derivatives of the records given since the session last took them; `None` for a run with no gradient.
-    pub(super) gradients: Option<Rc<RefCell<GradientEntries>>>,
+    pub(super) gradients: Option<SharedEntries>,
     /// The printed params no net holds, whose changes the columns of `recorder` read.
     pub(super) held: Vec<Held>,
     /// The host set a param since `held` was last brought up to date.

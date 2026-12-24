@@ -5,6 +5,8 @@
 //! order the solver gives them in: a host pairs them with the records by position. An entry nothing fills says so
 //! ([`NoGradient::NotCarried`]).
 
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use piperine_solver::protocol::RecordGradient;
 
 use super::{GradientEntry, GradientParams, NoGradient};
@@ -19,6 +21,23 @@ pub(crate) struct RealField {
     pub(crate) leaf: Option<u32>,
 }
 
+/// The entries of the records of a run, shared by the session and what delivers the records of each call of the host. They are the ones
+/// of the session wherever the session goes, another thread included.
+#[derive(Clone)]
+pub(crate) struct SharedEntries(Arc<Mutex<GradientEntries>>);
+
+impl SharedEntries {
+    /// No entry yet, of a run by `params`.
+    pub(crate) fn new(params: &GradientParams) -> SharedEntries {
+        SharedEntries(Arc::new(Mutex::new(GradientEntries::new(params))))
+    }
+
+    /// The entries, for one call.
+    pub(crate) fn lent(&self) -> MutexGuard<'_, GradientEntries> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The entries of the records of a run.
 pub(crate) struct GradientEntries {
     /// The full path of each param, in the order of the key.
@@ -31,7 +50,7 @@ pub(crate) struct GradientEntries {
 
 impl GradientEntries {
     /// No entry yet, of a run by `params`.
-    pub(crate) fn new(params: &GradientParams) -> GradientEntries {
+    fn new(params: &GradientParams) -> GradientEntries {
         GradientEntries { params: params.labels(), entries: Vec::new(), open: Vec::new() }
     }
 

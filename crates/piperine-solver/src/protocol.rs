@@ -29,5 +29,5 @@ pub use step::{StepObserver, StepView, TermRead};
 pub(crate) use step::{NetRead, VariableRead};
 pub(crate) use transient::ProtocolParts;
 pub(crate) use transient::tangents::{ObservedNet, RunGradients};
-pub(crate) use transient::motion::{EventMotion, InstantCauses, MovedEnd};
+pub(crate) use transient::motion::{EventMotion, InstantCauses};
 pub use transient::{Ended, PausedAt, PauseReason, Protocol, ProtocolOptions, ProtocolWaits};

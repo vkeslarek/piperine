@@ -25,7 +25,7 @@ use piperine_solver::protocol::{RecordGradient, SideAnalysisKind, SideObservatio
 use crate::composite::{CellShape, CompositeCell};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
-use crate::gradients::{GradientEntries, RealField};
+use crate::gradients::{RealField, SharedEntries};
 use crate::recorder::Recorder;
 use crate::render_number::RenderNumber;
 use crate::run_sink::RunSink;
@@ -645,7 +645,7 @@ pub(crate) struct RecordDelivery<'s> {
     /// The verdict of the run, which reads every check and every `fatal`, those the host is not shown included.
     pub(crate) verdict: RunVerdict,
     /// The derivatives of the records the host is given; `None` for a run with no gradient.
-    pub(crate) gradients: Option<Rc<RefCell<GradientEntries>>>,
+    pub(crate) gradients: Option<SharedEntries>,
 }
 
 impl RecordDelivery<'_> {
@@ -658,7 +658,7 @@ impl RecordDelivery<'_> {
         }
         self.verdict.record(&self.decoded);
         if let Some(gradients) = self.gradients.as_ref().filter(|_| shown) {
-            gradients.borrow_mut().open(&self.decoded, self.streams.real_fields(path, &self.decoded));
+            gradients.lent().open(&self.decoded, self.streams.real_fields(path, &self.decoded));
         }
         if shown {
             self.sink.record(&self.decoded);
@@ -701,7 +701,7 @@ impl Sink for RecordDelivery<'_> {
     fn observe(&mut self, o: &SideObservation) {
         // the derivatives of a record come before anything else is observed
         if let Some(gradients) = &self.gradients {
-            gradients.borrow_mut().close();
+            gradients.lent().close();
         }
         // a change with bytes is a net taking a value; one with none is an event firing
         if let (Some(recorder), ObservationKind::Change { bytes }) = (&self.recorder, &o.kind) {
@@ -740,7 +740,7 @@ impl Sink for RecordDelivery<'_> {
 
     fn record_gradient(&mut self, _record: &SideObservation, gradient: RecordGradient<'_>) {
         if let Some(gradients) = &self.gradients {
-            gradients.borrow_mut().fill(gradient);
+            gradients.lent().fill(gradient);
         }
     }
 }
