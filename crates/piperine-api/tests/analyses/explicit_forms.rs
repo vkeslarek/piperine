@@ -1,4 +1,4 @@
-//! A signal the host names is a node to every analysis (Part II §6 rule 19): one design whose signals are explicit nodes, and the same
+//! A signal the host names reads as a node does in every analysis (Part II §6 rule 19): one design whose signals are explicit nodes, and the same
 //! one with each signal contributing half of itself too, so that it keeps its unknown whoever reads it, give the same tables in `op`,
 //! `dc`, `ac`, `noise`, `sens`, `tf`, `pz`, `sp`, `pss`, a transient and the analyses at its last instant.
 
