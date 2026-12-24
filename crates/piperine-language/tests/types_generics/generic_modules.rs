@@ -382,3 +382,13 @@ fn name15_ac3_generic_module_n_continuous_checked_once_definition() {
     assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{:?}", found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert!(found[0].diagnostic.message.contains("Conservative"), "{:?}", found[0].diagnostic.message);
 }
+
+#[test]
+fn the_param_block_types_a_module_through_its_name_its_template_and_its_alias() {
+    // §8.4.3, §1.4.4: `Cell { seed: 3u16 }` names no argument, so the block gives it, as a template, applied, as a placement, and
+    // written in an alias
+    let items = "module Cell<T: Repr>(a: Electrical) { seed: T; }\nalias Seeded = Cell { seed: 3u16 };\n";
+    for body in ["let t = Cell { seed: 3u16 }; let c = t(n);", "let c = Cell(n) { seed: 3u16 };", "let c = Cell { seed: 3u16 }(n);", "let c = Seeded(n);", "let t = Seeded { }; let c = t(n);"] {
+        assert_eq!(GenericModuleCheck::pairs(&format!("{items}module Top() {{ signal n: Electrical; {body} }}\n")), vec![], "{body}");
+    }
+}

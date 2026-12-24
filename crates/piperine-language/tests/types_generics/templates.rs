@@ -437,3 +437,53 @@ fn a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placemen
     let repeated_wrong = TemplateSource::new("module Top() { pair: [Cell; 2] = [Sizing { size: 1.0 }; 2]; }\n");
     assert_eq!(repeated_wrong.codes(), ["E0180"], "a repeat of another module");
 }
+
+#[test]
+fn a_module_let_of_a_template_item_waits_for_its_first_use() {
+    // §8.4.8: a `let` of a module body with no type bound to `c0.cs` takes the type its first use wants, before or after it in the
+    // body and through another `let`; one that nothing reads is `E0181` at the read, once
+    let bank = |items: &str| {
+        TemplateSource::new(&format!(
+            "module Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\n\
+             module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
+        ))
+    };
+    for (items, codes) in [
+        ("let t = c0.cs;", &["E0181"][..]),
+        ("let t = c0.cs; let u = t;", &["E0181"]),
+        ("let t: f64 = c0.cs;", &[]),
+        ("let t = c0.cs; let u: f64 = t * 2.0;", &[]),
+        ("let u: f64 = t * 2.0; let t = c0.cs;", &[]),
+        ("let t = c0.cs; let u = t; let w: f64 = u;", &[]),
+    ] {
+        let source = bank(items);
+        assert_eq!(source.codes(), codes, "{items}: {}", source.message());
+    }
+}
+
+#[test]
+fn the_stage_of_a_template_item_is_the_latest_of_the_modules_its_param_is_given() {
+    // §8.4.8, Appendix B.2.1 row 12: `s = c.k` reads the item of the module the template names, so a `pub` param or a `let` over one
+    // stands in a definition as it does through a concrete `cell: Cell`; the item of one module among those given that reads the solve
+    // makes the read `E0336`
+    let holder = |placed: &str| {
+        TemplateSource::new(&format!(
+            "module Fixed(a: E) {{ pub k: f64 = 1.0; }}\nmodule Twice(a: E) {{ j: f64 = 1.0; pub let k = j * 2.0; }}\n\
+             module Probed(a: E) {{ pub let k = v(a); }}\n\
+             module Holder<C: Fn(E)>(a: E) {{ cell: C; let c = cell(a); signal s: Bit<f64>; s = c.k; }}\n\
+             module Outer<D: Fn(E)>(a: E) {{ inner: D; let h = Holder(a) {{ cell: inner }}; }}\n\
+             module Top(x: E) {{ {placed} }}"
+        ))
+    };
+    for (placed, codes) in [
+        ("let h = Holder(x) { cell: Fixed { } };", &[][..]),
+        ("let h = Holder(x) { cell: Twice { } };", &[]),
+        ("let h = Holder(x) { cell: Fixed { } }; let g = Holder(x) { cell: Twice { } };", &[]),
+        ("let h = Outer(x) { inner: Fixed { } };", &[]),
+        ("let h = Holder(x) { cell: Probed { } };", &["E0336"]),
+        ("let h = Holder(x) { cell: Fixed { } }; let g = Outer(x) { inner: Probed { } };", &["E0336"]),
+    ] {
+        let source = holder(placed);
+        assert_eq!(source.codes(), codes, "{placed}: {}", source.message());
+    }
+}
