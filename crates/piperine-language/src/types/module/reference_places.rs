@@ -52,7 +52,6 @@ impl ModuleTyping<'_, '_> {
             return false;
         }
         match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Parenthesized(inner) => self.collect_places(inner, arguments, depth + 1, places),
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return false };
                 if let Some((argument, caller)) = arguments.given.get(&decl) {
@@ -68,7 +67,6 @@ impl ModuleTyping<'_, '_> {
             }
             BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { .. } => self.collect_carrier(expr, places),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.collect_block(&then, arguments, depth, places) && self.collect_places(else_, arguments, depth + 1, places),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().all(|arm| self.collect_places(arm.body, arguments, depth + 1, places)),
             BodyExpressionKind::Block(block) => self.collect_block(&block, arguments, depth, places),
             BodyExpressionKind::Call { callee, .. } => match self.state.design.expression_node(callee).kind {
                 BodyExpressionKind::Path(path) => {
@@ -81,10 +79,6 @@ impl ModuleTyping<'_, '_> {
                 Some(Callee::Method(function)) => self.collect_returned(expr, Some(PomResolution::Declaration(function)), arguments, depth, places),
                 _ => false,
             },
-            BodyExpressionKind::Loop { body } => {
-                let given = BodyWalk::new(self.state.design).breaks_of_loop(&body);
-                !given.is_empty() && given.into_iter().all(|value| self.collect_places(value, arguments, depth + 1, places))
-            }
             // an array of carriers written in place: a commit names one of its elements, or writes each
             BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } if self.is_array_of_references(expr) => {
                 places.push(expr);
@@ -92,7 +86,13 @@ impl ModuleTyping<'_, '_> {
             }
             // the value a `return` leaves with is one of the places of the function it leaves (`collect_returned`)
             BodyExpressionKind::Return(_) => true,
-            _ => self.state.result.value_type(expr) == Some(&CheckedType::Never),
+            _ => {
+                let sources = BodyWalk::new(self.state.design).value_sources(expr);
+                if sources.is_empty() {
+                    return self.state.result.value_type(expr) == Some(&CheckedType::Never);
+                }
+                sources.into_iter().all(|source| self.collect_places(source, arguments, depth + 1, places))
+            }
         }
     }
 

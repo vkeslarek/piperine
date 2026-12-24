@@ -355,20 +355,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The expressions that give `expr`, which stands in an event position, its value, and so stand in one too (§13 rule 8: an
-    /// `Event` is chosen by an `if` or a `match`, held in an aggregate, passed and returned): the last expression of a block and of
-    /// each arm, the value of each `break` of a `loop`, the parts of a tuple and an array, the aggregate a part is taken from, the arguments of a call.
+    /// `Event` is chosen by an `if` or a `match`, held in an aggregate, passed and returned): the sources of its value, the parts of a
+    /// tuple and an array, the aggregate a part is taken from, the arguments of a call.
     fn event_position_parts(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Block(block) => self.state.design.block_tail(block).into_iter().collect(),
-            BodyExpressionKind::If { then, else_: Some(else_), .. } => self.state.design.block_tail(then).into_iter().chain([*else_]).collect(),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             // the aggregate an event is taken from may be written in place
             BodyExpressionKind::Field { expression, .. } | BodyExpressionKind::Index { expression, .. } => vec![*expression],
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
-            _ => Vec::new(),
+            _ => BodyWalk::new(self.state.design).value_sources(expr),
         }
     }
 

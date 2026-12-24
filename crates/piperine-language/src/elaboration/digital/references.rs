@@ -362,25 +362,16 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.emit(Expression::Tuple(vec![which, element]), ReferenceSelection::value_type(), origin))
     }
 
-    /// Records `root`, an expression that gives the reference being bound, and those that give it its value: through parentheses,
-    /// blocks, the arms of choices and the `break`s of a loop.
+    /// Records `root`, an expression that gives the reference being bound, and every source of its value.
     fn note_reference_positions(&self, scope: &mut ElaboratorScope, root: BodyExpressionId) {
         let Some(selection) = scope.values.reference_selection.as_mut() else { return };
         let mut open = vec![root];
         while let Some(at) = open.pop() {
-            let kind = &self.state.design.expression_node(at).kind;
             // an arm that returns gives the choice no value: what it returns is a position of its own (`note_returned_references`)
-            if matches!(kind, BodyExpressionKind::Return(_)) || !selection.positions.insert(at) {
+            if matches!(self.state.design.expression_node(at).kind, BodyExpressionKind::Return(_)) || !selection.positions.insert(at) {
                 continue;
             }
-            match kind {
-                BodyExpressionKind::Parenthesized(inner) => open.push(*inner),
-                BodyExpressionKind::If { then, else_, .. } => open.extend(self.state.design.block_tail(then).into_iter().chain(*else_)),
-                BodyExpressionKind::Match { arms, .. } => open.extend(arms.iter().map(|arm| arm.body)),
-                BodyExpressionKind::Block(block) => open.extend(self.state.design.block_tail(block)),
-                BodyExpressionKind::Loop { body } => open.extend(BodyWalk::new(self.state.design).breaks_of_loop(body)),
-                _ => {}
-            }
+            open.extend(BodyWalk::new(self.state.design).value_sources(at));
         }
     }
 

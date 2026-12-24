@@ -92,12 +92,7 @@ impl ModuleTyping<'_, '_> {
     /// that returns one, a choice an arm of which does, or a `loop` a `break` of which does.
     pub(super) fn gives_a_bundle(&mut self, expr: BodyExpressionId) -> bool {
         match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Parenthesized(inner) => self.gives_a_bundle(inner),
             BodyExpressionKind::Path(_) | BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.bundle_named_type(expr).is_some_and(|ty| self.is_bundle_type(&ty)),
-            BodyExpressionKind::Block(block) => self.block_gives_a_bundle(&block),
-            BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_gives_a_bundle(&then) || self.gives_a_bundle(else_),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().any(|arm| self.gives_a_bundle(arm.body)),
-            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(&body).into_iter().any(|given| self.gives_a_bundle(given)),
             BodyExpressionKind::Call { callee, .. } => match &self.state.design.expression_node(callee).kind {
                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                     Some(PomResolution::Declaration(function)) => self.returns_a_bundle(function),
@@ -109,13 +104,8 @@ impl ModuleTyping<'_, '_> {
                 Some(CheckedType::Struct(nominal)) => self.bundle_function(nominal.declaration, &method.text).is_some_and(|function| self.returns_a_bundle(function)),
                 _ => false,
             },
-            _ => false,
+            _ => BodyWalk::new(self.state.design).value_sources(expr).into_iter().any(|source| self.gives_a_bundle(source)),
         }
-    }
-
-    /// Whether the value `block` ends with gives a bundle.
-    fn block_gives_a_bundle(&mut self, block: &BlockNode) -> bool {
-        self.state.design.block_tail(block).is_some_and(|value| self.gives_a_bundle(value))
     }
 
     /// Whether the function `function` is written with a bundle as its result.

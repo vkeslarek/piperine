@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{CarriedParameters, ElaborationTypes, LeafKind, LeafSet, LeafSets};
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{Callee, CheckedType, Types};
 
 /// The groups of a design and where they stand.
@@ -203,15 +203,10 @@ impl LeafQualification<'_, '_> {
         self.sets.of_expression(expression).is_some_and(|set| self.meets(set))
     }
 
-    /// Whether every value `expression` can take from a branch is a value of the group: an arm that yields a function value
-    /// of no known leaf would not be of the enum.
+    /// Whether every source of the value of `expression` is a value of the group: an arm that yields a function value of no
+    /// known leaf would not be of the enum.
     fn is_fed(&self, expression: BodyExpressionId) -> bool {
-        match &self.design.expression_node(expression).kind {
-            BodyExpressionKind::If { then, else_, .. } => self.is_block_fed(then) && else_.is_none_or(|other| self.yields_member(other)),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().all(|arm| self.yields_member(arm.body)),
-            BodyExpressionKind::Block(block) => self.is_block_fed(block),
-            _ => true,
-        }
+        BodyWalk::new(self.design).value_sources(expression).into_iter().all(|source| self.yields_member(source))
     }
 
     /// Whether `expression` yields a value of the group, or none at all.
@@ -317,7 +312,8 @@ impl LeafQualification<'_, '_> {
     /// Whether the expression `parent` passes its child `child` on unchanged or calls it.
     fn passes_on(&self, parent: BodyExpressionId, child: BodyExpressionId, bindings: &BTreeSet<DeclarationId>) -> bool {
         match &self.design.expression_node(parent).kind {
-            BodyExpressionKind::Parenthesized(_) => true,
+            // the loop a `break` leaves takes the value, and is asked in its turn
+            BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Break(_) => true,
             BodyExpressionKind::If { else_, .. } => *else_ == Some(child),
             BodyExpressionKind::Match { arms, .. } => arms.iter().any(|arm| arm.body == child),
             BodyExpressionKind::Call { callee, .. } if *callee == child => self.names_one_of(child, bindings),

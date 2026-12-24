@@ -4,7 +4,7 @@
 //! checker names no type for this: `x` for a `T?` parameter is `Some(x)` because `std` writes
 //! `impl<T> Lift<T> for T?`, and a model's own impl lifts its type the same way.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
@@ -193,7 +193,7 @@ impl ExpressionTyping<'_, '_> {
                 None => self.narrow_by_type(expr, alternatives, choice),
             },
             BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => {
-                for (part, part_alternatives) in self.value_parts(&node.kind, alternatives) {
+                for (part, part_alternatives) in self.value_parts(expr, alternatives) {
                     self.narrow_by_parts(part, &part_alternatives, choice);
                 }
             }
@@ -253,8 +253,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts
     /// typed at the position with the types it may take there (`value_parts`).
-    fn parts_at_lift_site(&mut self, expr: BodyExpressionId, kind: &BodyExpressionKind, alternatives: &LiftAlternatives) -> Option<CheckedType> {
-        let parts = self.value_parts(kind, alternatives);
+    fn parts_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: &LiftAlternatives) -> Option<CheckedType> {
+        let parts = self.value_parts(expr, alternatives);
         for (part, part_alternatives) in &parts {
             self.state.values.lift_parts.insert(*part, part_alternatives.clone());
         }
@@ -265,19 +265,16 @@ impl ExpressionTyping<'_, '_> {
         found
     }
 
-    /// The value parts of the form `kind` at a position that wants one of `alternatives`, each with the types it may take: a
-    /// block's value, the two branches of an `if`, each arm of a `match` take `alternatives`; the items of a tuple take the
-    /// item at their index of each tuple alternative of that length, the items of an array the item type of each array
-    /// alternative. A part no alternative reaches is left out, and is inferred as it is.
-    fn value_parts(&self, kind: &BodyExpressionKind, alternatives: &LiftAlternatives) -> Vec<(BodyExpressionId, LiftAlternatives)> {
+    /// The value parts of `expr` at a position that wants one of `alternatives`, each with the types it may take: the sources of
+    /// its value take `alternatives`; the items of a tuple take the item at their index of each tuple alternative of that length, the
+    /// items of an array the item type of each array alternative. A `loop` is not asked: its `break`s fix one another's type, so it
+    /// is inferred whole (`typed_at_lift_site`). A part no alternative reaches is left out, and is inferred as it is.
+    fn value_parts(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives) -> Vec<(BodyExpressionId, LiftAlternatives)> {
         let items = alternatives.part(|alternative| match alternative {
             CheckedType::Array(item, _) => Some((**item).clone()),
             _ => None,
         });
-        let parts: Vec<(BodyExpressionId, LiftAlternatives)> = match kind {
-            BodyExpressionKind::Block(block) => self.state.design.block_tail(block).map(|value| (value, alternatives.clone())).into_iter().collect(),
-            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => self.state.design.block_tail(then).into_iter().chain([*otherwise]).map(|branch| (branch, alternatives.clone())).collect(),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| (arm.body, alternatives.clone())).collect(),
+        let parts: Vec<(BodyExpressionId, LiftAlternatives)> = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| {
                 let at_index = alternatives.part(|alternative| match alternative {
                     CheckedType::Tuple(types) if types.len() == elements.len() => Some(types[index].clone()),
@@ -287,7 +284,7 @@ impl ExpressionTyping<'_, '_> {
             }).collect(),
             BodyExpressionKind::Array(elements) => elements.iter().map(|element| (*element, items.clone())).collect(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![(*element, items)],
-            _ => Vec::new(),
+            _ => BodyWalk::new(self.state.design).value_sources(expr).into_iter().map(|source| (source, alternatives.clone())).collect(),
         };
         parts.into_iter().filter(|(_, part_alternatives)| !part_alternatives.is_empty()).collect()
     }

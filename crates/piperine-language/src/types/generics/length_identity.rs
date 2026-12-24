@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::msl::words::PathWord;
 use crate::msl::{Lexer, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, Design, PomResolution};
 
 use super::GenericsSolver;
 use super::associated_length::AssociatedConstants;
@@ -60,7 +60,7 @@ impl GenericsSolver<'_, '_> {
     /// The expression that stands for the length `expr`: the first one met with the same tokens and names (§1.2.3). The
     /// braces or parentheses around the whole of it delimit it (`[u8; {N + 1}]`, `S<{N + 1}>`) and are no tokens of it.
     pub(in crate::types) fn canonical_length(&mut self, expr: BodyExpressionId) -> BodyExpressionId {
-        let expr = LengthTokens { design: self.state.design }.without_delimiters(expr);
+        let expr = self.state.design.same_value(expr);
         let key = LengthTokens { design: self.state.design }.key(expr);
         *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
     }

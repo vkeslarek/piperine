@@ -149,6 +149,25 @@ fn elab02_ac1_elaboration_value_chosen_run_time_called_read() {
     assert_eq!(values, vec!["31".to_string()]);
 }
 
+/// A `loop` gives what its `break`s do (§1.8.10): the leaves of the closures they carry reach the loop and its `let`, and the
+/// group is lowered as an enum, as the one an `if` chooses is. A `break` of a loop inside it gives nothing to it.
+#[test]
+fn the_leaves_of_a_loop_are_those_its_breaks_carry() {
+    let items = "fn pick(c: bool, a: u8) -> u8 {
+        let k = a + 1;
+        let g = loop { if c { break |x: u8| x + k; } let n = loop { break 3u8; }; if n > a { break |x: u8| x * 2; } };
+        g(a)
+    }";
+    let source = ElaborationForms::reacting(items, "q <- pick(q > 3, q);");
+    let (leaves, selector) = LeafProbe::new(&source).leaves("g", "g(a)");
+    assert_eq!(leaves, [("|x: u8| x + k".to_string(), LeafKind::Closure), ("|x: u8| x * 2".to_string(), LeafKind::Closure)]);
+    assert_eq!(selector, Selector::Chosen);
+    let ir = SourceElaboration::ir(&source, "Top");
+    let text = IrReading::function_text(&ir, "pick");
+    assert!(text.contains("break (Leaves::Leaf0(k) : t0)") && text.contains("break (Leaves::Leaf1() : t0)"), "{text}");
+    assert!(text.contains("pick$leaves1(g, a)"), "{text}");
+}
+
 #[test]
 fn elab02_ac1_text_and_reference_leaves_chosen_run_time_dispatch() {
     // C108 (ELAB-02 AC 1): a text chosen by `if` on a param keeps both leaves, the emitted value their index; a reference chosen

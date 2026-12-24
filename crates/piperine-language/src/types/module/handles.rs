@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use crate::evaluation::StructureUse;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
 
 use super::reference_places::DEEPEST_REFERENCE;
 use super::ModuleTyping;
@@ -108,23 +108,13 @@ impl ModuleTyping<'_, '_> {
         !self.state.result.locals.get(&decl).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Carrier { .. }))
     }
 
-    /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a block's tail, an
-    /// `if` arm or a `match` arm yields (§3.1.5: storing a handle through a value position is storing it).
+    /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a source of its value
+    /// is (§3.1.5: storing a handle through a value position is storing it).
     pub(super) fn handle_held(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         if self.handle_named(expr).is_some_and(|decl| self.is_node_handle(decl)) {
             return Some(expr);
         }
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Block(block) => self.handle_in_block(block),
-            BodyExpressionKind::If { then, else_, .. } => self.handle_in_block(then).or_else(|| else_.and_then(|other| self.handle_held(other))),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().find_map(|arm| self.handle_held(arm.body)),
-            _ => None,
-        }
-    }
-
-    /// The handle a block's tail expression yields, if it has a tail.
-    fn handle_in_block(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        self.handle_held(self.state.design.block_tail(block)?)
+        crate::pom::BodyWalk::new(self.state.design).value_sources(expr).into_iter().find_map(|source| self.handle_held(source))
     }
 
     /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the array of the values of an array of them
@@ -246,20 +236,14 @@ impl ModuleTyping<'_, '_> {
         found
     }
 
-    /// The expressions the value of `expr` is one of or is made of: the tail of a block, the arms of a choice, the `break`s of a loop and
-    /// the parts of a tuple, an array or a struct.
+    /// The expressions the value of `expr` is one of or is made of: its sources, or the parts of a tuple, an array or a struct.
     fn parts_of_value(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         let design = self.state.design;
         match &design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => vec![*inner],
-            BodyExpressionKind::Block(block) => self.state.design.block_tail(block).into_iter().collect(),
-            BodyExpressionKind::If { then, else_, .. } => self.state.design.block_tail(then).into_iter().chain(*else_).collect(),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => crate::pom::BodyWalk::new(design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             BodyExpressionKind::Struct { fields, .. } => fields.iter().map(|field| field.value).collect(),
-            _ => Vec::new(),
+            _ => crate::pom::BodyWalk::new(design).value_sources(expr),
         }
     }
 
