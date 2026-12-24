@@ -68,3 +68,24 @@ module Top() {
 ";
     OperatingPoint::assert_nodes(source, &[("p", 2.8), ("q", 2.8), ("r", 28.0), ("s", 610.0), ("t", 2.8), ("u", 610.0), ("z", 2.8)]);
 }
+
+/// An `x` nothing reads, written under `p1 > 1.0` and again in a loop, which can fault: both designs compile, and each
+/// output is `v(a) v(b)` = 0.7 * 0.4 = 0.28.
+#[test]
+fn a_local_written_under_a_condition_and_in_a_loop_takes_the_params_of_the_condition() {
+    let source = "module Src(a: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(a) +> dc; }
+module Compound(a: Electrical, b: Electrical, o: Electrical) { p1: f64 = 2.0; n: i32 = 3; }
+analog for Compound { let x = v(a); if p1 > 1.0 { x *= v(b); } for i in 0..n { x += 1.0; } v(o) +> v(a) * v(b); }
+module Plain(a: Electrical, b: Electrical, o: Electrical) { p1: f64 = 2.0; n: i32 = 3; }
+analog for Plain { let x = v(a); if p1 > 1.0 { x = v(b); } for i in 0..n { x = 1.0; } v(o) +> v(a) * v(b); }
+module Top() {
+    signal a: Electrical; signal b: Electrical; signal c: Electrical; signal p: Electrical;
+    let s = Src(a);
+    let t = Src(b) { dc: 0.4 };
+    let m = Compound(a, b, c);
+    let k = Plain(a, b, p);
+}
+";
+    OperatingPoint::assert_nodes(source, &[("c", 0.28), ("p", 0.28)]);
+}
