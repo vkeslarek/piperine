@@ -12,7 +12,7 @@ use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, FoldValues, GenericSignature, GenericValue, Length, LengthMeeting, Obligation, CheckedType};
+use crate::types::{ConstTerm, FoldValues, GenericSignature, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
@@ -325,8 +325,9 @@ impl FunctionLowering<'_, '_, '_> {
     pub(super) fn length_fault(&self, name: &str, obligation: &Obligation, values: &FoldValues) -> Option<(FileId, Diagnostic)> {
         match obligation {
             Obligation::Where { .. } => None,
-            Obligation::SameLength { file, span, expected, found, under, meeting } => {
-                if [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
+            Obligation::SameLength { file, span, expected, found, under, meeting, measure } => {
+                // a width the fold does not read is evaluated where a value of it is lowered (`ConstEval::settled_type`)
+                if *measure == LengthMeasure::Elements && [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
                     let message = format!("an array length in `{name}` does not fold: it is negative, divides by zero or panics for these arguments");
                     return Some((*file, Diagnostic::new("E0104", message, *span, "panics")));
                 }
@@ -336,7 +337,7 @@ impl FunctionLowering<'_, '_, '_> {
                     _ => self.length_value(expected, &self.values_under(under, values)),
                 };
                 let (wanted, given) = (wanted?, self.length_value(found, values)?);
-                (wanted != given).then(|| (*file, Self::lengths_differ_in(*meeting, name, (wanted, given), *span)))
+                (wanted != given).then(|| (*file, Self::lengths_differ_in((*meeting, *measure), name, (wanted, given), *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
                 let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
@@ -350,17 +351,23 @@ impl FunctionLowering<'_, '_, '_> {
         }
     }
 
-    /// The diagnostic of an array of `given` elements where `name` wants one of `wanted`, by the rule of their `meeting`.
-    pub(super) fn lengths_differ_in(meeting: LengthMeeting, name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
+    /// The diagnostic of an array of `given` elements, or a number of `given` bits, where `name` wants one of `wanted`, by the rule of
+    /// their `meeting`.
+    pub(super) fn lengths_differ_in((meeting, measure): (LengthMeeting, LengthMeasure), name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
         match meeting {
-            LengthMeeting::Value => Self::lengths_differ(name, wanted, given, span),
+            LengthMeeting::Value => Self::lengths_differ(measure, name, (wanted, given), span),
+            LengthMeeting::InitialValue if measure == LengthMeasure::Bits => Diagnostic::new("E0210", format!("an initial value of {given} bits for a carrier of {wanted} bits: the widths differ (§5.1.5)"), span, "another width"),
             LengthMeeting::InitialValue => Diagnostic::new("E0210", format!("an initial value of [{given}] for an array of [{wanted}]: the lengths differ (§5.1.5)"), span, "another length"),
         }
     }
 
-    /// `E0180` for an array of `given` elements where `name` wants one of `wanted`.
-    pub(super) fn lengths_differ(name: &str, wanted: i128, given: i128, span: Span) -> Diagnostic {
-        Diagnostic::new("E0180", format!("mismatched types in `{name}`: an array of {wanted} elements is expected, found one of {given}"), span, "array lengths that differ")
+    /// `E0180` for an array of `given` elements, or a number of `given` bits, where `name` wants one of `wanted`.
+    pub(super) fn lengths_differ(measure: LengthMeasure, name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
+        let wanted = match measure {
+            LengthMeasure::Elements => format!("an array of {wanted} elements"),
+            LengthMeasure::Bits => format!("a number of {wanted} bits"),
+        };
+        Diagnostic::new("E0180", format!("mismatched types in `{name}`: {wanted} is expected, found one of {given}"), span, Self::label_of(measure))
     }
 
     /// Whether `length` was read from another generic item and has no value for what it is given: no other length can equal it.

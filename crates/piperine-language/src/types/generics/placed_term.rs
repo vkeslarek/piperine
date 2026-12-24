@@ -107,8 +107,8 @@ impl CheckedType {
         self.replacing_terms(&|term| term.reads_a_name_of_a_module(design).then(|| ConstTerm::Placed(Box::new(PlacedTerm { placement: value, term: term.clone() }))))
     }
 
-    /// This type, the one wanted, with each length read through a placement replaced by the one `found` has at the same place: a
-    /// value has the length it is written with, and the placement compares the two (`Obligation::SameLength`).
+    /// This type, the one wanted, with each length and each width read through a placement replaced by the one `found` has at the same place: a
+    /// value has the length and the width it is written with, and the placement compares the two (`Obligation::SameLength`).
     pub(in crate::types) fn with_the_lengths_of(&self, found: &CheckedType) -> CheckedType {
         let arguments = |wanted: &[GenericValue], held: &[GenericValue]| wanted.iter().enumerate().map(|(index, value)| match (value, held.get(index)) {
             (GenericValue::Type(wanted), Some(GenericValue::Type(held))) => GenericValue::Type(wanted.with_the_lengths_of(held)),
@@ -123,7 +123,10 @@ impl CheckedType {
             (CheckedType::Tuple(wanted), CheckedType::Tuple(held)) if wanted.len() == held.len() => CheckedType::Tuple(wanted.iter().zip(held).map(|(wanted, held)| wanted.with_the_lengths_of(held)).collect()),
             (CheckedType::Struct(wanted), CheckedType::Struct(held)) if wanted.declaration == held.declaration => CheckedType::Struct(crate::types::Nominal { declaration: wanted.declaration, arguments: arguments(&wanted.arguments, &held.arguments) }),
             (CheckedType::Enum(wanted), CheckedType::Enum(held)) if wanted.declaration == held.declaration => CheckedType::Enum(crate::types::Nominal { declaration: wanted.declaration, arguments: arguments(&wanted.arguments, &held.arguments) }),
-            _ => self.clone(),
+            (wanted, held) => match (wanted.written_width(), held.written_width()) {
+                (Some(width), Some(_)) if !width.placed_terms().is_empty() => held.clone(),
+                _ => wanted.clone(),
+            },
         }
     }
 }

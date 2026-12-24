@@ -10,7 +10,7 @@ use super::FunctionLowering;
 use crate::elaboration::constants::{Bindings, GivenLength, PlacedLength, PlacedLengths};
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
-use crate::types::{ConstTerm, FoldValues, Length, Obligation, Substitution};
+use crate::types::{ConstTerm, FoldValues, Length, LengthMeasure, Obligation, Substitution};
 
 /// What the const parameters and the module params of one body stand for.
 struct LengthReading {
@@ -45,15 +45,15 @@ impl FunctionLowering<'_, '_, '_> {
         let reading = self.reading_of_the_body();
         for obligation in obligations {
             let fault = match &obligation {
-                Obligation::SameLength { file, span, expected, found, under, meeting } => {
+                Obligation::SameLength { file, span, expected, found, under, meeting, measure } => {
                     if self.is_read_through_different_instances(expected) || self.is_read_through_different_instances(found) {
-                        let message = format!("mismatched types in `{name}`: a length read here is not the same in every instance of the generation it names");
-                        self.report(*file, Diagnostic::new("E0180", message, *span, "array lengths that differ"));
+                        let message = format!("mismatched types in `{name}`: a {} read here is not the same in every instance of the generation it names", Self::word_of(*measure));
+                        self.report(*file, Diagnostic::new("E0180", message, *span, Self::label_of(*measure)));
                         continue;
                     }
                     let wanted = LengthReading { params: reading.params.clone(), values: self.values_under(under, &reading.values) };
                     let lengths = self.length_read(expected, &wanted).zip(self.length_read(found, &reading));
-                    lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ_in(*meeting, &name, (wanted, given), *span)))
+                    lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ_in((*meeting, *measure), &name, (wanted, given), *span)))
                 }
                 Obligation::Where { .. } | Obligation::Constant { .. } => self.length_fault(&name, &obligation, &reading.values),
             };
@@ -88,11 +88,27 @@ impl FunctionLowering<'_, '_, '_> {
             let wanted = self.state.constants.number_of(&length.wanted);
             self.state.constants.set_frame_params(outer);
             if let Some(wanted) = wanted.filter(|wanted| *wanted != length.found) {
-                self.report(length.file, Self::lengths_differ(&name, wanted, length.found, length.span));
+                self.report(length.file, Self::lengths_differ(length.measure, &name, (wanted, length.found), length.span));
                 agree = false;
             }
         }
         agree
+    }
+
+    /// The word a message calls a const term of a type by, for what it counts.
+    fn word_of(measure: LengthMeasure) -> &'static str {
+        match measure {
+            LengthMeasure::Elements => "length",
+            LengthMeasure::Bits => "width",
+        }
+    }
+
+    /// The label of two const terms of a type that differ, for what they count.
+    pub(super) fn label_of(measure: LengthMeasure) -> &'static str {
+        match measure {
+            LengthMeasure::Elements => "array lengths that differ",
+            LengthMeasure::Bits => "number widths that differ",
+        }
     }
 
     /// The number `term` is in an instance whose params are `params` and whose generic arguments are `substitution`.

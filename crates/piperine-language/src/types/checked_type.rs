@@ -309,6 +309,26 @@ impl Nominal {
     }
 }
 
+/// What a const term of a type counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthMeasure {
+    /// The elements of an array, or a const argument of a generic type.
+    Elements,
+    /// The bits of a number (`UInt<{ n }>`, `Float<{ n * 16 }>`).
+    Bits,
+}
+
+/// Two lengths, or two widths, that a definition can only accept: they are compared by value where they have one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeferredLength {
+    /// The one found.
+    pub found: Length,
+    /// The one wanted.
+    pub expected: Length,
+    /// What the two count.
+    pub measure: LengthMeasure,
+}
+
 impl CheckedType {
     /// What a message calls the type of an expression that never gives a value (§1.5.16).
     pub(in crate::types) const NEVER_NAME: &'static str = "!";
@@ -383,15 +403,24 @@ impl CheckedType {
         }
     }
 
-    /// The pairs of lengths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
-    /// have arrays whose lengths are not the same number and not the same parameter, because one is
+    /// The width of a number type as a const term, `None` for a literal's open width and for a type that is no number of a width.
+    pub(in crate::types) fn written_width(&self) -> Option<ConstTerm> {
+        match self {
+            CheckedType::GenericInteger { width: ConstTerm::Inferred(_), .. } | CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => None,
+            CheckedType::GenericInteger { width, .. } | CheckedType::GenericFloat { width } => Some(width.clone()),
+            number => number.integer_shape().map(|(width, _)| width).or_else(|| number.float_width()).map(|width| ConstTerm::Value(i128::from(width))),
+        }
+    }
+
+    /// The pairs of lengths and of widths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
+    /// have arrays whose lengths, or numbers whose widths, are not the same number and not the same parameter, because one is
     /// built from const parameters. The instantiation compares each pair by value.
-    pub fn deferred_lengths(&self, expected: &CheckedType) -> Vec<(Length, Length)> {
+    pub fn deferred_lengths(&self, expected: &CheckedType) -> Vec<DeferredLength> {
         match (self, expected) {
             (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => {
                 let mut pairs = found.deferred_lengths(wanted);
                 if found_length != wanted_length {
-                    pairs.push((found_length.clone(), wanted_length.clone()));
+                    pairs.push(DeferredLength { found: found_length.clone(), expected: wanted_length.clone(), measure: LengthMeasure::Elements });
                 }
                 pairs
             }
@@ -402,11 +431,14 @@ impl CheckedType {
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.arguments.iter().zip(&wanted.arguments).flat_map(|pair| match pair {
                     (GenericValue::Type(found), GenericValue::Type(wanted)) => found.deferred_lengths(wanted),
-                    (GenericValue::Const(found), GenericValue::Const(wanted)) if found != wanted => vec![(Length::Generic(found.clone()), Length::Generic(wanted.clone()))],
+                    (GenericValue::Const(found), GenericValue::Const(wanted)) if found != wanted => vec![DeferredLength { found: Length::Generic(found.clone()), expected: Length::Generic(wanted.clone()), measure: LengthMeasure::Elements }],
                     _ => Vec::new(),
                 }).collect()
             }
-            _ => Vec::new(),
+            (found, wanted) => match (found.written_width(), wanted.written_width()) {
+                (Some(found), Some(wanted)) if found != wanted => vec![DeferredLength { found: Length::Generic(found), expected: Length::Generic(wanted), measure: LengthMeasure::Bits }],
+                _ => Vec::new(),
+            },
         }
     }
 
