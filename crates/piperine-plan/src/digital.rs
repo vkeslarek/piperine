@@ -64,11 +64,13 @@ mod carriers;
 mod events;
 mod reactions;
 mod records;
+mod timer_cause;
 mod trace_log;
 
 pub use carriers::CarrierLayout;
 pub use reactions::{ReactionMode, ReactionPlan, StatementPlan};
 pub use records::RecordLayout;
+pub use timer_cause::TimerCause;
 pub use trace_log::{TraceColumn, TraceLog};
 
 /// The discrete entries of a body's shape.

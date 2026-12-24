@@ -132,33 +132,34 @@ fn transient_gives_every_signal_of_the_top() {
 
 #[test]
 fn ac_gives_the_phasors_of_the_nodes_and_no_carrier() {
-    // the divider halves the stimulus; `e`, which the solve holds no unknown for, is given as its value at the operating point
+    // the divider halves the stimulus and `e` doubles it back: a signal the run prints is a node, explicit or not (§6 rule 19)
     let table = DefaultSignals::run("ac", DefaultSignals::low_frequencies());
-    assert_eq!(table.columns, ["freq", "mag(Top.s)", "phase(Top.s)", "mag(Top.a)", "phase(Top.a)", "Top.e"]);
+    assert_eq!(table.columns, ["freq", "mag(Top.s)", "phase(Top.s)", "mag(Top.a)", "phase(Top.a)", "mag(Top.e)", "phase(Top.e)"]);
     assert_eq!(table.rows.len(), 2);
     for row in &table.rows {
-        assert!(DefaultSignals::holds(&row[1], 1.0) && DefaultSignals::holds(&row[3], 0.5) && DefaultSignals::holds(&row[5], 2.0), "{row:?}");
+        assert!(DefaultSignals::holds(&row[1], 1.0) && DefaultSignals::holds(&row[3], 0.5) && DefaultSignals::holds(&row[5], 1.0), "{row:?}");
     }
 }
 
 #[test]
 fn noise_gives_its_densities_and_no_node_and_no_carrier() {
-    // nothing in the design makes noise; `e` is the one signal that is an operating-point variable
+    // nothing in the design makes noise, and no signal of it is an operating-point variable
     let table = DefaultSignals::run("noise", RequestOverrides { input: Some("v1".into()), output: Some("a".into()), ..DefaultSignals::low_frequencies() });
-    assert_eq!(table.columns, ["freq", "onoise", "inoise", "Top.e"]);
-    assert!(DefaultSignals::holds(&table.rows[0][1], 0.0) && DefaultSignals::holds(&table.rows[0][3], 2.0), "{:?}", table.rows[0]);
+    assert_eq!(table.columns, ["freq", "onoise", "inoise"]);
+    assert!(DefaultSignals::holds(&table.rows[0][1], 0.0), "{:?}", table.rows[0]);
 }
 
 #[test]
 fn sens_gives_the_derivatives_of_the_nodes_and_no_carrier() {
-    // `a` is 2 V · r2 / (r1 + r2): its derivative by r1 is -2 V · 1 kOhm / (2 kOhm)² = -0.5 mV per ohm, and `s` is held
+    // `a` is 2 V · r2 / (r1 + r2): its derivative by r1 is -2 V · 1 kOhm / (2 kOhm)² = -0.5 mV per ohm, `e` moves twice as much and `s` is held
     let table = DefaultSignals::run("sens", RequestOverrides { with_respect_to: vec!["r1.r".into()], ..RequestOverrides::default() });
-    assert_eq!(table.columns, ["param", "d(Top.s)", "d(Top.a)"]);
+    assert_eq!(table.columns, ["param", "d(Top.s)", "d(Top.a)", "d(Top.e)"]);
     assert_eq!(table.rows.len(), 1);
     let row = &table.rows[0];
     assert_eq!(row[0], TableCell::Text("Top.r1.r".into()));
     assert!(matches!(row[1], TableCell::Real(value) if value.abs() < 1e-12), "{row:?}");
     assert!(matches!(row[2], TableCell::Real(value) if (value + 5e-4).abs() < 1e-9), "{row:?}");
+    assert!(matches!(row[3], TableCell::Real(value) if (value + 1e-3).abs() < 1e-9), "{row:?}");
 }
 
 #[test]
@@ -209,7 +210,7 @@ fn a_sweep_of_ac_runs_gives_the_phasors_of_the_nodes_at_every_point() {
     let compiled = CompiledDesign::build(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let axis = SweepAxis::Values { param: "r2.r".into(), values: vec![HostValue::Real(1e3), HostValue::Real(3e3)] };
     let table = Sweep { axes: vec![axis] }.run(&compiled, &spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(table.columns[1..], ["freq", "mag(Top.s)", "phase(Top.s)", "mag(Top.a)", "phase(Top.a)", "Top.e"]);
+    assert_eq!(table.columns[1..], ["freq", "mag(Top.s)", "phase(Top.s)", "mag(Top.a)", "phase(Top.a)", "mag(Top.e)", "phase(Top.e)"]);
     // the divider gives 1/2, then 3/4, at each of the two frequencies
     assert_eq!(table.rows.len(), 4);
     for (row, middle) in table.rows.iter().zip([0.5, 0.5, 0.75, 0.75]) {

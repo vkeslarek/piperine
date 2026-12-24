@@ -1111,6 +1111,10 @@ pub struct StructuralOverrides {
     entries: Vec<(String, StructuralGiven)>,
     /// The paths of the variables the host reads after the run, in full or relative to the top (`with_observed`).
     observed: Vec<String>,
+    /// The names of the signals the host reads as nodes, each the last of its path with no index (`with_read_nodes`).
+    read_nodes: Vec<String>,
+    /// Whether the host reads the top's own signals.
+    reads_top: bool,
 }
 
 /// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
@@ -1141,7 +1145,7 @@ impl StructuralOverrides {
     /// The bindings `entries` (`<instance>.<param>`, value), in the order given; a later entry for
     /// the same param wins, as it does when the host writes them in order.
     pub fn new(entries: &[(String, f64)]) -> StructuralOverrides {
-        StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect(), observed: Vec::new() }
+        StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect(), ..StructuralOverrides::default() }
     }
 
     /// These bindings and the texts `texts` (`<instance>.<param>`, text) after them: each read by the type of its param, so a
@@ -1157,6 +1161,24 @@ impl StructuralOverrides {
     pub fn with_observed(mut self, paths: &[String]) -> StructuralOverrides {
         self.observed = paths.to_vec();
         self
+    }
+
+    /// These bindings of a host whose run prints or names the nodes of `entries`, each a path or a quantity of paths (`v(a, b)`), and
+    /// the top's own signals when `reads_top`. The host reads them outside the solve, as another module does, and a run may linearize
+    /// the circuit about its solution: a signal it names is no explicit node (Part II §6 rule 19), so what any analysis gives of it
+    /// is what it gives of a node.
+    pub fn with_read_nodes<'e>(mut self, entries: impl IntoIterator<Item = &'e str>, reads_top: bool) -> StructuralOverrides {
+        let paths = entries.into_iter().flat_map(|entry| entry.split(['(', ')', ',', ' ']));
+        let last = |path: &str| path.rsplit('.').next().and_then(|name| name.split('[').next()).unwrap_or_default().to_string();
+        self.read_nodes = paths.map(last).filter(|name| !name.is_empty()).collect();
+        self.reads_top = reads_top;
+        self
+    }
+
+    /// Whether the host may read the signal `name` of a module, the top when `of_top`: a name is one signal of every module that
+    /// declares it, since the choice of the explicit nodes is one for a module, whatever the instance.
+    pub(in crate::elaboration) fn reads_node(&self, name: &str, of_top: bool) -> bool {
+        (of_top && self.reads_top) || self.read_nodes.iter().any(|read| read == name)
     }
 
     /// Whether the host may have asked for the variable `name` of a body, `name` its path below an instance: some instance of the body
