@@ -6,20 +6,20 @@
   by 9" is that advance and the 11 px line. No glyph has a descender (`g`, `p`, `q`, `y` sit on the baseline).
 - A pixel is coloured or not (no anti-aliasing), as T26 says. A one-pixel stroke on an integer coordinate (the panel
   frame, the ticks) is therefore two pixels wide.
-- The PNG draws what the SVG writes, its two quirks below included (design: element for element).
+- The PNG draws what the SVG writes, element for element.
+- Tick labels: one notation for a linear axis, taken from its largest tick: an exponent below `1e-4` or from `1e5` on
+  (`0, 1e-6, 2e-6`), else a plain decimal. A log axis labels each decade by its own size (`0.001, 0.0001, 1e-5`). One
+  common exponent said once was not taken: the three renderers and `Plot` would each need a place for it.
 - `the_palette_is_the_svgs` reads `svg.rs` with `include_str!` from the line that starts `const PALETTE`: a rewrap of
   that line in `svg.rs` turns it red.
 
-## Faults found (not this lane's files, not changed)
+## Faults found and fixed here (asked by the coordinator)
 
-- `SvgPlot::steps` (`crates/piperine-cli/src/render/svg.rs`): a lane value followed by a cell with no level is not held
-  up to that abscissa, since the horizontal step is written only when the next value is known. Lane values
-  `0, 5, x, 10` at times 0 to 3 draw `M.. L(t1) 0 L(t1) 5` and then a new path at `t3`: nothing shows that 5 held from
-  `t1` to `t2`. `Plot::steps`' documented rule is "the value holds until the next abscissa".
-- `SvgPlot::steps`: `*v - lo` and `hi - lo` are `i128` subtractions; an integer lane spanning more than `i128::MAX`
-  overflows (a panic in a debug build). `render/png.rs` saturates instead. Not run.
-- `piperine-api` `Axis::label` (`plot.rs`): a time axis of 0 to 5e-6 is labelled `0e-7, 5e-7, 10e-7, .. 45e-7` (seen in
-  the image; the SVG has the same labels).
+- `SvgPlot::steps` did not hold a lane value up to a cell with no level; `render/png.rs` follows.
+- `SvgPlot::steps` subtracted `i128`s across the whole range; now `abs_diff`.
+- `Axis::label` wrote `0e-7, 5e-7, 10e-7`. The Book's embedded `step.svg` (chapter `cli`) is re-pinned: the writer now
+  labels its time axis `0, 1e-6 .. 5e-6` where it wrote `0.000001 .. 0.000005`. No block of the terminal lane's tests
+  moves.
 
 ## What was tried, and how
 
@@ -31,3 +31,8 @@ transient with two lanes, of an AC plot and of the batches family were written a
 
 Not run: `another_extension_exits_1_naming_plot_and_the_two` (the stand-in cannot refuse), the `plot_png` tests through
 the built binary, `cargo build`, the guards.
+
+After the three fixes: `plot.rs` (with `plot/family.rs`) compiled against a stand-in for the parts of `piperine-api` it
+reads, 10 tests pass; `svg`, `png`, `raster`, the font and `text_plot.rs` of `origin/cli-packages/terminal` compiled
+against it, 38 tests pass; the SVG written for the Book's run equals the figure of `content.html`. Not run:
+`piperine-api`'s other tests, `book::the_plot_in_the_chapter_is_the_file_the_binary_writes`.
