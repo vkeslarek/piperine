@@ -20,9 +20,11 @@ use crate::shape::view::ShapeView;
 use crate::validate::Validator;
 
 mod created_shape;
+mod failure_message;
 mod status_rule;
 
 use created_shape::CreatedShape;
+pub use failure_message::FailureMessageDefect;
 use status_rule::StatusRule;
 
 /// The device types whose default shape passed the validation, by address. A device type is `'static`, so its
@@ -73,9 +75,14 @@ impl fmt::Display for CallError {
 impl std::error::Error for CallError {}
 
 impl CallError {
-    /// Converts a device status and its failure message into a caller error.
+    /// Converts a device status and its failure message into a caller error, which says so when the text breaks ABI §8.1.4.
     fn from_message(status: u32, message: &RawFailureMessage) -> CallError {
-        CallError { status, code: message.code, message: message.text() }
+        let text = message.text();
+        let message_text = match message.defect() {
+            Some(defect) => format!("{text} ({defect}, ABI §8.1.4)"),
+            None => text,
+        };
+        CallError { status, code: message.code, message: message_text }
     }
 
     /// Reports an invalid call frame as a fault with the given message.
@@ -540,6 +547,19 @@ impl<'h, 'b> FunctionCall<'h, 'b> {
     /// Runs the function with the buffers lent, `wanted` and `partials` one entry per declared partial (`partials`
     /// zeroed). A buffer refused, or a read or a write never lent, is the error.
     pub fn run(mut self, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        self.call(wanted, partials)
+    }
+
+    /// [`run`](Self::run), and the failure message as the device left it: its code, its length and its bytes, whatever the call answered (ABI §8.1.4).
+    /// It is empty when the function was not called.
+    pub fn run_with_message(mut self, wanted: &[u8], partials: &mut [f64]) -> (Result<(), CallError>, RawFailureMessage) {
+        self.buffers.clear_message();
+        let returned = self.call(wanted, partials);
+        (returned, self.buffers.message)
+    }
+
+    /// The call of [`run`](Self::run).
+    fn call(&mut self, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
         if let Some(refusal) = self.refusal.take() {
             return Err(refusal);
         }
@@ -598,6 +618,18 @@ impl<'h, 'b> ReactionCall<'h, 'b> {
     /// Runs the reaction with the reads lent; `commit` receives each commit it asks for through the commit queue and
     /// returns its status. A buffer refused, or a read never lent, is the error.
     pub fn run(mut self, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
+        self.call(commit)
+    }
+
+    /// [`run`](Self::run), and the failure message as the device left it, as [`FunctionCall::run_with_message`] gives it.
+    pub fn run_with_message(mut self, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> (Result<ReactionOutcome, CallError>, RawFailureMessage) {
+        self.buffers.clear_message();
+        let returned = self.call(commit);
+        (returned, self.buffers.message)
+    }
+
+    /// The call of [`run`](Self::run).
+    fn call(&mut self, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
         if let Some(refusal) = self.refusal.take() {
             return Err(refusal);
         }
@@ -657,17 +689,29 @@ impl Inner {
 impl DeviceHandle {
     /// Creates an instance with initial values `(discrete pin of a parameter in the default shape, bytes)`.
     pub fn create(device_type: &'static RawDeviceType, values: &[(u32, &[u8])]) -> Result<DeviceHandle, CallError> {
+        Self::create_with_message(device_type, values).0
+    }
+
+    /// [`create`](Self::create), and the failure message as the device left it: its code, its length and its bytes, whatever `create` answered
+    /// (ABI §8.1.4). It is empty when `create` was not called.
+    pub fn create_with_message(device_type: &'static RawDeviceType, values: &[(u32, &[u8])]) -> (Result<DeviceHandle, CallError>, RawFailureMessage) {
+        let mut message = RawFailureMessage::EMPTY;
+        let created = Self::created(device_type, values, &mut message);
+        (created, message)
+    }
+
+    /// The instance `create` makes, `message` lent to the call.
+    fn created(device_type: &'static RawDeviceType, values: &[(u32, &[u8])], message: &mut RawFailureMessage) -> Result<DeviceHandle, CallError> {
         DefaultShapes::check(device_type)?;
         let values: Vec<RawParameterValue> =
             values.iter().map(|(discrete_pin, bytes)| RawParameterValue { discrete_pin: *discrete_pin, bytes: raw::Bytes::from_slice(bytes) }).collect();
-        let mut message = RawFailureMessage::EMPTY;
         // SAFETY: ABI §8.2: `device_type` is a live device type; `values` and `message` live for the call.
-        let made = unsafe { (device_type.create)(device_type, List::from_slice(&values), &mut message) };
+        let made = unsafe { (device_type.create)(device_type, List::from_slice(&values), message) };
         if let Some(refusal) = StatusRule::create(device_type.name().as_str()).refusal(made.status) {
             return Err(refusal);
         }
         if made.status != status::OK || made.instance.is_null() || made.shape.is_null() {
-            return Err(CallError::from_message(made.status, &message));
+            return Err(CallError::from_message(made.status, message));
         }
         // SAFETY: ABI §8.3: the shape lives until the instance created with it is destroyed.
         let shape: &RawShape<'_> = unsafe { &*made.shape };

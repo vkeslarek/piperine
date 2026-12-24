@@ -1,6 +1,6 @@
 //! The rules common to every entry (ABI §8.1), held for functions and for reactions alike.
 
-use piperine_abi::raw::RawDeviceType;
+use piperine_abi::raw::{RawDeviceType, RawFailureMessage};
 
 use crate::CheckOutcome;
 use crate::entry_trial::{EntryKind, EntryTrial};
@@ -80,23 +80,29 @@ impl FrameRules {
         }
     }
 
-    /// ABI §8.1.4: the text left with a `FAULT` or a `RESHAPE` is UTF-8. The caller reads at most the 248 bytes of the message and replaces what is no UTF-8,
-    /// so a `length` past them and a message written with `OK` are not seen.
+    /// ABI §8.1.4: an entry writes its message only with a `FAULT` or a `RESHAPE`, at most 248 bytes of it, and they are UTF-8.
     pub fn messages(device_type: &'static RawDeviceType, kind: EntryKind, label: Option<&str>) -> CheckOutcome {
-        match EntryTrial::open_repeatable(device_type, kind, label) {
-            Ok(mut trial) => Self::judge_messages(&trial.answers()),
-            Err(outcome) => outcome,
+        let mut trial = match EntryTrial::open_repeatable(device_type, kind, label) {
+            Ok(trial) => trial,
+            Err(outcome) => return outcome,
+        };
+        let messages = trial.messages();
+        let broken = messages.iter().enumerate().find_map(|(at, (answer, message))| Some((at, Self::message_defect(answer.is_done(), message)?)));
+        match broken {
+            Some((at, cause)) => CheckOutcome::Failed(trial.plan().at_point(at, &cause)),
+            None if messages.iter().all(|(answer, _)| answer.is_done()) => {
+                CheckOutcome::NotExercised(format!("none of the {} points tried makes the call fail, and no call left a message", messages.len()))
+            }
+            None => CheckOutcome::Passed,
         }
     }
 
-    /// The outcome of the messages of `answers`.
-    fn judge_messages(answers: &[EntryAnswer]) -> CheckOutcome {
-        let texts: Vec<&str> = answers.iter().filter_map(EntryAnswer::failure_text).collect();
-        match texts.iter().find(|text| text.contains(char::REPLACEMENT_CHARACTER)) {
-            Some(text) => CheckOutcome::Failed(format!("the message left with a failure is not UTF-8 over its `length`: \"{text}\"")),
-            None if texts.is_empty() => CheckOutcome::NotExercised("no call left a message: none answered FAULT or RESHAPE".to_string()),
-            None => CheckOutcome::Passed,
+    /// What in `message` breaks ABI §8.1.4, left by a call that did what was asked when `done`; `None` when nothing does.
+    pub fn message_defect(done: bool, message: &RawFailureMessage) -> Option<String> {
+        if done && message.is_written() {
+            return Some(format!("it left a message (code {}, `length` {}) with a status other than FAULT and RESHAPE", message.code, message.length));
         }
+        message.defect().map(|defect| defect.to_string())
     }
 }
 
@@ -133,12 +139,28 @@ mod tests {
 
     #[test]
     fn a_message_that_is_no_text_is_reported() {
-        let faulted = |text: &str| [EntryAnswer::Faulted(text.to_string())];
-        assert_eq!(FrameRules::judge_messages(&faulted("the tension is negative")), CheckOutcome::Passed);
-        let lossy = String::from_utf8_lossy(&[b'a', 0xff]).into_owned();
-        assert!(matches!(FrameRules::judge_messages(&faulted(&lossy)), CheckOutcome::Failed(cause) if cause.contains("not UTF-8")));
-        assert!(matches!(FrameRules::judge_messages(&[]), CheckOutcome::NotExercised(_)));
-        let never = FrameRules::failures(SampleDevice::device_type(SampleDefect::None), EntryKind::Function, Some("current"));
+        assert_eq!(FrameRules::message_defect(false, &RawFailureMessage::of(1, "the tension is negative")), None);
+        let mut message = RawFailureMessage::of(1, "ab");
+        message.text[1] = 0xff;
+        assert_eq!(FrameRules::message_defect(false, &message).as_deref(), Some("the message is not UTF-8 from byte 1 on"));
+        let never = FrameRules::messages(SampleDevice::device_type(SampleDefect::None), EntryKind::Function, Some("current"));
         assert!(matches!(never, CheckOutcome::NotExercised(_)), "{never:?}");
+    }
+
+    #[test]
+    fn a_length_past_the_text_is_reported() {
+        let mut message = RawFailureMessage::of(1, &"a".repeat(RawFailureMessage::TEXT_CAPACITY));
+        assert_eq!(FrameRules::message_defect(false, &message), None, "248 bytes fit");
+        message.length += 1;
+        let cause = FrameRules::message_defect(false, &message).expect("249 bytes do not");
+        assert!(cause.contains("its `length` is 249, over the 248 bytes of `text`"), "{cause}");
+    }
+
+    #[test]
+    fn a_message_left_by_a_call_that_did_not_fail_is_reported() {
+        assert_eq!(FrameRules::message_defect(true, &RawFailureMessage::EMPTY), None);
+        assert!(FrameRules::message_defect(true, &RawFailureMessage::of(3, "")).is_some_and(|cause| cause.contains("code 3")), "a code alone is a message");
+        assert!(FrameRules::message_defect(true, &RawFailureMessage::of(0, "done")).is_some_and(|cause| cause.contains("`length` 4")));
+        assert_eq!(FrameRules::message_defect(false, &RawFailureMessage::EMPTY), None, "a failure may say nothing");
     }
 }

@@ -4,7 +4,7 @@
 //! allowed, everything else breaks a section.
 
 use piperine_abi::caller::{CallError, CallStatus, DeviceHandle};
-use piperine_abi::raw::RawDeviceType;
+use piperine_abi::raw::{RawDeviceType, RawFailureMessage};
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
@@ -76,8 +76,14 @@ impl InstanceRecipe {
 
     /// Makes an instance.
     pub fn create(&self) -> Result<DeviceHandle, CreationFailure> {
+        self.create_with_message().0
+    }
+
+    /// Makes an instance, and gives the failure message `create` left, as the device wrote it.
+    pub fn create_with_message(&self) -> (Result<DeviceHandle, CreationFailure>, RawFailureMessage) {
         let values: Vec<(u32, &[u8])> = self.values.iter().map(|(pin, bytes)| (*pin, bytes.as_slice())).collect();
-        DeviceHandle::create(self.device_type, &values).map_err(|error| CreationFailure::of(self.device_type.name().as_str(), &error))
+        let (created, message) = DeviceHandle::create_with_message(self.device_type, &values);
+        (created.map_err(|error| CreationFailure::of(self.device_type.name().as_str(), &error)), message)
     }
 
     /// Changes every byte of the values in place, where the last instance made by this recipe saw them.

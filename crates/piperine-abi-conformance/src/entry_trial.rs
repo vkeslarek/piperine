@@ -5,7 +5,7 @@
 //! was called before; the checks that compare a call under other conditions (elsewhere in memory, on another thread) start from its answers.
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::RawDeviceType;
+use piperine_abi::raw::{RawDeviceType, RawFailureMessage};
 use piperine_abi::shape::specification::{CommitSiteSpecification, FunctionSpecification, PartialSpecification, ReactionSpecification, TypedRead, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
 
@@ -315,6 +315,13 @@ impl EntryTrial {
     /// The answers of the entry at every point.
     pub fn answers(&mut self) -> Vec<EntryAnswer> {
         self.instance.answers(self.chosen)
+    }
+
+    /// The answer of the entry at every point, each with the failure message the call left.
+    pub fn messages(&mut self) -> Vec<(EntryAnswer, RawFailureMessage)> {
+        let points = self.plan().points.len();
+        let answered = |at| (self.answer(at, PartialDemand::Every), *self.instance.buffers[self.chosen].message());
+        (0..points).map(answered).collect()
     }
 
     /// The answer at the point `at`, with the partials `demand` asks for.
