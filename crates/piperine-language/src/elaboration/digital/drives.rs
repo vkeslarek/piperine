@@ -149,7 +149,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn runs_over_locals(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId) -> bool {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        let runs = |at: &BodyExpressionId| matches!(self.state.design.expression_node(*at).kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Assign { .. });
+        let runs = |at: &BodyExpressionId| self.state.design.expression_node(*at).kind.is_loop_or_assignment();
         if inside.iter().any(runs) {
             return true;
         }

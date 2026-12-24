@@ -195,3 +195,66 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
         assert!(read.iter().all(|event| event.contains("changed en") || kept(event)), "an event that was replaced is read for {body}: {printed}");
     }
 }
+
+/// A design whose event watches an analog value, the definition of an explicit node.
+struct WatchedValue;
+
+impl WatchedValue {
+    /// The analog values that bind a name of their own: the parameter of a closure, an assigned `let` of a loop, a `let` whose
+    /// value is such a loop.
+    const VALUES: [&str; 4] = [
+        "hold.map(|h| v(a) - h).unwrap_or(-1.0)",
+        "[1.0, 2.0].iter().map(|k| k * v(a)).sum() - 1.0",
+        "{ let s = 0.0; for k in 0..3 { s += v(a) * (k as f64); } s - 1.0 }",
+        "{ let z = { let s = 0.0; for k in 0..3 { s += v(a); } s }; z - 1.0 }",
+    ];
+
+    /// The `Top` whose explicit node `t` is defined by `defined`, and whose reaction runs on `head`.
+    fn source(defined: &str, head: &str) -> String {
+        format!(
+            "module Top() {{ hold: Option<f64> = Some(0.5); signal a: Electrical; signal t: Tracked; signal n: Bit<u8> = 0; }}\n\
+             analog for Top {{ v(a) +> now(); potential(t) +> {defined}; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    }
+}
+
+#[test]
+fn a_watched_node_whose_definition_binds_a_name_is_watched() {
+    // §13 rules 1, 3 and 12: `above` and `cross` watch the definition of an explicit node; what the
+    // definition binds is the event's own, in the table the drives of the body share. `SourceElaboration::ir` checks the `Ir`.
+    for value in WatchedValue::VALUES {
+        for event in ["above", "cross"] {
+            let source = WatchedValue::source(value, &format!("{event}(t)"));
+            let printed = SourceElaboration::ir(&source, "Top").print_structural();
+            assert_eq!(EventValueSource::events(&printed).len(), 1, "{source}\n{printed}");
+        }
+    }
+}
+
+#[test]
+fn a_watched_derivative_is_taken() {
+    // §10: a `ddx` is the derivative it names wherever it is written, a watched definition included
+    let source = WatchedValue::source("ddx(v(a) * v(a), v(a)) - 1.0", "above(t)");
+    let printed = SourceElaboration::ir(&source, "Top").print_structural();
+    assert_eq!(EventValueSource::events(&printed).len(), 1, "{printed}");
+}
+
+#[test]
+fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
+    // §13 rules 3 and 4: the argument of `at` and a tolerance of `cross` are any expression, named by a `let` of the module or not
+    let values = [
+        "[1n, 2n].iter().map(|k| k * (c as f64)).sum()",
+        "{ let s = 1n; for k in 0..3 { s += (c as f64) * 1n; } s }",
+    ];
+    for value in values {
+        for (name, head) in [("", format!("at({value})")), (value, "at(z)".to_string()), (value, "cross(t, etol: z)".to_string())] {
+            let named = if name.is_empty() { String::new() } else { format!("let z = {name};") };
+            let source = format!(
+                "module Top() {{ signal a: Electrical; signal t: Tracked; signal c: Bit<u8> = 3; signal n: Bit<u8> = 0; {named} }}\n\
+                 analog for Top {{ v(a) +> now(); potential(t) +> v(a) - 1.0; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
+            );
+            let printed = SourceElaboration::ir(&source, "Top").print_structural();
+            assert_eq!(EventValueSource::events(&printed).len(), 1, "{source}\n{printed}");
+        }
+    }
+}

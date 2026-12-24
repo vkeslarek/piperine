@@ -114,8 +114,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value `lower` lowers outside every `analog` block, as a root of its own (`bound_lets.rs`), with every `ddx` in it
     /// replaced by the derivative it is; `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_differentiated_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        self.lower_differentiated(scope, |values, scope| values.lower_from_root(scope, lower))
+    }
+
+    /// The value `lower` lowers outside every `analog` block, with every `ddx` in it replaced by the derivative it is; `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn lower_differentiated(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
-        let lowered = self.values().lower_from_root(scope, lower);
+        let lowered = lower(&mut self.values(), scope);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
         let lowered = lowered?;
         if calls.is_empty() {

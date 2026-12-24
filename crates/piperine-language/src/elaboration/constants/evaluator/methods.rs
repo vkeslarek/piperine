@@ -91,7 +91,7 @@ impl ConstEval<'_, '_> {
     /// `around` (the substitution of the method's `impl` or trait, if any) with the method `function`'s own parameters bound to
     /// the arguments the check recorded for the call `expr`, each read under the substitution being evaluated. `around`
     /// unchanged for a method with no parameters of its own.
-    fn method_own_substitution(&self, expr: BodyExpressionId, function: DeclarationId, around: Option<Substitution>) -> Option<Substitution> {
+    pub(super) fn method_own_substitution(&self, expr: BodyExpressionId, function: DeclarationId, around: Option<Substitution>) -> Option<Substitution> {
         let Some(own) = self.types.method_arguments(expr) else { return around };
         let mut substitution = around.unwrap_or_else(|| self.substitution.clone());
         for (parameter, value) in GenericSignature::of(self.design, function).parameters().iter().zip(own) {

@@ -935,3 +935,46 @@ fn an_array_or_a_tuple_with_a_part_without_repr_has_none() {
     let found = GenericSources::standard_found(written);
     assert!(GenericSources::codes_of(&found).contains(&"E0187".to_string()), "{found:?}");
 }
+
+/// The items of the calls by a path: a generic `impl` whose functions have parameters of their own.
+const PATHS: &str = "struct G<T> { v: T }\nstruct P<T, U> { a: T, b: U }\n\
+                     impl<T> G<T> {\n    fn with<U, F: Fn(T) -> U>(self, f: F) -> U { f(self.v) }\n    fn both<U>(self, o: U) -> P<T, U> { P { a: self.v, b: o } }\n\
+                     \x20   fn make<U>(a: T, b: U) -> P<T, U> { P { a: a, b: b } }\n    fn applied<U, F: Fn(T) -> U>(a: T, f: F) -> U { f(a) }\n}\n";
+
+#[test]
+fn a_generic_method_called_by_the_path_of_its_type_is_the_call_by_the_dot() {
+    // §3.7.8 and §3.8.5: the receiver gives the parameters of the `impl`, the other arguments or the turbofish the method's own
+    for (value, wanted) in [
+        ("Option::map(Some(3u8), |x| x + 1).unwrap_or(0)", "4"),
+        ("Option::<u8>::map(Some(3u8), |x| x + 1).unwrap_or(0)", "4"),
+        ("G::with(G { v: 1u8 }, |x| x + 1)", "2"),
+        ("G::both(G { v: 1u16 }, 2u8).b", "2"),
+        ("G::both::<u8>(G { v: 1u16 }, 2).b", "2"),
+        ("G::<u16>::both::<u8>(G { v: 1u16 }, 2).b", "2"),
+    ] {
+        let values = IrReading::param_values(&ElaborationForms::with_params(PATHS, &format!("x: u8 = {value};")));
+        assert_eq!(values, [wanted], "{value}");
+    }
+    for value in ["G::both(1u8, 2u8).b", "G::<u8>::both(G { v: 1u16 }, 2u8).b"] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(PATHS, &format!("x: u8 = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), ["E0180"], "{value}: {found:?}");
+    }
+}
+
+#[test]
+fn a_generic_function_with_no_receiver_finds_the_parameters_of_its_impl_and_its_own() {
+    // §3.8.5: the arguments, the expected type and what the path writes on each segment give both lists
+    for (value, wanted) in [
+        ("G::make(1u16, 2u8).b", "2"),
+        ("G::<u16>::make(1, 2u8).b", "2"),
+        ("G::<u16>::make::<u8>(1, 2).b", "2"),
+        ("{ let p: P<u16, u8> = G::make(1, 2); p.b }", "2"),
+        ("G::applied(3u16, |x| (x + 1) as u8)", "4"),
+    ] {
+        let constant = IrReading::param_values(&ElaborationForms::with_params(PATHS, &format!("x: u8 = {value};")));
+        assert_eq!(constant, [wanted], "{value}");
+    }
+    // and lowered, one function for each pair of arguments
+    let printed = SourceElaboration::ir(&ElaborationForms::reacting(PATHS, "let n = 5u8; q <- G::make(n, n).b + G::make(1u16, n).b;"), "Top").print_structural();
+    assert_eq!(printed.lines().filter(|line| line.starts_with("fn ") && line.contains("make")).count(), 2, "{printed}");
+}

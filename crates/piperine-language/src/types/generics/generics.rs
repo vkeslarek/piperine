@@ -90,7 +90,7 @@ pub struct GenericParameter {
 }
 
 /// The generic parameter list of one item, in source order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GenericSignature {
     parameters: Vec<GenericParameter>,
 }
@@ -121,6 +121,12 @@ impl GenericSignature {
             })
             .collect();
         GenericSignature { parameters }
+    }
+
+    /// The parameters of this list, then those of `later`: what a call of a function with a list of its own, written in a generic
+    /// `impl`, finds (§3.8.5).
+    pub(in crate::types) fn followed_by(&self, later: &GenericSignature) -> GenericSignature {
+        GenericSignature { parameters: self.parameters.iter().chain(&later.parameters).cloned().collect() }
     }
 
     /// The one parameter `Self` of the trait `trait_declaration`, which a `CheckedType::Param` of the trait names inside it: what

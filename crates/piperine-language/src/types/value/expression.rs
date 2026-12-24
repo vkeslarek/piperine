@@ -561,6 +561,7 @@ impl ExpressionTyping<'_, '_> {
                 if let (Some(ty), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
                     && Self::takes_operator_traits(ty)
                     && self.has_operator_impl(operator, ty)
+                    && !self.parts_take(operator.trait_item(), ty, rhs)
                 {
                     return self.operator_call(whole, operator, lhs, ty, Some(rhs));
                 }
