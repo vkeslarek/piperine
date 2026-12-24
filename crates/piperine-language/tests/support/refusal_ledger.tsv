@@ -4,3 +4,7 @@ Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-mode
 Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
+Value	CommitAmongManyElements	the forms GAPS owns	re-owned (GAPS L121)	outside
+Value	SiteCallInFunctionValue	the forms GAPS owns	re-owned (GAPS L122)	outside
+Value	SiteCallInUncountedLoop	the forms GAPS owns	re-owned (GAPS L123)	outside
+Value	SiteLetReadInUncountedLoop	the forms GAPS owns	re-owned (GAPS L123)	outside
