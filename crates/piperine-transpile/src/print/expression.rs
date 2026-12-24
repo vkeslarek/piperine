@@ -324,6 +324,12 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter { statements, ..self }
     }
 
+    /// This printer without the contributions and the traces of the code: a function other than `terms` writes none.
+    pub(crate) fn without_terms(self) -> ExpressionPrinter<'a> {
+        let statements = self.statements.without_terms();
+        ExpressionPrinter { statements, ..self }
+    }
+
     /// The printer of the owner's record writes: what the code printed so far commits and whether it finishes.
     pub fn records(&self) -> &RecordPrinter {
         &self.records
@@ -839,6 +845,7 @@ impl<'a> ExpressionPrinter<'a> {
             }
             Expression::Binary { operator: op, left: lhs, right: rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(e, *op, *lhs, *rhs),
+            Expression::If { .. } if self.omits_code_as_terms(e) => Ok(ExpressionPiece::new("()".to_string(), Precedence::Atom)),
             Expression::If { condition: cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
             // a block whose every statement is left out is its value: braces around it alone would be a warning
             Expression::Block { statements: stmts, value: Some(value) } if self.leaves_out_all(stmts) => self.piece(*value),
@@ -1280,6 +1287,7 @@ impl<'a> ExpressionPrinter<'a> {
         let mut text = format!("if {condition} {}", Self::braced(&self.arm(then)?));
         match self.ir.expression(otherwise) {
             _ if self.reads_prepared(otherwise) => text.push_str(&format!(" else {}", Self::braced(&self.expression(otherwise)?))),
+            _ if self.omits_code_as_terms(otherwise) => {}
             Expression::Unit if *ty == ValueType::Unit => {}
             // an arm that does nothing (a `match` arm with no contribution) prints no `else`
             Expression::Block { statements: stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}

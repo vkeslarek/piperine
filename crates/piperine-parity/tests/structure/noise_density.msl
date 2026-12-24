@@ -82,7 +82,22 @@ analog for LoopVariableSource {
     i(p, n) +> s;
 }
 
+/// Sources of `1e-18` each: one under an `if` that also assigns `k`, one under an `if` inside it that only contributes, and one whose
+/// density reads `k`. The functions of the densities and of the operating-point variable `k` hold the `if` for `k`, and nothing of the
+/// contributions in it.
+module AssignedSource(p: Electrical, n: Electrical) {}
+analog for AssignedSource {
+    let k = 5.0;
+    if v(p, n) > -1.0 {
+        k = 1.0;
+        i(p, n) +> noise(1e-18, "outer");
+        if v(p, n) > -0.5 { i(p, n) +> noise(1e-18, "inner"); }
+    }
+    i(p, n) +> noise(k * 1e-18, "after");
+}
+
 module LoopBench() { signal o: Electrical; let s = LoopSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
 module ThreeCopyBench() { signal o: Electrical; let s = ThreeCopySource(o, gnd); let l = Load { r: 1k }(o, gnd); }
 module GuardedLoopBench() { signal o: Electrical; let s = GuardedLoopSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
 module LoopVariableBench() { signal o: Electrical; let s = LoopVariableSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module AssignedBench() { signal o: Electrical; let s = AssignedSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
