@@ -83,41 +83,41 @@ note 8.2/9	definition	f940c4f5fd1d9ce3	-	-	see 8.2.24
 note 8.2/10	definition	8af16a9a480eeb2e	-	-	see 8.2.3
 note 8.2/11	definition	1b2cb08f1b045332	-	-	see 8.2.30
 note 8.2/12	definition	8afd4be0c349424c	-	-	see 8.2.10
-8.3.1		e0937b0c0faee88a			proposed: test:piperine-language/elab_structure::instances::call07_ac1_operator_placed_operand_elaborated_placer;test:piperine-language/elab_structure::instances::call04_ac1_instance_has_value_input_read_argument_expression;test:piperine-parity/source_structure::generation::ref07_ac1_row_out_port_given_part_of_an_array_drives_those_elements;test:piperine-language/elab_structure::instances::a_placement_in_an_unrolled_loop_is_one_instance_for_each_iteration
-8.3.2		52e82e7344c99942			proposed: test:piperine-language/elab_structure::instances::call04_ac2_placer_reads_result_instance_several_times_read
-8.3.3		e566a9f7d051a009			proposed: test:piperine-language/elab_analog::operators::one_delay_call_is_one_site_however_often_it_is_read;test:piperine-language/elab_structure::structure::a_ddt_read_in_analog_and_in_an_event_is_one_site;test:piperine-language/elab_structure::instances::call04_ac2_placer_reads_result_instance_several_times_read;test:piperine-language/elab_structure::structure::two_placements_with_equal_arguments_are_two_instances
-8.3.4		36bbfc8eb76f61f9			proposed: test:piperine-api/session::value_input_instances::a_plain_module_placed_inside_an_analog_block_draws_its_current;test:piperine-language/elab_structure::instances::a_placement_in_an_unrolled_loop_is_one_instance_for_each_iteration;test:piperine-language/elab_structure::instances::call03_ac1_m_conns_block_written_statement_bound_let;test:piperine-language/elab_values::control::a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site
-8.3.5		479dba1ba2062374			proposed: test:piperine-language/elab_analog::last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x;test:piperine-language/elab_structure::handles::a_cycle_of_node_connections_binds_each_port_to_the_node_it_names;test:piperine-language/elab_structure::handles::a_cycle_of_node_connections_through_any_depth_of_reach_binds_each_port;test:piperine-language/elab_structure::nested_reach::a_cycle_of_node_connections_three_and_four_levels_deep_binds_each_port
-8.3.6		b536b4db9a967bf0			proposed: test:piperine-language/elab_structure::structure::a_ddt_feedback_through_its_own_result_is_e0353;test:piperine-language/types_modules::structure::a_cycle_with_a_direct_dependence_at_every_result_is_e0353;test:piperine-language/elab_values::control::a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_code;test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353
-8.3.7		a9bfd31550442243			proposed: test:piperine-language/elab_digital::results::a_value_input_passed_by_name_reads_its_argument;test:piperine-language/types_modules::modules::a_trailing_option_value_input_passed_by_name_binds_it;test:piperine-language/types_modules::results::trailing_option_inputs_may_be_left_out
-8.3.8		a1fdc0a4956fa4fa			proposed: test:piperine-language/elab_digital::results::value_inputs_are_substituted_at_each_read;test:piperine-language/elab_structure::instances::call04_ac1_instance_has_value_input_read_argument_expression
-8.3.9		07ef2112be819f91			proposed: test:piperine-language/elab_structure::instances::an_operand_read_by_a_selector_is_judged_per_placement;test:piperine-language/elab_structure::structure::a_selector_read_through_a_value_input_of_a_device_is_e0324;test:piperine-language/types_modules::structure::a_continuous_argument_read_by_a_callee_definition_is_e0336
-8.3.10		e284c7bc49cf8303			proposed: test:piperine-language/types_analog::a_continuous_let_in_a_param_default_is_said_once;test:piperine-language/types_modules::results::a_continuous_result_read_in_a_param_default_is_the_one_e0321;test:piperine-language/types_modules::results::an_event_result_outside_an_event_position_is_e0354;test:piperine-language/types_modules::results::a_placement_has_its_result_type
-8.3.11		7735c69faca51068			
-note 8.3/1		4b3b3d9f4bdb4469			
-note 8.3/2		6171900694888d4e			
-note 8.3/3		6b3121fbcb42b88d			
-8.3.12		7934be331de09e30			proposed: test:piperine-language/elab_digital::results::a_composite_param_of_a_hoisted_placement_is_bound_to_its_constant;test:piperine-language/types_modules::results::a_composite_param_of_a_module_with_a_result_checks_at_its_placement;test:piperine-language/elab_digital::results::a_module_with_a_result_placed_through_a_callable_bound_param_takes_the_templates_params;test:piperine-language/elab_digital::results::an_option_param_of_a_hoisted_placement_is_bound_to_its_constant
-8.3.13		9df45757936e140d			proposed: test:piperine-language/elab_structure::instances::call07_ac3_operator_body_places_ddt_idt_operand_history;test:piperine-parity/source_structure::modules::a_value_input_read_in_a_reaction_is_the_callers_value_at_that_instant
-8.3.14		dc66931e1ecad1d9			proposed: test:piperine-language/elab_structure::structure::eval03_ac2_condition_match_whose_arm_makes_structure_has;test:piperine-parity/source_structure::modules::a_lag_under_an_untaken_branch_keeps_integrating
-8.3.15		5064dc2977efb00d			
-8.3.16		3bd0f6419bf481bc			proposed: test:piperine-parity/source_structure::modules::a_value_input_is_differentiated_in_ac
-8.3.17		e8774eb89e56093d			
-8.3.18		eb8842d8b09f538e			
-note 8.3/4		7d65ac10ec12fac9			
-8.4.1		75a7f26b4966bba8			proposed: test:piperine-language/types_generics::templates::a_template_is_a_value_of_its_modules_type;test:piperine-parity/source_structure::templates::a_bare_module_name_places_its_template_with_every_default;test:piperine-language/elab_structure::generic_modules::a_length_in_a_template_is_read_where_the_template_is_written;test:piperine-language/elab_structure::templates::a_bare_module_name_used_as_a_value_places_its_template_with_every_default
-8.4.2		9e2e8f54cb4fde8a			proposed: test:piperine-language/elab_structure::instances::a_template_leaving_a_required_param_unbound_is_e0319;test:piperine-language/types_generics::templates::a_template_leaving_a_required_param_is_e0319;test:piperine-parity/source_structure::templates::a_const_template_leaves_an_option_param_out;test:piperine-language/types_generics::templates::a_template_leaves_an_option_param_out_as_a_placement_does
-8.4.3		5ce76098fcb5b8f5			proposed: test:piperine-language/elab_structure::generic_modules::a_placement_that_leaves_the_template_out_places_the_default;test:piperine-language/elab_structure::templates::a_template_of_a_generic_module_names_its_arguments;test:piperine-language/elab_structure::templates::two_templates_of_one_generic_module_with_different_arguments_are_two_values;test:piperine-language/types_generics::generic_modules::a_type_parameter_default_types_a_template_param_default
-8.4.4		d971525e06141a84			proposed: test:piperine-language/elab_digital::results::a_module_with_a_result_placed_through_a_callable_bound_param_takes_the_templates_params;test:piperine-language/elab_structure::templates::a_template_param_of_a_module_with_a_result_places_the_templates_params;test:piperine-language/elab_structure::templates::an_array_of_templates_of_a_module_with_a_result_gives_each_read_its_elements_params;test:piperine-language/elab_structure::templates::an_array_of_templates_places_the_element_at_an_index
-8.4.5		6ce93d5317105567			proposed: test:piperine-language/elab_digital::bundles::a_template_placed_through_a_bound_has_the_bundle_in_the_bounds_view;test:piperine-language/types_carriers::bundles::a_template_of_the_bounds_own_view_is_accepted_through_the_bound;test:piperine-language/types_generics::generic_modules::an_fn_bound_over_a_const_generic_reads_the_instantiation;test:piperine-language/types_generics::templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting
-8.4.6		f6f50ccc7216ed6e			proposed: test:piperine-language/elab_structure::templates::a_template_param_value_over_the_placing_modules_params_folds_per_instance;test:piperine-language/elab_structure::templates::the_params_an_array_of_templates_reads_become_structural;test:piperine-parity/source_structure::templates::a_template_param_value_over_the_parents_params_places_per_instance;test:piperine-language/elab_structure::templates::equal_arrays_of_templates_share_one_body_keyed_by_value
-8.4.7		d55c23a5c956ce49			proposed: test:piperine-language/elab_structure::templates::a_binning_function_places_the_module_it_chooses;test:piperine-parity/source_structure::templates::binning_places_the_chosen_model;test:piperine/book::modules::a_function_that_returns_a_template_places_its_result
-8.4.8		cd5d7d9c5281fc71			proposed: test:piperine-language/elab_structure::templates::a_non_node_item_through_a_template_reads_the_concrete_module;test:piperine-language/elab_structure::templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module;test:piperine-language/elab_structure::templates::instance_name_through_a_template_param_reads_the_concrete_module;test:piperine-parity/source_structure::nested_reach::a_cell_three_and_four_levels_down_through_templates_reads_its_node_lets_carrier_and_params
-note 8.4/1		72251818b12bb1b6			
-note 8.4/2		45fc85a539bc7e1d			
-note 8.4/3		88b41683a4d3452f			
-note 8.4/4		be116ce75d7c2d0b			
-8.4.9		19f7cfc1292a6bc1			proposed: test:piperine-language/elab_structure::instances::a_placement_through_a_module_param_places_its_template;test:piperine-language/elab_structure::templates::a_template_placement_is_identical_to_the_written_placement;test:piperine-language/elab_structure::templates::a_placement_through_a_template_of_a_nature_generic_module_places_its_instance;test:piperine-language/elab_structure::templates::a_template_that_leaves_an_option_param_out_places_none
+8.3.1	value	e0937b0c0faee88a	case:structure/instances_run.msl	value	
+8.3.2	value	52e82e7344c99942	case:structure/instances_run.msl	value	
+8.3.3	value	e566a9f7d051a009	case:structure/instances_run.msl	value	
+8.3.4	refusable	36bbfc8eb76f61f9	case:structure/instances_run.msl;case:structure/parenthesized_placement_with_a_param_block_accept.msl	case:structure/placement_in_a_function_refused.msl;case:structure/placement_in_a_reaction_refused.msl;case:structure/placement_in_a_const_refused.msl;case:structure/placement_in_a_bound_param_value_refused.msl;case:structure/placement_in_a_runtime_loop_refused.msl	
+8.3.5	refusable	479dba1ba2062374	case:structure/feedback_through_an_unknown_accept.msl	case:structure/feedback_without_an_unknown_refused.msl	
+8.3.6	refusable	b536b4db9a967bf0	test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353	case:structure/noise_fed_back_on_itself_refused.msl	
+8.3.7	refusable	a9bfd31550442243	case:structure/operands_by_position_and_name_accept.msl	case:structure/missing_operand_refused.msl	
+8.3.8	value	a1fdc0a4956fa4fa	case:structure/instances_run.msl	value	
+8.3.9	refusable	07ef2112be819f91	case:structure/instances_run.msl	case:structure/operand_read_by_a_callee_definition_is_continuous_refused.msl	
+8.3.10	refusable	e284c7bc49cf8303	case:structure/event_result_in_an_event_position_accept.msl	case:structure/event_result_outside_an_event_position_refused.msl;case:structure/continuous_result_in_a_const_refused.msl	
+8.3.11	refusable	7735c69faca51068	case:structure/parenthesized_placement_with_a_param_block_accept.msl	case:structure/param_block_after_if_head_is_the_block_refused.msl	
+note 8.3/1	definition	4b3b3d9f4bdb4469	-	-	see 8.3.5
+note 8.3/2	definition	6171900694888d4e	-	-	see 8.3.6
+note 8.3/3	definition	6b3121fbcb42b88d	-	-	see 8.3.8, 8.3.12
+8.3.12	value	7934be331de09e30	case:structure/instances_run.msl	value	
+8.3.13	value	9df45757936e140d	test:piperine-parity/source_structure::modules::a_value_input_read_in_a_reaction_is_the_callers_value_at_that_instant;test:piperine-language/elab_structure::instances::call07_ac3_operator_body_places_ddt_idt_operand_history	value	
+8.3.14	value	dc66931e1ecad1d9	test:piperine-parity/source_structure::modules::a_lag_under_an_untaken_branch_keeps_integrating	value	
+8.3.15	definition	5064dc2977efb00d	-	-	see 8.3.14; the accept of a step is §17.2's
+8.3.16	value	3bd0f6419bf481bc	test:piperine-parity/source_structure::modules::a_value_input_is_differentiated_in_ac	value	
+8.3.17	definition	e8774eb89e56093d	-	-	see 8.3.12
+8.3.18	definition	eb8842d8b09f538e	-	-	see 8.2.28
+note 8.3/4	definition	7d65ac10ec12fac9	-	-	see 8.3.4
+8.4.1	refusable	75a7f26b4966bba8	case:structure/bare_module_name_is_a_template_accept.msl	case:structure/template_carried_on_a_signal_refused.msl	
+8.4.2	refusable	9e2e8f54cb4fde8a	case:structure/template_binds_every_required_param_accept.msl	case:structure/template_leaves_a_required_param_refused.msl	
+8.4.3	refusable	5ce76098fcb5b8f5	case:structure/template_names_or_infers_its_arguments_accept.msl	case:structure/template_of_another_argument_refused.msl	
+8.4.4	value	d971525e06141a84	case:structure/instances_run.msl	value	
+8.4.5	refusable	6ce93d5317105567	case:structure/modules_that_fit_the_bound_accept.msl;test:piperine-language/types_carriers::bundles::a_template_of_the_bounds_own_view_is_accepted_through_the_bound	case:structure/module_that_does_not_fit_the_bound_refused.msl;case:structure/module_without_the_bound_trait_refused.msl;test:piperine-language/types_carriers::bundles::a_template_of_another_view_than_the_bound_is_e0360_naming_the_port	
+8.4.6	refusable	f6f50ccc7216ed6e	case:structure/template_selector_const_accept.msl	case:structure/template_selector_from_a_signal_refused.msl	
+8.4.7	value	d55c23a5c956ce49	case:structure/instances_run.msl	value	
+8.4.8	refusable	cd5d7d9c5281fc71	case:structure/public_item_through_a_template_accept.msl	case:structure/private_item_through_a_template_refused.msl	
+note 8.4/1	definition	72251818b12bb1b6	-	-	see 8.4.2, 8.4.4
+note 8.4/2	definition	45fc85a539bc7e1d	-	-	see 8.4.5
+note 8.4/3	definition	88b41683a4d3452f	-	-	see 8.4.8
+note 8.4/4	definition	be116ce75d7c2d0b	-	-	see 8.4.8
+8.4.9	value	19f7cfc1292a6bc1	case:structure/instances_run.msl	value	
 8.5.1		fed607d3c67e1adc			proposed: test:piperine-language/types_modules::implicit::multiplicity_and_dtemp_are_ordinary_names
 8.5.2		b9a24cdedea1b632			proposed: test:piperine-language/elab_values::implicit::multiplicity_lowers_to_the_session_parameter;test:piperine-language/elab_values::implicit::a_function_that_reaches_the_session_parameter_at_any_depth_reads_it_in_the_body;test:piperine-language/elab_values::implicit::the_temperature_call_lowers_to_the_run_read_and_nothing_is_scaled;test:piperine-language/types_modules::implicit::multiplicity_is_a_standard_library_function_over_simparam
 8.5.3		b3177eb2798140c5			proposed: test:piperine-language/elab_values::implicit::the_temperature_call_lowers_to_the_run_read_and_nothing_is_scaled

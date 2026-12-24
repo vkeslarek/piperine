@@ -1,0 +1,10 @@
+//! items: 8.3.10
+//! expect: accept
+
+module Edge(in c: Bit) -> Event { c.rise() }
+module Top() {
+    signal c: Bit = false;
+    signal q: Bit<u8> = 0;
+    let e = Edge(c);
+}
+digital for Top { on e { q <- q + 1; } }

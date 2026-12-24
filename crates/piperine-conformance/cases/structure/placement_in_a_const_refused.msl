@@ -1,0 +1,6 @@
+//! items: 8.3.4
+//! expect: refuse E0352 at 5:16
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+const Y: f64 = Twice(1.0);
+module Top() { }
