@@ -5852,7 +5852,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <p>Give <code>mc</code> and <code>vary</code> to a run that has <code>optimize</code> with <code>objective = "yield"</code>, and the search looks for the values that make the most draws pass.</p>
 
-<p>This was a first meeting with the search. Chapter 35 sizes real circuits with it: how to write the margins, how to read what the search prints and why it stopped, and how to know whether to trust what it found.</p>
+<p>This was a first meeting with the search. Chapter 37 sizes real circuits with it: how to write the margins, how to read what the search prints and why it stopped, and how to know whether to trust what it found.</p>
 
 <h3>Circuits that are not straight lines: Newton's method</h3>
 
@@ -12545,6 +12545,8 @@ flowchart TD
 </pre>
 
 <p>A rejected step costs only that step: no device keeps memory of its own, so going back is the solver restoring its own copies.</p>
+
+<p>One limit of the locating is known. A crossing is looked for at the stages of a step, and a wave that turns and turns back between two stages of one step leaves no trace in the values of the run, nor in its derivatives (chapter 36).</p>
 
 <h3>Integration and step size</h3>
 
@@ -26100,35 +26102,25 @@ time         RcLine.end   RcLine.lump
 </section>
 
 <!-- ##################################################### part 4 -->
-<div class="part" id="part-design" data-part="4" data-title="Design by search">
+<div class="part" id="part-design" data-part="4" data-title="From a model to a design">
 <div class="part-num">Part 4</div>
-<div class="part-title">Design by search</div>
-<div class="part-lead">How to let the simulator choose the values of a design: say in the model what is good, free the params, read what the search did, and check the winner against parts that are not exact.</div>
+<div class="part-title">From a model to a design</div>
+<div class="part-lead">The path from a model that runs to a design that is right: say in the model what is good, look where a design can exist, ask which part moves which result, let a search choose the values, check the winner against parts that are not exact, and take one converter down the whole path.</div>
 </div>
 
 <!-- ===================================================== 26 -->
-<section id="sizing" class="chapter">
+<section id="exploring" class="chapter">
 <p class="ch-num">Chapter 35</p>
-<h2>Sizing a circuit</h2>
+<h2>One circuit, many points</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can size a circuit with a search and say how far the answer can be trusted. You can write what "good" means as margins, choose the params to free and their ranges, read every line the search prints, tell why it stopped, notice a search that ended in the wrong place, size for several operating conditions at once, and check the winner against parts that are not exact. You also know the two search methods and what a gradient tells you.</p>
+  <p>By the end of this chapter you can write what "good" means for a circuit as margins the model computes, sweep one param and two, read the result as a map of where a design can exist, and check a design at the corners of what you do not control. You know what a grid costs, and when it stops being the right tool.</p>
 </div>
 
-<p>Chapter 11 showed the three loops over runs on a divider and on a filter you could solve with a pencil. This chapter takes the third loop, the search, to two circuits where the pencil gets slow: a small amplifier stage, and the start-up of a buck converter like the one of chapter 10, now with a PID controller. You need chapters 10 and 11 and nothing after them.</p>
+<p>Parts 1 to 3 got you to a model that runs. This part is about the next question: which values make the design right? Its five chapters are one path. You say what is good and look around (this chapter). You ask which part moves which result (chapter 36). You let a search choose the values (chapter 37). You ask whether the answer survives parts that are not exact (chapter 38). Then one design, a converter, goes down the whole path from its requirements to values you can build (chapter 39).</p>
 
-<p>Three words first. <strong>Sizing</strong> is choosing the values of a design: a resistor, a bias voltage, a gain of a controller. <strong>Optimization</strong> is letting a program do it: the program tries values, runs the circuit with them, and keeps what is better. Each set of values it tries is a <strong>candidate</strong>, and the program that tries them is the <strong>search</strong>.</p>
-
-<h3>What a search needs from you</h3>
-
-<p>A search is patient and fast, and it knows nothing about your circuit. It cannot tell a good amplifier from a bad one unless a number says so. That leaves three jobs to you, and the chapter follows them in order:</p>
-
-<ol class="steps">
-<li><strong>Before the search, say what is good and what may change.</strong> You write each wish as a number the model computes, and you name the params the search may move and how far.</li>
-<li><strong>During the search, read what it does.</strong> Every candidate is a line. The lines show whether the search is climbing, stuck or lost.</li>
-<li><strong>After the search, check the answer.</strong> A search finds the best of what it tried. Whether that is the best there is, and whether it survives real parts, is still your question.</li>
-</ol>
+<p>Chapter 11 showed the three loops over runs, the grid, the Monte Carlo run and the search, on a divider you could solve with a pencil. You need that chapter and chapter 10, and nothing after them. The circuit of this chapter is small too, and it stays with you until chapter 38: a one-transistor amplifier stage with four wishes that pull against each other.</p>
 
 <h3>The circuit: an amplifier stage</h3>
 
@@ -26230,7 +26222,7 @@ analog for Stage {
     v(gate) +> vg + if stepped { 1m } else { 0.0 };
 }</pre>
 
-<p>The values <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ are a first guess, the kind you make to see the circuit work. The <code>where</code> clauses and the signals <code>stepped</code>, <code>rest</code> and <code>early</code> are for the next two sections.</p>
+<p>The values <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ are a first guess, the kind you make to see the circuit work. The signals <code>stepped</code>, <code>rest</code> and <code>early</code> are for the next section, and the <code>where</code> clauses for chapter 37.</p>
 
 <p>Here is what is asked of the stage. Read it as a designer would write it on paper, before any tool:</p>
 
@@ -26247,7 +26239,7 @@ analog for Stage {
 
 <h3>Say what is good: margins</h3>
 
-<p>A search compares candidates, so each wish has to become a number. The number is a <strong>margin</strong>: how much room is left before the wish is broken. Write every margin by the same three rules and the rest of the chapter gets simple.</p>
+<p>To compare two designs, each wish has to become a number. The number is a <strong>margin</strong>: how much room is left before the wish is broken. Write every margin by the same three rules and the rest of this part gets simple.</p>
 
 <ul>
 <li><strong>Positive is good.</strong> A positive margin means room to spare, and a larger one means more room.</li>
@@ -26303,7 +26295,7 @@ stop = 1e-6</pre>
   target Stage.power margin=1.999875e-1
 1 runs, 1 passed, 0 failed</pre>
 
-<p>Four margins, and the first guess is judged. The gain margin is −0.60: the gain is 4, far from 10. The other three have room: the drain moves fast, it rests at 2.5&nbsp;V, and the stage draws 160&nbsp;µA of the 200&nbsp;µA allowed. Note the first word, too. The run passes, with a wish missed by 60&nbsp;%. A <code>target</code> only reports. It never fails a run; what a margin means is decided by whoever reads it, and in a moment that reader is the search.</p>
+<p>Four margins, and the first guess is judged. The gain margin is −0.60: the gain is 4, far from 10. The other three have room: the drain moves fast, it rests at 2.5&nbsp;V, and the stage draws 160&nbsp;µA of the 200&nbsp;µA allowed. Note the first word, too. The run passes, with a wish missed by 60&nbsp;%. A <code>target</code> only reports. It never fails a run; what a margin means is decided by whoever reads it, and in chapter 37 that reader is the search.</p>
 
 <div class="callout good">
   <p class="callout-label">target or require</p>
@@ -26368,7 +26360,1298 @@ stop = 1e-6</pre>
 <figcaption>The four margins of the sweep, with <code>vg</code> at 0.9&nbsp;V. Each point of each curve is one run.</figcaption>
 </figure>
 
-<p>Each curve crosses zero where its wish is met exactly. Gain needs <code>rd</code> above 12.5&nbsp;kΩ. Bias needs it below 13.1&nbsp;kΩ. Between the two there is a narrow window where every margin is positive. A candidate in that window is <strong>feasible</strong>: it breaks nothing. Outside it, a candidate is <strong>infeasible</strong>. With <code>vg</code> held at 0.9&nbsp;V the window is narrow and the gain in it barely passes 10. To do better, both params have to move together, and that is a search.</p>
+<p>Each curve crosses zero where its wish is met exactly. Gain needs <code>rd</code> above 12.5&nbsp;kΩ. Bias needs it below 13.1&nbsp;kΩ. Between the two there is a narrow window where every margin is positive. A candidate in that window is <strong>feasible</strong>: it breaks nothing. Outside it, a candidate is <strong>infeasible</strong>. With <code>vg</code> held at 0.9&nbsp;V the window is narrow and the gain in it barely passes 10. To do better, both params have to move together.</p>
+
+<h3>Two params: a map</h3>
+
+<p>A sweep takes as many axes as you give it, and every combination of their values is one run. Two axes make a grid, and a grid of margins is a map: it shows where a design can exist at all. Sweep the bias from 0.6&nbsp;V to 1.1&nbsp;V in steps of 20&nbsp;mV, and the resistor from 2&nbsp;kΩ to 30&nbsp;kΩ in steps of 1&nbsp;kΩ:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps vg=0.6:1.1:0.02 --sweeps rd=2e3:30e3:1e3</pre>
+
+<p>The flag <code>--reltol 1e-6</code> is the one of the sweep above. It asks the solver for more exact voltages, and chapter 37 shows why these margins need it.</p>
+
+<p>That is 26 values times 29 values: 754 runs, each with its four margins. The figure paints each run as one cell:</p>
+
+<figure class="fig" id="fig-exploring-map">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" role="img" aria-labelledby="fig-exploring-map-t">
+<title id="fig-exploring-map-t">Which wishes each cell of the grid of vg and rd meets</title>
+<rect x="70.5" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="146.4" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="256.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="154.6" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="273.6" y="146.4" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="273.6" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="162.9" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="290.5" y="154.6" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="290.5" y="146.4" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="290.5" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="162.9" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="307.4" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="171.2" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="324.3" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<text x="62" y="269.9" class="mu sm" text-anchor="end">2&#8239;k</text>
+<text x="62" y="236.8" class="mu sm" text-anchor="end">6&#8239;k</text>
+<text x="62" y="203.7" class="mu sm" text-anchor="end">10&#8239;k</text>
+<text x="62" y="170.6" class="mu sm" text-anchor="end">14&#8239;k</text>
+<text x="62" y="137.4" class="mu sm" text-anchor="end">18&#8239;k</text>
+<text x="62" y="104.3" class="mu sm" text-anchor="end">22&#8239;k</text>
+<text x="62" y="71.2" class="mu sm" text-anchor="end">26&#8239;k</text>
+<text x="62" y="38.1" class="mu sm" text-anchor="end">30&#8239;k</text>
+<line x1="78.5" y1="270" x2="78.5" y2="275" class="ax"/>
+<text x="78.5" y="289" class="mu sm" text-anchor="middle">0.60</text>
+<line x1="163.1" y1="270" x2="163.1" y2="275" class="ax"/>
+<text x="163.1" y="289" class="mu sm" text-anchor="middle">0.70</text>
+<line x1="247.7" y1="270" x2="247.7" y2="275" class="ax"/>
+<text x="247.7" y="289" class="mu sm" text-anchor="middle">0.80</text>
+<line x1="332.3" y1="270" x2="332.3" y2="275" class="ax"/>
+<text x="332.3" y="289" class="mu sm" text-anchor="middle">0.90</text>
+<line x1="416.9" y1="270" x2="416.9" y2="275" class="ax"/>
+<text x="416.9" y="289" class="mu sm" text-anchor="middle">1.00</text>
+<line x1="501.5" y1="270" x2="501.5" y2="275" class="ax"/>
+<text x="501.5" y="289" class="mu sm" text-anchor="middle">1.10</text>
+<line x1="70" y1="270" x2="510" y2="270" class="ax"/>
+<line x1="70" y1="30" x2="70" y2="270" class="ax"/>
+<text x="510" y="306" class="mu sm" text-anchor="end">vg, V</text>
+<text x="70" y="20" class="mu sm">rd, &#937;</text>
+<rect x="540" y="50" width="12" height="12" class="f-acc" opacity="1"/>
+<text x="560" y="60" class="mu sm">every wish met: 8</text>
+<rect x="540" y="74" width="12" height="12" class="f-mu" opacity="0.28"/>
+<text x="560" y="84" class="mu sm">limits kept, gain</text>
+<text x="560" y="101" class="mu sm">under 10: 246</text>
+<rect x="540" y="115" width="12" height="12" class="f-er" opacity="0.30"/>
+<text x="560" y="125" class="mu sm">a limit broken: 500</text>
+<text x="540" y="165" class="mu sm">Limits: speed, bias, power.</text>
+<text x="540" y="182" class="mu sm">The good cells lie where</text>
+<text x="540" y="199" class="mu sm">the plain of low gain</text>
+<text x="540" y="216" class="mu sm">meets the broken limits.</text>
+</svg>
+<figcaption>The grid of <code>vg</code> and <code>rd</code>: 754 runs, one cell each, colored by the margins the run wrote.</figcaption>
+</figure>
+
+<p>Read the map before any number. Most of the plane breaks a limit: too much current on the right, a drain that rests too low or moves too slowly at the top. A third of the cells, 254, break none of the three limits, and in 246 of those the gain is under 10: they fill the lower left. The cells where all four margins are positive are a thin sliver between the two regions: 8 cells of 754. The best of them is <code>vg</code>&nbsp;=&nbsp;0.86&nbsp;V and <code>rd</code>&nbsp;=&nbsp;16&nbsp;kΩ, with a gain margin of 0.15, a gain of 11.5.</p>
+
+<p>Three things a map tells you that no single run can:</p>
+
+<ul>
+<li><strong>Whether a design exists.</strong> Had the sliver been empty, no choice of these two params would meet the four wishes, and the next step would be another circuit or a looser wish, not a finer search.</li>
+<li><strong>Where to look.</strong> The good cells lie along one edge, near 0.86&nbsp;V and 16&nbsp;kΩ. A search started near there starts on the right hill.</li>
+<li><strong>What limits the design.</strong> The sliver ends where the limits meet. The gain grows towards the corner where the speed and the resting voltage both run out, so those two wishes, and not the current, decide how much gain this stage can have.</li>
+</ul>
+
+<h4>What a grid costs, and what it misses</h4>
+
+<p>A grid is honest and expensive. Its cost is the product of its axes: 754 runs for two params at this step, and with a third param swept as finely it would be some twenty thousand. Each run here is a transient of a microsecond, so the map is cheap. A converter that switches for a hundred periods in each run is not, and six params are out of reach of any grid. That is the limit of this chapter's tool, and the reason for chapter 37.</p>
+
+<p>A grid also sees only its own points. Go back to one param and take a coarse step, 4&nbsp;kΩ, with <code>vg</code> at 0.9&nbsp;V:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4</pre>
+
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4" data-cli-project="stage">run look: transient, top Stage, 5 points, 4 at once
+point 0 (Stage.rd = 2000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-8.398003e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.999997e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.483328e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999851e-1
+point 1 (Stage.rd = 6000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.194029e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.958860e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=9.499883e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999883e-1
+point 2 (Stage.rd = 10000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.990080e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=8.659203e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=4.166525e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999915e-1
+point 3 (Stage.rd = 14000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.213843e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=4.380343e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-1.166790e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999947e-1
+point 4 (Stage.rd = 18000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=4.417740e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=-2.433933e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-6.500063e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999979e-1
+Stage.rd    time         Stage.rest
+2.000000e3  1.000000e-6  2.979994e0
+6.000000e3  1.000000e-6  2.339986e0
+1.000000e4  1.000000e-6  1.699983e0
+1.400000e4  1.000000e-6  1.059985e0
+1.800000e4  1.000000e-6  4.199924e-1</pre>
+
+<p>This is the whole output of a sweep of a transient. Each point prints its records under a line that names it, and one table at the end holds the rows of every point, with a column for each axis in front. The flags <code>--from</code> and <code>--print-step</code> keep one row for each point, the last one, and <code>--print rest</code> keeps one signal, the resting voltage of the drain.</p>
+
+<p>Now look for a feasible point. At 10&nbsp;kΩ the gain margin is −0.20. At 14&nbsp;kΩ it is 0.12, and the bias margin is −0.12. No point of this sweep meets every wish, and yet you know that a window exists, from 12.5&nbsp;kΩ to 13.1&nbsp;kΩ: it lies between two points of the grid. A window narrower than the step is invisible.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Reading "no point passes" as "no design passes". A sweep answers for the points it ran. Before you give a circuit up, look at how the margins move from one point to the next: here <code>gain</code> goes from negative to positive between 10&nbsp;kΩ and 14&nbsp;kΩ while <code>bias</code> goes the other way, so somewhere between the two both may be positive. Sweep that stretch again with a finer step.</p>
+</div>
+
+<h3>Conditions you do not choose: corners</h3>
+
+<p>So far you swept what you choose. A sweep is as useful for what you do not. No transistor has exactly the <code>vt</code> and the <code>k</code> of its model: a foundry promises a range, and the ends of the range are called <strong>corners</strong>. A design is good only if it is good at every one of them.</p>
+
+<p>Take a design from the middle of the window, <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;12.8&nbsp;kΩ, and give the transistor three values of each of its two params: the threshold 30&nbsp;mV down, as modeled and 30&nbsp;mV up, and the current factor 15&nbsp;% down, as modeled and 15&nbsp;% up. The axes go in the manifest this time, because corners are a question you will ask again:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.corners]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+from = 950e-9
+print_step = 100e-9
+reltol = 1e-6
+print = ["rest"]
+params = { rd = 12.8e3 }
+sweeps = [
+    { param = "m1.vt", values = [0.47, 0.5, 0.53] },
+    { param = "m1.k", values = [1.7e-3, 2.0e-3, 2.3e-3] },
+]</pre>
+
+<pre data-lang="sh">piperine run corners --jobs 4</pre>
+
+<pre data-lang="text" data-cli-output="piperine run corners --jobs 4" data-cli-project="stage" data-cli-lines="1-11">run corners: transient, top Stage, 9 points, 4 at once
+point 0 (Stage.m1.vt = 0.47, Stage.m1.k = 0.0017):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-6.324399e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.981691e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=7.355959e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=2.141686e-1
+point 1 (Stage.m1.vt = 0.47, Stage.m1.k = 0.002):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.020659e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.979836e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-2.222766e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=7.549533e-2
+point 2 (Stage.m1.vt = 0.47, Stage.m1.k = 0.0023):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.673758e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.978470e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-5.181128e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=-6.317789e-2
+point 3 (Stage.m1.vt = 0.5, Stage.m1.k = 0.0017):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.285232e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.983099e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=2.993167e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=3.199922e-1
+point 4 (Stage.m1.vt = 0.5, Stage.m1.k = 0.002):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.526688e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.981152e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=4.331998e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999937e-1
+point 5 (Stage.m1.vt = 0.5, Stage.m1.k = 0.0023):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.790569e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.979696e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-2.126767e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=7.999528e-2
+point 6 (Stage.m1.vt = 0.53, Stage.m1.k = 0.0017):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.938023e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.984489e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=5.087540e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=4.181659e-1
+point 7 (Stage.m1.vt = 0.53, Stage.m1.k = 0.002):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.153214e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.982293e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=2.897168e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=3.154923e-1
+point 8 (Stage.m1.vt = 0.53, Stage.m1.k = 0.0023):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=9.073804e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.980989e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=7.067963e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=2.128186e-1
+Stage.m1.vt  Stage.m1.k   time         Stage.rest
+4.700000e-1  1.700000e-3  1.000000e-6  1.288272e0
+4.700000e-1  2.000000e-3  1.000000e-6  9.332681e-1
+4.700000e-1  2.300000e-3  1.000000e-6  5.782646e-1
+5.000000e-1  1.700000e-3  1.000000e-6  1.559180e0
+5.000000e-1  2.000000e-3  1.000000e-6  1.251984e0
+5.000000e-1  2.300000e-3  1.000000e-6  9.447879e-1
+5.300000e-1  1.700000e-3  1.000000e-6  1.810505e0
+5.300000e-1  2.000000e-3  1.000000e-6  1.547660e0
+5.300000e-1  2.300000e-3  1.000000e-6  1.284816e0</pre>
+
+<p>The listing shows the first two of the nine points; the table of the nine closes the output. Here are all of them, the resting voltage from that table and the four margins from the records:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th><code>m1.vt</code></th><th><code>m1.k</code></th><th>Drain at rest</th><th><code>gain</code></th><th><code>speed</code></th><th><code>bias</code></th><th><code>power</code></th><th>Good?</th></tr></thead>
+<tbody>
+<tr><td>0.47&nbsp;V</td><td>1.7&nbsp;mA/V²</td><td>1.29&nbsp;V</td><td>−0.06</td><td>0.60</td><td>0.07</td><td>0.21</td><td>no</td></tr>
+<tr><td>0.47&nbsp;V</td><td>2.0&nbsp;mA/V²</td><td>0.93&nbsp;V</td><td>0.10</td><td>0.60</td><td>−0.22</td><td>0.08</td><td>no</td></tr>
+<tr><td>0.47&nbsp;V</td><td>2.3&nbsp;mA/V²</td><td>0.58&nbsp;V</td><td>0.27</td><td>0.60</td><td>−0.52</td><td>−0.06</td><td>no</td></tr>
+<tr><td>0.50&nbsp;V</td><td>1.7&nbsp;mA/V²</td><td>1.56&nbsp;V</td><td>−0.13</td><td>0.60</td><td>0.30</td><td>0.32</td><td>no</td></tr>
+<tr><td>0.50&nbsp;V</td><td>2.0&nbsp;mA/V²</td><td>1.25&nbsp;V</td><td>0.03</td><td>0.60</td><td>0.04</td><td>0.20</td><td>yes</td></tr>
+<tr><td>0.50&nbsp;V</td><td>2.3&nbsp;mA/V²</td><td>0.94&nbsp;V</td><td>0.18</td><td>0.60</td><td>−0.21</td><td>0.08</td><td>no</td></tr>
+<tr><td>0.53&nbsp;V</td><td>1.7&nbsp;mA/V²</td><td>1.81&nbsp;V</td><td>−0.19</td><td>0.60</td><td>0.51</td><td>0.42</td><td>no</td></tr>
+<tr><td>0.53&nbsp;V</td><td>2.0&nbsp;mA/V²</td><td>1.55&nbsp;V</td><td>−0.05</td><td>0.60</td><td>0.29</td><td>0.32</td><td>no</td></tr>
+<tr><td>0.53&nbsp;V</td><td>2.3&nbsp;mA/V²</td><td>1.28&nbsp;V</td><td>0.09</td><td>0.60</td><td>0.07</td><td>0.21</td><td>yes</td></tr>
+</tbody></table></div>
+
+<p>The design passes in the middle, and at one corner of the eight. A transistor with a low threshold or a high current factor draws more current, and the drain sinks under 1.2&nbsp;V: at the strongest corner it rests at 0.58&nbsp;V and the stage draws more than its 200&nbsp;µA. A weak transistor does the opposite: the drain rests high, and the gain falls under 10. The window you found is a window for one exact transistor. The <code>speed</code> margin is the same in every row, as it should be: the drain's time constant is the resistor and the load, and the transistor is not in it.</p>
+
+<p>Three ways to put conditions into a design question appear in this part, and it helps to tell them apart now:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Way</th><th>What it asks</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>A grid of corners, as here</td><td>Is this one design good at each extreme, one at a time?</td><td>this chapter</td></tr>
+<tr><td>Random draws</td><td>Of a thousand units built with real parts, how many are good?</td><td>chapter 38</td></tr>
+<tr><td>Corners as instances of one bench</td><td>Which values are good at every extreme at once? A search needs this form.</td><td>chapter 39</td></tr>
+</tbody></table></div>
+
+<p>A grid of corners grows like any grid: three values of two params are nine runs, and of six params 729. And the extremes of every param at once are a pessimist's world, since few real units have every part at its worst end together. That is the case for the random draws of chapter 38.</p>
+
+<h3>The forms of an axis</h3>
+
+<p>An axis is one entry of the key <code>sweeps</code>, or one <code>--sweeps</code> flag. It names a param by its path below the top and gives its values in one of three ways:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In the manifest</th><th>As a flag</th><th>The values</th></tr></thead>
+<tbody>
+<tr><td><code>{ param = "rd", values = [10e3, 13e3, 16e3] }</code></td><td><code>--sweeps rd=10e3,13e3,16e3</code></td><td>The ones you list, in your order.</td></tr>
+<tr><td><code>{ param = "rd", from = 2e3, to = 18e3, step = 4e3 }</code></td><td><code>--sweeps rd=2e3:18e3:4e3</code></td><td>From <code>from</code> in steps of <code>step</code>, while not past <code>to</code>.</td></tr>
+<tr><td><code>{ param = "rd", scale = "log", from = 1e3, to = 1e6, points = 4 }</code></td><td>manifest only</td><td><code>points</code> values with equal ratios between neighbours: here one for each decade.</td></tr>
+</tbody></table></div>
+
+<p>The first axis is the outer one. The result comes in the forms you know from single runs: the table on the terminal, <code>--csv</code> for a file with the same columns, and <code>--plot</code> for a picture in which every point of the sweep is a curve of its own, named by its values. For the drain's step at four resistors, one picture with four curves:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=6e3:18e3:4e3 --print drain --from 150e-9 --plot step.svg</pre>
+
+<p>Two things a sweep is not. It is not the <code>dc</code> analysis, which steps one param inside a single analysis and solves an operating point at each value; a sweep repeats a whole run, of any analysis, at each point. And it does not choose anything: it reports. When what you want from the loop is a decision at each step, try this value only if the last one failed, or stop at the first that passes, write the loop yourself in a host program (chapter 23).</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The map used a step of 1&nbsp;kΩ and found a best gain margin of 0.15. Sweep again around the best cell only, <code>vg</code> from 0.84&nbsp;V to 0.88&nbsp;V in steps of 5&nbsp;mV and <code>rd</code> from 15&nbsp;kΩ to 17&nbsp;kΩ in steps of 250&nbsp;Ω. How many runs is that, and does the best margin move? Then run <code>corners</code> at that design, with <code>--param vg=…</code> and <code>--param rd=…</code>. How many of the nine does it pass?</p>
+</div>
+</section>
+
+<!-- ===================================================== 36 -->
+<section id="slopes" class="chapter">
+<p class="ch-num">Chapter 36</p>
+<h2>What moves what: slopes</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can ask a run how each of its results would move if a param moved a little, read the answer as a table of trades, and use it to say which part of a design matters for which wish. You know that an event has a slope too, which results have none, and what the tool prints in their place.</p>
+</div>
+
+<p>The map of chapter 35 took 754 runs to show how four margins depend on two params. Most of the time you do not need the whole map. You stand at one design and ask a smaller question: if this resistor grows a little, which wishes gain and which lose? The answer is a <strong>slope</strong>: the change of a result for a small change of a param, the one divided by the other. The slopes of one result along several params, taken together, are its <strong>gradient</strong>.</p>
+
+<p>You could measure a slope with two runs, one at the value and one a little beside it. You do not have to. A run can carry its slopes along with its values, exactly and in one pass, for as many params as you name.</p>
+
+<h3>Ask a run for its slopes</h3>
+
+<p>A gradient is worth reading even when no search follows it. It answers a question a designer asks all day: if I change this part a little, what moves, and by how much? You ask a run for it by naming the params, with the key <code>gradients</code> or the flag <code>--gradients</code>, once for each param:</p>
+
+<pre data-lang="sh">piperine run divider.msl --analysis op --gradients r2.r</pre>
+
+<p>This is the divider of chapter 11: 5&nbsp;V into 1&nbsp;kΩ over 4&nbsp;kΩ. The run is the run you know, and its table has one more column, named after the param by its full path: <code>d(value)/d(Divider.r2.r)</code>. Read the name as a fraction: the change of the value, for a change of <code>r2.r</code>. The divider rule gives what stands in it. The node <code>b</code> is at 5&nbsp;V&nbsp;·&nbsp;<code>r2</code>&nbsp;/&nbsp;(<code>r1</code>&nbsp;+&nbsp;<code>r2</code>), and the slope of that along <code>r2</code> is 5&nbsp;V&nbsp;·&nbsp;<code>r1</code>&nbsp;/&nbsp;(<code>r1</code>&nbsp;+&nbsp;<code>r2</code>)²:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Signal</th><th>Value</th><th>Its slope along <code>r2.r</code>, by the divider rule</th><th>In words</th></tr></thead>
+<tbody>
+<tr><td><code>Divider.a</code></td><td>5&nbsp;V</td><td>0</td><td>The source holds <code>a</code>; no resistor moves it.</td></tr>
+<tr><td><code>Divider.b</code></td><td>4&nbsp;V</td><td>2&nbsp;·&nbsp;10<sup>−4</sup>&nbsp;V/Ω</td><td>One more ohm in <code>r2</code> raises <code>b</code> by 0.2&nbsp;mV.</td></tr>
+</tbody></table></div>
+
+<p>A gradient is a slope at one point, so it is good for small changes. Ten ohms more give 2&nbsp;mV more, closely. Four times the resistance does not give four times anything: the sweep of chapter 11 went from 4&nbsp;kΩ to 16&nbsp;kΩ and gained 0.7&nbsp;V, not 2.4&nbsp;V.</p>
+
+<p>The same key works at each point of a <code>dc</code> sweep and along a <code>transient</code>. A transient adds a column <code>d(&lt;signal&gt;)/d(&lt;param&gt;)</code> for each printed signal and each param, with one slope on every row: how the waveform at that time would move. And every record gets its slopes too. After the run's own table comes a second one, headed <code>gradients</code>, with the columns <code>record</code>, <code>field</code>, <code>param</code> and <code>value</code>: one row for each real field of each record and each param.</p>
+
+<p>A margin is a field of a record. So the gradient of a <code>target</code> is the slope of a wish along a part, and a run of the amplifier that names both params tells you how each one pulls on each wish:</p>
+
+<pre data-lang="sh">piperine run look --gradients vg --gradients rd</pre>
+
+<p>The formulas of the stage, in the second column, give what to expect at the first guess, <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ, where the overdrive is 0.4&nbsp;V:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Margin</th><th>By the formula</th><th>Slope along <code>vg</code>, per volt</th><th>Slope along <code>rd</code>, per ohm</th></tr></thead>
+<tbody>
+<tr><td><code>gain</code></td><td><code>k</code>&nbsp;·&nbsp;overdrive&nbsp;·&nbsp;<code>rd</code>&nbsp;/&nbsp;10&nbsp;−&nbsp;1</td><td>1.0</td><td>8.0&nbsp;·&nbsp;10<sup>−5</sup></td></tr>
+<tr><td><code>bias</code></td><td>(3.3&nbsp;−&nbsp;current&nbsp;·&nbsp;<code>rd</code>)&nbsp;/&nbsp;1.2&nbsp;−&nbsp;1</td><td>−3.3</td><td>−1.3&nbsp;·&nbsp;10<sup>−4</sup></td></tr>
+<tr><td><code>power</code></td><td>1&nbsp;−&nbsp;current&nbsp;/&nbsp;200&nbsp;µA</td><td>−4.0</td><td>0</td></tr>
+</tbody></table></div>
+
+<p>Read a row as a trade. Ten millivolts more at the gate buy 0.01 of gain margin and cost 0.033 of bias margin and 0.04 of power margin. The zero says something too: the resting current does not depend on <code>rd</code> at all, so no change of the resistor will ever fix a power problem. This table is what the gradient method of chapter 37 sees at its first candidate, and a designer who has it can often see the next move without any search.</p>
+
+<p>Two promises come with gradients. A run that asks for them gives the same values, the same event times and the same records as the run without; the slopes are added, and nothing is disturbed. And a run that asks for none computes none, and costs what it always did.</p>
+
+<h4>The table, from the run</h4>
+
+<p>Here is that run, with the tolerance of chapter 35 and one row of one signal kept:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9</pre>
+
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9" data-cli-project="stage">run look: transient, top Stage
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.995020e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.994445e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.083323e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999875e-1
+
+time         Stage.rest  d(Stage.rest)/d(Stage.vg)  d(Stage.rest)/d(Stage.rd)
+1.000000e-6  2.499988e0  -3.999980e0                -1.600017e-4
+
+gradients
+record                     field   param     value
+@9.000000e-7 Stage checks  margin  Stage.vg  9.999950e-1
+@9.000000e-7 Stage checks  margin  Stage.rd  8.009920e-5
+@9.000000e-7 Stage checks  margin  Stage.vg  -4.450485e-7
+@9.000000e-7 Stage checks  margin  Stage.rd  -1.312212e-6
+@9.000000e-7 Stage checks  margin  Stage.vg  -3.333317e0
+@9.000000e-7 Stage checks  margin  Stage.rd  -1.333347e-4
+@9.000000e-7 Stage checks  margin  Stage.vg  -3.999980e0
+@9.000000e-7 Stage checks  margin  Stage.rd  8.000087e-10</pre>
+
+<p>Three things are printed. First the four margins, as in every run of this bench. Then the table of the signal, with two more columns. Then the table headed <code>gradients</code>: two rows for each record, one for each param, in the order the records were written, so the first pair belongs to <code>gain</code>, the second to <code>speed</code>, the third to <code>bias</code> and the last to <code>power</code>.</p>
+
+<p>Hold it against the table you made by hand. The gain margin gains 1.00 per volt of <code>vg</code> and 8.0&nbsp;·&nbsp;10<sup>−5</sup> per ohm of <code>rd</code>. The bias margin loses 3.33 per volt and 1.33&nbsp;·&nbsp;10<sup>−4</sup> per ohm. The power margin loses 4.00 per volt, and its slope along <code>rd</code> is 8&nbsp;·&nbsp;10<sup>−10</sup>, which is the zero of the hand table as a solver computes it. The second pair is the one the hand table left out: the <code>speed</code> margin barely moves along either param here, because at 5&nbsp;kΩ the drain settles long before it is measured.</p>
+
+<p>The signal's own columns are worth a look too. The slope of the resting voltage along <code>vg</code> is −4.0: one millivolt more at the gate, four millivolts less at the drain. That is the gain of the stage at this design, read from a run in which the gate never moved.</p>
+
+<h3>From slopes to a move</h3>
+
+<p>A slope lets you predict a run before you make it. The gain margin at the first guess is −0.60, and its slope along <code>rd</code> is 8.0&nbsp;·&nbsp;10<sup>−5</sup> per ohm. So 1&nbsp;kΩ more should give 0.08 more. The sweep of chapter 35 ran that point: at 6&nbsp;kΩ the gain margin is −0.52. The prediction holds, and it would hold as well for 10&nbsp;kΩ more, because the gain of this stage is a straight line in <code>rd</code>.</p>
+
+<p>Along <code>vg</code> it is not. The slope of the power margin is −4.0 per volt, and the margin is 0.20, so the straight line says that the stage reaches its current limit 50&nbsp;mV higher, at 0.95&nbsp;V. The formula says 0.947&nbsp;V: close, and not equal, because the current grows with the square of the overdrive. A slope is the truth at one point and an estimate around it, better the smaller the step.</p>
+
+<p>The slopes also tell you what cannot be done from here. To raise the gain margin from −0.60 to zero by <code>vg</code> alone would take 0.6&nbsp;V at this slope, and the power margin, at −4.0 per volt, is gone after 0.05&nbsp;V. By <code>rd</code> alone it takes 0.60&nbsp;/&nbsp;8.0&nbsp;·&nbsp;10<sup>−5</sup>, or 7.5&nbsp;kΩ more, and the bias margin, at −1.33&nbsp;·&nbsp;10<sup>−4</sup> per ohm, pays 1.0 of the 1.08 it has. So <code>rd</code> is the param to move, the resting voltage is what it will cost, and the design at 12.5&nbsp;kΩ will be nearly out of bias room. That is the lower end of the window of chapter 35, found from one run.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Comparing two slopes with different units. 1.0 per volt against 8.0&nbsp;·&nbsp;10<sup>−5</sup> per ohm says nothing about which param is stronger: a volt is a huge change of <code>vg</code>, and an ohm is no change of <code>rd</code> at all. Multiply each slope by a change you could really make, one percent of the value or the tolerance of the part, and compare the products. One percent of <code>vg</code> is 9&nbsp;mV and moves the gain margin by 0.009; one percent of <code>rd</code> is 50&nbsp;Ω and moves it by 0.004.</p>
+</div>
+
+<h3>A slope through an event</h3>
+
+<p>So far every result was a voltage, or made of voltages. Many results of a mixed-signal design are something else: the time at which something happened. When does the comparator fire? How long is the pulse? Such a time is the time of an event, and an event has a slope too.</p>
+
+<p>The smallest example is a delay. A capacitor charges through a resistor towards 1&nbsp;V, and the comparator of chapter 10 fires when it passes a threshold of 0.5&nbsp;V. The project is called <code>edge</code>, and the parts are in its crate root:</p>
+
+<!-- cli-file: edge/src/lib.msl -->
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor, empty at the start.
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage on `p`, referred to ground.
+pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// Comparator, right from the operating point: the event says which way it went.
+pub module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
+    ttol: f64 = 1p;
+    signal over: Tracked;
+    signal under: Tracked;
+    let up = above(over, ttol);
+    let dn = above(under, ttol);
+}
+analog for Comparator { potential(over) +> v(inp, inn); potential(under) +> -v(inp, inn); }
+digital for Comparator { on up || dn { q <- up; } }</pre>
+
+<p>The bench wires them and writes down the time of the edge, as a record and as two margins that the next chapter will use:</p>
+
+<!-- cli-file: edge/benches/edge.msl -->
+<pre data-lang="msl">use edge::{Capacitor, Comparator, Resistor, Vdc};
+
+/// A capacitor charges through a resistor; the comparator fires when it passes the threshold.
+module Edge() {
+    /// The charging resistor, in ohms.
+    r: f64 = 1k where r >= 100.0 && r <= 10k;
+    signal supply: Electrical;
+    signal cap: Electrical = 0.0;
+    signal level: Electrical;
+    signal fired: Bit;
+    let v1 = Vdc(supply) { dc: 1.0 };
+    let r1 = Resistor(supply, cap) { r };
+    let c1 = Capacitor(cap, gnd) { c: 1u };
+    let vth = Vdc(level) { dc: 0.5 };
+    let cmp = Comparator(cap, level, fired);
+}
+digital for Edge {
+    on fired.rise() {
+        emit("edge", t: now());
+        target("late", now() / 1m - 1.0);
+        target("soon", 1.0 - now() / 2m);
+    }
+}</pre>
+
+<!-- cli-file: edge/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "edge"
+version = "0.1.0"
+
+[run.fire]
+bench = "benches/edge.msl"
+analysis = "transient"
+stop = 4e-3
+max_step = 10e-6
+print = ["cap"]
+from = 3.9e-3
+print_step = 100e-6</pre>
+
+<p>You can say when the edge comes before any run. The capacitor follows 1&nbsp;V&nbsp;·&nbsp;(1&nbsp;−&nbsp;e<sup>−t/RC</sup>), with RC&nbsp;=&nbsp;1&nbsp;kΩ&nbsp;·&nbsp;1&nbsp;µF&nbsp;=&nbsp;1&nbsp;ms, and it passes half of its final value at RC&nbsp;·&nbsp;ln&nbsp;2: 693&nbsp;µs. Two slopes follow from the same formula. A higher threshold is reached later, by RC&nbsp;/&nbsp;(1&nbsp;V&nbsp;−&nbsp;threshold), or 2&nbsp;ms for each volt. And the time is proportional to the resistor, so its slope along <code>r</code> is the time over the resistance: 693&nbsp;µs&nbsp;/&nbsp;1&nbsp;kΩ, or 0.693&nbsp;µs for each ohm. Now ask the run:</p>
+
+<pre data-lang="sh">piperine run fire --gradients vth.dc --gradients r</pre>
+
+<pre data-lang="text" data-cli-output="piperine run fire --gradients vth.dc --gradients r" data-cli-project="edge">run fire: transient, top Edge
+@6.931651e-4 Edge checks kind="target" name="late" margin=-3.068349e-1
+@6.931651e-4 Edge checks kind="target" name="soon" margin=6.534175e-1
+@6.931651e-4 Edge edge t=6.931651e-4
+
+time         Edge.cap     d(Edge.cap)/d(Edge.vth.dc)  d(Edge.cap)/d(Edge.r)
+3.900000e-3  9.797578e-1  -4.918695e-7                -7.894455e-5
+4.000000e-3  9.816843e-1  -4.450569e-7                -7.326317e-5
+
+gradients
+record                    field   param        value
+@6.931651e-4 Edge checks  margin  Edge.vth.dc  2.000000e0
+@6.931651e-4 Edge checks  margin  Edge.r       6.931321e-4
+@6.931651e-4 Edge checks  margin  Edge.vth.dc  -1.000000e0
+@6.931651e-4 Edge checks  margin  Edge.r       -3.465661e-4
+@6.931651e-4 Edge edge    t       Edge.vth.dc  2.000000e-3
+@6.931651e-4 Edge edge    t       Edge.r       6.931321e-7</pre>
+
+<p>The last two rows are the slopes of the field <code>t</code> of the record <code>edge</code>: 2.000&nbsp;·&nbsp;10<sup>−3</sup> seconds per volt of threshold and 6.931&nbsp;·&nbsp;10<sup>−7</sup> seconds per ohm. Both are the hand values. The four rows above them are the two margins, which are that same time divided by a millisecond and by two.</p>
+
+<p>How can an event have a slope, when it either happens or does not? Because of how it is found. The comparator fires when a waveform crosses a level. Move a param a little and the waveform moves a little, up or down, at every instant. The crossing then comes a little earlier or later, and by how much is plain geometry: the amount the waveform moved at the crossing, divided by how steeply it was rising there. A waveform that rises fast gives a time that hardly moves; one that creeps up to its level gives a time that moves a lot. The run knows both numbers at the moment of the crossing, so it knows the slope of the time. Everything the event then sets in motion, a bit that flips, a switch that closes, a pulse that starts, inherits that slope.</p>
+
+<p>Look once more at the signal's table. The slope of <code>cap</code> along <code>vth.dc</code> should be zero, since no threshold moves the charging of a capacitor, and the run prints −4.9&nbsp;·&nbsp;10<sup>−7</sup>. The threshold moves the edge, the solver lands a step on the edge, and the small error of the steps moves with them. A slope is as exact as the run it comes from: tighten <code>reltol</code> and this one shrinks towards zero with the error.</p>
+
+<h4>A param without a slope</h4>
+
+<p>The comparator has a param of its own, <code>ttol</code>: how exactly the crossing is to be found in time. Ask for the slope of the edge along it:</p>
+
+<pre data-lang="sh">piperine run fire --gradients cmp.ttol</pre>
+
+<pre data-lang="text" data-cli-output="piperine run fire --gradients cmp.ttol" data-cli-project="edge" data-cli-stream="stderr">error: E0809: `Edge.cmp.ttol` has no gradient: it is structural: another value of it makes the instance again</pre>
+
+<p>The run is refused before it starts. <code>ttol</code> is an argument of <code>above</code>, and such an argument is part of how the instance is built: another value of it makes another detector, and two detectors have no slope between them. The table of params of <code>piperine info</code> says so ahead of any run, in its last column:</p>
+
+<pre data-lang="sh">piperine info fire</pre>
+
+<pre data-lang="text" data-cli-output="piperine info fire" data-cli-project="edge" data-cli-lines="1-10">info fire: top Edge
+
+params
+path           type  value         where                             origin     structural  gradient
+Edge.r         f64   1.000000e3    ((r &gt;= 100.0) &amp;&amp; (r &lt;= 10000.0))  default    false       yes
+Edge.v1.dc     f64   1.000000e0    -                                 placement  false       yes
+Edge.r1.r      f64   1.000000e3    (r &gt; 0.0)                         placement  false       yes
+Edge.c1.c      f64   1.000000e-6   (c &gt; 0.0)                         placement  false       yes
+Edge.vth.dc    f64   5.000000e-1   -                                 placement  false       yes
+Edge.cmp.ttol  f64   1.000000e-12  -                                 default    true        structural
+
+ports
+name  direction  type
+
+streams
+stream       fields
+Edge.edge    t: f64
+Edge.checks  margin: f64
+
+aliases
+alias  target  bindings  instances
+
+opvars
+path            type
+Edge.c1.q       f64
+Edge.cmp.over   f64
+Edge.cmp.under  f64
+
+items
+item  kind  type
+
+sites
+site         fields
+Edge.edge    t: f64
+Edge.checks  kind: str, name: str, margin: f64
+Edge.checks  kind: str, name: str, margin: f64</pre>
+
+<h3>What has no gradient, and why</h3>
+
+<p>A slope exists only where a small change of the param makes a small change of the result. Where that fails, the tool does not print a zero or a guess. It refuses by name, or puts a diagnostic in the place of the number. The cases are worth knowing, because each one says something true about the circuit:</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>What happened</th><th>Why there is no slope</th></tr></thead>
+<tbody>
+<tr><td>E0809</td><td>The run asks for the gradient by a param that has none. It is refused before it starts, with the reason: the param only selects (it is read by an <code>if</code>, a <code>match</code> or a generation and by nothing else), it feeds only values that are not real numbers, it changes the structure, it is not an <code>f64</code>, or the run excludes it with <code>exclude_gradients</code>.</td><td>Such a param does not move anything smoothly. It switches between circuits, and two circuits have no slope between them.</td></tr>
+<tr><td>E0807</td><td>A <code>cross</code> fired where its expression only just touches the level: a grazing crossing. The diagnostic names the <code>cross</code> and the time, and stands in for the number of every record that depends on that event.</td><td>A touch more of the param and the waveform misses the level altogether. The event's time has no slope at the point where the event is about to vanish.</td></tr>
+<tr><td>E0808</td><td>An event would appear, disappear or change places with another for a tiny change of the param. The diagnostic names the event.</td><td>The run on either side of that change is a different sequence of events. The result jumps there.</td></tr>
+<tr><td>P0010</td><td>The run asks for what is not built yet or cannot be: gradients in an analysis other than <code>op</code>, <code>dc</code> and <code>transient</code>; through a reaction that runs a firmware; or together with a <code>set</code> of a param in the middle of the run.</td><td>A firmware cannot be run again a little differently to see what changes, and a param with two values in one run has no single slope.</td></tr>
+</tbody></table></div>
+
+<p>Two things about these. First, a diagnostic replaces only the numbers that depend on the event it names. The rest of the table keeps its slopes. Second, a value that is not a real number, a <code>bool</code> or a count, never has a slope of its own, and that is not an error. It acts on the result through the <em>times</em> of the events it causes, and those times do have slopes: a comparator's edge moves earlier or later as a threshold moves, and everything after the edge feels it. This is how a gradient passes through the switching of a converter.</p>
+
+<p><code>piperine info</code> tells you ahead of any run which params have a gradient: its table of params has a column <code>gradient</code>, with <code>yes</code> or the reason why not. In a search that follows the slopes (chapter 37, <code>method = "gradient"</code>), a candidate that meets E0807 or E0808 makes the search shrink its region and try nearer; if it cannot get away from the event, the search ends with that diagnostic and not with a made-up answer.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In <code>edge</code>, ask for the slope of the edge's time along <code>c1.c</code>. Work it out first: the time is proportional to the capacitance, as it is to the resistance. Then raise the threshold to 0.9&nbsp;V with <code>--param vth.dc=0.9</code> and ask for the slope along <code>vth.dc</code> again. It was 2&nbsp;ms per volt at 0.5&nbsp;V. Why is it five times larger now, and what happens to it as the threshold nears 1&nbsp;V?</p>
+</div>
+</section>
+
+<!-- ===================================================== 37 -->
+<section id="sizing" class="chapter">
+<p class="ch-num">Chapter 37</p>
+<h2>Sizing a circuit</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can size a circuit with a search and say how far the answer can be trusted. You can choose the params to free and their ranges, read every line the search prints, tell why it stopped, and notice a search that ended in the wrong place. You also know the two search methods and when to use each.</p>
+</div>
+
+<p>Chapter 35 wrote the four wishes of the amplifier stage as margins and found, on a map, where a design can exist. Chapter 36 read the slopes of those margins at one design. This chapter lets a program choose the values: it takes the third loop of chapter 11, the search, to that same stage, where the pencil gets slow. You need chapters 10, 11 and 35; the second search method also uses the slopes of chapter 36.</p>
+
+<p>Three words first. <strong>Sizing</strong> is choosing the values of a design: a resistor, a bias voltage, a gain of a controller. <strong>Optimization</strong> is letting a program do it: the program tries values, runs the circuit with them, and keeps what is better. Each set of values it tries is a <strong>candidate</strong>, and the program that tries them is the <strong>search</strong>.</p>
+
+<h3>What a search needs from you</h3>
+
+<p>A search is patient and fast, and it knows nothing about your circuit. It cannot tell a good amplifier from a bad one unless a number says so. That leaves three jobs to you, and the chapter follows them in order; the first half of the first one, the wishes, is done since chapter 35:</p>
+
+<ol class="steps">
+<li><strong>Before the search, say what is good and what may change.</strong> You write each wish as a number the model computes, and you name the params the search may move and how far.</li>
+<li><strong>During the search, read what it does.</strong> Every candidate is a line. The lines show whether the search is climbing, stuck or lost.</li>
+<li><strong>After the search, check the answer.</strong> A search finds the best of what it tried. Whether that is the best there is, and whether it survives real parts, is still your question.</li>
+</ol>
 
 <h3>Free the params, and fence them</h3>
 
@@ -27603,7 +28886,7 @@ stopped: converged after 419 candidates
 
 <p><strong><code>max_iterations</code></strong> means the budget ended first. The budget is an entry of <code>optimize</code>, 200 for each varied param when you give none, so 400 here. It counts the moves of the search, and one move may try more than one candidate, so the count of candidates is of the same size and not equal. A search that ends this way gives the best candidate it has. That is an answer you can use; it is not a failure, and <code>piperine test</code> passes it.</p>
 
-<p>The budget is also a tool. A search usually gains most of what it will ever gain early, and then polishes. When each candidate is expensive, a small budget buys most of the result for a fraction of the cost. The converter later in this chapter uses one.</p>
+<p>The budget is also a tool. A search usually gains most of what it will ever gain early, and then polishes. When each candidate is expensive, a small budget buys most of the result for a fraction of the cost. The converter of chapter 39 uses one.</p>
 
 <h3>A candidate that fails</h3>
 
@@ -27623,7 +28906,7 @@ optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed",
 <pre data-lang="text" data-cli-output="piperine run starved" data-cli-project="stage">run starved: transient, top Stage, optimize 2 params
 candidate 0: Stage.vg = 0.9, Stage.rd = 5000 | gain = -5.995020e-1, speed = 9.994445e-1, bias = 1.083323e0, power = 1.999875e-1 | feasible
 candidate 1: Stage.vg = 0.9600000000000002, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
-candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: solver
+candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: Transient: exceeded the 150 step budget at t = 9.786625e-7 s of 1.000000e-6 s (97.87% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 1.152e-10 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
 candidate 3: Stage.vg = 0.9600000000000002, Stage.rd = 2549.9999999999995 | gain = -7.651456e-1, speed = 1.000000e0, bias = 1.300344e0, power = -5.801380e-2 | infeasible
 candidate 4: Stage.vg = 0.9450000000000001, Stage.rd = 3774.9999999999995 | gain = -6.636488e-1, speed = 1.000005e0, bias = 1.127038e0, power = 9.862238e-3 | feasible
 candidate 5: Stage.vg = 0.8849999999999998, Stage.rd = 3775 | gain = -7.089486e-1, speed = 1.000002e0, bias = 1.283700e0, power = 2.588613e-1 | feasible
@@ -27631,15 +28914,15 @@ candidate 6: Stage.vg = 0.90375, Stage.rd = 4081.2499999999995 | gain = -6.70032
 candidate 7: Stage.vg = 0.9412499999999999, Stage.rd = 4693.75 | gain = -5.853091e-1, speed = 9.998005e-1, bias = 9.884236e-1, power = 2.648026e-2 | feasible
 candidate 8: Stage.vg = 0.96, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
 candidate 9: Stage.vg = 0.8962500000000002, Stage.rd = 5918.75 | gain = -5.303500e-1, speed = 9.964923e-1, bias = 9.755492e-1, power = 2.149178e-1 | feasible
-candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: solver
+candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: Transient: exceeded the 150 step budget at t = 9.957028e-7 s of 1.000000e-6 s (99.57% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 1.152e-10 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
 candidate 11: Stage.vg = 0.9375, Stage.rd = 5612.5 | gain = -5.083478e-1, speed = 9.977766e-1, bias = 8.547666e-1, power = 4.295762e-2 | feasible
-candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: solver
+candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: Transient: exceeded the 150 step budget at t = 9.074967e-7 s of 1.000000e-6 s (90.75% of the run) with dt = 3.848e-9 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 6.674e-11 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
 candidate 13: Stage.vg = 0.8925000000000001, Stage.rd = 6837.500000000001 | gain = -4.625762e-1, speed = 9.874087e-1, bias = 8.721875e-1, power = 2.297075e-1 | feasible
 candidate 14: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1 | feasible
 best: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1
-stopped: max_iterations after 12 candidates</pre>
+stopped: max_iterations (6 iterations) after 15 candidates, 3 failed</pre>
 
-<p>Candidates 2, 10 and 12 have no margins. Their line ends in <code>failed: solver</code>: the transient ran out of steps. A failed candidate is in the first group of the table above, below everything that ran, and the search simply turns away from it. The last line counts 12 candidates and the list has 15 lines: the count is of the runs that finished. A candidate stopped by a <code>where</code> has a line of the same shape, ending in <code>not simulated: E0802</code>.</p>
+<p>Candidates 2, 10 and 12 have no margins. Their line ends in <code>failed:</code> and what the solver said: the transient ran out of steps. A failed candidate is in the first group of the table above, below everything that ran, and the search simply turns away from it. The last line counts all 15 candidates of the list, and says that 3 of them failed. A candidate stopped by a <code>where</code> has a line of the same shape, ending in <code>not simulated: E0802</code>.</p>
 
 <p>One failed candidate costs nothing. Many are a wall. A search cannot see through a region where every run fails; it walks along the edge of it and stops there. The same search with this step budget and no limit on its moves ends at <code>rd</code>&nbsp;=&nbsp;9.8&nbsp;kΩ and says <code>converged</code>, far from the answer, because every candidate with a slower drain needed more steps than it was given. So read the list for failures before you read the result, and when you see many, run one of them alone. Chapter 11 tells you how to read what the solver says then.</p>
 
@@ -27728,7 +29011,7 @@ stopped: converged after 339 candidates
 <pre data-lang="sh">piperine test sum</pre>
 <pre data-lang="text" data-cli-output="piperine test sum" data-cli-project="stage">PASS sum (657 candidates)
 best: Stage.vg = 0.8346192448126173, Stage.rd = 16693.074374424825 | gain = 1.188154e-1, power = 4.401427e-1, speed = 2.058076e-11, bias = 1.923766e-1
-stopped: max_iterations after 657 candidates
+stopped: max_iterations (400 iterations) after 657 candidates
 1 runs, 1 passed, 0 failed</pre>
 </div>
 
@@ -27784,6 +29067,114 @@ from vg = 1.4 V, rd = 45 k: gain margin -1.000 after 391 candidates</pre>
 <li><strong>Read the margins of the winner, not only the word <code>converged</code>.</strong> The word says the search is done. The margins say whether you are.</li>
 <li><strong>Try a second start</strong> when the result matters. Two starts that end in the same place are not a proof, and they are far better than one.</li>
 </ul>
+
+<h3>Two ways to search</h3>
+
+<p>Every search so far used the default method, <code>nelder-mead</code>. There is a second one, and choosing between them is part of the job.</p>
+
+<h4>The simplex: compare and move</h4>
+
+<p>The default method keeps a small set of candidates: one more than the number of freed params, so three for the amplifier. Three points in a plane are a triangle, and the general name of the shape is a <strong>simplex</strong>. The first simplex is the start and one candidate beside it for each param, a twentieth of the range away: the candidates 0, 1 and 2 you read in the list. Then it repeats one move. Take the worst corner of the simplex and try its mirror image through the others. If that is better than everything, try twice as far. If it is worse, try halfway. If nothing helps, shrink the whole simplex toward its best corner. The simplex tumbles uphill and gets smaller as it nears a top. The rings of candidates at the end are there because a simplex can also shrink onto the edge of a constraint and stop short; the rings look along the edge.</p>
+
+<p>This method only ever compares two candidates. It never needs to know <em>how much</em> better one is, nor why. That is its strength: any margin will do, smooth or not, from any analysis, a yield included. It is also its cost. It learns one comparison from each run, so it needs many runs, and more for each param you free: some 500 for the two params of the amplifier, and the first search of the converter of chapter 39, with three, is stopped by its budget.</p>
+
+<h4>The gradient: follow the slope</h4>
+
+<p>The other method asks more of each run. Besides the margins, it asks for their <strong>gradient</strong>: the slope of every margin along every freed param, that is, how much the margin changes for a small change of the param. With the slopes in hand, the search no longer has to feel around. At the best candidate so far it treats each margin as a straight line with that slope, works out where those lines promise the best score with every constraint met, and tries that point. It trusts the lines only inside a region around the candidate, a quarter of each range at first. When a step delivers at least three quarters of what the lines promised, the region doubles; when it does not, the region halves. The search ends when the region is smaller than a millionth of each range, or after <code>max_iterations</code> candidates.</p>
+
+<p>You ask for it with one entry:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.steep]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"], method = "gradient" }</pre>
+
+<p>Everything else is the same: the same box, the same start, the same order of candidates, the same lines printed, the same report. In Python it is the keyword <code>method="gradient"</code> of <code>optimize</code>. Each candidate is still one run, a slower one, since the slopes are computed along with it. What changes is how many candidates it takes: each run now tells the search which way is up, along every param at once.</p>
+
+<h4>The two on the same stage</h4>
+
+<p>Add that run to the manifest and let it go:</p>
+
+<pre data-lang="sh">piperine test steep</pre>
+<pre data-lang="text" data-cli-output="piperine test steep" data-cli-project="stage">PASS steep (24 candidates)
+best: Stage.vg = 0.8546886135275102, Stage.rd = 16692.471845429598 | gain = 1.857754e-1, speed = 1.707070e-6, bias = 2.602676e-8, power = 3.709739e-1
+stopped: converged after 24 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>The same corner: <code>vg</code>&nbsp;=&nbsp;0.8547&nbsp;V, <code>rd</code>&nbsp;=&nbsp;16.69&nbsp;kΩ, a gain margin of 0.186, with <code>speed</code> and <code>bias</code> at zero. The simplex needed 498 candidates to get there. The slopes needed 24.</p>
+
+<p>The delay of chapter 36 shows how far that can go. Its bench writes two margins at the edge: <code>late</code> is zero when the edge comes at 1&nbsp;ms and positive after it, and <code>soon</code> grows as the edge comes earlier. Ask for the earliest edge that is not before 1&nbsp;ms, with the charging resistor free:</p>
+
+<!-- cli-file: edge/Piperine.toml -->
+<pre data-lang="toml">[run.delay]
+bench = "benches/edge.msl"
+analysis = "transient"
+stop = 4e-3
+max_step = 10e-6
+streams = ["sim"]
+optimize = { vary = ["r"], objectives = ["soon"], constraints = ["late"], method = "gradient" }</pre>
+
+<pre data-lang="sh">piperine test delay</pre>
+<pre data-lang="text" data-cli-output="piperine test delay" data-cli-project="edge">PASS delay (2 candidates)
+best: Edge.r = 1442.678860010845 | soon = 4.999994e-1, late = 1.182876e-6
+stopped: converged after 2 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>Two candidates. The first guess, 1&nbsp;kΩ, fires at 693&nbsp;µs: too early. The time of the edge is a straight line in <code>r</code>, the search has the slope of that line from the first run, and one step along it lands on 1442.7&nbsp;Ω, where the edge comes at 1&nbsp;ms to a millionth. The pencil agrees: 1&nbsp;ms&nbsp;/&nbsp;(1&nbsp;µF&nbsp;·&nbsp;ln&nbsp;2) is 1442.7&nbsp;Ω. Take <code>method</code> out of the run and the simplex finds the same resistor in 92 candidates. Note what the search walked through here: the margins hang on the time of an event, and the event is a comparator's edge. A search by slopes can size what happens in the digital half of a design, as long as it happens at a time that moves smoothly.</p>
+
+<h4>Which one</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th></th><th><code>nelder-mead</code> (the default)</th><th><code>gradient</code></th></tr></thead>
+<tbody>
+<tr><td>What it needs from a run</td><td>the margins</td><td>the margins and their slopes</td></tr>
+<tr><td>Analyses</td><td>any</td><td><code>op</code>, <code>dc</code> and <code>transient</code>; another is refused (P0010)</td></tr>
+<tr><td>A yield as the objective</td><td>yes</td><td>no: a count of draws has no slope (P0010)</td></tr>
+<tr><td>Params</td><td>any <code>f64</code></td><td>an <code>f64</code> that has a gradient; another is refused before any candidate runs (E0809)</td></tr>
+<tr><td>A margin that moves in steps or jumps</td><td>works, slowly</td><td>has no slope to follow</td></tr>
+<tr><td>Candidates, as params are added</td><td>grow fast</td><td>grow slowly</td></tr>
+<tr><td>A local optimum</td><td>possible</td><td>possible</td></tr>
+</tbody></table></div>
+
+<p>So: use the gradient method when the margins are smooth, the analysis is one it takes, and each candidate is expensive or the params are many. A converter that switches for a hundred periods per candidate is that case. Keep the simplex for a yield, for a margin that counts something, and for the first rough look at a new problem, where its indifference to what a margin is made of is worth more than speed. Neither method saves you from the checks of this part: a second start, the margins of the winner, the real parts.</p>
+
+<h3>The entries of optimize</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Entry</th><th>Value</th><th>When left out</th></tr></thead>
+<tbody>
+<tr><td><code>vary</code></td><td>The params to free, by path below the top. Each an <code>f64</code>, each once.</td><td>required</td></tr>
+<tr><td><code>objectives</code></td><td>The margins to make large, by bare name or by path.</td><td>required, unless the objective is a yield</td></tr>
+<tr><td><code>constraints</code></td><td>The margins to keep at zero or above.</td><td>none</td></tr>
+<tr><td><code>combine</code></td><td><code>"worst"</code> or <code>"sum"</code>: how several objectives become one number.</td><td><code>"worst"</code></td></tr>
+<tr><td><code>objective</code></td><td><code>"targets"</code> or <code>"yield"</code>. A yield needs <code>mc</code> and <code>vary</code> in the run, and the constraints then go in <code>mc</code>.</td><td><code>"targets"</code></td></tr>
+<tr><td><code>method</code></td><td><code>"nelder-mead"</code> or <code>"gradient"</code>.</td><td><code>"nelder-mead"</code></td></tr>
+<tr><td><code>max_iterations</code></td><td>The budget of the search, in moves.</td><td>200 for each varied param</td></tr>
+</tbody></table></div>
+
+<p>An <code>optimize</code> is written in the manifest and has no flags of its own: it is a problem a project keeps. The other flags of a run still apply to it, so <code>--param</code> moves the start and <code>--jobs</code> sets how many candidates run at once when the search has several to try. A name in <code>objectives</code> or <code>constraints</code> that no <code>target</code> of the design writes is refused (E0801).</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The stage has a wish nobody wrote down: the transistor should stay a current source, which it is only while the drain rests above the overdrive, <code>vg</code> less 0.5&nbsp;V. Add a fifth margin for it to the bench, as a share of the overdrive, and name it in the constraints of <code>size</code>. Does the winner move? Then start the search from <code>vg</code>&nbsp;=&nbsp;1.4&nbsp;V and <code>rd</code>&nbsp;=&nbsp;45&nbsp;kΩ again, where the new margin is deeply negative, and read the first twenty candidates: what is the search working on?</p>
+</div>
+</section>
+
+<!-- ===================================================== 38 -->
+<section id="tolerances" class="chapter">
+<p class="ch-num">Chapter 38</p>
+<h2>Parts that are not exact</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can check a sized design against parts that are not exact, say what share of the units will work and how far that number can be trusted, find which limit fails and which part makes it fail, and let the search look for the values that pass the most units.</p>
+</div>
+
+<p>The search of chapter 37 answered for one exact circuit: this transistor, this resistor, this load. Nobody builds that circuit. A resistor is its value give or take a percent, a transistor is whatever the wafer made of it, and the design has to work for nearly all of them. The share of the units that meet every wish is the <strong>yield</strong>, and the tool that counts it is the Monte Carlo run of chapter 11: build the circuit many times over with parts drawn at random, and count. You need chapters 35 and 37, and the slopes of chapter 36 for one section.</p>
 
 <h3>Will it survive real parts?</h3>
 
@@ -27855,7 +29246,7 @@ optimize = { vary = ["vg", "rd"], objective = "yield", max_iterations = 40 }</pr
 <pre data-lang="sh">piperine test center</pre>
 <pre data-lang="text" data-cli-output="piperine test center" data-cli-project="stage">PASS center (90 candidates)
 best: Stage.vg = 0.8495808288574218, Stage.rd = 15423.073806762699 | yield = 8.000000e-1
-stopped: max_iterations after 90 candidates
+stopped: max_iterations (40 iterations) after 90 candidates
 1 runs, 1 passed, 0 failed</pre>
 
 <p>From 25&nbsp;% to 80&nbsp;%, by moving <code>rd</code> down to 15.4&nbsp;kΩ and <code>vg</code> down by 5&nbsp;mV: away from both edges. The budget of 40 moves is there on purpose. A yield is a count, so it moves in steps of one unit in a hundred. Near the top, many candidates have the same count, the search has nothing to compare, and it would spend hundreds of expensive candidates to learn nothing more. Left to converge, this search runs more than three times as long and gains one unit in a hundred.</p>
@@ -28928,9 +30319,277 @@ yield: 78.5 % (1571 of 2000 draws)
 
 <p>Each dot is a unit, placed by its <code>speed</code> and <code>bias</code> margins. In the corner design the cloud is centered on the crossing of the two limits, and three quarters of it is outside. The centered design moved the cloud up and to the right as far as it could go. It cannot go further, because another limit waits on the other side: with less <code>rd</code> the gain falls under 10. The cloud is wider than the room between the limits. No choice of <code>vg</code> and <code>rd</code> passes every unit; for that you need better parts or a looser wish. That, too, is a result, and you have it before the first board is built.</p>
 
+<h3>How far to trust a yield</h3>
+
+<p>A yield is a count of random draws, so it has an error of its own, and you should know its size before you compare two of them. Run the centered design six times with a hundred draws each, changing nothing but the seed:</p>
+
+<pre data-lang="sh">piperine run proof --mc draws=100,seed=14 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run proof --mc draws=100,seed=14 --jobs 4" data-cli-project="stage" data-cli-lines="103">run proof: transient, top Stage, 100 draws, seed 14, 4 at once
+draw  Stage.rd    Stage.cl.c    Stage.m1.k   Stage.m1.vt  Stage.gain    Stage.speed   Stage.bias    Stage.power
+0     1.549774e4  1.003058e-12  2.011262e-3  5.110528e-1  5.679458e-2   1.985574e-1   2.614273e-1   4.236943e-1
+1     1.512979e4  9.842161e-13  1.806990e-3  4.915992e-1  -1.989577e-2  3.042672e-1   2.900053e-1   4.210121e-1
+2     1.548347e4  1.082220e-12  1.871027e-3  5.180282e-1  -3.800303e-2  -1.126564e-2  4.229125e-1   4.857403e-1
+3     1.548492e4  1.014927e-12  1.876721e-3  5.020162e-1  1.154609e-2   1.700438e-1   2.870743e-1   4.331545e-1
+4     1.573844e4  1.052033e-12  2.115200e-3  4.948228e-1  1.826971e-1   2.415703e-2   4.109097e-3   3.344100e-1
+5     1.547289e4  1.034181e-12  1.910146e-3  4.941486e-1  5.201514e-2   1.214509e-1   1.940616e-1   3.966459e-1
+6     1.550239e4  1.009852e-12  1.975259e-3  4.857533e-1  1.156571e-1   1.801350e-1   6.091088e-2   3.462598e-1
+7     1.539598e4  1.028710e-12  2.082090e-3  5.094701e-1  9.190047e-2   1.493805e-1   2.047792e-1   3.978089e-1
+8     1.514939e4  9.685751e-13  2.206544e-3  5.034246e-1  1.588417e-1   3.379487e-1   8.085865e-2   3.389271e-1
+9     1.537633e4  1.077809e-12  1.899935e-3  4.951110e-1  3.704998e-2   2.155049e-2   2.203535e-1   4.031164e-1
+10    1.533106e4  8.802352e-13  1.899039e-3  5.007947e-1  1.696166e-2   5.085845e-1   2.740665e-1   4.223751e-1
+11    1.520277e4  9.174302e-13  2.164046e-3  4.946014e-1  1.695549e-1   4.455740e-1   2.243164e-2   3.181895e-1
+12    1.522672e4  1.034135e-12  1.976321e-3  5.107144e-1  2.129341e-2   1.649401e-1   3.099927e-1   4.325734e-1
+13    1.543606e4  1.013151e-12  1.905628e-3  5.103138e-1  -5.215944e-4  1.829863e-1   3.390818e-1   4.515756e-1
+14    1.526306e4  1.024436e-12  1.954751e-3  5.055225e-1  2.804790e-2   1.834574e-1   2.782295e-1   4.214384e-1
+15    1.554980e4  1.055091e-12  1.972777e-3  5.126139e-1  3.526579e-2   5.105870e-2   2.984852e-1   4.399226e-1
+16    1.560429e4  9.806186e-13  1.964167e-3  5.108248e-1  3.984332e-2   2.385479e-1   2.843157e-1   4.364304e-1
+17    1.546905e4  1.086056e-12  1.961829e-3  5.049832e-1  4.733139e-2   -1.927538e-2  2.482695e-1   4.175219e-1
+18    1.552646e4  9.548205e-13  1.903543e-3  4.845523e-1  8.036946e-2   3.144975e-1   1.089283e-1   3.658288e-1
+19    1.531533e4  1.067532e-12  2.186169e-3  5.157700e-1  1.193831e-1   6.099164e-2   1.952712e-1   3.909128e-1
+20    1.561780e4  9.760954e-13  2.110810e-3  5.100435e-1  1.210195e-1   2.478031e-1   1.662497e-1   3.915595e-1
+21    1.538539e4  9.906657e-13  1.911645e-3  5.129048e-1  -8.277152e-3  2.483590e-1   3.607361e-1   4.582143e-1
+22    1.517012e4  9.175559e-13  2.100136e-3  5.275021e-1  2.775878e-2   4.497414e-1   3.727671e-1   4.552845e-1
+23    1.527135e4  9.816589e-13  1.908810e-3  4.987477e-1  2.417945e-2   2.884206e-1   2.548567e-1   4.125692e-1
+24    1.553995e4  1.026610e-12  1.944234e-3  4.916084e-1  8.310432e-2   1.296830e-1   1.366179e-1   3.770704e-1
+25    1.545486e4  1.030905e-12  1.895704e-3  5.038166e-1  1.452005e-2   1.333732e-1   2.903840e-1   4.333372e-1
+26    1.542255e4  1.027669e-12  2.034808e-3  5.074293e-1  7.535016e-2   1.474721e-1   2.190558e-1   4.044004e-1
+27    1.590809e4  9.989029e-13  2.012892e-3  4.890673e-1  1.560539e-1   1.403397e-1   1.571444e-2   3.458854e-1
+28    1.547714e4  1.013981e-12  2.107134e-3  5.103399e-1  1.080225e-1   1.737400e-1   1.859799e-1   3.936788e-1
+29    1.528585e4  9.916817e-13  1.986098e-3  5.047421e-1  4.846265e-2   2.616999e-1   2.455948e-1   4.094910e-1
+30    1.547261e4  1.034928e-12  1.890642e-3  5.026464e-1  1.639610e-2   1.195747e-1   2.827290e-1   4.310186e-1
+31    1.546531e4  1.080202e-12  1.981786e-3  5.022680e-1  6.605134e-2   -2.240418e-3  2.093681e-1   4.022886e-1
+32    1.533959e4  9.760498e-13  2.238969e-3  4.979921e-1  2.092917e-1   2.912820e-1   -1.917869e-2  3.079951e-1
+33    1.549576e4  9.889080e-13  1.910444e-3  4.812435e-1  9.193777e-2   2.348614e-1   7.630278e-2   3.519401e-1
+34    1.578174e4  9.623481e-13  2.015519e-3  5.012189e-1  1.097173e-1   2.569798e-1   1.414129e-1   3.884372e-1
+35    1.540811e4  1.089249e-12  1.944566e-3  5.033238e-1  3.899827e-2   -1.619501e-2  2.530342e-1   4.170736e-1
+36    1.541666e4  9.965940e-13  1.831071e-3  5.017942e-1  -1.678307e-2  2.284491e-1   3.271341e-1   4.462356e-1
+37    1.547563e4  9.239779e-13  2.071228e-3  5.165681e-1  6.907151e-2   3.945603e-1   2.687026e-1   4.256915e-1
+38    1.540178e4  1.003467e-12  1.938432e-3  5.088951e-1  1.866217e-2   2.134611e-1   3.059801e-1   4.374599e-1
+39    1.555130e4  9.873376e-13  1.855174e-3  4.972548e-1  1.795566e-2   2.299808e-1   2.576094e-1   4.242062e-1
+40    1.573232e4  1.022147e-12  1.895224e-3  5.076975e-1  2.090045e-2   1.079038e-1   2.977122e-1   4.461259e-1
+41    1.555817e4  1.026254e-12  2.110840e-3  4.850638e-1  1.987900e-1   1.273241e-1   -6.839181e-2  2.987382e-1
+42    1.537356e4  1.118732e-12  1.970919e-3  4.943353e-1  7.795238e-2   -9.213368e-2  1.565402e-1   3.781039e-1
+43    1.533184e4  1.000883e-12  1.985565e-3  5.067558e-1  4.520511e-2   2.314414e-1   2.590385e-1   4.165235e-1
+44    1.517996e4  1.077436e-12  2.144104e-3  4.894474e-1  1.738133e-1   5.988621e-2   -9.065826e-3  3.047153e-1
+45    1.525708e4  1.095233e-12  1.962254e-3  4.899315e-1  7.826603e-2   -3.074050e-3  1.362916e-1   3.653931e-1
+46    1.553675e4  1.052448e-12  1.925247e-3  5.007266e-1  4.503234e-2   6.068166e-2   2.330313e-1   4.141751e-1
+47    1.524401e4  1.012219e-12  2.118943e-3  5.016392e-1  1.255530e-1   2.174552e-1   1.204315e-1   3.586065e-1
+48    1.549794e4  9.917295e-13  2.016604e-3  4.940611e-1  1.127184e-1   2.273729e-1   1.038776e-1   3.627066e-1
+49    1.549591e4  9.021795e-13  2.022754e-3  4.986078e-1  1.017145e-1   4.409789e-1   1.410275e-1   3.770076e-1
+50    1.511842e4  9.647374e-13  2.051873e-3  5.004333e-1  8.468716e-2   3.514987e-1   1.741456e-1   3.745955e-1
+51    1.513179e4  9.977972e-13  1.960189e-3  4.876336e-1  7.510098e-2   2.713023e-1   1.307350e-1   3.579350e-1
+52    1.547055e4  1.091407e-12  1.920860e-3  4.987670e-1  4.403176e-2   -3.455912e-2  2.259595e-1   4.089259e-1
+53    1.532807e4  1.015589e-12  1.959053e-3  4.876780e-1  8.828184e-2   1.948619e-1   1.110840e-1   3.584647e-1
+54    1.536662e4  9.741339e-13  2.084872e-3  5.052112e-1  1.049188e-1   2.918702e-1   1.667496e-1   3.818094e-1
+55    1.551101e4  1.038311e-12  1.980654e-3  4.997165e-1  7.642915e-2   1.036177e-1   1.829268e-1   3.938215e-1
+56    1.539037e4  1.027063e-12  2.088837e-3  4.793170e-1  1.919735e-1   1.545138e-1   -8.659366e-2  2.839961e-1
+57    1.513634e4  1.059542e-12  2.029344e-3  5.080203e-1  5.074522e-2   1.153060e-1   2.566725e-1   4.080496e-1
+58    1.517864e4  9.915362e-13  1.952289e-3  4.985256e-1  4.180750e-2   2.790432e-1   2.281590e-1   3.984277e-1
+59    1.537458e4  1.055902e-12  1.881722e-3  5.038541e-1  1.697351e-3   8.132080e-2   3.089886e-1   4.376386e-1
+60    1.537349e4  9.968067e-13  1.949247e-3  5.124650e-1  1.176633e-2   2.349187e-1   3.308047e-1   4.461134e-1
+61    1.575049e4  1.049530e-12  1.865466e-3  5.036181e-1  1.801759e-2   2.908124e-2   2.845091e-1   4.417352e-1
+62    1.536537e4  9.640990e-13  2.034106e-3  5.131189e-1  5.321125e-2   3.163347e-1   2.755418e-1   4.242412e-1
+63    1.544011e4  9.751780e-13  2.140671e-3  4.890900e-1  1.931989e-1   2.778372e-1   -3.989415e-2  3.044500e-1
+64    1.584426e4  1.023976e-12  1.981188e-3  5.009548e-1  9.596547e-2   8.295918e-2   1.601402e-1   3.979422e-1
+65    1.552395e4  1.071613e-12  2.092373e-3  4.992013e-1  1.397681e-1   1.022299e-2   8.827321e-2   3.577434e-1
+66    1.557556e4  1.051825e-12  2.061407e-3  4.940425e-1  1.431964e-1   5.511543e-2   5.870170e-2   3.484798e-1
+67    1.542013e4  9.655796e-13  1.985152e-3  4.950944e-1  8.670133e-2   3.044326e-1   1.470447e-1   3.762872e-1
+68    1.557569e4  9.509474e-13  2.158040e-3  4.946933e-1  1.946084e-1   3.164865e-1   -1.411828e-2  3.204340e-1
+69    1.535044e4  9.658941e-13  2.028298e-3  4.958591e-1  1.029215e-1   3.141889e-1   1.266339e-1   3.654776e-1
+70    1.548415e4  9.564032e-13  1.926177e-3  4.959548e-1  5.622970e-2   3.170223e-1   1.957773e-1   3.977497e-1
+71    1.553618e4  1.040163e-12  1.888648e-3  5.074140e-1  5.506417e-3   9.417787e-2   3.184229e-1   4.471315e-1
+72    1.564426e4  9.355788e-13  1.957588e-3  5.125184e-1  3.382779e-2   3.437540e-1   3.000898e-1   4.439199e-1
+73    1.520276e4  1.014115e-12  1.919111e-3  4.985338e-1  2.570626e-2   2.196724e-1   2.517138e-1   4.086786e-1
+74    1.548926e4  1.030552e-12  2.071188e-3  4.983305e-1  1.285008e-1   1.281224e-1   1.006053e-1   3.610821e-1
+75    1.548268e4  9.766406e-13  2.198633e-3  4.940775e-1  2.119081e-1   2.675749e-1   -4.277362e-2  3.052470e-1
+76    1.541870e4  9.524406e-13  1.926718e-3  5.080652e-1  1.608388e-2   3.362279e-1   3.061215e-1   4.381322e-1
+77    1.532033e4  1.098000e-12  2.022567e-3  5.001794e-1  8.426112e-2   -2.319263e-2  1.736168e-1   3.826307e-1
+78    1.560926e4  9.545800e-13  1.915428e-3  4.816609e-1  1.015569e-1   3.026846e-1   6.347461e-2   3.517212e-1
+79    1.526431e4  9.902123e-13  2.127605e-3  4.830198e-1  1.921268e-1   2.685538e-1   -6.843698e-2  2.852200e-1
+80    1.532746e4  1.123040e-12  1.990840e-3  4.970350e-1  7.734430e-2   -9.481631e-2  1.695579e-1   3.813292e-1
+81    1.563691e4  9.851411e-13  1.943982e-3  4.795762e-1  1.262958e-1   2.216340e-1   1.581574e-2   3.345803e-1
+82    1.587857e4  9.493487e-13  1.846693e-3  4.944593e-1  4.282329e-2   2.752080e-1   2.090048e-1   4.177075e-1
+83    1.525461e4  1.019656e-12  1.920698e-3  4.995351e-1  2.712186e-2   1.970166e-1   2.539312e-1   4.115607e-1
+84    1.568958e4  9.856440e-13  1.980852e-3  4.900042e-1  1.191145e-1   2.118301e-1   7.549815e-2   3.596380e-1
+85    1.512045e4  1.005175e-12  1.975827e-3  5.090083e-1  1.900980e-2   2.552819e-1   3.059686e-1   4.269888e-1
+86    1.535455e4  1.033219e-12  2.174576e-3  5.047209e-1  1.531906e-1   1.448109e-1   9.522614e-2   3.533744e-1
+87    1.538739e4  1.082792e-12  1.963772e-3  5.255667e-1  -1.936218e-2  5.826082e-3   4.280003e-1   4.845130e-1
+88    1.530556e4  9.727500e-13  2.215731e-3  4.880495e-1  2.278031e-1   3.044408e-1   -9.712453e-2  2.759006e-1
+89    1.524547e4  9.799012e-13  2.084871e-3  5.064224e-1  9.235764e-2   2.966323e-1   1.902608e-1   3.861499e-1
+90    1.543144e4  9.478478e-13  1.966405e-3  4.877719e-1  9.944869e-2   3.451352e-1   9.469710e-2   3.563909e-1
+91    1.543036e4  9.894338e-13  1.975831e-3  4.863779e-1  1.088907e-1   2.440561e-1   7.404121e-2   3.483137e-1
+92    1.540049e4  1.030340e-12  2.181941e-3  4.781663e-1  2.497879e-1   1.441445e-1   -1.816643e-1  2.474273e-1
+93    1.554644e4  1.085400e-12  1.909077e-3  4.885280e-1  7.310599e-2   -3.268615e-2  1.377376e-1   3.777629e-1
+94    1.558186e4  1.025199e-12  1.826701e-3  5.063406e-1  -2.155880e-2  1.262100e-1   3.525793e-1   4.619048e-1
+95    1.553927e4  1.037020e-12  2.013498e-3  5.074201e-1  7.216970e-2   1.020188e-1   2.235422e-1   4.106062e-1
+96    1.536408e4  1.035889e-12  1.917197e-3  4.978444e-1  3.758745e-2   1.362454e-1   2.313778e-1   4.069458e-1
+97    1.546800e4  8.697692e-13  2.210419e-3  4.967198e-1  2.082147e-1   5.139652e-1   -2.400809e-2  3.118663e-1
+98    1.567886e4  9.782068e-13  1.946707e-3  5.008643e-1  6.592559e-2   2.327546e-1   2.033150e-1   4.081132e-1
+99    1.528959e4  1.048104e-12  1.968408e-3  4.915139e-1  7.918972e-2   1.174097e-1   1.420247e-1   3.689921e-1
+yield: 73 % (73 of 100 draws)</pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Seed</th><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th></tr></thead>
+<tbody>
+<tr><td>Yield of 100 draws</td><td>81&nbsp;%</td><td>78&nbsp;%</td><td>80&nbsp;%</td><td>73&nbsp;%</td><td>79&nbsp;%</td><td>84&nbsp;%</td></tr>
+</tbody></table></div>
+
+<p>One design, six answers, from 73&nbsp;% to 84&nbsp;%. Nothing is wrong with any of them. Each is a sample of a hundred from the same endless line of units, and samples differ. How much they differ follows from the count alone. If the true yield is <em>p</em> and you draw <em>N</em> units, the yield you count is off by about the square root of <em>p</em>&nbsp;·&nbsp;(1&nbsp;−&nbsp;<em>p</em>)&nbsp;/&nbsp;<em>N</em>, and by twice that now and then:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Draws</th><th>Typical error of a yield near 80&nbsp;%</th><th>What it can tell apart</th></tr></thead>
+<tbody>
+<tr><td>100</td><td>4 points</td><td>a design that works from one that does not</td></tr>
+<tr><td>500</td><td>1.8 points</td><td>80&nbsp;% from 70&nbsp;%</td></tr>
+<tr><td>2000</td><td>0.9 points</td><td>80&nbsp;% from 77&nbsp;%</td></tr>
+<tr><td>10&nbsp;000</td><td>0.4 points</td><td>80&nbsp;% from 78.5&nbsp;%</td></tr>
+</tbody></table></div>
+
+<p>The error shrinks with the square root of the draws: to halve it, draw four times as many. That is why the search for the yield could work with a hundred draws, it only had to tell better from worse on the same hundred, and why the proof took two thousand. It is also why a yield of 100&nbsp;% from a hundred draws is no promise. It says the yield is probably above 97&nbsp;%, and nothing finer.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Comparing two designs on different draws. If design A gets 81&nbsp;% on seed 11 and design B gets 78&nbsp;% on seed 12, you have learned nothing: the table above shows that one design does that to itself. Give both the same seed. Then every unit of A has a twin in B with the same part errors, and the difference of the two counts is the difference of the designs.</p>
+</div>
+
+<h3>Which limit fails, and which part does it</h3>
+
+<p>78.5&nbsp;% is a verdict. To improve it you need to know what the other 21.5&nbsp;% die of. The table of a Monte Carlo run has a column for each margin, so the answer is a count of the negative entries of each column. Write the table to a file with <code>--csv</code> and count them, for the two thousand draws of <code>proof</code>:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Margin</th><th>Draws that break it</th><th>Share</th></tr></thead>
+<tbody>
+<tr><td><code>gain</code></td><td>210</td><td>10.5&nbsp;%</td></tr>
+<tr><td><code>bias</code></td><td>147</td><td>7.4&nbsp;%</td></tr>
+<tr><td><code>speed</code></td><td>82</td><td>4.1&nbsp;%</td></tr>
+<tr><td><code>power</code></td><td>0</td><td>0&nbsp;%</td></tr>
+</tbody></table></div>
+
+<p>429 units fail, 419 of them on one limit and 10 on two. The gain is the main killer, the resting voltage comes second, and the current limit never matters. But a margin is not a part. You cannot buy a better <code>gain</code>; you can buy a better resistor or ask the foundry for a tighter transistor. So the next question is which part moves which margin, and chapter 36 has the tool for it. Ask for the slopes of the margins along the four parts that vary, at the centered design, rounded:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-lines="9-26">run look: transient, top Stage
+@9.000000e-7 Stage checks kind="target" name="gain" margin=7.952338e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=2.224614e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.778985e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=3.874929e-1
+
+time         Stage.rest  d(Stage.rest)/d(Stage.rd)  d(Stage.rest)/d(Stage.cl.c)  d(Stage.rest)/d(Stage.m1.k)  d(Stage.rest)/d(Stage.m1.vt)
+1.000000e-6  1.413478e0  -1.224995e-4               0.000000e0                   -9.432355e2                  1.077983e1
+
+gradients
+record                     field   param        value
+@9.000000e-7 Stage checks  margin  Stage.rd     7.009784e-5
+@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.m1.k   5.397617e2
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  -3.079953e0
+@9.000000e-7 Stage checks  margin  Stage.rd     -1.640121e-4
+@9.000000e-7 Stage checks  margin  Stage.cl.c   -2.525826e12
+@9.000000e-7 Stage checks  margin  Stage.m1.k   -1.426745e-5
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  -1.198371e-7
+@9.000000e-7 Stage checks  margin  Stage.rd     -1.020829e-4
+@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.m1.k   -7.860296e2
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  8.983195e0
+@9.000000e-7 Stage checks  margin  Stage.rd     6.124975e-10
+@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.m1.k   -3.062453e2
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  3.499946e0</pre>
+
+<p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Margin</th><th><code>rd</code></th><th><code>cl.c</code></th><th><code>m1.k</code></th><th><code>m1.vt</code></th><th>All four together</th><th>Spread of the 2000 draws</th></tr></thead>
+<tbody>
+<tr><td><code>gain</code></td><td>0.011</td><td>0</td><td>0.054</td><td>0.031</td><td>0.063</td><td>0.064</td></tr>
+<tr><td><code>speed</code></td><td>0.025</td><td>0.126</td><td>0</td><td>0</td><td>0.129</td><td>0.126</td></tr>
+<tr><td><code>bias</code></td><td>0.016</td><td>0</td><td>0.079</td><td>0.090</td><td>0.120</td><td>0.123</td></tr>
+<tr><td><code>power</code></td><td>0</td><td>0</td><td>0.031</td><td>0.035</td><td>0.047</td><td>0.048</td></tr>
+</tbody></table></div>
+
+<p>Each cell is a slope times a spread, without its sign. Independent errors do not add up plainly; their squares do. So the column "all four together" is the square root of the sum of the squares of its row. The last column is the standard deviation of that margin over the two thousand draws of <code>proof</code>. The two columns agree to a few percent: one run with slopes has predicted the spread that two thousand runs measured.</p>
+
+<p>And it says who is responsible, which the two thousand runs do not. Read the rows:</p>
+
+<ul>
+<li><strong>Gain</strong> spreads because of the transistor's <code>k</code>, and a little because of its threshold. The resistor, at one percent, hardly counts.</li>
+<li><strong>Speed</strong> is the load capacitor, alone.</li>
+<li><strong>Bias</strong> is the transistor again, <code>vt</code> and <code>k</code> in nearly equal parts.</li>
+</ul>
+
+<p>The estimate even gives the count. The gain margin of the centered design is 0.080 and its spread is 0.063, so the limit is 1.3 spreads away, and a normal error is beyond 1.3 spreads on one side in 10&nbsp;% of the draws. The run counted 10.5&nbsp;%.</p>
+
+<p>A Monte Carlo run can confirm the blame directly: draw one part at a time and leave the others exact. The flag <code>--vary</code> takes the place of the manifest's list:</p>
+
+<pre data-lang="sh">piperine run proof --jobs 4 --vary m1.k=normal,rel=0.05</pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th>What varies</th><th>Yield of 2000 draws</th></tr></thead>
+<tbody>
+<tr><td><code>rd</code> alone, 1&nbsp;%</td><td>100&nbsp;%</td></tr>
+<tr><td><code>m1.vt</code> alone, 10&nbsp;mV</td><td>97.2&nbsp;%</td></tr>
+<tr><td><code>cl.c</code> alone, 5&nbsp;%</td><td>95.8&nbsp;%</td></tr>
+<tr><td><code>m1.k</code> alone, 5&nbsp;%</td><td>91.8&nbsp;%</td></tr>
+<tr><td>all four</td><td>78.5&nbsp;%</td></tr>
+<tr><td>all four, with <code>k</code> at 2.5&nbsp;%</td><td>89.3&nbsp;%</td></tr>
+<tr><td>all four, with <code>rd</code> at 0.1&nbsp;%</td><td>78.5&nbsp;%</td></tr>
+</tbody></table></div>
+
+<p>The last two rows are the point of the exercise. A resistor ten times better, at ten times the price, buys nothing: the count stays at 1571 of two thousand. A transistor with half the spread in <code>k</code> takes the yield from 78.5&nbsp;% to 89.3&nbsp;%. You now know where the money goes before you spend it.</p>
+
+<h3>The forms of a draw</h3>
+
+<p>An entry of <code>vary</code> names a param and says how it is drawn. The centre of the draw is always the value the param has in the run, so a search that moves a param moves its draws with it.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Entry</th><th>The value drawn</th><th>Use it for</th></tr></thead>
+<tbody>
+<tr><td><code>dist = "normal", rel = 0.05</code></td><td>A bell curve around the value, with a standard deviation of 5&nbsp;% of it.</td><td>What a process makes: a threshold, a sheet resistance.</td></tr>
+<tr><td><code>dist = "normal", sigma = 10e-3</code></td><td>The same, with the standard deviation in the param's own unit.</td><td>A spread that is known in volts or ohms and not as a share.</td></tr>
+<tr><td><code>dist = "uniform", rel = 0.2</code></td><td>Any value within 20&nbsp;% of the value, each as likely as the next.</td><td>A part sold with a tolerance, such as an inductor of ±20&nbsp;%: all you know is the band.</td></tr>
+<tr><td><code>dist = "uniform", sigma = 0.5</code></td><td>Any value within 0.5, in the param's unit, of the value.</td><td>A band given in the unit.</td></tr>
+<tr><td><code>dist = "uniform", lo = 9.0, hi = 15.0</code></td><td>Any value between the two ends; the param's own value plays no part.</td><td>A condition that can be anywhere in a range, such as an input voltage.</td></tr>
+</tbody></table></div>
+
+<p>A param can be named two ways. A path, such as <code>m1.vt</code>, is that one param of that one instance. A module and a param, such as <code>Resistor::r</code>, is that param of every instance of the module, and then <code>per</code> says how they go together. With <code>per = "instance"</code>, the default, each instance gets a draw of its own: two resistors of one reel, each with its own error. With <code>per = "global"</code>, one draw is shared by all of them: the same part seen in several places, or a whole wafer that came out strong. Chapter 39 needs the second, and shows what goes wrong with the first.</p>
+
+<p>On the command line an entry is one <code>--vary</code> flag, <code>--vary rd=normal,rel=0.01</code>, and <code>--mc draws=…,seed=…</code> sets the count and the seed. A seed fixes every draw: the same seed gives the same units, whatever the number of jobs. Change the seed to get fresh units, and keep it to compare.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The table of blame says the load capacitor alone decides the spread of <code>speed</code>. Suppose the next stage can promise 2&nbsp;% instead of 5&nbsp;%. Work out the new spread of the <code>speed</code> margin from the slope, and estimate how many of the 82 failures on that limit are left. Then run <code>proof</code> with the four <code>--vary</code> flags and <code>cl.c</code> at 0.02, and see. With that room gained, could a new search for the yield move the design and win back units on the gain as well?</p>
+</div>
+</section>
+
+<!-- ===================================================== 39 -->
+<section id="converter" class="chapter">
+<p class="ch-num">Chapter 39</p>
+<h2>A design from end to end</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you have taken one design, the controller of a buck converter, from a list of requirements to values you can ship, and you know the order of the steps: write the requirements as margins, look at the first guess, put every operating condition in the bench, search with room to spare, and ask the boards. You can also read a search that answers "no", and tell which requirement to talk about.</p>
+</div>
+
+<p>The four chapters before this one each took one tool to a small amplifier. This one takes all of them to a design with a clock in it: a switching converter, where a candidate is two hundred switching periods and the result depends on events. Nothing new is introduced until late in the chapter. What is new is the order, and the judgment between the steps.</p>
+
+<p>Here is what the board asks of the supply. Every line of it becomes a margin, a corner or a draw before the chapter ends:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Requirement</th><th>Value</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>Output</td><td>3.3&nbsp;V, within 1&nbsp;% once started</td><td>the margin <code>settled</code></td></tr>
+<tr><td>Start-up</td><td>as fast as the rest allows</td><td>the margin <code>tracking</code>, the objective</td></tr>
+<tr><td>Output never above</td><td>3.4&nbsp;V</td><td>the margin <code>overshoot</code></td></tr>
+<tr><td>Inductor current never above</td><td>6&nbsp;A</td><td>the margin <code>inrush</code></td></tr>
+<tr><td>Input</td><td>9&nbsp;V to 15&nbsp;V</td><td>two corners, as instances</td></tr>
+<tr><td>Load</td><td>1&nbsp;A to 3&nbsp;A</td><td>the same two corners</td></tr>
+<tr><td>Inductor and capacitor</td><td>±20&nbsp;%</td><td>a Monte Carlo run on the winner</td></tr>
+</tbody></table></div>
+
 <h3>A converter: one controller, two corners</h3>
 
-<p>The second circuit is the buck converter of chapter 10, grown a little. It switches at 500&nbsp;kHz, makes 3.3&nbsp;V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (<code>kp</code>), from the sum of the errors so far (<code>ki</code>) and from how fast the output is rising (<code>kd</code>). The question is the one every power supply has to answer: which three gains?</p>
+<p>The circuit is the buck converter of chapter 10, grown a little. It switches at 500&nbsp;kHz, makes 3.3&nbsp;V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (<code>kp</code>), from the sum of the errors so far (<code>ki</code>) and from how fast the output is rising (<code>kd</code>). The question is the one every power supply has to answer: which three gains?</p>
 
 <p>The project is called <code>supply</code>. The power stage and the controller are in the crate root. They are the modules of chapter 10 with new values and two more terms in the reaction:</p>
 
@@ -29109,7 +30768,7 @@ optimize = { vary = ["kp", "ki", "kd"], objectives = ["low.tracking"], constrain
 <pre data-lang="sh">piperine test slow</pre>
 <pre data-lang="text" data-cli-output="piperine test slow" data-cli-project="supply">PASS slow (499 candidates)
 best: Startup.kp = 0.22360450551810174, Startup.ki = 0.02263092324303978, Startup.kd = 1.2916005351227364 | low.tracking = 7.934396e-1, low.overshoot = 7.039249e-3, low.inrush = 5.763153e-6, low.settled = 8.766773e-1
-stopped: max_iterations after 499 candidates
+stopped: max_iterations (250 iterations) after 499 candidates
 1 runs, 1 passed, 0 failed</pre>
 
 <p>A candidate of this search is two converters switching for 200&nbsp;µs, a hundred periods each, so the budget matters: 250 moves instead of the 600 that three params would get. The result is a fine start-up at the weak corner, with the inductor current exactly at its limit. Now look at both corners with these gains. A run with <code>params</code> and no search prints all eight margins:</p>
@@ -29272,105 +30931,165 @@ yield: 99 % (198 of 200 draws)
 
 <p>198 boards of 200 start within the limits, at both corners. That is a controller you can ship, and you know what it cost: a guard band chosen by judgment, two searches of a minute or two, and one Monte Carlo run. If the yield had been poor, the next step would be a wider band on the limit that failed and one more search.</p>
 
-<h3>Two ways to search</h3>
+<h3>The same search, by its slopes</h3>
 
-<p>Every search so far used the default method, <code>nelder-mead</code>. There is a second one, and choosing between them is part of the job.</p>
+<p>The two searches above used the simplex, and each took some hundreds of candidates. The margins of this converter are smooth in the three gains, the analysis is a transient, and a candidate is expensive: by the table of chapter 37, this is a case for the gradient method. Before you switch, look at what it will see. Ask for the slopes of the eight margins at the one-corner design, the one that broke two limits at the lively corner:</p>
 
-<h4>The simplex: compare and move</h4>
+<pre data-lang="sh">piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6" data-cli-project="supply" data-cli-lines="15-28">run check: transient, top Startup
+@1.990000e-4 Startup.high checks kind="target" name="tracking" margin=8.416799e-1
+@1.990000e-4 Startup.high checks kind="target" name="overshoot" margin=-2.762687e-2
+@1.990000e-4 Startup.high checks kind="target" name="inrush" margin=-2.754237e-1
+@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.261177e-1
+@1.990000e-4 Startup.low checks kind="target" name="tracking" margin=7.934156e-1
+@1.990000e-4 Startup.low checks kind="target" name="overshoot" margin=7.024182e-3
+@1.990000e-4 Startup.low checks kind="target" name="inrush" margin=1.586394e-4
+@1.990000e-4 Startup.low checks kind="target" name="settled" margin=8.765860e-1
 
-<p>The default method keeps a small set of candidates: one more than the number of freed params, so three for the amplifier. Three points in a plane are a triangle, and the general name of the shape is a <strong>simplex</strong>. The first simplex is the start and one candidate beside it for each param, a twentieth of the range away: the candidates 0, 1 and 2 you read in the list. Then it repeats one move. Take the worst corner of the simplex and try its mirror image through the others. If that is better than everything, try twice as far. If it is worse, try halfway. If nothing helps, shrink the whole simplex toward its best corner. The simplex tumbles uphill and gets smaller as it nears a top. The rings of candidates at the end are there because a simplex can also shrink onto the edge of a constraint and stop short; the rings look along the edge.</p>
+time         Startup.high.vout  d(Startup.high.vout)/d(Startup.kp)  d(Startup.high.vout)/d(Startup.ki)  d(Startup.high.vout)/d(Startup.kd)
+1.990000e-4  3.309038e0         -7.350852e-4                        1.013185e-2                         2.409002e-5
+2.000000e-4  3.300003e0         -7.394924e-4                        9.683872e-3                         3.248753e-5
 
-<p>This method only ever compares two candidates. It never needs to know <em>how much</em> better one is, nor why. That is its strength: any margin will do, smooth or not, from any analysis, a yield included. It is also its cost. It learns one comparison from each run, so it needs many runs, and more for each param you free: some 500 for the two params of the amplifier, and the first search of the converter was stopped by its budget.</p>
+gradients
+record                            field   param       value
+@1.990000e-4 Startup.high checks  margin  Startup.kp  5.927145e-1
+@1.990000e-4 Startup.high checks  margin  Startup.ki  2.070353e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -2.409285e-2
+@1.990000e-4 Startup.high checks  margin  Startup.kp  1.343927e0
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -7.062180e0
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -4.253314e-2
+@1.990000e-4 Startup.high checks  margin  Startup.kp  -5.920378e0
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -9.372129e0
+@1.990000e-4 Startup.high checks  margin  Startup.kd  2.869960e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kp  2.227530e-2
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -3.070257e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -7.300036e-4
+@1.990000e-4 Startup.low checks   margin  Startup.kp  4.715986e-1
+@1.990000e-4 Startup.low checks   margin  Startup.ki  1.523504e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  -5.143019e-2
+@1.990000e-4 Startup.low checks   margin  Startup.kp  6.524071e-1
+@1.990000e-4 Startup.low checks   margin  Startup.ki  -7.479144e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  -9.510816e-2
+@1.990000e-4 Startup.low checks   margin  Startup.kp  -3.847631e0
+@1.990000e-4 Startup.low checks   margin  Startup.ki  -9.446977e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  3.213718e-1
+@1.990000e-4 Startup.low checks   margin  Startup.kp  -4.410162e-2
+@1.990000e-4 Startup.low checks   margin  Startup.ki  4.149423e-1
+@1.990000e-4 Startup.low checks   margin  Startup.kd  3.306994e-3</pre>
 
-<h4>The gradient: follow the slope</h4>
+<p>These are the twelve rows of the lively corner: three for each of <code>tracking</code>, <code>overshoot</code>, <code>inrush</code> and <code>settled</code>, in that order. The two broken margins are the second and the third. To compare the three gains, multiply each slope by a step you could take, a tenth of each range:</p>
 
-<p>The other method asks more of each run. Besides the margins, it asks for their <strong>gradient</strong>: the slope of every margin along every freed param, that is, how much the margin changes for a small change of the param. With the slopes in hand, the search no longer has to feel around. At the best candidate so far it treats each margin as a straight line with that slope, works out where those lines promise the best score with every constraint met, and tries that point. It trusts the lines only inside a region around the candidate, a quarter of each range at first. When a step delivers at least three quarters of what the lines promised, the region doubles; when it does not, the region halves. The search ends when the region is smaller than a millionth of each range, or after <code>max_iterations</code> candidates.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Step</th><th>Moves <code>high.overshoot</code> by</th><th>Moves <code>high.inrush</code> by</th></tr></thead>
+<tbody>
+<tr><td><code>kp</code> down by 0.05</td><td>−0.067</td><td>+0.296</td></tr>
+<tr><td><code>ki</code> down by 0.005</td><td>+0.035</td><td>+0.047</td></tr>
+<tr><td><code>kd</code> up by 0.2</td><td>−0.009</td><td>+0.057</td></tr>
+</tbody></table></div>
 
-<p>You ask for it with one entry:</p>
+<p>The inrush margin is short by 0.28, and one move fixes most of it: less proportional gain. But that move costs overshoot, which is short too, and the only thing that helps the overshoot is less integral gain. So the answer has to be less of both, and that is what the simplex found after 424 candidates. A table of slopes does not replace the search. It tells you what the search is going to do, and lets you notice when it does something else.</p>
 
-<pre data-lang="toml">[run.steep]
-bench = "benches/stage.msl"
+<p>Now the search itself. It is <code>tune</code> with one more entry:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.quick]
+bench = "benches/startup.msl"
 analysis = "transient"
-stop = 1e-6
-reltol = 1e-6
+stop = 200e-6
 streams = ["sim"]
-optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"], method = "gradient" }</pre>
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }</pre>
 
-<p>Everything else is the same: the same box, the same start, the same order of candidates, the same lines printed, the same report. In Python it is the keyword <code>method="gradient"</code> of <code>optimize</code>. Each candidate is still one run, a slower one, since the slopes are computed along with it. What changes is how many candidates it takes: each run now tells the search which way is up, along every param at once.</p>
+<pre data-lang="sh">piperine test quick</pre>
+<pre data-lang="text" data-cli-output="piperine test quick" data-cli-project="supply">PASS quick (43 candidates)
+best: Startup.kp = 0.14762344599934052, Startup.ki = 0.012315644811388067, Startup.kd = 0.994684761746093 | tracking = 7.253956e-1, overshoot = 4.201697e-9, inrush = 7.051553e-7, settled = 7.225608e-1
+stopped: converged after 43 candidates
+1 runs, 1 passed, 0 failed</pre>
 
-<h4>Which one</h4>
+<p>43 candidates where the simplex took 424, and a better answer: a <code>tracking</code> margin of 0.73 against 0.67, with the same two limits at zero. Less proportional and less integral gain, as the table said. The simplex had stopped on the same two edges, further back along them: it converged, by its own rule, at a design that was not the best one. Neither search told a lie. The second start that chapter 37 asks for can be a second method.</p>
+
+<h4>A better score is not yet a better design</h4>
+
+<p>Do not ship it yet. The check that counts is the one with the boards, and it has not been run on these gains:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.quick_boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1476, ki = 12.32e-3, kd = 0.9947 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]</pre>
+
+<pre data-lang="sh">piperine test quick_boards</pre>
+<pre data-lang="text" data-cli-output="piperine test quick_boards" data-cli-project="supply">PASS quick_boards (200 draws)
+yield: 92 % (184 of 200 draws)
+1 runs, 1 passed, 0 failed</pre>
+
+<p>92&nbsp;%, where the slower design had 99&nbsp;% on the same two hundred boards. The faster start was bought with room: both designs were tuned against the same tightened limits, but a guard band is a guess about how far real parts push a margin, and the two designs are pushed differently. Chapter 38 showed how to find out what fails: the table of the run has a column for each margin of each corner. In this one, all sixteen failing boards break the same limit, <code>inrush</code> at the lively corner, and none breaks any other.</p>
+
+<p>So the band on the current was too thin for this design, and the band on the voltage was enough. Widen the one that failed, from 5&nbsp;A to 4.7&nbsp;A, and search again. At forty candidates a search, you can afford to:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.wide]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 4.7 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }
+
+[run.wide_boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1401, ki = 11.58e-3, kd = 1.009 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]</pre>
+
+<pre data-lang="sh">piperine test wide wide_boards</pre>
+<pre data-lang="text" data-cli-output="piperine test wide wide_boards" data-cli-project="supply">PASS wide (31 candidates)
+best: Startup.kp = 0.14008658587702172, Startup.ki = 0.011575499223705706, Startup.kd = 1.008610795634463 | tracking = 7.108423e-1, overshoot = 2.853455e-9, inrush = 5.481018e-9, settled = 7.216947e-1
+stopped: converged after 31 candidates
+PASS wide_boards (200 draws)
+yield: 99.5 % (199 of 200 draws)
+2 runs, 2 passed, 0 failed</pre>
+
+<p>199 boards of 200, with a <code>tracking</code> margin of 0.71: as many good boards as the first design, and a faster start. Three designs are now on the table, and the difference between them is the whole lesson of this part:</p>
 
 <div class="table-wrap"><table>
-<thead><tr><th></th><th><code>nelder-mead</code> (the default)</th><th><code>gradient</code></th></tr></thead>
+<thead><tr><th>Design</th><th>Candidates</th><th><code>tracking</code> at its worst corner</th><th>Boards that pass, of 200</th></tr></thead>
 <tbody>
-<tr><td>What it needs from a run</td><td>the margins</td><td>the margins and their slopes</td></tr>
-<tr><td>Analyses</td><td>any</td><td><code>op</code>, <code>dc</code> and <code>transient</code>; another is refused (P0010)</td></tr>
-<tr><td>A yield as the objective</td><td>yes</td><td>no: a count of draws has no slope (P0010)</td></tr>
-<tr><td>Params</td><td>any <code>f64</code></td><td>an <code>f64</code> that has a gradient; another is refused before any candidate runs (E0809)</td></tr>
-<tr><td>A margin that moves in steps or jumps</td><td>works, slowly</td><td>has no slope to follow</td></tr>
-<tr><td>Candidates, as params are added</td><td>grow fast</td><td>grow slowly</td></tr>
-<tr><td>A local optimum</td><td>possible</td><td>possible</td></tr>
+<tr><td>simplex, limit at 5&nbsp;A (<code>tune</code>)</td><td>424</td><td>0.67</td><td>198</td></tr>
+<tr><td>gradient, limit at 5&nbsp;A (<code>quick</code>)</td><td>43</td><td>0.73</td><td>184</td></tr>
+<tr><td>gradient, limit at 4.7&nbsp;A (<code>wide</code>)</td><td>31</td><td>0.71</td><td>199</td></tr>
 </tbody></table></div>
 
-<p>So: use the gradient method when the margins are smooth, the analysis is one it takes, and each candidate is expensive or the params are many. A converter that switches for a hundred periods per candidate is that case. Keep the simplex for a yield, for a margin that counts something, and for the first rough look at a new problem, where its indifference to what a margin is made of is worth more than speed. Neither method saves you from the checks of this chapter: a second start, the margins of the winner, the real parts.</p>
+<p>A search gives the best answer to the question in the run. Whether that was the right question is found out by a check the search never saw, and when the check fails you change the question, not the answer. The loop of search, boards and a wider band is the real design loop, and it is only pleasant when a search is cheap.</p>
 
-<h3>Gradients on their own</h3>
+<h3>A requirement that does not close</h3>
 
-<p>A gradient is worth reading even when no search follows it. It answers a question a designer asks all day: if I change this part a little, what moves, and by how much? You ask a run for it by naming the params, with the key <code>gradients</code> or the flag <code>--gradients</code>, once for each param:</p>
+<p>One day somebody asks for a smaller inductor, one that saturates at 3.3&nbsp;A. With the same share of room as before, the search is to stay under 2.8&nbsp;A:</p>
 
-<pre data-lang="sh">piperine run divider.msl --analysis op --gradients r2.r</pre>
+<pre data-lang="sh">piperine run quick --param ipeak=2.8</pre>
+<pre data-lang="text" data-cli-output="piperine run quick --param ipeak=2.8" data-cli-project="supply" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `quick` (top Startup) with rustc
+error: no candidate meets every constraint: `overshoot` is -0.0037799814182113423 at the best one (Startup.kp = 0.10969439332452717, Startup.ki = 0.006033463274004834, Startup.kd = 1.62201708984375)</pre>
 
-<p>This is the divider of chapter 11: 5&nbsp;V into 1&nbsp;kΩ over 4&nbsp;kΩ. The run is the run you know, and its table has one more column, named after the param by its full path: <code>d(value)/d(Divider.r2.r)</code>. Read the name as a fraction: the change of the value, for a change of <code>r2.r</code>. The divider rule gives what stands in it. The node <code>b</code> is at 5&nbsp;V&nbsp;·&nbsp;<code>r2</code>&nbsp;/&nbsp;(<code>r1</code>&nbsp;+&nbsp;<code>r2</code>), and the slope of that along <code>r2</code> is 5&nbsp;V&nbsp;·&nbsp;<code>r1</code>&nbsp;/&nbsp;(<code>r1</code>&nbsp;+&nbsp;<code>r2</code>)²:</p>
+<p>The search ends with status 1 and names no winner. As on the amplifier, read the message as a measurement. The closest the three gains can get breaks <code>overshoot</code> by 0.4&nbsp;% of the tightened limit of 3.36&nbsp;V: 13&nbsp;mV. The current limit itself is met at that candidate. So the smaller inductor is not impossible by its current. What stands in the way is the voltage. The likely reason: a start gentle enough for this inductor is slow, a slow start gives the integrator time to run ahead, and the output then swings past its limit.</p>
 
-<div class="table-wrap"><table>
-<thead><tr><th>Signal</th><th>Value</th><th>Its slope along <code>r2.r</code>, by the divider rule</th><th>In words</th></tr></thead>
-<tbody>
-<tr><td><code>Divider.a</code></td><td>5&nbsp;V</td><td>0</td><td>The source holds <code>a</code>; no resistor moves it.</td></tr>
-<tr><td><code>Divider.b</code></td><td>4&nbsp;V</td><td>2&nbsp;·&nbsp;10<sup>−4</sup>&nbsp;V/Ω</td><td>One more ohm in <code>r2</code> raises <code>b</code> by 0.2&nbsp;mV.</td></tr>
-</tbody></table></div>
-
-<p>A gradient is a slope at one point, so it is good for small changes. Ten ohms more give 2&nbsp;mV more, closely. Four times the resistance does not give four times anything: the sweep of chapter 11 went from 4&nbsp;kΩ to 16&nbsp;kΩ and gained 0.7&nbsp;V, not 2.4&nbsp;V.</p>
-
-<p>The same key works at each point of a <code>dc</code> sweep and along a <code>transient</code>. A transient adds a column <code>d(&lt;signal&gt;)/d(&lt;param&gt;)</code> for each printed signal and each param, with one slope on every row: how the waveform at that time would move. And every record gets its slopes too. After the run's own table comes a second one, headed <code>gradients</code>, with the columns <code>record</code>, <code>field</code>, <code>param</code> and <code>value</code>: one row for each real field of each record and each param.</p>
-
-<p>A margin is a field of a record. So the gradient of a <code>target</code> is the slope of a wish along a part, and a run of the amplifier that names both params tells you how each one pulls on each wish:</p>
-
-<pre data-lang="sh">piperine run look --gradients vg --gradients rd</pre>
-
-<p>The formulas of the hand check give what to expect at the first guess, <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ, where the overdrive is 0.4&nbsp;V:</p>
-
-<div class="table-wrap"><table>
-<thead><tr><th>Margin</th><th>By the formula</th><th>Slope along <code>vg</code>, per volt</th><th>Slope along <code>rd</code>, per ohm</th></tr></thead>
-<tbody>
-<tr><td><code>gain</code></td><td><code>k</code>&nbsp;·&nbsp;overdrive&nbsp;·&nbsp;<code>rd</code>&nbsp;/&nbsp;10&nbsp;−&nbsp;1</td><td>1.0</td><td>8.0&nbsp;·&nbsp;10<sup>−5</sup></td></tr>
-<tr><td><code>bias</code></td><td>(3.3&nbsp;−&nbsp;current&nbsp;·&nbsp;<code>rd</code>)&nbsp;/&nbsp;1.2&nbsp;−&nbsp;1</td><td>−3.3</td><td>−1.3&nbsp;·&nbsp;10<sup>−4</sup></td></tr>
-<tr><td><code>power</code></td><td>1&nbsp;−&nbsp;current&nbsp;/&nbsp;200&nbsp;µA</td><td>−4.0</td><td>0</td></tr>
-</tbody></table></div>
-
-<p>Read a row as a trade. Ten millivolts more at the gate buy 0.01 of gain margin and cost 0.033 of bias margin and 0.04 of power margin. The zero says something too: the resting current does not depend on <code>rd</code> at all, so no change of the resistor will ever fix a power problem. This table is what the gradient method sees at candidate 0, and a designer who has it can often see the next move without any search.</p>
-
-<p>Two promises come with gradients. A run that asks for them gives the same values, the same event times and the same records as the run without; the slopes are added, and nothing is disturbed. And a run that asks for none computes none, and costs what it always did.</p>
-
-<h4>What has no gradient, and why</h4>
-
-<p>A slope exists only where a small change of the param makes a small change of the result. Where that fails, the tool does not print a zero or a guess. It refuses by name, or puts a diagnostic in the place of the number. The cases are worth knowing, because each one says something true about the circuit:</p>
-
-<div class="table-wrap"><table class="codes">
-<thead><tr><th>Code</th><th>What happened</th><th>Why there is no slope</th></tr></thead>
-<tbody>
-<tr><td>E0809</td><td>The run asks for the gradient by a param that has none. It is refused before it starts, with the reason: the param only selects (it is read by an <code>if</code>, a <code>match</code> or a generation and by nothing else), it feeds only values that are not real numbers, it changes the structure, it is not an <code>f64</code>, or the run excludes it with <code>exclude_gradients</code>.</td><td>Such a param does not move anything smoothly. It switches between circuits, and two circuits have no slope between them.</td></tr>
-<tr><td>E0807</td><td>A <code>cross</code> fired where its expression only just touches the level: a grazing crossing. The diagnostic names the <code>cross</code> and the time, and stands in for the number of every record that depends on that event.</td><td>A touch more of the param and the waveform misses the level altogether. The event's time has no slope at the point where the event is about to vanish.</td></tr>
-<tr><td>E0808</td><td>An event would appear, disappear or change places with another for a tiny change of the param. The diagnostic names the event.</td><td>The run on either side of that change is a different sequence of events. The result jumps there.</td></tr>
-<tr><td>P0010</td><td>The run asks for what is not built yet or cannot be: gradients in an analysis other than <code>op</code>, <code>dc</code> and <code>transient</code>; through a reaction that runs a firmware; or together with a <code>set</code> of a param in the middle of the run.</td><td>A firmware cannot be run again a little differently to see what changes, and a param with two values in one run has no single slope.</td></tr>
-</tbody></table></div>
-
-<p>Two things about these. First, a diagnostic replaces only the numbers that depend on the event it names. The rest of the table keeps its slopes. Second, a value that is not a real number, a <code>bool</code> or a count, never has a slope of its own, and that is not an error. It acts on the result through the <em>times</em> of the events it causes, and those times do have slopes: a comparator's edge moves earlier or later as a threshold moves, and everything after the edge feels it. This is how a gradient passes through the switching of a converter.</p>
-
-<p><code>piperine info</code> tells you ahead of any run which params have a gradient: its table of params has a column <code>gradient</code>, with <code>yes</code> or the reason why not. In a search with <code>method = "gradient"</code>, a candidate that meets E0807 or E0808 makes the search shrink its region and try nearer; if it cannot get away from the event, the search ends with that diagnostic and not with a made-up answer.</p>
+<p>That is a sentence you can take to a meeting, and it opens three ways on. Give the voltage limit back its 13&nbsp;mV, if the load can take it. Accept a thinner guard band on the current, and ask the boards what that costs. Or change the controller, for one whose integrator waits while the start is held back: a change of the model, and a new search. A search that says "no" has not failed. It has measured which requirement stands in the way, and by how much.</p>
 
 <h3>Before you trust a search</h3>
 
-<p>Everything in this chapter comes down to a short list. Go through it each time, with the output in front of you.</p>
+<p>Everything in this part comes down to a short list. Go through it each time, with the output in front of you.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Ask</th><th>Look at</th><th>If the answer is bad</th></tr></thead>
@@ -29385,25 +31104,8 @@ optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed",
 <tr><td>Does it hold with real parts?</td><td>a Monte Carlo run on the winner, with a fresh seed</td><td>Search for the yield, or tune against tightened limits.</td></tr>
 </tbody></table></div>
 
-<h4>The entries of optimize</h4>
-
-<div class="table-wrap"><table>
-<thead><tr><th>Entry</th><th>Value</th><th>When left out</th></tr></thead>
-<tbody>
-<tr><td><code>vary</code></td><td>The params to free, by path below the top. Each an <code>f64</code>, each once.</td><td>required</td></tr>
-<tr><td><code>objectives</code></td><td>The margins to make large, by bare name or by path.</td><td>required, unless the objective is a yield</td></tr>
-<tr><td><code>constraints</code></td><td>The margins to keep at zero or above.</td><td>none</td></tr>
-<tr><td><code>combine</code></td><td><code>"worst"</code> or <code>"sum"</code>: how several objectives become one number.</td><td><code>"worst"</code></td></tr>
-<tr><td><code>objective</code></td><td><code>"targets"</code> or <code>"yield"</code>. A yield needs <code>mc</code> and <code>vary</code> in the run, and the constraints then go in <code>mc</code>.</td><td><code>"targets"</code></td></tr>
-<tr><td><code>method</code></td><td><code>"nelder-mead"</code> or <code>"gradient"</code>.</td><td><code>"nelder-mead"</code></td></tr>
-<tr><td><code>max_iterations</code></td><td>The budget of the search, in moves.</td><td>200 for each varied param</td></tr>
-</tbody></table></div>
-
-<p>An <code>optimize</code> is written in the manifest and has no flags of its own: it is a problem a project keeps. The other flags of a run still apply to it, so <code>--param</code> moves the start and <code>--jobs</code> sets how many candidates run at once when the search has several to try. A name in <code>objectives</code> or <code>constraints</code> that no <code>target</code> of the design writes is refused (E0801).</p>
-
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>The stage has a wish nobody wrote down: the transistor should stay a current source, which it is only while the drain rests above the overdrive, <code>vg</code> less 0.5&nbsp;V. Add a fifth margin for it to the bench, as a share of the overdrive, and name it in the constraints of <code>size</code>. Does the winner move? Then start the search from <code>vg</code>&nbsp;=&nbsp;1.4&nbsp;V and <code>rd</code>&nbsp;=&nbsp;45&nbsp;kΩ again, where the new margin is deeply negative, and read the first twenty candidates: what is the search working on?</p>
+  <p>The supply has only been judged at two corners, and a real one has four: add the two missing instances to <code>Startup</code>, 9&nbsp;V with 1&nbsp;A and 15&nbsp;V with 3&nbsp;A, and run <code>wide</code> again. Do the gains move, and which corner holds the tight margins now? Then give the boards a third part that is not exact, the load of each corner within 10&nbsp;%, and decide: does it take <code>per = "global"</code> or <code>per = "instance"</code>, and why?</p>
 </div>
-
 </section>
