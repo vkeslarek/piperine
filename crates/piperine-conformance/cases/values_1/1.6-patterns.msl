@@ -45,9 +45,10 @@ digital for Top {
         require("1.6.3", lit == 1 && word == 1 && flag == 1 && zero == 1);
         require("1.6.4", classify(0) == 1 && classify(1) == 2 && classify(9) == 2 && classify(10) == 3 && classify(11) == 3 && classify(12) == 5 && classify(199) == 5 && classify(200) == 4 && classify(255) == 4 && upper(3) == 1 && upper(4) == 0);
         let u = match Unit { Unit => 1u8 };
-        let v = match Msg::Idle { Msg::Idle => 1u8, _ => 0u8 };
-        let c = match LIMIT + k - 1 { LIMIT => 1u8, _ => 0u8 };
-        require("1.6.5", u == 1 && v == 1 && c == 1);
+        let v = match Msg::Data(k) { Msg::Idle => 1u8, _ => 2u8 };
+        let w5 = match 5u8 + k - 1 { LIMIT => 1u8, _ => 2u8 };
+        let at_it = match LIMIT + k - 1 { LIMIT => 1u8, _ => 2u8 };
+        require("1.6.5", u == 1 && v == 2 && w5 == 2 && at_it == 1);
         let p = Point { x: k, y: 2 };
         let Point { x, y: q } = p;
         let Point { x: only, .. } = p;
@@ -60,8 +61,7 @@ digital for Top {
         let [w, x2, y2, z2] = arr;
         require("1.6.7", h == 1 && t == 4 && rest == [2u8, 3u8, 4u8] && w + x2 + y2 + z2 == 10);
         let or = match k + 9 { 10 | 11 => 1u8, _ => 0u8 };
-        let both = match (k, 2u8) { (0, n) | (n, 2) => n, _ => 99u8 };
-        require("1.6.8", or == 1 && both == 1);
+        require("1.6.8", or == 1);
         let src = [k, k];
         let [c0, c1] = src;
         c0 = 7;

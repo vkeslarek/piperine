@@ -1,6 +1,6 @@
-//! items: 1.4.2, 1.4.5, 1.4.6, 1.4.9, note 1.4/1, 1.4.1, 1.4.3, 1.4.4, 1.4.8
+//! items: 1.4.7, 1.4.2, 1.4.5, 1.4.6, 1.4.9, note 1.4/1, 1.4.1, 1.4.3, 1.4.4, 1.4.8
 //! expect: run op
-//! checks: 1.4.2, 1.4.5 truncate, 1.4.5 int to float, 1.4.5 float to int, 1.4.5 float to float, 1.4.5 bool, 1.4.5 enum, 1.4.6, 1.4.9, note 1.4/1, 1.4.1, 1.4.3, 1.4.4, 1.4.8
+//! checks: 1.4.7 port, 1.4.7 copy, 1.4.2, 1.4.5 truncate, 1.4.5 int to float, 1.4.5 float to int, 1.4.5 float to float, 1.4.5 bool, 1.4.5 enum, 1.4.6, 1.4.9, note 1.4/1, 1.4.1, 1.4.3, 1.4.4, 1.4.8
 
 enum Op { Add, Sub, And }
 
@@ -22,12 +22,26 @@ fn read(h: Holder<u8>) -> u8 { h.v }
 struct W<const N: usize>;
 impl<const N: usize> W<N> { fn mk(x: Int<N>) -> Int<N> { x } }
 
+module Writer(out q: Bit<u8> = 0) { }
+digital for Writer {
+    on init() { q <- 7; }
+}
+
 module Top() {
     signal one: Bit<u8> = 1;
+    signal node: Bit<u8>;
+    signal held: Bit<u8> = 3;
+    let writer = Writer(node);
 }
 
 digital for Top {
+    on settle() {
+        require("1.4.7 port", node == 7);
+    }
     on init() {
+        let copy = held;
+        held <- 5;
+        require("1.4.7 copy", copy == 3);
         let k: u8 = one;
         let g = 1.5;
         let h: f32 = 1.5;

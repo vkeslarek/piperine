@@ -1,0 +1,13 @@
+//! items: 1.5.21
+//! expect: fail op E0105
+
+module Top() {
+    signal one: Bit<i8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let by: i8 = one - 2i8;
+        require("1.5.21", 1u8 << by == 0);
+    }
+}
