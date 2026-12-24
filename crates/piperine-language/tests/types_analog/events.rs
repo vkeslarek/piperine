@@ -312,6 +312,13 @@ fn an_operand_of_another_type_in_a_commit_is_e0432() {
         assert_eq!(CheckedSource::codes(&d), ["E0432"], "{value}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), operand, "{value}");
     }
+    // an operation whose operands are all of the other type is one mistake, said at the first of them
+    for value in ["wide + 1.5", "(wide + wide) * wide"] {
+        let src = format!("module Top(in clk: Bit, out count: Bit<u9> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ let wide: f64 = 1.5; count <- {value}; }} }}");
+        let d = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&d), ["E0432"], "{value}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(d[0].diagnostic.span().start, src.find(value).expect("the value").wrapping_add(usize::from(value.starts_with('('))), "{value}");
+    }
 }
 
 #[test]
