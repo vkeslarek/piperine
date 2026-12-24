@@ -1,85 +1,85 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
-F.1/w1		6e51d949b63d1c24			
-F.1/w2		b519b3f7388bc28c			
-F.1/w3		d9ca4a4a88d6c977			
-F.1/w4		a39d781393283fbc			
-F.1/w5		d25f6ac4328fbf99			
-F.1/w6		92722604c06c6961			
-F.1/w7		7c43d7a3a6c9bb38			
-F.1/w8		d566e00fa3fa3c54			
-F.1/w9		8daf6c3b215ff0f6			
-F.1/w10		bd5e9d0bc5f06e9f			
-F.1/w11		16bf7c8a464170a7			
-F.1/w12		721a004c5965658c			
-F.1/w13		b3841f6904809921			
-F.1/w14		05c18634697bf656			
-F.1/w15		8c8999ca66435565			
-F.1/w16		9eb73e864e6dab45			
-F.1/w17		16a194478c79982a			
-F.1/w18		5606e52d171330db			
-F.1/w19		5ce8f4c8dd46e944			
-F.1/w20		a1a6b07e011d2ec5			
-F.1/w21		a9d83ef18f045167			
-F.1/w22		318cd2d4d1c6fff8			
-F.1/w23		977a653c6f2897c7			
-F.2/w1		2c4d3b819089661f			
-F.2/w2		02181ee5c586a5ee			
-F.2/w3		bbf8c553d4ae0882			
-F.2/w4		45babdf07499bf22			
-F.2/w5		47e8e07d7cdca0a8			
-F.2/w6		4d1acadc2f09c470			
-F.2/w7		acb0b5d381d0dbce			
-F.2/w8		02a986ce117a649c			
-F.2/w9		cd9e6081f34d5cd8			
-F.2/w10		838f50948ab10fcc			
-F.2/w11		56d02bee7d542f66			
-F.2/w12		63eef8962b5cd626			
-F.2/w13		4071c767bbf0b43d			
-F.2/w14		352b3adc14eaad4a			
-F.2/w15		3cb26430891c7546			
-F.2/w16		56553b254f5ad29c			
-F.2/w17		0f51903d6a96ace2			
-F.2/w18		a045f233d90fc8ef			
-F.2/w19		e5deaaed295e6cca			
-F.2/w20		e1ff6fd07d56156b			
-F.2/w21		9ffabeaa8b7bf9db			
-F.2/w22		9a5fb74269c80c6c			
-F.3/w1		0b47286f4772a56c			
-F.3/w2		2792576ced2096d4			
-F.3/w3		6f7565cbacf694bc			
-F.3/w4		a2285c1f6b0efd48			
-F.3/w5		3fe4bb0966c0d3ea			
-F.3/w6		cdaabc36aad977db			
-F.3/w7		1f97c144a89873f2			
-F.3/w8		68e8c3882cc99f40			
-F.3/w9		8a215087b1c1dff5			
-F.3/w10		acea48743e3c9bcc			
-F.3/w11		95ac38332b5ca010			
-F.3/w12		0e47b6ef08979dd4			
-F.3/w13		2ef065d00b3e70a2			
-F.3/w14		7258653478640caa			
-F.3/w15		97e17a88db5dd012			
-F.3/w16		51d85671dc6f3bde			
-F.3/w17		f288d12beff0e38d			
-F.3/w18		457d70d25213fa73			
-F.3/w19		90654dd67a4c0c35			
-F.3/w20		72df379b8a914907			
-F.3/w21		348f8e929c3360da			
-F.3/w22		86849a2c9ce95d99			
-F.5/w1		656dc29c6b195cbd			
-F.5/w2		d8287abb7b8d059f			
-F.5/w3		862ecee484e61ba2			
-F.5/w4		af6b6920ba18fceb			
-F.5/w5		9eb1712f69a22222			
-F.5/w6		8ec7cf0c98f889d4			
-F.5/w7		2bc15a968f147526			
-F.5/w8		a23ba1bfab351a4b			
-F.5/w9		206122100beeba0f			
-F.5/w10		cd377513268c4143			
-F.5/w11		763867b319cbd941			
-F.5/w12		54a0070acf84780b			
-F.5/w13		bcd31644b097f90f			
-F.5/w14		976629e2360b76d3			
-F.5/w15		e52ada84631041eb			
-F.5/w16		fb89d155b2739c4e			
+F.1/w1	structure	6e51d949b63d1c24	-	-	which module drives which carrier; the initial values the drivers supply are the row of the commits of (0, 0)
+F.1/w2	structure	b519b3f7388bc28c	-	-	the branches the contributions of the models make; their equations are the rows of the solve
+F.1/w3	value	d9ca4a4a88d6c977	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	
+F.1/w4	value	a39d781393283fbc	test:piperine-conformance/conformance::gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference	value	`v(src)` at the operating point is the conversion of the 128 that `code` holds there
+F.1/w5	value	d25f6ac4328fbf99	test:piperine-conformance/conformance::gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference;test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the records of (0, 0) are the committed initial values
+F.1/w6	value	92722604c06c6961	test:piperine-conformance/conformance::gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference	value	
+F.1/w7	value	7c43d7a3a6c9bb38	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the record of `dn` at (0, 0) is in the run; `cmp` has one record there, false
+F.1/w8	value	d566e00fa3fa3c54	test:piperine-conformance/conformance::gallery_f::converter_with_a_start_high_at_zero_or_after_done	value	
+F.1/w9	value	8daf6c3b215ff0f6	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	
+F.1/w10	value	bd5e9d0bc5f06e9f	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the row says (t_s, 2) and (t_s, 3); the test holds §15.2 rule 4, which fires the crossing at microstep 0 of the step that reads the jump: findings/galleries-t42.md
+F.1/w11	value	16bf7c8a464170a7	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep	value	the second reaction would have left code 192 and bit 6
+F.1/w12	value	721a004c5965658c	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
+F.1/w13	value	b3841f6904809921	test:piperine-conformance/conformance::gallery_f::converter_settles_and_its_crossing_is_located	value	
+F.1/w14	value	05c18634697bf656	test:piperine-conformance/conformance::gallery_f::converter_settles_and_its_crossing_is_located	value	
+F.1/w15	value	8c8999ca66435565	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep;test:piperine-conformance/conformance::gallery_f::converter_with_a_start_high_at_zero_or_after_done	value	bit 0 kept (179) and cleared (0)
+F.1/w16	value	9eb73e864e6dab45	test:piperine-conformance/conformance::gallery_f::converter_one_conversion_microstep_by_microstep;test:piperine-conformance/conformance::gallery_f::converter_with_a_start_high_at_zero_or_after_done	value	the first and the ninth edge run one reaction each; both guards never hold, so their order cannot be seen
+F.1/w17	value	16a194478c79982a	test:piperine-conformance/conformance::gallery_f::converter_time_points_of_a_conversion	value	
+F.1/w18	explanation	5606e52d171330db	-	-	advice to the user of the model: the row says the model does not check it, and names a monitor that no design of the gallery places
+F.1/w19	value	5ce8f4c8dd46e944	test:piperine-conformance/conformance::gallery_f::converter_with_a_start_high_at_zero_or_after_done	value	
+F.1/w20	value	a1a6b07e011d2ec5	test:piperine-conformance/conformance::gallery_f::converter_dc_sweep_solves_each_point_and_runs_its_reactions	value	
+F.1/w21	value	a9d83ef18f045167	test:piperine-conformance/conformance::gallery_f::converter_no_small_signal_passes_the_held_sample	value	the row's last sentence, on the periodic analysis, is that of §16.3
+F.1/w22	value	318cd2d4d1c6fff8	test:piperine-conformance/conformance::gallery_f::converter_and_array_have_no_noise	value	
+F.1/w23	value	977a653c6f2897c7	gap:H8	value	the sensitivity of a record to a param
+F.2/w1	structure	2c4d3b819089661f	-	-	which module drives which carrier; the initial values are in the records of (0, 0)
+F.2/w2	value	02181ee5c586a5ee	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	`up` alone raises the node of the pump; `dn` alone discharges the filter
+F.2/w3	value	bbf8c553d4ae0882	test:piperine-conformance/conformance::gallery_f::loop_start;test:piperine-conformance/conformance::gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter	value	with the holds the transient starts at 0 V; without them the filter is singular
+F.2/w4	value	45babdf07499bf22	test:piperine-conformance/conformance::gallery_f::loop_start	value	a loop of holds would be singular, as in F.5
+F.2/w5	value	47e8e07d7cdca0a8	test:piperine-conformance/conformance::gallery_f::loop_start	value	
+F.2/w6	value	4d1acadc2f09c470	test:piperine-conformance/conformance::gallery_f::loop_start	value	the count applies one microstep after the edge, at (0, 2)
+F.2/w7	value	acb0b5d381d0dbce	test:piperine-conformance/conformance::gallery_f::loop_start	value	
+F.2/w8	value	02a986ce117a649c	test:piperine-conformance/conformance::gallery_f::loop_start;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	the nodes stay at 0 V as the holds go, and `vc` moves once the pump draws from it
+F.2/w9	value	cd9e6081f34d5cd8	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w10	value	838f50948ab10fcc	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w11	value	56d02bee7d542f66	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w12	value	63eef8962b5cd626	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w13	value	4071c767bbf0b43d	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w14	value	352b3adc14eaad4a	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w15	value	3cb26430891c7546	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	
+F.2/w16	value	56553b254f5ad29c	test:piperine-conformance/conformance::gallery_f::loop_time_points_and_frequency	value	
+F.2/w17	value	0f51903d6a96ace2	test:piperine-conformance/conformance::gallery_f::loop_time_points_and_frequency	value	
+F.2/w18	value	a045f233d90fc8ef	test:piperine-conformance/conformance::gallery_f::loop_detector_edge_by_edge	value	the jumps of `up` and `dn`; the two of a wrap are the rows of D.3
+F.2/w19	value	e5deaaed295e6cca	test:piperine-conformance/conformance::gallery_f::loop_time_points_and_frequency	value	
+F.2/w20	value	e1ff6fd07d56156b	test:piperine-conformance/conformance::gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter	value	
+F.2/w21	value	9ffabeaa8b7bf9db	test:piperine-conformance/conformance::gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter	value	from the initial values and at the last instant of a transient; the last sentence, on the periodic analysis, is that of §16.3
+F.2/w22	value	9a5fb74269c80c6c	gap:H8	value	the sensitivity of a record to a param
+F.3/w1	structure	0b47286f4772a56c	-	-	what the bound of the template admits: the two cells of the gallery meet it, and §8.4 holds the refusal
+F.3/w2	value	2792576ced2096d4	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	the same `MemoryBank` with `BehavioralCell` in the place of `Dram1T1C`
+F.3/w3	structure	6f7565cbacf694bc	-	-	what the bundle literal binds: a node and a discrete input of each cell
+F.3/w4	structure	a2285c1f6b0efd48	-	-	the instances the two `for`s place
+F.3/w5	value	3fe4bb0966c0d3ea	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again	value	cells [0][0] and [1][0] are read by their paths and hold different values
+F.3/w6	structure	cdaabc36aad977db	-	-	which module drives each output and the potential branch of `vref`
+F.3/w7	value	1f97c144a89873f2	test:piperine-conformance/conformance::gallery_f::array_operating_point_with_the_switches_on_and_off	value	
+F.3/w8	value	68e8c3882cc99f40	test:piperine-conformance/conformance::gallery_f::array_sense_amplifier_reads_at_a_rise	value	
+F.3/w9	value	8a215087b1c1dff5	test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again;test:piperine-conformance/conformance::gallery_f::array_operating_point_with_the_switches_on_and_off	value	the line follows with ron and cbl, 10 ps; it keeps the shared level while `pre` is low; through `roff` it stands at `vref` in the operating point
+F.3/w10	value	acea48743e3c9bcc	test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again;test:piperine-conformance/conformance::gallery_f::array_sense_amplifier_reads_at_a_rise	value	
+F.3/w11	value	95ac38332b5ca010	test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
+F.3/w12	value	0e47b6ef08979dd4	test:piperine-conformance/conformance::gallery_f::array_sense_amplifier_reads_at_a_rise	value	
+F.3/w13	value	2ef065d00b3e70a2	test:piperine-conformance/conformance::gallery_f::array_charge_is_shared_kept_and_shared_again	value	
+F.3/w14	explanation	7258653478640caa	-	-	what the model leaves out, and how a user would add it
+F.3/w15	value	97e17a88db5dd012	test:piperine-conformance/conformance::gallery_f::array_dc_sweep_solves_through_the_open_switch	value	
+F.3/w16	value	51d85671dc6f3bde	test:piperine-conformance/conformance::gallery_f::array_small_signal_of_a_cell_is_that_of_its_word_line	value	
+F.3/w17	value	f288d12beff0e38d	test:piperine-conformance/conformance::gallery_f::converter_and_array_have_no_noise	value	
+F.3/w18	structure	457d70d25213fa73	-	-	which kind of branch the conditional contribution makes
+F.3/w19	value	90654dd67a4c0c35	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3;test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	toward 0 V with `bit` false in both, toward vdd with `bit` true in the second
+F.3/w20	value	72df379b8a914907	test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	
+F.3/w21	value	348f8e929c3360da	test:piperine-conformance/conformance::gallery_f::array_behavioral_cell_drives_and_stores	value	
+F.3/w22	value	86849a2c9ce95d99	test:piperine-conformance/conformance::gallery_f::array_sense_amplifier_reads_at_a_rise	value	the two cells of the row share the word line of the array
+F.5/w1	structure	656dc29c6b195cbd	-	-	the branches, and why the switch keeps its flow unknown
+F.5/w2	value	d8287abb7b8d059f	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
+F.5/w3	refusable	862ecee484e61ba2	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds	accepted with the switch open
+F.5/w4	value	af6b6920ba18fceb	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
+F.5/w5	value	9eb1712f69a22222	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
+F.5/w6	explanation	8ec7cf0c98f889d4	-	-	a node equation of the derivation; the potential it leads to is the row of the step
+F.5/w7	explanation	2bc15a968f147526	-	-	a node equation of the derivation; the potential it leads to is the row of the step
+F.5/w8	explanation	a23ba1bfab351a4b	-	-	the constraint of the derivation; the potential it leads to is the row of the step
+F.5/w9	value	206122100beeba0f	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes;test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
+F.5/w10	value	cd377513268c4143	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
+F.5/w11	value	763867b319cbd941	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	one row at 1 ns, on the left value; the next one holds the right value
+F.5/w12	value	54a0070acf84780b	test:piperine-solver/transient::jump_step::a_jump_step_over_the_tolerance_is_retaken_smaller;test:piperine-analog-solver/lib::math::integration::tests::trbdf2_stage_coefficients_degrade_to_backward_euler_on_restart	value	the first-order estimate refuses a step over the tolerance; the restarted stage has the weights of backward Euler
+F.5/w13	value	bcd31644b097f90f	test:piperine-conformance/conformance::gallery_f::switch_shares_the_charge_in_the_first_step_after_it_closes	value	
+F.5/w14	value	976629e2360b76d3	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds	value	open and closed, `op` and `dc`
+F.5/w15	value	e52ada84631041eb	test:piperine-conformance/conformance::gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds	value	
+F.5/w16	value	fb89d155b2739c4e	gap:H8	value	the sensitivity of a state across a jump
