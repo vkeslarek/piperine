@@ -123,7 +123,20 @@ impl<'a> SmallSignal<'a> {
     pub(crate) fn term_phasor(&self, t: &TermPlan, solution: &[Complex64]) -> Complex64 {
         let columns = Limits::new(self.instance).linear(t, self.state);
         let moved: Complex64 = columns.cols().filter_map(|(column, partial)| column.index().map(|unknown| partial * solution[unknown])).sum();
-        self.response(t) * (moved + self.driven(t))
+        let outputs: Complex64 = self.output_partials(t).map(|(output, partial)| partial * self.term_phasor(output, solution)).sum();
+        self.response(t) * (moved + self.driven(t) + outputs)
+    }
+
+    /// `(term, g)` for each term whose output the value of term `t` reads, `g` its partial against it. No term reads its own output
+    /// through others (bind refuses it), so a walk over them ends.
+    fn output_partials(&self, t: &TermPlan) -> impl Iterator<Item = (&'a TermPlan, f64)> {
+        let writer = t.value.map(|(function, _)| &self.state.functions[function].jacobian);
+        let terms = &self.instance.terms;
+        let read = t.via.iter().filter_map(|(partial, held)| match *held {
+            HeldRead::Output(output) => Some((*partial, output)),
+            HeldRead::Limit(_) | HeldRead::Source(_) => None,
+        });
+        read.filter_map(|(partial, output)| writer.map(|jacobian| (&terms[output], jacobian[partial]))).collect::<Vec<_>>().into_iter()
     }
 
     /// `Σ g·(RE + j·IM)` over the partials `g` of term `t` against `STIM` inputs.
@@ -133,7 +146,7 @@ impl<'a> SmallSignal<'a> {
             .iter()
             .filter_map(|(partial, held)| match *held {
                 HeldRead::Source(source) => Some((*partial, &self.instance.sources[source])),
-                HeldRead::Limit(_) => None,
+                HeldRead::Limit(_) | HeldRead::Output(_) => None,
             })
             .filter(|(_, source)| source.kind == SmallSignalSourceKind::Stimulus)
             .map(|(partial, source)| self.state.functions[function].jacobian[partial] * self.phasor(source))
@@ -163,13 +176,15 @@ impl<'a> SmallSignal<'a> {
     }
 
     /// Adds to `partials` what a value whose partial against `read` is `g` moves with: `g` for a source, and for a limit `g`
-    /// times what its input moves with. No limit reads itself through others (bind refuses it), so the walk ends.
+    /// times what its input moves with. No limit reads itself through others (bind refuses it), so the walk ends. The output of a term
+    /// has a response of its own, which [`output_partials`](Self::output_partials) goes through.
     fn add_source_partials(&self, read: &HeldRead, g: f64, partials: &mut Vec<(usize, f64)>) {
         match read {
             HeldRead::Source(source) => match partials.iter_mut().find(|(known, _)| known == source) {
                 Some((_, sum)) => *sum += g,
                 None => partials.push((*source, g)),
             },
+            HeldRead::Output(_) => {}
             HeldRead::Limit(limit) => {
                 let limit = &self.instance.limits[*limit];
                 let Some((proposer, _)) = limit.proposed else { return };
@@ -254,9 +269,20 @@ impl<'a> SmallSignal<'a> {
     /// The linearization of `term`, with the response of its operator at the frequency.
     pub(crate) fn term_linearization(&self, term: &TermPlan) -> TermLinearization {
         let response = self.response(term);
-        let unknowns = Limits::new(self.instance).linear(term, self.state).cols().map(|(column, partial)| (column.clone(), response * partial)).collect();
+        let mut unknowns: Vec<_> = Limits::new(self.instance).linear(term, self.state).cols().map(|(column, partial)| (column.clone(), response * partial)).collect();
         let sources = self.source_partials(term).into_iter();
-        let noise = sources.filter(|(source, _)| self.instance.sources[*source].kind == SmallSignalSourceKind::Noise).map(|(source, g)| (source, response * g)).collect();
+        let mut noise: Vec<_> = sources.filter(|(source, _)| self.instance.sources[*source].kind == SmallSignalSourceKind::Noise).map(|(source, g)| (source, response * g)).collect();
+        for (output, partial) in self.output_partials(term) {
+            let inner = self.term_linearization(output);
+            unknowns.extend(inner.unknowns.into_iter().map(|(column, value)| (column, response * partial * value)));
+            for (source, value) in inner.noise {
+                let moved = response * partial * value;
+                match noise.iter_mut().find(|(known, _)| *known == source) {
+                    Some((_, sum)) => *sum += moved,
+                    None => noise.push((source, moved)),
+                }
+            }
+        }
         TermLinearization { unknowns, noise }
     }
 }

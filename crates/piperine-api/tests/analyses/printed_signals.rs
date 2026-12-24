@@ -3,12 +3,12 @@
 //! transient's last instant, and every run has the same records with the same iterations, the same steps, and the same value, bit for
 //! bit, of every signal two runs share.
 //!
-//! A `let` over a `ddt` that nothing of the model reads is not among the entries: the design holds a state for it only when it is
-//! printed, and that state is tested against the truncation tolerance (Part V §17.2 rule 1).
+//! A `let` over a `ddt`, a `delay`, a `convolve` or a `last_accepted` that nothing of the model reads is among the entries: its value is
+//! worked out after each step from the accepted history, with no unknown and no part in the truncation test (Part V §17.2 rule 1).
 
 use std::collections::BTreeMap;
 
-use piperine_api::{Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table};
+use piperine_api::{Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -77,6 +77,80 @@ digital for Top { on at(0.4u) { n <- 2; } on settle() { emit(\"point\", t: now()
 ",
     entries: &["a", "twice", "held", "rate", "counted", "w", "w[1]", "d1.level", "of.inner", "square", "slope", "n"],
     held: &["square", "slope"],
+    has_source: true,
+};
+
+/// The past of one source, read by `let`s nothing of the model reads, in a design with no unknown.
+const PAST_WITHOUT_UNKNOWN: Printed = Printed {
+    source: "module M(a: Electrical) {
+    let rate = ddt(a);
+    let before = delay(a, 0.1u);
+    let smooth = convolve(a, |lag| (lag - 0.05u).max(0.0), 1.0, |f| (1.0, 0.0));
+    let last = last_accepted(a).unwrap_or(0.0);
+}
+analog for M { v(a) +> (10M * now()).sin(); emit(\"t\", v: v(a)); }
+module Top() { signal a: Electrical; let m = M(a); }
+",
+    entries: &["a", "m.rate", "m.before", "m.smooth", "m.last"],
+    held: &["m.rate", "m.before", "m.smooth", "m.last"],
+    has_source: false,
+};
+
+/// The same past of a node a solve finds, beside a rate the model reads in a transient alone.
+const PAST_OF_A_NODE: Printed = Printed {
+    source: "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.7; mag: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc + (10M * now()).sin() + ac_stim(mag); }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let v1 = Vsource(s, gnd);
+    let rate = ddt(a);
+    let twice = 2.0 * ddt(s, a);
+    let before = delay(a, 0.1u);
+    let smooth = convolve(a, |lag| (lag - 0.05u).max(0.0), 1.0, |f| (1.0, 0.0));
+    let last = last_accepted(a).unwrap_or(0.0);
+}
+analog for Top {
+    i(s, a) +> v(s, a) / 1k + white_noise(1.0e-18);
+    i(a) +> 1e-10 * ddt(a) + v(a) / 1k;
+    emit(\"t\", v: v(a));
+}
+",
+    entries: &["a", "rate", "twice", "before", "smooth", "last"],
+    held: &["rate", "twice", "before", "smooth", "last"],
+    has_source: true,
+};
+
+/// Derivatives whose leaves are a node a solve gives and a signal of a child, beside one that follows a signal-flow node: what is printed
+/// changes which signals hold an unknown, and no slope.
+const DERIVATIVES: Printed = Printed {
+    source: "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.7; mag: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc + ac_stim(mag); }
+module Held(p: Electrical) { pub signal w: Electrical; pub signal z: VSignal; }
+analog for Held { v(w) +> 2.0 * v(p); v(z) +> 5.0 * v(p); }
+module Top() {
+    signal a: Electrical;
+    signal x: Electrical;
+    signal e: VSignal;
+    signal instance: Electrical;
+    signal own: Electrical;
+    signal result: Electrical;
+    signal f: Electrical;
+    let v1 = Vsource(a, gnd);
+    let held = Held(a);
+}
+analog for Top {
+    v(x) +> 7.0 * v(a);
+    v(instance) +> ddx(v(held.w) + v(a), v(a));
+    v(own) +> ddx(v(x) + v(a), v(a));
+    v(result) +> ddx(v(held.z) + v(a), v(a));
+    v(e) +> 11.0 * v(a);
+    v(f) +> ddx(v(e), v(a));
+    emit(\"t\", instance: v(instance), own: v(own), result: v(result), f: v(f));
+}
+",
+    entries: &["a", "x", "e", "instance", "own", "result", "f", "held.w", "held.z"],
+    held: &[],
     has_source: true,
 };
 
@@ -185,7 +259,7 @@ impl Printed {
 
 #[test]
 fn a_print_changes_no_operating_point() {
-    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP] {
+    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP, &PAST_WITHOUT_UNKNOWN, &PAST_OF_A_NODE, &DERIVATIVES] {
         design.assert_one_run("op", &RequestOverrides::default(), design.entries);
     }
 }
@@ -193,12 +267,14 @@ fn a_print_changes_no_operating_point() {
 #[test]
 fn a_print_changes_no_sweep() {
     let sweep = RequestOverrides { sweep: Some("v1.dc".into()), from: Some(0.2), to: Some(0.8), step: Some(0.2), ..RequestOverrides::default() };
-    DIODE_CLAMP.assert_one_run("dc", &sweep, DIODE_CLAMP.entries);
+    for design in [&DIODE_CLAMP, &PAST_OF_A_NODE, &DERIVATIVES] {
+        design.assert_one_run("dc", &sweep, design.entries);
+    }
 }
 
 #[test]
 fn a_print_changes_no_transient_and_no_analysis_at_its_last_instant() {
-    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP] {
+    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP, &PAST_WITHOUT_UNKNOWN, &PAST_OF_A_NODE, &DERIVATIVES] {
         design.assert_one_run("transient", &RequestOverrides { stop: Some(1e-6), ..RequestOverrides::default() }, design.entries);
     }
 }
@@ -212,6 +288,35 @@ fn a_print_changes_no_small_signal_analysis() {
         let noise = RequestOverrides { input: Some("v1".into()), output: Some(output.into()), ..Printed::frequencies() };
         DIODE_CLAMP.assert_one_run("noise", &noise, DIODE_CLAMP.held);
     }
+    PAST_OF_A_NODE.assert_one_run("ac", &Printed::frequencies(), PAST_OF_A_NODE.entries);
+    let noise = RequestOverrides { input: Some("v1".into()), output: Some("a".into()), ..Printed::frequencies() };
+    PAST_OF_A_NODE.assert_one_run("noise", &noise, PAST_OF_A_NODE.held);
+}
+
+#[test]
+fn a_printed_past_of_a_ramp_is_that_of_the_ramp() {
+    const RAMP: &str = "module Top() { signal a: Electrical; let rate = ddt(a); let before = delay(a, 0.1u); let last = last_accepted(a).unwrap_or(-1.0); }
+analog for Top { v(a) +> 1M * now(); }
+";
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let file = directory.path().join("ramp.msl");
+    std::fs::write(&file, RAMP).expect("write the design");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let prints: Vec<String> = ["a", "rate", "before", "last"].map(String::from).to_vec();
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(1e-6), print: prints, ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
+    let run: BTreeMap<String, Vec<TableCell>> = table.columns.iter().enumerate().map(|(at, column)| (column.clone(), table.rows.iter().map(|row| row[at].clone()).collect())).collect();
+    let last = |name: &str| match run[name].last() {
+        Some(TableCell::Real(value)) => *value,
+        other => panic!("{name}: {other:?}"),
+    };
+    assert!((last("Top.rate") / 1e6 - 1.0).abs() < 1e-12, "the rate of the ramp: {}", last("Top.rate"));
+    assert!((last("Top.before") - 0.9).abs() < 1e-12, "the ramp a tenth of a microsecond before: {}", last("Top.before"));
+    // the row before the last one is the point accepted last
+    let accepted = run["Top.a"].iter().rev().nth(1);
+    assert_eq!(run["Top.last"].last(), accepted, "the ramp at the point accepted before");
 }
 
 #[test]

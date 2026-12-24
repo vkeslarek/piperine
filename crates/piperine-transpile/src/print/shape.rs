@@ -106,6 +106,7 @@ impl RowNames {
             Aspect::TermKernelValue => format!("{}.kernel_value", Self::row(&self.terms, index)),
             Aspect::TermSteadyGain => format!("{}.steady_gain", Self::row(&self.terms, index)),
             Aspect::TermResponse => format!("{}.response", Self::row(&self.terms, index)),
+            Aspect::TermOutput => format!("{}.output", Self::row(&self.terms, index)),
         }
     }
 }
@@ -407,6 +408,7 @@ impl ShapePrinter {
             Aspect::SourceScale => ("source_scale", ""),
             Aspect::Tick => ("tick", ""),
             Aspect::TermKernelLag => ("term_kernel_lag", "TermIndex"),
+            Aspect::TermOutput => ("term_output", "TermIndex"),
             _ => ("horizon", ""),
         }
     }

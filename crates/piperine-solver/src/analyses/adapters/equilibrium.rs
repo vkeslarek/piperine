@@ -96,7 +96,7 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.bound().analog.restore(mark);
     }
 
-    fn watch_crossings(&mut self, _watches: &[(u32, HostCrossing)]) {
+    fn watch_crossings(&mut self, _watches: &[(u32, HostCrossing)]) -> crate::circuit::result::Result<()> {
         unreachable!("an operating point on its own does not pause for the host")
     }
 

@@ -817,11 +817,13 @@ pub enum Aspect {
     TermSteadyGain,
     /// Aspect 28.
     TermResponse,
+    /// Aspect 29.
+    TermOutput,
 }
 
 impl Aspect {
     /// Every aspect, in the order of their constants.
-    const ALL: [Aspect; 28] = [
+    const ALL: [Aspect; 29] = [
         Aspect::ContinuousPinValue,
         Aspect::DiscretePinValue,
         Aspect::DiscretePinPrevious,
@@ -850,6 +852,7 @@ impl Aspect {
         Aspect::TermKernelValue,
         Aspect::TermSteadyGain,
         Aspect::TermResponse,
+        Aspect::TermOutput,
     ];
 
     /// The aspect whose constant is `value`; `None` for a value the contract does not have.
@@ -888,6 +891,7 @@ impl Aspect {
             Aspect::TermKernelValue => 26,
             Aspect::TermSteadyGain => 27,
             Aspect::TermResponse => 28,
+            Aspect::TermOutput => 29,
         }
     }
 }
@@ -958,6 +962,12 @@ impl Read {
     /// `CONVOLUTION` term.
     pub const fn term_kernel_lag(index: TermIndex) -> Self {
         Self::of(Aspect::TermKernelLag, index.position())
+    }
+
+    /// Reads the `TermOutput` aspect of the entry: what a term that names no pin, and whose operator keeps a history, gives at the
+    /// solution read.
+    pub const fn term_output(index: TermIndex) -> Self {
+        Self::of(Aspect::TermOutput, index.position())
     }
 
     /// Reads the `Time` aspect of the call.

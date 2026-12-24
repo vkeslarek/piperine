@@ -384,7 +384,8 @@ impl TransientSolver<'_> {
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let mut rising = self.device_bound().analog.rising(&x, amb)?;
         let silent = self.silent_crossings(run, &rising)?;
-        rising.extend(run.host_crossings.rising(&x));
+        let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
+        rising.extend(run.host_crossings.rising(&waited));
         let (from, attempt) = ((t0 / run.sample_point).round(), (t1 / run.sample_point).round());
         if let Some(missed) = run.located.as_ref().and_then(|located| located.missed_at(from, attempt, &rising, run.missed.as_ref())) {
             run.missed = Some(missed);

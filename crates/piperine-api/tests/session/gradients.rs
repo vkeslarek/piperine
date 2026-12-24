@@ -175,6 +175,29 @@ module Top() {
 analog for Top { v(square) +> 2.0 * v(a) * v(a); }
 ";
 
+/// Signals that only the host reads, each over the past of a node of a filter that a ramp of `k` volts per second drives.
+const DEFINED_HISTORIES: &str = "\
+module Ramp(p: Electrical) { k: f64 = 1M; }
+analog for Ramp { v(p) +> k * now(); }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal rate: VSignal;
+    signal before: VSignal;
+    signal smooth: VSignal;
+    signal last: VSignal;
+    let source = Ramp(s);
+}
+analog for Top {
+    i(s, a) +> v(s, a) / 1k;
+    i(a) +> 1e-10 * ddt(a);
+    v(rate) +> ddt(a);
+    v(before) +> delay(a, 0.1u);
+    v(smooth) +> convolve(a, |lag| (lag - 0.05u).max(0.0), 1.0, |f| (1.0, 0.0));
+    v(last) +> last_accepted(a).unwrap_or(0.0);
+}
+";
+
 /// An array of nets no run can list, with one element written from a value that has a derivative.
 const LONG_ARRAY: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -786,6 +809,22 @@ fn a_printed_signal_with_no_unknown_has_its_derivative() {
     let point = open(&design.point(&["source.dc"], &[]));
     let row = point.table.rows.iter().find(|row| row[0] == TableCell::Text("Top.square".into())).unwrap_or_else(|| panic!("no row of the signal in {:?}", point.table));
     GradientRun::holds(6.0, GradientRun::real(&row[2]), "the operating point");
+}
+
+#[test]
+fn a_printed_past_only_the_host_reads_has_its_derivative() {
+    // every signal is linear in the slope `k` of the ramp, so in every row its derivative is its value over `k`
+    let design = WrittenDesign::of(DEFINED_HISTORIES);
+    let names = ["rate", "before", "smooth", "last"];
+    let request = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print: Written::list(&names), gradients: Written::list(&["source.k"]), ..RequestOverrides::default() };
+    let run = GradientRun::of(Session::open(&design.project, &design.spec(request), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    for name in names {
+        let (values, slopes) = (run.column(&format!("Top.{name}")), run.column(&format!("d(Top.{name})/d(Top.source.k)")));
+        assert!(values.last().is_some_and(|value| *value > 0.5), "{name}: {:?}", values.last());
+        for (row, (value, slope)) in values.into_iter().zip(slopes).enumerate() {
+            GradientRun::holds(value / 1e6, slope, &format!("`{name}` in row {row}"));
+        }
+    }
 }
 
 #[test]

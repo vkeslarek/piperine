@@ -23,7 +23,7 @@ use crate::circuit::forceable::ForceableNode;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::{Result, TransientAnalysisResult};
 use crate::protocol::{
-    DigitalSide, DigitalWatch, DigitalWatchCondition, Ended, HostCrossing, HostPlace, HostWork, NetId, NetRead, PauseReason, Protocol, ProtocolParts, ProtocolWaits,
+    CrossingSide, DigitalSide, DigitalWatch, DigitalWatchCondition, Ended, HostCrossing, HostPlace, HostWork, NetId, NetRead, PauseReason, Protocol, ProtocolParts, ProtocolWaits,
     SetOutcome, SideObservation, Sink, StepObserver, StepView, TermRead, Tick, VariableRead,
 };
 
@@ -78,10 +78,10 @@ pub enum HostWait {
     Time(f64),
     /// `v(plus) - v(minus)` crosses `level`.
     Cross {
-        /// The unknown of the positive side; `None` for ground.
-        plus: Option<usize>,
-        /// The unknown of the negative side; `None` for ground.
-        minus: Option<usize>,
+        /// The positive side; `None` for ground.
+        plus: Option<CrossingSide>,
+        /// The negative side; `None` for ground.
+        minus: Option<CrossingSide>,
         /// The level crossed.
         level: f64,
         /// The direction it is crossed in.
@@ -488,7 +488,7 @@ impl LiveTransient {
                     continue;
                 }
                 HostWait::Cross { plus, minus, level, direction } => {
-                    self.refuse_unknown([*plus, *minus])?;
+                    self.refuse_side([*plus, *minus])?;
                     let (rises, falls) = (*direction != CrossDirection::Falling, *direction != CrossDirection::Rising);
                     waits.crossings.push((index, HostCrossing { plus: *plus, minus: *minus, level: *level, rises, falls }));
                     continue;
@@ -499,13 +499,21 @@ impl LiveTransient {
         Ok(waits)
     }
 
-    /// Refuses a side of a crossing that is no unknown of the circuit.
-    fn refuse_unknown(&self, sides: [Option<usize>; 2]) -> Result<()> {
+    /// Refuses a side of a crossing that the circuit does not have.
+    fn refuse_side(&self, sides: [Option<CrossingSide>; 2]) -> Result<()> {
         let last = self.circuit.netlist().max_index();
-        match sides.into_iter().flatten().find(|unknown| last.is_none_or(|last| *unknown > last)) {
-            Some(unknown) => Err(LiveTransient::refused(format!("a wait on a crossing names unknown {unknown}, which the circuit does not have"))),
-            None => Ok(()),
+        for side in sides.into_iter().flatten() {
+            match side {
+                CrossingSide::Unknown(unknown) if last.is_none_or(|last| unknown > last) => {
+                    return Err(LiveTransient::refused(format!("a wait on a crossing names unknown {unknown}, which the circuit does not have")));
+                }
+                CrossingSide::Term(instance, term) if !self.circuit.abi.analog.has_term((instance, term)) => {
+                    return Err(LiveTransient::refused(format!("a wait on a crossing names term {term} of instance {instance}, which the circuit does not have")));
+                }
+                _ => {}
+            }
         }
+        Ok(())
     }
 
     /// The run before its first solve, as the parts of a run, and what it does at its start.

@@ -5,7 +5,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalysisContext, CircuitBuilder, CrossDirection, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy,
+    ActAt, AnalysisContext, CircuitBuilder, CrossDirection, CrossingSide, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy,
     TransientAnalysisOptions, Until,
 };
 use piperine_solver::protocol::{SideObservation, Sink, StepObserver, StepView};
@@ -82,7 +82,7 @@ impl StepResponse {
 
     /// A wait on the capacitor passing `level` volts upwards.
     fn rises_to(&self, level: f64) -> HostWait {
-        HostWait::Cross { plus: Some(self.capacitor), minus: None, level, direction: CrossDirection::Rising }
+        HostWait::Cross { plus: Some(CrossingSide::Unknown(self.capacitor)), minus: None, level, direction: CrossDirection::Rising }
     }
 
     /// Runs to the first of `waits`.
@@ -114,7 +114,7 @@ fn an_rc_crosses_half_a_volt_at_ln_two() {
 fn a_falling_crossing_is_located() {
     let mut run = StepResponse::new(false);
     // v(gnd) - v(out) falls through -0.5 V where v(out) rises through 0.5 V; a rise of it never comes
-    let watch = |direction| HostWait::Cross { plus: None, minus: Some(run.capacitor), level: -0.5, direction };
+    let watch = |direction| HostWait::Cross { plus: None, minus: Some(CrossingSide::Unknown(run.capacitor)), level: -0.5, direction };
     let waits = vec![watch(CrossDirection::Rising), watch(CrossDirection::Falling)];
     let stop = run.run_to(waits);
     assert_eq!(stop.reason, LiveReason::Wait { index: 1, record: None });
@@ -122,7 +122,7 @@ fn a_falling_crossing_is_located() {
 
     // either direction takes the first
     let mut run = StepResponse::new(false);
-    let either = HostWait::Cross { plus: None, minus: Some(run.capacitor), level: -0.5, direction: CrossDirection::Either };
+    let either = HostWait::Cross { plus: None, minus: Some(CrossingSide::Unknown(run.capacitor)), level: -0.5, direction: CrossDirection::Either };
     let again = run.run_to(vec![either]);
     assert_eq!(again.at, stop.at);
 }
