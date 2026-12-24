@@ -3,11 +3,11 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{Failure, Resolution};
+use piperine_api::{LockChange, Packages, Resolution};
 
 use crate::cli::Out;
+use crate::commands::add::PackageReport;
 use crate::exit::CliExit;
-use crate::render::diagnostic::DiagnosticReport;
 
 /// `piperine update`: the package and the lockfile entry to resolve again.
 pub struct UpdateCommand {
@@ -20,11 +20,16 @@ pub struct UpdateCommand {
 }
 
 impl UpdateCommand {
-    /// Runs the command.
-    pub fn execute(&self, _out: &Out, err: &mut dyn Write) -> CliExit {
-        let failure = Failure::Host { code: "P0001", message: "`piperine update` is not built yet (cli-packages T19)".to_string() };
-        // a closed standard error leaves nothing to tell; the command fails either way
-        let _ = DiagnosticReport::write(&failure, err);
-        CliExit::Failed
+    /// Exit 0 with `updated <package> <before> -> <after>` for each package whose commit changed, else exit 1 with the
+    /// failure.
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
+        let changes = Packages::root(self.project.as_deref()).and_then(|root| Packages::update(&root, self.name.as_deref(), self.resolution));
+        PackageReport::write(changes.map(|changes| changes.iter().filter_map(Self::line).collect()), out, err)
+    }
+
+    /// The line of a package that moved; none for one added or gone.
+    fn line(change: &LockChange) -> Option<String> {
+        let (before, after) = (change.before.as_ref()?, change.after.as_ref()?);
+        Some(format!("updated {} {before} -> {after}", change.name))
     }
 }

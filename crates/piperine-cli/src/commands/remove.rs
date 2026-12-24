@@ -3,11 +3,11 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{Failure, Resolution};
+use piperine_api::{Packages, Resolution};
 
 use crate::cli::Out;
+use crate::commands::add::PackageReport;
 use crate::exit::CliExit;
-use crate::render::diagnostic::DiagnosticReport;
 
 /// `piperine remove`: the package and the dependency to take out of it.
 pub struct RemoveCommand {
@@ -20,11 +20,9 @@ pub struct RemoveCommand {
 }
 
 impl RemoveCommand {
-    /// Runs the command.
-    pub fn execute(&self, _out: &Out, err: &mut dyn Write) -> CliExit {
-        let failure = Failure::Host { code: "P0001", message: "`piperine remove` is not built yet (cli-packages T17)".to_string() };
-        // a closed standard error leaves nothing to tell; the command fails either way
-        let _ = DiagnosticReport::write(&failure, err);
-        CliExit::Failed
+    /// Exit 0 with `removed <name>`, else exit 1 with the failure and the manifest as it was.
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
+        let removed = Packages::root(self.project.as_deref()).and_then(|root| Packages::remove(&root, &self.name, self.resolution));
+        PackageReport::write(removed.map(|()| vec![format!("removed {}", self.name)]), out, err)
     }
 }
