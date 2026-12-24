@@ -53,6 +53,11 @@ impl ForceRow {
         self.slot
     }
 
+    /// The unknown of the row, whose equation holds the voltage.
+    pub(crate) fn row(&self) -> &AnalogReference {
+        &self.current
+    }
+
     /// The matrix positions of the row, whether it holds the node or not.
     pub(crate) fn positions(&self) -> [(AnalogReference, AnalogReference); 3] {
         let (node, current) = (&self.node, &self.current);

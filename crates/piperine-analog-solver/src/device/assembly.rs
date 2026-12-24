@@ -76,6 +76,11 @@ pub(crate) struct FnState {
 }
 
 impl FnState {
+    /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
+    pub fn answers(&self, bytes: &[u8]) -> bool {
+        self.valid && self.read == bytes
+    }
+
     /// The `F64` at byte 0 of write `w`.
     pub fn f64(&self, w: usize) -> f64 {
         RealCell::read(&self.out[w])
@@ -439,6 +444,26 @@ impl Assembly {
             st.check_finite(inst, need)?;
         }
         Ok(())
+    }
+
+    /// Evaluates every function a tangent reads at the solution `x`: every limit at its unlimited input, as in
+    /// [`push_stage`](Self::push_stage), and the watches when `watch`. These calls belong to no iteration of the run, so a trace
+    /// they write is no record.
+    pub(super) fn evaluate_at_solution(&mut self, x: &[f64], amb: SolveEnvironment, watch: bool) -> Result<(), AnalogError> {
+        self.evaluate_unrecorded(x, amb, Need { watch, small_signal: true, ..Need::NEWTON })
+    }
+
+    /// [`evaluate_for`](Self::evaluate_for) that records no trace.
+    pub(super) fn evaluate_unrecorded(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
+        let recorded = self.traces.len();
+        let evaluated = self.evaluate_for(x, amb, need);
+        self.traces.truncate(recorded);
+        evaluated
+    }
+
+    /// What the functions of an instance with the limits `held` read at the solution `solution`.
+    pub(super) fn reads_at<'a>(&'a self, solution: &'a [f64], ambient: SolveEnvironment, held: &'a [AssemblyHeld]) -> AssemblyReads<'a> {
+        AssemblyReads { solution, ambient, slots: &self.slots, previous: &self.previous, held, lag: 0.0 }
     }
 
     /// Why a transient cannot run the circuit, when a differentiating `ddt` reads the derivative another forms
@@ -833,7 +858,7 @@ impl Assembly {
     }
 
     /// The position of the instance at `path` in the plan.
-    fn instance_index(&self, path: &str) -> Result<usize, AnalogError> {
+    pub(super) fn instance_index(&self, path: &str) -> Result<usize, AnalogError> {
         self.plan
             .instances
             .iter()
@@ -1180,6 +1205,15 @@ pub(crate) struct AssemblyReads<'a> {
 }
 
 impl AssemblyReads<'_> {
+    /// The bytes of every read of function `f`, one after the other.
+    pub fn bytes_of(&self, f: &FnPlan) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (source, len) in &f.reads {
+            self.push(*source, *len, &mut bytes);
+        }
+        bytes
+    }
+
     /// Appends the bytes of one read of `len` bytes to `buf`.
     fn push(&self, source: DevicePlanSource, len: usize, buf: &mut Vec<u8>) {
         let f = |v: f64| v.to_le_bytes();

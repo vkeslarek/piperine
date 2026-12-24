@@ -152,6 +152,25 @@ pub(crate) struct FnPlan {
     pub term_partials: Vec<Option<usize>>,
     /// For each partial, the limit whose proposed value it differentiates; `None` for a partial of any other write.
     pub limit_partials: Vec<Option<usize>>,
+    /// For each partial, the real written and the real read it relates.
+    pub partial_places: Vec<PartialPlace>,
+    /// For each write, whether it takes a partial against every read that flows into it, so that one missing against a read
+    /// other writes differentiate against is a true zero: the values of terms and crossings and the proposed values of limits. The
+    /// solver ignores the partials of a `LAST_ACCEPTED` term, and nothing asks for those of the other writes (ABI §7.2).
+    pub differentiated_writes: Vec<bool>,
+}
+
+/// The two reals one declared partial relates (ABI §7.4), each by its position in the function and its byte there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PartialPlace {
+    /// The position of the write.
+    pub write: usize,
+    /// The byte of the real in the write.
+    pub write_byte: usize,
+    /// The position of the read.
+    pub read: usize,
+    /// The byte of the real in the read.
+    pub read_byte: usize,
 }
 
 /// One term: its rows and the columns its partials reach.
@@ -355,6 +374,59 @@ pub(crate) struct DeviceInstancePlan {
     pub variables: Vec<WatchPlan>,
     /// One plan per trace, by trace index.
     pub traces: Vec<WatchPlan>,
+}
+
+/// The reads a structural question is asked of: some unknowns and some discrete slots.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MarkedReads<'a> {
+    /// Whether each unknown is marked; empty when none is.
+    pub unknowns: &'a [bool],
+    /// The marked discrete slots.
+    pub slots: &'a [u32],
+}
+
+impl FnPlan {
+    /// Whether write `write` depends on one of the reads `reads` holds for: on one the function declares a partial of the write
+    /// against, or one no partial says anything of.
+    fn write_reads(&self, write: usize, reads: impl Fn(&DevicePlanSource) -> bool) -> bool {
+        self.reads.iter().enumerate().filter(|(_, (source, _))| reads(source)).any(|(read, _)| {
+            let mut declared = self.partial_places.iter().filter(|place| place.read == read).peekable();
+            let undescribed = declared.peek().is_none() || !self.differentiated_writes[write];
+            undescribed || declared.any(|place| place.write == write)
+        })
+    }
+}
+
+impl DeviceInstancePlan {
+    /// Whether what function `function` writes at `write` depends on one of the reads `marked`, or on a limit that does by `limits`.
+    pub(crate) fn reads_marked(&self, (function, write): (usize, usize), marked: MarkedReads<'_>, limits: &[bool]) -> bool {
+        self.functions[function].write_reads(write, |source| match source {
+            DevicePlanSource::Unknown(unknown) => marked.unknowns.get(*unknown).copied().unwrap_or(false),
+            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => marked.slots.contains(&(*slot as u32)),
+            DevicePlanSource::LimitValue(limit) => limits[*limit],
+            _ => false,
+        })
+    }
+
+    /// By limit: whether its unlimited input depends on one of the reads `marked`, itself or through the limits it reads.
+    pub(crate) fn limits_reading(&self, marked: MarkedReads<'_>) -> Vec<bool> {
+        let mut reached = vec![false; self.limits.len()];
+        for &function in &self.limit_order {
+            for (position, limit) in self.limits.iter().enumerate() {
+                if let Some(at) = limit.proposed.filter(|(writer, _)| *writer == function) {
+                    reached[position] = self.reads_marked(at, marked, &reached);
+                }
+            }
+        }
+        reached
+    }
+
+    /// Whether `term` depends on one of the reads `marked`, itself or through the limits that `limits` names: in its
+    /// value, its delay, or the kernel value or steady gain of its convolution.
+    pub(crate) fn term_reads(&self, term: &TermPlan, marked: MarkedReads<'_>, limits: &[bool]) -> bool {
+        let written = [term.value, term.delay, term.kernel.second_integral, term.kernel.steady_gain];
+        written.into_iter().flatten().any(|at| self.reads_marked(at, marked, limits))
+    }
 }
 
 /// The analog half of bind: every instance's analog functions, their cells'
@@ -858,14 +930,14 @@ impl AnalogPlan {
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
             tables.link_partials(reading, specification)?;
-            functions.push(Self::bind_function(reading, function, specification)?);
+            functions.push(Self::bind_function(reading, &tables.terms, function, specification)?);
         }
         Ok(functions)
     }
 
-    /// The plan of analog function `function`: where each read comes from, how long each write is, which
-    /// partials a Newton solve seeds, and what the function is needed for.
-    fn bind_function(reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<FnPlan, AnalogError> {
+    /// The plan of analog function `function` of a shape whose terms are `terms`: where each read comes from, how long each
+    /// write is, which partials a Newton solve seeds, and what the function is needed for.
+    fn bind_function(reading: &ShapeReading<'_, '_>, terms: &[TermPlan], function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<FnPlan, AnalogError> {
         let mut reads = Vec::with_capacity(specification.reads.len());
         let mut discrete_reads = Vec::with_capacity(specification.reads.len());
         for typed in &specification.reads {
@@ -879,6 +951,7 @@ impl AnalogPlan {
         let mut partial_reads = Vec::with_capacity(specification.partials.len());
         let mut term_partials = Vec::with_capacity(specification.partials.len());
         let mut limit_partials = Vec::with_capacity(specification.partials.len());
+        let mut partial_places = Vec::with_capacity(specification.partials.len());
         for partial in &specification.partials {
             let missing = || reading.outside("partial of function", function.position());
             let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
@@ -886,6 +959,12 @@ impl AnalogPlan {
             let wanted = matches!(read.aspect(), Aspect::ContinuousPinValue | Aspect::LimitValue | Aspect::SmallSignalSourceValue);
             seed.push(u8::from(wanted));
             partial_reads.push(partial.read.position() as usize);
+            partial_places.push(PartialPlace {
+                write: partial.write.position() as usize,
+                write_byte: partial.write_offset as usize,
+                read: partial.read.position() as usize,
+                read_byte: partial.read_offset as usize,
+            });
             term_partials.push((write.aspect() == Aspect::TermValue).then_some(write.index() as usize));
             limit_partials.push((write.aspect() == Aspect::LimitProposed).then_some(write.index() as usize));
         }
@@ -897,6 +976,11 @@ impl AnalogPlan {
                     && reading.view.tables().small_signal_sources.get(typed.write.index() as usize).is_some_and(|source| source.kind == kind)
             })
         };
+        let differentiated_writes = specification.writes.iter().map(|typed| match typed.write.aspect() {
+            Aspect::TermValue => terms.get(typed.write.index() as usize).is_some_and(|term| term.operator != TermOperator::LastAccepted),
+            aspect => matches!(aspect, Aspect::LimitProposed | Aspect::CrossingValue),
+        });
+        let differentiated_writes = differentiated_writes.collect();
         let mut traces = Vec::new();
         for (position, typed) in specification.writes.iter().enumerate() {
             if typed.write.aspect() == Aspect::TraceRecord {
@@ -925,6 +1009,8 @@ impl AnalogPlan {
             partial_reads,
             term_partials,
             limit_partials,
+            partial_places,
+            differentiated_writes,
         })
     }
 }
