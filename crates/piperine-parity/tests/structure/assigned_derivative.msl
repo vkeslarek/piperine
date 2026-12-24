@@ -77,3 +77,36 @@ module RuntimeLow() {
     let s = Src(a, gnd) { dc: 0.3 };
     let r = Runtime(a, o1, o2, o3, o4);
 }
+
+/// `x + 3 x`: the left operand is what the local holds before the right one multiplies it (§1.5.12, §1.5.18).
+fn whole(x: f64) -> f64 { let y = x; y += { y *= 3.0; y }; y }
+
+/// `whole` over an element of an array.
+fn element(x: f64) -> f64 { let y = [x, 1.0]; y[0] += { y[0] *= 3.0; y[0] }; y[0] }
+
+/// `whole` over a part of a tuple.
+fn part(x: f64) -> f64 { let y = (x, 1.0); y.0 += { y.0 *= 3.0; y.0 }; y.0 }
+
+/// `x`: the value of a plain assignment is read before its place writes.
+fn placed(x: f64) -> f64 { let y = [0.0, 0.0]; let w = x; y[{ w *= 3.0; 0 }] = w; y[0] }
+
+/// Each function above at `v(a)`, and its derivative.
+module Compound(a: Electrical, o: [Electrical; 4], d: [Electrical; 4]) {}
+analog for Compound {
+    v(o[0], gnd) +> whole(v(a, gnd));
+    v(o[1], gnd) +> element(v(a, gnd));
+    v(o[2], gnd) +> part(v(a, gnd));
+    v(o[3], gnd) +> placed(v(a, gnd));
+    v(d[0], gnd) +> ddx(whole(v(a, gnd)), v(a, gnd));
+    v(d[1], gnd) +> ddx(element(v(a, gnd)), v(a, gnd));
+    v(d[2], gnd) +> ddx(part(v(a, gnd)), v(a, gnd));
+    v(d[3], gnd) +> ddx(placed(v(a, gnd)), v(a, gnd));
+}
+
+module CompoundTop() {
+    signal a: Electrical;
+    signal o: [Electrical; 4];
+    signal d: [Electrical; 4];
+    let s = Src(a, gnd);
+    let c = Compound(a, o, d);
+}

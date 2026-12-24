@@ -9,7 +9,7 @@ use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::analog::AnalogLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Projection, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
@@ -45,7 +45,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_assignment(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Assign { op, left: lhs, right: rhs } = node.kind else { return false };
-        let Some(place) = self.place_of(scope, lhs) else { return false };
+        let Some(mut place) = self.place_of(scope, lhs) else { return false };
         if self.place_type(scope, &place).is_none() {
             self.refuse(scope.values.file, node.span, ValueForm::AssignmentToPlaceWhoseTypeHasNo);
             return false;
@@ -56,6 +56,8 @@ impl ValueLowering<'_, '_, '_> {
         if op.is_some()
             && let Some(Callee::Method(function)) = self.state.types.callee(expr)
         {
+            // the element written is the one the call's receiver was read from, whatever the call's argument writes (§1.5.12)
+            self.hold_indexes(scope, out, &mut place, node.span);
             let origin = self.expression_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
             self.analog().assign_twins(scope, out, &place, None, value, node.span);
@@ -68,6 +70,21 @@ impl ValueLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Assign { place, operator: op.map(Self::binary_op), value }));
         self.note_assignment(scope, &AssignmentNote { assignment: expr, target: lhs, operator: op, value: rhs, method: None });
         true
+    }
+
+    /// Binds each index of `place` that is no literal to a local of `out`, which the place reads from here on.
+    fn hold_indexes(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, place: &mut Place, span: crate::msl::Span) {
+        for step in &mut place.path {
+            let Projection::Index(index) = step else { continue };
+            let index_type = self.type_of(*index);
+            let Some(kind) = self.state.builder.expression_kind(*index) else { continue };
+            if matches!(kind, Expression::Integer(_)) {
+                continue;
+            }
+            let origin = self.state.locator.origin(scope.values.file, span);
+            let held = self.hold(scope, out, "at", *index, span);
+            *index = self.emit(Expression::Local(held), index_type, origin);
+        }
     }
 
     /// An assignment where a value is read (`if c { x = 1.0 }` without braces, a match arm): a

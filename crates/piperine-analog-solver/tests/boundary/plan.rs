@@ -16,7 +16,7 @@ use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, FunctionSpecification, Linkage, SmallSignalSourceKind, SmallSignalSourceSpecification, Write,
+    ContinuousPinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, Write,
 };
 use piperine_device_fixtures::examples::ShapeParts;
 use std::sync::OnceLock;
@@ -270,6 +270,57 @@ fn a_strength_written_by_two_functions_is_refused_naming_both() {
     let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
     let err = AnalogPlan::bind(vec![instance], &net).expect_err("one writer per strength").to_string();
     for part in ["top.double", "small-signal source `drive`", "`first`", "`second`", "written by two functions"] {
+        assert!(err.contains(part), "`{err}` does not name {part}");
+    }
+}
+
+/// A device of two limits, the input of each read from the value of the other.
+struct LimitCycle;
+
+impl LimitCycle {
+    /// A pin, the limits `first` and `second`, and the functions `limit first` and `limit second`, each writing the limit it
+    /// names from the value of the other.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let first = builder.limit(LimitSpecification::new("first"));
+        let second = builder.limit(LimitSpecification::new("second"));
+        for (name, written, other) in [("limit first", first, second), ("limit second", second, first)] {
+            let mut function = FunctionSpecification::new(name);
+            let read = function.read::<f64>(Read::limit_value(other));
+            let proposed = function.write::<f64>(Write::limit_proposed(written));
+            function.write::<f64>(Write::limit_value(written));
+            function.partial(proposed, read);
+            builder.function(function);
+        }
+        builder.freeze().expect("the limit cycle's shape is valid")
+    }
+}
+
+impl DeviceImplementation for LimitCycle {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, LimitCycle::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((LimitCycle, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn limits_that_read_each_other_are_refused_naming_the_function() {
+    // ABI §6.2: no order of the two functions gives each the value of the other from the same iteration.
+    static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+    let module = ShapeParts::module_of::<LimitCycle>(&MODULE, "limit_cycle");
+    let (net, n) = Circuits::netlist(1, &[]);
+    let instance = Circuits::instance("top.cycle", module, vec![Circuits::at(&n[0])], vec![]);
+    let err = AnalogPlan::bind(vec![instance], &net).expect_err("limits that read each other").to_string();
+    for part in ["top.cycle", "function `limit first`", "ABI §6.2"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 }

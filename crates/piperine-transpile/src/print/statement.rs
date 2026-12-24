@@ -7,7 +7,7 @@ use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Proj
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPiece, Precedence};
-use crate::print::{ContributionSums, ExpressionPrinter};
+use crate::print::{ContributionSums, ExpressionPrinter, Text};
 
 /// Prints the statements of one owner: what it reads of each local (its type, whether it is
 /// `mut`, whether the elaborator made it) and the accumulators a contribution adds to.
@@ -154,11 +154,7 @@ impl StatementPrinter {
             // attribute on an assignment is unstable, on a block statement it is not
             return Ok(format!("#[allow(unused_assignments)] {{ {name} = {}; }}", expressions.expression(value)?));
         };
-        let real = *ty == ValueType::F64 && !expressions.plain;
-        let (symbol, prec) = expressions.operator(value, op, real)?;
-        if matches!(prec, Precedence::Compare | Precedence::And | Precedence::Or) {
-            return Err(expressions.unsupported(value, &format!("`{op:?}=`: only an arithmetic or bit operator has a compound assignment")));
-        }
+        let (symbol, prec) = Self::compound_operator(expressions, ty, op, value)?;
         let right = expressions.piece(value)?;
         let right = match prec {
             Precedence::BitAnd | Precedence::BitOr | Precedence::BitXor | Precedence::Shift => right.at(Precedence::Unary),
@@ -169,12 +165,45 @@ impl StatementPrinter {
         Ok(format!("#[allow(unused_assignments)] {{ {name} = {name} {symbol} {right}; }}"))
     }
 
+    /// The Rust operator of `place op= value` over a place of type `ty`, with its precedence.
+    fn compound_operator(expressions: &ExpressionPrinter<'_>, ty: &ValueType, op: BinaryOp, value: ExpressionId) -> Result<(&'static str, Precedence), TranspileError> {
+        let real = *ty == ValueType::F64 && !expressions.plain;
+        let (symbol, prec) = expressions.operator(value, op, real)?;
+        if matches!(prec, Precedence::Compare | Precedence::And | Precedence::Or) {
+            return Err(expressions.unsupported(value, &format!("`{op:?}=`: only an arithmetic or bit operator has a compound assignment")));
+        }
+        Ok((symbol, prec))
+    }
+
+    /// Whether Rust's place expression of `place` would run an index twice: the place of an `op=` is read, then written, and the check
+    /// of an index reads the length of its row, which runs the indexes before it again. A literal gives the same value each time.
+    fn repeats_an_index(expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>) -> bool {
+        let runs: Vec<bool> = place.index_operands().map(|index| !matches!(expressions.ir.expression(index), Expression::Integer(_))).collect();
+        let repeated = if op.is_some() { runs.len() } else { runs.len().saturating_sub(1) };
+        runs[..repeated].contains(&true)
+    }
+
+    /// `target = value;` or `target = target op value;` where the indexes `target` reads are the locals `indexes` declares, so that each
+    /// runs once (§1.5.12): under an operator the indexes, the old value, then the right side, which may write a local they read; for a
+    /// plain `=` the right side, then the indexes. No MSL name prints as the names made here (`Text::generated`).
+    fn assign_in_steps(expressions: &ExpressionPrinter<'_>, indexes: &[String], (target, ty): (&str, &ValueType), op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
+        let (indexes, operand, right) = (indexes.join(" "), Text::generated("operand"), expressions.expression(value)?);
+        let Some(op) = op else {
+            return Ok(format!("#[allow(unused_assignments)] {{ let {operand} = {right}; {indexes} {target} = {operand}; }}"));
+        };
+        let (symbol, _) = Self::compound_operator(expressions, ty, op, value)?;
+        let before = Text::generated("before");
+        Ok(format!("#[allow(unused_assignments)] {{ {indexes} let {before} = {target}; let {operand} = {right}; {target} = {before} {symbol} {operand}; }}"))
+    }
+
     /// `place = value;` or `place op= value;` where the place has projections: Rust's place
-    /// expression, each index checked.
+    /// expression, each index checked. An index that would run twice there is read into a local first (`assign_in_steps`).
     fn assign_through(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
         let (Some(name), Some(local_ty)) = (expressions.local(place.local), self.local_types.get(place.local as usize)) else {
             return Err(expressions.unsupported(value, "an assignment to a local out of range"));
         };
+        let in_steps = Self::repeats_an_index(expressions, place, op);
+        let mut indexes = Vec::new();
         let (mut target, mut ty) = (name.to_string(), local_ty.clone());
         for step in &place.path {
             match step {
@@ -187,10 +216,19 @@ impl StatementPrinter {
                 Projection::Index(index) => {
                     let ValueType::Array(element, _) = &ty else { return Err(expressions.unsupported(value, "an assignment to an element of a value that is not an array")) };
                     let site = expressions.site(value);
-                    target = format!("{target}[runtime::ControlIndex::of({}, {target}.len(), {site:?})]", expressions.index_value(*index)?);
+                    let mut at = expressions.index_value(*index)?;
+                    if in_steps {
+                        let held = Text::generated(&format!("at{}", indexes.len()));
+                        indexes.push(format!("let {held} = {at};"));
+                        at = held;
+                    }
+                    target = format!("{target}[runtime::ControlIndex::of({at}, {target}.len(), {site:?})]");
                     ty = (**element).clone();
                 }
             }
+        }
+        if in_steps {
+            return Self::assign_in_steps(expressions, &indexes, (&target, &ty), op, value);
         }
         Self::assign_to(expressions, &target, &ty, op, value)
     }

@@ -246,7 +246,10 @@ the value held before it, its age, and the proposed value `x`. A function that l
 previous value and the age and writes the proposed value and the value. Every other function reads the
 value, computes at `x̂`, and declares a partial *g* against it; the solver adds *g·(x − x̂)* to the term
 and uses *g·∂x/∂unknowns* as the derivative. The solve has not converged while `|x̂ − x|` exceeds the
-limiting tolerance. A limit that no function wrote in an iteration is answered with the held value for
+limiting tolerance. A function that limits may read the value of another limit and declares a partial
+*p* of its proposed value against it: the solver calls it after the function that writes that limit, in
+the same iteration, and carries *p·(x − x̂)* and *p·∂x/∂unknowns* of that limit into the ones it adds for
+this one. Bind refuses functions that read each other's limits, and one that reads a limit it writes. A limit that no function wrote in an iteration is answered with the held value for
 all three. In a small-signal analysis `x̂ = x`.
 
 An analog function flagged `OWNS_LIMIT_CORRECTION` writes a limit and the terms that depend on it in
@@ -256,7 +259,9 @@ then applies only the convergence test. On a function that writes no limit the f
 **6.3 Small-signal sources.** The value of a small-signal source reads as 0 in every solve. A function
 adds it where the source acts and declares a partial against it. At most one function of the shape
 writes its strength; bind refuses a second writer, as it refuses a second writer of a term's value. The
-analysis that the kind names injects the strength through the declared partials.
+analysis that the kind names injects the strength through the declared partials. A function that limits
+may declare one of its proposed value: the source then acts on every term that reads the limit, directly
+or through other limits.
 
 | `small_signal_source_kind::` | Value | The strength | Injected by |
 | --- | --- | --- | --- |
