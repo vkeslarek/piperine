@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use piperine_abi::difference::CentralDifference;
+
 use crate::net::DigitalNetId;
 
 use super::leaves::RealPlace;
@@ -140,6 +142,9 @@ pub(crate) struct DifferenceRounding {
 }
 
 impl DifferenceRounding {
+    /// The shortest step of a difference, over the scale of the param: the first, shrunk once for each pair of steps.
+    pub(crate) const SHORTEST: f64 = CentralDifference::RELATIVE_STEP / (CentralDifference::SHRINK * CentralDifference::SHRINK * CentralDifference::SHRINK * CentralDifference::SHRINK);
+
     /// How many units in the last place of a value the arithmetic of two short expressions loses.
     const UNITS: f64 = 8.0;
 

@@ -12,7 +12,6 @@ use crate::store::Store;
 use super::commit::CommitTangents;
 use super::definition::HeldPlace;
 use super::held::{DifferenceRounding, HeldReals, ParamTangents, WrittenPlace};
-use super::reaction::ReactionDifference;
 use super::{CarrierTangents, Tangent, TangentCause};
 
 /// The commits that landed in one microstep.
@@ -64,9 +63,8 @@ impl CarrierTangents {
     /// The rounding of a difference of something of size `magnitude` with respect to param `param`. With no scale given yet nothing
     /// was differentiated, and only equal derivatives are one.
     pub(super) fn rounding(&self, param: usize, magnitude: f64) -> DifferenceRounding {
-        let finer = ReactionDifference { finer: true };
         match self.state.samples.scales.get(param) {
-            Some(scale) => DifferenceRounding { change: finer.change(*scale), magnitude },
+            Some(scale) => DifferenceRounding { change: DifferenceRounding::SHORTEST * scale, magnitude },
             None => DifferenceRounding { change: 1.0, magnitude: 0.0 },
         }
     }

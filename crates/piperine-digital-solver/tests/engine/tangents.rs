@@ -7,13 +7,14 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
-use piperine_abi::raw::RawDeviceType;
+use piperine_abi::raw::{List, RawDeviceType, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition};
 use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification, Linkage, Read, ReactionSpecification};
 use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::error::DigitalError;
+use piperine_digital_solver::tangent::rounding::{RoundedCall, RoundedSite};
 use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, SampleTangents, Tangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::DigitalTick;
 
@@ -23,6 +24,11 @@ thread_local! {
     /// How many reactions of the devices here this thread called.
     static CALLS: Cell<u32> = const { Cell::new(0) };
 }
+
+/// The field of an `f32`.
+static SINGLE_FIELDS: [ShapeField; 1] = [ShapeField { name: Str::from_static("v"), leaf: leaf::F32, offset: 0, count: 1 }];
+/// The layout of an `f32`.
+static SINGLE: ShapeLayout = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&SINGLE_FIELDS) };
 
 /// What `p` starts at.
 static TWO: [u8; 8] = 2.0f64.to_le_bytes();
@@ -36,7 +42,9 @@ static NANOSECOND: [u8; 8] = 1e-9f64.to_le_bytes();
 /// Reactions of the param `p` (2), of `x` (3) and of `d` (1 ns), each on an event and a target of its own:
 /// `scale`: `scaled <- x * p after d * p`; `count`: `single <- p`, and `level <- 1` only when `p >= 2`;
 /// `round`: `whole <- trunc(p + 0.5)`, `beside <- p`; `integrate`: `integral <- integral.prev() + p * x`;
-/// `race`: `early <- p after d * p`, `late <- x after 2 ns`; `note`: records `3 * p`, then `x`.
+/// `race`: `early <- p after d * p`, `late <- x after 2 ns`; `note`: records `3 * p`, then `x`;
+/// `shape`: `jump <- 1` above `p = 2` and 0 up to it, `corner <- |p - 2|`, `curve <- exp(10 * (p - 2))`;
+/// `round_off`: `thin <- p as f32`, `thick <- p + x`.
 struct Motions;
 static MOTIONS: OnceLock<RawDeviceType> = OnceLock::new();
 
@@ -82,6 +90,11 @@ impl Motions {
         Motions::reaction(&mut builder, "integrate", 15, &last, &[(integral, 8)]);
         Motions::reaction(&mut builder, "race", 16, &reads, &[(early, 8), (late, 8)]);
         Motions::reaction(&mut builder, "note", 17, &reads, &[(log, 8)]);
+        let (jump, corner, curve) = (real(&mut builder, "jump", 18), real(&mut builder, "corner", 19), real(&mut builder, "curve", 20));
+        Motions::reaction(&mut builder, "shape", 21, &reads, &[(jump, 8), (corner, 8), (curve, 8)]);
+        let thin = builder.discrete_pin(DiscretePinSpecification::new("thin", &SINGLE, Linkage::port(22)));
+        let thick = real(&mut builder, "thick", 23);
+        Motions::reaction(&mut builder, "round_off", 24, &reads, &[(thin, 4), (thick, 8)]);
         builder.freeze().expect("the motions shape freezes")
     }
 
@@ -126,9 +139,18 @@ impl DeviceImplementation for Motions {
                 site(0).commit(&p, third * p)?;
                 site(1).commit(&x, 2e-9)?;
             }
-            _ => {
+            5 => {
                 site(0).commit(&(3.0 * p), 0.0)?;
                 site(0).commit(&x, 0.0)?;
+            }
+            6 => {
+                site(0).commit(&if p > 2.0 { 1.0f64 } else { 0.0 }, 0.0)?;
+                site(1).commit(&(p - 2.0).abs(), 0.0)?;
+                site(2).commit(&(10.0 * (p - 2.0)).exp(), 0.0)?;
+            }
+            _ => {
+                site(0).commit(&(p as f32), 0.0)?;
+                site(1).commit(&(p + x), 0.0)?;
             }
         }
         Ok(ReactionOutcome::Continue)
@@ -200,18 +222,18 @@ impl TangentRun {
 
     /// The engine over `device`, started and past its first instant, which carries the tangents of its net `m.p`.
     pub(crate) fn of(device: DeviceHandle) -> TangentRun {
-        TangentRun::carrying(device).unwrap_or_else(|refused| panic!("the design carries tangents: {refused}"))
+        TangentRun::asking(device, |request| request)
     }
 
-    /// See [`of`](Self::of): the refusal, when the design has something no tangent crosses.
-    fn carrying(device: DeviceHandle) -> Result<TangentRun, DigitalError> {
+    /// See [`of`](Self::of), with the request as `told` leaves it.
+    fn asking(device: DeviceHandle, told: impl FnOnce(CarrierTangents) -> CarrierTangents) -> TangentRun {
         let mut engine = EngineBinding::engine(vec![("m", device, vec![])]);
-        let request = TangentRun::request(&engine);
-        engine.carry_tangents(request)?;
-        engine.start()?;
+        let request = told(TangentRun::request(&engine));
+        engine.carry_tangents(request).expect("the design carries tangents");
+        engine.start().expect("the engine starts");
         let mut run = TangentRun { engine };
-        run.instant(DigitalTick(0), 0.0)?;
-        Ok(run)
+        run.instant(DigitalTick(0), 0.0).expect("the first instant runs");
+        run
     }
 
     /// The engine over `Motions` with no gradient, started and past its first instant.
@@ -353,9 +375,44 @@ fn each_record_has_a_derivative_of_its_own() {
 
 #[test]
 fn an_irreversible_reaction_is_refused_by_name() {
-    let refused = TangentRun::carrying(Sender::handle()).err().expect("the reaction cannot be called again").to_string();
-    assert!(refused.starts_with("P0010: "), "{refused}");
-    assert!(refused.contains("`send` of `m` is IRREVERSIBLE"), "{refused}");
+    // it runs and commits as ever; what it wrote from a param that moves has no derivative, for a cause that names its instance
+    let mut run = TangentRun::of(Sender::handle());
+    run.fire("go", 10);
+    assert_eq!(run.value("out"), 4.0);
+    let Tangent::Missing(cause) = run.tangent("out") else { panic!("the reaction cannot be called again") };
+    assert_eq!(cause, TangentCause::CalledOnce { instance: 0, reaction: 0 });
+    let words = cause.no_derivative(run.engine.plan()).expect("the cause is of the design");
+    assert!(words.contains("`m` is IRREVERSIBLE"), "{words}");
+}
+
+#[test]
+fn a_jump_and_a_corner_have_no_derivative_and_a_steep_curve_has() {
+    // at p = 2: the jump and the corner are there; d exp(10 (p - 2)) / dp = 10
+    let mut run = TangentRun::of(Motions::handle());
+    run.fire("shape", 10);
+    let cause = TangentCause::NoSlope { instance: 0, call: RoundedCall::Reaction(6) };
+    assert_eq!(run.tangent("jump"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("corner"), Tangent::Missing(cause));
+    TangentRun::assert_near(run.tangent("curve"), 10.0);
+}
+
+#[test]
+fn a_rounded_read_loses_its_own_write_when_it_moves() {
+    // `thin` rounds p, which moves; `thick` is told to round x, which does not, and moves by 1 with p
+    let site = |read, write, reason| RoundedSite { instance: 0, call: RoundedCall::Reaction(7), read, write, delay: false, cause: TangentCause::Given(reason) };
+    let mut run = TangentRun::asking(Motions::handle(), |request| request.with_rounded(vec![site(0, 0, 4), site(1, 1, 5)], vec![0]));
+    run.fire("round_off", 10);
+    assert_eq!(run.tangent("thin"), Tangent::Missing(TangentCause::Given(4)));
+    TangentRun::assert_near(run.tangent("thick"), 1.0);
+}
+
+#[test]
+fn an_f32_written_by_code_nobody_described_has_no_derivative() {
+    let mut run = TangentRun::of(Motions::handle());
+    run.fire("round_off", 10);
+    let thin = EngineBinding::net(&run.engine, "m.thin");
+    assert_eq!(run.tangent("thin"), Tangent::Missing(TangentCause::Narrow { net: thin.0 }));
+    TangentRun::assert_near(run.tangent("thick"), 1.0);
 }
 
 #[test]
@@ -382,7 +439,7 @@ fn the_calls_of_a_difference_leave_no_trace_and_a_run_without_gradients_makes_no
     without.fire("scale", 10);
     assert_eq!(CALLS.replace(0), 1, "one reaction, called once");
     with.fire("scale", 10);
-    assert_eq!(CALLS.replace(0), 3, "called again with p forth and with p back");
+    assert_eq!(CALLS.replace(0), 5, "called again with p ahead and behind, at two steps");
     for (event, at) in [("count", 20), ("note", 30)] {
         with.fire(event, at);
         without.fire(event, at);

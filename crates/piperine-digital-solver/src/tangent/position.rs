@@ -8,6 +8,7 @@ use crate::net::DigitalNetId;
 
 use super::held::{HeldReals, ParamTangents};
 use super::leaves::RealTable;
+use super::rounding::ToldRounding;
 use super::{CarrierTangents, ParamSeeds, SampleTangents, Tangent};
 
 /// The tangents of an engine at one point. What is large is shared until it is written, so taking one copies little.
@@ -31,6 +32,8 @@ pub(crate) struct TangentState {
     pub(super) instant: Vec<Tangent>,
     /// The positions of the order whose functions read what moves otherwise than when they were last differentiated.
     pub(super) stale: BTreeSet<u32>,
+    /// What the instances round, as the owner told it.
+    pub(super) rounded: Arc<ToldRounding>,
     /// The nets whose seeds were replaced since the last walk of the order: their readers are stale.
     pub(super) reseeded: Vec<DigitalNetId>,
 }

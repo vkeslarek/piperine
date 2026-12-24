@@ -19,6 +19,7 @@ use super::difference::{CallDifference, CallOutput, CallPoint, CallTangents, Mov
 use super::held::WrittenPlace;
 use super::leaves::{RealBytes, RealPlace};
 use super::lost::LostReach;
+use super::rounding::RoundedCall;
 use super::{CarrierTangents, Tangent, TangentCause};
 
 /// The nets a walk settled, as the functions of the order read them.
@@ -108,10 +109,6 @@ impl CallPoint for DefinitionPoint<'_, '_> {
         self.walk.store.rewind(&mark);
         self.walk.store.release(mark);
         given
-    }
-
-    fn net_name(&self, net: DigitalNetId) -> String {
-        self.walk.plan.nets[net.0 as usize].name.clone()
     }
 }
 
@@ -243,7 +240,9 @@ impl CarrierTangents {
             let path = &plan.instances[node.instance as usize].path;
             return Err(DigitalError::broken_gradients(format!("function `{}` of `{path}` gave its value and then failed on the same reads", node.name)));
         };
-        let difference = CallDifference { reals: &self.state.reals, base: made, scale: self.state.samples.scales[param], cause: CarrierTangents::output_changes(plan, point.function) };
+        let call = (node.instance as usize, RoundedCall::Function(node.function_index));
+        let rounded = self.rounded_writes(call, made, &reads);
+        let difference = CallDifference { reals: &self.state.reals, base: made, scale: self.state.samples.scales[param], call, rounded: &rounded };
         Ok(Some((difference.take(&reads, point)?, made)))
     }
 
