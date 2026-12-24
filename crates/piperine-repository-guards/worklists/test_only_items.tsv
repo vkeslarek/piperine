@@ -144,7 +144,6 @@ crates/piperine-language/src/types/result_table.rs::Types::stage_decisions	kept:
 crates/piperine-conformance/src/change_list.rs::ChangeList::of_run	kept: the crate is a test suite, and its integration target is the caller: the MSL side of the digital oracles
 crates/piperine-conformance/src/inventory.rs::ItemId::is_note	kept: the crate is a test suite, and its integration target is the caller: the counts of the specification
 crates/piperine-conformance/src/inventory.rs::SpecInventory::walkthroughs_of_workspace	kept: the crate is a test suite, and its integration target is the caller: the walkthrough rows of the galleries
-crates/piperine-conformance/src/ledger.rs::LedgerShare::table_row	kept: the crate is a test suite, and its integration target is the caller: the rows of GAPS.md §9
 crates/piperine-conformance/src/ledger.rs::RuleLedger::cites_case	kept: the crate is a test suite, and its integration target is the caller: the guard over the case files
 crates/piperine-conformance/src/ledger.rs::RuleLedger::coverage_faults	kept: the crate is a test suite, and its integration target is the caller: the guard over the rows
 crates/piperine-conformance/src/ledger.rs::RuleLedger::row_faults	kept: the crate is a test suite, and its integration target is the caller: the guard over the proofs

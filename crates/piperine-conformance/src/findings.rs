@@ -9,8 +9,8 @@ use crate::ledger::ProofSources;
 /// What the last cells of a table of findings must say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FindingState {
-    /// Repaired: a commit.
-    Repaired,
+    /// Closed by a repair: a commit.
+    Closed,
     /// Still open in the tree the file was written on: an owner, or a repair that waits for its merge.
     Open,
     /// A form of a later feature: its row in `GAPS.md` and that row's owner.
@@ -30,8 +30,8 @@ struct FindingTable {
 impl FindingTable {
     /// The tables of findings, in the order of the file.
     const ALL: [FindingTable; 4] = [
-        FindingTable { section: "1", cells: 6, state: FindingState::Repaired },
-        FindingTable { section: "2", cells: 6, state: FindingState::Repaired },
+        FindingTable { section: "1", cells: 6, state: FindingState::Closed },
+        FindingTable { section: "2", cells: 6, state: FindingState::Closed },
         FindingTable { section: "3", cells: 6, state: FindingState::Open },
         FindingTable { section: "4", cells: 4, state: FindingState::Later },
     ];
@@ -84,7 +84,7 @@ impl SortedFindings {
         }
         let state = &row[table.cells - 1];
         match table.state {
-            FindingState::Repaired => (!SortedFindings::names_a_commit(state)).then(|| format!("`{state}` names no commit")),
+            FindingState::Closed => (!SortedFindings::names_a_commit(state)).then(|| format!("`{state}` names no commit")),
             FindingState::Open => (!SortedFindings::OPEN_STATES.iter().any(|start| state.starts_with(start))).then(|| format!("`{state}` names no owner")),
             FindingState::Later => {
                 let owner = state.trim_matches('`').to_string();

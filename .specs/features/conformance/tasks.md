@@ -20,6 +20,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run kit**: `cargo test -p piperine-abi-conformance`
 **Run cli**: `cargo test -p piperine-cli --test commands abi_check::`
 **Run book**: `cargo test -p piperine --test book`
+**Run cli-book**: `cargo test -p piperine-cli --test book`
 
 ## Execution model
 
@@ -1948,7 +1949,7 @@ Proof: run lib | test expressions::tests::the_default_set_is_eight_designs ... o
 Proof: run conformance | test ledger::every_finding_is_closed_or_owned ... ok
 
 **C64** - The Book shows the command and its real output. (CONF-13, AC 2)
-Proof: run book | test abi_check_prints_a_verdict_per_section ... ok
+Proof: run cli-book | test abi_check_prints_a_verdict_per_section ... ok
 
 
 ---
