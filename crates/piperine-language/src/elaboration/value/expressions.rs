@@ -570,7 +570,8 @@ impl ValueLowering<'_, '_, '_> {
             return levels;
         }
         let node = self.state.design.expression_node(expr);
-        self.broken_invariant(self.state.design.declaration_data(node.owner).file, node.span, "a method outside the catalogue reached lowering");
+        let file = self.state.design.declaration_data(node.owner).file;
+        self.broken_invariant(file, node.span, "a method outside the catalogue reached lowering");
         None
     }
 
