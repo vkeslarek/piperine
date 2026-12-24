@@ -97,6 +97,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let plan = self.body_plan(placing.module, placing.instance.as_ref(), &bindings)?;
+        self.judge_placed_conditions(&plan.placed_conditions, &bindings);
         let declared_by = self.state.builder.next_instance_id();
         let mut ports = placing.ports.iter().copied();
         let mut nodes = Vec::new();

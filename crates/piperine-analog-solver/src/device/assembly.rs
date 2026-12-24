@@ -124,8 +124,11 @@ pub(crate) struct InstanceState {
 
 impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
-    /// reads is finite, and the strengths the sweep `need` names.
+    /// reads is finite, and the strengths the sweep `need` names. The matrix pattern reads no value, so none is judged for it.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
+        if need.positions {
+            return Ok(());
+        }
         self.check_finite_terms(inst)?;
         self.check_finite_limits(inst)?;
         if need.response {
@@ -570,6 +573,23 @@ impl Assembly {
         Ok(out)
     }
 
+    /// The matrix stamps of every declared term at `x`, for their positions alone: the pattern a solver analyses before its
+    /// first solve, in an equilibrium and in a transient alike, since every operator stamps the positions of its term's partials.
+    /// No value is judged and no history is read: `x` is no iterate and `amb` no point of a solve, so a term may have no value
+    /// there. The partials are given as they are, finite or not.
+    pub fn pattern(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
+        self.evaluate_for(x, amb, Need::PATTERN)?;
+        self.stage = None;
+        self.jump_read = false;
+        let mut out = Vec::new();
+        for (inst, st) in self.plan.instances.iter().zip(&self.state) {
+            for t in &inst.terms {
+                FlowStamp::new(t, Limits::new(inst).linear(t, st)).rows(1.0, 0.0, &mut out);
+            }
+        }
+        Ok(out)
+    }
+
     /// The stamps of transient stage `stage` at iterate `x`: `FLOW` terms in
     /// their Norton form, `DDT` terms through the TR-BDF2 companion over
     /// their own history, `DELAY` terms at `amb.time − td` of theirs, `LAST_ACCEPTED`
@@ -1007,6 +1027,8 @@ pub(crate) struct Need {
     pub small_signal: bool,
     /// The frequency responses of `CONVOLUTION` terms (a small-signal sweep).
     pub response: bool,
+    /// Only the positions the terms stamp (the matrix pattern): no value is read, so none is judged.
+    pub positions: bool,
 }
 
 impl Need {
@@ -1020,10 +1042,11 @@ impl Need {
             || (self.watch && function.watch)
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false };
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, positions: false };
+    pub const PATTERN: Need = Need { positions: true, ..Need::NEWTON };
+    pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const ACCEPT: Need = Need { watch: true, ..Need::NEWTON };
 }
 
 /// Everything a read cell's bytes come from.

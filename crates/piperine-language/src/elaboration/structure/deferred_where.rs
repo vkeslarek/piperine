@@ -1,8 +1,9 @@
 //! The `where` of a param a hoisted placement defers (§8.1.1): its value reads a param of the placer that does not fold, so the
-//! condition cannot be judged where the placement is written. It is judged at elaboration over the default values of the placer's
-//! params, as the `where` of a placement that keeps its body is (`E0317` naming the param whose `where` failed); and it is
-//! joined into the check of the placer param that makes it true or false, which the run judges again when it starts, over the
-//! values it starts with (a `--param` or a host `set` changed one).
+//! condition cannot be judged where the placement is written. It is judged at elaboration for each instance of the placer, over
+//! the values the params of that instance have: what its placement or the host gives, the default for the rest, as the `where` of a
+//! placement that keeps its body is (`E0317` naming the param whose `where` failed). It is also joined into the check of the
+//! placer param that makes it true or false, which the run judges again when it starts, over the values it starts with (a
+//! `--param` or a host `set` changed one).
 
 use std::collections::BTreeSet;
 
@@ -13,6 +14,7 @@ use super::reach::placement_params::DeferredParam;
 use crate::elaboration::constants::Bindings;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, DeclarationId};
+use crate::types::Substitution;
 
 /// The `where` of one param of a hoisted placement's module that does not fold.
 #[derive(Debug, Clone, Copy)]
@@ -23,58 +25,97 @@ pub(in crate::elaboration) struct DeferredCondition {
     pub(in crate::elaboration) condition: BodyExpressionId,
 }
 
+/// The params of one hoisted placement, as they are folded for an instance of the body it sits in.
+#[derive(Clone)]
+struct HoistedParams {
+    /// The params that fold where the placement is written.
+    folded: Bindings,
+    /// The params that do not, in declaration order, each with the expression it is read as.
+    deferred: Vec<(DeclarationId, DeferredParam)>,
+    /// The loop variables the values the placement gives are written under.
+    unrolled: Bindings,
+    /// The generic arguments the values the placement gives are read under: the placer's.
+    caller: Substitution,
+    /// The generic arguments the defaults and the `where` are read under: the placed module's own.
+    own: Substitution,
+}
+
+/// A deferred `where` of a body, as each instance of the body judges it.
+#[derive(Clone)]
+pub(in crate::elaboration) struct PlacedCondition {
+    /// The `where`, and the param it is written on.
+    deferred: DeferredCondition,
+    /// The placement as written.
+    call: BodyExpressionId,
+    /// The name of the param: the placer's module, then its path in the body.
+    path: String,
+    /// The hoisted placements from the body down to this one, itself last.
+    placements: Vec<HoistedParams>,
+}
+
 impl StructureLowering<'_, '_, '_> {
-    /// The values the params of the frame `frame` take when every param of the body is at its default: the body's own params
-    /// in frame 0, and in a hoisted frame the params its placement folds plus the deferred ones, read over the caller's values.
-    /// A value that does not fold is left unbound.
-    fn default_bindings(&mut self, frame: usize) -> Bindings {
-        let mut bindings = self.frame_bindings(frame);
-        let Some(parent) = self.state.structure.frames[frame].parent else {
-            let module = self.state.structure.frames[frame].module;
-            let instance = self.state.structure.lowering.as_ref().and_then(|key| key.instance.clone());
-            let plans = self.plans_of(module, instance.as_ref()).cloned().unwrap_or_default();
-            for plan in plans {
-                if let Ok(Some(value)) = self.default_at(&plan, &bindings) {
-                    self.bind_param(&mut bindings, plan.declaration, value);
-                }
-            }
-            return bindings;
-        };
-        let caller = self.default_bindings(parent).overlaid(&self.state.structure.frames[frame].unrolled);
-        let caller_substitution = self.state.structure.frames[parent].substitution.clone();
-        let deferred: Vec<(DeclarationId, DeferredParam)> = self.state.structure.frames[frame].deferred_params.iter().map(|(param, how)| (*param, *how)).collect();
-        for (param, how) in deferred {
+    /// The deferred `where` `deferred` of the frame `frame` of the body being lowered, kept for the instances of the body; `None` for the
+    /// body's own module, which no placement in it opens.
+    pub(super) fn placed_condition(&self, frame: usize, deferred: &DeferredCondition) -> Option<PlacedCondition> {
+        let frames = &self.state.structure.frames;
+        let call = frames[frame].call?;
+        let mut placements = Vec::new();
+        let mut at = frame;
+        while let Some(parent) = frames[at].parent {
+            let held = &frames[at];
+            placements.push(HoistedParams {
+                folded: self.frame_bindings(at),
+                deferred: self.params_of(held.module).into_iter().filter_map(|param| held.deferred_params.get(&param).map(|how| (param, *how))).collect(),
+                unrolled: held.unrolled.clone(),
+                caller: frames[parent].substitution.clone(),
+                own: held.substitution.clone(),
+            });
+            at = parent;
+        }
+        placements.reverse();
+        let placer = self.state.design.declaration_data(frames[0].module).name.as_ref().map_or("", |name| name.text.as_str());
+        Some(PlacedCondition { deferred: *deferred, call, path: format!("{placer}.{}", self.deferred_label(frame, deferred)), placements })
+    }
+
+    /// The values of the params of `placement` where its placer's hold `placer`. A value that does not fold is left unbound.
+    fn hoisted_values(&mut self, placement: &HoistedParams, placer: &Bindings) -> Bindings {
+        let read = placer.overlaid(&placement.unrolled);
+        let mut bindings = placement.folded.clone();
+        for (param, how) in &placement.deferred {
             let folded = match how {
-                DeferredParam::Given(expr) => self.param_constant(expr, &caller, Some(&caller_substitution)),
-                DeferredParam::Default(expr) => self.param_constant(expr, &bindings.clone(), None),
+                DeferredParam::Given(expression) => self.param_constant(*expression, &read, Some(&placement.caller)),
+                DeferredParam::Default(expression) => self.param_constant(*expression, &bindings, Some(&placement.own)),
             };
             if let Ok(value) = folded {
-                self.bind_param(&mut bindings, param, value);
+                self.bind_param(&mut bindings, *param, value);
             }
         }
         bindings
     }
 
-    /// Judges the deferred `where` `deferred` of the frame `frame` over the defaults: `E0317` naming the param and its value when
-    /// it is false. A condition the defaults do not decide is left to the run's start.
-    pub(super) fn judge_deferred_condition(&mut self, frame: usize, deferred: &DeferredCondition) {
-        let bindings = self.default_bindings(frame);
-        let substitution = self.state.structure.frames[frame].substitution.clone();
-        let outer = self.state.constants.set_substitution(substitution);
-        let judged = self.state.constants.value(deferred.condition, &bindings);
-        self.state.constants.set_substitution(outer);
-        if !matches!(judged, Ok(TypeConstant::Bool(false))) {
-            return;
+    /// Judges the deferred `where`s `conditions` of a body for an instance of it whose params hold `params`: `E0317` for each that is
+    /// false, naming the param and its value. A condition those values do not decide is left to the run's start.
+    pub(super) fn judge_placed_conditions(&mut self, conditions: &[PlacedCondition], params: &Bindings) {
+        for condition in conditions {
+            let bindings = condition.placements.iter().fold(params.clone(), |placer, placement| self.hoisted_values(placement, &placer));
+            let own = condition.placements.last().map(|placement| placement.own.clone()).unwrap_or_default();
+            let outer = self.state.constants.set_substitution(own);
+            let judged = self.state.constants.value(condition.deferred.condition, &bindings);
+            self.state.constants.set_substitution(outer);
+            if matches!(judged, Ok(TypeConstant::Bool(false))) {
+                self.deferred_where_fails(condition, bindings.get(condition.deferred.param));
+            }
         }
-        let Some(call) = self.state.structure.frames[frame].call else { return };
-        let node = self.state.design.expression_node(call);
+    }
+
+    /// `E0317` at the placement of `condition`, whose param holds `value`.
+    fn deferred_where_fails(&mut self, condition: &PlacedCondition, value: Option<TypeConstant>) {
+        let node = self.state.design.expression_node(condition.call);
         let (span, file) = (node.span, self.state.design.declaration_data(node.owner).file);
-        let placer = self.state.design.declaration_data(self.state.structure.frames[0].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let param = self.state.design.declaration_data(deferred.param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let path = format!("{placer}.{}{param}", self.state.structure.frames[frame].prefix);
-        let message = match bindings.get(deferred.param).filter(|value| !matches!(value, TypeConstant::Aggregate(_))) {
+        let path = &condition.path;
+        let message = match value.filter(|value| !matches!(value, TypeConstant::Aggregate(_))) {
             Some(value) => format!("the `where` of the param `{path}` is false for the value {value}"),
-            None => format!("the `where` of the param `{path}` is false for the defaults of the params it reads"),
+            None => format!("the `where` of the param `{path}` is false for the values of the params it reads"),
         };
         self.report(file, Diagnostic::new("E0317", message, span, "`where` is false"));
     }

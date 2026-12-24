@@ -57,6 +57,18 @@ fn a_delay_beyond_its_max_fails_naming_the_term() {
 }
 
 #[test]
+fn the_matrix_pattern_reads_no_delay() {
+    // the pattern of a term whose delay exceeds its max is its positions: only a stage reads the delay, and refuses it
+    let mut beyond = DelayCircuits::ramp(3.0 * US, 2.0 * US);
+    let mut within = DelayCircuits::ramp(1.0 * US, 2.0 * US);
+    let wanted = within.assemble_dc(&[1.0, 0.0], AssemblySolves::at_rest()).expect("an equilibrium");
+    let pattern = beyond.pattern(&[1.0, 0.0], AssemblySolves::at_time(0.0)).expect("a pattern");
+    assert_eq!(AssemblySolves::matrix_positions(&pattern), AssemblySolves::matrix_positions(&wanted));
+    let error = beyond.assemble_tran(&[1.0, 0.0], AssemblySolves::at_time(4.0 * US), STAGE).expect_err("a stage reads the delay");
+    assert!(error.to_string().contains("exceeds its max"), "{error}");
+}
+
+#[test]
 fn a_restore_returns_the_delay_history() {
     let mut assembly = DelayCircuits::ramp(1.5 * US, 10.0 * US);
     let x = [4.5, 0.0];

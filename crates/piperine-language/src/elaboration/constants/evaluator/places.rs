@@ -61,18 +61,47 @@ impl ConstEval<'_, '_> {
             Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
             Some(OperatorImplementation::Structural) | None => {}
         }
-        let value = self.fold(rhs, bindings)?;
+        // `place op= rhs` is `place = place op rhs`: the old value is read before `rhs` runs, which may write it (§1.5.12)
         let current = self.fold(target, bindings)?;
+        let value = self.fold(rhs, bindings)?;
         self.known_binary(target, op, (target, current), (rhs, value))
     }
 
-    /// Evaluates `rhs` and writes it into `local` at `steps`.
+    /// Evaluates `rhs` and writes it into `local` at `steps`. The place of `op=` is evaluated once, before `rhs` runs: its old value is
+    /// read from the positions the new one is written at.
     pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
-        let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
-        let Some(root) = self.locals.get(&local).copied() else {
-            return Err(ConstFault::refused(expr, ConstantForm::AssignmentIntoLocalWithNoValue));
+        let before = match op {
+            Some(_) => Some(self.positions(steps, bindings)?),
+            None => None,
         };
-        let mut positions = Vec::new();
+        let assigned = match (op, &before) {
+            (Some(op), Some(positions)) if !matches!(self.operator_implementation(expr, target), Some(OperatorImplementation::Written | OperatorImplementation::Missing)) => {
+                let root = self.assigned_root(expr, local)?;
+                let current = self.part_at(expr, root, positions)?;
+                let value = self.fold(rhs, bindings)?;
+                self.known_binary(target, op, (target, current), (rhs, value))?
+            }
+            _ => self.assigned_value(expr, op, target, rhs, bindings)?,
+        };
+        let positions = match before {
+            Some(positions) => positions,
+            None => self.positions(steps, bindings)?,
+        };
+        // read after `rhs` and the indexes ran: either may write another part of the local
+        let root = self.assigned_root(expr, local)?;
+        let rebuilt = self.replaced(expr, root, &positions, assigned)?;
+        self.locals.insert(local, rebuilt);
+        Ok(())
+    }
+
+    /// The value `local`, which the assignment `expr` writes into, holds now.
+    fn assigned_root(&self, expr: BodyExpressionId, local: DeclarationId) -> Result<TypeConstant, ConstFault> {
+        self.locals.get(&local).copied().ok_or_else(|| ConstFault::refused(expr, ConstantForm::AssignmentIntoLocalWithNoValue))
+    }
+
+    /// The position each step of a place names, the index expressions folded in order.
+    fn positions(&mut self, steps: &[PlaceStep], bindings: &Bindings) -> Result<Vec<usize>, ConstFault> {
+        let mut positions = Vec::with_capacity(steps.len());
         for step in steps {
             positions.push(match step {
                 PlaceStep::Field(at) => *at,
@@ -82,9 +111,17 @@ impl ConstEval<'_, '_> {
                 },
             });
         }
-        let rebuilt = self.replaced(expr, root, &positions, assigned)?;
-        self.locals.insert(local, rebuilt);
-        Ok(())
+        Ok(positions)
+    }
+
+    /// The part of `whole` at `positions`.
+    fn part_at(&self, expr: BodyExpressionId, whole: TypeConstant, positions: &[usize]) -> Result<TypeConstant, ConstFault> {
+        let mut value = whole;
+        for at in positions {
+            let (_, parts) = self.parts_of(expr, value, "an assignment into a value")?;
+            value = parts.get(*at).copied().ok_or_else(|| ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", parts.len()) })?;
+        }
+        Ok(value)
     }
 
     /// `whole` with the part at `positions` replaced by `value`.
