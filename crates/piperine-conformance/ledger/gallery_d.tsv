@@ -12,7 +12,7 @@ D.1/w9	value	3897bf3510563310	test:piperine-conformance/conformance::gallery_d::
 D.1/w10	value	2826676f99fa715b	test:piperine-conformance/conformance::gallery_d::d1_dc_holds_the_value_of_time_zero_and_never_fires_at	value	
 D.1/w11	value	87ba3c8b8b600044	test:piperine-conformance/conformance::gallery_d::d1_ac_is_a_short	value	
 D.1/w12	value	791d1fc3ec8234e4	test:piperine-conformance/conformance::gallery_d::d1_noise_has_no_source	value	
-D.1/w13	value	20996c94c69c591f	test:piperine-conformance/conformance::gallery_d::d1_host_set_re_arms_at_and_a_corner_moved_into_the_past_does_not_fire	value	
+D.1/w13	value	20996c94c69c591f	test:piperine-conformance/conformance::gallery_d::d1_host_set_rearms_at_and_a_corner_moved_into_the_past_does_not_fire	value	
 D.1/w14	refusable	a6251742a04af1f9	test:piperine-conformance/conformance::gallery_d::d1_two_equal_later_times_skip_the_segment_and_step	test:piperine-conformance/conformance::gallery_d::d1_two_equal_first_times_fail_the_solve	decreasing times are not checked, as the row says
 D.2/w1	structure	f39e59c535d43164	-	-	the two carriers `ClockGen` drives, each by commits
 D.2/w2	value	afb852121e4e09b6	test:piperine-conformance/conformance::gallery_d::d2_operating_point_keeps_the_clock_low_after_one_run_of_the_reaction; test:piperine-conformance/conformance::gallery_d::d2_each_edge_draws_once_and_schedules_the_opposite_level	value	

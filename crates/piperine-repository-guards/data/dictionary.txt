@@ -3953,3 +3953,9 @@ bracketed
 uart
 picosecond
 tri
+harnessed
+jittered
+baud
+pulls
+phi
+rearms
