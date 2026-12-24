@@ -349,10 +349,10 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn chooses_as_bound(&self, initializer: BodyExpressionId) -> bool {
         let design = self.state.design;
         let (owner, end) = (design.expression_node(initializer).owner, design.expression_node(initializer).span.end);
-        self.read_bindings(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
+        self.state.design.bindings_read_in(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
             !(0..design.expression_count() as u32).map(BodyExpressionId).any(|expression| {
                 let node = design.expression_node(expression);
-                node.owner == owner && node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.read_bindings(*left).contains(&read))
+                node.owner == owner && node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.state.design.bindings_read_in(*left).contains(&read))
             })
         })
     }
@@ -618,7 +618,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// first, or, for one a body assigns, to the value its statements leave it where `expr` reads it (`value_where_read`); one
     /// that does not fold stays unbound, so what reads it does not fold either.
     fn bind_read_lets(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) {
-        for local in self.read_bindings(expr) {
+        for local in self.state.design.bindings_read_in(expr) {
             if within.bindings.get(local).is_some() || within.followed.contains(&local) {
                 continue;
             }
@@ -653,7 +653,7 @@ impl AnalogLowering<'_, '_, '_> {
             crate::pom::BodyWalk::new(this.state.design).statement_children(stmt).into_iter().any(|child| {
                 let mut inside = Vec::new();
                 crate::pom::BodyWalk::new(this.state.design).descendants_depth_first(child, &mut inside);
-                inside.into_iter().any(|expr| matches!(&this.state.design.expression_node(expr).kind, BodyExpressionKind::Assign { left: lhs, .. } if this.read_bindings(*lhs).contains(&local) && this.state.design.expression_node(expr).span.end <= read.start))
+                inside.into_iter().any(|expr| matches!(&this.state.design.expression_node(expr).kind, BodyExpressionKind::Assign { left: lhs, .. } if this.state.design.bindings_read_in(*lhs).contains(&local) && this.state.design.expression_node(expr).span.end <= read.start))
             })
         };
         if assigned_before(self, stmts[to]) {

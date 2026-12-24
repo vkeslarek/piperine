@@ -90,7 +90,7 @@ impl Elaboration<'_, '_> {
                         None => found.extend(self.signals_of(module)),
                     }
                     if self.state.types.is_assigned(name) {
-                        open.extend(self.assignment_reads(name));
+                        open.extend(self.state.design.assignment_reads(name));
                     }
                 }
             }

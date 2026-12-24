@@ -144,7 +144,7 @@ impl ValueLowering<'_, '_, '_> {
         if !scope.analog.in_analog_block {
             return Some(captured);
         }
-        for decl in self.read_bindings(body) {
+        for decl in self.state.design.bindings_read_in(body) {
             if captured.contains(&decl) || scope.analog.values.contains_key(&decl) || !self.reaches_limit(decl) {
                 continue;
             }
@@ -166,7 +166,7 @@ impl ValueLowering<'_, '_, '_> {
             if inside.iter().any(|expression| self.state.types.core_item(*expression) == Some(crate::pom::LanguageItem::Limit)) {
                 return true;
             }
-            pending.extend(self.read_bindings(source));
+            pending.extend(self.state.design.bindings_read_in(source));
         }
         false
     }

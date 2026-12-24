@@ -2,8 +2,7 @@
 //! selector, so it makes no structure and a param that selects stays settable. The dispatch itself is lowered with every
 //! other probe of a chosen node (`node_choice.rs`).
 //!
-//! [`ProbeChoices`] is the one reader of which choices are only probed, for the checker (`types/stage/structural_sites.rs`)
-//! and for the key params (`structural.rs`).
+//! [`ProbeChoices`] is the one reader of which choices are only probed, for the checker (`types/stage/structural_sites.rs`).
 
 use std::collections::BTreeSet;
 

@@ -37,51 +37,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && (self.state.types.handle(*child) || self.holds_optional_node(self.typed_local(*child).as_ref())))
     }
 
-    /// What the assignments of the `let` `local` read, in the block that declares it: each value assigned and each condition around
-    /// an assignment (an `if`, a `match`, a loop's condition or range, and every condition inside a loop around it), whose params
-    /// a choice by `local` makes structural as it does those of the initializer (`structural.rs`).
-    pub(in crate::elaboration) fn assignment_reads(&self, local: DeclarationId) -> Vec<BodyExpressionId> {
-        let Some((stmts, from)) = self.block_declaring(local) else { return Vec::new() };
-        let mut inside = Vec::new();
-        for stmt in &stmts[from..] {
-            for child in crate::pom::BodyWalk::new(self.state.design).statement_children(*stmt) {
-                crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(child, &mut inside);
-            }
-        }
-        let within = |outer: crate::msl::Span, inner: crate::msl::Span| outer.start <= inner.start && inner.end <= outer.end;
-        let mut reads = Vec::new();
-        for assignment in inside.iter().copied() {
-            let BodyExpressionKind::Assign { left: lhs, right: rhs, .. } = &self.state.design.expression_node(assignment).kind else { continue };
-            if !self.read_bindings(*lhs).contains(&local) {
-                continue;
-            }
-            reads.push(*rhs);
-            let at = self.state.design.expression_node(assignment).span;
-            for around in inside.iter().copied().filter(|expr| within(self.state.design.expression_node(*expr).span, at)) {
-                match &self.state.design.expression_node(around).kind {
-                    BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } => {
-                        let span = self.state.design.expression_node(around).span;
-                        reads.extend(inside.iter().filter(|expr| within(span, self.state.design.expression_node(**expr).span)).flat_map(|expr| Self::conditions_of(&self.state.design.expression_node(*expr).kind)));
-                    }
-                    kind => reads.extend(Self::conditions_of(kind)),
-                }
-            }
-        }
-        reads
-    }
-
-    /// The bindings `expr` names, anywhere in it.
-    pub(in crate::elaboration) fn read_bindings(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
-        let node = self.state.design.expression_node(expr);
-        match &node.kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, crate::pom::DeclarationKind::Binding(_)) => vec![decl],
-                _ => Vec::new(),
-            },
-            kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().flat_map(|child| self.read_bindings(child)).collect(),
-        }
-    }
-
     /// The initializer of the `let` that binds `local` with a name, in a statement or a module's body.
     pub(in crate::elaboration) fn let_initializer(&self, local: DeclarationId) -> Option<BodyExpressionId> {
         if let Some(value) = self.body_let_value(local) {
@@ -149,17 +104,6 @@ impl<'d, 't> Elaboration<'d, 't> {
             }
         }
         blocks.into_iter().find_map(|stmts| stmts.iter().position(declares).map(|from| (stmts, from)))
-    }
-
-    /// The conditions an expression of kind `kind` decides by: an `if`'s, a `match`'s scrutinee and guards, a `while`'s, a `for`'s
-    /// range.
-    pub(in crate::elaboration) fn conditions_of(kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
-        match kind {
-            BodyExpressionKind::If { condition: cond, .. } | BodyExpressionKind::While { condition: cond, .. } => vec![*cond],
-            BodyExpressionKind::For { iter, .. } => vec![*iter],
-            BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-            _ => Vec::new(),
-        }
     }
 
     /// The values the params a frame's initial values may read take: the body's key params for the body's

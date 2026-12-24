@@ -478,44 +478,8 @@ impl ModuleTyping<'_, '_> {
         if let Some(read) = self.run_read(write.value, followed) {
             return Some(read);
         }
-        let at = self.state.design.expression_node(write.assignment).clone();
-        let declared = self.state.design.declaration_data(decl).span;
-        let around = |span: Span| span.start <= at.span.start && at.span.end <= span.end && !(span.start <= declared.start && declared.end <= span.end);
-        let mut conditions = Vec::new();
-        for index in 0..self.state.design.expression_count() as u32 {
-            let node = self.state.design.expression_node(BodyExpressionId(index));
-            if node.owner != at.owner || !around(node.span) {
-                continue;
-            }
-            match &node.kind {
-                BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } => conditions.extend(self.conditions_within(at.owner, node.span)),
-                _ => conditions.extend(self.conditions_of(&node.kind)),
-            }
-        }
+        let conditions = self.state.design.conditions_around_assignment(decl, write.assignment);
         conditions.into_iter().find_map(|condition| self.run_read(condition, followed)).map(|read| format!("{read} in a condition around an assignment"))
-    }
-
-    /// The conditions an expression of kind `kind` decides by: an `if`'s, a `match`'s scrutinee and guards, a `while`'s, a `for`'s
-    /// range.
-    fn conditions_of(&self, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
-        match kind {
-            BodyExpressionKind::If { condition: cond, .. } | BodyExpressionKind::While { condition: cond, .. } => vec![*cond],
-            BodyExpressionKind::For { iter, .. } => vec![*iter],
-            BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Every condition of an expression of `owner` written within `span`.
-    fn conditions_within(&self, owner: DeclarationId, span: Span) -> Vec<BodyExpressionId> {
-        (0..self.state.design.expression_count() as u32)
-            .map(BodyExpressionId)
-            .filter(|expr| {
-                let node = self.state.design.expression_node(*expr);
-                node.owner == owner && span.start <= node.span.start && node.span.end <= span.end
-            })
-            .flat_map(|expr| self.conditions_of(&self.state.design.expression_node(expr).kind))
-            .collect()
     }
 }
 
