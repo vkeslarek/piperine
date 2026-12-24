@@ -539,8 +539,9 @@ mod tests {
         // exp(x) - 1 keeps the rounding of exp(x), about 2e-16, however small x is
         for x in [1.3e-4, 2.7e-5, 3.1e-6] {
             let found = Written::slope(|[x]: [f64; 1]| x.exp() - 1.0, [x], x).unwrap_or_else(|| panic!("no slope at {x:e}"));
-            // the slopes of the pair may part by 1e-6 and those of the next by 8e-6; ten times that leaves room for how the roundings fall
-            assert!((found - 1.0).abs() <= 10.0 * CentralDifference::SHRINK * CentralDifference::AGREES, "{found:e} at {x:e}");
+            // the slope is exp(x); those of the pair may part by 1e-6 and those of the next by 8e-6; ten times that leaves room for how
+            // the roundings fall
+            assert!((found - x.exp()).abs() <= 10.0 * CentralDifference::SHRINK * CentralDifference::AGREES, "{found:e} at {x:e}");
         }
     }
 

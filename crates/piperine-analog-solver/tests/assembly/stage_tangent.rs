@@ -434,6 +434,8 @@ fn a_convolution_moves_with_its_samples_its_kernel_and_the_time() {
         let side = TangentCircuits::right_side(&mut assembly, &still, (&x, now), &slots, StepMotion::default(), tau);
         let mut at_tau = |value: f64| {
             assembly.set_discrete(0, &Circuits::real_bytes(value));
+            // what the samples add is computed once per time: another one between makes `now` new
+            TangentCircuits::flow(&mut assembly, &x, now + US);
             TangentCircuits::flow(&mut assembly, &x, now)
         };
         let difference = (at_tau(tau + step) - at_tau(tau - step)) / (2.0 * step);

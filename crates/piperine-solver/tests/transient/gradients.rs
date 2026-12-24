@@ -690,14 +690,18 @@ impl Filtered {
 fn a_convolution_carries_the_derivatives_of_its_input_and_of_its_kernel() {
     let kernel = 0.5 * TAU;
     let mut bench = Bench::new();
-    let supply = bench.held("supply", SUPPLY);
-    let charged = bench.rc("", &supply);
+    // the past of a convolution is the equilibrium, which the source must not have charged: it rises in the run
+    let on = STOP / 200.0;
+    bench.builder.device(Delay::module(), "timer", &[("at", ParamValue::Real(on))], &[Bench::net("due")]);
+    bench.builder.device(Setter::module(), "set", &[], &[Bench::net("due"), Bench::net("on")]);
+    let drive = bench.gate(SUPPLY, ["on", "off", "off"]);
+    let charged = bench.rc("", &drive);
     let output = bench.builder.node("output");
     let values = [("tau", ParamValue::Real(kernel)), ("order", ParamValue::Real(1.0)), ("reltol", ParamValue::Real(0.0)), ("abstol", ParamValue::Real(0.0))];
     bench.builder.device(FixtureModules::all().exponential_kernel, "filter", &values, &[BindPort::Node(charged), BindPort::Node(output.clone())]);
     let run = bench.run(STOP, STOP / 200.0, &[Bench::param("r", "r", RESISTANCE), Bench::param("filter", "tau", kernel)]);
-    for point in 1..run.points.len() {
-        let time = run.points[point].time;
+    for point in run.first_after(on)..run.points.len() {
+        let time = run.points[point].time - on;
         // the time constant of the RC is R C
         let expected = [-SUPPLY * CAPACITANCE * Filtered::by_first(TAU, kernel, time), -SUPPLY * Filtered::by_first(kernel, TAU, time)];
         for ((param, expected), size) in expected.into_iter().enumerate().zip([SUPPLY / RESISTANCE, SUPPLY / kernel]) {
