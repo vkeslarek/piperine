@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, LiveDefault, Projection, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
@@ -92,6 +92,8 @@ pub(in crate::elaboration) struct Structure {
     /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`), each by its name in the child's body
     /// (`reach/slots.rs`).
     pub(in crate::elaboration) reaches: Vec<crate::elaboration::structure::reach::slots::ReachedSlot>,
+    /// The defaults of the body's params that read a param the host may set, in the order of the params (`structure/body.rs`).
+    pub(in crate::elaboration) live_defaults: Vec<LiveDefault>,
     /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
     pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
@@ -485,10 +487,20 @@ impl DigitalLowering<'_, '_, '_> {
     /// Add the gathered structure of the body `body` to the IR, in the order it was numbered.
     pub(in crate::elaboration) fn finish_structure(&mut self, body: BodyId) {
         let mut structure = std::mem::take(&mut self.state.digital.structure);
+        self.finish_live_defaults(body, &mut structure);
         self.finish_items(body, &mut structure);
         self.finish_events(body, &mut structure);
         self.finish_sites(body, &mut structure);
         self.finish_child_bindings(body, &mut structure);
+    }
+
+    /// The defaults of the params of the body `body` the host recomputes, each an expression of its own.
+    fn finish_live_defaults(&mut self, body: BodyId, structure: &mut Structure) {
+        for mut default in std::mem::take(&mut structure.live_defaults) {
+            self.own_each([&mut default.expression]);
+            let built = self.state.builder.live_default(body, default);
+            self.built(built);
+        }
     }
 
     /// The items of the body `body` the gathering numbered first: hoisted modules, carriers, node arrays, drives.

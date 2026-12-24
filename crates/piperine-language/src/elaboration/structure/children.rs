@@ -728,12 +728,7 @@ impl StructureLowering<'_, '_, '_> {
             // A value over the parent's params (`{ r: r_top }`, `{ l }`): the authored child
             // shows the expression, the instance table the constant of each instance.
             Err(ConstFault::UnboundParam { .. }) => {
-                let mut sub = ElaboratorScope::sub_scope(scope);
-                let mut value = self.values().lower_expression(&mut sub, expr)?;
-                // a placement has no local of its own: a value that binds one is computed by a function of the params it reads
-                if !sub.values.locals.is_empty() {
-                    value = self.lower_given_function(scope, expr, value)?;
-                }
+                let value = self.lower_over_params(scope, expr)?;
                 self.state.digital.structure.child_params.push((child, index, ChildValue::Expression(value)));
                 Some((index, None, expr))
             }
@@ -744,7 +739,32 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The value `expr` of a placement as a call of a function whose parameters are the params of the body that `value`, the
+    /// `expr`, what gives a param its value, lowered over the params of the body. No code of the body computes it, so it has no
+    /// local of its own: one that binds a local or runs a statement (a `match` over a computed value, a block with a `let`, a loop)
+    /// is computed by a function of the params it reads. `None` after a diagnostic.
+    pub(super) fn lower_over_params(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ExpressionId> {
+        let mut sub = ElaboratorScope::sub_scope(scope);
+        let value = self.values().lower_expression(&mut sub, expr)?;
+        if sub.values.locals.is_empty() && !self.runs_code(value) {
+            return Some(value);
+        }
+        self.lower_given_function(scope, expr, value)
+    }
+
+    /// Whether the lowered `value` holds a block, a closure or a read of a local, which only code of a body or a function may.
+    fn runs_code(&self, value: ExpressionId) -> bool {
+        let mut pending = vec![value];
+        while let Some(at) = pending.pop() {
+            let Some(kind) = self.state.builder.expression_kind(at) else { continue };
+            if matches!(kind, Expression::Block { .. } | Expression::Closure { .. } | Expression::Local(_)) {
+                return true;
+            }
+            pending.extend(kind.operands());
+        }
+        false
+    }
+
+    /// The value `expr` of a param as a call of a function whose parameters are the params of the body that `value`, the
     /// expression as lowered in place, reads: its `let`s, loops and patterns are the locals of that function. `None` after a
     /// diagnostic.
     fn lower_given_function(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, value: ExpressionId) -> Option<ExpressionId> {
