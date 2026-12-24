@@ -16,15 +16,24 @@ pub(super) struct CrossedPoint {
     pub(super) slope: CrossingSlope,
     /// Its value, which the run compares the next one with.
     pub(super) value: f64,
-    /// By param: its derivative at the fixed time of the point; 0 for a value that did not rise to the point.
+    /// By param: its derivative at the fixed time of the point; 0 for a value that was not on its way to the level.
     pub(super) fixed: Vec<f64>,
 }
 
 impl CrossedPoint {
-    /// Whether the value rose to the point, whose time moves by `time` with the param `param`, and stands under its level by no more than a change
-    /// of the param by `change` moves it: a step that falls from there makes the point a near miss.
-    pub(super) fn is_near(&self, param: usize, time: f64, change: f64) -> bool {
-        let reach = ((self.fixed[param] + self.slope.slope * time) * change).abs();
+    /// Whether the value at the point, on its way to the level, goes on to it: up from under it, or down from over it.
+    pub(super) fn heads_for_its_level(&self) -> bool {
+        if self.value > 0.0 { self.slope.slope < 0.0 } else { self.slope.slope >= 0.0 }
+    }
+
+    /// How the value at the point moves with the param `param`, by which the time of the point moves by `time`.
+    pub(super) fn moves_by(&self, param: usize, time: f64) -> f64 {
+        self.fixed[param] + self.slope.slope * time
+    }
+
+    /// Whether the value rose to the point and stands under its level by no more than `reach`: a step that falls from there makes the point a
+    /// near miss.
+    pub(super) fn is_near(&self, reach: f64) -> bool {
         self.value <= 0.0 && self.slope.slope >= 0.0 && reach > 0.0 && -self.value <= reach
     }
 }
@@ -108,6 +117,9 @@ pub(super) struct CrossedPath {
 impl CrossedPath {
     /// The halvings that take a root from the length of a step to the last bit of a double.
     const HALVINGS: usize = 60;
+
+    /// What is nothing beside the motion of an expression.
+    const NOTHING: f64 = 1e-12;
 
     /// The first look at the path through `stages`, the last of which ends the step.
     pub(super) fn new(stages: [StageValue; 2], origin: StepOrigin) -> CrossedPath {
@@ -196,6 +208,11 @@ impl CrossedPath {
         Self::sign_changes(&Self::derivative(&self.powers)).into_iter().map(|w| self.turn(w + 1.0)).collect()
     }
 
+    /// The derivative of the expression at `at` by a param, at a fixed time, from those at the two stages.
+    pub(super) fn fixed_at(&self, at: f64, [first, last]: [f64; 2]) -> f64 {
+        last + (last - first) * (at - 1.0) / -self.first()
+    }
+
     /// The value at the first stage.
     pub(super) fn first_value(&self) -> f64 {
         self.stages[0].value
@@ -206,14 +223,30 @@ impl CrossedPath {
         CrossingSlope { time: start + self.stages[0].elapsed, slope: self.stages[0].slope }
     }
 
-    /// Whether the expression stays further from its level than it moves in the step, by what a first look knows of it.
-    pub(super) fn stays_apart(&self) -> bool {
+    /// How far the expression moves in the step and at its start, and how near its level it comes, by what a first look knows of it.
+    fn sweep(&self) -> (f64, f64) {
         let before = self.origin.before.map(|(value, _)| value);
         let looked = std::iter::once(self.turn(0.0)).chain(self.extrema()).map(|turn| turn.value);
         let values: Vec<f64> = before.into_iter().chain(looked).chain(self.stages.map(|stage| stage.value)).collect();
         let (least, most) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(least, most), value| (least.min(*value), most.max(*value)));
         let nearest = values.iter().fold(f64::INFINITY, |nearest, value| nearest.min(value.abs()));
-        nearest > most - least + self.left_out()
+        (most - least, nearest)
+    }
+
+    /// Whether the expression stays further from its level than it moves in the step.
+    pub(super) fn stays_apart(&self) -> bool {
+        let (moves, nearest) = self.sweep();
+        nearest > moves + self.left_out()
+    }
+
+    /// What is nothing beside the motion of the expression in the step: a reach under it is the rounding of a derivative that is 0.
+    pub(super) fn nothing(&self) -> f64 {
+        Self::NOTHING * self.sweep().0
+    }
+
+    /// Whether the turn at the start is the value of the accepted point before the step, which no jump changed.
+    pub(super) fn starts_as_it_was(&self) -> bool {
+        self.origin.before.is_some() && !self.jumps()
     }
 
     /// The value just after the start of the step: as solved there, as it was before a jump that left it, or by the interpolant.
