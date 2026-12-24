@@ -134,7 +134,7 @@ fn a_failed_line_makes_the_exit_code_1() {
     let out = PipedShell::on_rc("bogus\nopen step\ncontinue 7e-6\nset r1.r=-1\nprint r1.r\nprint out\nopen nothing\nprint r1.r\nquit\n");
     let err = PiperineProcess::text(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{err}");
-    for said in ["`bogus` is no command", "run it to its stop first", "E0802", "E0801: `out` names nothing", "nothing"] {
+    for said in ["`bogus` is no command", "run it to its stop first", "E0802", "E0801: `out` names nothing", "no run named `nothing`"] {
         assert!(err.contains(said), "no `{said}` in\n{err}");
     }
     // the refused `set` changed nothing, and the `open` that failed left the session open
