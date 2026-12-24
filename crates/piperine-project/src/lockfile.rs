@@ -1,6 +1,7 @@
 //! The lockfile, `Piperine.lock`: the commit each git package resolved to. Read through the
 //! spanned TOML table and written by a plain string builder, so that the bytes are fixed.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 
@@ -118,9 +119,37 @@ impl Lockfile {
 
     /// The entries of `after` that `before` lacks or holds at another commit, and those of `before` that `after` lacks,
     /// keyed by name and source.
-    pub fn changes(_before: &Lockfile, _after: &Lockfile) -> Vec<LockChange> {
-        // not built yet (cli-packages T12): no caller reads a change before then
-        Vec::new()
+    pub fn changes(before: &Lockfile, after: &Lockfile) -> Vec<LockChange> {
+        let (old, new) = (before.commits(), after.commits());
+        let keys: BTreeSet<_> = old.keys().chain(new.keys()).copied().collect();
+        keys.into_iter()
+            .map(|key| (key, old.get(&key), new.get(&key)))
+            .filter(|(_, before, after)| before != after)
+            .map(|((name, source), before, after)| LockChange { name: name.to_string(), source: source.to_string(), before: before.map(|c| c.to_string()), after: after.map(|c| c.to_string()) })
+            .collect()
+    }
+
+    /// What this lockfile says otherwise than `resolved`, the one a resolution would write in its place: each package
+    /// that differs, by name. `None` when both hold the same entries; the order, the comments and the line ends of the
+    /// text say nothing.
+    pub(crate) fn staleness(&self, resolved: &Lockfile) -> Option<String> {
+        let wanted = resolved.commits();
+        let absent = self.packages.iter().filter(|p| !resolved.packages.contains(p));
+        let (altered, unwanted): (Vec<_>, Vec<_>) = absent.partition(|p| wanted.contains_key(&(p.name.as_str(), p.source.as_str())));
+        let unrecorded = resolved.packages.iter().filter(|p| !self.packages.contains(p));
+        let unwanted: BTreeSet<&str> = unwanted.into_iter().map(|p| p.name.as_str()).collect();
+        let differing: BTreeSet<&str> = altered.into_iter().chain(unrecorded).map(|p| p.name.as_str()).collect();
+        let reasons: Vec<String> = [("no dependency asks for", unwanted), ("it does not match what resolves for", differing)]
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(reason, names)| format!("{reason} {}", names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")))
+            .collect();
+        (!reasons.is_empty()).then(|| reasons.join(", and "))
+    }
+
+    /// The commit of each entry, keyed by name and source.
+    fn commits(&self) -> BTreeMap<(&str, &str), &str> {
+        self.packages.iter().map(|p| ((p.name.as_str(), p.source.as_str()), p.commit.as_str())).collect()
     }
 
     /// The file's text: `version = 1`, then each entry sorted by `name`, then `source`.

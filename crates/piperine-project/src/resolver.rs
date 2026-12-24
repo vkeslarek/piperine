@@ -25,12 +25,23 @@ pub enum LockUpdate {
     Package(String),
 }
 
+impl LockUpdate {
+    /// Whether the recorded commit of `package` is ignored and its reference resolved again.
+    fn covers(&self, package: &LockedPackage) -> bool {
+        match self {
+            LockUpdate::Keep => false,
+            LockUpdate::All => true,
+            LockUpdate::Package(name) => package.name == *name,
+        }
+    }
+}
+
 /// What a resolution may do beyond reading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ResolverOptions {
     /// The recorded commits to ignore, resolving those references again and rewriting the lockfile.
     pub update: LockUpdate,
-    /// The lockfile is never written: a resolution that would change or create it is `E0176`.
+    /// The lockfile is never written: a resolution that would change what it says, or create it, is `E0176`.
     pub locked: bool,
     /// No repository is fetched: a commit that is not cached is `E0172`.
     pub offline: bool,
@@ -71,14 +82,51 @@ enum Identity {
 /// Diagnostics that prevent package resolution.
 type Errors = Vec<PackageError>;
 
+/// Why no commit of a git dependency could be used.
+enum CheckoutFault {
+    /// Git could not fetch it or check it out.
+    Git(GitError),
+    /// `--locked`, and the lockfile records no commit for it.
+    LockedOut,
+    /// `--offline`, and the lockfile records no commit for it.
+    OfflineUnrecorded,
+    /// `--offline`, and an update asks for the commit its reference names now.
+    OfflineUpdate,
+    /// `--offline`, and the recorded commit is neither checked out nor in the cached repository.
+    OfflineUncached(String),
+}
 
+impl From<GitError> for CheckoutFault {
+    fn from(error: GitError) -> CheckoutFault {
+        CheckoutFault::Git(error)
+    }
+}
 
-
+impl CheckoutFault {
+    /// The fault as a package error at the name of `dependency`, in the manifest of the package at `dir`.
+    fn report(&self, dir: &Path, dependency: &Dependency) -> PackageError {
+        let name = &dependency.name;
+        let (code, message, label) = match self {
+            CheckoutFault::Git(e) => ("E0172", format!("dependency `{name}` cannot be fetched: {e}"), "git could not provide this"),
+            CheckoutFault::LockedOut => ("E0176", format!("dependency `{name}` is not in the lockfile and `--locked` forbids adding it"), "not in the lockfile"),
+            CheckoutFault::OfflineUnrecorded => ("E0172", format!("dependency `{name}` is not in the lockfile and `--offline` forbids resolving it"), "not in the lockfile"),
+            CheckoutFault::OfflineUpdate => ("E0172", format!("dependency `{name}` is to be updated and `--offline` forbids fetching it"), "needs its repository"),
+            CheckoutFault::OfflineUncached(commit) => ("E0172", format!("dependency `{name}` is not cached at commit `{commit}` and `--offline` forbids fetching it"), "not cached"),
+        };
+        Resolver::fault(dir, dependency.name_span, code, message, label, None)
+    }
+}
 
 /// State of a depth-first package walk and the lockfile entries it collects.
 struct ResolverWalk {
     /// The commit the lockfile records for each git source.
     lock: HashMap<String, String>,
+    /// `--locked`: a source without a recorded commit is refused.
+    locked: bool,
+    /// `--offline`: no repository but a cached one is read.
+    offline: bool,
+    /// The git sources whose recorded commit an update ignores.
+    updated: BTreeSet<String>,
     /// The git packages of this run: what the lockfile will say.
     recorded: BTreeSet<LockedPackage>,
     /// `<root package>/target/deps`: the repositories and checkouts of git dependencies.
@@ -109,20 +157,15 @@ impl ResolverWalk {
     }
 
     /// The directory holding the commit of `url` that `reference` names: the repository is
-    /// cloned or fetched into `<deps>/<url>/db`, and the commit checked out into
-    /// `<deps>/<url>/<commit>`.
-    fn checkout(&mut self, url: &str, reference: &GitRef) -> Result<(PathBuf, String), GitError> {
-        let home = self.dependencies.join(Resolver::sanitize(&GitCheckout::normalize_url(url)));
+    /// cloned or fetched into `<deps>/<cache name>/db`, and the commit checked out into
+    /// `<deps>/<cache name>/<commit>`.
+    fn checkout(&mut self, url: &str, reference: &GitRef) -> Result<(PathBuf, String), CheckoutFault> {
+        let home = self.dependencies.join(GitCheckout::cache_name(url)?);
         let source = GitCheckout::source_text(&GitCheckout::normalize_url(url), reference);
         let commit = match self.resolved.get(&source) {
             Some(commit) => commit.clone(),
             None => {
-                let commit = match self.lock.get(&source) {
-                    // Pinned, and checked out already: the repository is not opened.
-                    Some(locked) if home.join(locked).is_dir() => locked.clone(),
-                    Some(locked) => GitCheckout::sync_and_checkout(url, &home.join("db"), &GitRef::Rev(locked.clone()))?,
-                    None => GitCheckout::sync_and_checkout(url, &home.join("db"), reference)?,
-                };
+                let commit = self.select_commit(url, reference, &source, &home)?;
                 self.resolved.insert(source, commit.clone());
                 commit
             }
@@ -138,11 +181,29 @@ impl ResolverWalk {
             });
             if let Err(e) = made {
                 let _ = std::fs::remove_dir_all(&partial);
-                return Err(e);
+                return Err(CheckoutFault::Git(e));
             }
         }
         let checkout = checkout.canonicalize().map_err(|e| GitError::CheckoutFailed { path: checkout.clone(), target: commit.clone(), message: e.to_string() })?;
         Ok((checkout, commit))
+    }
+
+    /// The commit this run uses for `source`, the text of `url` and `reference`: the recorded one, else the one the
+    /// reference names now. `home` is the directory of the repository's clone and checkouts.
+    fn select_commit(&self, url: &str, reference: &GitRef, source: &str, home: &Path) -> Result<String, CheckoutFault> {
+        let db = home.join("db");
+        match self.lock.get(source) {
+            // Pinned, and checked out already: the repository is not opened.
+            Some(recorded) if home.join(recorded).is_dir() => Ok(recorded.clone()),
+            // The caller checks it out of `db`, which is local.
+            Some(recorded) if self.offline && GitCheckout::holds(&db, recorded) => Ok(recorded.clone()),
+            Some(recorded) if self.offline => Err(CheckoutFault::OfflineUncached(recorded.clone())),
+            Some(recorded) => Ok(GitCheckout::sync_and_checkout(url, &db, &GitRef::Rev(recorded.clone()))?),
+            None if self.locked => Err(CheckoutFault::LockedOut),
+            None if self.offline && self.updated.contains(source) => Err(CheckoutFault::OfflineUpdate),
+            None if self.offline => Err(CheckoutFault::OfflineUnrecorded),
+            None => Ok(GitCheckout::sync_and_checkout(url, &db, reference)?),
+        }
     }
 
     /// Locate one dependency of the package at `dir`.
@@ -162,10 +223,7 @@ impl ResolverWalk {
                 (target, identity, None)
             }
             ManifestSource::Git { url, reference } => {
-                let (target, commit) = self.checkout(url, reference).map_err(|e| {
-                    let message = format!("dependency `{}` cannot be fetched: {e}", dependency.name);
-                    vec![Resolver::fault(dir, dependency.name_span, "E0172", message, "git could not provide this", None)]
-                })?;
+                let (target, commit) = self.checkout(url, reference).map_err(|fault| vec![fault.report(dir, dependency)])?;
                 if !target.join(MANIFEST).is_file() {
                     let message = format!("dependency `{}` is not at `{url}`: no `{MANIFEST}` at the root of commit {commit}", dependency.name);
                     return Err(vec![Resolver::fault(dir, dependency.name_span, "E0172", message, "no package in this repository", None)]);
@@ -219,40 +277,61 @@ impl Resolver {
 
     /// Resolve the package at `dir` and everything it depends on.
     pub fn resolve(dir: &Path, options: ResolverOptions) -> Result<PackageGraph, Vec<PackageError>> {
-        Resolver::refuse_unbuilt(dir, &options)?;
+        Resolver::refuse_locked_update(dir, &options)?;
         let manifest = ProjectManifest::load(dir)?;
         let root = dir.canonicalize().map_err(|e| {
             let message = format!("cannot read the package directory `{}`: {e}", dir.display());
             vec![Resolver::fault(dir, Span::new(0, 0), "E0170", message, "a package holds a `Piperine.toml`", None)]
         })?;
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
+        let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|p| options.update.covers(p));
         let mut walk = ResolverWalk {
-            lock: lock.packages.iter().filter(|_| options.update != LockUpdate::All).map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            lock: kept.into_iter().map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            locked: options.locked,
+            offline: options.offline,
+            updated: updated.into_iter().map(|p| p.source.clone()).collect(),
             recorded: BTreeSet::new(), dependencies: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
         if !Resolver::crate_root(&root).is_file() {
             let message = format!("the package `{}` has no crate root `{}`", manifest.package.name, Resolver::crate_root(&root).display());
             return Err(vec![Resolver::fault(&root, Span::new(0, 0), "E0175", message, "the crate root is `src/lib.msl`", None)]);
         }
         walk.enter(&root, Identity::Path(root.clone()), manifest, None)?;
-        Resolver::write_lockfile(&root, &Lockfile { packages: walk.recorded.into_iter().collect() })?;
-        Ok(PackageGraph { graph: walk.graph, packages: walk.packages, lock_changes: Vec::new() })
+        let resolved = Lockfile { packages: walk.recorded.into_iter().collect() };
+        if options.locked {
+            Resolver::require_exact_lockfile(&root, &lock, &resolved)?;
+        } else {
+            Resolver::write_lockfile(&root, &resolved)?;
+        }
+        Ok(PackageGraph { graph: walk.graph, packages: walk.packages, lock_changes: Lockfile::changes(&lock, &resolved) })
     }
 
-    /// Refuses by name the options the resolver does not act on yet.
-    fn refuse_unbuilt(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
-        let unbuilt = if options.locked {
-            Some(("E0176", "`--locked` is not built yet (cli-packages T12)"))
-        } else if options.offline {
-            Some(("E0172", "`--offline` is not built yet (cli-packages T13)"))
-        } else if matches!(options.update, LockUpdate::Package(_)) {
-            Some(("E0176", "the update of one package is not built yet (cli-packages T14)"))
-        } else {
-            None
+    /// Refuses `--locked` beside an update: one forbids what the other asks for.
+    fn refuse_locked_update(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
+        let message = match &options.update {
+            LockUpdate::All if options.locked => "`--locked` forbids an update".to_string(),
+            LockUpdate::Package(name) if options.locked => format!("`--locked` forbids an update of `{name}`"),
+            _ => return Ok(()),
         };
-        match unbuilt {
-            Some((code, message)) => Err(vec![Resolver::fault(dir, Span::new(0, 0), code, message.to_string(), "not built yet", None)]),
+        Err(vec![Resolver::lockfile_fault(dir, message, "to be kept as it is")])
+    }
+
+    /// Refuses the lockfile of `--locked` whose entries a resolution would change: `recorded` is the one read,
+    /// `resolved` what the walk recorded.
+    fn require_exact_lockfile(root: &Path, recorded: &Lockfile, resolved: &Lockfile) -> Result<(), Errors> {
+        match recorded.staleness(resolved) {
             None => Ok(()),
+            Some(reason) => {
+                let message = format!("the lockfile is out of date and `--locked` forbids changing it: {reason}");
+                Err(vec![Resolver::lockfile_fault(root, message, "out of date")])
+            }
         }
+    }
+
+    /// An `E0176` at the start of the lockfile of the package at `dir`.
+    fn lockfile_fault(dir: &Path, message: String, label: &str) -> PackageError {
+        let file = dir.join(LOCKFILE);
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        Lockfile::error(&file, text, Span::new(0, 0), message, label)
     }
 
     /// A package error in the manifest of the package at `dir`.
@@ -291,10 +370,5 @@ impl Resolver {
             }
             other => Resolver::fault(dir, span, "E0171", format!("the crate graph refused the dependency: {other:?}"), "refused", None),
         }
-    }
-
-    /// A URL as a directory name: every character outside `[A-Za-z0-9._-]` becomes `_`.
-    fn sanitize(url: &str) -> String {
-        url.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect()
     }
 }

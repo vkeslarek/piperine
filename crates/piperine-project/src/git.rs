@@ -73,6 +73,16 @@ impl GitCheckout {
         }
     }
 
+    /// The directory name of the repository at `url` in the cache: the normalized URL, every character outside
+    /// `[A-Za-z0-9._-]` as `_` and cut at 100, then a hash of the whole normalized URL, so that two repositories never
+    /// share one.
+    pub fn cache_name(url: &str) -> Result<String, GitError> {
+        let url = GitCheckout::normalize_url(url);
+        let hash = git2::Oid::hash_object(git2::ObjectType::Blob, url.as_bytes()).map_err(|e| GitError::CloneFailed { url: url.clone(), message: e.to_string() })?;
+        let readable: String = url.chars().take(100).map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
+        Ok(format!("{readable}-{hash}"))
+    }
+
     /// The text of a dependency's source: `git+<url>`, then `?branch=<b>`, `?tag=<t>` or `?rev=<r>`
     /// when one was given.
     pub fn source_text(url: &str, reference: &GitRef) -> String {
@@ -85,15 +95,15 @@ impl GitCheckout {
     }
 
     /// Whether the repository at `repository` exists and holds the commit `commit`, read without any remote.
-    pub fn holds(_repository: &Path, _commit: &str) -> bool {
-        // not built yet (cli-packages T13): no caller asks before then
-        false
+    pub fn holds(repository: &Path, commit: &str) -> bool {
+        // Shorter text would be read as an id that ends in zeros.
+        commit.len() == 40 && git2::Repository::open(repository).and_then(|db| db.find_commit(git2::Oid::from_str(commit)?).map(|_| ())).is_ok()
     }
 
     /// Clones or fetches a repository, then checks out the commit `reference` names.
     /// If `dest` does not exist, it clones `url` to `dest`; the heads and the tags are then fetched.
-    /// A branch is `refs/remotes/origin/<b>`, a tag `refs/tags/<t>`, a revision as given, and none
-    /// the head of the repository's default branch.
+    /// A branch, a tag and the default branch (the repository's `HEAD`) are what the repository has at this fetch, a
+    /// revision is read as given.
     /// Returns the commit hash checked out.
     pub fn sync_and_checkout(url: &str, dest: &Path, reference: &GitRef) -> Result<String, GitError> {
         use git2::Repository;
@@ -118,18 +128,16 @@ impl GitCheckout {
             Repository::open(dest).map_err(|e| fetch_failed(e.to_string()))?
         };
 
-        {
-            let mut remote = repo.find_remote("origin").or_else(|_| repo.remote("origin", url)).map_err(|e| fetch_failed(e.to_string()))?;
-            remote
-                .fetch(&["+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], None, None)
-                .map_err(|e| fetch_failed(e.to_string()))?;
-        }
-
-        let object = match reference {
-            GitRef::DefaultBranch => repo.revparse_single("refs/remotes/origin/HEAD").or_else(|_| repo.revparse_single("HEAD")),
-            GitRef::Branch(b) => repo.revparse_single(&format!("refs/remotes/origin/{b}")),
-            GitRef::Tag(t) => repo.revparse_single(&format!("refs/tags/{t}")),
-            GitRef::Rev(r) => repo.revparse_single(r),
+        let asked = match reference {
+            GitRef::DefaultBranch => Some("HEAD".to_string()),
+            GitRef::Branch(b) => Some(format!("refs/heads/{b}")),
+            GitRef::Tag(t) => Some(format!("refs/tags/{t}")),
+            GitRef::Rev(_) => None,
+        };
+        GitCheckout::fetch(&repo, url, asked.as_deref()).map_err(|e| fetch_failed(e.to_string()))?;
+        let object = match (reference, &asked) {
+            (GitRef::Rev(r), _) => repo.revparse_single(r),
+            (_, name) => repo.revparse_single(GitCheckout::ASKED).map_err(|_| git2::Error::from_str(&format!("the repository has no `{}`", name.as_deref().unwrap_or("HEAD")))),
         }
         .map_err(|e| checkout_failed(e.to_string()))?;
         let commit = object.peel_to_commit().map_err(|e| checkout_failed(e.to_string()))?;
@@ -139,5 +147,23 @@ impl GitCheckout {
         repo.checkout_tree(commit.as_object(), Some(&mut checkout_builder)).map_err(|e| checkout_failed(e.to_string()))?;
         repo.set_head_detached(commit.id()).map_err(|e| checkout_failed(e.to_string()))?;
         Ok(commit.id().to_string())
+    }
+
+    /// The reference of a cached repository that holds what the last fetch was asked for.
+    const ASKED: &'static str = "refs/piperine/asked";
+
+    /// Fetches the heads and the tags of `origin` into `repo`, and the reference `asked` into `ASKED`, which is left
+    /// absent when the repository has no such reference. The other references of `repo` do not tell what the repository
+    /// has now: a fetch keeps a branch that is gone and does not follow a new default branch.
+    fn fetch(repo: &git2::Repository, url: &str, asked: Option<&str>) -> Result<(), git2::Error> {
+        if let Ok(mut last) = repo.find_reference(GitCheckout::ASKED) {
+            last.delete()?;
+        }
+        let mut refspecs = vec!["+refs/heads/*:refs/remotes/origin/*".to_string(), "+refs/tags/*:refs/tags/*".to_string()];
+        refspecs.extend(asked.map(|name| format!("+{name}:{}", GitCheckout::ASKED)));
+        // The automatic mode would pass over the refspecs for every tag, and move none that `repo` has.
+        let mut options = git2::FetchOptions::new();
+        options.download_tags(git2::AutotagOption::None);
+        repo.find_remote("origin").or_else(|_| repo.remote("origin", url))?.fetch(&refspecs, Some(&mut options), None)
     }
 }
