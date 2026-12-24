@@ -1,0 +1,74 @@
+//! The generic chip whose pins are digital nets, resolved by strength: a design places an electrical pad (`Bidir`) only where
+//! it wants volts.
+
+use crate::mcu::io::McuIo;
+
+/// The net of one pin: every drive on it, resolved by strength.
+pub nature McuPad;
+
+impl Discrete<Driven> for McuPad {}
+
+impl Resolve<Driven> for McuPad {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+/// The byte codes of `McuIo` and the values they stand for.
+pub struct PadLevel {}
+
+impl PadLevel {
+    /// The code of the resolved net `pad`: 0 or 1, and 2 for X or Z.
+    pub fn code(pad: Driven) -> u8 {
+        match pad.v.to_bit() {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => 2,
+        }
+    }
+
+    /// The drive of the code `code`: 0 strong low, 1 strong high, anything else released.
+    pub fn driven(code: u8) -> Driven {
+        if code == 0 {
+            Driven::strong(false)
+        } else if code == 1 {
+            Driven::strong(true)
+        } else {
+            Driven::Z
+        }
+    }
+}
+
+/// The generic chip with `N` digital pins and no converter: the drive of each pad on its net, and the net read back. The
+/// firmware's instance is `core`.
+pub module McuLogic<F: Fn(McuIo), const N: usize>(pin: [McuPad; N]) {
+    /// The firmware.
+    firmware: F;
+    signal io: McuIo;
+    pub let core = firmware(io);
+    for k in 0..N {
+        pin[k] = PadLevel::driven(io.drive[k]);
+        pub let cells = McuLogicPin(io.pull[k], io.sense[k], io.watch[k], io.level[k], io.edge[k], pin[k]);
+    }
+    io.pads = N as u8;
+    io.adc_channels = 0;
+    io.dac_channels = 0;
+    io.adc_bits = 0;
+    io.dac_bits = 0;
+}
+
+/// One digital pin: its pull, its level and the count of the crossings watched.
+pub module McuLogicPin(
+    in pull: Bit<u8>,
+    in sense: Bit<u8>,
+    in watch: Bit<u8>,
+    out level: Bit<u8> = 2,
+    out edge: Bit<u32> = 0,
+    pin: McuPad,
+) {}
+
+digital for McuLogicPin {
+    on settle() {
+        fatal("a chip with digital pins: not built yet (mcu-toolkit T23)");
+    }
+}

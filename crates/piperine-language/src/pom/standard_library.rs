@@ -14,7 +14,7 @@ use crate::msl::words::AttributeWord;
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 94] = [
+pub(crate) const EMBEDDED: [(&str, &str); 109] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -108,7 +108,22 @@ pub(crate) const EMBEDDED: [(&str, &str); 94] = [
     ("std/spice/hisim/hisim2.msl", include_str!("../../std/spice/hisim/hisim2.msl")),
     ("std/spice/hisim/hisim_hv1.msl", include_str!("../../std/spice/hisim/hisim_hv1.msl")),
     ("std/spice/hisim/hisim_hv2.msl", include_str!("../../std/spice/hisim/hisim_hv2.msl")),
-    ("std/mcu.msl", include_str!("../../std/mcu.msl")),
+    ("std/mcu/mod.msl", include_str!("../../std/mcu/mod.msl")),
+    ("std/mcu/io.msl", include_str!("../../std/mcu/io.msl")),
+    ("std/mcu/pad.msl", include_str!("../../std/mcu/pad.msl")),
+    ("std/mcu/adc.msl", include_str!("../../std/mcu/adc.msl")),
+    ("std/mcu/dac.msl", include_str!("../../std/mcu/dac.msl")),
+    ("std/mcu/supervisor.msl", include_str!("../../std/mcu/supervisor.msl")),
+    ("std/mcu/chip.msl", include_str!("../../std/mcu/chip.msl")),
+    ("std/mcu/logic.msl", include_str!("../../std/mcu/logic.msl")),
+    ("std/mcu/esp32.msl", include_str!("../../std/mcu/esp32.msl")),
+    ("std/bus/mod.msl", include_str!("../../std/bus/mod.msl")),
+    ("std/bus/line.msl", include_str!("../../std/bus/line.msl")),
+    ("std/bus/i2c.msl", include_str!("../../std/bus/i2c.msl")),
+    ("std/bus/spi.msl", include_str!("../../std/bus/spi.msl")),
+    ("std/bus/uart.msl", include_str!("../../std/bus/uart.msl")),
+    ("std/bus/can.msl", include_str!("../../std/bus/can.msl")),
+    ("std/bus/monitor.msl", include_str!("../../std/bus/monitor.msl")),
 ];
 
 /// The embedded standard library as a host or a test reads it: a design that builds its own `std` from some of these

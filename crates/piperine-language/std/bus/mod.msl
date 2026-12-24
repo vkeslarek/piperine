@@ -1,0 +1,30 @@
+//! The far ends of a microcontroller's wires (§22.16): the ends of a line, the targets of the buses, and the monitors that
+//! turn a bus into records. No item of `std::bus` is in the prelude: a design names the path
+//! (`use std::bus::I2cTarget;`), which is also what reads the namespace's file (§3.6.2).
+//!
+//! `line` holds the open-drain driver and the receiver the others are made of; `i2c`, `spi`, `uart` and `can` the end of
+//! each bus; `monitor` an analyser per bus. Every item is also here by name.
+
+pub mod line;
+
+pub mod i2c;
+
+pub mod spi;
+
+pub mod uart;
+
+pub mod can;
+
+pub mod monitor;
+
+pub use crate::bus::line::*;
+
+pub use crate::bus::i2c::*;
+
+pub use crate::bus::spi::*;
+
+pub use crate::bus::uart::*;
+
+pub use crate::bus::can::*;
+
+pub use crate::bus::monitor::*;

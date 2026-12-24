@@ -1,0 +1,67 @@
+//! The target end of an I2C bus.
+
+use crate::bus::line::{LineReceiver, OpenDrain};
+
+/// An I2C target at one address: the wire protocol; the part behind it gives the bytes.
+pub module I2cTarget<const N: usize>(
+    sda: Electrical,
+    scl: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+    in ready: Bit,
+    in reply: [Bit<u8>; N],
+    out received: Bit<u8> = 0,
+    out written: Bit<u32> = 0,
+) {
+    address: u8 = 0x44;
+    ron: f64 = 40.0 where ron > 0.0;
+    signal sda_high: Bit;
+    signal scl_high: Bit;
+    signal pull_sda: Bit = false;
+    signal shift: Bit<u8> = 0;
+    signal count: Bit<u8> = 0;
+    signal addressed: Bit = false;
+    let data_in = LineReceiver(sda, vdd, vss, sda_high);
+    let clock_in = LineReceiver(scl, vdd, vss, scl_high);
+    let data_out = OpenDrain(pull_sda, sda, vss) { ron: ron };
+}
+
+digital<N> for I2cTarget<N> {
+    // A start: SDA falls while SCL is high.
+    on sda_high.changed() {
+        if scl_high && !sda_high {
+            count <- 0;
+            shift <- 0;
+            addressed <- false;
+        }
+    }
+    // A bit: sampled at the rising edge of SCL; the ninth bit is the acknowledge this target drives.
+    on scl_high.changed() {
+        if scl_high {
+            if count < 8 {
+                shift <- (shift << 1) | (if sda_high {
+                    1
+                } else {
+                    0
+                });
+                count <- count + 1;
+            }
+        } else {
+            if count == 8 {
+                if !addressed {
+                    addressed <- (shift >> 1) == address;
+                    pull_sda <- (shift >> 1) == address && (ready || (shift & 1) == 0);
+                } else {
+                    received <- shift;
+                    written <- written + 1;
+                    pull_sda <- true;
+                }
+                count <- 9;
+            } else if count == 9 {
+                pull_sda <- false;
+                count <- 0;
+                shift <- 0;
+            }
+        }
+    }
+}

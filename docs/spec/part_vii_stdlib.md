@@ -6,12 +6,12 @@
 
 The **standard library** is the crate `std`, shipped with the implementation; its source files are normative, and each `rust` fence of this part is an excerpt of one of them.
 
-1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13) and `std::mcu` (§22.15). No `use` is needed for those.
+1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13), `std::mcu` (§22.15) and `std::bus` (§22.16). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
 3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a contextual keyword (Appendix A) and no item or binding of a value takes the name (`E0457`).
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative; the contract of an intrinsic item is its signature, with the stage attributes `#[stage(S)]` (§22.8). A `#[stage]` stands on an intrinsic item, on a parameter of one, and on a trait of `std` (rule 6 of §22.8); `extern "intrinsic"` and `#[stage]` outside `std` are `E0125`.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
-6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`, `std::mcu`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
+6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`, `std::mcu`, `std::bus`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
 7. The compiler recognises an item of `std` by the identity of its declaration, never by its spelling or the length of the path written: `potential(n)`, `std::core::solve::potential(n)` and a re-export are one call. The one link from a declaration to the body the engine gives it is the table of language items (`LanguageItem::PATHS`). The namespaces `std::core::solve`, `std::core::analog` and `std::core::structure` (§22.8) carry no meaning: they are names, and where a call may stand is the stage and the position of T1, not the namespace.
 
 **Sources.**
@@ -35,7 +35,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.12 | `std::numbers` | `numbers.msl` |
 | §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
 | §22.14 | `std::complex` | `complex.msl` |
-| §22.15 | `std::mcu` | `mcu.msl` |
+| §22.15 | `std::mcu` | `mcu/mod.msl`, `mcu/*.msl` |
+| §22.16 | `std::bus` | `bus/mod.msl`, `bus/*.msl` |
 
 `std::values` holds the fixed-point numbers `SFix` and `UFix` too (§22.1.9), beside the functions of values and the edges of `Bit`.
 
@@ -4926,223 +4927,4 @@ pub fn matrix_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Comple
 8. **A DAC.** While `dac_code[k]` is `c`, `dac[k]` is a source of `c / (2^dac_bits − 1) · vref` over `vss` behind `rdac`, moving in `tr`.
 9. **Behind the pins.** The ranges, the PWM schedule and the timing of the firmware's calls are the firmware library's, not the language's: what the core commits on `McuIo` is all the design sees.
 
-```rust,complete
-/// The one-driver bundle between a firmware core and `GenericMcu`, seen from the core.
-pub struct McuIo {
-    /// The drive of each GPIO pad: 0 low, 1 high, 2 released.
-    out drive: [Bit<u8>; 16] = [2; 16],
-    /// The pull of each GPIO pad: 0 none, 1 up (to `vdd`), 2 down (to `vss`).
-    out pull: [Bit<u8>; 16] = [0; 16],
-    /// The level of each GPIO pad: 0, 1, or 2 when it is X or Z.
-    in level: [Bit<u8>; 16],
-    /// The sequence of the last read asked of each ADC channel.
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    /// The sequence of the last read answered on each ADC channel.
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    /// The code of the last read answered on each ADC channel.
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    /// The code written to each DAC channel.
-    out dac_code: [Bit<u32>; 2] = [0; 2],
-    /// The bits of the ADC.
-    in adc_bits: Bit<u8>,
-    /// The bits of the DACs.
-    in dac_bits: Bit<u8>,
-}
-```
-
-```rust,complete
-/// The net of one GPIO pad: the core's drive and the pad's own (`Bidir`), resolved by strength.
-nature McuPad;
-
-impl Discrete<Driven> for McuPad {}
-
-impl Resolve<Driven> for McuPad {
-    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
-        Driven::strongest(drives)
-    }
-}
-```
-
-```rust,complete
-/// The byte codes of `McuIo` and the values they stand for.
-pub struct McuDrive {}
-
-impl McuDrive {
-    /// The drive of the code `code`: 0 strong low, 1 strong high, anything else released.
-    pub fn driven(code: u8) -> Driven {
-        if code == 0 {
-            Driven::strong(false)
-        } else if code == 1 {
-            Driven::strong(true)
-        } else {
-            Driven::Z
-        }
-    }
-
-    /// The code of the resolved pad `pad`: 0 or 1, and 2 for X or Z.
-    pub fn level(pad: Driven) -> u8 {
-        match pad.v.to_bit() {
-            Some(true) => 1,
-            Some(false) => 0,
-            None => 2,
-        }
-    }
-
-    /// The code of the input `volts` over `vref` with `bits` bits: `round(clamp(volts / vref, 0, 1) · (2^bits − 1))`.
-    pub fn quantize(volts: f64, vref: f64, bits: u8) -> u32 {
-        let full = McuDrive::full_scale(bits);
-        ((volts / vref).clamp(0.0, 1.0) * (full as f64)).round() as u32
-    }
-
-    /// The volts of the DAC code `code` with `bits` bits: `code / (2^bits − 1) · vref`.
-    pub fn volts(code: u32, vref: f64, bits: u8) -> f64 {
-        (code as f64) / (McuDrive::full_scale(bits) as f64) * vref
-    }
-
-    /// The largest code of a converter of `bits` bits, `2^bits − 1`.
-    pub fn full_scale(bits: u8) -> u32 {
-        (1u32 << (bits as u32)) - 1
-    }
-}
-```
-
-```rust
-/// One GPIO pad of `GenericMcu`: the core's drive and the pad's own (`Bidir`) on a resolved net, the level read back, and
-/// the switched pull, `rpull` to `vdd` (code 1) or to `vss` (code 2).
-pub module McuGpio(
-    in drive: Bit<u8>,
-    in pull: Bit<u8>,
-    out level: Bit<u8>,
-    gpio: Electrical,
-    vdd: Electrical,
-    vss: Electrical,
-) {
-    /// The resistance of the pad driving high or low, in ohms.
-    ron: f64 = 25.0 where ron > 0.0;
-    /// The resistance of the pull, in ohms.
-    rpull: f64 = 45k where rpull > 0.0;
-    /// The threshold of a read, in volts.
-    vth: f64 = 1.65;
-    /// The hysteresis of a read around `vth`, in volts.
-    hyst: f64 = 0.33;
-    /// The rise and fall time of the pad, in seconds.
-    tr: f64 = 10n where tr > 0.0;
-    /// The leakage of the pin to `vss`, in ohms: a released pad and an ADC input are never a floating node.
-    rleak: f64 = 1e12 where rleak > 0.0;
-    signal pad: McuPad;
-    pad = McuDrive::driven(drive);
-    let pin = Bidir(pad, gpio, vdd) { rout: ron, vth: vth, hyst: hyst, tr: tr };
-    level = McuDrive::level(pad);
-}
-
-analog for McuGpio {
-    i(gpio, vss) +> v(gpio, vss) / rleak;
-    if pull == 1 {
-        i(gpio, vdd) +> v(gpio, vdd) / rpull;
-    }
-    if pull == 2 {
-        i(gpio, vss) +> v(gpio, vss) / rpull;
-    }
-}
-```
-
-```rust
-/// One ADC channel of `GenericMcu`: a new sequence on `request` reads `v(adc, vss)` at that instant, and the code and the
-/// sequence echoed are committed a microstep later, in the same tick.
-pub module McuAdc(
-    in request: Bit<u32>,
-    out reply: Bit<u32> = 0,
-    out code: Bit<u32> = 0,
-    adc: Electrical,
-    vss: Electrical,
-) {
-    /// The full scale, in volts over `vss`.
-    vref: f64 = 3.3 where vref > 0.0;
-    /// The bits of the converter, 1 to 16.
-    bits: u8 = 12 where bits >= 1 && bits <= 16;
-    /// The leakage of the pin to `vss`, in ohms: a released pad and an ADC input are never a floating node.
-    rleak: f64 = 1e12 where rleak > 0.0;
-}
-
-analog for McuAdc {
-    i(adc, vss) +> v(adc, vss) / rleak;
-}
-
-digital for McuAdc {
-    on request.changed() {
-        // A core's sequences start at 1: the initial 0 asks for no read, so the code keeps its initial 0.
-        if request != 0 {
-            code <- McuDrive::quantize(v(adc, vss), vref, bits);
-            reply <- request;
-        }
-    }
-}
-```
-
-```rust
-/// One DAC channel of `GenericMcu`: a source of `code / (2^bits − 1) · vref` over `vss` behind `rdac`, moving in `tr`.
-pub module McuDac(in code: Bit<u32>, dac: Electrical, vss: Electrical) {
-    /// The full scale, in volts over `vss`.
-    vref: f64 = 3.3 where vref > 0.0;
-    /// The bits of the converter, 1 to 16.
-    bits: u8 = 8 where bits >= 1 && bits <= 16;
-    /// The output resistance, in ohms.
-    rdac: f64 = 1k where rdac > 0.0;
-    /// The rise and fall time, in seconds.
-    tr: f64 = 10n where tr > 0.0;
-    let level = transition(McuDrive::volts(code, vref, bits), 0.0, tr, tr);
-}
-
-analog for McuDac {
-    i(dac, vss) +> (v(dac, vss) - level) / rdac;
-}
-```
-
-```rust
-/// A microcontroller with no architecture of its own: sixteen bidirectional GPIO pads, four ADC inputs and two DAC
-/// outputs, powered from `vdd` over `vss`, running the firmware `firmware` (a module over `McuIo`, usually an
-/// `extern "cosim"` one). The firmware instance is `core`, so its records are at `<path>.core.serial`.
-pub module GenericMcu<F: Fn(McuIo)>(
-    gpio: [Electrical; 16],
-    adc: [Electrical; 4],
-    dac: [Electrical; 2],
-    vdd: Electrical,
-    vss: Electrical,
-) {
-    /// The firmware.
-    firmware: F;
-    /// The resistance of a pad driving high or low, in ohms.
-    ron: f64 = 25.0 where ron > 0.0;
-    /// The resistance of a pull-up or pull-down, in ohms.
-    rpull: f64 = 45k where rpull > 0.0;
-    /// The threshold of a pad read, in volts.
-    vth: f64 = 1.65;
-    /// The hysteresis of a pad read around `vth`, in volts.
-    hyst: f64 = 0.33;
-    /// The rise and fall time of a pad and of a DAC, in seconds.
-    tr: f64 = 10n where tr > 0.0;
-    /// The full scale of the ADC and the DACs, in volts over `vss`.
-    vref: f64 = 3.3 where vref > 0.0;
-    /// The bits of the ADC, 1 to 16.
-    adc_bits: u8 = 12 where adc_bits >= 1 && adc_bits <= 16;
-    /// The bits of the DACs, 1 to 16.
-    dac_bits: u8 = 8 where dac_bits >= 1 && dac_bits <= 16;
-    /// The output resistance of a DAC, in ohms.
-    rdac: f64 = 1k where rdac > 0.0;
-    /// The leakage of each GPIO pad and ADC input to `vss`, in ohms: an unconnected pin is never a floating node.
-    rleak: f64 = 1e12 where rleak > 0.0;
-    signal io: McuIo;
-    pub let core = firmware(io);
-    for k in 0..16 {
-        pub let pins = McuGpio(io.drive[k], io.pull[k], io.level[k], gpio[k], vdd, vss) { ron: ron, rpull: rpull, vth: vth, hyst: hyst, tr: tr, rleak: rleak };
-    }
-    for k in 0..4 {
-        pub let adcs = McuAdc(io.adc_request[k], io.adc_reply[k], io.adc_code[k], adc[k], vss) { vref: vref, bits: adc_bits, rleak: rleak };
-    }
-    for k in 0..2 {
-        pub let dacs = McuDac(io.dac_code[k], dac[k], vss) { vref: vref, bits: dac_bits, rdac: rdac, tr: tr };
-    }
-    io.adc_bits = adc_bits;
-    io.dac_bits = dac_bits;
-}
-```
+The text of the namespace is `std/mcu/` and `std/bus/` of the library: its definitions and the rules of the new pins, converters and buses are written here when the toolkit is closed (mcu-toolkit T69); until then rules 1 to 9 describe the module `GenericMcu` that `Mcu` replaces.

@@ -1,0 +1,44 @@
+//! The transceiver between a CAN controller and its pair of wires.
+
+/// A CAN transceiver: TXD low pulls the pair dominant; RXD follows the differential voltage.
+pub module CanTransceiver(
+    in txd: Bit,
+    out rxd: Bit = true,
+    can_high: Electrical,
+    can_low: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    rdominant: f64 = 30.0 where rdominant > 0.0;
+    roff: f64 = 1e9 where roff > 0.0;
+    threshold: f64 = 0.7;
+    tr: f64 = 20n where tr > 0.0;
+    signal driven: Tracked;
+    signal idle: Tracked;
+    let dominant = transition(
+        if txd {
+            0.0
+        } else {
+            1.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+}
+
+analog for CanTransceiver {
+    potential(driven) +> v(can_high, can_low) - threshold;
+    potential(idle) +> threshold - v(can_high, can_low);
+    i(vdd, can_high) +> v(vdd, can_high) * (dominant / rdominant + (1.0 - dominant) / roff);
+    i(can_low, vss) +> v(can_low, vss) * (dominant / rdominant + (1.0 - dominant) / roff);
+}
+
+digital for CanTransceiver {
+    on above(driven) {
+        rxd <- false;
+    }
+    on above(idle) {
+        rxd <- true;
+    }
+}

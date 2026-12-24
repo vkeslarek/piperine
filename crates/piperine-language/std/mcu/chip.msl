@@ -1,0 +1,120 @@
+//! The generic chip with electrical pads: a microcontroller of no maker, of any number of pads and channels.
+
+use crate::mcu::adc::McuAdcInput;
+
+use crate::mcu::dac::McuDacOutput;
+
+use crate::mcu::io::McuIo;
+
+use crate::mcu::pad::McuPadCell;
+
+use crate::mcu::supervisor::McuSupervisor;
+
+/// The generic chip: `N` pads, every one electrical; `adc` and `dac` are the nodes the channels sit on (a package ties them
+/// to pads; an index of a node array must fold at elaboration, so it is not a param). `reference` is the full scale of both
+/// converters: the supply, a pin, or a source the package places. The firmware `firmware` is a module over `McuIo`,
+/// usually an `extern "cosim"` one; its instance is `core`, so its records are at `<path>.core`.
+pub module Mcu<F: Fn(McuIo), const N: usize, const A: usize, const D: usize>(
+    pad: [Electrical; N],
+    adc: [Electrical; A],
+    dac: [Electrical; D],
+    reference: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    /// The firmware.
+    firmware: F;
+    /// The bits of the ADC, 1 to 16.
+    adc_bits: u8 = 12 where adc_bits >= 1 && adc_bits <= 16;
+    /// The bits of the DAC, 1 to 16.
+    dac_bits: u8 = 8 where dac_bits >= 1 && dac_bits <= 16;
+    /// The sampling capacitor of an ADC channel, in farads.
+    csample: f64 = 10p where csample > 0.0;
+    /// The resistance of the switch before it, in ohms.
+    rsample: f64 = 500.0 where rsample > 0.0;
+    /// The offset of the ADC, in volts.
+    offset: f64 = 0.0;
+    /// The gain of the ADC.
+    gain: f64 = 1.0 where gain > 0.0;
+    /// The integral nonlinearity of the ADC at a quarter, a half and three quarters of the scale, in codes.
+    inl: [f64; 3] = [0.0, 0.0, 0.0];
+    /// The noise of a conversion, in volts, one standard deviation.
+    noise: f64 = 0.0 where noise >= 0.0;
+    /// The seed of the noise; channel `k` draws from `seed + k`.
+    seed: u64 = 1;
+    /// The output resistance of a DAC channel, in ohms.
+    rdac: f64 = 1k where rdac > 0.0;
+    /// The resistance of a pad driving high or low, in ohms.
+    ron: f64 = 25.0 where ron > 0.0;
+    /// The resistance of a pull, in ohms.
+    rpull: f64 = 45k where rpull > 0.0;
+    /// The leakage of a pad to `vss`, in ohms.
+    rleak: f64 = 1e12 where rleak > 0.0;
+    /// The threshold of a falling pad, as a fraction of the supply.
+    vil: f64 = 0.3 where vil > 0.0 && vil < 1.0;
+    /// The threshold of a rising pad, as a fraction of the supply.
+    vih: f64 = 0.7 where vih > vil && vih < 1.0;
+    /// The rise and fall time of a pad and of a DAC channel, in seconds.
+    tr: f64 = 10n where tr > 0.0;
+    /// The largest current of a pad, in amperes.
+    imax: f64 = 20m where imax > 0.0;
+    /// How long a pad's current must stay over `imax` before it is reported, in seconds.
+    timax: f64 = 1u where timax > 0.0;
+    /// The supply under which the firmware is held in reset, in volts.
+    brown_out: f64 = 2.4;
+    /// How far over `brown_out` the supply must rise to release it, in volts.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+    signal io: McuIo;
+    pub let core = firmware(io);
+    for k in 0..N {
+        pub let cells = McuPadCell(
+            io.drive[k],
+            io.pull[k],
+            io.sense[k],
+            io.watch[k],
+            io.level[k],
+            io.edge[k],
+            pad[k],
+            vdd,
+            vss,
+        ) {
+            ron: ron,
+            rpull: rpull,
+            rleak: rleak,
+            vil: vil,
+            vih: vih,
+            tr: tr,
+            imax: imax,
+            timax: timax,
+        };
+    }
+    for k in 0..A {
+        pub let inputs = McuAdcInput(
+            io.adc_sample[k],
+            io.adc_convert[k],
+            io.adc_done[k],
+            io.adc_code[k],
+            adc[k],
+            reference,
+            vss,
+        ) {
+            bits: adc_bits,
+            csample: csample,
+            rsample: rsample,
+            offset: offset,
+            gain: gain,
+            inl: inl,
+            noise: noise,
+            seed: seed + k,
+        };
+    }
+    for k in 0..D {
+        pub let outputs = McuDacOutput(io.dac_code[k], dac[k], reference, vss) { bits: dac_bits, rdac: rdac, tr: tr };
+    }
+    pub let supervisor = McuSupervisor(io.brown_out, vdd, vss) { level: brown_out, hysteresis: hysteresis };
+    io.pads = N as u8;
+    io.adc_channels = A as u8;
+    io.dac_channels = D as u8;
+    io.adc_bits = adc_bits;
+    io.dac_bits = dac_bits;
+}

@@ -1,0 +1,53 @@
+//! One ADC input of the generic chip.
+
+use crate::mcu::io::McuCode;
+
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser.
+pub module McuAdcInput(
+    in sample: Bit<u8>,
+    in convert: Bit<u32>,
+    out done: Bit<u32> = 0,
+    out code: Bit<u32> = 0,
+    pad: Electrical,
+    reference: Electrical,
+    vss: Electrical,
+) {
+    bits: u8 = 12 where bits >= 1 && bits <= 16;
+    csample: f64 = 10p where csample > 0.0;
+    rsample: f64 = 500.0 where rsample > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    offset: f64 = 0.0;
+    gain: f64 = 1.0 where gain > 0.0;
+    /// The integral nonlinearity at a quarter, a half and three quarters of the scale, in codes.
+    inl: [f64; 3] = [0.0, 0.0, 0.0];
+    noise: f64 = 0.0 where noise >= 0.0;
+    seed: u64 = 1;
+    signal held: Electrical;
+    signal generator: Bit<u64> = seed;
+}
+
+analog for McuAdcInput {
+    i(held, vss) +> csample * ddt(held, vss);
+    if is_static() {
+        // The capacitor starts empty: at the operating point an open switch would charge it to the pad through `roff`.
+        i(held, vss) +> v(held, vss) / rsample;
+    } else if sample == 1 {
+        i(pad, held) +> v(pad, held) / rsample;
+    } else {
+        i(pad, held) +> v(pad, held) / roff;
+    }
+}
+
+digital for McuAdcInput {
+    on convert.changed() {
+        if convert != 0 {
+            if inl[0] != 0.0 || inl[1] != 0.0 || inl[2] != 0.0 {
+                fatal("the nonlinearity of an ADC: not built yet (mcu-toolkit T25)");
+            }
+            let (error, next) = normal(generator, offset, noise);
+            generator <- next;
+            code <- McuCode::quantize(gain * v(held, vss) + error, v(reference, vss), bits);
+            done <- convert;
+        }
+    }
+}

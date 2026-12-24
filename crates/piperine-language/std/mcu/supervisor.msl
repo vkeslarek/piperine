@@ -1,0 +1,23 @@
+//! The supply supervisor of the generic chip.
+
+/// The supply supervisor: the brown-out flag the core holds the firmware in reset on.
+pub module McuSupervisor(out brown_out: Bit<u8> = 0, vdd: Electrical, vss: Electrical) {
+    level: f64 = 2.4;
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+    signal under: Tracked;
+    signal over: Tracked;
+}
+
+analog for McuSupervisor {
+    potential(under) +> level - v(vdd, vss);
+    potential(over) +> v(vdd, vss) - level - hysteresis;
+}
+
+digital for McuSupervisor {
+    on above(under) {
+        brown_out <- 1;
+    }
+    on above(over) {
+        brown_out <- 0;
+    }
+}

@@ -1,0 +1,56 @@
+//! The bundle between a firmware's core and the pins of its chip, and the arithmetic its codes share.
+
+/// The link between the core and the cells: one fixed shape, bytes and counters on discrete carriers.
+pub struct McuIo {
+    /// What the core drives on each pad: 0 low, 1 high, 2 released.
+    out drive: [Bit<u8>; 64] = [2; 64],
+    /// The pull of each pad: 0 none, 1 up, 2 down.
+    out pull: [Bit<u8>; 64] = [0; 64],
+    /// 1 while the pad's digital input is enabled.
+    out sense: [Bit<u8>; 64] = [1; 64],
+    /// 1 while the core wants every crossing of the pad counted in `edge`.
+    out watch: [Bit<u8>; 64] = [0; 64],
+    /// The thresholded pad: 0 low, 1 high, 2 never crossed.
+    in level: [Bit<u8>; 64] = [2; 64],
+    /// A count of the crossings seen while `watch` is 1.
+    in edge: [Bit<u32>; 64] = [0; 64],
+    /// 1 while a channel's sampling switch is closed.
+    out adc_sample: [Bit<u8>; 16] = [0; 16],
+    /// A conversion's number; a change converts the held voltage.
+    out adc_convert: [Bit<u32>; 16] = [0; 16],
+    /// The number of the conversion `adc_code` belongs to.
+    in adc_done: [Bit<u32>; 16] = [0; 16],
+    /// The code of the last conversion.
+    in adc_code: [Bit<u32>; 16] = [0; 16],
+    /// The code each DAC channel holds.
+    out dac_code: [Bit<u32>; 4] = [0; 4],
+    /// What the electrical side is, for the core to compare with the firmware's description.
+    in pads: Bit<u8>,
+    in adc_channels: Bit<u8>,
+    in dac_channels: Bit<u8>,
+    in adc_bits: Bit<u8>,
+    in dac_bits: Bit<u8>,
+    /// 1 while the supply is under the brown-out level.
+    in brown_out: Bit<u8> = 0,
+}
+
+/// The arithmetic the cells share.
+pub struct McuCode {}
+
+impl McuCode {
+    /// The code of a held voltage over a reference.
+    pub fn quantize(volts: f64, vref: f64, bits: u8) -> u32 {
+        let full = McuCode::full_scale(bits);
+        ((volts / vref).clamp(0.0, 1.0) * (full as f64)).round() as u32
+    }
+
+    /// The voltage a DAC code asks for.
+    pub fn volts(code: u32, vref: f64, bits: u8) -> f64 {
+        (code as f64) / (McuCode::full_scale(bits) as f64) * vref
+    }
+
+    /// The largest code of a width.
+    pub fn full_scale(bits: u8) -> u32 {
+        (1u32 << (bits as u32)) - 1
+    }
+}

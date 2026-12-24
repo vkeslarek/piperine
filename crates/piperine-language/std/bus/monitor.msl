@@ -1,0 +1,73 @@
+//! The analysers: one record per byte or frame seen on a bus.
+
+use crate::bus::line::{LineReceiver};
+
+/// An I2C analyser: one record per byte seen on the bus.
+pub module I2cMonitor(sda: Electrical, scl: Electrical, vdd: Electrical, vss: Electrical) {
+    signal sda_high: Bit;
+    signal scl_high: Bit;
+    signal shift: Bit<u8> = 0;
+    signal count: Bit<u8> = 0;
+    let data_in = LineReceiver(sda, vdd, vss, sda_high);
+    let clock_in = LineReceiver(scl, vdd, vss, scl_high);
+}
+
+digital for I2cMonitor {
+    on sda_high.changed() {
+        if scl_high && !sda_high {
+            emit("start");
+            count <- 0;
+            shift <- 0;
+        }
+        if scl_high && sda_high {
+            emit("stop");
+        }
+    }
+    on scl_high.changed() {
+        if scl_high {
+            if count < 8 {
+                shift <- (shift << 1) | (if sda_high {
+                    1
+                } else {
+                    0
+                });
+                count <- count + 1;
+            } else {
+                emit("byte", value: shift, acknowledged: !sda_high);
+                count <- 0;
+                shift <- 0;
+            }
+        }
+    }
+}
+
+/// An SPI analyser: one record per byte of each direction seen while `select` is low.
+pub module SpiMonitor(
+    sck: Electrical,
+    mosi: Electrical,
+    miso: Electrical,
+    select: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    /// The clock's polarity and phase, 0 to 3.
+    mode: u8 = 0 where mode <= 3;
+}
+
+digital for SpiMonitor {
+    on settle() {
+        fatal("SpiMonitor: not built yet (mcu-toolkit T43)");
+    }
+}
+
+/// A serial analyser: one record per frame seen on `line`.
+pub module UartMonitor(line: Electrical, vdd: Electrical, vss: Electrical) {
+    /// The bits per second.
+    baud: f64 = 115200.0 where baud > 0.0;
+}
+
+digital for UartMonitor {
+    on settle() {
+        fatal("UartMonitor: not built yet (mcu-toolkit T43)");
+    }
+}

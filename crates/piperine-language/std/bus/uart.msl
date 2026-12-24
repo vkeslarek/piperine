@@ -1,0 +1,66 @@
+//! The far end of a serial line.
+
+use crate::bus::line::{LineReceiver, OpenDrain};
+
+/// The far end of a UART, 8N1: the chip's TX becomes one record per byte; a change of `host_tx` is sent on the chip's RX.
+pub module UartEnd(
+    tx: Electrical,
+    rx: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+    in host_tx: Bit<u8>,
+) {
+    baud: f64 = 115200.0 where baud > 0.0;
+    signal tx_high: Bit;
+    signal rx_low: Bit = false;
+    signal receiving: Bit = false;
+    signal tick: Bit<u32> = 0;
+    signal bits: Bit<u8> = 0;
+    signal shift: Bit<u8> = 0;
+    signal sending: Bit<u16> = 0;
+    signal left: Bit<u8> = 0;
+    signal clock: Bit<u32> = 0;
+    let bit = 1.0 / baud;
+    let receiver = LineReceiver(tx, vdd, vss, tx_high);
+    let driver = OpenDrain(rx_low, rx, vss);
+}
+
+digital for UartEnd {
+    // The start bit: sample at the centre of each of the eight bits that follow.
+    on tx_high.changed() {
+        if !tx_high && !receiving {
+            receiving <- true;
+            bits <- 0;
+            shift <- 0;
+            tick <- tick + 1 after 1.5 * bit;
+        }
+    }
+    on tick.changed() {
+        if bits < 8 {
+            shift <- (shift >> 1) | (if tx_high {
+                0x80
+            } else {
+                0
+            });
+            bits <- bits + 1;
+            tick <- tick + 1 after bit;
+        } else {
+            emit("rx", byte: shift, framed: tx_high);
+            receiving <- false;
+        }
+    }
+    // A byte from the host: start bit, eight bits from the least significant, stop bit.
+    on host_tx.changed() {
+        sending <- ((host_tx as u16) << 1) | 0x200;
+        left <- 10;
+        clock <- clock + 1;
+    }
+    on clock.changed() {
+        if left > 0 {
+            rx_low <- (sending & 1) == 0;
+            sending <- sending >> 1;
+            left <- left - 1;
+            clock <- clock + 1 after bit;
+        }
+    }
+}
