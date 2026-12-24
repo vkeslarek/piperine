@@ -36,8 +36,8 @@ pub(in crate::elaboration) struct InitialCondition {
     pub(in crate::elaboration) carrier: u32,
     /// The name the body holds it by: after the place of the operator that declares it, if one does.
     pub(in crate::elaboration) name: String,
-    /// The value it starts at.
-    pub(in crate::elaboration) initial: TypeConstant,
+    /// The value it starts at in every instance; `None` when each starts at the value of a param (`structure/live_starts.rs`).
+    pub(in crate::elaboration) initial: Option<TypeConstant>,
     /// Whether the `where` reads a param the body does not fix, so the run judges it too.
     judged_at_start: bool,
     /// The params of the operators the signal is declared in, outermost first; empty for one of the body's own module.
@@ -125,20 +125,33 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Keeps the `where` of the signal `signal` of the frame `frame`, the carrier `carrier` that starts at `initial`, for the
-    /// placement to judge over the params each instance has, and for the run when it reads a param the body does not fix, which
-    /// a host may write after the elaboration.
+    /// placement to judge over the params each instance has, and for the run when it or the initial value reads a param the body
+    /// does not fix, which a host may write after the elaboration. `initial` is `None` for a carrier that starts at a param.
     pub(super) fn keep_initial_condition(&mut self, frame: usize, signal: DeclarationId, carrier: u32, initial: Option<TypeConstant>) {
         let DeclarationKind::Signal(declared) = &self.state.design.declaration_data(signal).kind else { return };
-        let (Some(condition), Some(initial)) = (declared.where_, initial) else { return };
+        let Some(condition) = declared.where_ else { return };
         let mut fixed = self.frame_bindings(frame);
-        self.bind_param(&mut fixed, signal, initial);
+        if let Some(initial) = initial {
+            self.bind_param(&mut fixed, signal, initial);
+        }
         let substitution = self.state.structure.frames[frame].substitution.clone();
         let outer = self.state.constants.set_substitution(substitution);
         let judged = self.state.constants.value(condition, &fixed);
         self.state.constants.set_substitution(outer);
-        let judged_at_start = matches!(judged, Err(ConstFault::UnboundParam { .. }));
+        let judged_at_start = initial.is_none() || matches!(judged, Err(ConstFault::UnboundParam { .. }));
         let name = self.state.digital.structure.carriers[carrier as usize].name.clone();
         self.state.digital.structure.initial_conditions.push(InitialCondition { frame, signal, condition, carrier, name, initial, judged_at_start, operators: Vec::new() });
+    }
+
+    /// What the signal of `condition` starts at, of the type `ty`: its constant, or a read of the param it starts at.
+    fn start_value(&mut self, condition: &InitialCondition, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        if let Some(initial) = condition.initial {
+            return Some(self.values().constant_expression(initial, ty, origin.clone()));
+        }
+        let item = piperine_ir::StartItem::Carrier(condition.carrier);
+        // none after the diagnostic that kept the body from having the param
+        let param = self.state.digital.structure.planned_starts.iter().map(|start| start.live_start()).find(|start| start.item == item)?.param;
+        Some(self.emit(Expression::Param(param), ty, origin.clone()))
     }
 
     /// The reaction that judges, as an analysis starts, the initial value of each signal whose `where` reads a param a host may
@@ -157,7 +170,7 @@ impl DigitalLowering<'_, '_, '_> {
         for condition in conditions {
             let origin = self.state.locator.declaration(condition.signal);
             let ty = self.state.digital.structure.carriers[condition.carrier as usize].value_type.clone();
-            let value = self.values().constant_expression(condition.initial, ty, origin.clone());
+            let Some(value) = self.start_value(&condition, ty, &origin) else { continue };
             let entry = self.structure().enter_frame(&mut body, condition.frame);
             self.where_guard(&mut body, &mut statements, (condition.signal, condition.condition), (condition.carrier, value), ("the initial value", &origin));
             self.structure().leave_frame(&mut body, entry);

@@ -55,6 +55,8 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) port_carriers: usize,
     /// The `where` of each signal that starts at a value, judged over the params of each instance (`initial_values.rs`).
     pub(super) initial_conditions: Vec<crate::elaboration::digital::signal_where::InitialCondition>,
+    /// The initial values that read a param of the instance, which each placement folds (`live_starts.rs`).
+    pub(super) starts: Vec<super::live_starts::PlannedStart>,
     /// What the body says of each of its resolved carriers (`resolvers.rs`).
     pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolved_drives::ResolvedPlan>,
     pub(in crate::elaboration) children: Vec<ChildPlan>,
@@ -208,6 +210,7 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().open_ammeters(&mut scope);
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
+        self.lower_live_starts(&scope, &mut param_specs);
         self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
         self.digital().judge_placed_events(&mut scope, module);
         self.digital().lower_definitions(&scope);
@@ -282,6 +285,7 @@ impl StructureLowering<'_, '_, '_> {
         let built = self.state.builder.observation(body, observation);
         self.built(built);
         let live_defaults = self.state.digital.structure.live_defaults.iter().map(|default| default.param).collect();
+        let starts = self.state.digital.structure.planned_starts.clone();
         let freezes_params = !self.state.digital.structure.frozen_params.is_empty();
         self.digital().finish_structure(body);
         self.mark_external(module, body);
@@ -289,7 +293,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, live_defaults, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, starts, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, live_defaults, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
@@ -387,6 +391,19 @@ impl StructureLowering<'_, '_, '_> {
     /// The value of the param `param` of `module` when every param before it is at its default, or at the value the body fixes it
     /// at; `None` when one of them has none or the default does not fold over them.
     fn default_over_defaults(&mut self, module: DeclarationId, param: DeclarationId) -> Option<TypeConstant> {
+        self.bindings_at_defaults(module)?.get(param)
+    }
+
+    /// The params of the module whose body is lowered, each at the value the body fixes it at or at its default; one with no default
+    /// is not bound.
+    pub(super) fn defaults_of_the_body(&mut self) -> Option<Bindings> {
+        let module = self.state.structure.frames[0].module;
+        self.bindings_at_defaults(module)
+    }
+
+    /// The params of `module`, each at the value the body fixes it at or at its default over the ones before it; one with no default
+    /// is not bound. `None` for a module whose params have no plan.
+    fn bindings_at_defaults(&mut self, module: DeclarationId) -> Option<Bindings> {
         let instance = self.state.structure.lowering.as_ref().and_then(|key| key.instance.clone());
         let plans = self.plans_of(module, instance.as_ref())?.clone();
         let mut bound = self.state.structure.body_keys.clone();
@@ -395,15 +412,11 @@ impl StructureLowering<'_, '_, '_> {
             if bound.get(plan.declaration).is_some() {
                 continue;
             }
-            let value = self.default_at(plan, &bound).ok().flatten();
-            if plan.declaration == param {
-                return value;
-            }
-            if let Some(value) = value {
+            if let Some(value) = self.default_at(plan, &bound).ok().flatten() {
                 self.bind_param(&mut bound, plan.declaration, value);
             }
         }
-        None
+        Some(bound)
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
@@ -478,9 +491,29 @@ impl StructureLowering<'_, '_, '_> {
             if self.state.types.node_array(decl).is_some() {
                 self.digital().open_node_array(decl, role, "", 0);
             } else if let Some(terminal) = self.add_node(decl, role, "", 0) {
+                self.keep_node_start(decl);
                 self.state.structure.frames[0].nodes.insert(decl, terminal);
             }
         }
+    }
+
+    /// Keeps the initial value of the node added last, the signal `decl` of the module, when it reads a param the body does not fix.
+    fn keep_node_start(&mut self, decl: DeclarationId) {
+        let DeclarationKind::Signal(signal) = &self.state.design.declaration_data(decl).kind else { return };
+        let Some(expression) = signal.initial_value else { return };
+        if !self.starts_at_a_param(0, decl, expression) {
+            return;
+        }
+        let nodes = &self.state.digital.structure.nodes;
+        let Some((node, _)) = nodes.last() else { return };
+        let start = super::live_starts::WrittenStart {
+            item: piperine_ir::StartItem::Node(nodes.len() as u32 - 1),
+            name: node.name.clone(),
+            value_type: ValueType::F64,
+            expression,
+            origin: node.origin.clone(),
+        };
+        self.state.digital.structure.written_starts.push(start);
     }
 
     /// The node `decl` as a node of the body being lowered, named `prefix` and its own name (`lag.y`
@@ -513,6 +546,8 @@ impl StructureLowering<'_, '_, '_> {
         };
         let init = match (init, self.state.types.node_array(decl).is_some()) {
             (_, true) => None,
+            // no constant of the body: `keep_node_start` keeps it
+            (Some(expr), false) if self.starts_at_a_param(frame, decl, expr) => None,
             (init, false) => init,
         };
         let init = match init {

@@ -25,6 +25,7 @@ pub(super) mod state;
 pub(super) mod structural;
 pub(super) mod templates;
 mod initial_values;
+pub(in crate::elaboration) mod live_starts;
 mod value_inputs;
 
 use std::ops::{Deref, DerefMut};

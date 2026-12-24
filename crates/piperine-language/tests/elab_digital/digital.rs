@@ -193,11 +193,12 @@ fn carriers_follow_ports_then_signals() {
     assert_eq!(carriers[0].3, Some(TypeConstant::Integer(10)));
     assert!(matches!(carriers[1].3, Some(TypeConstant::Aggregate(id)) if ir.aggregate(id).variant == Some(2)), "`Mode::Hold` is the variant 2: {:?}", carriers[1].3);
     assert_eq!(carriers[2].3, Some(TypeConstant::Real(piperine_ir::IrReal::new(1.5))));
-    // One that reads a param is folded per body variant (AS-15 AC 1; it was `P0001` before `analog-structure`
-    // T34): the param is structural and the variant `Top~r=1.0` holds the value of `r`.
+    // One that reads a param is folded for each instance (AS-15 AC 1). Re-pinned: `r` fixes no structure (Appendix B.2.1 row 10), so
+    // there is no variant `Top~r=1.0`: the net holds the value of `r` and the body starts the carrier at the param.
     let ir = SourceElaboration::ir("module Top() { r: f64 = 1.0; signal x: Bit<f64> = r; }", "Top");
     let read = Read { ir: &ir };
-    assert_eq!(read.carriers("Top~r=1.0").iter().map(|c| c.3).collect::<Vec<_>>(), [Some(TypeConstant::Real(piperine_ir::IrReal::new(1.0)))], "x starts at the value of r");
+    assert_eq!(read.carriers("Top").iter().map(|c| c.3).collect::<Vec<_>>(), [None]);
+    assert_eq!(ir.nets().map(|net| net.initial_value()).collect::<Vec<_>>(), [Some(TypeConstant::Real(piperine_ir::IrReal::new(1.0)))], "x starts at the value of r");
 }
 
 #[test]

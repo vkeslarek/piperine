@@ -94,6 +94,10 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) reaches: Vec<crate::elaboration::structure::reach::slots::ReachedSlot>,
     /// The defaults of the body's params that read a param the host may set, in the order of the params (`structure/body.rs`).
     pub(in crate::elaboration) live_defaults: Vec<LiveDefault>,
+    /// The initial values over params the body does not fix, until the body has a param for each (`structure/live_starts.rs`).
+    pub(in crate::elaboration) written_starts: Vec<crate::elaboration::structure::live_starts::WrittenStart>,
+    /// The same, each with the param its item starts at.
+    pub(in crate::elaboration) planned_starts: Vec<crate::elaboration::structure::live_starts::PlannedStart>,
     /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
     pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
@@ -288,7 +292,10 @@ impl DigitalLowering<'_, '_, '_> {
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
                 let initial = carrier.initial_value;
                 let index = self.add_carrier(carrier);
-                self.keep_initial_condition(frame, decl, index, initial);
+                let is_live = self.keep_written_start(frame, decl, index);
+                if is_live || initial.is_some() {
+                    self.keep_initial_condition(frame, decl, index, initial);
+                }
                 self.state.structure.frames[frame].carriers.insert(decl, index);
                 self.record_element_names(frame, decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
@@ -306,6 +313,29 @@ impl DigitalLowering<'_, '_, '_> {
                 self.record_empty_array(frame, decl);
             }
         }
+    }
+
+    /// Keeps the initial value of the carrier `index` of the body, the port or signal `decl` of the frame `frame`, when it reads a
+    /// param the body does not fix: whether it does. The connection of an `in` port gives its value in every module but the top.
+    fn keep_written_start(&mut self, frame: usize, decl: DeclarationId, index: u32) -> bool {
+        let Some(expression) = self.declared_start(decl) else { return false };
+        if !self.structure().starts_at_a_param(frame, decl, expression) {
+            return false;
+        }
+        let is_top = self.state.structure.top == Some(self.state.structure.frames[0].module);
+        let carrier = &self.state.digital.structure.carriers[index as usize];
+        if carrier.role == CarrierRole::In && !is_top {
+            return false;
+        }
+        let start = crate::elaboration::structure::live_starts::WrittenStart {
+            item: piperine_ir::StartItem::Carrier(index),
+            name: carrier.name.clone(),
+            value_type: carrier.value_type.clone(),
+            expression,
+            origin: carrier.origin.clone(),
+        };
+        self.state.digital.structure.written_starts.push(start);
+        true
     }
 
     /// The initial value the `out` port `decl` of a hoisted frame gives the caller's carrier `held` it is bound to (§5.2.6: the
@@ -372,6 +402,8 @@ impl DigitalLowering<'_, '_, '_> {
             false => None,
         };
         let init = match init {
+            // no constant of the body: `keep_written_start` keeps it
+            Some(expr) if self.structure().starts_at_a_param(frame, decl, expr) => None,
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
                 let shape = array.clone()?;
@@ -409,8 +441,8 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the
-    /// params of its frame (§5.2.3, §5.1.5): a param it reads is a key param of the body, so each
-    /// variant folds its own value (`structural.rs`). `None` is a diagnostic.
+    /// params of its frame (§5.2.3, §5.1.5) the body fixes; one over any other param is no constant of the
+    /// body (`structure/live_starts.rs`). `None` is a diagnostic.
     pub(super) fn carrier_initial_value(&mut self, expr: BodyExpressionId, frame: usize) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(frame);
         self.carrier_initial_value_over(expr, &bindings)
@@ -490,6 +522,10 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn finish_structure(&mut self, body: BodyId) {
         let mut structure = std::mem::take(&mut self.state.digital.structure);
         self.finish_live_defaults(body, &mut structure);
+        for start in std::mem::take(&mut structure.planned_starts) {
+            let built = self.state.builder.live_start(body, start.live_start());
+            self.built(built);
+        }
         self.finish_items(body, &mut structure);
         self.finish_events(body, &mut structure);
         self.finish_sites(body, &mut structure);

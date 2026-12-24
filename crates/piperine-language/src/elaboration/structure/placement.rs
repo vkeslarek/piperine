@@ -8,9 +8,10 @@
 //! top.
 
 use super::StructureLowering;
-use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSpec, IrNetId, BuildNetSpec, NodeRef, NodeSpec, IrOrigin, ParamOrigin, Terminal};
+use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSpec, IrNetId, BuildNetSpec, NodeRef, NodeSpec, IrOrigin, ParamOrigin, StartItem, Terminal};
 
 use super::body::{ModulePlan, ParamPlan};
+use super::live_starts::InstanceStarts;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::multipliers::Multiplier;
@@ -138,38 +139,42 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let plan = self.instance_plan(&placing, &bindings)?;
-        self.judge_initial_values(&plan.initial_conditions, &bindings, &placing.path);
+        let starts = self.instance_starts(&plan, &bindings)?;
+        // the params that hold an initial value are the last of the body
+        params.extend(starts.added_values());
+        self.judge_initial_values(&plan.initial_conditions, (&bindings, &starts), &placing.path);
         let declared_by = self.state.builder.next_instance_id();
         let mut ports = placing.ports.iter().copied();
         let mut nodes = Vec::new();
         let mut host_ports = Vec::new();
-        for node in &plan.nodes {
+        for (index, node) in plan.nodes.iter().enumerate() {
+            let initial_value = node.initial_value.or_else(|| starts.of_node(index as u32));
             match node.role {
                 // The top has no parent to bind a port: its node is the design's own, driven by
                 // the host (§8.1.14). An open port of a child is ground.
                 NodeRole::Port => match ports.next() {
                     Some(bound) => nodes.push(bound),
                     None if placing.parent.is_none() => {
-                        let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.initial_value, origin: node.origin.clone() });
+                        let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value, origin: node.origin.clone() });
                         host_ports.push(HostPort { name: node.name.clone(), node: id, nature: node.nature, origin: node.origin.clone() });
                         nodes.push(NodeRef::Node(id));
                     }
                     None => nodes.push(NodeRef::Ground),
                 },
                 NodeRole::Signal => {
-                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.initial_value, origin: node.origin.clone() });
+                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value, origin: node.origin.clone() });
                     nodes.push(NodeRef::Node(id));
                 }
                 // The child's node as this body names it (`p.sn`): made before any child is placed, so a placement connects to
                 // it whatever the order of the two (§8.2), and made one node with the child's own once the child is placed.
                 NodeRole::Reached => {
-                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.initial_value, origin: node.origin.clone() });
+                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value, origin: node.origin.clone() });
                     nodes.push(NodeRef::Node(id));
                 }
             }
         }
         self.merge_instance_nodes(&plan, &nodes);
-        let nets = self.nets(&placing, &plan, declared_by);
+        let nets = self.nets(&placing, (&plan, &starts), declared_by);
         let mut origins = self.param_origins(&placing, params.len());
         origins[param_plans.len()..first_captured].fill(ParamOrigin::Placement);
         let alias_path = placing.alias.map(|alias| crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, alias)));
@@ -178,7 +183,8 @@ impl StructureLowering<'_, '_, '_> {
             self.internal_error(&error.to_string());
         }
         // the body says which defaults the host recomputes, the placement which params of this instance hold theirs (§8.1.16)
-        let live_defaults: Vec<u32> = plan.live_defaults.iter().copied().filter(|param| defaulted.contains(param)).collect();
+        let added: Vec<u32> = starts.added_params().collect();
+        let live_defaults: Vec<u32> = plan.live_defaults.iter().copied().filter(|param| defaulted.contains(param) || added.contains(param)).collect();
         if let Err(error) = self.state.builder.set_live_defaults(instance, live_defaults) {
             self.internal_error(&error.to_string());
         }
@@ -305,9 +311,9 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The net of each carrier of the instance being placed, in the body's carrier order: a carrier
     /// port the parent binds takes the parent's net; any other carrier (a signal, a port of the
-    /// top) declares its own, named by its path, with the carrier's initial value as the net's
+    /// top) declares its own, named by its path, with the carrier's initial value, or the one `starts` has for it, as the net's
     /// (§5.2.3: the declaring module gives it).
-    fn nets(&mut self, placing: &Placing, plan: &ModulePlan, declared_by: InstanceId) -> Vec<IrNetId> {
+    fn nets(&mut self, placing: &Placing, (plan, starts): (&ModulePlan, &InstanceStarts), declared_by: InstanceId) -> Vec<IrNetId> {
         let (carriers, port_carriers) = (&plan.carriers, plan.port_carriers);
         let mut bound = placing.carrier_ports.iter().copied();
         let mut nets = Vec::new();
@@ -326,7 +332,7 @@ impl StructureLowering<'_, '_, '_> {
             let net = match given {
                 Some(net) => net,
                 None => {
-                    let made = self.state.builder.net(BuildNetSpec { path: at.clone(), value_type: carrier.value_type.clone(), declared_by, initial_value: carrier.initial_value, origin: carrier.origin.clone() });
+                    let made = self.state.builder.net(BuildNetSpec { path: at.clone(), value_type: carrier.value_type.clone(), declared_by, initial_value: carrier.initial_value.or_else(|| starts.of(StartItem::Carrier(position as u32))), origin: carrier.origin.clone() });
                     if matches!(carrier.role, CarrierRole::Resolved { .. }) && !reached {
                         self.state.digital.resolvers.declare(made, DeclaredNet { declared_by, path: at, origin: carrier.origin.clone() });
                     }

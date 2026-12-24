@@ -19,6 +19,17 @@ impl InitialReading {
         }
     }
 
+    /// What the net of the carrier `name` of each instance of `Holder` or of `Top` starts at, by path.
+    fn nets(src: &str, name: &str) -> Vec<(String, Option<TypeConstant>)> {
+        let ir = SourceElaboration::ir(src, "Top");
+        ir.nets().filter(|net| net.path().ends_with(&format!(".{name}"))).map(|net| (net.path().to_string(), net.initial_value())).collect()
+    }
+
+    /// The real `value`.
+    fn real(value: f64) -> Option<TypeConstant> {
+        Some(TypeConstant::Real(IrReal::new(value)))
+    }
+
     /// The initial value of the carrier `name` in each body variant of `Top`, in body order.
     fn starts(src: &str, name: &str) -> Vec<Option<TypeConstant>> {
         let ir = SourceElaboration::ir(src, "Top");
@@ -32,7 +43,9 @@ fn sm09_ac1_initial_value_carrier_match_over_enum_param() {
     let arms = [("Pick::Low", 1.5), ("Pick::Mid", 2.5), ("Pick::High", 3.5)];
     for (variant, wanted) in arms {
         let src = format!("#[derive(Repr, PartialEq)]\nenum Pick {{ Low, Mid, High }}\nmodule Top() {{ which: Pick = {variant}; signal x: Bit<f64> = match which {{ Pick::Low => 1.5, Pick::Mid => 2.5, Pick::High => 3.5 }}; }}");
-        assert_eq!(InitialReading::starts(&src, "x"), [Some(TypeConstant::Real(IrReal::new(wanted)))], "{variant}");
+        // re-pinned: `which` fixes no structure (Appendix B.2.1 row 10), so the value is the instance's, not a constant of the body
+        assert_eq!(InitialReading::nets(&src, "x"), [("Top.x".to_string(), InitialReading::real(wanted))], "{variant}");
+        assert_eq!(InitialReading::starts(&src, "x"), [None], "{variant}");
     }
 }
 
@@ -119,4 +132,45 @@ fn a_logic_pattern_is_judged_and_read_the_same_in_a_const_and_in_a_body() {
     ] {
         InitialReading::refused(&format!("{items}\nmodule Top() {{ signal held: Bit<Logic<4>> = {value}; }}"), "E0702", &[named]);
     }
+}
+
+#[test]
+fn two_instances_that_start_at_other_values_share_one_body() {
+    // Appendix B.2.1 row 10: an initial value is a value of a param and fixes no structure: the param itself, an expression over params
+    // and a default over one, for a carrier and for a node
+    let src = "module Holder() { seed: f64 = 2.0; twice: f64 = 2.0 * seed; signal held: Bit<f64> = seed; signal more: Bit<f64> = 3.0 * twice + 1.0; signal n: Electrical = -seed; }\n\
+               module Top() { let a = Holder(); let b = Holder() { seed: 5.0 }; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let holders: Vec<_> = ir.bodies().filter(|body| body.name().starts_with("Holder")).collect();
+    assert_eq!(holders.iter().map(|body| body.name()).collect::<Vec<_>>(), ["Holder"], "one body");
+    assert!(holders[0].params().iter().all(|param| !param.structural));
+    // `more` and `n` are expressions: each has a param of the elaborator's, which no host names
+    let params: Vec<(&str, bool)> = holders[0].params().iter().map(|param| (param.name.as_str(), param.is_declared())).collect();
+    assert_eq!(params.iter().filter(|(_, declared)| *declared).map(|(name, _)| *name).collect::<Vec<_>>(), ["seed", "twice"]);
+    assert_eq!(params.len(), 4);
+    let started: Vec<_> = holders[0].live_starts().iter().map(|start| start.param).collect();
+    assert_eq!(started.len(), 3);
+    assert!(started.contains(&0), "`held` starts at `seed` itself: {started:?}");
+    // 2 and 5; `3 * 2 * seed + 1` is 13 and 31; `-seed`
+    assert_eq!(InitialReading::nets(src, "held"), [("Top.a.held".to_string(), InitialReading::real(2.0)), ("Top.b.held".to_string(), InitialReading::real(5.0))]);
+    assert_eq!(InitialReading::nets(src, "more"), [("Top.a.more".to_string(), InitialReading::real(13.0)), ("Top.b.more".to_string(), InitialReading::real(31.0))]);
+    let node = |path: &str| ir.node_at(path).unwrap_or_else(|| panic!("no node {path}")).initial_value().map(|value| value.get());
+    assert_eq!([node("Top.a.n"), node("Top.b.n")], [Some(-2.0), Some(-5.0)]);
+}
+
+#[test]
+fn a_param_an_array_length_reads_too_stays_structural() {
+    // the length fixes the body, so the body fixes the initial value with it
+    let src = "module Holder() { n: i32 = 2; signal held: Bit<i32> = n; signal taps: [Bit<u8>; n] = [0; n]; }\nmodule Top() { let a = Holder(); let b = Holder() { n: 3 }; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let starts: Vec<_> = ir.bodies().filter(|body| body.name().starts_with("Holder")).map(|body| (body.params()[0].structural, body.live_starts().len(), body.carriers()[0].initial_value)).collect();
+    assert_eq!(starts, [(true, 0, Some(TypeConstant::Integer(2))), (true, 0, Some(TypeConstant::Integer(3)))]);
+}
+
+#[test]
+fn an_initial_value_over_a_param_is_judged_by_its_where_in_each_instance() {
+    // §5.1.11: `code` starts at 100 in one instance and at 200 in the other
+    let src = |b: u8| format!("module Holder() {{ seed: u8; signal code: Bit<u8> = seed where code <= 168; }}\nmodule Top() {{ let a = Holder() {{ seed: 100 }}; let b = Holder() {{ seed: {b} }}; }}");
+    SourceElaboration::ir(&src(168), "Top");
+    InitialReading::refused(&src(200), "E0231", &["200", "Top.b.code"]);
 }

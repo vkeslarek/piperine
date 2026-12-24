@@ -561,10 +561,11 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        // A param read by the initial value of a node or a carrier is structural too: the body folds it.
+        // A param read by an initial value the body folds is structural too; one the body holds as a param's is not (`live_starts.rs`).
         for module in with_generic {
             let order = self.params_of(*module);
-            for param in self.params_read_by_initial_values(*module) {
+            let folded = self.initial_values(*module).into_iter().filter(|(item, _)| !self.may_start_at_a_param(*module, *item));
+            for param in folded.flat_map(|(_, value)| self.params_a_fold_reads(value)).collect::<Vec<_>>() {
                 self.state.structure.keys.add(*module, param, &order);
             }
         }
@@ -712,6 +713,11 @@ impl StructureLowering<'_, '_, '_> {
     /// The params of `module` that the initial value of one of its nodes or carriers reads (`signal a:
     /// Electrical = v0`, a port's default).
     fn params_read_by_initial_values(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        self.initial_values(module).into_iter().flat_map(|(_, value)| self.params_a_fold_reads(value)).collect()
+    }
+
+    /// The initial value of each node and carrier of `module` that has one, as written.
+    fn initial_values(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         let mut found = Vec::new();
         // the items of the body, and the ones its generation declares (SM-09: `signal s = k * base` inside a `for`)
         let mut pending: Vec<DeclarationId> = self.state.design.declaration_data(module).children.clone();
@@ -726,9 +732,7 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 _ => None,
             };
-            if let Some(value) = init {
-                found.extend(self.params_a_fold_reads(value));
-            }
+            found.extend(init.map(|value| (child, value)));
         }
         found
     }
