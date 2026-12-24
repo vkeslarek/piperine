@@ -1,0 +1,21 @@
+[package]
+name = "piperine-conformance"
+version.workspace = true
+edition.workspace = true
+description = "The conformance suite of the MSL specification: its ledger of rules, its cases and its oracles (test-only)"
+publish = false
+
+[dependencies]
+piperine-api = { path = "../piperine-api" }
+piperine-language = { path = "../piperine-language" }
+piperine-language-fixtures = { path = "../piperine-language-fixtures" }
+piperine-parity = { path = "../piperine-parity" }
+sha2 = "0.10"
+tempfile.workspace = true
+
+[dev-dependencies]
+# The tests a ledger row cites are looked up in the workspace (`TestTargets`).
+piperine-repository-guards = { path = "../piperine-repository-guards" }
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
 //! The commands: one struct per command, each calling `piperine-api` and writing to the two
 //! streams it is given.
 //!
+//! - [`abi_check`]: `piperine abi-check`.
 //! - [`run`]: `piperine run`.
 //! - [`batch`]: a run with a batch key, under `run` and `test`.
 //! - [`check`]: `piperine check`.
@@ -12,6 +13,7 @@
 //! - [`py`]: `piperine py`.
 //! - [`test`]: `piperine test`.
 
+pub mod abi_check;
 pub mod batch;
 pub mod build;
 pub mod check;
