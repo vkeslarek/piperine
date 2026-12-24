@@ -135,6 +135,8 @@ pub struct Types<'d> {
     pub(super) settled_literals: Substitution,
     /// The const expressions evaluated since the check ended (`folded_lengths.rs`).
     pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
+    /// The instances of generic functions the evaluator ran (`evaluated_instances.rs`).
+    pub(super) evaluated_instances: super::evaluated_instances::EvaluatedInstances,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -335,6 +337,7 @@ impl<'d> Types<'d> {
             assigned: BTreeSet::new(),
             settled_literals: Substitution::new(),
             folded_lengths: super::folded_lengths::FoldedLengths::default(),
+            evaluated_instances: super::evaluated_instances::EvaluatedInstances::default(),
             warnings: Vec::new(),
         }
     }

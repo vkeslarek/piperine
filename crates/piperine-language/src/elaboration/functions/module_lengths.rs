@@ -52,7 +52,8 @@ impl FunctionLowering<'_, '_, '_> {
                         continue;
                     }
                     let wanted = LengthReading { params: reading.params.clone(), values: self.values_under(under, &reading.values) };
-                    let lengths = self.length_read(expected, &wanted).zip(self.length_read(found, &reading));
+                    let (wanted, given) = (self.length_read(expected, &wanted), self.length_read(found, &reading));
+                    let lengths = self.compared((name.as_str(), *measure), (*file, *span), (expected, wanted), (found, given));
                     lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ_in((*meeting, *measure), &name, (wanted, given), *span)))
                 }
                 Obligation::Where { .. } | Obligation::Constant { .. } => self.length_fault(&name, &obligation, &reading.values),
@@ -87,8 +88,9 @@ impl FunctionLowering<'_, '_, '_> {
             let outer = self.state.constants.set_frame_params(reading);
             let wanted = self.state.constants.number_of(&length.wanted);
             self.state.constants.set_frame_params(outer);
-            if let Some(wanted) = wanted.filter(|wanted| *wanted != length.found) {
-                self.report(length.file, Self::lengths_differ(length.measure, &name, (wanted, length.found), length.span));
+            let compared = self.compared((name.as_str(), length.measure), (length.file, length.span), (&Length::Generic(length.wanted.clone()), wanted), (&Length::Generic(length.own.clone()), length.found));
+            if let Some(differing) = compared.filter(|(wanted, found)| wanted != found) {
+                self.report(length.file, Self::lengths_differ(length.measure, &name, differing, length.span));
                 agree = false;
             }
         }

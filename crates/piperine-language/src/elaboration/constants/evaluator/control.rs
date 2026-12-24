@@ -924,6 +924,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             return Err(ConstFault::internal(expr, "a function without a body reached lowering"));
         };
+        self.types.note_evaluated(function, &self.substitution);
         self.enter(expr)?;
         let mark = self.arena_mark();
         let frame = self.function_frame(function, arguments);

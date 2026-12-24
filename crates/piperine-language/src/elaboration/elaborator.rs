@@ -207,6 +207,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let reprs = self.values().lower_hand_written_reprs();
         self.functions().add_functions();
         self.values().set_hand_written_reprs(reprs);
+        self.hold_what_was_deferred();
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
@@ -226,6 +227,22 @@ impl<'d, 't> Elaboration<'d, 't> {
                 Self::well_formed(self.state.design, top, ir)
             }
             _ => Err(std::mem::take(&mut self.state.diagnostics)),
+        }
+    }
+
+    /// Holds what no body held in a run nothing refused so far: the obligations of the generic functions that ran only while a
+    /// constant was evaluated, then every comparison of two lengths or widths that could not be made, which never passes in silence.
+    /// A run refused already said why one has no value.
+    fn hold_what_was_deferred(&mut self) {
+        let mut held = 0;
+        while self.state.diagnostics.is_empty() && let Some(instance) = self.state.types.evaluated_instance(held) {
+            self.functions().discharge_evaluated(instance);
+            held += 1;
+        }
+        if self.state.diagnostics.is_empty() {
+            for DesignDiagnostic { file, diagnostic } in std::mem::take(&mut self.state.open_comparisons) {
+                self.report(file, diagnostic);
+            }
         }
     }
 

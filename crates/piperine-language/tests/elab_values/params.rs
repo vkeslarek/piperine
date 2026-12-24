@@ -459,6 +459,35 @@ fn a_value_of_a_written_width_meets_the_width_of_its_placement() {
     let wider = |width: usize| format!("fn wider<const N: usize>(x: UInt<{{ N + 1 }}>) -> u8 {{ x }}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> wider::<{width}>(1) as f64; }}");
     SourceElaboration::ir(&wider(7), "Top");
     assert_eq!(WidthOverParam::refused(&wider(4)), ["E0180"]);
+    // a width over a call is evaluated there, in an instance and in a module alike: 2 * 3 is no 8 and no 4
+    let twice = |width: usize| format!("fn two() -> usize {{ 2 }}\nfn twice<const N: usize>(x: UInt<{{ two() * N }}>) -> u8 {{ x }}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> twice::<{width}>(1) as f64; }}");
+    SourceElaboration::ir(&twice(4), "Top");
+    assert_eq!(WidthOverParam::refused(&twice(3)), ["E0180"]);
+    let in_a_module = |bits: usize| format!("fn two() -> usize {{ 2 }}\nmodule Top() {{ n: usize = 3; b: u{bits} = 5; w: UInt<{{ two() * n }}> = b; }}");
+    SourceElaboration::ir(&in_a_module(6), "Top");
+    assert_eq!(WidthOverParam::refused(&in_a_module(4)), ["E0180"]);
+    // a width with no value is the one fault: it is compared with nothing
+    let divided = "fn divided<const N: usize>(x: UInt<{ 10 / N }>) -> u8 { x }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> divided::<0>(1) as f64; }";
+    assert_eq!(WidthOverParam::refused(divided), ["E0104"]);
+}
+
+#[test]
+fn an_instance_only_a_constant_calls_is_held_to_what_its_definition_deferred() {
+    // §1.2.3, §3 rule 8: a call in the value of a param or of a `const` is evaluated and never lowered, and the lengths, the widths and
+    // the `where` of the instance hold there as they do in a body
+    let functions = "fn long<const N: usize>(x: [f64; N + 1]) -> [f64; 5] { x }\n\
+                     fn wide<const N: usize>(x: UInt<{ N + 1 }>) -> u8 { x }\n\
+                     fn above<const N: usize>(x: f64) -> f64 where N > 4 { x }\n";
+    let in_a_param = |call: &str| format!("{functions}module Top() {{ a: f64 = {call}; }}");
+    let in_a_const = |call: &str| format!("{functions}const A: f64 = {call};\nmodule Top() {{ a: f64 = A; }}");
+    for call in ["long::<4>([1.0; 5])[0]", "wide::<7>(1) as f64", "above::<5>(1.0)"] {
+        SourceElaboration::ir(&in_a_param(call), "Top");
+        SourceElaboration::ir(&in_a_const(call), "Top");
+    }
+    for (call, code) in [("long::<3>([1.0; 4])[0]", "E0180"), ("wide::<4>(1) as f64", "E0180"), ("above::<3>(1.0)", "E0127")] {
+        assert_eq!(WidthOverParam::refused(&in_a_param(call)), [code], "{call}");
+        assert_eq!(WidthOverParam::refused(&in_a_const(call)), [code], "{call}");
+    }
 }
 
 #[test]
