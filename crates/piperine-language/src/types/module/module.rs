@@ -614,6 +614,9 @@ impl ModuleTyping<'_, '_> {
         let span = self.state.design.expression_node(arg).span;
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
+        if carrier.is_some() {
+            self.carriers().note_chosen_elements(arg, "the index in a connection");
+        }
         match (&carrier, dir) {
             (Some((_, CheckedType::Node(_))), _) => {
                 self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
@@ -694,6 +697,9 @@ impl ModuleTyping<'_, '_> {
         }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
+        if carrier.is_some() {
+            self.carriers().note_chosen_elements(arg, "the index in a connection");
+        }
         match carrier {
             Some((decl, held)) if held.is_carrier_element() => {
                 if !self.same_shape(&held, port) {

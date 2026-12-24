@@ -553,6 +553,10 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
+        // a node is hardware, named at elaboration wherever it is read (Appendix B.2.1, row 4)
+        if matches!(element.innermost(), CheckedType::Node(_)) {
+            self.state.positions.note_chosen_index(index, "the index of an array of nodes");
+        }
         Some(element)
     }
 

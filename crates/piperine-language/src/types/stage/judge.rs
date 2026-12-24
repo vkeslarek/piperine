@@ -115,8 +115,16 @@ impl PositionSites {
 
     /// Record that `head` is the template at the head of a placement (row 4): a structural read.
     pub(in crate::types) fn note_template_head(&mut self, head: BodyExpressionId) {
+        self.note_clause(head, 4, "E0362", "the template at the head of a placement");
+        // an expression already at another position keeps it, and is a structural read all the same
         self.note_structural_read(head);
         self.template_heads.push(head);
+    }
+
+    /// Record that `index` names a node or an element of an array of carriers where one is named at elaboration, `words` (row 4).
+    pub(in crate::types) fn note_chosen_index(&mut self, index: BodyExpressionId, words: &'static str) {
+        self.note_clause(index, 4, "E0188", words);
+        self.note_structural_read(index);
     }
 
     /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
@@ -458,7 +466,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     fn judge_stage(&mut self, table: &StageTable, site: &PositionSite, sites: &[PositionSite]) -> bool {
         let content = ContentStage::new(table);
         let (Some(limit), Some(stage)) = (Self::limit(site.row), content.of(site.expression)) else { return false };
-        if stage <= limit {
+        if stage <= limit || RowRules::of(site.row.number).any(|rule| !rule.judges_stage()) {
             return false;
         }
         let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());

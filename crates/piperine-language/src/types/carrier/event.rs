@@ -17,7 +17,22 @@ impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.
     pub(in crate::types) fn infer_event_position(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.state.values.set_event_slot(expr);
-        self.expressions().infer(expr)
+        let found = self.expressions().infer(expr);
+        if found == Some(CheckedType::Event) {
+            self.note_event_element(expr);
+        }
+        found
+    }
+
+    /// Records the element of an array of carriers whose event the method call `event` is (`lines[k].rise()`) as chosen at elaboration
+    /// (Appendix B.2.1, row 4), outside a reaction body, whose reads of an event name an element in the run.
+    fn note_event_element(&mut self, event: BodyExpressionId) {
+        let call = self.state.design.inside_parentheses(event);
+        if let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(call).kind
+            && self.state.values.context() != TypeCheckContext::Reaction
+        {
+            self.note_chosen_elements(receiver, "the index of the element of an event");
+        }
     }
 
     /// An `Event` typed where `expr` stands, outside an event position: where an event is read
@@ -47,6 +62,7 @@ impl CarrierTyping<'_, '_> {
         self.state.result.event_reads.insert(expr);
         // what the read places is judged once every call has its callee (`E0350`, §13 rule 10, Appendix B.2.1, row 22)
         self.state.positions.note_reaction_event(expr);
+        self.note_event_element(expr);
         CheckedType::Bool
     }
 

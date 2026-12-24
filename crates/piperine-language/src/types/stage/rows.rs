@@ -15,6 +15,7 @@ mod param_default;
 mod param_rows;
 mod port_rows;
 mod selector_rows;
+mod structure_rows;
 
 use super::judge::PositionSite;
 use super::Stage;
@@ -38,6 +39,11 @@ pub(in crate::types) trait RowRule {
         None
     }
 
+    /// Whether the judge reports the stage of what stands at these rows: false for a row whose stage elaboration alone knows.
+    fn judges_stage(&self) -> bool {
+        true
+    }
+
     /// Whether the judge reports at these rows an excess written in the position itself, and not only one reached through a
     /// call: true once the row's own check where it is typed no longer says it.
     fn judges_written(&self) -> bool {
@@ -56,7 +62,7 @@ pub(super) struct RowRules;
 
 impl RowRules {
     /// Every rule, in the order the row tasks added them.
-    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows, &include_str::IncludePath, &param_default::ParamDefault, &param_rows::ParamRows, &discrete_rows::DiscreteRows, &delay_row::DelayRow, &selector_rows::SelectorRows, &continuous_rows::ContinuousRows, &function_bodies::FunctionBodies, &port_rows::PortRows, &core_inputs::CoreInputs, &cross_tolerances::CrossTolerances];
+    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows, &include_str::IncludePath, &param_default::ParamDefault, &param_rows::ParamRows, &discrete_rows::DiscreteRows, &delay_row::DelayRow, &selector_rows::SelectorRows, &continuous_rows::ContinuousRows, &function_bodies::FunctionBodies, &port_rows::PortRows, &core_inputs::CoreInputs, &cross_tolerances::CrossTolerances, &structure_rows::StructureRows];
 
     /// The rules that speak for the row numbered `row`.
     pub(super) fn of(row: u8) -> impl Iterator<Item = &'static dyn RowRule> {

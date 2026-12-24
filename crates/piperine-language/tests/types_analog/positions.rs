@@ -1665,3 +1665,79 @@ mod called_content {
         CheckedSource::assert_standard_top_clean(&analog("let x = note(v(a)); v(o) +> convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0));"), "Top");
     }
 }
+
+/// Row 4 of T1: an index that names a node or the element of an array of carriers, and the template at the head of a placement.
+mod chosen_structure {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+
+    /// The designs whose `Top` names an element or a template.
+    struct ChosenSource;
+
+    impl ChosenSource {
+        /// The items the positions below name, and a `Top` whose body is `body` beside the blocks `blocks`.
+        fn top(body: &str, blocks: &str) -> String {
+            format!(
+                "fn note(x: usize) -> usize {{ emit(\"trace\", v: 1.0); x }}\nmodule One() -> f64 {{ 1.0 }}\nmodule Leaf(a: Electrical) {{ gain: f64 = 1.0; }}\nmodule Read(in x: Bit) {{ }}\n\
+                 module Top() {{ n: usize = 1; signal nodes: [Electrical; 4]; signal lines: [Bit; 4] = [false; 4]; signal at: Bit<u8> = 1; {body} }}\n{blocks}"
+            )
+        }
+
+        /// The design of `Top` with `index` at each position that names an element.
+        fn indexed(index: &str) -> Vec<String> {
+            vec![
+                Self::top(&format!("let placed = Leaf(nodes[{index}]);"), ""),
+                Self::top(&format!("let placed = Read(lines[{index}]);"), ""),
+                Self::top(&format!("signal bus: [Bit; 4] = [false; 4]; bus[{index}] = true after 1n;"), ""),
+                Self::top("", &format!("analog for Top {{ i(nodes[{index}]) +> 1.0; }}")),
+                Self::top("", &format!("analog for Top {{ let x = v(nodes[{index}]); }}")),
+                Self::top("", &format!("digital for Top {{ on lines[{index}].changed() {{ }} }}")),
+                Self::top("", &format!("digital for Top {{ on lines[{index}].rise() {{ }} }}")),
+                Self::top("", &format!("digital for Top {{ on cross(nodes[{index}]) {{ }} }}")),
+                Self::top("", &format!("digital for Top {{ on at.changed() && lines[{index}].rise() {{ }} }}")),
+            ]
+        }
+    }
+
+    #[test]
+    fn an_index_that_names_structure_reads_a_param_which_is_structural() {
+        // row 4 †, §8.1.2: the index admits `const`, and a param read there is structural, so elaboration folds it (it was
+        // `E0188`); a carrier read there is still `E0188`
+        for src in ChosenSource::indexed("n") {
+            let ir = SourceElaboration::ir(&src, "Top");
+            let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+            assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "{src}");
+        }
+        for src in ChosenSource::indexed("at as usize") {
+            let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
+            assert_eq!(SourceElaboration::codes(&found), ["E0188"], "{src}");
+        }
+        // an element a reaction reads or commits to is named in the run, so the param is not structural there
+        let read = ChosenSource::top("signal q: Bit = false;", "digital for Top { on at.changed() { q <- lines[n]; lines[n] <- true; } }");
+        let ir = SourceElaboration::ir(&read, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+        assert!(body.params().iter().all(|param| param.name != "n" || !param.structural), "{read}");
+    }
+
+    #[test]
+    fn an_index_that_names_structure_emits_nothing_and_places_none() {
+        // row 4, "Emits" and "Places": an `emit` reached in the index is `E0601` and an instance there `E0188`, each said once
+        for src in ChosenSource::indexed("note(1)") {
+            PositionSource::assert_refused(&src, "E0601", "note(1)", &[]);
+        }
+        for src in ChosenSource::indexed("One() as usize") {
+            assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), ["E0188"], "{src}");
+        }
+    }
+
+    #[test]
+    fn a_template_head_places_no_instance() {
+        // row 4: the code of the head is `E0362`; a placement in it was reported by elaboration as a read of an instance (`E0321`)
+        let src = ChosenSource::top("let placed = (if One() > 0.5 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", "");
+        PositionSource::assert_refused(&src, "E0362", "One()", &[]);
+        let emitting = ChosenSource::top("let placed = (if note(1) > 0 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", "");
+        PositionSource::assert_refused(&emitting, "E0601", "note(1)", &[]);
+        SourceElaboration::ir(&ChosenSource::top("let placed = (if n > 0 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", ""), "Top");
+    }
+}
