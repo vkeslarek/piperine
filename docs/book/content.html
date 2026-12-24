@@ -29777,7 +29777,7 @@ impl Meter {
 
 <h3>Act: the power PWM</h3>
 
-<p>The firmware's hand on a power stage is a <strong>PWM</strong>, pulse-width modulation: a pin that is high for a part of each period, the <strong>duty</strong>, and low for the rest. A plain PWM pin dims an LED. A power stage needs more, and to see why, here is the one this chapter drives: a <strong>synchronous buck</strong>, the step-down converter of chapter 39 with two switches instead of a switch and a diode.</p>
+<p>The firmware's hand on a power stage is a <strong>PWM</strong>, pulse-width modulation: a pin that is high for a part of each period, the <strong>duty</strong>, and low for the rest. A plain PWM pin dims an LED. A power stage needs more, and to see why, here is the one this chapter drives: a <strong>synchronous buck</strong>, the step-down converter of chapter 39, now with a command of its own for each of its two switches.</p>
 
 <pre data-lang="msl">/// A synchronous buck stage with its gate driver: `high` and `low` are logic-level gate commands,
 /// `enable` gates both; each switch is a resistance that follows its command smoothly.
@@ -30063,9 +30063,9 @@ digital for Sht4xModel {
 <tr><td>100&nbsp;kΩ</td><td>10&nbsp;µs</td><td>12&nbsp;µs</td><td>Ten times too slow.</td></tr>
 </tbody></table></div>
 
-<p>What happens next depends on the controller, and this is where a model of the wires earns its place. An I2C controller does not blindly count time. After it lets go of the clock it <em>reads the clock back</em> and waits until the wire is really high, because a target is allowed to hold the clock low to ask for time. So with the weak pull-up the bus does not fail. It <strong>slows down</strong>: each clock pulse waits 12&nbsp;µs for its own rise, and a bus configured for 400&nbsp;kHz runs at a tenth of that. The readings still arrive, and they are right. The firmware just spends ten times longer on the bus, and nobody notices until the control loop that shares the processor starts to miss its periods.</p>
+<p>What happens next depends on the controller, and this is where a model of the wires earns its place. An I2C controller does not blindly count time. After it lets go of the clock it <em>reads the clock back</em> and waits until the wire is really high, because a target is allowed to hold the clock low to ask for time. So with the weak pull-up the bus does not fail. It <strong>slows down</strong>: each clock pulse waits 12&nbsp;µs for its own rise, and a bus configured for 400 kHz runs at about 70&nbsp;kHz. The readings still arrive, and they are right. The firmware just spends about five times longer on the bus, and nobody notices until the control loop that shares the processor starts to miss its periods.</p>
 
-<p><strong>Expected, not run yet.</strong> With 100&nbsp;kΩ pull-ups the analyser's records hold the same bytes, and each exchange takes about ten times longer than with 4.7&nbsp;kΩ.</p>
+<p><strong>Expected, not run yet.</strong> With 100&nbsp;kΩ pull-ups the analyser's records hold the same bytes, and each exchange takes about five times longer than with 4.7&nbsp;kΩ.</p>
 
 <h3>A timeout that gives up</h3>
 
@@ -30242,7 +30242,7 @@ extern "cosim" module BenchSupply(io: McuIo) {
     isolated: bool = true;
 }</pre>
 
-<p>With <code>isolated</code>, the firmware runs in a <strong>process of its own</strong>, started by the simulator, and the two talk over a private channel. A reset then ends that process and starts a new one, so statics are cleared, as on a chip, and the record says <code>cleared</code>. A firmware that hangs is simply ended. The results of a run are meant to be the same either way, to the last bit. The price is speed: every meeting between firmware and circuit is now a message between two processes. Isolation works on Unix systems (Linux, macOS), and elsewhere the run is refused with a message that says so.</p>
+<p>With <code>isolated</code>, the firmware runs in a <strong>process of its own</strong>, started by the simulator, and the two talk over a private channel. A reset then ends that process and starts a new one, so statics are cleared, as on a chip, and the record says <code>cleared</code>. A firmware that hangs is simply ended. The results of a run are meant to be the same either way, to the last bit. The price is speed: every meeting between firmware and circuit is now a message between two processes. Isolation works on Linux, and elsewhere the run is refused with a message that says so.</p>
 
 <h3>The supply dips</h3>
 
