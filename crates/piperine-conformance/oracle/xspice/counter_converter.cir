@@ -1,0 +1,38 @@
+* counter_converter: a three-bit counter into a converter with finite edges into an RC, the deck of counter_converter.msl
+* The three bits change in one instant, so the three weighted ramps of 20 ps add to the one ramp of the MSL twin's converter. The clock's source leads
+* by its bridge (1 ps) and the flip-flop (clk_delay and rise_delay, 1 ps each), so that the ramp starts at the instant it does there.
+* A clock bridge switches at the end of its source's 1 ps ramp: with in_low above in_high it holds its level between the two.
+*
+* What each net's edge is late by against the MSL twin, in picoseconds, read by the test:
+* delay clk -2
+* delay q0 0
+* delay q1 0
+* delay q2 0
+Vclk ck 0 PULSE(0 1 4.996n 1p 1p 4.999n 10n)
+Aclk [ck] [clk] clock
+Aff0 n0 clk null null q0 n0 flop
+Aff1 t1 clk null null q1 n1 flop
+Aff2 t2 clk null null q2 n2 flop
+Axor1 [q0 q1] t1 either
+Aand [q0 q1] c2 both
+Axor2 [c2 q2] t2 either
+Adac0 [q0] [w0] weight1
+Adac1 [q1] [w1] weight2
+Adac2 [q2] [w2] weight4
+Bsum sum 0 V=v(w0)+v(w1)+v(w2)
+Rout sum out 1k
+Cload out 0 2p
+.model clock adc_bridge(in_low=0.999999 in_high=0.000001 rise_delay=1p fall_delay=1p)
+.model flop d_dff(clk_delay=1p set_delay=1p reset_delay=1p ic=0 rise_delay=1p fall_delay=1p)
+.model either d_xor(rise_delay=1p fall_delay=1p)
+.model both d_and(rise_delay=1p fall_delay=1p)
+.model weight1 dac_bridge(out_low=0 out_high=0.15 out_undef=0.075 t_rise=20p t_fall=20p)
+.model weight2 dac_bridge(out_low=0 out_high=0.3 out_undef=0.15 t_rise=20p t_fall=20p)
+.model weight4 dac_bridge(out_low=0 out_high=0.6 out_undef=0.3 t_rise=20p t_fall=20p)
+.options interp
+.control
+tran 100p 98n 0 1p
+eprint clk q0 q1 q2
+wrdata counter_converter_out v(out)
+.endc
+.end

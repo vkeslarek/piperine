@@ -1,0 +1,31 @@
+* delta_sigma: the first-order modulator of section D.5, the deck of delta_sigma.msl
+* The feedback of the MSL twin steps at the clock edge; a dac_bridge ramps in 1 ps at least, so the ramp is centred on the edge, where its integral past
+* it is the step's. The clock's source therefore leads by its bridge (1 ps), the flip-flop (clk_delay and rise_delay, 1 ps each) and half the ramp.
+* The integrator starts at 0 V in both, held there through the operating point.
+* A clock bridge switches at the end of its source's 1 ps ramp: with in_low above in_high it holds its level between the two.
+* The maximum step is 0.5 ps: ngspice takes the first step after a breakpoint by backward Euler, so on the ramp the integral is wrong by an amount that
+* falls with that step (the MSL twin's equals the closed form).
+*
+* What each net's edge is late by against the MSL twin, in picoseconds, read by the test:
+* delay clk -2.5
+* delay q -0.5
+Vin vin 0 0.3
+Vclk ck 0 PULSE(0 1 4.9955n 1p 1p 4.999n 10n)
+Gin 0 x vin fb 10u
+Cint x 0 1p
+.ic v(x)=0
+Aquant [x] [d] quantizer
+Aclk [ck] [clk] clock
+Aff d clk null null q qn flop
+Adac [q] [fb] feedback
+.model quantizer adc_bridge(in_low=0 in_high=0 rise_delay=1p fall_delay=1p)
+.model clock adc_bridge(in_low=0.999999 in_high=0.000001 rise_delay=1p fall_delay=1p)
+.model flop d_dff(clk_delay=1p set_delay=1p reset_delay=1p ic=0 rise_delay=1p fall_delay=1p)
+.model feedback dac_bridge(out_low=-1 out_high=1 out_undef=0 t_rise=1p t_fall=1p)
+.options interp
+.control
+tran 100p 98n 0 0.5p
+eprint clk q
+wrdata delta_sigma_out v(x)
+.endc
+.end
