@@ -61,6 +61,17 @@ fn arrays_of_carriers_and_nodes_declare_one_carrier_and_count_nodes() {
 }
 
 #[test]
+fn a_range_index_of_an_array_written_in_place_reads_it_in_a_well_formed_body() {
+    // §1.2.3: the elements in range, each its own read: the array is no expression of two parents, in a definition and in
+    // a reaction alike
+    let src = "module Top() { signal x: Bit<u8> = 3; signal y: [Bit<u8>; 2]; y = [x, x, x][1..3]; signal z: [Bit<u8>; 2] = [0; 2]; }\n\
+               digital for Top { on at(1n) { z <- [x, x, x][1..3]; let none = [x, x][1..1]; } }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let carriers: Vec<(String, Option<u64>)> = Read { ir: &ir }.carriers("Top").into_iter().map(|c| (c.0, c.1)).collect();
+    assert_eq!(carriers, [("x".to_string(), None), ("y".to_string(), Some(2)), ("z".to_string(), Some(2))]);
+}
+
+#[test]
 fn an_array_of_nodes_is_one_node_per_element() {
     // CV-23 AC 1 (UNBREAKABLE RULE, the POM mirrors the source): `signal bl: [Electrical; 4]` is four nodes `bl[0]` to
     // `bl[3]` in the IR, while the POM keeps the one declaration `bl` as written
@@ -106,6 +117,25 @@ fn an_array_of_length_zero_is_an_empty_array() {
     assert_eq!(body.empty_arrays().iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["p.e"], "the hoisted array under its placement");
     let found = SourceElaboration::run("module Top() { signal bl: [Electrical; 0]; }\nanalog for Top { let x = v(bl[0]); }", "Top").expect_err("no node");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0104"), "{:?}", SourceElaboration::codes(&found));
+}
+
+#[test]
+fn a_field_with_an_initial_value_starts_every_element_of_an_array_of_bundles() {
+    // §7 rules 10 and 11: the value is the field declaration's, so each leaf of `[Strobe; K]` is one carrier of `K` elements that
+    // starts every one at it, with no storage proportional to `K` (§5.1.8)
+    let src = "struct Strobe { out valid: Bit = false, out code: Bit<u8> = 7 }\nmodule Top() { signal lanes: [Strobe; 2]; signal many: [Strobe; 1048576]; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let carriers = Read { ir: &ir }.carriers("Top");
+    let started: Vec<(&str, Option<u64>, Option<TypeConstant>)> = carriers.iter().map(|c| (c.0.as_str(), c.1, c.3)).collect();
+    assert_eq!(
+        started,
+        [
+            ("lanes.valid", Some(2), Some(TypeConstant::Bool(false))),
+            ("lanes.code", Some(2), Some(TypeConstant::Integer(7))),
+            ("many.valid", Some(1 << 20), Some(TypeConstant::Bool(false))),
+            ("many.code", Some(1 << 20), Some(TypeConstant::Integer(7))),
+        ]
+    );
 }
 
 #[test]
@@ -589,6 +619,112 @@ fn a_loop_of_definitions_through_elements_is_e0339_naming_the_elements() {
 }
 
 #[test]
+fn a_chain_of_instances_through_the_elements_of_an_array_is_no_loop() {
+    // §5.1.8, §8.2.3: each element is a carrier, so an instance that reads element `k` and defines element `k + 1` depends on no
+    // definition of its own, in place, through modules in between and by rows
+    let not = "module Not(in a: Bit, out q: Bit) { q = !a; }\nmodule Outer(in a: Bit, out q: Bit) { let inner = Not(a, q); }\nmodule Outermost(in a: Bit, out q: Bit) { let outer = Outer(a, q); }\n\
+               module Row(in a: [Bit; 2], out q: [Bit; 2]) { let low = Outer(a[1], q[0]); let high = Outer(q[0], q[1]); }\n";
+    CleanElaboration::elaborates(&format!("{not}module Top(in a: Bit) {{ signal x: [Bit; 5]; x[0] = a; for k in 0..4 {{ let n = Not(x[k], x[k + 1]); }} }}"));
+    CleanElaboration::elaborates(&format!("{not}module Top(in a: Bit) {{ signal x: [Bit; 3]; x[0] = a; let first = Outermost(x[0], x[1]); let second = Outermost(x[1], x[2]); }}"));
+    CleanElaboration::elaborates(&format!("{not}module Top(in a: Bit) {{ signal g: [[Bit; 2]; 3]; g[0][0] = a; g[0][1] = a; for k in 0..2 {{ let r = Row(g[k], g[k + 1]); }} }}"));
+    // the parent's read of an element is of that element too, and a read of the whole array is of no element that reads it
+    CleanElaboration::elaborates(&format!(
+        "{not}module Pick(in g: [Bit; 3], in at: Bit<u8>, out q: Bit) {{ q = g[at]; }}\n\
+         module Top(in a: Bit, in at: Bit<u8>) {{ signal x: [Bit; 3]; signal y: Bit; signal z: Bit; x[0] = a; let one = Not(x[0], x[1]); let two = Not(x[1], x[2]); let pick = Pick(x, at, y); let last = Not(y, z); }}"
+    ));
+}
+
+#[test]
+fn a_loop_of_instances_through_the_elements_of_an_array_is_e0339_naming_the_drives() {
+    // §8.2.3: the element is defined from itself through the instances between, however they are handed it
+    let parts = "module Not(in a: Bit, out q: Bit) { q = !a; }\nmodule Outer(in a: Bit, out q: Bit) { let inner = Not(a, q); }\n\
+                 module Pick(in g: [Bit; 3], in at: Bit<u8>, out q: Bit) { q = g[at]; }\n";
+    // two elements that define each other; element 2, which reads one of them, is no part of the loop
+    let ring = format!("{parts}module Top() {{ signal x: [Bit; 3]; let one = Outer(x[0], x[1]); let two = Outer(x[1], x[0]); let third = Not(x[1], x[2]); }}");
+    Refusals::assert_one(&ring, "E0339", &["definitions of `Top.one.inner.q`, `Top.two.inner.q` depend"]);
+    // a read at a run-time element may be of any element, and one of them is defined from what it gives
+    let picked = format!(
+        "{parts}module Top(in a: Bit, in at: Bit<u8>) {{ signal x: [Bit; 3]; signal y: Bit; x[0] = a; let one = Not(y, x[1]); let two = Not(a, x[2]); let pick = Pick(x, at, y); }}"
+    );
+    Refusals::assert_one(&picked, "E0339", &["definitions of `Top.one.q`, `Top.pick.q` depend"]);
+}
+
+#[test]
+fn a_port_handed_down_stands_for_its_part_of_the_array() {
+    // §8.1.10: a port is the carrier its placement connects, so what a port hands on whole is the same part, what it hands on in
+    // part counts from its own first element, and a carrier read as `inst.name` is the child's
+    let src = "module Leaf(in a: Bit, out q: Bit) { q = !a; }\n\
+               module Middle(in a: Bit, out q: Bit) { pub let leaf = Leaf(a, q); }\n\
+               module Row(out r: [Bit; 2], in a: Bit) { r[0] = a; let middle = Middle(a, r[1]); }\n\
+               module Rows(out r: [Bit; 2], in a: Bit) { let row = Row(r, a); }\n\
+               module Top(in a: Bit) {\n\
+               signal g: [[Bit; 2]; 3] = [[false; 2]; 3];\n\
+               signal seen: Bit;\n\
+               let rows = Rows(g[2], a);\n\
+               let middle = Middle(g[1][1], g[0][1]);\n\
+               seen = middle.leaf.q;\n}";
+    let ir = SourceElaboration::ir(src, "Top");
+    let windows = piperine_ir::NetWindows::of(&ir);
+    let window = |path: &str, carrier: &str| {
+        let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no instance `{path}`"));
+        let at = instance.body().carriers().iter().position(|c| c.name == carrier).unwrap_or_else(|| panic!("no carrier `{carrier}` of `{path}`: {:?}", instance.body().carriers()));
+        windows.window(instance, at).map(|window| (window.first, window.length))
+    };
+    assert_eq!(window("Top", "g"), None, "the array itself");
+    assert_eq!((window("Top.rows", "r"), window("Top.rows.row", "r")), (Some((4, Some(2))), Some((4, Some(2)))), "`g[2]` is elements 4 and 5, handed on whole");
+    assert_eq!((window("Top.rows.row.middle", "q"), window("Top.rows.row.middle.leaf", "q")), (Some((5, None)), Some((5, None))), "`r[1]` of `g[2]` is element 5");
+    assert_eq!((window("Top.middle.leaf", "a"), window("Top.middle.leaf", "q")), (Some((3, None)), Some((1, None))), "`g[1][1]` and `g[0][1]`");
+    assert_eq!(window("Top.rows.row", "a"), None, "a carrier that is no array has no part");
+    let top = ir.top();
+    let reached = top.body().reaches().iter().find_map(|reach| match reach.item {
+        piperine_ir::ReachedItem::Carrier { carrier, .. } => windows.window(top, carrier as usize),
+        piperine_ir::ReachedItem::Node { .. } => None,
+    });
+    assert_eq!(reached.map(|window| (window.first, window.length)), Some((1, None)), "`middle.leaf.q` is `g[0][1]`");
+}
+
+#[test]
+fn an_array_expression_at_an_in_port_defines_each_element_of_a_carrier_of_the_parent() {
+    // §8.1.12, §1.5.9: a range of elements is the array of their values, an expression: the port is given an array of carriers of the
+    // parent, one definition for each element, each reading the element it is
+    let parts = "module Pair(in r: [Bit; 2], out q: Bit) { q = r[0]; }\n";
+    for given in ["x[1..3]", "[x[1], x[2]]"] {
+        let ir = SourceElaboration::ir(&format!("{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; let pair = Pair({given}, u); }}"), "Top");
+        let printed = ir.print_structural();
+        let drives: Vec<&str> = printed.lines().map(str::trim).filter(|line| line.starts_with("drive pair.r")).collect();
+        assert_eq!(drives, ["drive pair.r[0] = x[1u64]", "drive pair.r[1] = x[2u64]"], "{given}\n{printed}");
+    }
+    // an array no form takes apart is computed for each element, in a definition and at a port, and so is what an `if` or `match` asks
+    let pick = "fn pair(a: bool) -> [bool; 2] { [a, !a] }\n";
+    for given in ["pair(x[0])", "match x[0] { true => [x[1], x[2]], _ => pair(x[3]) }", "{ let w = [x[0], !x[1], x[2]]; w[1..3] }"] {
+        let ir = SourceElaboration::ir(&format!("{pick}{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = {given}; let pair = Pair({given}, u); }}"), "Top");
+        let printed = ir.print_structural();
+        for place in ["y[0]", "y[1]", "pair.r[0]", "pair.r[1]"] {
+            assert_eq!(printed.lines().filter(|line| line.trim_start().starts_with(&format!("drive {place} = "))).count(), 1, "{place} of {given}\n{printed}");
+        }
+    }
+    // an `out` port takes a carrier, and a range of them is none (§8.1.11); a range of another length does not fit the port
+    let fill = "module Fill(out r: [Bit; 2]) { r[0] = true; r[1] = false; }\n";
+    let codes = |src: &str| ElaborationRefusals::of(src).into_iter().map(|(code, _)| code).collect::<Vec<_>>();
+    assert_eq!(codes(&format!("{fill}module Top() {{ signal x: [Bit; 4] = [false; 4]; let fill = Fill(x[1..3]); }}")), ["E0314"]);
+    assert_eq!(codes(&format!("{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; let pair = Pair(x[0..3], u); }}")), ["E0337"]);
+    // a node port and a port of a resolved nature take no expression (§8.1.12)
+    let wire = "nature AndWire;\nimpl Discrete<bool> for AndWire {}\nimpl Resolve<bool, bool> for AndWire { fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) } }\n";
+    let refused = [
+        "module Two(b: [AndWire; 2]) { }\nmodule Top() { signal b: [AndWire; 4]; let two = Two(b[1..3]); }",
+        "module One(b: AndWire) { }\nmodule Top() { signal x: Bit = true; let one = One(!x); }",
+    ];
+    for text in refused {
+        assert_eq!(codes(&format!("{wire}{text}")), ["E0315"], "{text}");
+    }
+    // a range of resolved carriers is read as values where values go
+    let read = SourceElaboration::ir(&format!("{wire}{parts}module Top(b: [AndWire; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = b[1..3]; let pair = Pair(b[1..3], u); }}"), "Top").print_structural();
+    for drive in ["drive y[0] = b[1]", "drive y[1] = b[2]", "drive pair.r[0] = b[1]", "drive pair.r[1] = b[2]"] {
+        assert!(read.lines().any(|line| line.trim() == drive), "{drive}\n{read}");
+    }
+}
+
+#[test]
 fn an_analog_function_reads_the_carrier_an_element_of_an_array_is_given_to() {
     // §5.1.8, §3.3.6: a cell whose `analog` behavior reads its gate, given `gates[1]` of an array of carriers, elaborates: the
     // gate is a read of the cell's pin, which the placement binds to element 1 of the one carrier `gates` (no diagnostic, one
@@ -598,4 +734,20 @@ fn an_analog_function_reads_the_carrier_an_element_of_an_array_is_given_to() {
     let read = Read { ir: &ir };
     let carriers = read.carriers("Top");
     assert_eq!(carriers.iter().filter(|(name, count, _, _)| name == "gates" && *count == Some(4)).count(), 1, "one carrier of four elements: {carriers:?}");
+}
+
+#[test]
+fn a_run_time_index_among_more_than_4096_elements_of_a_value_is_refused() {
+    // §12.1.7: a commit at a run-time index is one commit of each position it may name; past 4096 of them it is refused by name
+    let source = |length: u32| {
+        format!(
+            "module M(in clk: Bit, out v: Bit<[u8; {length}]> = [0; {length}]) {{ signal k: Bit<u32> = 0; }}\n\
+             digital for M {{ on clk.rise() {{ v[k as usize] <- 7; }} }}\n\
+             module Top() {{ signal clk: Bit; signal v: Bit<[u8; {length}]>; let m = M(clk, v); }}"
+        )
+    };
+    SourceElaboration::ir(&source(4096), "Top");
+    let refused = SourceElaboration::run(&source(4097), "Top").expect_err("4097 positions");
+    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
+    assert!(refused[0].diagnostic.message.contains("4097 elements"), "{refused:?}");
 }

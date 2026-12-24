@@ -716,6 +716,9 @@ mod linearized_forms {
         PositionSource::assert_refused(&top("", "ddx(v(p), v(p))"), "E0450", "ddx(v(p), v(p))", &["ddx"]);
         PositionSource::assert_refused(&top("let g = ddx(v(p) * v(p), v(p));", "g"), "E0450", "g", &[]);
         PositionSource::assert_refused(&top("", "rate(p)"), "E0450", "rate(p)", &[]);
+        // `ac_stim` and `bound_step`, the two other small-signal functions, are refused there as `ddx` is
+        PositionSource::assert_refused(&top("", "ac_stim(1.0)"), "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top(in clk: Bit, p: Electrical) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }", "E0450", "bound_step(1.0)", &["bound_step"]);
     }
 }
 

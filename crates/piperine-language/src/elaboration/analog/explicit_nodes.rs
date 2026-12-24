@@ -6,12 +6,19 @@
 //! placement, so a parent that counts the nodes of a child (`reach/fields.rs`) finds the same answer as the child's own body. A
 //! signal the search does not prove explicit keeps its node and its unknown: the meaning is the same (Appendix C.1.2, note 7).
 //!
+//! A signal whose value a discrete carrier or the time moves alone keeps its unknown when code outside the solve reads it, or when
+//! nothing does (`explicit_readers.rs`): what it holds between two solutions, and the time points it makes, are those of the unknown.
+//! One whose value reads a param the host may set in a run keeps it when code outside the solve reads it.
+//!
 //! An element of an array of signals is judged by the same rule, each element apart (`explicit_elements.rs`), over the explicit
 //! signals found here.
 //!
 //! An explicit node stands in the tables of a frame as a terminal numbered from [`ExplicitNodes::FIRST`], where no node of a
 //! body reaches. Every read of a potential goes through `probe_read`, which replaces it; one that reached the IR would be
 //! refused by the builder as a node the body does not have.
+//!
+//! The contribution of a node nothing reads is still evaluated in every solve, for the fault its value may raise
+//! (`bind_unread_explicit_nodes`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -21,6 +28,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, L
 use super::AnalogLowering;
 use super::contributed_signals::ContributedSignals;
 use super::explicit_elements::ExplicitElement;
+use super::explicit_readers::PotentialSources;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CallSites;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
@@ -213,8 +221,12 @@ struct Reached {
     nodes: BTreeSet<DeclarationId>,
     /// The nodes whose last accepted potential alone is read.
     past: BTreeSet<DeclarationId>,
+    /// The params read.
+    params: BTreeSet<DeclarationId>,
     /// The probes of a flow.
     flows: Vec<BodyExpressionId>,
+    /// Whether an item of an instance is read.
+    items: bool,
 }
 
 impl Reached {
@@ -278,6 +290,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         // every candidate is judged against all of them, so two that read each other both keep their unknown
         let kept: BTreeSet<DeclarationId> = defined.into_iter().filter(|signal| search.stands_for_its_value(*signal)).collect();
         search.definitions.retain(|signal, _| kept.contains(signal));
+        let replaceable: BTreeSet<DeclarationId> = search.definitions.keys().copied().filter(|signal| search.is_hidden_by_its_expression(*signal)).collect();
+        search.definitions.retain(|signal, _| replaceable.contains(signal));
         search.hold(candidates)
     }
 
@@ -417,6 +431,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     reached.flows.push(expression);
                 }
             }
+            reached.items |= self.elaboration.reads_an_item_of_an_instance(expression);
             open.extend(walk.expression_children(kind));
             let Some(declaration) = self.elaboration.state.design.path_declaration(expression).filter(|declaration| followed.insert(*declaration)) else { continue };
             match &design.declaration_data(declaration).kind {
@@ -430,6 +445,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     // a `let` of a nested block: the statements of its own block, a superset of what it reads
                     (None, None) => open.extend(self.elaboration.block_declaring(declaration).into_iter().flat_map(|(statements, _)| statements).flat_map(|statement| walk.statement_children(statement))),
                 },
+                DeclarationKind::Param(_) => {
+                    reached.params.insert(declaration);
+                }
                 _ => {}
             }
         }
@@ -443,6 +461,22 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         let value = self.definitions[&signal].value;
         let reached = self.reach(&[value]);
         !reached.nodes.contains(&signal) && !self.makes_a_place(value) && reached.flows.iter().all(|flow| self.is_solved_flow(*flow))
+    }
+
+    /// Whether nothing outside the solve can tell the expression of `signal` from its unknown (`explicit_readers.rs`): the value moves
+    /// with unknowns alone, or only code that moves with the solve reads it.
+    fn is_hidden_by_its_expression(&self, signal: DeclarationId) -> bool {
+        let value = self.definitions[&signal].value;
+        let reached = self.reach(&[value]);
+        let own = PotentialSources { carrier: reached.items, unknown: !reached.flows.is_empty(), param: false };
+        let named = reached.nodes.iter().filter(|node| !self.definitions.contains_key(node)).chain(&reached.params);
+        let sources = named.map(|name| self.elaboration.sources_of_a_name(*name)).fold(own, PotentialSources::with);
+        if sources.hold_the_left_value() {
+            return true;
+        }
+        let inside: BTreeSet<BodyExpressionId> = self.inside(value).into_iter().collect();
+        let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(read, named)| !matches!(named, NodeUse::Target(_)) && !inside.contains(read)).map(|(read, _)| *read);
+        self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
     }
 
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.
@@ -811,6 +845,22 @@ impl AnalogLowering<'_, '_, '_> {
         let expression = self.emit(Expression::Local(local), ValueType::F64, origin);
         self.note_explicit_node(scope, &node, expression);
         Some(true)
+    }
+
+    /// Binds the value of each explicit node of the frame that no `analog` block read. Its contribution stands in a block, which is
+    /// evaluated in every solve (Part IV §10 rule 10) whether or not anything reads the node, so a panic in the value fails the run
+    /// as one in a `let` of the block does; a value that cannot fault costs the solve nothing.
+    pub(super) fn bind_unread_explicit_nodes(&mut self, scope: &mut ElaboratorScope) {
+        let nodes: Vec<ExplicitNode> = self.state.digital.structure.explicit_nodes.of_frame(scope.values.frame).cloned().collect();
+        let outer = (std::mem::replace(&mut scope.analog.in_analog_code, true), std::mem::replace(&mut scope.analog.in_analog_block, true));
+        let position = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
+        for node in nodes {
+            let origin = self.expression_origin(node.signal.value);
+            // a value that is held already is found by its name, and one with no value has said why
+            let _bound = self.lower_explicit_value(scope, node, origin);
+        }
+        scope.values.position = position;
+        (scope.analog.in_analog_code, scope.analog.in_analog_block) = outer;
     }
 
     /// The potential between `plus` and `minus` when one of them is an explicit node: the difference of the two values. `None` when

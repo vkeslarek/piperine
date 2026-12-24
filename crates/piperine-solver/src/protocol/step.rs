@@ -20,8 +20,8 @@ pub trait StepObserver {
 pub(crate) trait NetRead {
     /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: NetId) -> Option<&[u8]>;
-    /// The net's bytes as printed (`DigitalSide::net_bytes`).
-    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>>;
+    /// Part of the net's bytes as printed (`DigitalSide::net_window`).
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
 /// Adapts a discrete side to the type-erased step net reader.
@@ -32,8 +32,8 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
         self.0.net(id)
     }
 
-    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
-        self.0.net_bytes(id)
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.0.net_window(id, offset, length)
     }
 }
 
@@ -151,10 +151,10 @@ impl<'a> StepView<'a> {
         self.nets.net(id)
     }
 
-    /// A discrete net's bytes as a host prints them: [`net`](StepView::net), and for an array net the bytes of every
-    /// element one after another, built per call.
-    pub fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
-        self.nets.net_bytes(id)
+    /// The `length` bytes of a discrete net from byte `offset` on, as a host prints them: the elements of an array net stand
+    /// one after another, and only the ones the range covers are read. `None` past the net's end.
+    pub fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.nets.net_window(id, offset, length)
     }
 
     /// The bytes of operating-point variable `name` of instance `instance` at this step (ABI §6.5); `None` for a

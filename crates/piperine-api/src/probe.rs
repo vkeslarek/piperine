@@ -7,8 +7,9 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
-use crate::composite::CellShape;
+use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
+use crate::port_path::{PortPath, PortTarget};
 use crate::table::TableCell;
 use crate::held::Held;
 use crate::session::paths::PrunedPlacement;
@@ -29,6 +30,8 @@ pub enum Probe {
         path: String,
         /// Type used to decode the net's value.
         value_type: ValueType,
+        /// The path of the port the entry named, when it is a port of a placed instance and not the net's own path.
+        written: Option<String>,
     },
     /// The value of the discrete net at `path` when it holds an enum, a tuple, an array, a struct or an
     /// `Option`, read by `shape`; with `leaf`, the one leaf of it the entry named (`Top.st.n`,
@@ -245,8 +248,7 @@ impl Probe {
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
             if ir.is_ground_alias(&path) {
-                let why = "a fixed zero-potential branch joins it to ground, so it has no unknown of its own: its potential is 0";
-                return Err(Failure::Host { code: "E0801", message: format!("`{entry}` is a node the design merges with ground: {why}") });
+                return Err(Probe::merged_with_ground(entry));
             }
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
@@ -285,10 +287,36 @@ impl Probe {
                 }
             }
         }
+        for path in full(entry) {
+            if let Some(target) = PortPath::target(ir, &path) {
+                return Probe::of_port(ir, top, (entry, path.clone()), target);
+            }
+        }
         if let Some(why) = Probe::absent_node(ir, top, entry) {
             return Err(Probe::nothing(entry, &why));
         }
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+    }
+
+    /// The refusal of `entry`, a node that is ground.
+    fn merged_with_ground(entry: &str) -> Failure {
+        let why = "a fixed zero-potential branch joins it to ground, so it has no unknown of its own: its potential is 0";
+        Failure::Host { code: "E0801", message: format!("`{entry}` is a node the design merges with ground: {why}") }
+    }
+
+    /// The probe of the port at `path` that `entry` names, which stands for `target`: its column is named by the port.
+    fn of_port(ir: &Ir, top: &str, (entry, path): (&str, String), target: PortTarget) -> Result<Probe, Failure> {
+        match target {
+            PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), path }),
+            PortTarget::Ground => Err(Failure::Host { code: "E0801", message: format!("`{entry}` is a port connected to ground: its potential is 0, and it has no unknown of its own") }),
+            PortTarget::Net(net) => match Probe::resolve(ir, top, &net) {
+                Ok(Probe::Net { path: net, value_type, .. }) => Ok(Probe::Net { path: net, value_type, written: Some(path) }),
+                Ok(found) => Ok(found.written_as(path)),
+                Err(_) => Err(Probe::nothing(entry, &format!("it is the port that `{net}` is connected to, and nothing has that path"))),
+            },
+            PortTarget::Elements(subscripts) => Err(Probe::nothing(entry, &format!("the port is a part of an array, read by its elements {}", subscripts.join(", ")))),
+            PortTarget::Absent(why) => Err(Probe::nothing(entry, &why)),
+        }
     }
 
     /// The probe of the composite param, or of a leaf of it, that `path` names (`Top.p`, `Top.p.x`, `Top.num[2]`): a
@@ -401,7 +429,7 @@ impl Probe {
     }
 
     /// The instance that declares the net `net` and the carrier it is there.
-    fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
+    pub(crate) fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
         let declared = net.declared_by();
         let at = (0..declared.body().carriers().len()).find(|c| declared.net(*c).is_some_and(|n| n.path() == net.path()))?;
         Some((declared, &declared.body().carriers()[at]))
@@ -445,6 +473,14 @@ impl Probe {
                 let elements = Probe::signal_elements(found.body(), name);
                 if !elements.is_empty() {
                     return elements.into_iter().map(|element| Probe::resolve(ir, top, &format!("{instance}.{element}"))).collect();
+                }
+            }
+        }
+        // a port that is a row of an array has no value as a whole either
+        if Probe::resolve(ir, top, entry).is_err() {
+            for path in [entry.to_string(), format!("{top}.{entry}")] {
+                if let Some(PortTarget::Elements(subscripts)) = PortPath::target(ir, &path) {
+                    return subscripts.iter().map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
                 }
             }
         }
@@ -531,7 +567,7 @@ impl Probe {
         let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_));
         match CellShape::of(ir, ty) {
             Some(shape) if !scalar => Probe::Shaped { path, shape, leaf, written: None },
-            _ => Probe::Net { value_type: ir.carried(ty), path },
+            _ => Probe::Net { value_type: ir.carried(ty), path, written: None },
         }
     }
 
@@ -552,27 +588,38 @@ impl Probe {
 
     /// The value a shaped probe shows from the bytes of its net: the whole value, or the one leaf.
     pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<TableCell, Failure> {
-        let value = shape.decode(bytes)?;
-        match (leaf, value) {
+        // of an array, an element asked for is decoded alone
+        let part = ArrayPart::of(shape, leaf);
+        let value = match part.within(bytes) {
+            Some(read) => part.shape.decode(read)?,
+            None => shape.decode(bytes)?,
+        };
+        let (shape, asked) = (part.shape.as_ref(), leaf);
+        match (part.leaf.as_deref(), value) {
             (None, value) => Ok(value),
             // a leaf of a variant the value does not hold, or the `value` of an absent `Option`, is the absent cell at this row
             (Some(leaf), TableCell::Composite(whole)) => match whole.leaf(leaf) {
                 Some(cell) => Ok(cell),
                 None if shape.can_hold_leaf(leaf) => Ok(TableCell::Absent),
-                None => Err(Failure::Backend(format!("the value has no leaf `{leaf}`"))),
+                None => Err(Failure::Backend(format!("the value has no leaf `{}`", asked.unwrap_or(leaf)))),
             },
-            (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{leaf}`"))),
+            (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{}`", asked.unwrap_or(leaf)))),
         }
     }
 
+    /// The most elements an array of carriers has for the default table to show it. A column of an array holds every
+    /// element at every row, and an array costs what is written, not what it declares (§5.1.8).
+    const MOST_DEFAULT_ELEMENTS: u64 = 1024;
+
     /// The top's own signals and ports, in declaration order: its nodes and its discrete
-    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3).
+    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3), and no array of more than
+    /// [`Probe::MOST_DEFAULT_ELEMENTS`] carriers, which [`Probe::defaults_left_out`] names.
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
-        declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
+        declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal && !Probe::is_too_long_for_defaults(c)).map(|c| (&c.origin, c.name.as_str())));
         // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
         declared.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| (&value.origin, value.name.as_str())));
         declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
@@ -585,6 +632,26 @@ impl Probe {
             .into_iter()
             .flat_map(|(_, name)| Probe::resolve_all(ir, top, name).unwrap_or_default())
             .collect()
+    }
+
+    /// What a run whose request names no probe says of each array the default table of `top` leaves out: the array, its length
+    /// and how to print it.
+    pub(crate) fn defaults_left_out(ir: &Ir, top: &str) -> Vec<String> {
+        let Some(instance) = ir.instance_at(top) else { return Vec::new() };
+        let carriers = instance.body().carriers().iter();
+        carriers
+            .filter(|carrier| carrier.role != piperine_ir::CarrierRole::Internal && Probe::is_too_long_for_defaults(carrier))
+            .map(|carrier| {
+                let path = format!("{}.{}", instance.path(), carrier.name);
+                let (count, most) = (carrier.count.unwrap_or_default(), Probe::MOST_DEFAULT_ELEMENTS);
+                format!("warning: the default table leaves out `{path}`, an array of {count} elements (more than {most}): name it, or an element of it, with `print`")
+            })
+            .collect()
+    }
+
+    /// Whether `carrier` is an array of more carriers than the default table shows.
+    fn is_too_long_for_defaults(carrier: &piperine_ir::Carrier) -> bool {
+        carrier.count.is_some_and(|count| count > Probe::MOST_DEFAULT_ELEMENTS)
     }
 
     /// The probe of the `str` param `param` of `instance` at `path`: the text it was bound to.
@@ -630,8 +697,8 @@ impl Probe {
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
+            Probe::Shaped { written: Some(written), .. } | Probe::Net { written: Some(written), .. } => written.clone(),
             Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::OperatingPointVariable { path, .. } => path.clone(),
-            Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
             Probe::Term { path, .. } => format!("i({path})"),
@@ -664,7 +731,7 @@ impl Probe {
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
-            Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
+            Probe::Net { path, value_type: ty, .. } | Probe::Param { path, value_type: ty } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }

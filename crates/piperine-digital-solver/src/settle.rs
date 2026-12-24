@@ -38,7 +38,7 @@ impl SettleCommits {
 
     /// Makes every held commit due at microstep 0 of `tick`, the next time point (§15 S1; §15 S6
     /// where time does not advance, the next sweep point). They go to `queue` in the order they
-    /// were made, so the winner of a net under §12.1.2 is the one the reactions made last.
+    /// were made, and the queue applies them in the order of §12.1.2.
     pub(crate) fn land(&mut self, tick: DigitalTick, queue: &mut Queue) {
         for held in self.held.drain(..) {
             let mut pending = held.pending;
@@ -53,26 +53,89 @@ impl SettleCommits {
     }
 
     /// The nets the analog side reads and the bytes the held commits will give them, in the order
-    /// of each net's first commit: what the solve that arrives at the next time point reads (§15 S2).
+    /// of each net's first commit: what the solve that arrives at the next time point reads (§15 S2). The commits to one
+    /// net are laid over it in the order the queue applies them in (§12.1.2), whatever order they were made in.
     /// `store` holds the nets as the settle phase left them. A commit to a net the host forces lands under the force, so
     /// it is not one of them.
     pub(crate) fn boundary(&self, specs: &[crate::net::DigitalNetSpec], store: &Store) -> Vec<(DigitalNetId, Vec<u8>)> {
         let mut nets: Vec<(DigitalNetId, Vec<u8>)> = Vec::new();
-        for held in &self.held {
-            let net = held.pending.net;
-            if !specs[net.0 as usize].analog_reads || store.under_force(net, held.pending.element).is_some() {
+        let mut commits: Vec<(usize, &Pending)> = Vec::new();
+        for pending in self.held.iter().map(|held| &held.pending) {
+            let net = pending.net;
+            if !specs[net.0 as usize].analog_reads || store.under_force(net, pending.element).is_some() {
                 continue;
             }
-            let at = match nets.iter().position(|(n, _)| *n == net) {
-                Some(at) => at,
-                None => {
-                    nets.push((net, store.analog_value(net, &specs[net.0 as usize])));
-                    nets.len() - 1
-                }
-            };
-            let offset = u64::from(held.pending.offset) + held.pending.element.map_or(0, |e| e * u64::from(specs[net.0 as usize].size));
-            store.patch_analog(net, &specs[net.0 as usize], offset, &held.pending.bytes, &mut nets[at].1);
+            let at = nets.iter().position(|(n, _)| *n == net).unwrap_or(nets.len());
+            if at == nets.len() {
+                nets.push((net, store.analog_value(net, &specs[net.0 as usize])));
+            }
+            commits.push((at, pending));
+        }
+        commits.sort_by_key(|(_, pending)| pending.application_order());
+        for (at, pending) in commits {
+            let spec = &specs[pending.net.0 as usize];
+            let offset = u64::from(pending.offset) + pending.element.map_or(0, |element| element * u64::from(spec.size));
+            store.patch_analog(pending.net, spec, offset, &pending.bytes, &mut nets[at].1);
         }
         nets
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SettleCommits;
+    use crate::commit_bytes::CommitBytes;
+    use crate::net::{DigitalNetId, DigitalNetSpec};
+    use crate::queue::{Pending, PendingKind, Queue, QueueWriter};
+    use crate::store::Store;
+    use crate::tick::DigitalTick;
+
+    /// Commits of one byte to one net that the analog side reads, made in the settle phase of instant 0.
+    struct SettledByte;
+
+    impl SettledByte {
+        /// The net.
+        const NET: DigitalNetId = DigitalNetId(0);
+
+        /// The commit of `value` that reaction `reaction` made through its statement `statement` as the call `call`.
+        fn commit(value: u8, reaction: u32, statement: u32, call: u32) -> Pending {
+            Pending {
+                kind: PendingKind::Commit,
+                net: Self::NET,
+                element: None,
+                offset: 0,
+                bytes: CommitBytes::copied(&[value]),
+                writer: QueueWriter::Reaction { instance: 0, reaction },
+                statement,
+                made: (DigitalTick(0), 0),
+                call,
+                due: (DigitalTick(0), 0),
+            }
+        }
+
+        /// What the next solve reads of the net, and what the net's last commit leaves once `commits`, held in this
+        /// order, land.
+        fn read_and_landed(commits: Vec<Pending>) -> (u8, u8) {
+            let specs = [DigitalNetSpec { analog_reads: true, ..DigitalNetSpec::discrete("x", 1, 1) }];
+            let store = Store::new(&specs);
+            let mut settled = SettleCommits::default();
+            commits.into_iter().for_each(|commit| settled.hold(commit, false));
+            let boundary = settled.boundary(&specs, &store);
+            assert_eq!(boundary.len(), 1, "one net");
+            let mut queue = Queue::new();
+            settled.land(DigitalTick(5), &mut queue);
+            let due = queue.take_due((DigitalTick(5), 0));
+            (boundary[0].1[0], due.last().map_or(0, |last| last.bytes[0]))
+        }
+    }
+
+    #[test]
+    fn the_next_solve_reads_what_the_held_commits_leave() {
+        // a loop runs statement 1, then statement 0: statement 1 is later in source, so its 2 is the value (§12.1.2)
+        assert_eq!(SettledByte::read_and_landed(vec![SettledByte::commit(2, 0, 1, 1), SettledByte::commit(1, 0, 0, 2)]), (2, 2));
+        // two reactions: the later one wins, though it commits through an earlier statement
+        assert_eq!(SettledByte::read_and_landed(vec![SettledByte::commit(1, 0, 1, 1), SettledByte::commit(2, 1, 0, 2)]), (2, 2));
+        // one statement run twice: the later run wins
+        assert_eq!(SettledByte::read_and_landed(vec![SettledByte::commit(1, 0, 0, 1), SettledByte::commit(2, 0, 0, 2)]), (2, 2));
     }
 }

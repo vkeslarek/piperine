@@ -42,7 +42,8 @@ fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
     assert!(found.iter().all(|(code, _)| code != "E0450") && found.iter().any(|(code, _)| code == "E0133"), "{found:?}");
     let number = "fn level(x: f64) -> f64 { potential(x) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(1.0); }\n";
     let found = CheckedSource::standard_findings(number);
-    assert!(found.iter().any(|(code, _)| code == "E0450" || code == "E0180"), "{found:?}");
+    // re-pinned (§5.3.12, finding 5 of the carriers lane): a value in the place of the carrier a probe reads is `E0187`
+    assert!(found.iter().any(|(code, _)| code == "E0187"), "{found:?}");
 }
 
 #[test]
@@ -81,7 +82,7 @@ fn a_handle_returned_stored_or_written_is_e0133() {
     ] {
         let found = CheckedSource::standard_findings(&format!("{function}\nfn call(x: Electrical) -> f64 {{ pick(x) }}\n{tail}"));
         let e0133: Vec<&String> = found.iter().filter(|(code, _)| code == "E0133").map(|(_, message)| message).collect();
-        assert!(!e0133.is_empty() && e0133.iter().any(|message| message.contains(how)), "{function}: {found:?}");
+        assert!(e0133.iter().any(|message| message.contains(&format!("the handle `a` is {how}"))), "{function}: {found:?}");
     }
     // a discrete handle used as a value is its read (§3.1.6): every form of it is clean, and a node kept is not
     for function in [

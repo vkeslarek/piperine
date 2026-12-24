@@ -199,6 +199,9 @@ impl ValueLowering<'_, '_, '_> {
         if !leaving.is_empty() {
             return self.lower_unless_an_operand_ends(scope, expr, &leaving);
         }
+        if self.reorders_arguments(scope, expr) {
+            return self.lower_in_written_order(scope, expr);
+        }
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
@@ -567,7 +570,8 @@ impl ValueLowering<'_, '_, '_> {
             return levels;
         }
         let node = self.state.design.expression_node(expr);
-        self.broken_invariant(self.state.design.declaration_data(node.owner).file, node.span, "a method outside the catalogue reached lowering");
+        let file = self.state.design.declaration_data(node.owner).file;
+        self.broken_invariant(file, node.span, "a method outside the catalogue reached lowering");
         None
     }
 
