@@ -126,16 +126,28 @@ impl Tolerances {
         }
     }
 
+    /// The absolute part of the update test of one unknown.
+    fn absolute_of(&self, reference: &crate::netlist::AnalogReference) -> f64 {
+        if reference.is_branch() { self.abstol_for(reference.variable()) } else { self.vntol_for(reference.variable()) }
+    }
+
+    /// The absolute part of the update test of each unknown of `netlist`, by index.
+    pub fn absolute(&self, netlist: &crate::netlist::AnalogNetlist) -> Vec<f64> {
+        let mut absolute = vec![0.0; netlist.max_index().map_or(0, |last| last + 1)];
+        for reference in netlist.all_references() {
+            if let Some(index) = reference.index() {
+                absolute[index] = self.absolute_of(reference);
+            }
+        }
+        absolute
+    }
+
     /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`; the rate of a `ddt` state is not tested.
     fn update_within(&self, reference: &crate::netlist::AnalogReference, old_v: f64, new_v: f64) -> bool {
         if reference.index().is_some_and(|index| self.rates.contains(&index)) {
             return true;
         }
-        let abs_limit = if reference.is_branch() {
-            self.abstol_for(reference.variable())
-        } else {
-            self.vntol_for(reference.variable())
-        };
+        let abs_limit = self.absolute_of(reference);
         let magnitude = old_v.abs().max(new_v.abs());
         let allowed_error = self.reltol * magnitude + abs_limit;
         (new_v - old_v).abs() <= allowed_error

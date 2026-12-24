@@ -352,6 +352,8 @@ pub struct Assembly {
     pub(super) stage: Option<DdtStage>,
     /// The run's compaction tolerances: those of a `CONVOLUTION` term that names none of its own.
     pub(super) compaction: CompactionTolerances,
+    /// The absolute tolerance Newton holds each unknown to, which measures a change of one that is near 0; empty before a run says it.
+    pub(super) tolerances: Vec<f64>,
     /// Whether the last assembly was a stage of a step that reads a jump: what a `CONVOLUTION` term's
     /// history records at acceptance.
     pub(super) jump_read: bool,
@@ -384,13 +386,23 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, jump_read: false }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
     /// uses (ABI §6.1.1, `SESSION_DEFAULT`).
     pub fn set_compaction_tolerances(&mut self, tolerances: CompactionTolerances) {
         self.compaction = tolerances;
+    }
+
+    /// Sets the absolute tolerance the run holds each unknown to, by index ([`Tolerances::absolute`](crate::tolerances::Tolerances::absolute)).
+    pub fn set_unknown_tolerances(&mut self, tolerances: Vec<f64>) {
+        self.tolerances = tolerances;
+    }
+
+    /// The absolute tolerance of each of the [`samples`](Self::samples); 0 for ground, and for all before a run says them.
+    pub fn sample_tolerances(&self) -> Vec<f64> {
+        self.plan.samples.iter().map(|sample| sample.and_then(|unknown| self.tolerances.get(unknown)).copied().unwrap_or(0.0)).collect()
     }
 
     /// The plan this assembly runs.

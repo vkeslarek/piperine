@@ -188,6 +188,32 @@ digital for Top {
 }
 ";
 
+/// Nodes at 1.5 V that `c` moves by under a rounding, on a corner and on a jump of what a reaction gives, alone and beside a node that `c`
+/// moves plainly.
+const STILL_ON_AN_EDGE: &str = "\
+module Level(p: Electrical) { at: f64 = 0.0; slope: f64 = 0.0; c: f64 = 0.0; }
+analog for Level { v(p) +> at + slope * c; }
+module Top() {
+    c: f64 = 1p;
+    signal drain: Electrical;
+    signal mate: Electrical;
+    signal fixed: Electrical;
+    signal early: Electrical;
+    signal flag: Bit<f64> = 0.0;
+    let first = Level(drain) { at: 1.5, slope: 436u, c };
+    let second = Level(mate) { at: 1.5, slope: 436u, c };
+    let third = Level(fixed) { at: 1.5 };
+    let fourth = Level(early) { at: 0.62, slope: 1.3675e9, c };
+}
+digital for Top {
+    on at(1u) { emit(\"alone\", corner: v(drain).max(v(fixed)), pair: v(drain).max(v(mate))); }
+    on at(1u) { emit(\"beside\", corner: v(drain).max(v(fixed)), pair: v(drain).max(v(mate)), speed: v(early)); }
+    on at(1u) { emit(\"jump\", level: if v(drain) > v(fixed) { 2.0 } else { 1.0 }); }
+    on at(1u) { if v(drain) > v(fixed) { flag <- 1.0; } }
+    on at(2u) { emit(\"flag\", flag: flag); }
+}
+";
+
 /// The duty of a controller at `kd = 0`, inside its clamp, computed again once what it gave has moved a node by a little.
 const DUTY_INSIDE_ITS_CLAMP: &str = "\
 module Level(p: Electrical) { at: f64 = 0.0; }
@@ -723,10 +749,24 @@ fn a_margin_of_a_node_that_stands_still_has_a_gradient_beside_one_that_moves() {
     let run = WrittenDesign::of(STILL_BESIDE_MOVING).transient(3e-6, "c");
     let [gain, speed] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
     GradientRun::entry_holds(speed, 1.3675e9);
-    // by hand -4.36e-4 / 1e-3 / 10 = -0.0436, told to one rounding of the drain, 2.2e-16 V, written 100 times as large over the 5.2e-13 F
-    // between the two ends of a quarter of the param
+    // by hand -4.36e-4 / 1e-3 / 10 = -0.0436, told to 8 times the 1e-6 two steps agree to
     let found = gain.value.as_ref().unwrap_or_else(|missing| panic!("{missing}"));
-    assert!((found + 0.0436).abs() <= 100.0 * f64::EPSILON / 5.2e-13 + 0.0436, "{found:e}");
+    assert!((found + 0.0436).abs() <= 0.0436 * 8e-6, "{found:e}");
+}
+
+#[test]
+fn a_node_that_stands_still_on_a_corner_or_a_jump_has_no_gradient() {
+    let run = WrittenDesign::of(STILL_ON_AN_EDGE).transient(3e-6, "c");
+    let [corner, pair, corner_beside, pair_beside, speed, level, flag] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
+    for refused in [corner, corner_beside, level] {
+        assert_eq!(refused.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{refused:?}");
+    }
+    // two nodes that move alike never part: the larger moves as each
+    GradientRun::entry_holds(pair, 4.36e-4);
+    GradientRun::entry_holds(pair_beside, 4.36e-4);
+    GradientRun::entry_holds(speed, 1.3675e9);
+    // the reaction commits nothing at 1.5 V and would above it
+    assert_eq!(flag.value.as_ref().err().map(NoGradient::code), Some("E0808"), "{flag:?}");
 }
 
 #[test]

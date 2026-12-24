@@ -244,7 +244,7 @@ impl TangentRun {
     /// Runs the instant `at`, which moves by `time`.
     pub(crate) fn instant(&mut self, at: DigitalTick, time: f64) -> Result<(), DigitalError> {
         if let Some(tangents) = self.engine.tangents_mut() {
-            tangents.give_samples(SampleTangents { scales: vec![2.0], time: vec![RealTangent::Known(time)], samples: vec![Vec::new()] });
+            tangents.give_samples(SampleTangents { scales: vec![2.0], time: vec![RealTangent::Known(time)], samples: vec![Vec::new()], tolerances: Vec::new() });
         }
         self.engine.run_instant(at, &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).map(|_| ())
     }

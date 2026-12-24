@@ -527,7 +527,7 @@ impl ForwardSensitivity {
     pub(crate) fn differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>, analog: &mut Assembly) -> Result<InstantMotion> {
         if solve == TangentSolve::Start {
             self.start();
-            return Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], uncertain: Vec::new() });
+            return Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], tolerances: Vec::new(), uncertain: Vec::new() });
         }
         if self.is_discrete(solve) {
             return self.instant_alone(due);
@@ -550,7 +550,7 @@ impl ForwardSensitivity {
             return Err(Self::refused(Self::NOTHING_CONTINUOUS));
         }
         self.point = self.still_point();
-        Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], uncertain: Vec::new() })
+        Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], tolerances: Vec::new(), uncertain: Vec::new() })
     }
 
     /// The last point is now at an instant that moves by `times`.
@@ -1500,7 +1500,7 @@ impl ForwardSensitivity {
             };
             sampled.iter().map(value).collect()
         };
-        InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: (0..self.params()).map(of_param).collect(), uncertain }
+        InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: (0..self.params()).map(of_param).collect(), tolerances: analog.sample_tolerances(), uncertain }
     }
 }
 

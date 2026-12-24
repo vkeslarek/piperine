@@ -8,7 +8,7 @@
 //! present value and the factor on its partials. The history part is computed once per solve time.
 //! An equilibrium solve adds `g·x`.
 
-use piperine_abi::difference::{CentralDifference, ReadRise};
+use piperine_abi::difference::{CentralDifference, OwnFunction};
 
 use super::flow::{FlowStamp, Linear};
 use super::history_tangent::SampleTangent;
@@ -130,14 +130,12 @@ impl<K: KernelRead> KernelMotion<K> {
     fn lag_slope(&self, lag: f64) -> Result<f64, AnalogError> {
         let middle = self.kernel.value(lag)?;
         let first = CentralDifference::RELATIVE_STEP * lag;
-        let ends = |step: f64| match (self.kernel.value(lag + step), self.kernel.value(lag - step)) {
-            (Ok(ahead), Ok(behind)) => Ok((ahead, behind)),
+        let real = |change: f64| match self.kernel.value(lag + change) {
             // a kernel may refuse a lag far from this one: that step then tells nothing
-            _ if step > first => Ok((f64::NAN, f64::NAN)),
-            (Err(error), _) | (_, Err(error)) => Err(error),
+            Err(_) if change.abs() > first => Ok(f64::NAN),
+            given => given,
         };
-        let reads = |step: f64| Ok(vec![ReadRise { rise: self.kernel.value(lag + step)? - middle, value: lag, change: step }]);
-        let slope = CentralDifference { step: first, middle }.slope(ends, reads)?;
+        let slope = CentralDifference { step: first, middle }.slope(&mut OwnFunction { value: lag, real })?;
         slope.ok_or_else(|| self.kernel.refusal(&format!("has no derivative along its lag, which moves, at {lag}")))
     }
 
