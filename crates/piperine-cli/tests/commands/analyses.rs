@@ -192,7 +192,7 @@ impl HostAnalysisBench {
 fn sp_prints_its_header_and_table_and_writes_the_csv() {
     // HAN-03 AC 16: the header names `sp`, then the table of the two ports over one point a decade
     let dir = HostAnalysisBench::low_pass();
-    let args = ["run", "sp_lpf.msl", "--analysis", "sp", "--ports", "in,out", "--from", "1e3", "--to", "1e9", "--per-decade", "1"];
+    let args = ["run", "sp_lpf.msl", "--analysis", "sp", "--ports", "vin,out", "--from", "1e3", "--to", "1e9", "--per-decade", "1"];
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &args));
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "run sp_lpf: sp, top SpLpf", "{out}");

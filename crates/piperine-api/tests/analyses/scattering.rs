@@ -169,7 +169,7 @@ impl ScatteringRun {
 
 #[test]
 fn an_sp_run_gives_a_frequency_and_a_magnitude_and_phase_per_entry() {
-    let table = ScatteringRun::twin(&ScatteringRun::overrides(&["in", "out"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = ScatteringRun::twin(&ScatteringRun::overrides(&["vin", "out"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, ["freq", "mag(S11)", "phase(S11)", "mag(S12)", "phase(S12)", "mag(S21)", "phase(S21)", "mag(S22)", "phase(S22)"]);
     assert_eq!(table.rows.len(), 7);
     for (row, frequency) in [(0, 1e3), (6, 1e9)] {
@@ -192,7 +192,7 @@ fn an_operating_point_variable_prints_after_the_matrix() {
 
 #[test]
 fn a_print_entry_that_is_no_operating_point_variable_is_e0801() {
-    let (code, message) = ScatteringRun::refusal(ScatteringRun::twin(&ScatteringRun::printing(&["in", "out"], &["out"])));
+    let (code, message) = ScatteringRun::refusal(ScatteringRun::twin(&ScatteringRun::printing(&["vin", "out"], &["out"])));
     assert_eq!(code, "E0801", "{message}");
     assert!(message.contains("`out`") && message.contains("an `sp` run prints the S-matrix and operating-point variables"), "{message}");
 }
@@ -227,10 +227,10 @@ fn a_port_that_is_not_one_analog_node_is_p0010() {
 
 #[test]
 fn two_ports_on_one_node_are_p0010() {
-    let same = ScatteringRun::twin(&ScatteringRun::overrides(&["in", "in"]));
+    let same = ScatteringRun::twin(&ScatteringRun::overrides(&["vin", "vin"]));
     let (code, message) = ScatteringRun::refusal(same);
     assert_eq!(code, "P0010", "{message}");
-    assert!(message.contains("by `in` and by `in`"), "{message}");
+    assert!(message.contains("by `vin` and by `vin`"), "{message}");
 
     let (code, message) = ScatteringRun::refusal(ScatteringRun::text(NAMED, ScatteringRun::overrides(&["b", "t.inner"])));
     assert_eq!(code, "P0010", "{message}");
@@ -247,7 +247,7 @@ fn sp_lpf_agrees_with_its_closed_form() {
         (4, 1e7, [0.363744654111076, -9.484628918739222], [0.19534152684438427, -67.00299232820947], [0.9410234129235651, -145.02217876052327]),
         (6, 1e9, [0.33333708588104843, -0.12158195285417629], [0.0021220467961297223, -89.75683061929342], [0.9999932453532799, -179.6352453814285]),
     ];
-    let table = ScatteringRun::twin(&ScatteringRun::overrides(&["in", "out"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = ScatteringRun::twin(&ScatteringRun::overrides(&["vin", "out"])).unwrap_or_else(|f| panic!("{f}"));
     for (row, frequency, reflection, transmission, output) in closed {
         for (entry, [magnitude, phase]) in [("S11", reflection), ("S21", transmission), ("S12", transmission), ("S22", output)] {
             let found = ScatteringRun::real(&table, row, &format!("mag({entry})"));
@@ -261,7 +261,7 @@ fn sp_lpf_agrees_with_its_closed_form() {
 #[test]
 fn a_z0_per_port_sets_each_port_reference() {
     // at 1 Hz the capacitor carries next to nothing: 100 ohms between a 50 ohm and a 75 ohm port
-    let overrides = RequestOverrides { z0: Some(vec![50.0, 75.0]), from: Some(1.0), to: Some(10.0), ..ScatteringRun::overrides(&["in", "out"]) };
+    let overrides = RequestOverrides { z0: Some(vec![50.0, 75.0]), from: Some(1.0), to: Some(10.0), ..ScatteringRun::overrides(&["vin", "out"]) };
     let table = ScatteringRun::twin(&overrides).unwrap_or_else(|f| panic!("{f}"));
     for (entry, magnitude) in [("S11", 0.5555555555555556), ("S22", 0.3333333333333333), ("S21", 0.5443310539518174), ("S12", 0.5443310539518174)] {
         ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, entry, 1.0, magnitude, ScatteringRun::real(&table, 0, &format!("mag({entry})")));
@@ -304,7 +304,7 @@ fn a_model_sees_ac_in_an_sp_run() {
         let frequency = ScatteringRun::real(&table, row, "freq");
         ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, 1.0 / 3.0, ScatteringRun::real(&table, row, "mag(S11)"));
         let phase = ScatteringRun::real(&table, row, "phase(S11)");
-        ScatteringRun::holds(ToleranceContract::AC_PHASE, "|phase(S11)|", frequency, std::f64::consts::PI, phase.abs());
+        ScatteringRun::holds(ToleranceContract::AC_PHASE, "|phase(S11)|", frequency, std::f64::consts::PI, phase.abs().to_radians());
     }
 }
 

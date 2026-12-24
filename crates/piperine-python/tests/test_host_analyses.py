@@ -25,7 +25,7 @@ class Bench:
     @staticmethod
     def s_parameters(repository: Path, z0: object) -> piperine.Table:
         """The S-matrix of ``sp_lpf`` over one point per decade from 1 kHz to 1 GHz."""
-        keywords = {"from": 1e3, "to": 1e9, "per_decade": 1, "ports": ["in", "out"], "z0": z0}
+        keywords = {"from": 1e3, "to": 1e9, "per_decade": 1, "ports": ["vin", "out"], "z0": z0}
         return Bench.twin(repository, "sp_lpf", analysis="sp", **keywords).run()
 
     @staticmethod

@@ -50,10 +50,10 @@ pub struct RawDeviceType {
 
 /// The revision of `piperine-abi`: raised at every change of the sources of `raw`, while the contract stays at major 1
 /// and minor 0 (ABI §11.1). A test holds it to a digest of those sources, recorded beside each number.
-pub const REVISION: u32 = 1;
+pub const REVISION: u32 = 2;
 
 /// The build string of a Rust producer built against this revision: `piperine-abi r<REVISION>` (ABI §11.5).
-pub const REVISION_BUILD: &str = "piperine-abi r1";
+pub const REVISION_BUILD: &str = "piperine-abi r2";
 
 impl RawLibrary {
     /// The prefix of a build string that names a revision of `piperine-abi` (ABI §11.5).
