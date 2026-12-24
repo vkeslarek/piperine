@@ -3386,17 +3386,23 @@ pub trait Reversible<T> {
 
 /// An array is an iterable source (H.5, H.7).
 impl<T, const N: usize> IntoIterator<T> for [T; N] {
-    fn into_iter(self) -> Iterator<T> { self.iter() }
+    fn into_iter(self) -> Iterator<T> {
+        self.iter()
+    }
 }
 
 /// A range over an integer type is an iterable source (H.6 rule 3, H.7).
 impl<T: Ord> IntoIterator<T> for Range<T> {
-    fn into_iter(self) -> Iterator<T> { self.map(|x| x) }
+    fn into_iter(self) -> Iterator<T> {
+        self.map(|x| x)
+    }
 }
 
 /// An iterator is its own iterable source (H.7).
 impl<T> IntoIterator<T> for Iterator<T> {
-    fn into_iter(self) -> Iterator<T> { self }
+    fn into_iter(self) -> Iterator<T> {
+        self
+    }
 }
 
 /// A range over an integer type is reversible (H.6 rule 3, H.7 rule 3).

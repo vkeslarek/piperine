@@ -21,8 +21,9 @@ fn a_const_fn_an_expect_and_an_order_of_bools_are_refused() {
     assert!(Program::codes("const fn f() {}", "").contains(&"E0900".to_string()));
     assert_eq!(Program::codes("", "let o: Option<u8> = Some(3); let r = o.expect(\"a reading\");"), ["E0161"]);
     assert_eq!(Program::codes("", "let a = true < false;"), ["E0180"]);
-    let ordered = Program::codes("fn order(a: bool?, b: bool?) -> bool { a < b }", "");
-    assert!(!ordered.is_empty() && ordered.iter().all(|code| code == "E0180"), "{ordered:?}");
+    // nothing calls the function, so the check of every item judges it
+    let ordered = CheckedSource::standard_model_findings(&CheckedSource::source("fn order(a: bool?, b: bool?) -> bool { a < b }", ""));
+    assert!(!ordered.is_empty() && ordered.iter().all(|(code, _)| code == "E0180"), "{ordered:?}");
 }
 
 #[test]

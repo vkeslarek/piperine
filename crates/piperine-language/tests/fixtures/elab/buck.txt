@@ -43,7 +43,6 @@ body A2D
   event E2 cross ((vth - (hyst / 2.0)) - probe(a, gnd))
   event E3 changed above#[1].init#[0].up
   analog
-  observation
     let rising = ((probe(a, gnd) - vth) - (hyst / 2.0))
     let falling = ((vth - (hyst / 2.0)) - probe(a, gnd))
   reaction R0 on (E0, E1)

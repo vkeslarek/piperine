@@ -57,11 +57,11 @@ fn a_handle_handed_back_as_a_value_is_e0112() {
         ("fn f(a: Electrical, k: bool) -> f64 { if k { a } else { 1.0 } }", 1),
         ("fn f(a: Electrical, k: bool) -> f64 { if k { return a; } a }", 2),
     ] {
-        let found = CheckedSource::standard_findings(&format!("{function}\nmodule Top() {{ }}\n"));
+        let found = CheckedSource::standard_model_findings(&format!("{function}\nmodule Top() {{ }}\n"));
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), vec!["E0112"; count], "{function}: {found:?}");
     }
     let kept = "fn f(a: Electrical) -> Electrical { a }\nfn g(a: Bit<f64>) -> f64 { a }\nmodule Top() { }\n";
-    assert_eq!(CheckedSource::standard_findings(kept), [], "a reference as a reference, and the value a carrier holds");
+    assert_eq!(CheckedSource::standard_model_findings(kept), [], "a reference as a reference, and the value a carrier holds");
 }
 
 #[test]
