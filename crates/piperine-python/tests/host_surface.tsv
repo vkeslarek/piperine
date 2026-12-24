@@ -531,3 +531,34 @@ Metadata	Metadata.documentation	bound	a field of the declared metadata
 Metadata	Metadata.drives	bound	a field of the declared metadata
 Metadata	Metadata.instances	bound	a field of the declared metadata
 Metadata	Metadata.nodes	bound	a field of the declared metadata
+AddedDependency	-	exception	package dependencies are managed with the `piperine` binary
+DependencyTree	-	exception	package dependencies are managed with the `piperine` binary
+GitRef	-	exception	package dependencies are managed with the `piperine` binary
+LockChange	-	exception	package dependencies are managed with the `piperine` binary
+ManifestSource	-	exception	package dependencies are managed with the `piperine` binary
+Packages	-	exception	package dependencies are managed with the `piperine` binary
+Packages::add	-	exception	package dependencies are managed with the `piperine` binary
+Packages::remove	-	exception	package dependencies are managed with the `piperine` binary
+Packages::root	-	exception	package dependencies are managed with the `piperine` binary
+Packages::tree	-	exception	package dependencies are managed with the `piperine` binary
+Packages::update	-	exception	package dependencies are managed with the `piperine` binary
+Packages::written_source	-	exception	package dependencies are managed with the `piperine` binary
+TreeLine	-	exception	package dependencies are managed with the `piperine` binary
+TreeSource	-	exception	package dependencies are managed with the `piperine` binary
+PlotTarget	-	exception	the plot file target is chosen by the command line; the Python host plots with Matplotlib (MD-89)
+PlotTarget::read	-	exception	the plot file target is chosen by the command line; the Python host plots with Matplotlib (MD-89)
+RunSpec::plot_target	-	exception	the plot file target is chosen by the command line; the Python host plots with Matplotlib (MD-89)
+RawDate	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawDate::utc	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawFormat	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawFormat::read	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawKind	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawPlot	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawPlot::of	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawPlot::of_table	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawPlot::write	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RawVariable	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+Project::at_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
+Project::discover_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
+Project::file_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
+Resolution	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
