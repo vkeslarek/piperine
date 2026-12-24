@@ -111,7 +111,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `same`, `matches_bits`, `logic` | `fn` | §22.1.4 | `encode`, `Logic` |
 | `Bit::rise`, `Bit::fall` | `fn` on a nature | §22.1.5 | `changed`, `prev` |
 | `init` | module, result `Event` | §22.1.6 | `changed` |
-| `every` | module, result `Event` | §22.1.7 | `at` |
+| `every` | module, result `Event` | §22.1.7 | `at`, `simparam`, `panic` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
 | `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
@@ -634,7 +634,9 @@ Fires at `t0` and every `period` after.
 ```rust,complete
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
-    let tick = at(t0 + k as f64 * period);
+    let resolution = simparam("resolution").unwrap_or(1f);
+    let step = if period > 0.0 && period < resolution { panic("the period of an `every` is under one tick") } else { period };
+    let tick = at(t0 + k as f64 * step);
     tick
 }
 
@@ -650,6 +652,8 @@ digital for every {
 3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
 5. A continued transient keeps `k` and the armed time (§16.4). The sequence continues.
+6. The session parameter `resolution` is the seconds of a tick (§15 T1), which every host gives. A positive `period` under one tick
+   is refused where the event is armed: the run fails with `E0105`.
 
 Consequences of §13 rule 4, stated for reference:
 
@@ -657,6 +661,7 @@ Consequences of §13 rule 4, stated for reference:
 | --- | --- |
 | `t0 == 0` | the first firing is at `(0, 1)` |
 | `t0 < 0` | the first time is past; the instance never fires |
+| `0 < period <` one tick | refused where it is armed (`E0105`) |
 | `period < 0` | fires once at `t0`, then never |
 | `period == 0` | fires once at `t0`, then never, as `period < 0` does |
 
@@ -665,6 +670,8 @@ The rule of `at` (§13 rule 4) arms the next time only when it lies after the cu
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
 | `every(t0, period)` | never | at `t0 + n · period` | none |
+
+> **Amendment.** (question 60, decided 2026-12-24 by delegation) §22.1.7: a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick. *(PARA REVISÃO)*
 
 #### 22.1.8 `since`
 

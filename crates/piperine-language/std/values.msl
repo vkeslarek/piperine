@@ -51,7 +51,9 @@ pub module init() -> Event {
 
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
-    let tick = at(t0 + k as f64 * period);
+    let resolution = simparam("resolution").unwrap_or(1f);
+    let step = if period > 0.0 && period < resolution { panic("the period of an `every` is under one tick") } else { period };
+    let tick = at(t0 + k as f64 * step);
     tick
 }
 

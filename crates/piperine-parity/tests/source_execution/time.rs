@@ -49,8 +49,6 @@ fn a_timer_fires_once_for_each_time() {
     let hits = |net: &str| NetChanges::transient(&seen, &format!("StillTimerBench.{net}"));
     // §22.1.7: with a period of 0 the next time is that of the instant, which is not armed again: one firing, no E0501
     assert_eq!(hits("zero"), [(4 * NS, vec![1])]);
-    // a time is a tick (§15 T2): a next one that rounds to the tick of the instant is the time it fired for
-    assert_eq!(hits("short"), [(4 * NS, vec![1])]);
     // the period becomes 0 at the first firing, and at the second: 4 ns is then the time of the instant, and a past one
     assert_eq!(hits("zeroed"), [(4 * NS, vec![1])]);
     assert_eq!(hits("later"), [(4 * NS, vec![1]), (8 * NS, vec![2])]);

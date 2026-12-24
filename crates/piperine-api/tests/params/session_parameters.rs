@@ -1,5 +1,5 @@
 //! Scope: the session parameters of a run: a design that reads
-//! `simparam(name, default)` gets the six options and the run's `simparam` entries as `GLOBAL
+//! `simparam(name)` gets the options and the run's `simparam` entries as `GLOBAL
 //! NAMED` pins; a name the run lacks reads `None` (user decision 2026-11-23, no `E0456`). Each fixture is MSL written by the test and run; expected
 //! values come from the option's own definition.
 
@@ -53,6 +53,9 @@ fn the_session_hands_its_options_and_entries_to_the_circuit() {
     assert_eq!(Reading::output("simparam(\"reltol\").unwrap_or(0.0)", RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }), 1e-4);
     assert_eq!(Reading::output("simparam(\"temp\").unwrap_or(0.0)", RequestOverrides { temp: Some(75.0), ..RequestOverrides::default() }), 75.0);
     assert_eq!(Reading::output("simparam(\"temp\").unwrap_or(0.0)", RequestOverrides::default()), 27.0);
+    // §14.4.6: the seconds of a tick, which `every` reads
+    assert_eq!(Reading::output("simparam(\"resolution\").unwrap_or(0.0)", RequestOverrides { resolution: Some(1e-12), ..RequestOverrides::default() }), 1e-12);
+    assert_eq!(Reading::output("simparam(\"resolution\").unwrap_or(0.0)", RequestOverrides::default()), 1e-15);
     // `tnom` is no session value (user decision 2026-11-23): it reads `None`
     assert_eq!(Reading::output("simparam(\"tnom\").unwrap_or(-1.0)", RequestOverrides::default()), -1.0);
 }

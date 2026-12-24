@@ -15,10 +15,6 @@ digital for Timer { on every(1u, 2u) { hit <- !hit; } }
 module ZeroPeriod(out hits: Bit<u8> = 0) {}
 digital for ZeroPeriod { on every(4n, 0.0) { hits <- hits + 1; } }
 
-/// `every` with a period of a hundredth of a tick: the second firing would fall on the tick of the first.
-module ShortPeriod(out hits: Bit<u8> = 0) {}
-digital for ShortPeriod { on every(4n, 1e-17) { hits <- hits + 1; } }
-
 /// `every(4n, 4n)` whose period becomes 0 at the firing that finds `last` hits.
 module ZeroedPeriod(out hits: Bit<u8> = 0) {
     last: u8 = 0;
@@ -60,9 +56,8 @@ module TimerBench() {
     let timer = Timer(hit);
 }
 module StillTimerBench() {
-    signal zero: Bit<u8>; signal short: Bit<u8>; signal zeroed: Bit<u8>; signal later: Bit<u8>; signal moved: Bit<u8>;
+    signal zero: Bit<u8>; signal zeroed: Bit<u8>; signal later: Bit<u8>; signal moved: Bit<u8>;
     let zero_period = ZeroPeriod(zero);
-    let short_period = ShortPeriod(short);
     let zeroed_at_first = ZeroedPeriod(zeroed);
     let zeroed_later = ZeroedPeriod(later) { last: 1 };
     let to_now = MovedToNow(moved);
