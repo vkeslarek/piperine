@@ -1013,4 +1013,8 @@ piperine-api	session	a_limit_that_reads_another_keeps_the_slope_through_both	kep
 piperine-api	session	a_stimulus_in_the_input_of_a_limit_reaches_the_output	kept: asserts the ac values 1 and 6 of an ac_stim inside a limit (18 rule 7); the stimulus was once dropped (0)
 piperine-api	session	a_noise_source_in_the_input_of_a_limit_reaches_the_output	kept: asserts the density 6 nV of a noise source inside a limit, and 12 nV where the same source is also read beside it, so the paths are correlated; it was once dropped (0)
 piperine-api	session	a_source_in_the_first_limit_of_a_chain_reaches_the_output_through_both	kept: asserts ac 6 and 12 nV through two limits, the case that needs both the chain of slopes and the sources of a limit
+piperine-api	session	a_piecewise_linear_source_reaches_its_peak	kept: asserts a time point on the 15 V corner of a piecewise-linear source, first corner at 0, later, or delayed (17.2 rule 2); no step once ended there
+piperine-api	session	a_piecewise_linear_source_lands_on_the_corners_of_each_turn	kept: asserts the corner times and values of a repeated list by hand, with no delay and with a negative one
+piperine-api	session	a_pulse_train_goes_on_through_corners_that_fall_together	kept: asserts the corners of pulse trains with no width, no rest, a period that ends in the fall, and a count; such a train once stopped
+piperine-api	session	a_waveform_that_began_before_time_0_is_under_way_at_it	kept: asserts by hand the values at time 0 of the waveforms with a negative delay; they once never began
 piperine-cli	commands	a_request_param_reaches_the_core	kept: asserts --param core.watchdog=0.2 of an extern param its descriptor marks STRUCTURAL reaches the core through the binary (the spinning firmware trips at 0.2 s, not 10 s)

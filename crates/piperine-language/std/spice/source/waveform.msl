@@ -70,6 +70,73 @@ impl Waveform for transient_noise {
     const GIVEN: bool = true;
 }
 
+/// The times of a pulse train. Its corners are counted from 0: four a pulse, the start of the rise, its end, the start of the
+/// fall and its end. The segment `c` is the one that ends at the corner `c`.
+struct PulseTimes {
+    /// Delay [s].
+    td: f64,
+    /// Rise time [s].
+    tr: f64,
+    /// Fall time [s].
+    tf: f64,
+    /// Pulse width [s], if the pulse falls.
+    pw: Option<f64>,
+    /// Period [s], if the pulse repeats.
+    per: Option<f64>,
+    /// Number of pulses, if they end.
+    np: Option<u32>,
+}
+
+impl PulseTimes {
+    /// The segment that no corner ends.
+    fn last(self) -> u32 {
+        if self.pw.is_none() {
+            2
+        } else if self.per.is_none() {
+            4
+        } else {
+            self.np.unwrap_or(1000000000) * 4
+        }
+    }
+
+    /// The time of the corner `c`: one after the end of its period is at that end, where the next pulse begins (`vsrcload.c`).
+    fn corner(self, c: u32) -> f64 {
+        let width = self.pw.unwrap_or(0.0);
+        let offset = match c % 4 {
+            0 => 0.0,
+            1 => self.tr,
+            2 => self.tr + width,
+            _ => self.tr + width + self.tf,
+        };
+        let within = match self.per {
+            Some(period) => offset.min(period),
+            None => offset,
+        };
+        self.td + (c / 4) as f64 * self.per.unwrap_or(0.0) + within
+    }
+
+    /// The segment after the corner `c`: a segment of no length (a width of 0, a period with no rest) is passed over.
+    fn next(self, c: u32) -> u32 {
+        let next = c + 1;
+        while next < self.last() && self.corner(next) <= self.corner(c) {
+            next += 1;
+        }
+        next
+    }
+
+    /// The segment at time 0: later than the first one where the delay is negative.
+    fn first(self) -> u32 {
+        let c = match self.per {
+            Some(period) => ((-self.td / period).floor().max(0.0) * 4.0).min(self.last() as f64) as u32,
+            None => 0,
+        };
+        while c < self.last() && self.corner(c) < 0.0 {
+            c += 1;
+        }
+        c
+    }
+}
+
 /// A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over
 /// `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat.
 /// Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`.
@@ -86,38 +153,25 @@ pub module pulse() -> f64 {
     /// Fall time [s] (ngspice: `tf`; the print step when 0 or left out).
     tf: f64 where tf > 0.0;
     /// Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall.
-    pw: Option<f64>;
+    pw: Option<f64> where pw.is_none() || pw.unwrap_or(0.0) >= 0.0;
     /// Period [s] (ngspice: `per`); left out, the pulse does not repeat.
-    per: Option<f64>;
+    per: Option<f64> where per.is_none() || per.unwrap_or(1.0) > 0.0;
     /// Number of pulses (ngspice: `np`, its seventh position); after them the value is `v1`.
     np: Option<u32>;
-    signal corner: Bit<u32> = 0;
-    signal due: Bit<f64> = td;
-    signal more: Bit = true;
+    let times = PulseTimes { td: td, tr: tr, tf: tf, pw: pw, per: per, np: np };
+    signal corner: Bit<u32> = times.first();
+    signal due: Bit<f64> = times.corner(times.first());
+    signal more: Bit = times.first() < times.last();
     signal y: State;
     potential(y)
 }
 
 digital for pulse {
     on at(due) && more {
-        let width = pw.unwrap_or(0.0);
-        let next = corner + 1;
-        let last = if pw.is_none() {
-            2
-        } else if per.is_none() {
-            4
-        } else {
-            np.unwrap_or(1000000000) * 4
-        };
-        let offset = match next % 4 {
-            0 => 0.0,
-            1 => tr,
-            2 => tr + width,
-            _ => tr + width + tf,
-        };
+        let next = times.next(corner);
         corner <- next;
-        due <- td + (next / 4) as f64 * per.unwrap_or(0.0) + offset;
-        more <- next < last;
+        due <- times.corner(next);
+        more <- next < times.last();
     }
 }
 
@@ -150,7 +204,7 @@ pub module sine() -> f64 {
     theta: f64 = 0.0;
     /// Phase [degrees] (ngspice: `phase`).
     phase: f64 = 0.0;
-    signal begun: Bit = false;
+    signal begun: Bit = td < 0.0;
     signal y: State;
     potential(y)
 }
@@ -187,7 +241,13 @@ pub module exponential() -> f64 {
     td2: f64 where td2 >= td1;
     /// Fall time constant [s] (ngspice: `tau2`; the print step when 0).
     tau2: f64 where tau2 > 0.0;
-    signal stage: Bit<u32> = 0;
+    signal stage: Bit<u32> = if td2 < 0.0 {
+        2
+    } else if td1 < 0.0 {
+        1
+    } else {
+        0
+    };
     signal y: State;
     potential(y)
 }
@@ -222,24 +282,6 @@ fn corners_increase<const N: usize>(points: [(f64, f64); N]) -> bool {
     increasing
 }
 
-/// The value of a list of corners at the time `t` of its own clock: the first value up to the first time, the last after
-/// the last, a straight line between (`vsrcload.c`).
-fn corners_value<const N: usize>(points: [(f64, f64); N], t: f64) -> f64 {
-    let value = points[N - 1].1;
-    if t <= points[0].0 {
-        value = points[0].1;
-    } else {
-        for k in 1..N {
-            if t > points[k - 1].0 && t <= points[k].0 {
-                let (t0, y0) = points[k - 1];
-                let (t1, y1) = points[k];
-                value = y0 + (y1 - y0) * (t - t0) / (t1 - t0);
-            }
-        }
-    }
-    value
-}
-
 /// Whether `t` is the time of a corner of the list other than the last: the places a repeat can begin (`vsrcpar.c`).
 fn corners_hold_time<const N: usize>(points: [(f64, f64); N], t: f64) -> bool {
     let held = false;
@@ -262,26 +304,59 @@ fn corner_at_time<const N: usize>(points: [(f64, f64); N], t: f64) -> usize {
     found
 }
 
-/// The time, on the clock of the source, of the `c`th corner passed: the list in its order, then, when it repeats from
-/// the corner `head`, the corners after `head` again, shifted by one length of the repeat for each turn.
+/// The index in the list of the corner `c` of the waveform: the list in its order, then, when it repeats from the corner
+/// `head`, the corners after `head` again.
+fn corner_index<const N: usize>(head: usize, c: usize) -> usize {
+    if c < N {
+        c
+    } else {
+        head + 1 + (c - N) % (N - 1 - head)
+    }
+}
+
+/// The time of the corner `c` of the waveform, on the clock of its list: that of `corner_index`, shifted by one length of the
+/// repeat for each turn.
 fn corner_time<const N: usize>(points: [(f64, f64); N], head: usize, c: usize) -> f64 {
-    let per_turn = N - 1 - head;
     let turn = if c < N {
         0
     } else {
-        (c - N) / per_turn + 1
+        (c - N) / (N - 1 - head) + 1
     };
-    let index = if c < N {
-        c
+    points[corner_index::<N>(head, c)].0 + turn as f64 * (points[N - 1].0 - points[head].0)
+}
+
+/// How many corners lie before the time `t` of the clock of the list, one that repeats from `head` when `repeats`.
+fn corners_before<const N: usize>(points: [(f64, f64); N], head: usize, repeats: bool, t: f64) -> usize {
+    let end = points[N - 1].0;
+    let c = if repeats && t > end {
+        N + ((t - end) / (end - points[head].0)).floor() as usize * (N - 1 - head)
     } else {
-        head + 1 + (c - N) % per_turn
+        0
     };
-    points[index].0 + turn as f64 * (points[N - 1].0 - points[head].0)
+    while (repeats || c < N) && corner_time(points, head, c) < t {
+        c += 1;
+    }
+    c
+}
+
+/// The value at the time `t` of the clock of the list, between the corner `c` and the one before it: the first value before
+/// the first corner, the last after the last. The line is measured from its end, so the value at a corner is the one written.
+fn corners_value<const N: usize>(points: [(f64, f64); N], head: usize, c: usize, repeats: bool, t: f64) -> f64 {
+    if c == 0 {
+        points[0].1
+    } else if c >= N && !repeats {
+        points[N - 1].1
+    } else {
+        let index = corner_index::<N>(head, c);
+        let (t0, y0) = points[index - 1];
+        let (t1, y1) = points[index];
+        y1 + (y0 - y1) * ((corner_time(points, head, c) - t) / (t1 - t0)).clamp(0.0, 1.0)
+    }
 }
 
 /// A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value
 /// after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is
-/// a time point.
+/// a time point: `corner` counts the corners passed, which chooses the line, and the next is scheduled with `at`.
 /// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module piecewise_linear<const N: usize>() -> f64 where N >= 2 {
     /// The corners, time and value (ngspice: the list), the times increasing.
@@ -290,34 +365,26 @@ pub module piecewise_linear<const N: usize>() -> f64 where N >= 2 {
     r: Option<f64> where r.is_none() || corners_hold_time(points, r.unwrap_or(0.0));
     /// Delay of the whole list [s] (ngspice: `td`).
     td: f64 = 0.0;
-    signal corner: Bit<u32> = 0;
-    signal due: Bit<f64> = td + points[0].0;
-    signal more: Bit = true;
+    let head = corner_at_time(points, r.unwrap_or(points[0].0));
+    let begun = corners_before(points, head, r.is_some(), -td);
+    signal corner: Bit<usize> = begun;
+    signal due: Bit<f64> = td + corner_time(points, head, begun);
+    signal more: Bit = r.is_some() || begun < N;
     signal y: State;
     potential(y)
 }
 
 digital<N> for piecewise_linear<N> {
     on at(due) && more {
-        let next = corner as usize + 1;
-        let head = corner_at_time(points, r.unwrap_or(points[0].0));
-        corner <- next as u32;
+        let next = corner + 1;
+        corner <- next;
         due <- td + corner_time(points, head, next);
         more <- r.is_some() || next < N;
     }
 }
 
 analog<N> for piecewise_linear<N> {
-    let end = points[N - 1].0;
-    let head = r.unwrap_or(end);
-    let span = end - head;
-    let elapsed = now() - td;
-    let wrapped = if r.is_some() && elapsed > end {
-        head + (elapsed - head) - span * ((elapsed - head) / span).floor()
-    } else {
-        elapsed
-    };
-    potential(y) +> corners_value(points, wrapped);
+    potential(y) +> corners_value(points, head, corner, r.is_some(), now() - td);
 }
 
 /// A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi sin(2 pi fm (t - td) + phasem))` after
@@ -340,7 +407,7 @@ pub module frequency_modulated() -> f64 {
     phasem: f64 = 0.0;
     /// Phase of the carrier [degrees] (ngspice: `phasec`).
     phasec: f64 = 0.0;
-    signal begun: Bit = false;
+    signal begun: Bit = td < 0.0;
     signal y: State;
     potential(y)
 }
@@ -383,7 +450,7 @@ pub module amplitude_modulated() -> f64 {
     phasem: f64 = 0.0;
     /// Phase of the carrier [degrees] (ngspice: `phasec`).
     phasec: f64 = 0.0;
-    signal begun: Bit = false;
+    signal begun: Bit = td < 0.0;
     signal y: State;
     potential(y)
 }
@@ -465,8 +532,8 @@ pub enum RandomKind {
 }
 
 /// A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw
-/// it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw is a
-/// time point.
+/// it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw that
+/// changes the value is a time point.
 /// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module transient_random() -> f64 {
     /// The distribution (ngspice: `type`).
@@ -484,7 +551,7 @@ pub module transient_random() -> f64 {
     /// A value added to the waveform: the `DC` of the card of ngspice, which adds it to `TRRANDOM` (`vsrcload.c`).
     dc: f64 = 0.0;
     signal generator: Bit<u64> = first_state(seed);
-    signal due: Bit<f64> = td;
+    signal due: Bit<f64> = td.max(0.0);
     signal held: Bit<f64> = param2;
     signal y: State;
     potential(y)
