@@ -1,16 +1,53 @@
 //! items: 13/22
 //! expect: run transient top=Top stop=10n max_step=1n
-//! checks: 13/22
+//! checks: 13/22 located, 13/22 settle, 13/22 body, 13/22 function, 13/22 loop, 13/22 guard
 
-// The crossing at 6.5 ns is written in a reaction body and nowhere else: it is located all the same, and the read is true there.
+// `alone` crosses at 6.75 ns and is written in a reaction body and nowhere else: a time point stands there all the same. The read there is
+// false, since in the settle phase `settle` is the only primitive event that has fired (Part V §15). In a reaction of the microstep of a
+// crossing the read is true: `go`, `direct`, `given`, `looped` and `guarded` are one waveform, each crossing at 2.5 ns.
+fn crossed(x: Tracked) -> Event { cross(x) }
+
 module Top() {
-    signal later: Tracked;
-    signal later_time: Bit<f64> = 0.0;
+    signal alone: Tracked;
+    signal go: Tracked;
+    signal direct: Tracked;
+    signal given: Tracked;
+    signal looped: Tracked;
+    signal guarded: Tracked;
+    signal point: Bit = false;
+    signal in_settle: Bit = false;
+    signal in_body: Bit = false;
+    signal in_function: Bit = false;
+    signal in_loop: Bit<u8> = 0;
+    signal in_guard: Bit = false;
 }
 analog for Top {
-    potential(later) +> now() * 1.0e9 - 6.5;
+    potential(alone) +> now() * 1.0e9 - 6.75;
+    potential(go) +> now() * 1.0e9 - 2.5;
+    potential(direct) +> now() * 1.0e9 - 2.5;
+    potential(given) +> now() * 1.0e9 - 2.5;
+    potential(looped) +> now() * 1.0e9 - 2.5;
+    potential(guarded) +> now() * 1.0e9 - 2.5;
 }
 digital for Top {
-    on settle() { if cross(later) { later_time <- now(); } }
-    on at(9n) { require("13/22", (later_time - 6.5n).abs() < 1.0e-12); }
+    on settle() {
+        if (now() - 6.75n).abs() < 2.0e-12 { point <- true; }
+        if cross(alone) { in_settle <- true; }
+    }
+    on cross(go) {
+        in_body <- cross(direct);
+        in_function <- crossed(given);
+        let n: u8 = 0;
+        for k in 0..2 { if cross(looped) { n += 1; } }
+        in_loop <- n;
+    }
+    on cross(go) && cross(guarded) { in_guard <- true; }
+    on at(9n) {
+        require("13/22 located", point);
+        require("13/22 settle", !in_settle);
+        require("13/22 body", in_body);
+        require("13/22 function", in_function);
+        require("13/22 loop", in_loop == 2);
+        require("13/22 guard", in_guard);
+    }
 }

@@ -1,6 +1,6 @@
 //! items: 13/1, 13/2, 13/3, 13/4, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
 //! expect: run transient top=Top stop=10n max_step=1n
-//! checks: 13/1, 13/2, 13/3, 13/4 past, 13/4 rearm, 13/4 past time, 13/4 present time, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19, 13/1 user, 13/4 zero, 13/4 payload, 13/2 commit, 13/5 located, 13/5 first
+//! checks: 13/1, 13/2, 13/3, 13/4 past, 13/4 rearm, 13/4 past time, 13/4 present time, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19, 13/1 user, 13/4 zero, 13/4 payload, 13/2 commit, 13/5 located, 13/5 first, 13/4 tick
 
 /// A model's own `||`: the two counts added.
 struct Flag { count: f64 }
@@ -9,6 +9,8 @@ impl LogicalOr for Flag {
 }
 
 module Top() {
+    signal low_tick: Bit<f64> = 0.0;
+    signal high_tick: Bit<f64> = 0.0;
     signal zeroes: Bit<u8> = 0;
     signal zero_time: Bit<f64> = 1.0;
     signal delayed: Bit<f64?> = Some(2.0n);
@@ -98,6 +100,9 @@ digital for Top {
     }
     on at(back) { back_fired <- back_fired + 1; }
     on at(same) { same_at <- now(); }
+    // 0.4 fs past a tick is scheduled at the tick before, 0.6 fs past one at the tick after
+    on at(1.2n + 0.4f) { low_tick <- now(); }
+    on at(1.3n + 0.6f) { high_tick <- now(); }
     on at(0.0) {
         zeroes <- zeroes + 1;
         zero_time <- now();
@@ -111,6 +116,7 @@ digital for Top {
     on cross(one) { never <- never + 1; }
     on at(9n) {
         let either = Flag { count: 1.0 } || Flag { count: 2.0 };
+        require("13/4 tick", (low_tick - 1.2n).abs() < 1.0e-16 && (high_tick - (1.3n + 1.0f)).abs() < 1.0e-16);
         require("13/1 user", either.count == 3.0);
         require("13/4 zero", zeroes == 1 && zero_time == 0.0);
         require("13/4 payload", (payload - 3.0n).abs() < 1.0e-18);

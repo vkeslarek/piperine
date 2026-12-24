@@ -29,11 +29,23 @@ Recommendation: a result that reads the caller's nodes carries their tangent; a 
 was seen follows that division: a result that places a module and one read through two levels carry the tangent; the results of `idt`, `delay` and `convolve`
 are constant; `delay` by zero carries it; a `ddt` result is `E0459`.
 
-## High (silent): a `cross` written only in a reaction body or a guard is never located (13/22, §14.9)
+## Closed, a clash of wording for the user: a `cross` written only in a reaction body or a guard (13/22)
 
-Cases: `13_22_crossing_written_in_a_reaction.msl`, red. `on settle() { if cross(later) { ... } }`, the same through a `fn` that gives an `Event`, and
-`on settle() && cross(x)`, in a transient with `max_step` 1 ns and the crossing at 6.5 ns: no time point stands there and the read is never true. The rule:
-every crossing written in a design is located whether or not an `on` waits on it. Given to the solver lane.
+Reported as never located; wrong. The crossing is located (a time point stands at its instant). The read in `on settle()` is false because Part V §15 says
+that in the settle phase the only primitive event that has fired is `settle`; in a reaction of the crossing's microstep it is true, written there, through a
+`fn` that gives an `Event`, in a loop and in a guard. `13_22_crossing_written_in_a_reaction.msl` holds both. For the user: §13 rule 22 says "the read is true
+exactly at the instants that crossing is located", and the settle phase of such an instant reads it false (§15).
+
+## Low: a `cross` under a guard that is false is located all the same (13/5, Part V §17.3 rule 5)
+
+Case: `13_05_guard_of_a_discrete_carrier.msl`, red. `on cross(x) && shut` with `shut` false: a time point stands at the crossing. §13 rule 5: "A guard made
+only of discrete carriers also tells the solver not to locate the crossing while the guard is false". The cost is a time point; no value differs. §13 rule 22
+("located by the solver whether or not an `on` waits on it") pulls the other way for a crossing written under such a guard.
+
+## Loud: a named event of a child's `analog` block in a head is an internal error (13/22)
+
+`module Child(x: Electrical) {}  analog for Child { let c = cross(x); }`, and in the parent `on child.analog.c { ... }`: `P0004` "internal error: this call as
+an event reached lowering". The same with `let t = at(2n);`. The `let` alone is accepted.
 
 ## Loud: a record written under a condition that reads `now()` does not build (11/20)
 
