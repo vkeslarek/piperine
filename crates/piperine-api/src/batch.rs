@@ -24,6 +24,7 @@ use crate::verdict::{TargetMargin, Verdict};
 
 mod axis;
 mod bounds;
+mod declared_targets;
 mod design_cache;
 mod directions;
 mod generator;

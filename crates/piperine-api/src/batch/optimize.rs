@@ -7,8 +7,9 @@
 use piperine_ir::{Ir, ValueType};
 
 use super::bounds::WhereBox;
+use super::declared_targets::DeclaredTargets;
 use super::design_cache::DesignCache;
-use super::point::{BatchPoint, PointOutcome};
+use super::point::{BatchPoint, PointOutcome, StructuralValues};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
 use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Unwatched};
@@ -27,7 +28,8 @@ impl Optimize {
     /// in order, the ones that did not run too.
     ///
     /// `P0010` for a method, an objective or a list of params the search cannot take, before anything runs; `E0801` for a name of
-    /// `objectives` or `constraints` the first candidate that ran writes no target of; `Failure::Infeasible` when no candidate
+    /// `objectives` or `constraints` that is no target of the design, before anything runs where the design says all its targets,
+    /// and for one the first candidate that ran writes no target of; `Failure::Infeasible` when no candidate
     /// meets every constraint. When no candidate ran at all, the failure is the first one's own.
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
         self.refuse_method()?;
@@ -38,6 +40,7 @@ impl Optimize {
             return Err(Optimize::refused("`objectives` is empty: an optimization makes at least one target large"));
         }
         let space = self.space(design, spec)?;
+        self.refuse_undeclared(design, &space)?;
         let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
         let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points))?;
         candidates.report(&end)
@@ -78,6 +81,20 @@ impl Optimize {
         match self.method {
             Method::NelderMead => Ok(()),
             Method::Gradient => Err(Optimize::refused("`method = \"gradient\"` waits for the feature `gradients`; the method of today is `nelder-mead`")),
+        }
+    }
+
+    /// `E0801` for a name of `objectives` or `constraints` that no instance of `design` writes a target of, before any candidate
+    /// runs. A design that does not say all its targets, and a search over a param that chooses the structure, whose candidates
+    /// are other designs, are judged by what the first run writes alone.
+    fn refuse_undeclared(&self, design: &CompiledDesign, space: &SearchSpace) -> Result<(), Failure> {
+        let start = Candidates::given(&space.values(&space.start()));
+        if !StructuralValues::of(design.ir(), &start)?.is_empty() {
+            return Ok(());
+        }
+        match DeclaredTargets::of(design.ir()) {
+            Some(declared) => Candidates::refuse_unknown(self, declared.targets(), "design"),
+            None => Ok(()),
         }
     }
 
@@ -353,7 +370,7 @@ impl<'a> Candidates<'a> {
         let candidate = match self.hand_over(&outcome.values, outcome.result) {
             Some(point) => {
                 if self.ran == 1 {
-                    Candidates::refuse_unknown(optimize, &point.verdict)?;
+                    Candidates::refuse_unknown(optimize, point.verdict.targets(), "run")?;
                 }
                 JudgedCandidate::of_targets(optimize, values, &point.verdict)
             }
@@ -414,14 +431,14 @@ impl<'a> Candidates<'a> {
         }
     }
 
-    /// `E0801` for a name or path of `objectives` or `constraints` that is no target `verdict` saw.
-    fn refuse_unknown(optimize: &Optimize, verdict: &Verdict) -> Result<(), Failure> {
-        let written: Vec<String> = verdict.targets().iter().map(TargetMargin::label).collect();
+    /// `E0801` for a name or path of `objectives` or `constraints` that is none of `targets`, the targets of the `whole` named.
+    fn refuse_unknown(optimize: &Optimize, targets: &[TargetMargin], whole: &str) -> Result<(), Failure> {
+        let written: Vec<String> = targets.iter().map(TargetMargin::label).collect();
         let keys = [("objectives", &optimize.objectives), ("constraints", &optimize.constraints)];
         for (key, names) in keys {
-            if let Some(name) = names.iter().find(|name| TargetMargin::worst(verdict.targets(), name).is_none()) {
-                let targets = if written.is_empty() { "none".to_string() } else { written.join(", ") };
-                return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the run; its targets: {targets}") });
+            if let Some(name) = names.iter().find(|name| TargetMargin::worst(targets, name).is_none()) {
+                let listed = if written.is_empty() { "none".to_string() } else { written.join(", ") };
+                return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the {whole}; its targets: {listed}") });
             }
         }
         Ok(())

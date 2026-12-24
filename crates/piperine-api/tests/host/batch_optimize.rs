@@ -255,15 +255,29 @@ fn a_search_no_candidate_of_which_moves_the_objective_is_flat() {
 
 #[test]
 fn smo11_ac6_an_unknown_target_is_e0801() {
+    // the design says its targets, so no candidate runs
     let sizing = Sizing::rc();
     for (key, optimize) in [("objectives", Sizing::asked(&["r"], &["speed"], &[])), ("constraints", Sizing::asked(&["r"], &["bw_margin"], &["speed"]))] {
         let (report, seen) = sizing.run(&optimize);
         match report {
-            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`speed`") && message.contains(key), "{message}"),
+            Err(Failure::Host { code: "E0801", message }) => {
+                let targets = "SizeRc.bw_margin, SizeRc.area_margin, SizeRc.spare_margin";
+                assert_eq!(message, format!("`{key}` names `speed`, which is no target of the design; its targets: {targets}"));
+            }
             other => panic!("{key}: E0801, found {other:?}"),
         }
-        assert_eq!(seen.0.len(), 1, "{key}: {seen:?}");
+        assert!(seen.0.is_empty(), "{key}: {seen:?}");
     }
+}
+
+#[test]
+fn smo11_ac6_a_target_the_run_never_writes_is_e0801_after_the_first_candidate() {
+    let (report, seen) = Sizing::of("batch_late.msl", &[]).run(&Sizing::asked(&["x"], &["late"], &[]));
+    match report {
+        Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, "`objectives` names `late`, which is no target of the run; its targets: Late.met"),
+        other => panic!("E0801, found {other:?}"),
+    }
+    assert_eq!(seen.0.len(), 1, "{seen:?}");
 }
 
 #[test]
