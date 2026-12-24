@@ -42,6 +42,8 @@ pub enum GradientObstacle {
     DiscreteOnly,
     /// A write of it makes the instance again.
     Structural,
+    /// An initial value reads it: what the run starts from moves with it, and nothing carries how much.
+    InitialValue,
     /// It is no `f64`.
     NotFloat,
     /// It is of an instance whose device is a foreign library.
@@ -59,7 +61,7 @@ pub struct GradientReach {
 impl GradientReach {
     /// The params of `ir` a gradient can be taken against: each `f64` param that by itself reaches, there or in an instance
     /// that derives a param from it, a contribution, an expression that reads a probe, a commit, a definition or a record of a
-    /// float, or the time of an event.
+    /// float, or the time of an event, and no initial value.
     pub fn of(ir: &Ir) -> GradientReach {
         let ways = ParamWays::of(ir);
         let mut params = BTreeMap::new();
@@ -85,6 +87,8 @@ struct ParamWay {
     reaches: bool,
     /// By choosing one.
     selects: bool,
+    /// By an initial value, which the elaboration folds: the design holds its value and not what it is made from.
+    starts: bool,
 }
 
 impl ParamWay {
@@ -92,6 +96,7 @@ impl ParamWay {
     fn add(&mut self, other: ParamWay) {
         self.reaches |= other.reaches;
         self.selects |= other.selects;
+        self.starts |= other.starts;
     }
 }
 
@@ -126,10 +131,10 @@ impl ParamWays {
     /// takes is one it may use.
     fn own(body: Body<'_>) -> Vec<ParamWay> {
         if body.external().is_some() {
-            return vec![ParamWay { reaches: true, selects: false }; body.params().len()];
+            return vec![ParamWay { reaches: true, ..ParamWay::default() }; body.params().len()];
         }
         let flow = BodyFlow::of(body);
-        (0..body.params().len() as u32).map(|param| flow.way(param)).collect()
+        (0u32..).zip(body.params()).map(|(index, param)| ParamWay { starts: body.initial_params().contains(&param.name), ..flow.way(index) }).collect()
     }
 
     /// Adds to the params of `parent` the ways of the param `derivation` gives, which `flow` says how it follows.
@@ -138,7 +143,7 @@ impl ParamWays {
         // a write of a structural param makes its instance again: what gives it chooses the instance
         let structural = child.params().get(derivation.param as usize).is_some_and(|param| param.structural);
         for index in 0..parent.params().len() as u32 {
-            let way = if structural { ParamWay { reaches: false, selects: flow.all().contains(index as usize) } } else { flow.way_through(index as usize, given) };
+            let way = if structural { ParamWay { selects: flow.all().contains(index as usize), ..ParamWay::default() } } else { flow.way_through(index as usize, given) };
             self.ways.entry((derivation.parent, index)).or_default().add(way);
         }
     }
@@ -153,6 +158,8 @@ impl ParamWays {
             Err(GradientObstacle::Structural)
         } else if param.value_type != ValueType::F64 {
             Err(GradientObstacle::NotFloat)
+        } else if way.starts {
+            Err(GradientObstacle::InitialValue)
         } else if way.reaches {
             Ok(())
         } else if way.selects {

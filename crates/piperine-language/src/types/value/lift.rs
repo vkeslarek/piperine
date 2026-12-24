@@ -76,7 +76,7 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn lifted_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let candidates = self.lifts_into(expected);
         if candidates.is_empty() {
-            self.check_unlifted(expr, expected);
+            self.check_without_lift(expr, expected);
             return;
         }
         let alternatives = LiftAlternatives { own: Some(expected.clone()), accepted: candidates.iter().map(|candidate| candidate.accepts.clone()).enumerate().collect() };

@@ -57,20 +57,32 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `check` of an argument no `Lift` applies to: a mismatch carries the code of the call's form (`misfit_code`).
-    pub(in crate::types) fn check_unlifted(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
+    pub(in crate::types) fn check_without_lift(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let code = self.misfit_code(expr);
         self.check_as(expr, expected, code);
     }
 
     /// The code of the refusal at `argument` when it does not meet its parameter. A method called by the dot whose argument misses is
-    /// left with no candidate, `E0161` (§3.2.18). An argument that waits for its type vetoes no candidate there, and an integer literal no
+    /// left with no candidate, `E0161`, and a call by a trait's path or through a bound (`Tr::f(x)`, `T::f(x)`) `E0187` (§3.2.18). An argument that waits for its type vetoes no candidate there, and an integer literal no
     /// `impl` takes is refused at the literal (§1.4.9): both are `E0180`, as an argument of any other form of call is.
     pub(in crate::types) fn misfit_code(&mut self, argument: BodyExpressionId) -> &'static str {
-        let by_the_dot = self.state.design.parent_expression(argument).is_some_and(|call| match &self.state.design.expression_node(call).kind {
-            BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().any(|given| given.value == argument),
-            _ => false,
+        let design = self.state.design;
+        let by_form = design.parent_expression(argument).and_then(|call| match &design.expression_node(call).kind {
+            BodyExpressionKind::MethodCall { arguments, .. } if arguments.iter().any(|given| given.value == argument) => Some("E0161"),
+            BodyExpressionKind::Call { callee, arguments, .. } if arguments.iter().any(|given| given.value == argument) && self.is_called_by_a_trait(*callee) => Some("E0187"),
+            _ => None,
         });
-        if by_the_dot && !self.integer_literal_waits(argument) && !self.waits_for_its_type(argument) { "E0161" } else { "E0180" }
+        by_form.filter(|_| !self.integer_literal_waits(argument) && !self.waits_for_its_type(argument)).unwrap_or("E0180")
+    }
+
+    /// Whether the callee path `callee` reaches its function by a trait's path (`Tr::f`) or through the bounds of a type parameter
+    /// (`T::f`, the `Self` of a trait), and not by the path of a type or of the function.
+    pub(in crate::types) fn is_called_by_a_trait(&self, callee: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return false };
+        let [.., owner, _] = design.path_node(*path).segments.as_slice() else { return false };
+        let PomResolution::Declaration(owner) = owner.resolution else { return false };
+        matches!(design.declaration_data(owner).kind, DeclarationKind::Trait(_) | DeclarationKind::GenericParam(GenericParamData::Type { .. }))
     }
 
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification

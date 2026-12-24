@@ -15,7 +15,7 @@ from . import _piperine
 @dataclass(frozen=True)
 class ParamInfo:
     """One declared param: its path, type, exact value, ``where`` text, structural flag, origin and ``gradient``: ``yes``,
-    or why it has none (``selects``, ``discrete only``, ``structural``, ``not f64``, ``excluded``, ``foreign``)."""
+    or why it has none (``selects``, ``discrete only``, ``structural``, ``initial value``, ``not f64``, ``excluded``, ``foreign``)."""
 
     path: str
     name: str

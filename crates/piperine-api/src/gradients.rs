@@ -188,6 +188,8 @@ pub enum NoGradientReason {
     DiscreteOnly,
     /// A write of it makes the instance again.
     Structural,
+    /// An initial value reads it, and the run does not carry how what it starts from moves.
+    InitialValue,
     /// It is no `f64`.
     NotFloat,
     /// The request excludes it (`exclude_gradients`).
@@ -212,6 +214,7 @@ impl fmt::Display for NoGradientReason {
             NoGradientReason::Selects => "selects",
             NoGradientReason::DiscreteOnly => "discrete only",
             NoGradientReason::Structural => "structural",
+            NoGradientReason::InitialValue => "initial value",
             NoGradientReason::NotFloat => "not f64",
             NoGradientReason::Excluded => "excluded",
             NoGradientReason::Foreign => "foreign",
@@ -226,6 +229,7 @@ impl NoGradientReason {
             NoGradientReason::Selects => "it only selects (a `match`, an `if`, a generation), and no value moves with it".to_string(),
             NoGradientReason::DiscreteOnly => "it reaches only discrete values that are not real, a `where` or nothing".to_string(),
             NoGradientReason::Structural => "it is structural: another value of it makes the instance again".to_string(),
+            NoGradientReason::InitialValue => "an initial value reads it, and the run does not carry the derivative of what it starts from".to_string(),
             NoGradientReason::NotFloat => "it is no `f64`".to_string(),
             NoGradientReason::Excluded => "the request excludes it (`exclude_gradients`)".to_string(),
             NoGradientReason::Foreign => format!("the device of its instance `{instance}` is a foreign library, which declares no derivative with respect to its params"),
@@ -240,6 +244,7 @@ impl From<Result<(), GradientObstacle>> for GradientAvailability {
             Err(GradientObstacle::Selects) => NoGradientReason::Selects,
             Err(GradientObstacle::DiscreteOnly) => NoGradientReason::DiscreteOnly,
             Err(GradientObstacle::Structural) => NoGradientReason::Structural,
+            Err(GradientObstacle::InitialValue) => NoGradientReason::InitialValue,
             Err(GradientObstacle::NotFloat) => NoGradientReason::NotFloat,
             Err(GradientObstacle::Foreign) => NoGradientReason::Foreign,
         })

@@ -801,7 +801,7 @@ fn two_fitting_impls_of_a_method_are_e0181() {
 }
 
 /// §3.7.8: `T::f(x)` calls `f` on a `T`: an argument of another type that also has the trait is `E0180`, never the call of that
-/// type's own `impl`; the trait's path takes any type that has it.
+/// type's own `impl`, and `E0187` where `T` is a type parameter, a call through a bound (§3.2.18); the trait's path takes any type that has it.
 #[test]
 fn a_path_through_a_type_takes_a_receiver_of_that_type() {
     let items = "trait Code { fn code(self) -> u8; fn twice(self) -> u8 { self.code() * 2 } }\n#[derive(Repr)] struct One { a: u8 }\n#[derive(Repr)] struct Two { a: u8 }\n\
@@ -821,5 +821,32 @@ fn a_path_through_a_type_takes_a_receiver_of_that_type() {
     }
     let generic = |given: &str| GenericSources::codes_of(&GenericSources::standard_found(&format!("{items}fn reads<T: Code, U: Code>(t: T, u: U) -> u8 {{ T::code({given}) }}\n")));
     assert_eq!(generic("t"), Vec::<String>::new());
-    assert_eq!(generic("u"), ["E0180"]);
+    // re-pinned from `E0180`: §3.2.18 gives a call through a bound `E0187`
+    assert_eq!(generic("u"), ["E0187"]);
+}
+
+/// §3.2.18: an argument no candidate takes is refused by the form of the call: `E0187` by a trait's path and through a bound,
+/// `E0161` by the dot, `E0180` by a type's path and in a call of a function.
+#[test]
+fn an_argument_no_candidate_takes_has_the_code_of_the_form_of_the_call() {
+    let items = "trait Gain { fn scaled(self, by: f64) -> f64; fn made(by: f64) -> f64; }\n\
+                 impl Gain for f64 { fn scaled(self, by: f64) -> f64 { self * by } fn made(by: f64) -> f64 { by } }\n\
+                 fn plain(by: f64) -> f64 { by }\n";
+    let codes = |call: &str| GenericSources::codes_of(&GenericSources::standard_found(&format!("{items}fn reads<T: Gain>(t: T, n: u8) -> f64 {{ {call} }}\n")));
+    for call in ["Gain::scaled(1.0f64, 2.0)", "T::scaled(t, 2.0)", "T::made(2.0)", "2.0f64.scaled(3.0)", "f64::made(2.0)"] {
+        assert_eq!(codes(call), Vec::<String>::new(), "{call}");
+    }
+    for (call, code) in [
+        ("Gain::scaled(1.0f64, true)", "E0187"),
+        ("Gain::scaled(1.0f64, n)", "E0187"),
+        ("Gain::scaled(t, true)", "E0187"),
+        ("T::scaled(t, true)", "E0187"),
+        ("T::made(true)", "E0187"),
+        ("2.0f64.scaled(true)", "E0161"),
+        ("f64::scaled(2.0, true)", "E0180"),
+        ("f64::made(true)", "E0180"),
+        ("plain(true)", "E0180"),
+    ] {
+        assert_eq!(codes(call), [code], "{call}");
+    }
 }

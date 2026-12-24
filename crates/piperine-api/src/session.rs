@@ -806,6 +806,10 @@ impl Session {
                         return Err(Params::fixed_text(&param.label()));
                     }
                     param.refuse_read_at_elaboration(ir)?;
+                    if param.gives_an_initial_value(ir) {
+                        let message = format!("`wrt` names `{}`, which an initial value reads: the solver's difference keeps the initial value the design was elaborated with, so the derivative would leave out its share", param.label());
+                        return Err(Failure::Host { code: "P0010", message });
+                    }
                     let derived = param.derived(ir);
                     if !derived.is_empty() {
                         let message = format!(
