@@ -1516,8 +1516,11 @@ fn an_option_of_a_written_equality_compares_in_every_position() {
 fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
     let items = "fn rf(n: f64) -> f64 { fact(rf, n) }\nfn fact(f: fn(f64) -> f64, n: f64) -> f64 { if n <= 1.0 { 1.0 } else { n * f(n - 1.0) } }\n\
                  fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
-    BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
-    BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+    let reversed = items.lines().rev().collect::<Vec<_>>().join("\n");
+    for items in [items, reversed.as_str()] {
+        BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
+        BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+    }
 }
 
 /// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
@@ -1533,6 +1536,15 @@ fn a_panic_fails_the_run_from_every_body() {
     BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(called, "check(v(p, n));"), "op", "checked");
     let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
+}
+
+/// COMPAT-01 (CD-70): a literal index past the end of a commit target is legal: the commit panics when it runs, and a path
+/// that does not run it goes on.
+#[test]
+fn a_literal_index_past_the_end_of_a_commit_target_panics_only_if_reached() {
+    let design = |guard: &str| format!("module Top() {{ signal go: Bit = {guard}; signal xs: [Bit<u8>; 4] = [0; 4]; }}\ndigital for Top {{ on at(1u) {{ if go {{ xs[7] <- 7; }} xs[1] <- 5; }} on at(1500n) {{ emit(\"r\", g: xs[1] as f64); }} }}\n");
+    BoundDispatchDesign::assert_run_fails_naming(&design("true"), "transient", "the element 7 is out of range for an array of 4 carriers");
+    assert_eq!(BoundDispatchDesign::emitted(&design("false")), [("g".to_string(), 5.0)]);
 }
 
 /// §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an

@@ -297,6 +297,9 @@ fn an_end_of_a_sweep_that_is_not_finite_is_refused_at_the_instant() {
         (frequency(1.0, f64::INFINITY), "`to`"),
         (frequency(f64::NAN, 1e3), "`from`"),
         (frequency(0.0, 1e3), "`from`"),
+        // more points than the limit of 10000000: 1e9 of a step of 1e3, and a ratio `to / from` that is infinite
+        (swept(1e3, 1e12), "`step`"),
+        (frequency(1e-300, 1e300), "`per_decade`"),
     ];
     for (analysis, key) in cases {
         let (code, text) = LastInstantOutput::refusal(session.analyze_here(analysis, &[], &mut Ignore));

@@ -1045,6 +1045,22 @@ fn e0502_says_whether_an_at_or_a_commit_scheduled_the_time() {
     }
 }
 
+/// An RC of 1 us that a step charges, watched for the crossing of 0.321 V.
+struct CrossingRc;
+
+impl CrossingRc {
+    /// The time of the one crossing a transient of 1 us locates with the session's `ttol`.
+    fn found_at(ttol: Option<f64>, settings: &Settings) -> f64 {
+        let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{ signal over: Tracked; }}\nanalog for Watch {{ potential(over) +> v(a) - 0.321; }}\ndigital for Watch {{ on cross(over) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
+        let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
+        let mut session = SessionOpening::open(&source, &overrides, settings).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut records = Kept::default();
+        session.run(&mut records).unwrap_or_else(|failure| panic!("{failure}"));
+        assert_eq!(records.0.len(), 1, "{:?}", records.0);
+        records.0[0].time.expect("a time")
+    }
+}
+
 #[test]
 fn a_looser_ttol_locates_a_crossing_later() {
     // Appendix C.2.1: `ttol` is the session's crossing time tolerance. The source steps to 1 V at the first tick and
@@ -1054,15 +1070,7 @@ fn a_looser_ttol_locates_a_crossing_later() {
     // stops once the bracket is under 10 ns, past the crossing by more than 1 ns and by no more than 10 ns
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
-    let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{ signal over: Tracked; }}\nanalog for Watch {{ potential(over) +> v(a) - 0.321; }}\ndigital for Watch {{ on cross(over) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
-    let found = |ttol: Option<f64>| {
-        let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
-        let mut session = SessionOpening::open(&source, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
-        let mut records = Kept::default();
-        session.run(&mut records).unwrap_or_else(|failure| panic!("{failure}"));
-        assert_eq!(records.0.len(), 1, "{:?}", records.0);
-        records.0[0].time.expect("a time")
-    };
+    let found = |ttol: Option<f64>| CrossingRc::found_at(ttol, &settings);
     let analytic = -1e-6 * (1.0_f64 - 0.321).ln();
     let (default, loose) = (found(None), found(Some(1e-8)));
     assert!((default - analytic).abs() < 1e-10, "by default the crossing is at {default:e}, analytically {analytic:e}");
@@ -1072,7 +1080,8 @@ fn a_looser_ttol_locates_a_crossing_later() {
 #[test]
 fn core03_ac3_where_run_key_ttol_dt_min_given() {
     // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's
-    // crossing time tolerance. An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
+    // crossing time tolerance: a `ttol` of 10 ns locates a crossing more than 1 ns after the default does.
+    // An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
     // a value that is not finite and positive is refused before anything compiles, naming the key
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
@@ -1085,6 +1094,8 @@ fn core03_ac3_where_run_key_ttol_dt_min_given() {
     session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
     let smallest = session.outcome().statistics.as_ref().expect("a transient ran").analog().min_time_step;
     assert!(smallest >= 1e-7 * (1.0 - 1e-9), "no step is under dt_min: {smallest:e}");
+    let (default, loose) = (CrossingRc::found_at(None, &settings), CrossingRc::found_at(Some(1e-8), &settings));
+    assert!(loose - default > 1e-9, "the `ttol` given is the one the crossing is located with: {loose:e} against {default:e}");
     for (ttol, dt_min, key) in [(Some(0.0), None, "ttol"), (Some(f64::INFINITY), None, "ttol"), (None, Some(-1e-15), "dt_min"), (None, Some(f64::NAN), "dt_min"), (None, Some(1e-6), "dt_min")] {
         match run(ttol, dt_min) {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(&format!("`{key}`")), "{key}: {message}"),

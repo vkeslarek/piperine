@@ -181,7 +181,17 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
         "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if given(p) { c.rise() } else { c.fall() }",
     ] {
         let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
-        let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();
-        assert!(read > 0, "`en.rise()` is read for {body}: {printed}");
+        let events = EventValueSource::events(&printed);
+        // the declarations of the events the body reads: `fired(E<k>)`
+        let read: Vec<&str> = printed
+            .split("fired(E")
+            .skip(1)
+            .filter_map(|rest| rest.split(')').next())
+            .map(|k| *events.iter().find(|event| event.starts_with(&format!("event E{k} "))).unwrap_or_else(|| panic!("no event E{k}: {printed}")))
+            .collect();
+        assert!(read.iter().any(|event| event.contains("changed en")), "`en.rise()` is read for {body}: {printed}");
+        // `c.rise()` and `c.fall()` are read only where the aggregate still holds them: the first element of the array
+        let kept = |event: &str| body.starts_with("let all") && event.contains("!clk.prev()");
+        assert!(read.iter().all(|event| event.contains("changed en") || kept(event)), "an event that was replaced is read for {body}: {printed}");
     }
 }

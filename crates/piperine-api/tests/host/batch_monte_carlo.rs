@@ -133,6 +133,17 @@ fn smo05_ac6_an_unknown_param_module_or_a_duplicate_is_refused() {
 }
 
 #[test]
+fn more_draws_than_the_limit_are_p0010() {
+    // one more than the limit of 10 000 000: refused before a draw runs
+    let (report, seen) = Drawing::divider().run(&Ask::run(10_000_001, vec![Ask::percent("r1.r")]), 1);
+    match report {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`draws` 10000001"), "{message}"),
+        other => panic!("P0010, found {other:?}"),
+    }
+    assert!(seen.0.is_empty());
+}
+
+#[test]
 fn smo04_ac1_one_row_per_draw() {
     let report = Drawing::divider().report(&Ask::run(10, vec![Ask::percent("r1.r"), Ask::percent("r2.r")]));
     assert_eq!(report.draws.iter().map(|draw| draw.index).collect::<Vec<_>>(), (0..10).collect::<Vec<_>>());

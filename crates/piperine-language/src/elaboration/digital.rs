@@ -3,6 +3,7 @@
 mod array_places;
 pub(super) mod carrier_arrays;
 pub(super) mod carriers;
+mod chosen_positions;
 mod drive_loops;
 pub(super) mod drive_overlaps;
 pub(super) mod drives;

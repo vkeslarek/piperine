@@ -97,6 +97,10 @@ impl DigitalLowering<'_, '_, '_> {
         self.state.digital.structure.committed.extend(target.written_carriers());
         let origin = self.expression_origin(place);
         if let Some(count) = target.separate {
+            let span = self.state.design.expression_node(place).span;
+            if !self.positions_within_limit(scope, target.carrier, target.commit_target().as_ref(), span) {
+                return false;
+            }
             self.commit_separate(scope, out, (target, count), (value, after), &origin);
             return true;
         }

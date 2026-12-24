@@ -109,14 +109,22 @@ pub mod resolution {
 mod ground_spellings {
     //! `gnd` is the only core name (S21): `GND`, `vss` and `VSS` are ordinary identifiers, refused as an output only
     //! when the design declares nothing under them.
-    use piperine_api::Failure;
+    use piperine_api::noise::NoiseOutput;
+    use piperine_api::{Failure, Session};
+    use piperine_solver::prelude::NodeIdentifier;
 
     use super::resolution::Twin;
 
     #[test]
     fn a_node_named_like_a_ground_alias_is_an_output() {
-        let session = Twin::open_file("tests/fixtures/noise_vss.msl", "vss", None).unwrap_or_else(|f| panic!("{f}"));
-        assert!(session.noise_probe().is_some());
+        let open = |output: &str| Twin::open_file("tests/fixtures/noise_vss.msl", output, None).unwrap_or_else(|f| panic!("{f}"));
+        let measured = |session: &Session| match session.noise_probe().map(|probe| &probe.output) {
+            Some(NoiseOutput::Potential { plus, minus }) => (plus.clone(), minus.clone()),
+            other => panic!("a potential, found {other:?}"),
+        };
+        let (vss, vin) = (measured(&open("vss")), measured(&open("vin")));
+        assert!(vss.0 != NodeIdentifier::Gnd && vss.1 == NodeIdentifier::Gnd, "`vss` is a node against `gnd`: {vss:?}");
+        assert_ne!(vss.0, vin.0, "`vss` is its own node");
     }
 
     #[test]

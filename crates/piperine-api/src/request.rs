@@ -13,12 +13,14 @@ mod batch_keys;
 mod grid;
 mod options;
 mod overrides;
+mod point_limit;
 mod rules;
 mod run_table;
 
 pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
+pub(crate) use point_limit::PointLimit;
 
 use batch_keys::BatchKeys;
 use crate::batch::{MonteCarlo, Optimize, Sweep};
@@ -797,6 +799,55 @@ points = 5
             let asked = RequestOverrides { analysis: Some("op".into()), ..overrides };
             assert!(matches!(RunSpec::from_flags("a", &asked), Err(Failure::Host { code: "P0010", .. })), "{asked:?}");
         }
+    }
+
+    #[test]
+    fn a_sweep_with_more_points_than_the_limit_is_p0010_naming_the_key() {
+        // Part VIII §23.1: refused before the run, at the key that gives the count; the limit is 10000000 points
+        let dc = "analysis = \"dc\"\nsweep = \"v1.dc\"\n";
+        let ac = "analysis = \"ac\"\n";
+        let cases = [
+            (format!("{dc}from = 0\nto = 1\nstep = 1e-30\n"), "step", "1e-30"),
+            // k = 0 to 10000000: one point over
+            (format!("{dc}from = 0\nto = 10000000\nstep = 1\n"), "step", "1"),
+            // `to - from` is not a finite number of steps
+            (format!("{dc}from = -1e308\nto = 1e308\nstep = 1\n"), "step", "1"),
+            (format!("{ac}from = 1\nto = 1e3\npoints = 10000001\n"), "points", "10000001"),
+            // `to / from` is infinite
+            (format!("{ac}from = 1e-300\nto = 1e300\nper_decade = 1\n"), "per_decade", "1"),
+            // 3 decades of 4000000 points each
+            (format!("{ac}from = 1\nto = 1e3\nper_decade = 4000000\n"), "per_decade", "4000000"),
+        ];
+        for (keys, key, value) in &cases {
+            let f = RunManifest::fault(&format!("[run.a]\n{keys}"));
+            let (code, message, at) = RunManifest::located(&f);
+            assert_eq!((code, at), ("P0010", *value), "{keys}: {message}");
+            assert!(message.contains(&format!("`{key}`")) && message.contains("more than 10000000"), "{keys}: {message}");
+        }
+        // k = 0 to 9999999 and 10000000 frequencies are the limit itself
+        RunManifest::one(&format!("[run.a]\n{dc}from = 0\nto = 9999999\nstep = 1\n"));
+        RunManifest::one(&format!("[run.a]\n{ac}from = 1\nto = 1e3\npoints = 10000000\n"));
+    }
+
+    #[test]
+    fn a_print_step_under_a_tick_or_over_the_row_limit_is_p0010() {
+        // §15 T2 and Part VIII §23.1: a grid of zero ticks, or of more than 10000000 rows held in memory, is refused before the run
+        let transient = "analysis = \"transient\"\nstop = 1e-6\n";
+        let periodic = "analysis = \"pss\"\nperiod = 1e-6\n";
+        for keys in [transient, periodic] {
+            for (value, why) in [("1e-30", "zero ticks"), ("1e-15", "more than 10000000 rows")] {
+                let f = RunManifest::fault(&format!("[run.a]\n{keys}print_step = {value}\n"));
+                let (code, message, at) = RunManifest::located(&f);
+                assert_eq!((code, at), ("P0010", value), "{keys}print_step = {value}: {message}");
+                assert!(message.contains("`print_step`") && message.contains(why), "{message}");
+            }
+            // 1e6 rows
+            RunManifest::one(&format!("[run.a]\n{keys}print_step = 1e-12\n"));
+        }
+        // the rows from `from` on are the ones held, and rows that leave for a table file are not
+        RunManifest::one(&format!("[run.a]\n{transient}from = 9.99e-7\nprint_step = 1e-15\n"));
+        let filed = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(1e-15), table_file: Some("rows.csv".into()), ..RequestOverrides::default() };
+        assert!(RunSpec::from_flags("a", &filed).is_ok());
     }
 
     #[test]
