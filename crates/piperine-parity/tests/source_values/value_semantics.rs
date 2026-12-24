@@ -192,3 +192,13 @@ fn every_surveyed_method_equals_its_rust_original() {
         }
     }
 }
+
+#[test]
+fn the_arguments_of_a_call_run_in_the_order_written() {
+    // §3.2.17. `n` starts at 1: `a` makes it 2 and gives 1, `c` adds one (3), `b` triples it (9), so `a` 1, `b` 9 and `c` 3
+    // (run in the order of the parameters, `b` would be 6 and `c` 7). With two arguments, `c` then `b` give 2 and 6 (the other
+    // way 4 and 3); the statement leaves `s` at 6 (else 4), and `o`, named after the field `x`, is 6 (else 3).
+    let names = ["called", "inlined", "method", "statement", "variadic", "constant"];
+    let wanted = [10903.0, 602.0, 602.0, 6.0, 6.0, 10903.0].map(CarrierBytes::real);
+    RUN.assert_commits("argument_order.msl", &names, &wanted);
+}
