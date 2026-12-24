@@ -543,7 +543,8 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(instance) = self.analog().instance_receiver(scope, recv) {
             return self.structure().lower_receiver_param(scope, instance, (expr, name), ty, origin);
         }
-        if matches!(self.typed(recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
+        // a name the result of an instance does not have is an item of its module (§8.2.8)
+        if self.is_part_of_value(recv, name) && self.structure().bundle_leaf(scope, expr).is_none() {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }
         // a field of an element of an array of bundles (`ps[k].b`) is one element of its leaf (struct of arrays, `elements.rs`)

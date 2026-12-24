@@ -352,7 +352,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
   or not and whether it takes operands or not (§8.3.3, SM-11): `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`
   names the instance `v1`. Its pattern **MUST** be an identifier (`E0180`, *PARA REVISÃO*). For a module with no result, the name is then used only as
   the head of `inst.name` (§8.2.8); for a module with a result, the name reads the result (P5.4) and member access applies to
-  that value. The name is the instance's path component, which the host reads (§21).
+  that value first (§8.2.8). The name is the instance's path component, which the host reads (§21).
 - **§8.2.15** A `let` whose expression contains placements places each of them once, at the `let`,
   not once per read (§8.3.3).
 - **§8.2.16** A `let` **MUST NOT** read its own name, directly or through other `let`s. The one
@@ -368,8 +368,9 @@ expression" survive only as a reading of that order: a **discrete expression** i
 > module variant is selected with a template (§8.4), not with two items of one name.
 
 > **Resolution.** §8.2.14: when a module has a result, the `let` name reads the result, and member
-> access applies to that value. The `pub` items of such an instance are not reachable from the
-> parent's text. The host still reaches them by path (§21; G.48).
+> access applies to that value first: a member the type of the result has is that member. Any other name is a `pub` item of the
+> module, read as that of any instance (§8.2.8). The host reaches every `pub` item by path (§21; G.48), one a member hides included.
+> *(PARA REVISÃO: question 31, decided 2026-12-24 by delegation)*
 
 **Static semantics: definitions**
 
@@ -455,7 +456,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   iterator, in order, its pattern binding the parts of each element as constants of the iteration.
 - **§8.2.24** An item declared in a generation `if` exists only when its arm is elaborated. A
   reference to an item that does not exist is an elaboration error.
-- **§8.2.8** `pub` on an item makes it visible to the parent as `inst.name`. A parent **MAY** read
+- **§8.2.8** `pub` on an item makes it visible to the parent as `inst.name`. Of an instance whose module has a result, the name reads
+  the result (§8.2.14); a member the result's type does not have is a `pub` item of the module *(PARA REVISÃO)*. A parent **MAY** read
   a public carrier, a public param or a public named expression, probe a public node, and attach its
   own branches to a public node. A parent never writes a child's drive and never contributes to a
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
