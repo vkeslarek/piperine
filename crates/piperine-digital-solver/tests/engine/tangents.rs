@@ -439,7 +439,7 @@ fn the_calls_of_a_difference_leave_no_trace_and_a_run_without_gradients_makes_no
     without.fire("scale", 10);
     assert_eq!(CALLS.replace(0), 1, "one reaction, called once");
     with.fire("scale", 10);
-    assert_eq!(CALLS.replace(0), 5, "called again with p ahead and behind, at two steps");
+    assert_eq!(CALLS.replace(0), 7, "called again with p ahead and behind, at three steps: the first, the next shorter and the shortest");
     for (event, at) in [("count", 20), ("note", 30)] {
         with.fire(event, at);
         without.fire(event, at);
