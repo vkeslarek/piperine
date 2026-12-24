@@ -386,7 +386,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What a `const` item folds to, a composite included, folded the first time it is asked for (at each read when its value
     /// reads the instance, `reads_instance`).
-    pub(super) fn fold_constant(&mut self, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
+    pub(crate) fn fold_constant(&mut self, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
         let once = !self.reads_instance(decl);
         if let (true, Some(value)) = (once, self.constants.get(&decl)) {
             return Ok(*value);
@@ -416,7 +416,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// Whether the value of the `const` item `decl` reads the instance it is read for: a trait's default (`Self` and the
     /// trait's parameters are the `impl`'s it is read through) or a constant of a generic `impl`. Its value is folded at each
     /// read, never kept for another (§3.7.1).
-    fn reads_instance(&self, decl: DeclarationId) -> bool {
+    pub(crate) fn reads_instance(&self, decl: DeclarationId) -> bool {
         self.design.declaration_data(decl).parent.is_some_and(|parent| match self.design.declaration_data(parent).kind {
             DeclarationKind::Trait(_) => true,
             DeclarationKind::Impl(_) => self.design.declaration_data(parent).generics_span.is_some(),

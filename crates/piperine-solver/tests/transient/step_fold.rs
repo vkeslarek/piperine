@@ -94,13 +94,12 @@ fn custom_stepper_receives_propose_calls_through_plan() {
     let res = tran.solve();
     assert!(res.is_ok(), "transient must complete: {:?}", res.err());
 
-    // The driver calls propose_dt once per accepted step. With the hold
-    // stepper, the step size stays at the initial dt for the whole run, so
-    // the count is fixed by the stop/dt ratio. Rejects (if any) prove the
-    // reject path is wired identically — both go through the plan.
-    let n_propose = proposes.load(Ordering::SeqCst);
-    assert!(n_propose > 0, "propose_time_step must route through plan.stepper_mut()");
-    let _ = rejects.load(Ordering::SeqCst);
+    // The driver asks the stepper for one proposal per accepted step and one smaller step per rejected attempt. This
+    // circuit has no discrete side, so no step reads a jump, which would bypass the stepper.
+    let stats = res.expect("checked above").stats;
+    assert!(stats.steps_accepted > 1, "{stats:?}");
+    assert_eq!(proposes.load(Ordering::SeqCst), stats.steps_accepted, "one `propose_time_step` per accepted step: {stats:?}");
+    assert_eq!(rejects.load(Ordering::SeqCst), stats.steps_rejected, "one `reject_time_step` per rejected attempt: {stats:?}");
 }
 
 /// The default plan exposes a `stepper()` accessor. The driver calls

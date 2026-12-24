@@ -308,7 +308,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `base[lo..hi]` as `[base[lo], .., base[hi - 1]]`: bounds are constants, a missing one is the
     /// array's own end, and a range outside the array is a panic at elaboration (§1 rule 11).
-    fn lower_range_index(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
+    /// The array is computed once, in a local; where a scope holds none, each element is taken from it where it is written.
+    fn lower_range_index(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = range;
         let low = match lo {
             Some(lo) => self.const_count(scope, lo)?,
@@ -324,13 +325,21 @@ impl ValueLowering<'_, '_, '_> {
             self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "range index out of bounds"));
             return None;
         }
+        let mut statements = Vec::new();
+        let taken_apart = scope.digital.no_locals;
+        let whole = if taken_apart || high - low < 2 { whole } else { self.read_once(scope, &mut statements, "ranged", whole, &origin) };
         let parts: Vec<LoweredExpr> = (low..high)
             .map(|k| {
+                if taken_apart {
+                    return self.digital().array_part(whole, k, &origin);
+                }
                 let at = self.emit(Expression::Integer(i128::from(k)), ValueType::UnsignedInteger(64), origin.clone());
+                let whole = self.own_copy(whole);
                 self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
             })
             .collect();
-        Some(self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin))
+        let range = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
+        Some(self.after(statements, range, &origin))
     }
 
     /// The tests of a tuple, tuple-struct or struct pattern over `subject` of the aggregate type

@@ -6,6 +6,7 @@ use super::point::BatchPoint;
 use super::{Sweep, SweepAxis};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::request::PointLimit;
 use crate::session::{ParamPath, ParamTrial};
 
 impl SweepAxis {
@@ -18,13 +19,16 @@ impl SweepAxis {
 
     /// The values, in order: `from + k * step` while not past `to` (the `dc` rule, with its 1e-9 tolerance on `k`); the list
     /// as given; `from * (to / from).powf(k / (points - 1))`, the last exactly `to`. `P0010` naming the param for an axis with
-    /// no point, a `step` that does not move toward `to`, or a `log` scale with a bound not greater than 0.
+    /// no point or more than the limit, a `step` that does not move toward `to`, or a `log` scale with a bound not greater than 0.
     pub(crate) fn values(&self) -> Result<Vec<HostValue>, Failure> {
         match self {
             SweepAxis::Linear { from, to, step, .. } => self.linear(*from, *to, *step),
             SweepAxis::Values { values, .. } => {
                 if values.is_empty() {
                     return Err(self.refused("it has no value"));
+                }
+                if values.len() > PointLimit::MOST {
+                    return Err(self.too_many());
                 }
                 Ok(values.clone())
             }
@@ -40,12 +44,10 @@ impl SweepAxis {
         if step == 0.0 || (to - from) * step < 0.0 {
             return Err(self.refused(&format!("`step` {step:e} does not move from {from:e} toward {to:e}")));
         }
-        // the tolerance on k is the `dc` sweep's (`session/sweep.rs`): a whole number of steps that lands a hair under
-        let steps = ((to - from) / step + 1e-9).floor();
-        if steps >= f64::from(u32::MAX) {
-            return Err(self.refused("it has more points than a batch numbers"));
-        }
-        self.collected(steps as u32 + 1, |k| from + f64::from(k) * step)
+        // counted as the `dc` sweep's points are
+        let count = PointLimit::sweep(from, to, step).and_then(|count| u32::try_from(count).ok());
+        let count = count.ok_or_else(|| self.refused(&format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST)))?;
+        self.collected(count, |k| from + f64::from(k) * step)
     }
 
     /// The values of a logarithmic axis, both ends exact.
@@ -55,6 +57,9 @@ impl SweepAxis {
         }
         if points == 0 {
             return Err(self.refused("it has no point"));
+        }
+        if points as usize > PointLimit::MOST {
+            return Err(self.refused(&format!("`points` {points} gives more than {} points", PointLimit::MOST)));
         }
         let last = points - 1;
         self.collected(points, |k| match k {
@@ -70,6 +75,11 @@ impl SweepAxis {
         values.try_reserve_exact(count as usize).map_err(|_| self.refused("its points do not fit in memory"))?;
         values.extend((0..count).map(|k| HostValue::Real(value(k))));
         Ok(values)
+    }
+
+    /// The `P0010` of an axis with more points than the limit.
+    fn too_many(&self) -> Failure {
+        self.refused(&format!("its list gives more than {} points", PointLimit::MOST))
     }
 
     /// The `P0010` of this axis: `why`, naming its param.
@@ -90,7 +100,7 @@ pub(crate) struct SweepGrid {
 
 impl SweepGrid {
     /// The axes resolved on `ir` (`E0801`), each param named once (`P0010`). `top` is the top module's path. A sweep with no
-    /// axis, or with more points than a batch numbers, is `P0010`.
+    /// axis, or with more points than the limit, is `P0010`.
     pub(crate) fn of(sweep: &Sweep, ir: &Ir, top: &str) -> Result<SweepGrid, Failure> {
         let refused = |message: String| Failure::Host { code: "P0010", message };
         if sweep.axes.is_empty() {
@@ -98,17 +108,15 @@ impl SweepGrid {
         }
         let mut labels: Vec<String> = Vec::with_capacity(sweep.axes.len());
         let mut values = Vec::with_capacity(sweep.axes.len());
-        let mut points: u32 = 1;
+        let mut points = 1;
         for axis in &sweep.axes {
             let label = ParamPath::resolve(ir, top, axis.param())?.label();
             if labels.contains(&label) {
                 return Err(refused(format!("the sweep axis of `{}`: another axis names `{label}`", axis.param())));
             }
             let axis_values = axis.values()?;
-            points = u32::try_from(axis_values.len())
-                .ok()
-                .and_then(|count| points.checked_mul(count))
-                .ok_or_else(|| refused(format!("the sweep axis of `{}`: the grid has more points than a batch numbers", axis.param())))?;
+            points = PointLimit::product(points, axis_values.len())
+                .ok_or_else(|| refused(format!("the sweep axis of `{}`: the grid has more than {} points", axis.param(), PointLimit::MOST)))?;
             labels.push(label);
             values.push(axis_values);
         }
@@ -227,6 +235,16 @@ mod tests {
         for axis in axes {
             match axis.values() {
                 Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`r1.r`"), "{message}"),
+                other => panic!("{axis:?}: P0010, found {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn an_axis_with_more_points_than_the_limit_is_p0010_naming_the_key() {
+        for (axis, key) in [(Axes::linear(0.0, 1e7, 1.0), "`step`"), (Axes::log(1.0, 1e3, u32::MAX), "`points`")] {
+            match axis.values() {
+                Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`r1.r`") && message.contains(key) && message.contains("10000000"), "{message}"),
                 other => panic!("{axis:?}: P0010, found {other:?}"),
             }
         }

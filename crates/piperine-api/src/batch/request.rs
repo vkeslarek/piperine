@@ -9,7 +9,7 @@ use super::{
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::request::RunSpec;
+use crate::request::{PointLimit, RunSpec};
 use crate::session::ParamTrial;
 
 impl Batch {
@@ -123,8 +123,8 @@ impl SweptRun<'_> {
         grid.refuse_unreadable(&ParamTrial::of(self.design, &self.spec.point())?)?;
         let draws = self.monte_carlo.draws;
         // the sink numbers every draw of every point
-        if u32::try_from(grid.len()).ok().and_then(|points| points.checked_mul(draws)).is_none() {
-            let why = format!("`sweeps` has {} points of `mc`'s {draws} draws each, more than {} in all", grid.len(), u32::MAX);
+        if usize::try_from(draws).ok().and_then(|draws| PointLimit::product(grid.len(), draws)).is_none() {
+            let why = format!("`sweeps` has {} points of `mc`'s {draws} draws each, more than {} points in all", grid.len(), PointLimit::MOST);
             return Err(Batch::refused(self.spec, &why));
         }
         let mut designs = DesignCache::new(self.design);

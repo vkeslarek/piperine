@@ -143,7 +143,7 @@ fn the_state_is_restored_byte_for_byte() {
 #[test]
 fn a_run_analyzed_at_every_step_is_the_one_never_paused() {
     // AC 54: a cancel flag that is up pauses after each accepted step and asks for no time point, so a run paused by it
-    // has the steps of one that never was. Every analysis at each of those pauses, against the transient of the solver
+    // has the steps of one that never was; the observer sets it, for one up before the operating point ends the run there. Every analysis at each of those pauses, against the transient of the solver
     // that no host pauses, bit for bit, and against a live run gone through in one call, observation by observation
     let whole = InstantBench::clocked_circuit().transient(InstantBench::options(STOP), AnalysisContext::default()).expect("a transient").solve().expect("the run ends");
     let mut straight = InstantBench::clocked(STOP);
@@ -152,9 +152,9 @@ fn a_run_analyzed_at_every_step_is_the_one_never_paused() {
     let straight = straight.live.finish().expect("the result");
     InstantBench::assert_same_bits(&straight, &whole);
 
-    let flag = Arc::new(AtomicBool::new(true));
+    let flag = Arc::new(AtomicBool::new(false));
     let mut run = InstantBench::with(InstantBench::clocked_circuit(), InstantBench::options(STOP).with_cancel(Arc::clone(&flag)), AnalysisContext::default());
-    let log = HandLog::default();
+    let log = HandLog { cancels: Some(Arc::clone(&flag)), ..HandLog::default() };
     let mut pauses = 0;
     while run.advance_into(None, &log) == LiveReason::Cancelled {
         pauses += 1;
@@ -391,7 +391,10 @@ fn a_continued_run_is_one_run_with_the_old_stop_a_time_point() {
             read.push((run.net("code"), run.net("n"), run.voltage("c")));
         }
         run.advance_into(None, &log);
-        (read, log.observations.take())
+        // the settle phase is recorded at every step, and the steps of the two differ; both settle at the old stop
+        let (settles, others): (Vec<_>, Vec<_>) = log.observations.take().into_iter().partition(|seen| seen.path == "$settle");
+        assert!(settles.iter().any(|seen| (seen.time - PAUSE).abs() < 1.0e-15), "the old stop is a time point");
+        (read, others)
     };
     let ((got, got_observations), (want, want_observations)) = (read(InstantBench::clocked(PAUSE), true), read(InstantBench::clocked(STOP), false));
     assert!(got_observations == want_observations, "every change and record at the same tick");
@@ -688,6 +691,8 @@ struct HandLog {
     observations: RefCell<Vec<SideObservation>>,
     /// The name of each net, by net id.
     names: RefCell<Vec<String>>,
+    /// A cancel flag the observer sets at every step it sees.
+    cancels: Option<Arc<AtomicBool>>,
 }
 
 impl HandLog {
@@ -708,6 +713,9 @@ impl Sink for RecordingHand<'_> {
 
 impl StepObserver for RecordingHand<'_> {
     fn step(&mut self, step: &StepView<'_>) {
+        if let Some(flag) = &self.0.cancels {
+            flag.store(true, Ordering::Relaxed);
+        }
         let names = self.0.names.borrow().clone();
         self.0.points.borrow_mut().push(ObservedPoint {
             time: step.time(),
@@ -879,13 +887,21 @@ impl InstantBench {
         let (circuit, view) = (self.live.circuit(), self.live.view());
         let bound = circuit.bound();
         RunBytes {
-            assembly: format!("{:?}", bound.analog),
+            assembly: InstantBench::state_text(&bound.analog),
             writes: format!("{:?} {:?} {:?}", bound.host_writes, bound.host_changes, bound.sweep_solution),
             given: format!("{:?}", circuit.given("dac")),
             at: format!("{:?}", self.live.at()),
             solution: (0..).map_while(|index| view.unknown(index)).map(f64::to_bits).collect(),
             nets: (0..self.names.len()).map(|id| view.net(NetId(id as u32)).expect("a net").to_vec()).collect(),
         }
+    }
+
+    /// The text of `assembly` without what the calls of a device leave in its handle and no run reads: the count of the
+    /// times its lock was taken, and the pointers of the last call's buffers, stale once it returned (`CallBuffers`).
+    fn state_text(assembly: &impl std::fmt::Debug) -> String {
+        let text = format!("{assembly:#?}");
+        let of_a_call = |line: &&str| line.trim_start().starts_with("0x") || line.trim_start().starts_with("locks: ");
+        text.lines().filter(|line| !of_a_call(line)).collect::<Vec<_>>().join("\n")
     }
 
     /// Every step of `got` is the step of `want`: its time, every unknown and every net, bit for bit.

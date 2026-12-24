@@ -151,6 +151,8 @@ pub enum LanguageItem {
     AddFunction,
     /// `std::traits::Zero::ZERO`, the value `sum` starts from (H.7).
     ZeroConstant,
+    /// `std::traits::IntoIterator`, what `zip` takes: a source of elements (H.7).
+    IntoIterator,
     /// `std::traits::Sub::sub`, the function of `a - b` (H.10).
     SubFunction,
     /// `std::traits::Mul::mul`, the function of `a * b` (H.10).
@@ -508,7 +510,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 243] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 244] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -576,6 +578,7 @@ impl LanguageItem {
         (LanguageItem::LogicalAndFunction, "traits::LogicalAnd::logical_and", ItemShape::Function),
         (LanguageItem::AddFunction, "traits::Add::add", ItemShape::Function),
         (LanguageItem::ZeroConstant, "traits::Zero::ZERO", ItemShape::Const),
+        (LanguageItem::IntoIterator, "traits::IntoIterator", ItemShape::Trait),
         (LanguageItem::SubFunction, "traits::Sub::sub", ItemShape::Function),
         (LanguageItem::MulFunction, "traits::Mul::mul", ItemShape::Function),
         (LanguageItem::DivFunction, "traits::Div::div", ItemShape::Function),
@@ -1025,10 +1028,14 @@ impl LanguageItems {
     pub(crate) fn of(design: &Design) -> LanguageItems {
         let standard = design.std_crate();
         let mut items = LanguageItems::default();
-        for (item, path, _) in LanguageItem::PATHS {
+        for (item, path, shape) in LanguageItem::PATHS {
             let Some(declaration) = standard.find(path).filter(|declaration| item.is_declared_by(declaration.kind())) else { continue };
             items.by_item.insert(item, declaration.id());
             items.by_declaration.insert(declaration.id(), item);
+            // a trait `impl` of `std` that leaves the same method to the core gives the same item: `Reversible::rev(r)` is `r.rev()`
+            if shape == ItemShape::Method {
+                items.by_declaration.extend(standard.intrinsic_trait_methods(path).into_iter().map(|given| (given.id(), item)));
+            }
         }
         items
     }

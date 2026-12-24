@@ -251,14 +251,14 @@ impl MonteCarloReport {
     pub fn table(&self) -> Table;      // `draw`, each varied param, each target, each require (a flag); an absent cell where a draw failed
     pub fn passed(&self) -> bool;      // every draw ran, with no failing require and no fatal (SMO-08 AC 16)
 }
-pub struct OptimizeReport { pub best: Vec<(String, f64)>, pub margins: Vec<(String, f64)>, pub at_bounds: Vec<String>, pub candidates: u32, pub stopped: OptimizeStop }
+pub struct OptimizeReport { pub best: Vec<(String, f64)>, pub margins: Vec<(String, f64)>, pub at_bounds: Vec<String>, pub candidates: u32, pub failed: u32, pub not_simulated: u32, pub iterations: u32, pub stopped: OptimizeStop }
 impl Optimize {
     /// The bound on a search of `params` params whose request gives none, 200 for each: the one place the default is written.
     pub fn default_iterations(params: usize) -> u32;
     /// The candidate with the largest yield of `monte_carlo`; a Monte Carlo run for each candidate, all with its seed.
     pub fn run_yield(&self, monte_carlo: &MonteCarlo, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure>;
 }
-pub enum OptimizeStop { Converged, MaxIterations }
+pub enum OptimizeStop { Converged, Flat, MaxIterations }
 
 pub enum Batch {
     Sweep(Sweep),
@@ -466,7 +466,7 @@ impl SimplexSearch {
   The third is the cheapest here, and is not taken: over 720 random problems of 2 to 4 params (a product under a budget, a ball, a half-space, a curved valley) it said `Converged` away from the optimum 36 times, 15 of them in 60 on the ball in 3 params, and the one taken 3 times. The penalty needs a weight in the unit of the author's margins: on the 360 of those problems it was tried on it reached 353 optima, and 336 or 330 with the same margins scaled by 1e-3 or 1e3.
 - **A local optimum stays possible.** The search compares candidates and sees no slope, and its directions are dense only in the limit, so `Converged` is strong evidence and no proof. `OptimizeReport::at_bounds` names each param whose best value lies on a bound of its `where`, so a reader sees that the bound decides the answer; another start is the check.
 - **The oracle** is `reference/nelder_mead.py`, the same search in Python on the two problems the tests run: `size_rc` ends at `r = 10000.40`, `c = 9.9996e-10` (4e-5 from the optimum) after 306 candidates; the yield search ends with a yield of 0.8575 against a closed form of 0.8664 (0.5 standard errors).
-- `Optimize::run` checks the request (`P0010`: `method = "gradient"` first, by name; no `vary`, no objective, a param twice, a param that is not `f64`), reads the boxes and the start from the base design, and gives the search a `judge` that turns each candidate into a `BatchPoint` and runs the list through `BatchRunner` (the first simplex and a shrink run in parallel). A name of `objectives` or `constraints` the first candidate that ran does not write is `E0801`. With `Objective::Yield`, the rank of a candidate is `(2, yield_share)` of `MonteCarlo::run` on `spec.with_values(candidate)`.
+- `Optimize::run` checks the request (`P0010`: `method = "gradient"` first, by name; no `vary`, no objective, a param twice, a param that is not `f64`), reads the boxes and the start from the base design, and gives the search a `judge` that turns each candidate into a `BatchPoint` and runs the list through `BatchRunner` (the first simplex and a shrink run in parallel). A name of `objectives` or `constraints` that no `target` site of the design has (`DeclaredTargets`) is `E0801` before any candidate; one the first candidate that ran does not write is `E0801` then (**PARA REVISAO**). With `Objective::Yield`, the rank of a candidate is `(2, yield_share)` of `MonteCarlo::run` on `spec.with_values(candidate)`.
 - With no feasible candidate at the end: `Failure::Infeasible`, naming the constraint with the most negative margin at the best candidate.
 
 ### Request keys (lane E)
@@ -532,6 +532,10 @@ stopped: converged after 306 candidates
 ```
 
 - A point that did not run prints one line where its rows would be: `point 2 (Top.r1.r = 4000): E0802: ...`.
+- A candidate whose run wrote NaN for the margin of an objective or a constraint failed (`Failure::NanMargin`): `failed: the margin of `room` is NaN`; `test` of a search that has no other ends `FAIL <run> (the margin of `room` is NaN)` (**PARA REVISAO**).
+- A candidate whose run failed says one line of the error the run alone gives: with a code, its first line, `failed: the transient analysis failed: Newton: E0505: ...`; with none, its innermost cause, `failed: Transient: exceeded the 150 step budget ...`.
+- The last line counts every candidate tried, then those with no run: `stopped: max_iterations (8 iterations) after 18 candidates, 5 failed`, with `, <n> not simulated` for those a `where` refused. A search its iterations ended names them, since one iteration asks one candidate or more (**PARA REVISAO**).
+- A search that would be `converged` is `flat` when every feasible candidate it tried, two or more, has the combined objective of the best as a margin is written: `stopped: flat (no feasible candidate changed the objective) after 110 candidates`. Margins a solver computed differ in their last bits where nothing changed, so they are compared as written (**PARA REVISAO**).
 - Exit codes: 0 done; 1 when a point of a sweep failed in its analysis, when a Monte Carlo `test` has a draw with a failing `require`, a `fatal` or a failure, or when the batch returned a failure (`Infeasible`, `Cancelled`); 2 for a wrong command line. A point skipped by a `where` does not fail a sweep (SMO-02 AC 8).
 - `piperine test` prints `PASS` or `FAIL` and the yield line for a Monte Carlo run; for a sweep it judges every point's verdict; for an optimization it judges the best candidate's.
 - Ctrl-C is not handled here: the process ends as today. `CancelToken` is for a library host and for Python.
@@ -652,7 +656,7 @@ No grammar changes and no error code is added: the feature raises `E0801`, `E080
 | A point's analysis fails | the failure is the point's outcome | one line; the batch goes on; exit 1 for a sweep |
 | A structure does not build | `Failure::Structure` for every point that has it | one line per point, the cause printed once |
 | The columns of a point differ | `P0010` for that point | one line |
-| A constraint or an objective is no target of the run | `E0801`, at the first point that ran | the batch ends |
+| A constraint or an objective is no target of the run | `E0801`, before any point where the design says its targets, else at the first point that ran | the batch ends |
 | `method = "gradient"` | `P0010`, naming `gradients` | the batch does not start |
 | No feasible candidate | `Failure::Infeasible` | the worst constraint and its margin |
 | The token is cancelled | `Failure::Cancelled`, after the finished points were delivered | Python: `KeyboardInterrupt` or `CancelledError` |

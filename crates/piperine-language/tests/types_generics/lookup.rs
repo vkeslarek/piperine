@@ -792,3 +792,27 @@ fn two_fitting_impls_of_a_method_are_e0181() {
     let missing = CheckedSource::standard_findings(&format!("{items}{}", module("SA(0.0).nope()")));
     assert_eq!(missing, [("E0161".to_string(), "no method `nope` on `SA`".to_string())]);
 }
+
+/// §3.7.8: `T::f(x)` calls `f` on a `T`: an argument of another type that also has the trait is `E0180`, never the call of that
+/// type's own `impl`; the trait's path takes any type that has it.
+#[test]
+fn a_path_through_a_type_takes_a_receiver_of_that_type() {
+    let items = "trait Code { fn code(self) -> u8; fn twice(self) -> u8 { self.code() * 2 } }\n#[derive(Repr)] struct One { a: u8 }\n#[derive(Repr)] struct Two { a: u8 }\n\
+                 impl Code for One { fn code(self) -> u8 { 1 } }\nimpl Code for Two { fn code(self) -> u8 { 2 } }\n\
+                 impl Code for u8 { fn code(self) -> u8 { 3 } }\nimpl Code for u16 { fn code(self) -> u8 { 4 } }\n";
+    for (call, codes) in [
+        ("One::twice(One { a: 1 })", &[][..]),
+        ("Code::twice(Two { a: 1 })", &[]),
+        ("u16::code(3)", &[]),
+        ("One::twice(Two { a: 1 })", &["E0180"]),
+        ("One::encode(Two { a: 1 }).len() as u8", &["E0180"]),
+        ("One::code(Two { a: 1 })", &["E0180"]),
+        ("u8::code(3u16)", &["E0180"]),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}fn reads() -> u8 {{ {call} }}\n"));
+        assert_eq!(GenericSources::codes_of(&found), codes, "{call}: {found:?}");
+    }
+    let generic = |given: &str| GenericSources::codes_of(&GenericSources::standard_found(&format!("{items}fn reads<T: Code, U: Code>(t: T, u: U) -> u8 {{ T::code({given}) }}\n")));
+    assert_eq!(generic("t"), Vec::<String>::new());
+    assert_eq!(generic("u"), ["E0180"]);
+}

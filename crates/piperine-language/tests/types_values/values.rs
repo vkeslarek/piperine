@@ -266,8 +266,9 @@ fn comparing_an_enum_without_partial_ord_is_e0180() {
     for op in ["<", "<=", ">", ">="] {
         let (src, d) = CheckedSource::body_diagnostics("#[derive(Repr, PartialEq)]\nenum Md { Lo, Hi }", &format!("let x = Md::Lo {op} Md::Hi;"));
         assert_eq!(CheckedSource::codes(&d), ["E0180"], "{op}");
-        assert_eq!(CheckedSource::snippet(&src, &d[0]), "Md::Lo", "{op}");
-        assert!(d[0].diagnostic.message.contains("a type that derives `PartialOrd`"), "{}", d[0].diagnostic.message);
+        // re-pinned (T559, H.10 rule 1): the refusal is the operator's, at the operation, and names the missing trait
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), format!("Md::Lo {op} Md::Hi"), "{op}");
+        assert!(d[0].diagnostic.message.contains("`Md` has no `PartialOrd`"), "{}", d[0].diagnostic.message);
     }
     // FIX-07 AC 1: deriving `PartialOrd` types the comparison as `bool`.
     let got = CheckedSource::local_types("#[derive(Repr, PartialEq, PartialOrd)]\nenum Md { Lo, Hi }", "let a = Md::Lo < Md::Hi; let b = Md::Hi >= Md::Lo;", &["a", "b"]);

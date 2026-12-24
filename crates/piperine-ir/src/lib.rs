@@ -31,6 +31,7 @@ pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, Signal
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};
+pub use reading::net_windows::NetWindows;
 pub use reading::{Body, FaultFree, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
 pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{

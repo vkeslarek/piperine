@@ -94,16 +94,27 @@ impl UnwrapBody {
         assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
         let module = Modules::module(&compiled, body).expect("the gate's module");
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
+        // the values the params alone give are computed first, into their private pin, as a solver does before the terms
+        let prepared = Self::call(&handle, "prepared:values", gain, &[]).transpose()?.unwrap_or_default();
+        let out = Self::call(&handle, "terms", gain, &prepared).expect("the gate has terms")?;
+        Ok(f64::from_le_bytes(out.try_into().expect("a flow term is one f64")))
+    }
+
+    /// The bytes the function `name` of the gate writes, its prepared pin reading `prepared`; `None` for a shape with no such
+    /// function.
+    fn call(handle: &DeviceHandle, name: &str, gain: Option<f64>, prepared: &[u8]) -> Option<Result<Vec<u8>, CallError>> {
         let shape = handle.shape();
-        let k = ListedItems::items(&shape.functions).iter().position(|f| f.name.as_str() == "terms").expect("terms");
+        let k = ListedItems::items(&shape.functions).iter().position(|f| f.name.as_str() == name)?;
         let function = ListedItems::items(&shape.functions)[k];
+        let pins = ListedItems::items(&shape.discrete_pins);
         let reads: Vec<Vec<u8>> = ListedItems::items(&function.reads)
             .iter()
             .map(|c: &RawRead| match c.aspect {
                 aspect::CONTINUOUS_PIN_VALUE => {
-                    let name = ListedItems::items(&shape.continuous_pins)[c.index as usize].name;
-                    (if name.as_str() == "p" { 2.0f64 } else { 0.0 }).to_le_bytes().to_vec()
+                    let pin = ListedItems::items(&shape.continuous_pins)[c.index as usize].name;
+                    (if pin.as_str() == "p" { 2.0f64 } else { 0.0 }).to_le_bytes().to_vec()
                 }
+                _ if pins[c.index as usize].name.as_str() == "prepared:values" => prepared.to_vec(),
                 // the param `gain`: the tag byte (`Some` is 1), then its value (the derived-enum layout of an `Option` pin)
                 _ => {
                     let mut bytes = vec![u8::from(gain.is_some())];
@@ -113,11 +124,13 @@ impl UnwrapBody {
             })
             .collect();
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
+        // one write each: the prepared pin of the computation, the flow term of the gate
+        let written = ListedItems::items(&function.writes)[0];
+        let size = if name == "prepared:values" { pins[written.index as usize].layout.size as usize } else { 8 };
         let partials = function.partials.len();
-        let mut out = [0u8; 8];
+        let mut out = vec![0u8; size];
         let mut jac = vec![0.0; partials];
-        handle.evaluate(k as u32, &reads, &mut [&mut out[..]], &vec![1; partials], &mut jac)?;
-        Ok(f64::from_le_bytes(out))
+        Some(handle.evaluate(k as u32, &reads, &mut [&mut out[..]], &vec![1; partials], &mut jac).map(|_| out))
     }
 }
 

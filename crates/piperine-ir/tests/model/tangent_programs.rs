@@ -496,6 +496,39 @@ fn a_capture_only_an_unread_let_of_a_closure_reads_is_differentiated() {
 }
 
 #[test]
+fn a_compound_assignment_whose_operands_write_what_it_reads_keeps_its_value_and_its_derivatives() {
+    let array = Author::array_type();
+    let names = || vec![Local { name: "a".into(), value_type: Author::array_type(), mutable: true }, Local { name: "m".into(), value_type: ValueType::F64, mutable: true }];
+    // `let a = [v, 1.0]; let m = v; a[{ m = 2.0 * v; 0 }] *= m;`: the index runs before the value, so `a[0]` is 2v²
+    TangentPass::agrees("an index that writes what the value reads", 1.3, [5.2, 4.0], |b| {
+        let mut s = Writer::new(b);
+        let (first, one, start) = (s.variable(), s.real(1.0), s.variable());
+        let made = s.add(Expression::Array(vec![first, one]), array.clone());
+        let (bind_a, bind_m) = (s.bind(0, made), s.bind(1, start));
+        let (two, read) = (s.real(2.0), s.variable());
+        let double = s.binary(BinaryOp::Mul, two, read);
+        let (set, zero) = (s.assign(1, vec![], None, double), s.index(0));
+        let index = s.block(vec![set], Some(zero), ValueType::UnsignedInteger(64));
+        let m = s.local(1, ValueType::F64);
+        let scale = s.assign(0, vec![Projection::Index(index)], Some(BinaryOp::Mul), m);
+        let (held, zero) = (s.local(0, array.clone()), s.index(0));
+        Program { locals: names(), statements: vec![bind_a, bind_m, scale], value: s.element(held, zero) }
+    });
+    // `let a = [v, 1.0]; let m = v; m += { m *= 3.0; m };`: what the place held is read before the value runs, so `m` is v + 3v
+    TangentPass::agrees("a value that writes the place", 0.7, [4.0, 0.0], |b| {
+        let mut s = Writer::new(b);
+        let (first, one, start) = (s.variable(), s.real(1.0), s.variable());
+        let made = s.add(Expression::Array(vec![first, one]), array.clone());
+        let (bind_a, bind_m, three) = (s.bind(0, made), s.bind(1, start), s.real(3.0));
+        let triple = s.assign(1, vec![], Some(BinaryOp::Mul), three);
+        let m = s.local(1, ValueType::F64);
+        let right = s.block(vec![triple], Some(m), ValueType::F64);
+        let add = s.assign(1, vec![], Some(BinaryOp::Add), right);
+        Program { locals: names(), statements: vec![bind_a, bind_m, add], value: s.local(1, ValueType::F64) }
+    });
+}
+
+#[test]
 fn programs_written_at_random_have_the_derivatives_of_their_values() {
     let points = [0.7, -0.4];
     let tally = Tally::of(0..300, &points, false);

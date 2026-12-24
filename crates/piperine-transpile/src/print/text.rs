@@ -140,10 +140,12 @@ impl Text {
     }
 
     /// `v` as a Rust `f64` expression: the shortest decimal that parses back to the same bits,
-    /// always with a `.` or an exponent so it is a float literal; an infinity or a NaN by its
-    /// `f64` constant's name.
+    /// always with a `.` or an exponent so it is a float literal; an infinity or the NaN of
+    /// `f64::NAN` by its constant's name, and any other NaN by its bits, its sign and payload kept.
     pub fn real(v: f64) -> String {
-        if v.is_nan() {
+        if v.is_nan() && v.to_bits() != f64::NAN.to_bits() {
+            format!("f64::from_bits(0x{:016x}_u64)", v.to_bits())
+        } else if v.is_nan() {
             "f64::NAN".to_string()
         } else if v == f64::INFINITY {
             "f64::INFINITY".to_string()
@@ -213,6 +215,18 @@ impl Text {
             spelled.push_str("_u5f");
         }
         format!("{spelled}_k{}", capitals.join("_"))
+    }
+
+    /// `name` written inside the string literal of a `format!` of the generated code, where it reads as it is: quotes and
+    /// backslashes are escaped and braces are doubled.
+    pub fn in_format(name: &str) -> String {
+        name.chars()
+            .map(|letter| match letter {
+                '{' => "{{".to_string(),
+                '}' => "}}".to_string(),
+                other => other.escape_debug().to_string(),
+            })
+            .collect()
     }
 
     /// The Rust name of an instance of a generic type, `Pair<f64>`: spelled as a generic instance and in upper camel
@@ -377,7 +391,9 @@ mod tests {
         assert_eq!(Text::real(f64::INFINITY), "f64::INFINITY");
         assert_eq!(Text::real(f64::NEG_INFINITY), "f64::NEG_INFINITY");
         assert_eq!(Text::real(f64::NAN), "f64::NAN");
-        assert_eq!(Text::real(f64::from_bits(0x7ff8_0000_0000_0001)), "f64::NAN");
+        // re-pinned (§3.9.6, finding 11a of the conformance queue): a NaN keeps its sign and payload, which `f64::NAN` drops
+        assert_eq!(Text::real(f64::from_bits(0x7ff8_0000_0000_0001)), "f64::from_bits(0x7ff8000000000001_u64)");
+        assert_eq!(Text::real(f64::from_bits(0xfff8_0000_0000_0000)), "f64::from_bits(0xfff8000000000000_u64)");
 
         // the subnormals: the smallest, the largest, and a spread between them
         let smallest_normal = f64::MIN_POSITIVE.to_bits();

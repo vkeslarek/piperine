@@ -6,6 +6,8 @@
 //! (`piperine_plan::CompositeLayout`); `CellShape` is the type read once from the arena, so a
 //! decoder needs no `Ir`.
 
+use std::borrow::Cow;
+
 use piperine_ir::{TagWidth, TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::leaf_input::LeafInput;
@@ -160,10 +162,23 @@ impl CellShape {
     /// payload leaf of a variant is one of the shape although the value holds another variant, and so is
     /// `Some.0` of an `Option` that holds nothing. `<path>.tag` names the variant column at `<path>` too.
     pub fn can_hold_leaf(&self, path: &str) -> bool {
+        // a subscript of an array is counted, never looked up among the leaves of every element
+        if let CellShape::Array(element, length) = self {
+            return CellShape::subscript(path).is_some_and(|(index, rest)| index < *length && element.can_hold_leaf(rest.strip_prefix('.').unwrap_or(rest)));
+        }
         let mut leaves = Vec::new();
         self.collect_leaves("", &mut leaves);
         let column = LeafPath::tag_column(path);
         leaves.iter().any(|(candidate, ty)| candidate == path || (ty.is_none() && column == Some(candidate.as_str())))
+    }
+
+    /// The subscripts that name each element of the array at `path` (`[1]` of a nested array), down to the elements that are no array:
+    /// none when there is no array there, and for one whose elements are read by their fields only.
+    pub(crate) fn elements_below(&self, path: &str) -> Vec<String> {
+        let mut leaves = Vec::new();
+        self.collect_leaves("", &mut leaves);
+        let below = leaves.iter().filter_map(|(leaf, _)| leaf.strip_prefix(path));
+        below.filter(|rest| rest.starts_with('[') && !rest.contains('.')).map(str::to_string).collect()
     }
 
     /// The variants whose tag is the leaf `path` (`tag`, `st.Data.mode.tag`), each as `(discriminant, name)`: what a write of
@@ -191,6 +206,10 @@ impl CellShape {
     /// The type of the scalar leaf `path` (`binary`, `p.x`, `num[2]`, `Data.n`, `Some.0`); `None` for a path that names no
     /// scalar of the shape: none at all, or an enum's tag (an `Option`'s among them), whose type is its layout's.
     pub fn leaf_type(&self, path: &str) -> Option<ValueType> {
+        if let CellShape::Array(element, length) = self {
+            let (_, rest) = CellShape::subscript(path).filter(|(index, _)| index < length)?;
+            return element.leaf_type(rest.strip_prefix('.').unwrap_or(rest));
+        }
         let mut leaves = Vec::new();
         self.collect_leaves("", &mut leaves);
         leaves.into_iter().find(|(candidate, _)| candidate == path).and_then(|(_, ty)| ty)
@@ -218,6 +237,12 @@ impl CellShape {
             }
             CellShape::Levels(levels) => (0..*levels).for_each(|level| found.push((format!("{prefix}[{level}]"), Some(ValueType::Bool)))),
         }
+    }
+
+    /// The subscript `path` starts with, and what follows it: `[3].x` is 3 and `.x`.
+    fn subscript(path: &str) -> Option<(usize, &str)> {
+        let (index, rest) = path.strip_prefix('[')?.split_once(']')?;
+        Some((index.parse().ok()?, rest))
     }
 
     /// The bytes of the fields of a variant.
@@ -640,6 +665,52 @@ impl CompositeCell {
     }
 }
 
+/// The part of the bytes of an array that the subscripts leading a leaf path name: of `[5]` of 2^32 elements, the bytes
+/// of that element and no other.
+pub(crate) struct ArrayPart<'s> {
+    /// Where the part starts in the bytes of the whole value.
+    pub(crate) offset: usize,
+    /// What the part holds: the whole shape, or each array the path subscripts down to an array of its one element.
+    pub(crate) shape: Cow<'s, CellShape>,
+    /// The leaf within the part, every subscript taken now `[0]`.
+    pub(crate) leaf: Option<String>,
+}
+
+impl<'s> ArrayPart<'s> {
+    /// The part of a value of `shape` that `leaf` names: the whole of it for no leaf, and for one that subscripts no array.
+    pub(crate) fn of(shape: &'s CellShape, leaf: Option<&str>) -> ArrayPart<'s> {
+        let Some(path) = leaf else { return ArrayPart { offset: 0, shape: Cow::Borrowed(shape), leaf: None } };
+        let (offset, shape, rest) = ArrayPart::subscripted(shape, path);
+        ArrayPart { offset, shape, leaf: Some(rest) }
+    }
+
+    /// The offset, shape and remaining path of `path` in `shape`.
+    fn subscripted(shape: &'s CellShape, path: &str) -> (usize, Cow<'s, CellShape>, String) {
+        if let CellShape::Array(element, length) = shape
+            && let Some((index, rest)) = CellShape::subscript(path)
+            && index < *length
+        {
+            let (offset, part, rest) = ArrayPart::subscripted(element, rest);
+            let narrowed = match part {
+                Cow::Borrowed(_) if *length == 1 => Cow::Borrowed(shape),
+                part => Cow::Owned(CellShape::Array(Box::new(part.into_owned()), 1)),
+            };
+            return (index * element.width() + offset, narrowed, format!("[0]{rest}"));
+        }
+        (0, Cow::Borrowed(shape), path.to_string())
+    }
+
+    /// The bytes of the part among `whole`, the bytes of the whole value; `None` when `whole` ends before it.
+    pub(crate) fn within<'b>(&self, whole: &'b [u8]) -> Option<&'b [u8]> {
+        whole.get(self.offset..self.offset.checked_add(self.shape.width())?)
+    }
+
+    /// The place of the part among the bytes of the whole value.
+    pub(crate) fn range(&self) -> std::ops::Range<u64> {
+        self.offset as u64..(self.offset + self.shape.width()) as u64
+    }
+}
+
 /// One leaf of a value.
 struct CellLeaf {
     /// Its dotted path from the value.
@@ -711,6 +782,22 @@ mod tests {
                 TableCell::Absent => "absent".into(),
             }
         }
+    }
+
+    #[test]
+    fn an_element_of_a_huge_array_is_found_by_its_subscript_and_is_its_bytes_alone() {
+        // 2^40 elements of 2 bytes: element 5 lies at byte 10 and is 2 bytes long. Listing the leaves of every element
+        // would not end, so each answer here is counted from the subscript
+        let element = CellShape::Scalar(ValueType::UnsignedInteger(16));
+        let shape = CellShape::Array(Box::new(element.clone()), 1 << 40);
+        assert!(shape.can_hold_leaf("[5]") && !shape.can_hold_leaf("[1099511627776]") && !shape.can_hold_leaf("[5].a"));
+        assert_eq!(shape.leaf_type("[5]"), Some(ValueType::UnsignedInteger(16)));
+        let part = ArrayPart::of(&shape, Some("[5]"));
+        assert_eq!((part.range(), part.leaf.as_deref()), (10..12, Some("[0]")));
+        assert_eq!(*part.shape, CellShape::Array(Box::new(element.clone()), 1));
+        // of an array of arrays, `[r][c]` is one element: 3 rows in, 4 across of 8, is element 28
+        let rows = CellShape::Array(Box::new(CellShape::Array(Box::new(element), 8)), 1 << 30);
+        assert_eq!(ArrayPart::of(&rows, Some("[3][4]")).range(), 56..58);
     }
 
     #[test]

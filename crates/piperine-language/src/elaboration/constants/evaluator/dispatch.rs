@@ -6,7 +6,7 @@ use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
-use crate::types::{AnyArgument, ArgumentMatch, AssociatedRead, Callee, ConstTerm, GenericBound, GenericSignature, GenericValue, InherentDispatch, Length, MatchContext, Substitution, CheckedType, Types};
+use crate::types::{AnyArgument, ArgumentMatch, AssociatedRead, Callee, CalleeMethod, ConstTerm, GenericBound, GenericSignature, GenericValue, InherentDispatch, IntrinsicBinding, Length, MatchContext, Substitution, CheckedType, Types};
 
 impl ConstEval<'_, '_> {
     /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type
@@ -102,6 +102,19 @@ impl ConstEval<'_, '_> {
         let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
         let (chosen, _) = self.chosen_impl(trait_decl, receiver, &wanted, self.types.bound_supertraits(expr))?;
         self.item_of(chosen, item, &name)
+    }
+
+    /// The row of the engine the call `expr` runs in this instance: the one the check recorded, or, for a call through a bound
+    /// (`r.rev()` with `T: Reversible<u8>`), the one the function of the chosen `impl` is. `None` for a call of a function with
+    /// a body, an operator and a built-in read.
+    pub(in crate::elaboration) fn called_row(&mut self, expr: BodyExpressionId) -> Option<CalleeMethod> {
+        if let Some(row) = self.types.method(expr) {
+            return Some(row);
+        }
+        let Some(Callee::Bound { item }) = self.types.callee(expr) else { return None };
+        let receiver = self.typed(*self.design.called_operands(expr).first()?)?;
+        let function = self.bound_implementation(expr, item, &receiver)?;
+        self.design.language_items().item(function).and_then(IntrinsicBinding::method)
     }
 
     /// The arguments of the generic `impl` the call `expr` through a bound runs on a receiver of type `receiver`, by its

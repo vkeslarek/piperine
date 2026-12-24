@@ -41,7 +41,7 @@ pub(crate) use parts::ProtocolParts;
 use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -68,12 +68,24 @@ impl ProtocolOptions {
         ProtocolOptions { seconds_per_tick, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
     }
 
+    /// `t` seconds as a count of ticks, not rounded, by the rule of the discrete side's own clock
+    /// (`TickResolution::count`): past 2^50 ticks the quotient errs by up to half a tick and more, as the `f64` nearest
+    /// 1e-15 is not 1e-15, so a tick that is a whole part of a second counts by its number in one.
+    pub fn count(&self, t: f64) -> f64 {
+        let quotient = t / self.seconds_per_tick;
+        if quotient.abs() < (1_i64 << 50) as f64 {
+            return quotient;
+        }
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if 1.0 / per_second == self.seconds_per_tick { t * per_second } else { quotient }
+    }
+
     /// The last tick not after `t` seconds: the tick an analysis that stops at `t` settles last. A time a few ulps short
     /// of a tick (a sum of controller steps) is that tick: the slack is relative, as the error of the sum is, and stays
     /// under half a tick, so a step never ends a tick or more past the proposal (nor past the `CAP` bound the proposal
     /// honors).
     pub fn floor_tick(&self, t: f64) -> Tick {
-        let ticks = t / self.seconds_per_tick;
+        let ticks = self.count(t);
         (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
     }
 }
@@ -275,7 +287,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Rounds a time in seconds to the nearest protocol tick.
     pub(super) fn tick(&self, t: f64) -> Tick {
-        (t / self.options.seconds_per_tick).round() as Tick
+        self.options.count(t).round() as Tick
     }
 
     /// The last tick not after `t` (a step never ends past what was proposed): `ProtocolOptions::floor_tick`.
@@ -452,7 +464,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             self.collect(SideAnalysisKind::Transient);
 
             // Steps 3 and 4: one analog attempt to t_c.
+            let mut closed = ClosedCrossings::default();
             let accepted = if unknowns {
+                if let Some(start) = &c.discrete {
+                    closed = self.discrete.closed_crossings(start, tick_c);
+                }
+                self.analog.close_crossings(&closed.over_the_step);
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
@@ -475,6 +492,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 AcceptedSolution::default()
             };
             self.samples = accepted.samples;
+            // a step retaken to a crossing whose guard turned out false there ends at no time point (docs/spec §13 rule 5)
+            let silent = retaken
+                && matches!(advanced, AdvanceOutcome::Reached)
+                && !accepted.fired.is_empty()
+                && accepted.fired.iter().all(|net| closed.at_the_end.contains(net));
+            let settle = settle && !silent;
             // what the host waits for that arrives with the step: a time point, whatever the instant is a landing for
             let mut arrival = accepted.host_crossings;
             arrival.extend(self.host.iter().flat_map(|host| host.times_at(tick_c)));
@@ -588,7 +611,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let advanced = advanced?;
         self.delivery.stream_instants(None);
         match advanced {
-            AdvanceOutcome::Reached => {}
+            // a step made for the variables the host reads alone ends at no time point of the design
+            AdvanceOutcome::Reached => settle = tick_c == target || !self.analog.only_observes(),
             AdvanceOutcome::Landing { tick, cause } => {
                 tick_c = tick;
                 settle = cause.is_time_point();
@@ -627,6 +651,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// instant) after the traces it drew are kept. A rejected attempt, or a crossing that landed earlier inside the step
     /// (a tick at least one shorter), is a retake; a converged one is accepted and its crossings fired at `(t_c, 0)`.
     fn attempt_step(&mut self, tick_c: Tick, t_c: f64, landing: bool, now_tick: Tick) -> Result<StepAttempt> {
+        self.observe_variables().map_err(|e| Self::at(t_c, e))?;
         let attempt = self.analog.attempt(self.offset(tick_c), landing).map_err(|e| Self::at(t_c, e))?;
         let analog = &mut self.analog;
         self.delivery.keep_traces(SideAnalysisKind::Transient, |out| analog.drain_traces(out));
@@ -660,6 +685,16 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             self.discrete.fire(*net, tick_c).map_err(|e| Self::at(t_c, e))?;
         }
         Ok(StepAttempt::Accepted(accepted))
+    }
+
+    /// Brings the values only a variable of the host reads up to date on the analog side, before it solves. Whether one changed.
+    pub(super) fn observe_variables(&mut self) -> Result<bool> {
+        let changes = self.discrete.take_observed()?;
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        self.analog.observe(&changes);
+        Ok(true)
     }
 
     /// How the accepted step ended: on the landing the discrete side found, on the crossing it was

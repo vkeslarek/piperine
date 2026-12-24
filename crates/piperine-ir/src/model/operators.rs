@@ -64,6 +64,16 @@ impl<'a> OperatorHandle<'a> {
         &self.record.name
     }
 
+    /// The name of the module placed, as written.
+    pub fn module(&self) -> &'a str {
+        &self.record.module
+    }
+
+    /// Where the placement is written.
+    pub fn origin(&self) -> &'a IrOrigin {
+        &self.record.origin
+    }
+
     /// The params of the operator, in declaration order.
     pub fn params(&self) -> &'a [HoistedParam] {
         &self.record.params

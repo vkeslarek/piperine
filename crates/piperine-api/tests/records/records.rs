@@ -472,6 +472,20 @@ fn diag03_ac3_warning_raised_run_write_record_sim() {
 }
 
 #[test]
+fn a_slew_without_one_of_its_limits_raises_no_warning() {
+    // §22.2.10: a limit left out is no limit on that side, a use the module is for. The watch of that side has nothing to compare the
+    // rate with, and must not say `W0501` (§17.3) at every solution. The operand goes from 0 to 2 V in 2 us and stays: the limited side
+    // rises at 0.5 V/us, so it is at 1.5 V at 3 us, and the other follows the operand to 2 V
+    let modules = "module Limited(x: Electrical) { signal seen: Bit = false; let up = slew(v(x), Some(0.5e6), None); let down = slew(v(x), None, Some(0.5e6)); }\n\
+        module Ramp(x: Electrical) {}\nanalog for Ramp { v(x) +> (1.0e6 * now()).min(2.0); }\n\
+        digital for Limited { on at(3u) { emit(\"r\", up: (up * 1000.0).round(), down: (down * 1000.0).round()); } }\n";
+    let records = RecordRun::records(&RecordSource::design(modules, "    signal x: Electrical;\n    let ramp = Ramp(x);\n    let m = Limited(x);\n"));
+    let [record] = records.as_slice() else { panic!("the one record of the design, found {records:?}") };
+    assert_eq!(record.stream, "r", "{record:?}");
+    assert_eq!(record.fields, [("up", 1500.0), ("down", 2000.0)].map(|(name, value)| (name.to_string(), RecordField::Real(value))), "{record:?}");
+}
+
+#[test]
 fn elab08_ac2_text_chosen_run_time_field_emit_m() {
     // ELAB-08 AC 2 (§22.9.1 rule 3, ABI §1.7): a text chosen at run time is a field, written where it stands or returned by a
     // function; the record carries the text of the leaf the selector names. `k` is 0 at the start and 5 from 1 us on
@@ -681,4 +695,18 @@ fn a_pss_run_delivers_the_records_of_its_operating_point_and_of_its_period() {
     assert_eq!(records.iter().filter(|r| GuardedRun::time(r) == 0.0).count(), 1, "{records:?}");
     assert!(records.iter().all(|r| GuardedRun::time(r) == 0.0 || (GuardedRun::time(r) > 8e-6 && GuardedRun::time(r) <= 12.5e-6)), "{records:?}");
     assert!(records.iter().any(|r| GuardedRun::time(r) > 8e-6), "{records:?}");
+}
+
+#[test]
+fn an_emitted_struct_and_enum_with_derive_repr_are_the_record() {
+    // COMPAT-02: an emitted struct and an emitted enum with `#[derive(Repr)]` are the fields of the record, the struct a
+    // composite of its fields and the enum, which holds nothing, the name of its variant
+    let text = "#[derive(Repr)]\nstruct Pair { a: u8, b: bool }\n#[derive(Repr)]\nenum Mode { Off, On }\n\
+                module Top() {}\ndigital for Top { on at(1u) { emit(\"s\", p: Pair { a: 3, b: true }, m: Mode::On); } }\n";
+    let records = RecordRun::records(text);
+    let [record] = records.as_slice() else { panic!("one record: {records:?}") };
+    let [(p, RecordField::Composite(pair)), (m, mode)] = record.fields.as_slice() else { panic!("a composite and a variant: {record:?}") };
+    assert_eq!((p.as_str(), m.as_str()), ("p", "m"));
+    assert_eq!(pair.leaves(), [("a".to_string(), TableCell::Integer(3)), ("b".to_string(), TableCell::Bool(true))]);
+    assert_eq!(mode, &RecordField::Variant("On".to_string()));
 }

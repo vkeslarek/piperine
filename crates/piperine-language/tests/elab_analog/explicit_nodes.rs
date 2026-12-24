@@ -1,9 +1,10 @@
 //! Scope: the explicit nodes of a module (Part II §6 rule 19): a signal-flow `signal` whose one potential contribution does not
 //! read it is its expression, so the body has no node, no branch and no contribution for it. Each source is a module `M` placed
-//! by `Top`; the node that keeps its unknown (it reads itself, or an instance compiled apart reads it) is pinned beside it. An element
+//! by `Top`; the node that keeps its unknown (it reads itself, or an instance compiled apart or the host reads it) is pinned beside it. An element
 //! of an array of signals is judged as a signal is, each element apart.
 
 use piperine_ir::Ir;
+use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
@@ -41,6 +42,25 @@ impl Signals {
     fn solved(ir: &Ir) -> String {
         ObservableLines::split(&ir.print_structural()).0
     }
+}
+
+#[test]
+fn a_signal_the_host_names_keeps_its_unknown() {
+    let source = "module M(a: Electrical) { signal q: VSignal; signal w: [VSignal; 2]; signal x: VSignal; }\n\
+                  analog for M { v(q) +> 2.0 * v(a, gnd); v(w[0]) +> v(a, gnd); v(w[1]) +> 3.0 * v(a, gnd); v(x) +> 4.0 * v(a, gnd); }\n\
+                  module Top() { signal a: Electrical; signal e: VSignal; let m = M(a); }\nanalog for Top { v(e) +> 2.0 * v(a, gnd); }";
+    let nodes = |entries: &[&str], reads_top: bool| -> (Vec<String>, Vec<String>) {
+        let design = SourceElaboration::design(source);
+        let overrides = StructuralOverrides::none().with_read_nodes(entries.iter().copied(), reads_top);
+        let ir = Elaborator::new(&design).run_with("Top", &overrides).unwrap_or_else(|d| panic!("elaboration refused: {d:?}"));
+        (Signals::nodes_of(&ir, "Top"), Signals::nodes_of(&ir, "M"))
+    };
+    let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    assert_eq!(nodes(&[], false), (names(&["a"]), names(&["a"])), "no reader outside the solve");
+    assert_eq!(nodes(&[], true), (names(&["a", "e"]), names(&["a"])), "the signals of the top, and none of a child");
+    // a quantity of two paths names both, and an element its whole array
+    assert_eq!(nodes(&["v(Top.m.q, e)"], false), (names(&["a", "e"]), names(&["a", "q"])));
+    assert_eq!(nodes(&["m.w[1]"], false), (names(&["a"]), names(&["a", "w[0]", "w[1]"])));
 }
 
 #[test]
@@ -254,4 +274,67 @@ fn a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression() {
     let through = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> v(q);");
     let written = Signals::design("", "let q = c * v(a, o); i(a, o) +> q;");
     assert_eq!(Signals::solved_bodies(&through), Signals::solved_bodies(&written));
+}
+
+#[test]
+fn a_signal_a_carrier_or_the_time_moves_alone_is_explicit_for_the_solve_alone() {
+    // read by the solve, the expression stands for the unknown; read by a reaction, or by nothing, the node keeps its unknown: the
+    // reaction reads the value of the last solution (§17.2), and the change of the carrier is a time point
+    let design = |items: &str, block: &str, reactions: &str| {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical) {{ signal n: Bit<u8> = 0; signal seen: Bit<u8> = 0; {items} }}\nanalog for M {{ {block} }}\n\
+             digital for M {{ on at(1n) {{ n <- 1; }} {reactions} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}"
+        );
+        Signals::nodes(&SourceElaboration::ir(&source, "Top"))
+    };
+    let (alone, with) = (["a", "o"], ["a", "o", "q"]);
+    let samples = "on at(2n) { if v(q) > 0.5 { seen <- 1; } }";
+    for value in ["n as f64", "1e6 * now()", "n as f64 * v(a, gnd)"] {
+        let defined = format!("v(q) +> {value};");
+        let read = format!("{defined} i(a, o) +> 1n * v(q);");
+        assert_eq!(design("signal q: VSignal;", &read, ""), alone, "`{value}`, read by the solve");
+        assert_eq!(design("signal q: VSignal;", &defined, "on cross(q) { seen <- 1; }"), alone, "`{value}`, crossed");
+        assert_eq!(design("signal q: VSignal;", &read, samples), with, "`{value}`, read by a reaction too");
+        assert_eq!(design("signal q: VSignal;", &defined, ""), with, "`{value}`, read by nothing");
+        // through a `let` of the module's body
+        assert_eq!(design("signal q: VSignal; let twice = 2.0 * v(q);", &format!("{defined} i(a, o) +> 1n * twice;"), ""), alone, "`{value}`, read by the solve through a `let`");
+        assert_eq!(design("signal q: VSignal; let twice = 2.0 * v(q);", &defined, "on at(2n) { if twice > 0.5 { seen <- 1; } }"), with, "`{value}`, read by a reaction through a `let`");
+    }
+    // one that moves with unknowns alone has the value of the unknown wherever it is read
+    assert_eq!(design("signal q: VSignal;", "v(q) +> 2.0 * v(a, gnd);", samples), alone);
+    // each element of an array is judged by the same rule
+    let elements = design("signal q: [VSignal; 3];", "v(q[0]) +> n as f64; v(q[1]) +> 2.0 * v(q[0]); v(q[2]) +> n as f64; i(a, o) +> 1n * v(q[2]);", "on at(2n) { if v(q[1]) > 0.5 { seen <- 1; } }");
+    assert_eq!(elements, ["a", "o", "q[1]"], "a reaction reads `q[1]`, and the solve reads the two others for it and for the current");
+}
+
+#[test]
+fn a_signal_over_a_param_the_host_may_set_keeps_its_unknown_for_a_reader_outside_the_solve() {
+    // a reaction at the instant of a `set` reads the new value of the param and the left value of the potential (§15.2)
+    let design = |items: &str, block: &str, reactions: &str| {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical) {{ gain: f64 = 2.0; signal seen: Bit<u8> = 0; {items} }}\nanalog for M {{ {block} }}\n\
+             digital for M {{ {reactions} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}"
+        );
+        Signals::nodes(&SourceElaboration::ir(&source, "Top"))
+    };
+    let samples = "on at(2n) { if v(q) > 0.5 { seen <- 1; } }";
+    let defined = "v(q) +> gain * v(a, gnd);";
+    assert_eq!(design("signal q: VSignal;", defined, samples), ["a", "o", "q"]);
+    assert_eq!(design("signal q: VSignal;", &format!("{defined} i(a, o) +> 1n * v(q);"), "on cross(q) { seen <- 1; }"), ["a", "o"], "read by the solve alone");
+    assert_eq!(design("signal q: VSignal;", defined, ""), ["a", "o"], "read by nothing");
+    // each element of an array is judged by the same rule
+    let elements = design("signal q: [VSignal; 2];", "v(q[0]) +> gain * v(a, gnd); v(q[1]) +> gain * v(a, gnd);", "on at(2n) { if v(q[1]) > 0.5 { seen <- 1; } }");
+    assert_eq!(elements, ["a", "o", "q[1]"]);
+}
+
+#[test]
+fn a_contribution_that_can_panic_is_evaluated_by_the_block_whether_or_not_anything_reads_it() {
+    // §10 rule 10: an `analog` block is evaluated in every solve, the contribution to an explicit node with it
+    let faults = |value: &str| {
+        let ir = Signals::design("signal q: VSignal;", &format!("v(q) +> {value};"));
+        assert_eq!(Signals::nodes(&ir), ["a", "o"], "`{value}` is explicit");
+        ir.bodies().find(|body| body.name() == "M").expect("the body M").can_fault()
+    };
+    assert!(faults("if v(a, gnd) > 1.0 { panic(\"too high\") } else { 0.0 }"));
+    assert!(!faults("2.0 * v(a, gnd)"), "a value that cannot fault adds nothing to a solve");
 }

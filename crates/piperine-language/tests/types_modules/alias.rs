@@ -167,3 +167,25 @@ fn an_impl_on_an_alias_is_one_for_the_type_with_the_arguments_it_fixes() {
     let twice = AliasNames::checked(&format!("{items}impl Tagged for Fifo<u8> {{}}\nmodule Top() {{}}"));
     assert!(twice.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "`Fifo<u8>` has the `impl` of `F8`: {twice:?}");
 }
+
+#[test]
+fn a_bound_value_of_an_alias_that_reads_a_param_is_e0321() {
+    // §8.6.4: "A namespace has no params, so a bound value never reads one (`E0321`)": a param of the module, through a chain of
+    // aliases and inside a larger expression too; a name that is no param is the one nothing declares, and a constant or a const
+    // generic of that name is read
+    let read = |items: &str| {
+        let design = AliasNames::design(&format!("{}{items}\nmodule Top() {{}}\n", AliasNames::CELL));
+        design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>()
+    };
+    for (items, codes) in [
+        ("alias A = Cell { r: r };", &["E0321"][..]),
+        ("alias A = Cell { r: 2.0 * a };", &["E0321"]),
+        ("alias B = A { a: r };\nalias A = Cell { r: 1k };", &["E0321"]),
+        ("alias A = Cell { r: missing };", &["E0161"]),
+        ("const r: f64 = 2.0;\nalias A = Cell { r: r };", &[]),
+    ] {
+        assert_eq!(read(items), codes, "{items}");
+    }
+    let design = AliasNames::design(&format!("{}alias A = Cell {{ r: r }};\n", AliasNames::CELL));
+    assert_eq!(AliasNames::at(&design, "E0321"), ["r"]);
+}

@@ -302,10 +302,13 @@ impl<'b> Demands<'b> {
         let mut works = needed;
         for operand in operands.iter().rev() {
             works |= self.expression(*operand, order);
-        }
-        // `place op= value` reads what the place held before the value runs, whatever the value then assigns to the local
-        if let Statement::Assign { place, operator: Some(_), .. } = data {
-            self.demand(place.local, held_before);
+            // `place op= value` reads what the place held after its indexes run and before its value does, whatever the value
+            // then assigns to the local
+            if let Statement::Assign { place, operator: Some(_), value } = data
+                && operand == value
+            {
+                self.demand(place.local, held_before);
+            }
         }
         works
     }

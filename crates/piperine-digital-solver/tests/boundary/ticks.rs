@@ -52,6 +52,16 @@ fn a_time_outside_the_tick_range_is_e0502() {
 }
 
 #[test]
+fn a_whole_second_is_its_own_tick_past_2_to_the_52() {
+    // §15 T2: 7 s and 8 s over the f64 nearest 1e-15 are one tick short
+    for seconds in 1..=9_i64 {
+        assert_eq!(TickResolution::default().tick_of(seconds as f64), Ok(DigitalTick(seconds * 1_000_000_000_000_000)));
+    }
+    // a tick that is no whole part of a second
+    assert_eq!(TickCounts::ticks(3.0).tick_of(3.0 * 2.0_f64.powi(51)), Ok(DigitalTick(1 << 51)));
+}
+
+#[test]
 fn a_nan_delay_is_e0435() {
     match TickResolution::default().due(DigitalTick(0), f64::NAN) {
         Err(DigitalError::NanDelay { code, .. }) => assert_eq!(code, "E0435"),

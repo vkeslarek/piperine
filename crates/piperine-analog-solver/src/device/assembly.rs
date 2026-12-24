@@ -7,7 +7,7 @@
 //! solve reads fails it, naming instance, cell and origin (A4).
 
 use num_complex::Complex64;
-use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
@@ -502,9 +502,31 @@ impl Assembly {
         Ok(acc)
     }
 
-    /// Whether an analog function writes what a run is told whatever it solves for: a trace, a crossing or a step bound.
+    /// Evaluates again, at the accepted solution `x` at `amb.time`, the functions that write operating-point variables, on the
+    /// discrete values as they stand now: a value only a variable reads changed after the solution was accepted, and no other
+    /// function reads it. Nothing else of the solution moves.
+    pub fn refresh_variables(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
+        for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
+            for (function, _) in inst.variables.iter().filter_map(|variable| variable.value) {
+                let f = &inst.functions[function];
+                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
+                st.functions[function].call(inst, f, &ctx, &mut self.scratch)?;
+            }
+            Watches::new(inst).accept_variables(st);
+        }
+        Ok(())
+    }
+
+    /// The event pin the crossing `watch` of instance `instance` fires, both as `Rising` numbers them; `None` when there is none.
+    pub fn crossing_event(&self, instance: usize, watch: usize) -> Option<EventPinIndex> {
+        self.plan.instances.get(instance)?.crossings.get(watch).map(|crossing| crossing.event)
+    }
+
+    /// Whether an analog function tells a run something whatever it solves for: a trace, a crossing or a step bound it writes, or the
+    /// fault of one that writes nothing and is called for that alone (ABI §7.2).
     pub fn reports(&self) -> bool {
-        self.has_crossings() || self.plan.instances.iter().any(|inst| !inst.step_bounds.is_empty() || !inst.traces.is_empty())
+        let is_told = |inst: &DeviceInstancePlan| !inst.step_bounds.is_empty() || !inst.traces.is_empty() || inst.functions.iter().any(|function| function.write_lengths.is_empty());
+        self.has_crossings() || self.plan.instances.iter().any(is_told)
     }
 
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).

@@ -56,13 +56,30 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                 BodyExpressionKind::Match { arms, .. } if chooses(Vec::new(), arms.iter().map(|arm| arm.body).collect()) => roots.extend(kind.conditions()),
                 // a function that gives a node chooses it by the values it is given
                 BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } if self.yields_hardware(expression) => roots.extend(arguments.iter().map(|argument| argument.value)),
-                BodyExpressionKind::For { iter, body, .. } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*iter),
                 BodyExpressionKind::Call { arguments, .. } if self.reads_a_table(expression) => roots.extend(arguments.get(1).map(|table| table.value)),
-                BodyExpressionKind::While { condition, body } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*condition),
                 _ => {}
             }
         }
+        roots.extend(self.trip_counts());
         roots
+    }
+
+    /// What decides the trip count of each loop whose body places or contributes (row 18): what a `for` goes over, the condition of a
+    /// `while`.
+    pub(in crate::types) fn trip_counts(&self) -> Vec<BodyExpressionId> {
+        let mut counts = Vec::new();
+        for index in 0..self.design.expression_count() {
+            let expression = BodyExpressionId(index as u32);
+            if self.types.value_type(expression).is_none() {
+                continue;
+            }
+            match &self.design.expression_node(expression).kind {
+                BodyExpressionKind::For { iter, body, .. } if self.builds_structure(&body.statements, std::iter::empty()) => counts.push(*iter),
+                BodyExpressionKind::While { condition, body } if self.builds_structure(&body.statements, std::iter::empty()) => counts.push(*condition),
+                _ => {}
+            }
+        }
+        counts
     }
 
     /// Whether the call `expression` is one of `table_model`, whose second argument is its table.

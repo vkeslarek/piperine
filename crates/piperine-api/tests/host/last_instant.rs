@@ -286,6 +286,29 @@ fn another_analysis_or_state_is_refused() {
 }
 
 #[test]
+fn an_end_of_a_sweep_that_is_not_finite_is_refused_at_the_instant() {
+    // Part VIII §23.1: the ends a request refuses for a run alone are refused here too, `P0010` naming the end, and the run stays
+    let (mut session, transient) = LastInstantBench::finished_printing(LastInstantBench::RC, &["mid"]);
+    let swept = |from: f64, to: f64| RequestAnalysis::Dc { sweep: "r1.r".into(), from, to, step: 1e3 };
+    let frequency = |from: f64, to: f64| RequestAnalysis::Ac { from, to, grid: RequestGrid::PerDecade(1) };
+    let cases = [
+        (swept(1e3, f64::INFINITY), "`to`"),
+        (swept(f64::NAN, 1e3), "`from`"),
+        (frequency(1.0, f64::INFINITY), "`to`"),
+        (frequency(f64::NAN, 1e3), "`from`"),
+        (frequency(0.0, 1e3), "`from`"),
+        // more points than the limit of 10000000: 1e9 of a step of 1e3, and a ratio `to / from` that is infinite
+        (swept(1e3, 1e12), "`step`"),
+        (frequency(1e-300, 1e300), "`per_decade`"),
+    ];
+    for (analysis, key) in cases {
+        let (code, text) = LastInstantOutput::refusal(session.analyze_here(analysis, &[], &mut Ignore));
+        assert!(code == "P0010" && text.contains(key), "{key}: {code}: {text}");
+    }
+    assert_eq!(format!("{:?}", session.table()), format!("{transient:?}"));
+}
+
+#[test]
 fn a_mixed_design_runs_each_analysis_with_the_entries_it_can_give() {
     // with no `print` of its own an analysis takes the entries of the run's `print` it can give: the discrete net `armed`
     // is in `op` and `dc`, and left out of `ac` and `noise`

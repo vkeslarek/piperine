@@ -99,9 +99,9 @@ impl StructureLowering<'_, '_, '_> {
             let DeclarationKind::Param(p) = &data.kind else { continue };
             let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let (default, default_over_params) = match p.default {
-                Some(expr) => match self.fold_param_value(expr, &Bindings::new()) {
+                Some(expr) => match self.fold_default_alone(expr) {
                     Ok(value) => (Some(value), None),
-                    Err(ConstFault::UnboundParam { .. }) if self.reads_earlier_params_only(module, param, expr) => (None, Some(expr)),
+                    Err(ConstFault::UnboundParam { .. }) if self.reads_earlier_params_only(module, param, expr, p.value_type) => (None, Some(expr)),
                     Err(ConstFault::UnboundParam { .. }) => continue,
                     Err(fault) => {
                         self.const_fault(&fault, "a param default");
@@ -115,13 +115,23 @@ impl StructureLowering<'_, '_, '_> {
         plans
     }
 
-    /// Whether the default `expr` of the param `param` of `module` reads only params declared before `param` (§8.1.16); a
+    /// The value of the default `expr` where no param of its module has one.
+    fn fold_default_alone(&mut self, expr: BodyExpressionId) -> Result<TypeConstant, ConstFault> {
+        let outer = self.state.constants.set_frame_params(Bindings::new());
+        let folded = self.fold_param_value(expr, &Bindings::new());
+        self.state.constants.set_frame_params(outer);
+        folded
+    }
+
+    /// Whether the default `expr` of the param `param` of `module`, of the type `declared`, reads only params declared before `param`,
+    /// the ones a length or a width of the type is over included (§8.1.16); a
     /// read of `param` itself or of a later param is `E0321`, reported here.
-    fn reads_earlier_params_only(&mut self, module: DeclarationId, param: DeclarationId, expr: BodyExpressionId) -> bool {
+    fn reads_earlier_params_only(&mut self, module: DeclarationId, param: DeclarationId, expr: BodyExpressionId, declared: crate::pom::BodyTypeId) -> bool {
         let order = self.params_of(module);
         let own = order.iter().position(|p| *p == param);
         let mut read = Vec::new();
         self.collect_params(expr, &mut read);
+        read.extend(self.state.constants.written_as_declared(declared).map_or_else(Vec::new, |ty| ty.module_params(self.state.design)));
         let Some(later) = read.into_iter().find(|p| order.iter().position(|q| q == p) >= own) else { return true };
         let name = self.state.design.declaration_data(later).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let file = self.state.design.declaration_data(param).file;
@@ -207,8 +217,10 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().lower_carriers(0, module);
         self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
         self.digital().judge_placed_events(&mut scope, module);
+        let parked = self.park_body_locals(&mut scope);
         self.digital().lower_definitions(&scope);
         self.hoist_placements(&mut scope);
+        self.unpark_body_locals(&mut scope, parked);
         self.analog().open_ammeters(&mut scope);
         // the children of the operators have their frames now (`reach/demands.rs`)
         self.lower_nested_demands(module, &ReachedKind::ALL, true);
@@ -242,6 +254,7 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
+        self.digital().release_handed_defaults();
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);
         self.digital().compose_field_definitions(&name);
@@ -370,7 +383,12 @@ impl StructureLowering<'_, '_, '_> {
         {
             return None;
         }
-        let stored = written.and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
+        let stored = written.and_then(|t| if matches!(t, CheckedType::Str) {
+            Some(ValueType::Text)
+        } else {
+            self.values().register_instances(&t);
+            self.values().value_type(&t)
+        });
         if stored.is_none() {
             // a type argument of a generic module that holds what no param does (`where` the checker met a type parameter)
             let message = "a param of a type that is no value type: a node, a carrier, an event, a range, an iterator or a function value in a part (§8.1.15)".to_string();

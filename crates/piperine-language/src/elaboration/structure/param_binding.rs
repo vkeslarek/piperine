@@ -29,7 +29,7 @@ impl StructureLowering<'_, '_, '_> {
             return Some(self.held_constant(ConstTree::optional(None)));
         }
         let stored = self.values().value_type(ty)?;
-        self.digital().tail_constant(omitted.item, omitted.substitution, &stored)
+        self.digital().returned_constant(omitted.item, omitted.substitution, &stored)
     }
 
     /// The value the host bound before the run to the required param `plan` of the top `top`, of the param's type. `None` when it

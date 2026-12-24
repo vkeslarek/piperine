@@ -1,6 +1,8 @@
 //! What the engine knows of a net: its identity and its description, taken
 //! from the pins bound to it. The owner assigns the ids.
 
+use crate::array::{ArrayInitialValue, ElementRuns};
+
 /// A net of the design, numbered by the owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DigitalNetId(pub u32);
@@ -33,6 +35,9 @@ pub struct DigitalNetSpec {
     pub relax: bool,
     /// The analog side reads this net (R4's boundary).
     pub analog_reads: bool,
+    /// An operating-point variable of the host reads this net. Without `analog_reads` nothing of the solve does: a change of it is no
+    /// time point and no jump.
+    pub observed: bool,
     /// A `CROSS` watch writes this event net: what it reaches has the `crossing` horizon (ABI §7.1, Annex D).
     pub crossing: bool,
     /// A host write during a run is refused (P5).
@@ -43,6 +48,9 @@ pub struct DigitalNetSpec {
     /// The first commit at (0, 0); empty for none. An array net holds one element's bytes (every element starts
     /// there) or every element's bytes.
     pub initial_value: Vec<u8>,
+    /// The elements of an array net that start at bytes of their own, before `initial_value`: those of a pin on some of its
+    /// elements alone (ABI §4.2).
+    pub element_runs: ElementRuns,
     /// 0: one carrier. `>= 1`: an array net of this many elements of `size` bytes (ABI §4.2, §5.1).
     pub count: u64,
     /// An array net the analog side reads: the runs of its elements `(first, length)` the analog copy holds, in the order of the
@@ -63,13 +71,20 @@ impl DigitalNetSpec {
             record: false,
             relax: false,
             analog_reads: false,
+            observed: false,
             crossing: false,
             structural: false,
             param: false,
             initial_value: Vec::new(),
+            element_runs: ElementRuns::default(),
             count: 0,
             analog_windows: Vec::new(),
         }
+    }
+
+    /// Whether a variable of the host is all that reads this net on the analog side.
+    pub fn is_only_observed(&self) -> bool {
+        self.observed && !self.analog_reads
     }
 
     /// An array net of `count` elements of `size` bytes each, aligned to `align`.
@@ -80,6 +95,12 @@ impl DigitalNetSpec {
     /// An event net.
     pub fn event(name: &str) -> DigitalNetSpec {
         DigitalNetSpec { kind: DigitalNetKind::Event, ..DigitalNetSpec::discrete(name, 0, 1) }
+    }
+
+    /// The bytes elements `first..first + length` of the array net start at, one after the other.
+    pub fn initial_elements(&self, first: u64, length: u64) -> Vec<u8> {
+        let shared = ArrayInitialValue::of(&self.initial_value, self.size);
+        (first..first + length).flat_map(|element| self.element_runs.initial(element, self.size).unwrap_or_else(|| shared.element(element, self.size)).iter().copied()).collect()
     }
 
     /// Whether the net keeps no change detection (`QUIET`, and `RECORD` implies it).

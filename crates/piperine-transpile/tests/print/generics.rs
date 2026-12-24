@@ -61,7 +61,8 @@ impl Instances {
 
 #[test]
 fn instance_names_compile_and_nested_arguments_spell_apart() {
-    // GN-02 AC 1, D8: a function instance prints under the marks `_g`, `_c`, `_e` and a type instance in upper camel case (`PairGu8E`); two instances whose
+    // GN-02 AC 1, D8: a function instance prints under the marks `_g`, `_c`, `_e` (lowercased, with `_k` and the places of the
+    // capitals it had: `Text::spelled`) and a type instance in upper camel case (`PairGu8E`); two instances whose
     // arguments nest differently are two Rust items, and the functions run
     let ir = Instances::design();
     let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));

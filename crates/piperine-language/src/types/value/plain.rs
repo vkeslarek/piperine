@@ -26,12 +26,13 @@ impl ExpressionTyping<'_, '_> {
         ty.is_composite() && self.is_plain(ty, PlainLeaves::Text)
     }
 
-    /// Whether a param may hold `ty` (§8.1.15): a number, an enum, or a composite whose leaves a param may hold (a scalar, a `str`,
+    /// Whether a param may hold `ty` (§8.1.15): a number, its width over a param or a const parameter included, an enum, or a composite whose leaves a param may hold (a scalar, a `str`,
     /// a template, a type parameter that stands for a value type).
     /// `f64`, `bool` and a module are the caller's.
     pub(in crate::types) fn is_param_type(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => true,
+            CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => true,
             CheckedType::Enum(_) => true,
             other => other.is_composite() && self.is_plain(other, PlainLeaves::Param),
         }

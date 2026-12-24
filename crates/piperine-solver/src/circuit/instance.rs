@@ -119,8 +119,8 @@ impl CircuitInstance {
     pub fn netlist(&self) -> &AnalogNetlist { &self.netlist }
 
     /// Whether a run evaluates the analog functions: there is an unknown to solve for or, in a circuit whose every node is explicit
-    /// (Part II §6 rule 19), something they write that the run is told: a trace, a crossing, a step bound, or an operating-point
-    /// variable where the host reads one (`reads_variables`).
+    /// (Part II §6 rule 19), something the run is told of them: a trace, a crossing, a step bound, the fault of one that writes
+    /// nothing, or an operating-point variable where the host reads one (`reads_variables`).
     pub(crate) fn evaluates_analog(&self, reads_variables: bool) -> bool {
         reads_variables || self.netlist.max_index().is_some() || self.abi.analog.reports()
     }
