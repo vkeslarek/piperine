@@ -1,5 +1,5 @@
 //! items: 11/13
-//! expect: refuse E0210 at ?
+//! expect: refuse E0417 at 9:13
 
 module Top() {
     signal a: Electrical;

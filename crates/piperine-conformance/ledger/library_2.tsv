@@ -48,15 +48,15 @@ note 22.4.1/1	refusable	272dace76dab05ad	case:library_2/converters_22_4.msl	case
 22.5.3/1	value	b9545bcefd0a7e12	test:piperine-parity/source_execution::records::never_reports_each_rising_edge	value	
 22.5.4/1	value	f7366535894888f4	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
 22.5.4/2	value	e095acc4be2cfd18	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
-22.5.5/1	value	b1fba738ef8cf2b6	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
-22.5.5/2	value	46939120308a5fce	;test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules	value	
+22.5.5/1	value	b1fba738ef8cf2b6	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations;case:library_2/monitors_at_their_limits_22_5.msl	value	
+22.5.5/2	value	46939120308a5fce	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules;case:library_2/monitors_at_their_limits_22_5.msl	value	
 22.5.5/3	value	d52aa447b32b0801	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
-22.5.6/1	value	a4c96927af79c262	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
-22.5.6/2	value	71b96c87e85a9c39	;test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules	value	
+22.5.6/1	value	a4c96927af79c262	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations;case:library_2/monitors_at_their_limits_22_5.msl	value	
+22.5.6/2	value	71b96c87e85a9c39	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules	value	
 22.5.6/3	value	e64f200667d91d17	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
 22.5.6/4	value	c006c24e7617715e	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
-22.5.7/1	value	97d583f06fab1b00	test:piperine-parity/source_stdlib::standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse	value	
-22.5.7/2	value	abb984d9d899dffb	;test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules	value	
+22.5.7/1	value	97d583f06fab1b00	test:piperine-parity/source_stdlib::standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse;case:library_2/monitors_at_their_limits_22_5.msl	value	
+22.5.7/2	value	abb984d9d899dffb	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules	value	
 22.5.8/1	value	6e97015ab4756440	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses	value	
 22.5.8/2	value	31667e3b1c4b18a9	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses	value	
 22.5.8/3	value	8644d94669cf003a	case:library_2/inertial_22_5.msl	value	
@@ -82,20 +82,20 @@ note 22.4.1/1	refusable	272dace76dab05ad	case:library_2/converters_22_4.msl	case
 22.6.3/4	value	124fffb6d26de7f1	test:piperine-api/lib::verdict::tests::the_last_record_of_each_target_is_kept_in_first_seen_order;test:piperine-api/library_rules::the_margin_a_target_keeps_is_its_last	value	four margins written by one run; the fifth value kept is the last
 22.6.3/5	value	3ab74d66503366ee	test:piperine-parity/source_host::batches::smo14_ac12_size_rc_reaches_its_closed_form_optimum	value	
 22.6.3/6	value	9230ad6467f193fe	test:piperine-api/records::records::an_sp_run_delivers_the_records_of_its_operating_point	value	
-22.6.4/1	value	887c5e8445b9ccdf	test:piperine-api/session::bound_dispatch::m2::a_literal_include_str_reads_the_file_anywhere;test:piperine-api/session::bound_dispatch::m2::a_parsed_array_is_read_wherever_its_call_stands	value	
-22.6.4/2	value	00bacb929aa5976c	test:piperine-api/session::bound_dispatch::m2::a_parsed_array_is_read_wherever_its_call_stands;test:piperine-parity/source_values::fixes::a_parser_through_a_generic_fn_runs_in_a_body	value	
+22.6.4/1	value	887c5e8445b9ccdf	test:piperine-api/session::bound_dispatch::a_literal_include_str_reads_the_file_anywhere;test:piperine-api/session::bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands	value	
+22.6.4/2	value	00bacb929aa5976c	test:piperine-api/session::bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands;test:piperine-parity/source_values::fixes::a_parser_through_a_generic_fn_runs_in_a_body	value	
 22.6.4/3	value	07adc2cad975a59f	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	value	
 22.6.4/4	value	b57fd403b92486d7	test:piperine-language/elab_structure::files::parse_hex_reads_words_at_their_addresses	value	
 22.6.4/5	refusable	bca7ee56ad1c803c	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	test:piperine-language/elab_structure::files::a_table_of_the_wrong_shape_is_e0614_naming_file_and_row;case:library_2/hex_unwritten_22_6.msl	
 22.6.4/6	refusable	d4ecabe743de99d7	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	test:piperine-language/elab_structure::files::a_token_that_is_not_a_real_is_e0706	
 22.6.4/7	refusable	7c0df8ac5dad8a47	test:piperine-language/elab_structure::files::each_cell_of_a_table_row_is_read_at_its_own_type	test:piperine-language/elab_structure::files::an_option_of_no_column_is_no_table_row	
-note 22.6.4/1	value	d58fc7de569f7c96	test:piperine-api/session::bound_dispatch::m2::a_parsed_array_is_read_wherever_its_call_stands	value	
+note 22.6.4/1	value	d58fc7de569f7c96	test:piperine-api/session::bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands	value	
 note 22.6.4/2	value	4619b3c779cce442	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order;test:piperine-language/elab_structure::files::a_float_cell_with_no_digit_is_e0706;case:library_2/table_numbers_22_6.msl	value	
 note 22.6.4/3	refusable	35b4c4600c05ffee	test:piperine-language/elab_structure::files::each_cell_of_a_table_row_is_read_at_its_own_type;test:piperine-language/elab_structure::files::an_option_cell_of_several_columns_is_none_in_each_or_none_in_all	test:piperine-language/elab_structure::files::a_cell_that_does_not_parse_at_its_type_is_e0706	
 note 22.6.4/4	refusable	e4f5012d35ddbe9b	test:piperine-language/elab_structure::files::parse_hex_reads_words_at_their_addresses	test:piperine-language/elab_structure::files::unknown_and_high_impedance_digits_are_e0706_integers_hold_no_unknown;test:piperine-language/elab_structure::files::a_word_that_is_not_hex_is_e0706	
 22.7/1	value	126dbe87d3bec14b	test:piperine-language/elab_structure::generics::encode_of_a_concrete_built_in_or_derived_value_lowers_as_a_parameter_does;test:piperine-parity/source_structure::generics::a_hand_written_repr_carries_its_own_layout;test:piperine-parity/source_structure::generics::encode_and_decode_run_at_every_layout	value	
 22.7/2	value	3cc30aaee6a61881	test:piperine-parity/source_values::aggregates::derived_comparisons_and_defaults_give_rusts_results	value	
-22.7/3	value	81bf1190e143c828	test:piperine-parity/source_values::aggregates::derived_comparisons_and_defaults_give_rusts_results;test:piperine-api/session::bound_dispatch::m2::a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance;test:piperine-language/types_patterns::aggregates::debug_and_hash_derives_are_accepted	value	
+22.7/3	value	81bf1190e143c828	test:piperine-parity/source_values::aggregates::derived_comparisons_and_defaults_give_rusts_results;test:piperine-api/session::bound_dispatch::a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance;test:piperine-language/types_patterns::aggregates::debug_and_hash_derives_are_accepted	value	
 22.7/4	value	d50e300dccaf07bc	test:piperine-language/std_declarations::a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default;test:piperine-language/std::library::the_operator_traits_are_declared_with_their_signatures;test:piperine-language/elab_analog::operators::a_user_operator_impl_differentiates	value	
 22.7/5	value	f7611d82ad9c04bc	test:piperine-parity/source_carriers::nets::a_typed_bus_resolves_to_free_byte_or_contended	value	
 22.7/6	value	4ea2eeaa22f15c07	test:piperine-language/std::library::every_iterator_method_of_a_range_is_declared_in_std;test:piperine-language/std::library::reversible_is_declared_with_its_impls;test:piperine-parity/source_values::fixes::a_sum_through_a_written_add_and_a_cast_to_a_const_width_run	value	

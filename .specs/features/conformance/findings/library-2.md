@@ -17,11 +17,11 @@ of an `analysis` read.
 **The code follows Appendix B.2.1 today:** `now()` in a closure is `E0321` (`types_analog::closure_params::elab13_ac2_closure_probes_captured_node_e0321_now_e0323`) and
 `temperature()` is `E0323` (the case `spice_closure_22_13.msl`).
 
-## No case can place a std monitor (runner limit, low)
+## A std monitor in a case (closed)
 
-A run case fails on any `require` whose name is not in `checks:` (`CaseRunner::unheld`), and every check name must start with an item of the header. The monitors of
-`std` write fixed names (`setup`, `hold`, `min_pulse`), so a case that places one is always broken. 22.5.5/2, 22.5.6/2 and 22.5.7/2 are therefore proved by a Rust test,
-`standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules` over the new fixture `stdlib_generic/monitor_edges.msl`.
+The header lists the checks a module of `std` names with `std_checks`. `library_2/monitors_at_their_limits_22_5.msl` holds the side on which `Setup`, `Hold` and `MinPulse` pass. A
+violation is a `require` that fails, which breaks a case, so 22.5.6/2 and 22.5.7/2 stay with the Rust test
+`standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules`.
 
 ## Sides with no proof, or a partial one (low)
 

@@ -1,6 +1,6 @@
 //! items: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.14.9, 14.14.10, 14.15.5
 //! expect: run transient top=Top stop=3m max_step=0.3m
-//! checks: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.14.9, 14.14.10, 14.15.5
+//! checks: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.9.2 no point at an at that analog reads nothing of, 14.14.9, 14.14.10, 14.15.5
 
 module Top() {
     signal late: Electrical;
