@@ -56,6 +56,12 @@ impl LastInstantBench {
     /// A diode behind 1 kOhm, fed by a ramp that reaches 1 V at 1 us.
     const DIODE: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Ramp(a, gnd);\n let r1 = Resistor(a, mid) { r: 1k };\n let d = Diode(mid, gnd);\n}\n";
 
+    /// A current from ground to ground, so a design with no analog unknown: 1 uA per microsecond of the run and as much of small signal,
+    /// three times it once the clock raised `armed`, at 0.5 us.
+    const GROUNDED: &'static str = "module Loop(p: Electrical, n: Electrical, in hi: Bit) {}\n\
+        analog for Loop { let level = now() * if hi { 3.0 } else { 1.0 }; i(p, n) +> level + ac_stim(level); }\n\
+        module Top() {\n signal armed: Bit;\n let clock = Arm(armed);\n let s = Loop(gnd, gnd, armed);\n}\n";
+
     /// A source whose value doubles once the clock raised `armed`, at 0.5 us, over 1 kOhm.
     const ARMED: &'static str = "module Top() {\n signal mid: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let s = Scaled(mid, gnd, armed);\n let r1 = Resistor(mid, gnd) { r: 1k };\n}\n";
 
@@ -166,6 +172,19 @@ fn ac_linearizes_a_ramped_diode() {
     let conductance = (current(low) + 1e-14) / 0.025852;
     assert_eq!(table.columns, ["freq", "mag(Top.mid)", "phase(Top.mid)"]);
     ToleranceContract::AC_MAGNITUDE.assert(&Point::new("diode", "mag(mid)", Coordinate::Frequency(1e3)), 1.0 / (1.0 + 1e3 * conductance), LastInstantOutput::real(&table, 0, 1));
+}
+
+#[test]
+fn ac_after_a_run_with_no_unknown_reads_the_state_of_the_stop() {
+    // Part V §16.4 rule 2: such a run takes no analog step, and `ac` at its last instant still reads the time and the carrier of the stop,
+    // 3 * 1 us; the state of the start gives 0
+    let (mut session, transient) = LastInstantBench::finished_printing(LastInstantBench::GROUNDED, &["armed"]);
+    let ends = [transient.rows.first(), transient.rows.last()].map(|row| row.expect("a row").to_vec());
+    assert_eq!(ends, [[TableCell::Real(0.0), TableCell::Bool(false)], [TableCell::Real(1e-6), TableCell::Bool(true)]]);
+    let table = session.analyze_here(LastInstantOutput::ac(), &["i(s)".to_string()], &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns, ["freq", "mag(i(Top.s))", "phase(i(Top.s))"]);
+    let point = Point::new("loop", "mag(i(s))", Coordinate::Frequency(1e3));
+    ToleranceContract::AC_MAGNITUDE.assert(&point, 3e-6, LastInstantOutput::real(&table, 0, 1));
 }
 
 #[test]

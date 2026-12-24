@@ -18,7 +18,7 @@ use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_solver::device_authoring::{AnalogReference, InitialValue, ParamValue, BindPort};
 use piperine_solver::prelude::{
-    CircuitBuilder, CircuitInstance, AnalysisContext, Reentry, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
+    CircuitBuilder, CircuitInstance, AnalysisContext, Keep, Reentry, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };
 
 /// τ = RC = 1 ms; T = 1 ms. Continuous 0→2T vs captured-at-T re-entry T→2T:
@@ -159,6 +159,39 @@ fn a_late_start_runs_no_instant_before_it() {
         edges = edges.max(n);
     }
     assert!(edges >= 4, "the clock toggled from S + HALF on: {edges} edges");
+}
+
+/// A circuit with no analog unknown takes no analog step: its result holds the start and the end, each at its own time with its
+/// own discrete state, and a run re-entered from either goes on from there.
+#[test]
+fn a_digital_run_keeps_its_start_and_its_end() {
+    let mut circuit = ClockedReentry::build_clock_alone();
+    let run = ClockedReentry::run_clocked(&mut circuit, None);
+    assert_eq!(run.iter().map(|step| step.time()).collect::<Vec<_>>(), [0.0, STOP]);
+    assert_eq!(run.stats.steps_accepted, 0, "a kept point is no analog step");
+    let [start, end] = [0, 1].map(|point| run.get(point).expect("a point").clone());
+    ClockedReentry::assert_clock(&start, 0.0);
+    ClockedReentry::assert_clock(&end, STOP);
+
+    for captured in [&start, &end] {
+        let options = TransientAnalysisOptions::new(2.0 * STOP, 1.0e-5).with_start(captured.time());
+        let mut solver = circuit.transient(options, AnalysisContext::default()).expect("tran");
+        solver.with_initial_state(captured);
+        let leg = solver.solve().expect("solve");
+        assert_eq!(leg.iter().map(|step| step.time()).collect::<Vec<_>>(), [captured.time(), 2.0 * STOP]);
+        ClockedReentry::assert_clock(leg.get(0).expect("a point"), captured.time());
+        ClockedReentry::assert_clock(leg.last().expect("a point"), 2.0 * STOP);
+    }
+}
+
+/// The one step `Keep::Last` holds of a circuit with no analog unknown is the end, at its time.
+#[test]
+fn a_digital_run_that_keeps_its_last_step_keeps_the_end() {
+    let mut circuit = ClockedReentry::build_clock_alone();
+    let options = TransientAnalysisOptions::new(STOP, 1.0e-5).with_keep(Keep::Last);
+    let run = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
+    assert_eq!(run.iter().map(|step| step.time()).collect::<Vec<_>>(), [STOP]);
+    ClockedReentry::assert_clock(run.last().expect("a point"), STOP);
 }
 
 /// A start that is not finite, or is negative, fails before the operating point,
@@ -475,6 +508,21 @@ impl ClockedReentry {
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
         (b.build().expect("build"), c)
+    }
+
+    /// The clock and the counter of its rising edges, with no analog unknown.
+    fn build_clock_alone() -> CircuitInstance {
+        let mut b = CircuitBuilder::new("clock -> counter");
+        b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[ResumedCircuit::net("code")]);
+        b.device(digital::Counter::module(), "cnt", &[], &[ResumedCircuit::net("code"), ResumedCircuit::net("n")]);
+        b.build().expect("build")
+    }
+
+    /// `step` holds the clock and the count of the time `t`.
+    fn assert_clock(step: &TransientStep, t: f64) {
+        let (clock, edges) = Self::expected_at(t);
+        assert_eq!(step.digital_named("code"), Some(&clock[..]), "code at {t:e} s");
+        assert_eq!(mixed_design::MixedParts::count_of(step.digital_named("n").expect("n")), edges, "edges counted by {t:e} s");
     }
 
     /// The run clocked helper `run_clocked`.

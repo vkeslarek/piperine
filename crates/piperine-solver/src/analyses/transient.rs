@@ -463,6 +463,8 @@ struct RunEnd {
     outcome: Result<Ended>,
     /// What the steps of the run came to.
     statistics: StepStatistics,
+    /// The time the protocol ended at.
+    time: f64,
     /// The analog side's run.
     run: DeviceRun,
 }
@@ -665,23 +667,38 @@ impl TransientSolver<'_> {
             .and_then(|_| commits.commit(&mut protocol))
             .and_then(|_| protocol.transient(stop));
         let statistics = protocol.statistics().clone();
+        let time = protocol.now();
         let (side, analog) = protocol.into_sides();
         let run = analog.run;
         self.system.circuit.abi.digital = side.into_digital();
-        RunEnd { outcome, statistics, run }
+        RunEnd { outcome, statistics, time, run }
+    }
+
+    /// Keeps the step a run ended at, where the analog side has not: the one step of `Keep::Last`, and the end of a circuit with
+    /// no unknown, which takes no analog step. Without it the start would be the last step of such a run, and so carry the
+    /// discrete state of its end. Such an end holds no flow of a term: no function was evaluated there, and what an earlier evaluation
+    /// left is of another time. `time` is where the protocol ended.
+    fn keep_end(&mut self, run: &mut DeviceRun, time: f64) {
+        let time = if self.device_has_unknowns() { run.time_loop.origin + run.time_loop.current_time } else { time };
+        if self.options.keep == Keep::Last {
+            run.steps.push(self.full_snapshot(time));
+            if self.device_has_unknowns() {
+                self.keep_terms(&mut run.steps, time);
+            }
+        } else if !self.device_has_unknowns() && time > self.options.start_time {
+            let step = self.snapshot(time);
+            self.record_step(&mut run.steps, time, step);
+            self.keep_variables(&mut run.steps, time);
+        }
     }
 
     /// The result of a run that ended: its error named, or its steps with the last carrying the
     /// state a later run re-enters from (under `Keep::Last`, the one step kept, from the final
     /// solution), and the statistics.
     fn finish_solve(&mut self, end: RunEnd) -> Result<TransientAnalysisResult> {
-        let RunEnd { outcome, statistics, mut run } = end;
+        let RunEnd { outcome, statistics, time, mut run } = end;
         outcome.map_err(|error| self.system.circuit.name_error(error))?;
-        if self.options.keep == Keep::Last {
-            let time = run.time_loop.origin + run.time_loop.current_time;
-            run.steps.push(self.full_snapshot(time));
-            self.keep_terms(&mut run.steps, time);
-        }
+        self.keep_end(&mut run, time);
         let bound = &self.system.circuit.abi;
         let nets = (0..bound.digital.plan().nets.len())
             .map(|i| bound.digital.read_analog(piperine_digital_solver::net::DigitalNetId(i as u32)))
