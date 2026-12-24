@@ -305,7 +305,7 @@ fn each_fault_of_a_frame_is_the_error_of_the_next_read() {
     // the firmware sleeps to 118500, over the five frames that end by 110000: two fit, and one overrun stands for the other
     // three. The frame at 122000 is 0x4B (75)
     let (_, lines) = SerialReader::run::<FaultyFrames>(1, 1, 200_000);
-    assert_eq!(lines, ["Ok(65)", "Err(Other(Parity))", "Err(Other(FrameFormat))", "Ok(68)", "Ok(69)", "Ok(70)", "Err(Other(Overrun))", "Ok(75)"]);
+    assert_eq!(lines, ["Ok(65)", "Err(Parity)", "Err(FrameFormat)", "Ok(68)", "Ok(69)", "Ok(70)", "Err(Overrun)", "Ok(75)"]);
 }
 
 /// Opens a port nobody speaks to.
@@ -357,5 +357,5 @@ fn ends_of_two_baud_rates_report_their_frames() {
     // the listener's bit is 1250 ticks, and its stop bit is sampled 9.5 bits = 11875 ticks after the edge: the second 0x00, whose
     // frame lasts from 10000 to 20000, holds the line low there. The line is high from 19000, so no other frame starts. The
     // 0xFF is low for its first 1000 ticks alone, over the listener's start centre at 625: it reads right
-    assert_eq!(SerialReader::run::<MismatchedPorts>(4, 4, 300_000).1, ["Err(Other(FrameFormat))", "Ok(255)"]);
+    assert_eq!(SerialReader::run::<MismatchedPorts>(4, 4, 300_000).1, ["Err(FrameFormat)", "Ok(255)"]);
 }

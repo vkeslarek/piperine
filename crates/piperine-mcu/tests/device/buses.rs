@@ -482,15 +482,16 @@ impl SimulatedFirmware for WriteOnly {
 #[test]
 fn a_write_wakes_for_nothing() {
     // 16 bits of 1000 ticks from 10000, done 500 after the last: 26500. With a lookahead of 1 ms (a million ticks) every
-    // edge is committed at once, and the first wake the core asks for is past the whole transfer. MISO is never set: a
+    // edge is committed at once, and the first wake the core asks for after that of its start is past the whole transfer. MISO is never set: a
     // write that read it would read a level that never decided.
     let mut bench = Bench::with(vec![Core::of::<WriteOnly>("top.mcu", &[("lookahead", 1e-3)]).expect("the core creates")]);
     bench.start(true).expect("the transient starts");
     bench.run_until(2_000_000).expect("the firmware runs");
     let wake = McuShape::get().pins.sites.wake.position();
     let wakes = bench.commits_through("top.mcu", wake);
-    assert!(!wakes.is_empty(), "the firmware asks for wakes once it idles");
-    assert!(wakes.iter().all(|(_, due)| *due > 26_500), "no wake during the write: {wakes:?}");
+    assert_eq!(wakes.first(), Some(&(0, 0)), "the wake of the start");
+    assert!(wakes.len() > 1, "the firmware asks for wakes once it idles");
+    assert!(wakes[1..].iter().all(|(_, due)| *due > 26_500), "no wake during the write: {wakes:?}");
     assert_eq!(bench.drive("top.mcu", SCK).len(), 33, "the idle level and 16 pulses");
 }
 
@@ -647,8 +648,8 @@ impl SimulatedFirmware for EachKind {
 fn a_can_frame_of_each_kind_goes_through() {
     // 500 kbit/s at 1 ns: 2000 ticks a bit, sampled at 1600. A frame of n stuffed bits is followed by the delimiter, the
     // acknowledge slot (bit n + 1), its delimiter and seven bits of end of frame: the sender is done at the sample of bit
-    // n + 9, and 100 µs later starts the next. n is 44, 36, 71, 55, so the frames start at 10000, 217600, 409200 and
-    // 670800. TXD and RXD are one wire; the acknowledge of the frames sent is put on RXD by the test, and the frames
+    // n + 9, prints its line, a call of 10 ticks, and 100 µs later starts the next. n is 44, 36, 71, 55, so the frames start
+    // at 10000, 217610, 409220 and 670830. TXD and RXD are one wire; the acknowledge of the frames sent is put on RXD by the test, and the frames
     // received are put there from 2 ms, 500 µs apart, where the controller pulls its own acknowledge slot.
     let wires = [CanVectors::STANDARD, CanVectors::STANDARD_REMOTE, CanVectors::EXTENDED, CanVectors::EXTENDED_REMOTE];
     let core = Core::of::<EachKind>("top.mcu", &[]).expect("the core creates").tied(1, 1);
@@ -656,7 +657,7 @@ fn a_can_frame_of_each_kind_goes_through() {
     bench.start(true).expect("the transient starts");
     let mut levels: Vec<(u64, u8)> = Vec::new();
     let mut txd = vec![(0, 1)];
-    for (start, wire) in [10_000, 217_600, 409_200, 670_800].into_iter().zip(wires) {
+    for (start, wire) in [10_000, 217_610, 409_220, 670_830].into_iter().zip(wires) {
         let acknowledge = start + 2_000 * (wire.len() as u64 + 1);
         levels.extend([(acknowledge, 0), (acknowledge + 2_000, 1)]);
         txd.extend(CanVectors::changes(start, wire));

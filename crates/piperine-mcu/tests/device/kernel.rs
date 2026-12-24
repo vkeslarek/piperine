@@ -175,7 +175,7 @@ impl SimulatedFirmware for LongSleeper {
     const DESCRIPTION: &'static ChipDescription = &CHIP;
 
     fn run(mut chip: Simulated) -> ! {
-        chip.delay_ms(2_000_000);
+        chip.delay_ms(2_000_000_000);
         chip.delay_ns(1);
         writeln!(chip.console(), "awake").expect("a line cannot fail");
         loop {
@@ -420,7 +420,7 @@ fn run_ahead_is_bounded_by_lookahead() {
 
 #[test]
 fn a_wait_longer_than_seconds_resolve_ends_at_its_tick() {
-    // 2000 s are 2·10^15 ticks, over 2^50: the wait is two wakes, and the one tick after it is not lost.
+    // 2·10^6 s are 2·10^15 ticks, over 2^50: the wait is two wakes, and the one tick after it is not lost.
     let bench = KernelRun::of::<LongSleeper>(2_000_000_000_010);
     assert!(bench.lines("top.mcu").is_empty());
     let bench = KernelRun::of::<LongSleeper>(2_000_000_000_000_010);
@@ -436,15 +436,18 @@ fn an_idle_core_schedules_no_wake_of_its_own() {
     bench.set_level("top.mcu", 3, 1, 500);
     bench.set_edge("top.mcu", 9, 1, 700);
     bench.run_until(5_000).expect("the transient runs");
-    // It runs once to start the firmware, one microstep after the start, and once for the crossing, which it leaves alone.
+    // It runs at the start for the initial values of its two array inputs, which are a change of each of their elements,
+    // one microstep later to start the firmware, and once for the crossing, which it leaves alone.
     let ran: Vec<(u64, Vec<String>)> = bench.firings("top.mcu").into_iter().map(|(at, _, events)| (at, events)).collect();
-    assert_eq!(ran, [(0, vec!["wake".to_string()]), (700, vec!["crossed".to_string()])]);
+    let initial = vec!["converted".to_string(), "crossed".to_string()];
+    assert_eq!(ran, [(0, initial), (0, vec!["wake".to_string()]), (700, vec!["crossed".to_string()])]);
     assert_eq!(bench.wakes("top.mcu"), [(0, 0)], "the wake of the start and no other");
     assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(0, "asked")]), "the firmware was resumed once");
-    // A firmware with a wait of its own is woken for it alone: at 0, 1000, 2000 and 3000, whatever the lookahead of 100.
+    // A firmware with a wait of its own is woken for it alone: at 0, 1000, 2000 and 3000, whatever the lookahead of 100; the
+    // fifth run is that of the initial values.
     let bench = KernelRun::of::<Dozer>(3_500);
     assert_eq!(bench.wakes("top.mcu"), [(0, 0), (0, 1_000), (1_000, 2_000), (2_000, 3_000), (3_000, 4_000)]);
-    assert_eq!(bench.firings("top.mcu").len(), 4, "{:?}", bench.firings("top.mcu"));
+    assert_eq!(bench.firings("top.mcu").len(), 5, "{:?}", bench.firings("top.mcu"));
 }
 
 #[test]
@@ -477,8 +480,8 @@ fn an_edge_and_a_wake_of_one_tick_follow_the_microstep() {
 #[test]
 fn a_pad_given_to_two_peripherals_names_the_pad_and_both() {
     let mut bench = Bench::of::<TwoUsers>();
-    bench.start(true).expect("the transient starts");
-    match bench.run_until(1_000) {
+    // The firmware is at 40 before it meets the solver, so its panic is the fault of the first instant.
+    match bench.start(true) {
         Err(DigitalError::Fault { code, message, instance, .. }) => {
             assert_eq!((code, instance.as_str()), (McuFault::FIRMWARE, "top.mcu"));
             assert_eq!(message, "the firmware panicked at t = 4e-8 s: pin 5 (GPIO5) is given to two users: a PWM channel, then an ADC input");

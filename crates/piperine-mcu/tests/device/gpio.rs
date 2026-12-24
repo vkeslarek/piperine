@@ -38,7 +38,7 @@ impl SimulatedFirmware for UndecidedReader {
 fn a_level_never_decided_is_the_error_unknown() {
     // the level of pad 5 is 2, a pad that never crossed a threshold: both reads answer `ErrorKind::Other`
     let mut bench = Bench::of::<UndecidedReader>();
-    bench.set_level("top.mcu", 5, 2, 0);
+    bench.hold_level("top.mcu", 5, 2);
     bench.start(true).expect("the transient starts");
     bench.run_until(1_000).expect("the core runs");
     let lines: Vec<String> = bench.lines("top.mcu").into_iter().map(|(_, text)| text).collect();
