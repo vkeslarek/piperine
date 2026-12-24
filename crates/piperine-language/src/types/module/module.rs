@@ -13,7 +13,7 @@ use super::tables::OpenPlacement;
 use crate::types::carrier::initial_values::UnstartedPort;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::{Callee, Substitution, CheckedType};
+use crate::types::{Callee, Substitution, CheckedType, GenericValue};
 use crate::types::value::call::CallParameters;
 use crate::types::generics::bounds::BoundCheck;
 
@@ -427,6 +427,9 @@ impl ModuleTyping<'_, '_> {
             self.analog().note_core_inputs(module, item, args, &connected?);
         }
         self.param_block(&fields, substitution.as_ref());
+        if let Some(substitution) = &substitution {
+            self.reach_given_defaults(substitution);
+        }
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
     }
@@ -994,6 +997,16 @@ impl ModuleTyping<'_, '_> {
 }
 
 impl ModuleTyping<'_, '_> {
+    /// [`ModuleTyping::reach_written_defaults`] of every type `substitution` gives a generic module: the module's carriers of a
+    /// type parameter start at the `Default` of the type given here (§3.3.4), which its own check knows only by name.
+    pub(in crate::types) fn reach_given_defaults(&mut self, substitution: &Substitution) {
+        for (_, value) in substitution.entries() {
+            if let GenericValue::Type(ty) = value {
+                self.reach_written_defaults(ty);
+            }
+        }
+    }
+
     /// Brings every hand-written `impl Default` the default of `ty` reads into the check: the `default` function of a struct
     /// or an enum that writes one, and of the structs, tuples and arrays holding such a type.
     pub(in crate::types) fn reach_written_defaults(&mut self, ty: &CheckedType) {

@@ -41,6 +41,9 @@ impl ModuleTyping<'_, '_> {
             Some(substitution) => self.generics().generic_signature(module).parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect(),
             None => Vec::new(),
         };
+        if let Some(substitution) = &substitution {
+            self.reach_given_defaults(substitution);
+        }
         // the template's module is placed at elaboration, through a callable param whose module the checker never names
         self.reach(module);
         let ty = CheckedType::Module(Nominal { declaration: module, arguments });
