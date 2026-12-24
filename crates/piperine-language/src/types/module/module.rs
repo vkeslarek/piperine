@@ -561,19 +561,9 @@ impl ModuleTyping<'_, '_> {
             match kind {
                 Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
                 Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(value, |this| this.connect_array(value, dir, &array)),
-                Some(expected @ CheckedType::Node(_)) => {
-                    let Some(found) = self.expressions().infer(value) else { continue };
-                    let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    self.connect(value, &format!("the node port `{name}`"), &expected, &found);
-                }
+                Some(expected @ CheckedType::Node(_)) => self.connect_node_port(value, port_decl, &expected),
                 // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
-                Some(expected) if self.is_nature_parameter(&expected) => {
-                    let Some(found) = self.expressions().infer(value) else { continue };
-                    if found != expected && found != CheckedType::AnyNode {
-                        let span = self.state.design.expression_node(value).span;
-                        self.mismatch(file, span, &expected, &found);
-                    }
-                }
+                Some(expected) if self.is_nature_parameter(&expected) => self.connect_nature_port(value, &expected, file),
                 // an input of a core module: the rows its declaration gives it are noted once every input is typed
                 Some(operand) if is_core => self.expressions().check_argument(value, &operand),
                 // A value input: any expression of its type, a probe included (§8.1.13).
@@ -584,6 +574,22 @@ impl ModuleTyping<'_, '_> {
             }
         }
         Some(slots)
+    }
+
+    /// Connects `value` to the node port `port`.
+    fn connect_node_port(&mut self, value: BodyExpressionId, port: DeclarationId, expected: &CheckedType) {
+        let Some(found) = self.expressions().infer(value) else { return };
+        let name = self.state.design.declaration_data(port).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+        self.connect(value, &format!("the node port `{name}`"), expected, &found);
+    }
+
+    /// Holds `value`, connected to a port of a nature parameter, to that parameter.
+    fn connect_nature_port(&mut self, value: BodyExpressionId, expected: &CheckedType, file: FileId) {
+        let Some(found) = self.expressions().infer(value) else { return };
+        if found != *expected && found != CheckedType::AnyNode {
+            let span = self.state.design.expression_node(value).span;
+            self.mismatch(file, span, expected, &found);
+        }
     }
 
     /// `W0301` at the connection `value` of an `in` port written with `= value`: the connection gives the value and the

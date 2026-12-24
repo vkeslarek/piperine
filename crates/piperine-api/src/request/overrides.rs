@@ -184,12 +184,7 @@ impl Keys {
         if !o.with_respect_to.is_empty() {
             self.with_respect_to = Some(RequestGiven::flag(o.with_respect_to.clone()));
         }
-        for (path, value) in &o.nodeset {
-            match self.nodeset.iter_mut().find(|(p, _)| p == path) {
-                Some(entry) => entry.1 = *value,
-                None => self.nodeset.push((path.clone(), *value)),
-            }
-        }
+        Self::replace_by_name(&mut self.nodeset, &o.nodeset);
         if !o.print.is_empty() {
             self.print = o.print.clone();
         }
@@ -198,15 +193,20 @@ impl Keys {
         }
         self.host_files(o);
         self.batch_flags(o);
-        for (entry, value) in &o.simparam {
-            match self.simparam.iter_mut().find(|(n, _)| n == entry) {
-                Some(found) => found.1 = *value,
-                None => self.simparam.push((entry.clone(), *value)),
-            }
-        }
+        Self::replace_by_name(&mut self.simparam, &o.simparam);
         self.params.extend(o.params.iter().cloned());
         self.param_texts.extend(o.param_texts.iter().cloned());
         self
+    }
+
+    /// Writes each entry of `given` over the entry of `into` with its name, or appends it.
+    fn replace_by_name(into: &mut Vec<(String, f64)>, given: &[(String, f64)]) {
+        for (name, value) in given {
+            match into.iter_mut().find(|(held, _)| held == name) {
+                Some(found) => found.1 = *value,
+                None => into.push((name.clone(), *value)),
+            }
+        }
     }
 }
 

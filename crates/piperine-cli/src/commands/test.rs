@@ -57,37 +57,12 @@ impl TestCommand {
                 continue;
             }
             let verdict = settings.as_ref().map_err(|e| Failure::Backend(e.to_string())).and_then(|settings| Self::judge(&project, spec, settings, err));
-            let text = match verdict {
-                Ok(verdict) => {
-                    let mut text = Vec::new();
-                    if let Some(fatal) = verdict.fatal() {
-                        failed += 1;
-                        let _ = writeln!(text, "FAIL {} ({})", spec.name, RunCommand::fatal_line(fatal));
-                        for record in verdict.failed() {
-                            let _ = RecordLine::write(record, &mut text);
-                        }
-                    } else if verdict.passed() {
-                        passed += 1;
-                        let _ = writeln!(text, "PASS {} ({} checks)", spec.name, verdict.checks());
-                    } else {
-                        failed += 1;
-                        let _ = writeln!(text, "FAIL {} ({} of {} checks failed)", spec.name, verdict.failed().len(), verdict.checks());
-                        for record in verdict.failed() {
-                            let _ = RecordLine::write(record, &mut text);
-                        }
-                    }
-                    // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
-                    for target in verdict.targets() {
-                        let _ = writeln!(text, "  target {} margin={}", target.label(), RenderNumber::text(&TableCell::Real(target.margin)));
-                    }
-                    text
-                }
-                Err(failure) => {
-                    failed += 1;
-                    let _ = DiagnosticReport::write(&failure, err);
-                    format!("FAIL {} (did not run)\n", spec.name).into_bytes()
-                }
-            };
+            let (run_passed, text) = Self::report(&spec.name, verdict, err);
+            if run_passed {
+                passed += 1;
+            } else {
+                failed += 1;
+            }
             if let Err(error) = Self::print(out, &text) {
                 let _ = writeln!(err, "error: cannot write to standard output: {error}");
                 return CliExit::Failed;
@@ -99,6 +74,37 @@ impl TestCommand {
             return CliExit::Failed;
         }
         if failed == 0 { CliExit::Done } else { CliExit::Failed }
+    }
+
+    /// Whether the run `name` passed, and the lines standard output gets for it; a run that did not run also writes
+    /// its diagnostic to `err`.
+    fn report(name: &str, verdict: Result<Verdict, Failure>, err: &mut dyn Write) -> (bool, Vec<u8>) {
+        let verdict = match verdict {
+            Ok(verdict) => verdict,
+            Err(failure) => {
+                let _ = DiagnosticReport::write(&failure, err);
+                return (false, format!("FAIL {name} (did not run)\n").into_bytes());
+            }
+        };
+        let mut text = Vec::new();
+        let passed = verdict.fatal().is_none() && verdict.passed();
+        if let Some(fatal) = verdict.fatal() {
+            let _ = writeln!(text, "FAIL {name} ({})", RunCommand::fatal_line(fatal));
+        } else if passed {
+            let _ = writeln!(text, "PASS {name} ({} checks)", verdict.checks());
+        } else {
+            let _ = writeln!(text, "FAIL {name} ({} of {} checks failed)", verdict.failed().len(), verdict.checks());
+        }
+        if !passed {
+            for record in verdict.failed() {
+                let _ = RecordLine::write(record, &mut text);
+            }
+        }
+        // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
+        for target in verdict.targets() {
+            let _ = writeln!(text, "  target {} margin={}", target.label(), RenderNumber::text(&TableCell::Real(target.margin)));
+        }
+        (passed, text)
     }
 
     /// Writes and flushes a verdict or summary, returning any output error.

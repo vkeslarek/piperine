@@ -86,7 +86,6 @@ impl RequestSource {
             "points" => keys.points = Some(count()?),
             "print" => keys.print = strings()?,
             "streams" => keys.streams = strings()?,
-            "params" => keys.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?),
             "csv" => keys.csv = Some(path()?),
             "records" => keys.records = Some(path()?),
             "plot" => keys.plot = Some(path()?),
@@ -108,11 +107,21 @@ impl RequestSource {
             "period" => keys.period = Some(real()?),
             "tstab" => keys.tstab = Some(real()?),
             "ports" => keys.ports = Some(RequestGiven { value: strings()?, at }),
-            "z0" => keys.z0 = Some(RequestGiven { value: Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?, at }),
             "fourier" => keys.fourier = Some(real()?),
             "harmonics" => keys.harmonics = Some(count()?),
-            "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
-            "simparam" => keys.simparam.extend(self.simparam_table(v, &wrong)?),
+            _ => self.table_or_batch_key(keys, key, value, &wrong)?,
+        }
+        Ok(())
+    }
+
+    /// The keys whose value is a table of numbers or a list of them, the batch keys, and the refusal of a key no run has.
+    fn table_or_batch_key(&self, keys: &mut Keys, key: &Key<'_>, value: &Value<'_>, wrong: &dyn Fn(&str) -> Failure) -> Result<(), Failure> {
+        let v = value.get_ref();
+        match key.get_ref().as_ref() {
+            "params" => keys.params.extend(self.numbers(v, "a table of param paths and numbers", wrong)?),
+            "z0" => keys.z0 = Some(RequestGiven { value: Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?, at: Some(Keys::span_of(value)) }),
+            "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", wrong)?),
+            "simparam" => keys.simparam.extend(self.simparam_table(v, wrong)?),
             "sweeps" | "mc" | "vary" | "optimize" | "jobs" => keys.batch.read(self, key, value)?,
             _ => return Err(self.unknown_key(key)),
         }

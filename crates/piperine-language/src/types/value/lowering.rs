@@ -146,25 +146,8 @@ impl ExpressionTyping<'_, '_> {
                 // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
                 // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
-                // §3.7.10: a trait is not a type
-                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) => {
-                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-                    self.coded(file, "E0189", node.span, format!("`{name}` is a trait, not a type (§3.7.10): bound a generic parameter by it, `<T: {name}>`"), "a trait used as a type");
-                    None
-                }
-                PomResolution::Declaration(d) => {
-                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
-                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-                    self.coded(file, "E0161", node.span, format!("`{name}` names no type: it is a {what} (§3.4.1)"), "names no type");
-                    None
-                }
-                PomResolution::Unresolved => {
-                    self.broken_invariant(file, node.span, "a type the resolver left unresolved reached the checker with no diagnostic");
-                    None
-                }
-                PomResolution::Ground | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
-                    let written = self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
-                    self.coded(file, "E0161", node.span, format!("`{written}` names no type (§3.4.1)"), "names no type");
+                resolution => {
+                    self.refuse_name_of_no_type(resolution, *path, file, node.span);
                     None
                 }
             },
@@ -180,6 +163,27 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
             BodyTypeKind::FnPointer { params, return_type } => self.pointer_type(params, *return_type),
+        }
+    }
+
+    /// Refuses the path `path`, written where a type stands, whose resolution is no type.
+    fn refuse_name_of_no_type(&mut self, resolution: PomResolution, path: crate::pom::PathId, file: FileId, span: Span) {
+        match resolution {
+            PomResolution::Declaration(d) => {
+                let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                // §3.7.10: a trait is not a type
+                if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) {
+                    self.coded(file, "E0189", span, format!("`{name}` is a trait, not a type (§3.7.10): bound a generic parameter by it, `<T: {name}>`"), "a trait used as a type");
+                } else {
+                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
+                    self.coded(file, "E0161", span, format!("`{name}` names no type: it is a {what} (§3.4.1)"), "names no type");
+                }
+            }
+            PomResolution::Unresolved => self.broken_invariant(file, span, "a type the resolver left unresolved reached the checker with no diagnostic"),
+            PomResolution::Ground | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
+                let written = self.state.design.path_node(path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                self.coded(file, "E0161", span, format!("`{written}` names no type (§3.4.1)"), "names no type");
+            }
         }
     }
 

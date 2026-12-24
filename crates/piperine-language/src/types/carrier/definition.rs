@@ -107,22 +107,26 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0222", node.span, message, "a child's drive");
                 None
             }
-            BodyExpressionKind::Path(path) => {
-                let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-                let names_language_value = matches!(res, PomResolution::PreludeFamily { .. } | PomResolution::Ground) || self.state.design.language_items().primitive(res).is_some();
-                if names_language_value {
-                    self.coded(file, "E0222", node.span, format!("the target of a {what} is not a discrete carrier (§8.2.10)"), "not a carrier");
-                    return None;
-                }
-                let PomResolution::Declaration(decl) = res else { return None };
-                self.declared_target(place, decl, what)
-            }
+            BodyExpressionKind::Path(path) => self.named_target(place, *path, what),
             _ => {
                 self.coded(file, "E0222", node.span, format!("the target of a {what} is not a place (§8.2.10)"), "not a place");
                 self.expressions().infer(place);
                 None
             }
         }
+    }
+
+    /// The target a name written at `place` stands for.
+    fn named_target(&mut self, place: BodyExpressionId, path: crate::pom::PathId, what: &str) -> Option<DriveTarget> {
+        let res = self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
+        let names_language_value = matches!(res, PomResolution::PreludeFamily { .. } | PomResolution::Ground) || self.state.design.language_items().primitive(res).is_some();
+        if names_language_value {
+            let (file, span) = (self.file_of_expression(place), self.state.design.expression_node(place).span);
+            self.coded(file, "E0222", span, format!("the target of a {what} is not a discrete carrier (§8.2.10)"), "not a carrier");
+            return None;
+        }
+        let PomResolution::Declaration(decl) = res else { return None };
+        self.declared_target(place, decl, what)
     }
 
     /// Whether `place`, the target of a `what`, goes through a range of elements, which is their values and no place (§1.5.9):

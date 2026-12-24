@@ -76,8 +76,7 @@ impl ValueMethod {
     /// `abs` can fault.
     pub(crate) const fn facts(self) -> MethodFacts {
         use MethodOperands::{Float, FloatToInteger, Floats, Integer, IntegerByCount, Integers, Numbers, Sign, Signed};
-        use MethodResult::{Count, Distance, Test};
-        use MethodFacts as Row;
+        use {MethodFacts as Row, MethodResult::{Count, Distance, Test}};
         match self {
             ValueMethod::Min => Row::total("min", 1, Numbers),
             ValueMethod::Max => Row::total("max", 1, Numbers),

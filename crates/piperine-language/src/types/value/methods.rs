@@ -139,9 +139,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let read_ty = self.infer(first.value)?;
         if !self.receiver_is_of_the_owner(callee, first.value, &read_ty) {
-            for arg in rest {
-                self.infer_refused_argument(arg.value);
-            }
+            self.infer_refused_arguments(rest);
             return None;
         }
         // an open literal is of the type the path names, once held to it
@@ -152,9 +150,7 @@ impl ExpressionTyping<'_, '_> {
         // §3.7.8: the path form chooses among the trait's impls the nature's first, then the value's
         let declared = self.modules().carrier_named(first.value).unwrap_or_else(|| read_ty.clone());
         let Ok(declared) = self.trait_path_receiver(expr, function, &declared, rest) else {
-            for arg in rest {
-                self.infer_refused_argument(arg.value);
-            }
+            self.infer_refused_arguments(rest);
             return None;
         };
         let found = self.trait_path_items(function, &declared).map(|(items, receiver)| self.trait_path_choice(items, receiver, rest));
@@ -163,9 +159,7 @@ impl ExpressionTyping<'_, '_> {
             Some((items, receiver, choice)) if items.len() > 1 => {
                 let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.unsettled_call(expr, &receiver, &name, &items, choice);
-                for arg in rest {
-                    self.infer_refused_argument(arg.value);
-                }
+                self.infer_refused_arguments(rest);
                 return None;
             }
             other => other.map(|(items, receiver, _)| (items, receiver)),
@@ -178,12 +172,17 @@ impl ExpressionTyping<'_, '_> {
             }
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
-            for arg in rest {
-                self.infer_refused_argument(arg.value);
-            }
+            self.infer_refused_arguments(rest);
             return None;
         };
         self.found_method_call(expr, (first.value, &recv_ty), item, rest)
+    }
+
+    /// Types the arguments of a call that was refused, so their own faults are still reported.
+    fn infer_refused_arguments(&mut self, args: &[BodyArgument]) {
+        for arg in args {
+            self.infer_refused_argument(arg.value);
+        }
     }
 
     /// Whether `receiver`, of type `read`, is of the type the callee path `callee` names: `S::f(x)` and `T::f(x)` call the function on

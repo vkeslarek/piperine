@@ -545,7 +545,7 @@ impl<'a> DcSolver<'a> {
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
-        use crate::protocol::{Ended, Protocol, ProtocolOptions};
+        use crate::protocol::{Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
         self.newton_calls = 0;
         let more_points = self.more_points;
@@ -594,6 +594,11 @@ impl<'a> DcSolver<'a> {
             bound.sweep_solution = solution.as_ref().map(|solution| solution.to_vec());
         }
         let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
+        Ok(self.result_of(solution, ended))
+    }
+
+    /// The result of an operating point that ended as `ended` with `solution`, and its statistics.
+    fn result_of(&self, solution: Option<ndarray::Array1<f64>>, ended: crate::protocol::Ended) -> DcAnalysisResult {
         // A design with no continuous pin runs its instants with no solve.
         let mut values = HashMap::new();
         if let Some(solution) = solution {
@@ -603,14 +608,14 @@ impl<'a> DcSolver<'a> {
                 }
             }
         }
-        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, Ended::Finish(_)));
+        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, crate::protocol::Ended::Finish(_)));
         result.stats.newton_iterations = self.solver.total_iterations();
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);
         result.stats.homotopy_levels = self.newton_calls.saturating_sub(1);
         result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
         result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
-        Ok(result)
+        result
     }
 
 }

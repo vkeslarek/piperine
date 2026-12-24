@@ -738,15 +738,8 @@ impl ValueLowering<'_, '_, '_> {
         let accumulator = match started {
             Some(local) => local,
             None => {
-                let first = match (&consumer, &ty) {
-                    (Consumer::Any(_) | Consumer::Contains(_), _) => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
-                    (Consumer::All(_), _) => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
-                    (_, ty) => match &written {
-                        Some(written) => written.zero,
-                        None => self.zero(ty, origin.clone())?,
-                    },
-                };
-                self.hold_mutable(scope, &mut stmts, "acc", first)
+                let zero = written.as_ref().map(|written| written.zero);
+                self.hold_first_value(scope, &mut stmts, (&consumer, &ty), zero, &origin)?
             }
         };
         let counter = self.position_local(scope);
@@ -795,6 +788,19 @@ impl ValueLowering<'_, '_, '_> {
         let result = self.read(scope, accumulator, &origin);
         let result_ty = self.type_of(result);
         Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+    }
+
+    /// The accumulator of a consumer that was not started, holding its value before the first element.
+    fn hold_first_value(&mut self, scope: &mut ElaboratorScope, stmts: &mut Vec<LoweredStmt>, (consumer, ty): (&Consumer, &ValueType), written_zero: Option<LoweredExpr>, origin: &IrOrigin) -> Option<u32> {
+        let first = match (consumer, ty) {
+            (Consumer::Any(_) | Consumer::Contains(_), _) => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
+            (Consumer::All(_), _) => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
+            (_, ty) => match written_zero {
+                Some(zero) => zero,
+                None => self.zero(ty, origin.clone())?,
+            },
+        };
+        Some(self.hold_mutable(scope, stmts, "acc", first))
     }
 
     /// What the loop of the `sum` call `call` of values of type `ty` adds with: the instance of the element's written `add`,

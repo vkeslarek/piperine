@@ -33,23 +33,7 @@ impl AnalogLowering<'_, '_, '_> {
             if behavior.kind != BehaviorKind::Analog {
                 continue;
             }
-            // After a diagnostic the block is empty: no `Ir` is built anyway.
-            scope.analog.top_level_initializers = self.top_level_initializers(&behavior.body);
-            scope.analog.in_analog_code = true;
-            scope.analog.in_analog_block = true;
-            let outer = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
-            let (mut lowered, value) = self.values().lower_statements(scope, &behavior.body).unwrap_or_default();
-            scope.values.position = outer;
-            scope.analog.in_analog_block = false;
-            scope.analog.in_analog_code = false;
-            // At the top of the block a trailing expression without `;` is a statement like any other.
-            if let Some(value) = value {
-                lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
-            }
-            let all = stmts.get_or_insert_with(Vec::new);
-            all.extend(scope.values.named.take_statements());
-            all.extend(lowered);
-            all.extend(self.contribute_published_lets(scope, block));
+            self.lower_analog_block(scope, block, &behavior.body, stmts.get_or_insert_with(Vec::new));
         }
         if let Some(all) = &mut stmts {
             self.bind_unread_explicit_nodes(scope);
@@ -75,6 +59,26 @@ impl AnalogLowering<'_, '_, '_> {
             stmts.get_or_insert_with(Vec::new).splice(0..0, prelude);
         }
         stmts
+    }
+
+    /// Lowers the body of one `analog` block onto `all`, then what its published `let`s contribute.
+    fn lower_analog_block(&mut self, scope: &mut ElaboratorScope, block: DeclarationId, body: &[crate::pom::BodyStatementId], all: &mut Vec<LoweredStmt>) {
+        // After a diagnostic the block is empty: no `Ir` is built anyway.
+        scope.analog.top_level_initializers = self.top_level_initializers(body);
+        scope.analog.in_analog_code = true;
+        scope.analog.in_analog_block = true;
+        let outer = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
+        let (mut lowered, value) = self.values().lower_statements(scope, body).unwrap_or_default();
+        scope.values.position = outer;
+        scope.analog.in_analog_block = false;
+        scope.analog.in_analog_code = false;
+        // At the top of the block a trailing expression without `;` is a statement like any other.
+        if let Some(value) = value {
+            lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
+        }
+        all.extend(scope.values.named.take_statements());
+        all.extend(lowered);
+        all.extend(self.contribute_published_lets(scope, block));
     }
 
     /// A probe: a potential one is a `Probe` over the terminals of its nodes (one node is a probe against ground), dispatched

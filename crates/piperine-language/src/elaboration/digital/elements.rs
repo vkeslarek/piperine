@@ -138,17 +138,7 @@ impl DigitalLowering<'_, '_, '_> {
         let bundled = self.structure().bundle_leaf(scope, at);
         // a handle bound to an element is that element
         if indexes.is_empty() && generated.is_empty() && !self.structure().is_bundle_element_field(scope, at) {
-            let bound = match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(PomResolution::Declaration(decl)) => scope.digital.handles.get(&decl).copied(),
-                    _ => None,
-                },
-                _ => None,
-            };
-            return match bound {
-                Some(bound) if bound != at => self.element_lookup(scope, bound),
-                _ => ElementLookup::No,
-            };
+            return self.element_through_handle(scope, at);
         }
         let span = self.state.design.expression_node(expr).span;
         let (frame, decl) = match bundled {
@@ -189,6 +179,21 @@ impl DigitalLowering<'_, '_, '_> {
             return ElementLookup::Failed;
         };
         self.element_among(scope, (ArrayBase::of_carrier(carrier), &shape), (&generated, &indexes), span)
+    }
+
+    /// The element a handle named at `at` is bound to.
+    fn element_through_handle(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId) -> ElementLookup {
+        let bound = match &self.state.design.expression_node(at).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(decl)) => scope.digital.handles.get(&decl).copied(),
+                _ => None,
+            },
+            _ => None,
+        };
+        match bound {
+            Some(bound) if bound != at => self.element_lookup(scope, bound),
+            _ => ElementLookup::No,
+        }
     }
 
     /// What `(fixed, indexes)` name of the array at `base` of shape `shape`: an element, or a sub-array for fewer indexes than

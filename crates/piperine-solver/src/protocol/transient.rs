@@ -441,14 +441,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// steps until `stop_tick`, a finishing instant or, in a run a host pauses, what it waits for.
     fn transient_loop(&mut self, stop_tick: Tick) -> Result<Ended> {
         let target = self.host.as_ref().map_or(stop_tick, |host| host.target(stop_tick));
-        if let Some(progress) = self.step.take()
-            && let Some(ended) = self.end_step(progress)?
-        {
-            return Ok(ended);
-        }
-        if let Some(progress) = self.reopened_step(stop_tick)
-            && let Some(ended) = self.end_step(progress)?
-        {
+        if let Some(ended) = self.end_open_step(stop_tick)? {
             return Ok(ended);
         }
         let mut forced: Option<Tick> = None;
@@ -466,20 +459,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             // Steps 3 and 4: one analog attempt to t_c.
             let mut closed = ClosedCrossings::default();
             let accepted = if unknowns {
-                if let Some(start) = &c.discrete {
-                    closed = self.discrete.closed_crossings(start, tick_c);
-                }
-                self.analog.close_crossings(&closed.over_the_step);
+                closed = self.close_crossings_over(&c, tick_c);
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
-                        self.restore(&c)?;
-                        self.release(c);
                         rejections += 1;
-                        if target.is_some() {
-                            self.statistics.record_retake();
-                        }
-                        self.refuse_rejections(rejections, t_c)?;
+                        self.retake(c, target.is_some(), rejections, t_c)?;
                         forced = target;
                         continue;
                     }
@@ -498,9 +483,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 && !accepted.fired.is_empty()
                 && accepted.fired.iter().all(|net| closed.at_the_end.contains(net));
             let settle = settle && !silent;
-            // what the host waits for that arrives with the step: a time point, whatever the instant is a landing for
-            let mut arrival = accepted.host_crossings;
-            arrival.extend(self.host.iter().flat_map(|host| host.times_at(tick_c)));
+            let arrival = self.host_arrivals(tick_c, accepted.host_crossings);
             let step = StepInstant { tick: tick_c, time: t_c, settle: settle || !arrival.is_empty(), unknowns, stop_tick };
             let mut progress = StepInProgress::new(step, Some(Self::step_end(advanced, retaken, bound)), c);
             progress.final_mark = final_mark;
@@ -512,6 +495,44 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             }
         }
         Ok(if target < stop_tick { Ended::Paused(self.paused_at(PauseReason::Stop)) } else { Ended::StopTime })
+    }
+
+    /// Ends the step an earlier call left open, or one the host's writes reopened; the run's end when that ends it.
+    fn end_open_step(&mut self, stop_tick: Tick) -> Result<Option<Ended>> {
+        if let Some(progress) = self.step.take()
+            && let Some(ended) = self.end_step(progress)?
+        {
+            return Ok(Some(ended));
+        }
+        if let Some(progress) = self.reopened_step(stop_tick)
+            && let Some(ended) = self.end_step(progress)?
+        {
+            return Ok(Some(ended));
+        }
+        Ok(None)
+    }
+
+    /// The crossings the step to `tick` closes over, which the analog side is told of.
+    fn close_crossings_over(&mut self, checkpoint: &TransientCheckpoint<D::Mark, A::Mark>, tick: Tick) -> ClosedCrossings {
+        let closed = checkpoint.discrete.as_ref().map_or_else(ClosedCrossings::default, |start| self.discrete.closed_crossings(start, tick));
+        self.analog.close_crossings(&closed.over_the_step);
+        closed
+    }
+
+    /// Returns to `checkpoint` for the `rejections`th retake of a step, which ran to `time`.
+    fn retake(&mut self, checkpoint: TransientCheckpoint<D::Mark, A::Mark>, to_a_target: bool, rejections: u32, time: f64) -> Result<()> {
+        self.restore(&checkpoint)?;
+        self.release(checkpoint);
+        if to_a_target {
+            self.statistics.record_retake();
+        }
+        self.refuse_rejections(rejections, time)
+    }
+
+    /// What the host waits for that arrives with the step to `tick`: a time point, whatever the instant is a landing for.
+    fn host_arrivals(&self, tick: Tick, mut arrivals: Vec<u32>) -> Vec<u32> {
+        arrivals.extend(self.host.iter().flat_map(|host| host.times_at(tick)));
+        arrivals
     }
 
     /// Runs what is left of the instant of `progress`: how the run ended or paused there, `None` when it goes on.

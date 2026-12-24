@@ -136,24 +136,7 @@ impl<'a> TransferFunctionSolver<'a> {
             })?
             .clone();
 
-        // Resolve output reference node (for differential voltage)
-        let output_ref_node = if let Some(ref_node) = &options.output_ref {
-            let ref_var = AnalogVariable::Node(ref_node.clone());
-            Some(
-                circuit
-                    .netlist()
-                    .reference_for(&ref_var)
-                    .ok_or_else(|| {
-                        piperine_analog_solver::error::AnalogError::simple(
-                            piperine_analog_solver::error::SolverDomain::Tf,
-                            "Output reference node not found in circuit",
-                        )
-                    })?
-                    .clone(),
-            )
-        } else {
-            None
-        };
+        let output_ref_node = Self::reference_node(circuit, options.output_ref.as_ref())?;
 
         // Build symbolic matrix structure
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
@@ -170,6 +153,19 @@ impl<'a> TransferFunctionSolver<'a> {
             output_ref,
             output_ref_node,
         })
+    }
+
+    /// The row of the node a differential output is measured against, when one is named.
+    fn reference_node(circuit: &CircuitInstance, node: Option<&NodeIdentifier>) -> crate::circuit::result::Result<Option<AnalogReference>> {
+        let Some(node) = node else { return Ok(None) };
+        let variable = AnalogVariable::Node(node.clone());
+        let found = circuit.netlist().reference_for(&variable).ok_or_else(|| {
+            piperine_analog_solver::error::AnalogError::simple(
+                piperine_analog_solver::error::SolverDomain::Tf,
+                "Output reference node not found in circuit",
+            )
+        })?;
+        Ok(Some(found.clone()))
     }
 
     /// Performs Transfer Function analysis.

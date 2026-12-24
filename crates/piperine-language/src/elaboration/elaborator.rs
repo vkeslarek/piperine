@@ -191,13 +191,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         // a generic module has no body of its own: each instance a placement makes is one (`generic_bodies.rs`)
         let with_generic = modules.clone();
         let modules: Vec<DeclarationId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
-        self.values().read_included_files();
-        self.values().resolve_links(&reached);
-        self.values().find_numbered_function_types();
-        self.values().build_type_arena();
-        self.structure().plan_params(&modules);
-        self.structure().classify_module_param_keys(&with_generic);
-        self.structure().classify_key_params(&modules, &with_generic);
+        self.prepare_bodies(&reached, &modules, &with_generic);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
         let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
@@ -240,6 +234,18 @@ impl<'d, 't> Elaboration<'d, 't> {
             }
             _ => Err(std::mem::take(&mut self.state.diagnostics)),
         }
+    }
+
+    /// What every body reads is found before the first is lowered: the included files, the links, the types and the
+    /// params that key a body.
+    fn prepare_bodies(&mut self, reached: &[DeclarationId], modules: &[DeclarationId], with_generic: &[DeclarationId]) {
+        self.values().read_included_files();
+        self.values().resolve_links(reached);
+        self.values().find_numbered_function_types();
+        self.values().build_type_arena();
+        self.structure().plan_params(modules);
+        self.structure().classify_module_param_keys(with_generic);
+        self.structure().classify_key_params(modules, with_generic);
     }
 
     /// Holds what no body held in a run nothing refused so far: the obligations of the generic functions that ran only while a

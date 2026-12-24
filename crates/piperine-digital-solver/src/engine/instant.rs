@@ -389,19 +389,8 @@ impl EngineDigital {
             self.observation.flush();
             out.microsteps = n + 1;
 
-            // A host waiter's event fired: suspend until the host has answered (ABI Annex D).
-            let host_events: Vec<DigitalNetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
-            // So does what a host that pauses the run waits for; a look-ahead notes it and runs on, so that a cause that
-            // makes the instant a time point is still found.
-            let host_stop = self.host_stop_after(here, !lookahead && !resumed);
             let next = (at, n + 1);
-            if lookahead {
-                self.host_waits.note_ahead(self.host_waits.fired_ahead() || host_stop.is_some());
-            } else if !host_events.is_empty() || host_stop.is_some() {
-                // a host that watches a loop of no delay meets its bound as a run that is not watched does
-                if host_stop.is_some() && next.1 as usize >= self.limits.max_delta_cycles && self.live_at(next) {
-                    return Err(self.not_quiet(at, next));
-                }
+            if let Some((host_events, host_stop)) = self.host_pause(here, lookahead, resumed)? {
                 out.host_stop = host_stop;
                 return Ok(Stepped::Done(self.suspended_for_host(next, host_events, out)));
             }
@@ -417,6 +406,36 @@ impl EngineDigital {
             n += 1;
         }
 
+        self.end_instant((at, n), samples, limit, mode, lookahead, out)
+    }
+
+    /// What the microstep `here` leaves a host to answer: the events its waiters fired and the stop it waits for, when
+    /// the engine suspends for them. A look-ahead notes them and runs on.
+    fn host_pause(&mut self, here: (DigitalTick, u32), lookahead: bool, resumed: bool) -> Result<Option<(Vec<DigitalNetId>, Option<EngineHostStop>)>, DigitalError> {
+        let (at, n) = here;
+        // A host waiter's event fired: suspend until the host has answered (ABI Annex D).
+        let host_events: Vec<DigitalNetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
+        // So does what a host that pauses the run waits for; a look-ahead notes it and runs on, so that a cause that
+        // makes the instant a time point is still found.
+        let host_stop = self.host_stop_after(here, !lookahead && !resumed);
+        let next = (at, n + 1);
+        if lookahead {
+            self.host_waits.note_ahead(self.host_waits.fired_ahead() || host_stop.is_some());
+            return Ok(None);
+        }
+        if host_events.is_empty() && host_stop.is_none() {
+            return Ok(None);
+        }
+        // a host that watches a loop of no delay meets its bound as a run that is not watched does
+        if host_stop.is_some() && next.1 as usize >= self.limits.max_delta_cycles && self.live_at(next) {
+            return Err(self.not_quiet(at, next));
+        }
+        Ok(Some((host_events, host_stop)))
+    }
+
+    /// Ends the instant after its last microstep `last`: what it passed through, and its settle phase.
+    fn end_instant(&mut self, last: (DigitalTick, u32), samples: &[f64], limit: EngineHorizon, mode: EngineMode, lookahead: bool, mut out: EngineOutcome) -> Result<Stepped, DigitalError> {
+        let (at, n) = last;
         self.last_run = if lookahead { self.last_run } else { Some((at, n)) };
         // what the whole instant passed through, every part of it: a value passed through is read
         // by the owner after the instant, and the settle phase follows that reading
