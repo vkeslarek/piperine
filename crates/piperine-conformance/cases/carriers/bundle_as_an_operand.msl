@@ -1,0 +1,10 @@
+//! items: 7/9
+//! expect: refuse E0264 at 9:17
+
+struct Link { out valid: Bit = false }
+
+module Top() {
+    signal s: Link;
+    signal inverted: Bit;
+    inverted = !s;
+}

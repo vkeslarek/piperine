@@ -1,8 +1,8 @@
-//! items: 4/1, 4/2, 4/5, 4/8, 4/11, 4/12, 4/13, 4/15, note 4/4
+//! items: 4/1, 4/2, 4/8, 4/11, 4/12, 4/13, 4/15, note 4/4, note 4/2, 6.1.3, note 6/2
 //! expect: run transient stop=10n max_step=1n
-//! checks: 4/1 discrete holds a value, 4/1 conservative carries flow, 4/1 potential only is signal flow, 4/2 drives in instance path order, 4/2 no drive is an empty array, 4/5 units and abstol written, 4/8 resolve of bool and wired, 4/11 generic over a bound, 4/12 default and written argument, 4/13 compatible continuous natures connect, 4/15 resolve follows a drive change, note 4/4 two carriers of one instance in declaration order
+//! checks: 4/1 discrete holds a value, 4/1 conservative carries flow, 4/1 potential only is signal flow, 4/2 drives in instance path order, 4/2 no drive is an empty array, 4/8 resolve of bool and wired, 4/11 generic over a bound, 4/12 default and written argument, 4/13 compatible continuous natures connect, 4/15 resolve follows a drive change, note 4/4 two carriers of one instance in declaration order, note 4/2 a nature with a flow and one without connect on the potential, 6.1.3 compatible continuous natures connect on one net, note 6/2 a node with one nature that has a flow is not signal flow
 
-/// A project quantity pair: a conservative nature with its own constants (§4 rule 5).
+/// A project quantity pair: a conservative nature with its own quantities.
 struct Charge;
 struct Pump;
 nature Fluid;
@@ -133,9 +133,11 @@ digital for Top {
         require("4/1 discrete holds a value", byte == 200);
         require("4/12 default and written argument", byte == 200 && word == 1000);
         require("4/1 conservative carries flow", (potential(pipe) - 6.0).abs() < 1e-6);
-        require("4/5 units and abstol written", (potential(pipe) - 6.0).abs() < 1e-6);
         require("4/1 potential only is signal flow", (v(alone) - 1.0).abs() < 1e-9);
         require("4/11 generic over a bound", (v(doubled) - 2.0).abs() < 1e-9);
+        require("note 4/2 a nature with a flow and one without connect on the potential", (v(level) - 1.0).abs() < 1e-9 && (v(node) - 0.5).abs() < 1e-3);
+        require("6.1.3 compatible continuous natures connect on one net", (v(node) - 0.5).abs() < 1e-3);
+        require("note 6/2 a node with one nature that has a flow is not signal flow", (v(node) - 0.5).abs() < 1e-3);
         require("4/13 compatible continuous natures connect", (v(node) - 0.5).abs() < 1e-3);
     }
 }

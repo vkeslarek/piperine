@@ -2,6 +2,22 @@
 
 One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says. Ordered by severity.
 
+## 0. High, silent wrong value: an element handed to an `out` port keeps the declarer's initial value (5.2.6)
+
+Case `cases/carriers/element_handed_to_an_out_port.msl`.
+
+```
+module Source(out q: Bit<u8> = 42) { }
+module Top() {
+    signal split: [Bit<u8>; 2] = [7; 2];
+    let taker = Source(split[0]);
+}
+```
+
+Rule: "the instance holds the drive of the elements handed to it only, so an initial value is the value of the elements no
+`out` port holds". `split[0]` is the port's 42. Seen: `split[0] == 7` at 1 ns, and no diagnostic. The port is connected: a
+later commit of `Source` does arrive. A scalar signal handed to an `out` port holds the port's initial value.
+
 ## 1. High, silent: a bundle literal with a missing field is accepted (7/8, `E0263`)
 
 Case `cases/carriers/literal_with_a_missing_field.msl`.
@@ -69,3 +85,15 @@ Rule: `E0318`; the instance holds the drive, and its `out` port gives the initia
 
 `nature Heat; impl Potential<Temperature> for Heat { const ABSTOL: f64 = 0.0; } module Top() { }` is accepted; with one
 carrier of `Heat` it is `E0204`. The rule gives the phase "elaboration", so this may be intended.
+
+## 7. Medium: a param read by a signal's initial value is taken as structural (5.1.9, part III §9 rule 4)
+
+Case `cases/carriers/dc_sweep_keeps_an_initial_value.msl`: `p: f64 = 1.0; signal a: Bit<f64> = p + 10.0;`, run as a dc sweep of `p`.
+Rule: a `set` of a non-structural param keeps the signals: "an initial value `= expr` that read the param is not committed
+again"; an initial value reads params at stage `param`, not `const` (5.1.5), so it does not make `p` structural. Seen:
+`E0803: Top.p is a structural param`. Without the read in the initial value the same sweep runs.
+
+## Specification: the Resolution note of §4 rule 11 contradicts the rule (note 4/1)
+
+Rule 11 says a capability no bound of `N` gives is `E0187` at the definition; the note says "misuse surfaces when the generic
+is instantiated". The cases follow the rule.
