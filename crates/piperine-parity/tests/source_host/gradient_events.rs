@@ -552,18 +552,18 @@ impl PulsedCapacitor {
     /// The voltage of the pulse.
     const SUPPLY: f64 = 5.0;
     /// The time constant, seconds.
-    const TAU: f64 = 20e-6;
+    const TIME_CONSTANT: f64 = 20e-6;
     /// The records: the period each is in, counted from 1, and its stream.
     const RECORDS: [(u32, &'static str); 4] = [(1, "period_1"), (5, "period_5"), (25, "period_25"), (50, "period_50")];
 
     /// The voltage at 0.9 of the period `period`, and its derivative by the level: `vdd sum [exp(-(t - (k + D) T)/tau) - exp(-(t - k T)/tau)]` and
     /// `vdd T/(vpk tau) sum exp(-(t - (k + D) T)/tau)`, over `k = 0 .. period - 1`.
     fn at(period: u32) -> [f64; 2] {
-        let left = |since: f64| (-since * PulsedCapacitor::PERIOD / PulsedCapacitor::TAU).exp();
+        let left = |since: f64| (-since * PulsedCapacitor::PERIOD / PulsedCapacitor::TIME_CONSTANT).exp();
         // in periods since the end and since the start of each pulse
-        let ages = (0..period).map(|earlier| f64::from(earlier) + 0.9);
-        let (ends, starts) = ages.fold((0.0, 0.0), |(ends, starts), age| (ends + left(age - PulsedCapacitor::LEVEL / PulsedCapacitor::RAMP), starts + left(age)));
-        [PulsedCapacitor::SUPPLY * (ends - starts), PulsedCapacitor::SUPPLY * PulsedCapacitor::PERIOD / (PulsedCapacitor::RAMP * PulsedCapacitor::TAU) * ends]
+        let elapsed = (0..period).map(|earlier| f64::from(earlier) + 0.9);
+        let (ends, starts) = elapsed.fold((0.0, 0.0), |(ends, starts), age| (ends + left(age - PulsedCapacitor::LEVEL / PulsedCapacitor::RAMP), starts + left(age)));
+        [PulsedCapacitor::SUPPLY * (ends - starts), PulsedCapacitor::SUPPLY * PulsedCapacitor::PERIOD / (PulsedCapacitor::RAMP * PulsedCapacitor::TIME_CONSTANT) * ends]
     }
 
     /// Holds the run `run` of the module `top`, whose level is the param `level`, at each record by the level, the supply and the end of the ramp.
