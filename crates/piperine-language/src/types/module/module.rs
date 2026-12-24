@@ -109,6 +109,7 @@ impl ModuleTyping<'_, '_> {
             self.state.positions.note(default, 7, "the default of a param");
             self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
+            self.default_reads_later_param(decl, default);
         }
         // the value nothing binds is folded from the body of `omitted` (§8.1.17), so the check reaches it
         if let (Some(ty), None) = (&ty, param.default)
@@ -121,6 +122,23 @@ impl ModuleTyping<'_, '_> {
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
             self.where_reads_later_param(decl, cond);
         }
+    }
+
+    /// A default reads the params declared before its own only: one that reads `decl` itself or a param of the same module declared
+    /// after it is `E0321` naming the param read, once (§8.1.16), whether an instance is placed or not.
+    fn default_reads_later_param(&mut self, decl: DeclarationId, default: BodyExpressionId) {
+        let design = self.state.design;
+        let own = design.declaration_data(decl);
+        let mut read = Vec::new();
+        crate::pom::BodyWalk::new(design).descendants_depth_first(default, &mut read);
+        let later = read.into_iter().filter_map(|expression| design.path_declaration(expression)).find(|read| {
+            let other = design.declaration_data(*read);
+            matches!(other.kind, DeclarationKind::Param(_)) && other.parent == own.parent && other.span.start >= own.span.start
+        });
+        let Some(later) = later else { return };
+        let name = design.declaration_data(later).name.as_ref().map_or("?", |name| name.text.as_str());
+        let message = format!("a param default is not an expression over params and constants declared before it: it reads `{name}`, which is not declared before this param (§8.1.16)");
+        self.coded(own.file, "E0321", design.expression_node(default).span, message, "reads a param not declared before it");
     }
 
     /// A `where` may read its own param and earlier ones only: a read of a param of the same
