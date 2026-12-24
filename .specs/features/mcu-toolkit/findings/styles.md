@@ -19,6 +19,8 @@ T49 to T55. This file says what was decided where the plan was open, what the ot
 - converters (agreed): `cancel` accepts a finished request; `is_done` implies that `take` gives the round.
 - buses: `start` raises the bus's source at its end; `abort` releases every line at the firmware time and drops the transaction.
 
+- `EdgeDetector::start` through `handle().change(..)` arms at the level the firmware last met the circuit with: after running ahead, call `clock.catch_up()` (`pub(crate)`, `interrupts.rs`) first, as `asynch/gpio.rs` does. Pins asked to have this checked at the joint build.
+
 ## PARA REVISÃO
 
 1. An enabled interrupt with no handler fails the run at its delivery, naming the source and the tick. On a chip it is a hard fault or a silent default handler.
@@ -31,6 +33,12 @@ T49 to T55. This file says what was decided where the plan was open, what the ot
 8. A task of Embassy in a `static` stays spawned after the run: a second transient of one process gives `SpawnError::Busy`, which is loud. `isolated: true` clears it. This is a limit of Embassy's storage, not of the clock.
 9. `embassy-time` must keep its rate of 1 MHz: another `tick-hz` feature stops the build.
 10. A watchdog runs out at the instant of its timeout, before the firmware acts there; the tick before is the last to feed it on.
+
+## Type-checked, and not run
+
+`cargo check -p piperine-mcu -p piperine-mcu-embassy -p piperine-mcu-fixtures -p piperine-api --tests --examples` over the seven lanes merged: no warning. The MSL module of the session test passed `piperine check`. No test, no guard and no firmware ran.
+
+Tests beyond the ones `tasks.md` lists: `an_awaited_edge_and_an_awaited_level_end_at_their_instants`, `an_awaited_transaction_moves_the_pads_as_a_blocking_one`, `a_dropped_transaction_lets_the_bus_go`, `a_task_that_waits_for_a_bus_gets_its_turn`, `a_watchdog_fed_on_its_last_tick_does_not_reset`, `a_calendar_counts_simulated_seconds_and_raises_its_alarm`.
 
 ## Commits
 
