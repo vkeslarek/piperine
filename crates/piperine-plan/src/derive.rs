@@ -10,6 +10,7 @@ use std::cell::Cell;
 use piperine_ir::{ChildValue, Expression, ExpressionId, InstanceId, Ir, ValueType};
 
 use crate::child_index::ChildIndex;
+use crate::gradient::RoundedCast;
 
 thread_local! {
     /// How many derive plans this thread has computed: what `DerivePlan::computed_on_this_thread` reads.
@@ -35,6 +36,16 @@ pub struct DeriveBinding {
     pub reads: Vec<String>,
     /// The expression, over the parent body's params.
     pub expression: ExpressionId,
+}
+
+impl DeriveBinding {
+    /// Whether the param it gives follows `param` of its parent through a cast to `f16`, `f32` or `f128`: a difference of the function that
+    /// computes it reads the rounding, 0 for a small move.
+    pub fn rounds(&self, ir: &Ir, param: &str) -> bool {
+        let Some(parent) = ir.instance_at(&self.parent).map(|instance| instance.body()) else { return false };
+        let index = parent.params().iter().position(|held| held.name == param);
+        index.is_some_and(|index| RoundedCast::of_a_given_param(parent, self.expression, index))
+    }
 }
 
 /// One param a placement gives as an expression over the params of its placer.

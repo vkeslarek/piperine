@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use piperine_ir::Body;
+use piperine_ir::{Body, Statement};
 
+use super::ParamWay;
 use super::flow::{ReadFlow, SourceBits};
+use super::partials::GradientPartials;
 use super::walk::{FlowWalk, SourceTable};
 use crate::plan::{PlanTarget, PlanTerm};
 
@@ -130,5 +132,55 @@ impl BodyFlow {
             all.join(&value.all());
         }
         all
+    }
+
+    /// How param `param` reaches what the body writes.
+    pub(super) fn way(&self, param: u32) -> ParamWay {
+        let index = param as usize;
+        ParamWay { reaches: self.written.carried.contains(index) || self.written.lost.contains(index) || self.beside_a_probe.contains(index), selects: self.written.selecting.contains(index) }
+    }
+
+    /// The values the analog functions of `body` write, the kernels of its convolutions included, each in words and with the reads a cast
+    /// rounds on their way to it.
+    pub(super) fn rounded_in_analog(&self, body: Body<'_>) -> Vec<(String, &SourceBits)> {
+        let targets = GradientPartials::targets(body).into_iter().filter_map(|(name, target)| Some((name, &self.value(target)?.rounded)));
+        let kernels = self.rounded.iter().filter(|(write, _)| matches!(write, RoundedValue::Kernel(_))).map(|(write, reads)| (write.words(body), reads));
+        targets.chain(kernels).collect()
+    }
+}
+
+impl RoundedValue {
+    /// The value in words, `body` being the body that writes it.
+    pub(super) fn words(self, body: Body<'_>) -> String {
+        let defined = |index: u32| body.drives().get(index as usize).map_or_else(String::new, |drive| Self::carrier(body, drive.carrier));
+        match self {
+            RoundedValue::Commit { reaction, statement, delay: false } => Self::commit(body, reaction, statement),
+            RoundedValue::Commit { reaction, statement, delay: true } => format!("the delay of {}", Self::commit(body, reaction, statement)),
+            RoundedValue::Drive(index) => format!("the definition of `{}`", defined(index)),
+            RoundedValue::DriveAfter(index) => format!("the delay of the definition of `{}`", defined(index)),
+            RoundedValue::At(index) => format!("the time of event {index}"),
+            RoundedValue::Kernel(index) => format!("the kernel of convolution {index}"),
+            RoundedValue::Observable(index) => format!("the value `{}`", Self::observable(body, index)),
+        }
+    }
+
+    /// The name of the carrier at `index`.
+    pub(super) fn carrier(body: Body<'_>, index: u32) -> String {
+        body.carriers().get(index as usize).map(|carrier| carrier.name.clone()).unwrap_or_default()
+    }
+
+    /// The name of the operating-point variable at `index`.
+    pub(super) fn observable(body: Body<'_>, index: u32) -> String {
+        body.observables().get(index as usize).map(|observable| observable.name.clone()).unwrap_or_default()
+    }
+
+    /// The commit or the record at `position` among those of the reaction at `reaction`.
+    fn commit(body: Body<'_>, reaction: u32, position: u32) -> String {
+        let written = body.reaction_statements(reaction).into_iter().filter_map(|id| match body.ir().statement(id) {
+            Statement::Commit { carrier, .. } => Some(format!("the commit to `{}`", Self::carrier(body, *carrier))),
+            Statement::Emit { stream, .. } => Some(format!("the record `{}`", body.streams().get(*stream as usize).map_or("", |stream| stream.name.as_str()))),
+            _ => None,
+        });
+        written.into_iter().nth(position as usize).unwrap_or_else(|| format!("commit {position} of reaction {reaction}"))
     }
 }

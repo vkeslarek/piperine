@@ -2,6 +2,8 @@
 //! is carried; the others are kept apart because each has its own answer: a value lost in another float is refused by name, one
 //! that ends in an integer or a logic value and one that only selects are a true 0.
 
+use super::ParamWay;
+
 /// Reads of one body, one bit each; the table that numbers them is [`super::walk::SourceTable`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct SourceBits {
@@ -161,6 +163,15 @@ impl ReadFlow {
                 }
                 self
             }
+        }
+    }
+
+    /// The ways of the param `index`, which this value follows, through a param that has this value and the ways `given`.
+    pub(super) fn way_through(&self, index: usize, given: ParamWay) -> ParamWay {
+        let used = given.reaches || given.selects;
+        ParamWay {
+            reaches: given.reaches && (self.carried.contains(index) || self.lost.contains(index)),
+            selects: (used && self.selecting.contains(index)) || (given.selects && self.all().contains(index)),
         }
     }
 }

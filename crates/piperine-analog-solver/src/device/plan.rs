@@ -389,6 +389,17 @@ pub(crate) struct MarkedReads<'a> {
     pub slots: &'a [u32],
 }
 
+impl MarkedReads<'_> {
+    /// Whether `source` is one of them.
+    pub(crate) fn holds(self, source: &DevicePlanSource) -> bool {
+        match source {
+            DevicePlanSource::Unknown(unknown) => self.unknowns.get(*unknown).copied().unwrap_or(false),
+            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => self.slots.contains(&(*slot as u32)),
+            _ => false,
+        }
+    }
+}
+
 impl FnPlan {
     /// Whether write `write` depends on one of the reads `reads` holds for: on one the function declares a partial of the write
     /// against, or one no partial says anything of.

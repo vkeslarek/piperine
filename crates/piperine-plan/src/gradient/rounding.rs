@@ -4,13 +4,11 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, Ir, Statement};
+use piperine_ir::{Body, ExpressionId, Statement};
 
 use super::body::{BodyFlow, MovingRead, RoundedValue};
 use super::flow::SourceBits;
-use super::partials::GradientPartials;
 use super::walk::{FlowWalk, SourceTable};
-use crate::derive::DeriveBinding;
 use crate::digital::ReactionMode;
 use crate::plan::{BodyPlan, PlanMode, PlanSource};
 
@@ -59,6 +57,11 @@ pub struct RoundedCast {
 }
 
 impl RoundedCast {
+    /// Whether `expression`, over the params of `parent`, follows the param at `index` through a cast to `f16`, `f32` or `f128`.
+    pub(crate) fn of_a_given_param(parent: Body<'_>, expression: ExpressionId, index: usize) -> bool {
+        FlowWalk::of_expression(parent, expression).rounded.contains(index)
+    }
+
     /// Every such read of `body`, whose shape is `plan`'s, each place once. The params an analog function rounds are not here: a request
     /// for one is refused by [`BodyPlan::differentiated`].
     pub fn of(body: Body<'_>, plan: &BodyPlan) -> Vec<RoundedCast> {
@@ -102,52 +105,6 @@ impl ImmediateCommit {
             _ => None,
         });
         (0u32..).zip(delays).filter(|(_, delayed)| !delayed).map(|(write, _)| ImmediateCommit { reaction, write }).collect()
-    }
-}
-
-impl BodyFlow {
-    /// The values the analog functions of `body` write, the kernels of its convolutions included, each in words and with the reads a cast
-    /// rounds on their way to it.
-    pub(super) fn rounded_in_analog(&self, body: Body<'_>) -> Vec<(String, &SourceBits)> {
-        let targets = GradientPartials::targets(body).into_iter().filter_map(|(name, target)| Some((name, &self.value(target)?.rounded)));
-        let kernels = self.rounded.iter().filter(|(write, _)| matches!(write, RoundedValue::Kernel(_))).map(|(write, reads)| (write.words(body), reads));
-        targets.chain(kernels).collect()
-    }
-}
-
-impl RoundedValue {
-    /// The value in words, `body` being the body that writes it.
-    fn words(self, body: Body<'_>) -> String {
-        let defined = |index: u32| body.drives().get(index as usize).map_or_else(String::new, |drive| Self::carrier(body, drive.carrier));
-        match self {
-            RoundedValue::Commit { reaction, statement, delay: false } => Self::commit(body, reaction, statement),
-            RoundedValue::Commit { reaction, statement, delay: true } => format!("the delay of {}", Self::commit(body, reaction, statement)),
-            RoundedValue::Drive(index) => format!("the definition of `{}`", defined(index)),
-            RoundedValue::DriveAfter(index) => format!("the delay of the definition of `{}`", defined(index)),
-            RoundedValue::At(index) => format!("the time of event {index}"),
-            RoundedValue::Kernel(index) => format!("the kernel of convolution {index}"),
-            RoundedValue::Observable(index) => format!("the value `{}`", Self::observable(body, index)),
-        }
-    }
-
-    /// The name of the carrier at `index`.
-    fn carrier(body: Body<'_>, index: u32) -> String {
-        body.carriers().get(index as usize).map(|carrier| carrier.name.clone()).unwrap_or_default()
-    }
-
-    /// The name of the operating-point variable at `index`.
-    fn observable(body: Body<'_>, index: u32) -> String {
-        body.observables().get(index as usize).map(|observable| observable.name.clone()).unwrap_or_default()
-    }
-
-    /// The commit or the record at `position` among those of the reaction at `reaction`.
-    fn commit(body: Body<'_>, reaction: u32, position: u32) -> String {
-        let written = body.reaction_statements(reaction).into_iter().filter_map(|id| match body.ir().statement(id) {
-            Statement::Commit { carrier, .. } => Some(format!("the commit to `{}`", Self::carrier(body, *carrier))),
-            Statement::Emit { stream, .. } => Some(format!("the record `{}`", body.streams().get(*stream as usize).map_or("", |stream| stream.name.as_str()))),
-            _ => None,
-        });
-        written.into_iter().nth(position as usize).unwrap_or_else(|| format!("commit {position} of reaction {reaction}"))
     }
 }
 
@@ -273,15 +230,5 @@ impl ReadWords<'_> {
             PlanSource::Time => "the time".to_string(),
             _ => "a potential, a flow or the output of a site".to_string(),
         }
-    }
-}
-
-impl DeriveBinding {
-    /// Whether the param it gives follows `param` of its parent through a cast to `f16`, `f32` or `f128`: a difference of the function that
-    /// computes it reads the rounding, 0 for a small move.
-    pub fn rounds(&self, ir: &Ir, param: &str) -> bool {
-        let Some(parent) = ir.instance_at(&self.parent).map(|instance| instance.body()) else { return false };
-        let index = parent.params().iter().position(|held| held.name == param);
-        index.is_some_and(|index| FlowWalk::of_expression(parent, self.expression).rounded.contains(index))
     }
 }

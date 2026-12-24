@@ -163,25 +163,6 @@ impl ParamWays {
     }
 }
 
-impl BodyFlow {
-    /// How param `param` reaches what the body writes.
-    fn way(&self, param: u32) -> ParamWay {
-        let index = param as usize;
-        ParamWay { reaches: self.written.carried.contains(index) || self.written.lost.contains(index) || self.beside_a_probe.contains(index), selects: self.written.selecting.contains(index) }
-    }
-}
-
-impl ReadFlow {
-    /// The ways of the param `index`, which this value follows, through a param that has this value and the ways `given`.
-    fn way_through(&self, index: usize, given: ParamWay) -> ParamWay {
-        let used = given.reaches || given.selects;
-        ParamWay {
-            reaches: given.reaches && (self.carried.contains(index) || self.lost.contains(index)),
-            selects: (used && self.selecting.contains(index)) || (given.selects && self.all().contains(index)),
-        }
-    }
-}
-
 /// The reads of one body whose partials a request needs: what may move in a run with gradients. An event moves the time and what it
 /// commits for the whole circuit, so a body no param reaches needs its carriers and its time all the same.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

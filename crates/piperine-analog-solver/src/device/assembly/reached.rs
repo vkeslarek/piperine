@@ -1,26 +1,14 @@
-//! What a value with no derivative reaches, among the equations and among the values that are no unknown: told from what a
+//! The `Assembly` methods that tell what a value with no derivative reaches, among the equations and among the values that are no unknown: told from what a
 //! function reads, and not from a number, which can be 0 where the read is not.
 
 use std::collections::BTreeSet;
 
 use piperine_abi::shape::specification::TermOperator;
 
+use crate::device::assembly::Assembly;
+use crate::device::plan::{DevicePlanSource, MarkedReads};
+use crate::device::tangent::ObservedValue;
 use crate::error::{AnalogError, SolverDomain};
-
-use super::assembly::Assembly;
-use super::plan::{DevicePlanSource, MarkedReads};
-use super::tangent::ObservedValue;
-
-impl MarkedReads<'_> {
-    /// Whether `source` is one of them.
-    fn holds(self, source: &DevicePlanSource) -> bool {
-        match source {
-            DevicePlanSource::Unknown(unknown) => self.unknowns.get(*unknown).copied().unwrap_or(false),
-            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => self.slots.contains(&(*slot as u32)),
-            _ => false,
-        }
-    }
-}
 
 impl Assembly {
     /// The equations of every term that reads an unknown that `unknowns` marks (one entry per unknown) or one of the discrete

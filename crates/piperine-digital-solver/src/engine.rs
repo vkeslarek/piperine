@@ -7,6 +7,7 @@ pub mod aside;
 pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
+mod tangent;
 
 use std::borrow::Cow;
 use std::sync::Arc;

@@ -6,6 +6,10 @@
 //! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
+mod crossing_motion;
+mod reached;
+mod tangent;
+
 use num_complex::Complex64;
 use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};

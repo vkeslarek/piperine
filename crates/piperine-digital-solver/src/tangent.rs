@@ -17,7 +17,6 @@
 
 use std::sync::Arc;
 
-use crate::engine::EngineDigital;
 use crate::error::DigitalError;
 use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
@@ -242,6 +241,12 @@ impl CarrierTangents {
         held
     }
 
+    /// Starts on the nets of `plan`, which the tangents were not made for: finds where each holds reals, and begins.
+    pub(crate) fn start_on(&mut self, plan: &DigitalPlan) {
+        self.state.reals = Arc::new(RealTable::of(plan));
+        self.begin_on(plan);
+    }
+
     /// Begins on the nets of `plan`: every reader of a seeded net is to be differentiated.
     pub(crate) fn begin_on(&mut self, plan: &DigitalPlan) {
         self.begin();
@@ -304,51 +309,5 @@ impl CarrierTangents {
     pub fn records(&mut self) -> std::vec::Drain<'_, RecordTangent> {
         self.taken += self.records.len();
         self.records.drain(..)
-    }
-}
-
-impl EngineDigital {
-    /// Makes the engine differentiate every reaction, definition and `resolve` that reads what moves in `tangents`, from the
-    /// next instant on, without changing what any of them does. What has no derivative is missing where it is reached, for a cause that
-    /// names it. Refused by name: a design with a fused unit, and one with a net the host forces.
-    /// A commit made before this is a constant, due at a time that does not move.
-    pub fn carry_tangents(&mut self, mut tangents: CarrierTangents) -> Result<(), DigitalError> {
-        self.drop_tangents();
-        if self.store.is_forcing() {
-            return Err(DigitalError::gradients("the host forces a net, which cuts what it holds from the params".to_string()));
-        }
-        if self.plan.holds_units() {
-            let units: Vec<&str> = self.plan.fused.unit_paths(&self.plan.instances).collect();
-            return Err(DigitalError::gradients(format!("a run with gradients is unfused, and the design holds the units {}", units.join(", "))));
-        }
-        tangents.state.reals = Arc::new(RealTable::of(&self.plan));
-        tangents.begin_on(&self.plan);
-        self.tangents = Some(tangents);
-        self.refresh_tangents();
-        Ok(())
-    }
-
-    /// Brings what the owner reads of the tangents up to date, in a run with gradients.
-    pub(crate) fn refresh_tangents(&mut self) {
-        if let Some(tangents) = &mut self.tangents {
-            tangents.refresh(&self.plan, &self.queue, &self.settle_commits);
-        }
-    }
-
-    /// The tangents the engine holds; `None` in a run with no gradient.
-    pub fn tangents(&self) -> Option<&CarrierTangents> {
-        self.tangents.as_ref()
-    }
-
-    /// The tangents the engine holds, to give the samples of an instant and to take its records'.
-    pub fn tangents_mut(&mut self) -> Option<&mut CarrierTangents> {
-        self.tangents.as_mut()
-    }
-
-    /// Ends the differentiation: the engine is that of a run with no gradient again.
-    pub fn drop_tangents(&mut self) {
-        self.tangents = None;
-        self.queue.drop_tangents();
-        self.settle_commits.drop_tangents();
     }
 }

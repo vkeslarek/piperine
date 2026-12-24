@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use crate::engine::EngineDigital;
 use crate::error::DigitalError;
 use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
@@ -59,6 +58,12 @@ impl CarrierTangents {
         }
     }
 
+    /// Loses what the reactions to `event` write, at the instant `now` and at the next one to run.
+    pub(crate) fn lose_writes(&mut self, plan: &DigitalPlan, param: usize, (event, cause): (DigitalNetId, TangentCause), now: DigitalTick) {
+        self.lose_event(plan, param, (event, cause), now);
+        self.state.coming.push((event, param, cause));
+    }
+
     /// Notes that `net`, which the analog side reads, ended a microstep at another value, with its tangents.
     pub(crate) fn note_passing(&mut self, net: DigitalNetId) {
         let tangents = self.state.held.iter().map(|held| self.moving_bytes(&held.now, net)).collect();
@@ -81,22 +86,6 @@ impl CarrierTangents {
                 self.state.reseeded.push(seed.net);
             }
         }
-        Ok(())
-    }
-}
-
-impl EngineDigital {
-    /// The event net `event` did not fire, and any move of param `param` may make it fire: every net a reaction that listens to it writes,
-    /// and what follows from those by reactions and definitions, has no derivative for `cause`, until a commit that certainly comes after
-    /// what the event would have caused at the next instant to run.
-    /// Values, queue and observations stay as they are.
-    pub fn lose_writes(&mut self, event: DigitalNetId, param: usize, cause: TangentCause) -> Result<(), DigitalError> {
-        let Some(tangents) = &mut self.tangents else {
-            return Err(DigitalError::broken_gradients("an event was said to have no derivative in a run without gradients".to_string()));
-        };
-        tangents.lose_event(&self.plan, param, (event, cause), self.now);
-        tangents.state.coming.push((event, param, cause));
-        self.refresh_tangents();
         Ok(())
     }
 }
