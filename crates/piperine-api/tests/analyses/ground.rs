@@ -43,6 +43,21 @@ fn name05_ac5_analog_design_has_node_no_path_gnd() {
 }
 
 #[test]
+fn every_node_with_no_path_to_gnd_is_named() {
+    // `a` and `b` each meet `gnd` through a capacitor of their own, which is open in an operating point; `c` has a resistor
+    let top = "module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical;\n\
+               let ca = Capacitor(a, gnd); let cb = Capacitor(b, gnd); let v1 = Vsource(c, gnd); let rc = Resistor(c, gnd); }\n";
+    match GroundRun::operating_point(top, &[]) {
+        Err(failure) => {
+            let text = format!("{failure}");
+            assert!(text.contains("E0503") && text.contains("node of Top.ca.p") && text.contains("node of Top.cb.p"), "{text}");
+            assert!(!text.contains("Top.rc") && !text.contains("Top.v1"), "`c` has a path: {text}");
+        }
+        Ok(table) => panic!("two nodes with no path to `gnd` solved: {table:?}"),
+    }
+}
+
+#[test]
 fn a_probe_with_gnd_first_reads_the_negated_potential_in_a_run() {
     // `v(gnd, a)` of a node held at 2 V is -2 V and `v(gnd)` is 0 V: the model drives `o` and `z` with them
     let top = "module Reader(a: Electrical, o: Electrical, z: Electrical) { }\n\
