@@ -342,6 +342,25 @@ impl ParamPath {
         Err(Failure::Host { code: "E0803", message: format!("an initial value reads `{}` and was computed when the design was elaborated, so a write between the open and the start of the run would leave it as it was: give the value as a request param (before `open`), or write it once the run has begun", self.label()) })
     }
 
+    /// The refusal of a `sens` by this param: a `str` param and one a read took at elaboration, and `P0010` for one an initial value reads
+    /// or others derive from, whose share the solver's difference would leave out.
+    fn refuse_sensitivity(&self, ir: &Ir) -> Result<(), Failure> {
+        // a `str` param has no number to differentiate by, and no write moves it
+        if self.is_text(ir) {
+            return Err(Params::fixed_text(&self.label()));
+        }
+        self.refuse_read_at_elaboration(ir)?;
+        let refused = |message: String| Err(Failure::Host { code: "P0010", message });
+        if self.gives_an_initial_value(ir) {
+            return refused(format!("`wrt` names `{}`, which an initial value reads: the solver's difference keeps the initial value the design was elaborated with, so the derivative would leave out its share", self.label()));
+        }
+        let derived = self.derived(ir);
+        if !derived.is_empty() {
+            return refused(format!("`wrt` names `{}`, from which the params {} derive: the solver's finite difference writes one instance only, so the derivative would skip them", self.label(), derived.join(", ")));
+        }
+        Ok(())
+    }
+
     /// Whether this param's value selects the body at elaboration (the IR marks it a key param): the elaborator takes a
     /// request value of it (`StructuralOverrides`), so that value is used before any device exists. A param an extern
     /// descriptor marks `STRUCTURAL` is not one: its request value reaches the device as a write before the run, as every
@@ -800,26 +819,7 @@ impl Session {
                     return Err(refusal);
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
-                for param in &params {
-                    // a `str` param has no number to differentiate by, and no write moves it
-                    if param.is_text(ir) {
-                        return Err(Params::fixed_text(&param.label()));
-                    }
-                    param.refuse_read_at_elaboration(ir)?;
-                    if param.gives_an_initial_value(ir) {
-                        let message = format!("`wrt` names `{}`, which an initial value reads: the solver's difference keeps the initial value the design was elaborated with, so the derivative would leave out its share", param.label());
-                        return Err(Failure::Host { code: "P0010", message });
-                    }
-                    let derived = param.derived(ir);
-                    if !derived.is_empty() {
-                        let message = format!(
-                            "`wrt` names `{}`, from which the params {} derive: the solver's finite difference writes one instance only, so the derivative would skip them",
-                            param.label(),
-                            derived.join(", ")
-                        );
-                        return Err(Failure::Host { code: "P0010", message });
-                    }
-                }
+                params.iter().try_for_each(|param| param.refuse_sensitivity(ir))?;
                 Ok((None, params))
             }
             // a `noise` run prints its densities and operating-point variables: any other entry of `print` has no column
