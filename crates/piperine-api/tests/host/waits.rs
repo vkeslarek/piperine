@@ -1,4 +1,4 @@
-//! Each wait of `run_until`, where it fires, and every refusal of one (T20).
+//! Each wait of `run_until`, where it fires, and every refusal of one.
 #![cfg(unix)]
 
 use piperine_api::{At, CrossDirection, Failure, HostValue, Instant, Project, RecordField, RequestOverrides, Session, SessionState, Stop, StopReason, TableCell, Wait};
@@ -76,6 +76,14 @@ impl Waits {
     /// 1 us of `DESIGN`.
     fn counter() -> Session {
         Waits::session(DESIGN, 1e-6, 1e-7, RequestOverrides::default())
+    }
+
+    /// The voltage of the node `node` where `session` is suspended.
+    fn real(session: &Session, node: &str) -> f64 {
+        match session.read(node).unwrap_or_else(|f| panic!("{f}")) {
+            TableCell::Real(value) => value,
+            other => panic!("a real at `{node}`, found {other:?}"),
+        }
     }
 
     /// Runs `session` until `wait`.
@@ -174,9 +182,11 @@ fn a_time_wait_is_a_time_point() {
 fn a_crossing_is_located_at_ln_two() {
     // HIII-06, AC 24: the source steps from 0 to 1 V at 100 us, so `out` crosses 0.5 V 1 ms * ln 2 later, where it rises at
     // 500 V/s. The wait is late by at most `ttol` and one tick, and the solution itself is within `TRAN_VOLTAGE`, which that
-    // slope turns into a time. The clock is slowed to leave the steps to the filter
+    // slope turns into a time. The run's own solution at the stop tells `ttol` from that error: it is past the level by no more
+    // than its slope times `ttol` and one tick. A crossing within `vntol` of the level is accepted whatever its time, so `vntol`
+    // is made far smaller than that. The clock is slowed to leave the steps to the filter
     let (step, ttol, tick) = (1e-4, 1e-9, 1e-15);
-    let extra = RequestOverrides { ttol: Some(ttol), params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+    let extra = RequestOverrides { ttol: Some(ttol), vntol: Some(1e-12), params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
     let mut session = Waits::session(DESIGN, 2e-3, 1e-5, extra);
     session.set("v1.dc", HostValue::Real(1.0), At::Time(step)).expect("a step");
     let wait = Wait::Cross { probe: "v(out)".into(), level: 0.5, direction: CrossDirection::Rising };
@@ -185,12 +195,16 @@ fn a_crossing_is_located_at_ln_two() {
     let wanted = step + 1e-3 * std::f64::consts::LN_2;
     let solution = (ToleranceContract::TRAN_VOLTAGE.reltol() * 0.5 + ToleranceContract::TRAN_VOLTAGE.abstol()) / 500.0;
     assert!((stop.at.time - wanted).abs() <= ttol + tick + solution, "{:e} s, not {wanted:e} s", stop.at.time);
+    let past = Waits::real(&session, "out") - 0.5;
+    assert!(past > 0.0 && past <= 500.0 * (ttol + tick), "{past:e} V past the level");
     // between two nodes, the other way: the resistor's own potential falls through 0.25 V, 1 ms * ln 4 after the step
     let across = Wait::Cross { probe: "v(a, out)".into(), level: 0.25, direction: CrossDirection::Falling };
     let stop = Waits::until(&mut session, across);
     let wanted = step + 1e-3 * 4.0_f64.ln();
     let solution = (ToleranceContract::TRAN_VOLTAGE.reltol() * 0.75 + ToleranceContract::TRAN_VOLTAGE.abstol()) / 250.0;
     assert!((stop.at.time - wanted).abs() <= ttol + tick + solution, "{:e} s, not {wanted:e} s", stop.at.time);
+    let past = 0.25 - (Waits::real(&session, "a") - Waits::real(&session, "out"));
+    assert!(past > 0.0 && past <= 250.0 * (ttol + tick), "{past:e} V past the level");
 }
 
 #[test]

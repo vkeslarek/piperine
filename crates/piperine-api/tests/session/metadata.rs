@@ -337,3 +337,98 @@ fn a_design_without_variables_lists_none() {
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.metadata().operating_point_variables, []);
 }
+
+/// One doc comment on each kind of thing the metadata keeps them for, and a netlist of one of each item.
+const DOCUMENTED: &str = "/// The resistor.\n\
+module Res(\n\
+    /// First end.\n\
+    a: Electrical,\n\
+    b: Electrical,\n\
+) {\n\
+    /// Resistance in ohms.\n\
+    r: f64 = 1.0 where r > 0.0;\n\
+}\n\
+analog for Res { i(a, b) +> v(a, b) / r; }\n\
+module Src(a: Electrical) { dc: f64 = 1.0; }\n\
+analog for Src { v(a) +> dc; }\n\
+/// A copy of the input.\n\
+module Copy(in x: Bit, out y: Bit) {\n\
+    /// Follows the input.\n\
+    y = x;\n\
+}\n\
+/// What watches the copy.\n\
+digital for Copy {\n\
+    /// Each rise.\n\
+    on x.rise() { }\n\
+}\n\
+/// The load.\n\
+alias Load = Res { r: 2.0 };\n\
+module Top() {\n\
+    /// The output node.\n\
+    signal mid: Electrical;\n\
+    /// The clock.\n\
+    signal clk: Bit = false;\n\
+    signal copied: Bit;\n\
+    /// The source,\n\
+    #[doc = \"of one volt.\"]\n\
+    let s = Src(mid);\n\
+    /// The load resistor.\n\
+    pub let load = Load(mid, gnd);\n\
+    /// Twice the node.\n\
+    pub let twice = 2.0 * v(mid);\n\
+    let c = Copy(clk, copied);\n\
+}\n";
+
+#[test]
+fn every_item_of_the_metadata_carries_its_doc_comments_as_written() {
+    // §21, A.4 rule 2: the text after the marker, in the order written, `#[doc = ".."]` among them
+    let found = MetadataRun::opened(DOCUMENTED, MetadataRun::op(&[])).metadata();
+    let param = found.params.iter().find(|param| param.path == "Top.load.r").expect("the param");
+    assert_eq!((param.docs.as_slice(), param.default.as_deref()), ([" Resistance in ohms.".to_string()].as_slice(), Some("1.0")));
+    assert_eq!(param.check.as_deref(), Some("r > 0.0"));
+    assert!(param.settable);
+    let instance = |path: &str| found.instances.iter().find(|instance| instance.path == path).expect(path).docs.clone();
+    assert_eq!(instance("Top.s"), [" The source,", "of one volt."]);
+    assert_eq!(instance("Top.load"), [" The load resistor."]);
+    assert_eq!(instance("Top.c"), Vec::<String>::new());
+    assert_eq!(found.nodes.iter().find(|node| node.path == "Top.mid").expect("the node").docs, [" The output node."]);
+    assert_eq!(found.carriers.iter().find(|carrier| carrier.path == "Top.clk").expect("the carrier").docs, [" The clock."]);
+    assert_eq!(found.operating_point_variables.iter().find(|variable| variable.path == "Top.twice").expect("the let").docs, [" Twice the node."]);
+    assert_eq!(found.items.iter().find(|item| item.path == "Top.twice").expect("the pub let").docs, [" Twice the node."]);
+    assert_eq!(found.aliases.iter().find(|alias| alias.path == "Load").expect("the alias").docs, [" The load."]);
+    assert_eq!(found.drives.iter().find(|drive| drive.path == "Top.c.y").expect("the definition").docs, [" Follows the input."]);
+    let documented = |kind: &str| found.documentation.iter().filter(|item| item.kind == kind).flat_map(|item| item.docs.clone()).collect::<Vec<_>>();
+    assert_eq!(documented("Module"), [" The resistor.", " A copy of the input."]);
+    assert_eq!(documented("Behavior"), [" What watches the copy."]);
+    assert_eq!(documented("Reaction"), [" Each rise."]);
+    assert_eq!(documented("Definition"), [" Follows the input."]);
+    assert_eq!(documented("Port"), [" First end."]);
+}
+
+#[test]
+fn the_netlist_lists_every_instance_node_branch_carrier_and_definition() {
+    // §21: the elaborated netlist, each item by the path the host reads it by
+    let found = MetadataRun::opened(DOCUMENTED, MetadataRun::op(&[])).metadata();
+    let mut instances: Vec<(&str, &str)> = found.instances.iter().map(|instance| (instance.path.as_str(), instance.module.as_str())).collect();
+    instances.sort_unstable();
+    assert_eq!(instances, [("Top", "Top"), ("Top.c", "Copy"), ("Top.load", "Res"), ("Top.s", "Src")]);
+    assert_eq!(found.nodes.iter().map(|node| (node.path.as_str(), node.nature.as_str())).collect::<Vec<_>>(), [("Top.mid", "Electrical")]);
+    let mut branches: Vec<(&str, &str, &str, &str)> = found.branches.iter().map(|branch| (branch.instance.as_str(), branch.plus.as_str(), branch.minus.as_str(), branch.kind)).collect();
+    branches.sort_unstable();
+    assert_eq!(branches, [("Top.load", "Top.mid", "gnd", "flow"), ("Top.s", "Top.mid", "gnd", "potential")]);
+    assert_eq!(found.drives.iter().map(|drive| drive.path.as_str()).collect::<Vec<_>>(), ["Top.c.y"]);
+    assert!(found.carriers.iter().any(|carrier| carrier.path == "Top.copied" && carrier.value_type == "bool"), "{:?}", found.carriers);
+}
+
+/// A `str` param, an elaboration-value type.
+const TEXT_PARAM: &str = "module Tag(a: Electrical) { label: str = \"x\"; }\n\
+analog for Tag { v(a) +> 0.0; }\n\
+module Top() { signal a: Electrical; let t = Tag(a); }\n";
+
+#[test]
+fn a_param_of_an_elaboration_value_type_is_listed_as_not_settable() {
+    // §23.1 rule 7: fixed at elaboration
+    let found = MetadataRun::opened(TEXT_PARAM, MetadataRun::op(&[])).metadata();
+    let param = found.params.iter().find(|param| param.path == "Top.t.label").expect("the param");
+    assert!(!param.settable);
+}

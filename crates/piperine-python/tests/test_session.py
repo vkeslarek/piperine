@@ -124,6 +124,15 @@ def test_a_bad_keyword_value_is_request_error_p0010(repository: Path) -> None:
     assert "stop" in raised.value.message
 
 
+@pytest.mark.parametrize("key", ["reltol", "abstol", "vntol", "trtol", "resolution", "temp", "stop", "max_step", "print_step"])
+def test_an_infinite_option_is_request_error_p0010(repository: Path, key: str) -> None:
+    """Part VIII §23.1: an option that is a number greater than 0 is finite too; the refusal names the key."""
+    project = piperine.Project.open(repository / "examples" / "rc")
+    with pytest.raises(piperine.RequestError) as raised:
+        project.session("step", **{key: float("inf")})
+    assert raised.value.code == "P0010" and f"`{key}`" in raised.value.message
+
+
 def test_time_resolution_is_the_resolution_alias(repository: Path) -> None:
     project = piperine.Project.open(repository / "examples" / "rc")
     aliased = project.session("step", time_resolution=1e-7).run()

@@ -24,14 +24,17 @@ pub enum DigitalLandingCause {
     HostStop,
     /// The host's cancel flag is set (`EngineDigital::heed_cancel`), and no other cause makes the instant a landing.
     HostCancel,
+    /// A net only a variable of the host reads changed (`EngineDigital::land_on_observed`), and no other cause makes the instant a
+    /// landing.
+    Observed,
 }
 
 impl DigitalLandingCause {
     /// Whether the instant is a time point of §17.2 rule 2 (R4). An `IRREVERSIBLE` reaction, a
-    /// host waiter and a cancel land the step without making the instant a time point, so `settle` does not
-    /// run there.
+    /// host waiter, a cancel and a value only the host reads land the step without making the instant a time point, so
+    /// `settle` does not run there.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, DigitalLandingCause::Irreversible | DigitalLandingCause::HostWaiter | DigitalLandingCause::HostCancel)
+        !matches!(self, DigitalLandingCause::Irreversible | DigitalLandingCause::HostWaiter | DigitalLandingCause::HostCancel | DigitalLandingCause::Observed)
     }
 }
 

@@ -349,7 +349,6 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::VariantField { expression, variant, field } => next.extend([PrintPiece::Expression(*expression), text(format!(" as variant {variant} .{field}"))]),
             Expression::Dispatch { value, arms } => self.dispatch_pieces(scope, next, *value, arms),
-            Expression::Default(value_type) => next.push(text(format!("{value_type}::default()"))),
             Expression::Table { abscissa: x, table, control } | Expression::TableSlope { abscissa: x, table, control } | Expression::TableDerivative { abscissa: x, table, control, .. } => {
                 let name = match data.kind {
                     Expression::TableSlope { .. } => "table_slope".to_string(),
@@ -577,7 +576,6 @@ impl<'a> IrPrinter<'a> {
             Expression::Length(_) => Some(ValueType::UnsignedInteger(64)),
             Expression::IsVariant { .. } => Some(ValueType::Bool),
             Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } => None,
-            Expression::Default(value_type) => Some(value_type.clone()),
         }
     }
 }

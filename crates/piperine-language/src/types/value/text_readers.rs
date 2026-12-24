@@ -9,7 +9,7 @@
 use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, LanguageItem};
 
 use super::ExpressionTyping;
-use crate::types::{ConstTerm, GenericValue, LogicPattern, CheckedType};
+use crate::types::{LogicPattern, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The functions of `std` that read the characters of a `str` the declaration `function` is, by its language item.
@@ -23,10 +23,7 @@ impl ExpressionTyping<'_, '_> {
         if Some(nominal.declaration) != self.state.design.language_items().declaration(LanguageItem::Logic) {
             return None;
         }
-        match nominal.arguments.first() {
-            Some(GenericValue::Const(ConstTerm::Value(width))) => u64::try_from(*width).ok(),
-            _ => None,
-        }
+        LogicPattern::levels_of(ty)
     }
 
     /// The text of a string literal argument, `None` for any other expression.
@@ -44,27 +41,6 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         self.literal_pattern(args.first()?).map(|text| text.chars().count() as u64)
-    }
-
-    /// `E0702` when the literal pattern `text` holds another character than `0`, `1`, `x` and `z`, or a length other than
-    /// `width` (§22.1.4 rule 2). `None` after the diagnostic.
-    fn checked_pattern(&mut self, arg: &BodyArgument, text: &str, width: Option<u64>) -> Option<()> {
-        let file = self.file_of_expression(arg.value);
-        let span = self.state.design.expression_node(arg.value).span;
-        let pattern = match LogicPattern::parse(text) {
-            Ok(pattern) => pattern,
-            Err(character) => {
-                let message = format!("the pattern `{text}` holds `{character}`, which is none of `0`, `1`, `x` and `z` (§22.1.4 rule 2)");
-                self.coded(file, "E0702", span, message, "not a level of a pattern");
-                return None;
-            }
-        };
-        if let Some(width) = width.filter(|width| *width != pattern.width() as u64) {
-            let message = format!("the pattern `{text}` has {} characters, and a `Logic<{width}>` has {width} levels (§22.1.4 rule 2)", pattern.width());
-            self.coded(file, "E0702", span, message, "one character per level");
-            return None;
-        }
-        Some(())
     }
 
     /// What the signature of a call of `function` leaves to the contract: the literal pattern of `logic` and of `matches_bits`
@@ -85,8 +61,10 @@ impl ExpressionTyping<'_, '_> {
         };
         if let Some(pattern) = pattern
             && let Some(text) = self.literal_pattern(pattern)
+            && let Err(refusal) = LogicPattern::judged(&text, levels)
         {
-            self.checked_pattern(pattern, &text, levels);
+            let (file, span) = (self.file_of_expression(pattern.value), self.state.design.expression_node(pattern.value).span);
+            self.coded(file, "E0702", span, refusal.message, refusal.label);
         }
     }
 }

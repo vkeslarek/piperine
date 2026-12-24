@@ -25,11 +25,6 @@ impl RowRule for ConstRows {
     fn judges_written(&self) -> bool {
         true
     }
-
-    /// The judge reports an instance placed in these positions, with the code the row names (`E0352` at row 1).
-    fn judges_placements(&self) -> bool {
-        true
-    }
 }
 
 /// The arguments of a call that stand at a parameter written `#[stage(const)]` (row 1), recorded once the call is bound.

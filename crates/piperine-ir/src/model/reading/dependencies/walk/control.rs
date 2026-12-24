@@ -103,6 +103,9 @@ impl<'a> DependencyWalk<'a> {
             None => self.refuse(at, &format!("local {local} out of range")),
         };
         self.evaluate(&assigned.sources);
+        // the statement that writes the local is run with those that wrote it before (§1.5.12), so the function that runs
+        // it reads what they read, whether `op=` reads the old value or the assignment replaces it
+        self.evaluate(&old.sources);
         let mut value = match op {
             None => assigned,
             Some(op) => DependencyWalk::binary(op, old.clone(), assigned),

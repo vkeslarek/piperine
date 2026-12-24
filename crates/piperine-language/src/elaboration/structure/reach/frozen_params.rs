@@ -7,9 +7,9 @@ use std::collections::BTreeSet;
 
 use crate::elaboration::structure::StructureLowering;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 
-use super::placed_lengths::InstanceReading;
+use super::placed_lengths::PlacedInstanceReading;
 
 impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
@@ -30,7 +30,7 @@ impl StructureLowering<'_, '_, '_> {
         for root in expressions {
             BodyWalk::new(self.state.design).descendants_depth_first(*root, &mut inside);
         }
-        let named: BTreeSet<DeclarationId> = inside.into_iter().filter_map(|expression| self.declaration_named_by(expression)).collect();
+        let named: BTreeSet<DeclarationId> = self.params_and_lets_named_in(inside).into_iter().collect();
         for item in named {
             let params = self.params_an_item_depends_on(item);
             self.freeze_params(frame, params);
@@ -66,7 +66,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Lists the params of `instance` the constant its item `item` is was computed from.
-    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &InstanceReading, item: DeclarationId) {
+    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &PlacedInstanceReading, item: DeclarationId) {
         for param in self.params_an_item_depends_on(item) {
             if instance.params.get(param).is_some() {
                 self.list_frozen_param(&instance.path, param);
@@ -76,6 +76,10 @@ impl StructureLowering<'_, '_, '_> {
 
     /// `E0802` for a leaf the host gave of the param `param` of the child of the reach frame `frame` that the frame cannot hold.
     fn refuse_unread_leaves(&mut self, frame: usize, param: DeclarationId) {
+        // a leaf of a key param is refused where the child is placed (`with_host_leaves`)
+        if self.state.structure.keys.is_key(self.state.structure.frames[frame].module, param) {
+            return;
+        }
         let Some(path) = self.host_path(&self.state.structure.frames[frame].prefix) else { return };
         let Some(value) = self.state.structure.frames[frame].params.get(&param).copied() else { return };
         let data = self.state.design.declaration_data(param);
@@ -135,10 +139,16 @@ impl StructureLowering<'_, '_, '_> {
             for root in self.expressions_that_value(declaration) {
                 let mut inside = Vec::new();
                 BodyWalk::new(self.state.design).descendants_depth_first(root, &mut inside);
-                pending.extend(inside.into_iter().filter_map(|expression| self.declaration_named_by(expression)));
+                pending.extend(self.params_and_lets_named_in(inside));
             }
         }
         params
+    }
+
+    /// The params and the bindings the paths among `expressions` name.
+    fn params_and_lets_named_in(&self, expressions: Vec<BodyExpressionId>) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        expressions.into_iter().filter_map(|expression| design.path_declaration(expression)).filter(|named| matches!(design.declaration_data(*named).kind, DeclarationKind::Param(_) | DeclarationKind::Binding(_))).collect()
     }
 
     /// The expressions the value of the `let` `binding` is computed by: the slice of its `analog` block, else the value of a
@@ -149,12 +159,5 @@ impl StructureLowering<'_, '_, '_> {
             return self.state.structure.blocks.slice_of_let(design, block, binding).kept_expressions().to_vec();
         }
         self.body_let_source(binding).into_iter().collect()
-    }
-
-    /// The param or binding the path `expression` names.
-    fn declaration_named_by(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
-        let PomResolution::Declaration(declaration) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Param(_) | DeclarationKind::Binding(_)).then_some(declaration)
     }
 }

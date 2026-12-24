@@ -191,7 +191,7 @@ impl StructureLowering<'_, '_, '_> {
             DeclarationKind::Binding(_) => self.state.design.declaration_data(item).parent?,
             _ => self.state.design.leaf_owner(item).unwrap_or(item),
         };
-        if self.generation_of_frame(frame).of(written).is_some_and(Vec::is_empty) && self.generation_loops(written).is_empty() {
+        if self.generation_of_frame(frame).of(written).is_some_and(Vec::is_empty) && self.state.design.generation_loops(written).is_empty() {
             self.refer_outside_generation(file, span, item, None);
             return None;
         }
@@ -200,13 +200,13 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether `expr` reads an item of a placed child (`c.x`, `b.c0.x`), not a field of a value.
     pub(in crate::elaboration) fn names_child_item(&self, expr: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Field { expression: receiver, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { return false };
+        let BodyExpressionKind::Field { expression: receiver, .. } = &self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind else { return false };
         if self.state.design.child_bundle_place(expr).is_some() {
             return true;
         }
-        let mut at = self.peel_parentheses(*receiver);
+        let mut at = self.state.design.inside_parentheses(*receiver);
         while let BodyExpressionKind::Index { expression: inner, .. } = &self.state.design.expression_node(at).kind {
-            at = self.peel_parentheses(*inner);
+            at = self.state.design.inside_parentheses(*inner);
         }
         match &self.state.design.expression_node(at).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
@@ -224,11 +224,11 @@ impl StructureLowering<'_, '_, '_> {
     /// made the first time it is read.
     fn child_frame(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<usize> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.peel_parentheses(receiver);
+        let mut at = self.state.design.inside_parentheses(receiver);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parentheses(expr);
+            at = self.state.design.inside_parentheses(expr);
         }
         indexes.reverse();
         let BodyExpressionKind::Field { expression: inner, name, resolution: res } = self.state.design.expression_node(at).kind.clone() else {
@@ -282,12 +282,12 @@ impl StructureLowering<'_, '_, '_> {
     /// The reach frame of the placement the `let` binding `binding` of the module of the reach frame `parent` is, the iteration of its
     /// generation named by `indexes` (one for each `for` around it). `None` after a diagnostic.
     fn nested_child_frame(&mut self, scope: &ElaboratorScope, parent: usize, binding: DeclarationId, indexes: &[BodyExpressionId], span: crate::msl::Span) -> Option<usize> {
-        let Some(call) = self.body_let_value(binding).map(|value| self.peel_parentheses(value)) else {
+        let Some(call) = self.body_let_value(binding).map(|value| self.state.design.inside_parentheses(value)) else {
             self.refer_to_unnamed_instance(scope.values.file, span);
             return None;
         };
         let owner = self.state.design.expression_node(call).owner;
-        let loops = self.generation_loops(owner).len();
+        let loops = self.state.design.generation_loops(owner).len();
         if indexes.len() != loops {
             self.refer_to_instances(scope.values.file, span, binding, (indexes.len(), loops));
             return None;
@@ -319,7 +319,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(frame) = self.state.structure.reach_frames.get(&(scope.values.frame, key.clone())) {
             return Some(*frame);
         }
-        if !self.state.structure.frames[scope.values.frame].is_reached() && self.placed_module(key.call, &self.frame_bindings(scope.values.frame)).is_some_and(|module| self.is_hoisted(module)) {
+        if !self.state.structure.frames[scope.values.frame].is_reached() && self.placed_module(key.call, &self.frame_bindings(scope.values.frame)).is_some_and(|module| self.state.design.declares_result(module)) {
             return self.operator_read_early(scope, key.call);
         }
         if scope.values.frame == 0 {
@@ -502,11 +502,11 @@ impl StructureLowering<'_, '_, '_> {
     /// (`E0188`), an instance the generation never made (`E0342`), or a part of a nested array of instances.
     pub(in crate::elaboration) fn receiver_placement(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<(DeclarationId, PlacementKey)> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.peel_parentheses(receiver);
+        let mut at = self.state.design.inside_parentheses(receiver);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parentheses(expr);
+            at = self.state.design.inside_parentheses(expr);
         }
         indexes.reverse();
         let Some((binding, call)) = self.placement_bound_to(scope.values.frame, at) else {
@@ -516,9 +516,9 @@ impl StructureLowering<'_, '_, '_> {
         let mut key = self.placement_key(scope, call);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         for index in indexes {
-            match self.state.constants.value(index, &bindings) {
-                Ok(piperine_ir::TypeConstant::Integer(ordinal)) if ordinal >= 0 => key.iteration.push(ordinal as u64),
-                _ => {
+            match self.folded_index(index, &bindings).and_then(|ordinal| u64::try_from(ordinal).ok()) {
+                Some(ordinal) => key.iteration.push(ordinal),
+                None => {
                     let span = self.state.design.expression_node(index).span;
                     self.digital().not_folded(scope, span, "the index of a generated instance");
                     return None;
@@ -526,7 +526,7 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         let owner = self.state.design.expression_node(call).owner;
-        let loops = self.generation_loops(owner).len();
+        let loops = self.state.design.generation_loops(owner).len();
         // a placement under a generation `if` whose arm was not elaborated is no item
         if self.state.structure.generated.of(owner).is_some_and(Vec::is_empty) && loops == 0 {
             self.refer_outside_generation(scope.values.file, span, binding, None);
@@ -546,10 +546,10 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The `let` binding `receiver`, written in the frame `frame`, names and the placement call that is its whole value.
     fn placement_bound_to(&self, frame: usize, receiver: BodyExpressionId) -> Option<(DeclarationId, BodyExpressionId)> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(receiver)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(receiver)).kind else { return None };
         let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
         let value = self.body_let_value(binding)?;
-        let call = self.peel_parentheses(value);
+        let call = self.state.design.inside_parentheses(value);
         self.placed_module(call, &self.frame_bindings(frame)).map(|_| (binding, call))
     }
 
@@ -668,7 +668,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The place `place` when it is `inst.name`, a resolved carrier of a placed child, lowered as a target of a drive: `None`
     /// when it is any other place, `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn reached_place_target(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<Option<PlaceTarget>> {
-        let node = self.state.design.expression_node(self.peel_parentheses(place)).clone();
+        let node = self.state.design.expression_node(self.state.design.inside_parentheses(place)).clone();
         let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = &node.kind else { return None };
         if !matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || self.state.types.carrier(*item).is_none() {
             return None;
@@ -677,7 +677,7 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.types.carrier_array(*item).is_some() {
             return None;
         }
-        let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
+        let target = self.reached_item(scope, self.state.design.inside_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
             let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
             Some(PlaceTarget::of_carrier(carrier))

@@ -895,7 +895,7 @@ impl Head {
     }
 
     /// The reaction on the rise of `clk` where `en` holds and on its fall where it does not, each chosen by `en`.
-    pub(super) fn chosen_by_en() -> String {
+    pub(super) fn chosen_by_enable() -> String {
         Head::guarded_by("(clk.rise() && en) || (clk.fall() && !en)", &["((en && (!clk.prev())) && clk)", "(((!en) && clk.prev()) && (!clk))"])
     }
 
@@ -992,8 +992,7 @@ fn an_event_function_chooses_between_events_by_a_value_decided_at_the_instant() 
     // branch's event guarded by the choice, `(c && e1) || (!c && e2)`; a `let` reassigned in a `for` over constant bounds
     // is read by the choice; a `match` over the carrier is one arm per disjunct
     let by_if = "fn pick(c: Bit, s: Bit) -> Event { if s { c.rise() } else { c.fall() } }\n";
-    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::chosen_by_en());
-    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction(by_if, "pick(clk, en)"));
+    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::chosen_by_enable());
     assert_ne!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction(by_if, "pick(en, clk)"), "the choice reads the argument of the call");
     let chain = "fn tier(c: Bit, a: Bit, b: Bit) -> Event { if a { c.rise() } else if b { c.fall() } else { c.changed() } }\n";
     let guards = ["((en && (!clk.prev())) && clk)", "((((!en) && en) && clk.prev()) && (!clk))", "((!en) && (!en))"];
@@ -1003,8 +1002,7 @@ fn an_event_function_chooses_between_events_by_a_value_decided_at_the_instant() 
     let found = SourceElaboration::ir(&Head::source(counted, "counted(clk, en)"), "M");
     assert_eq!(Read { ir: &found }.body("M").events().len(), 2, "a `let` built by a `for` and read by the choice: both branches are events");
     let matched = "fn chosen(c: Bit, s: Bit) -> Event { match s { true => c.rise(), false => c.fall() } }\n";
-    let found = SourceElaboration::ir(&Head::source(matched, "chosen(clk, en)"), "M");
-    assert_eq!(Read { ir: &found }.body("M").events().len(), 2, "one event per arm of a `match` over a carrier");
+    assert_eq!(Head::reaction(matched, "chosen(clk, en)"), Head::chosen_by_enable(), "one event per arm of a `match` over a carrier, guarded by the arm");
 }
 
 #[test]

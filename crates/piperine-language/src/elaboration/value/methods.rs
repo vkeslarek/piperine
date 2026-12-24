@@ -54,7 +54,7 @@ impl ValueLowering<'_, '_, '_> {
             return inlined;
         }
         let lowered = self.lower_slots(scope, expr, &slots)?;
-        let (id, ret) = self.functions().request_instance(function, impl_arguments)?;
+        let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, impl_arguments))?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
 
@@ -62,7 +62,7 @@ impl ValueLowering<'_, '_, '_> {
     /// of its receiver, which is `Self` there, and the trait's arguments its `impl` gives; a function of a generic `impl` for the
     /// `impl`'s arguments; a generic method for its own arguments after those (§3.8.5). `None` after a diagnostic.
     pub(in crate::elaboration) fn method_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
-        let mut arguments = if self.is_trait_function(function) {
+        let mut arguments = if self.state.design.is_trait_function(function) {
             self.trait_function_instance(scope, expr, function, receiver)?
         } else if self.is_generic_impl_item(function) {
             self.method_impl_arguments(scope, expr, function, receiver)?
@@ -177,7 +177,7 @@ impl ValueLowering<'_, '_, '_> {
     /// that derives `Default`. A type with none of these passed the check only by a defect of the checker: `P0004`, never a zero.
     pub(super) fn lower_default_of_type(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         if let Some((function, instance)) = self.written_default_instance(scope, expr, own) {
-            let (id, ret) = self.functions().request_instance(function, instance)?;
+            let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, instance))?;
             return Some(self.emit(Expression::Call { function: id, arguments: Vec::new() }, ret, origin));
         }
         let ty = self.value_type(own)?;

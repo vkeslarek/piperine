@@ -331,3 +331,46 @@ fn a_field_read_in_a_generic_function_as_another_length_is_e0180_naming_the_inst
         );
     }
 }
+
+/// A method whose body the engine gives, called by the path of its type or of its trait, is the method call (§3.7.8): in a reaction
+/// each form lowers to the IR of the dot.
+#[test]
+fn an_engine_method_called_by_its_path_lowers_as_the_dot() {
+    let printed = |value: &str| SourceElaboration::ir(&ElaborationForms::reacting("", &format!("let n = 5u8; let o = Some(n); q <- {value};")), "Top").print_structural();
+    for (dot, paths) in [
+        ("[1u8, n].iter().rev().fold(0u8, |a, x| a * 2 + x)", &["Reversible::rev([1u8, n].iter()).fold(0u8, |a, x| a * 2 + x)", "Iterator::fold(Iterator::rev([1u8, n].iter()), 0u8, |a, x| a * 2 + x)"][..]),
+        ("(0u8..n).rev().fold(0u8, |a, x| a * 2 + x)", &["Reversible::rev(0u8..n).fold(0u8, |a, x| a * 2 + x)", "Range::rev(0u8..n).fold(0u8, |a, x| a * 2 + x)"]),
+        ("[1u8, n].iter().map(|x| x * 2).count() as u8", &["Iterator::count(Iterator::map([1u8, n].iter(), |x| x * 2)) as u8"]),
+        ("(0u8..n).contains(2) as u8", &["Range::contains(0u8..n, 2) as u8", "Range::<u8>::contains(0u8..n, 2) as u8"]),
+        ("o.unwrap()", &["Option::unwrap(o)", "Option::<u8>::unwrap(o)"]),
+    ] {
+        let expected = printed(dot);
+        for path in paths {
+            assert_eq!(printed(path), expected, "{path}");
+        }
+    }
+}
+
+/// The same calls in a const context and through a bound, whose `impl` the instance picks; `rev` applies by every spelling to what
+/// runs backwards alone (H.7 rule 3), and a path takes a receiver of the type it writes.
+#[test]
+fn an_engine_method_called_by_its_path_folds_and_is_refused_as_the_dot() {
+    let items = "fn dot<T: Reversible<u8>>(r: T) -> u8 { r.rev().fold(0u8, |a, x| a * 2 + x) }\n\
+                 fn path<T: Reversible<u8>>(r: T) -> u8 { Reversible::rev(r).fold(0u8, |a, x| a * 2 + x) }\n\
+                 fn last() -> u8 { let s = 0u8; for k in Reversible::rev(0u8..3) { s = k; } s }\n";
+    let params = "a: u8 = dot([1u8, 2u8].iter()); b: u8 = path([1u8, 2u8].iter()); c: u8 = dot(0u8..3); d: u8 = path(0u8..3);\n\
+                  e: u8 = Reversible::rev([1u8, 2u8].iter()).fold(0u8, |a, x| a * 2 + x); f: usize = Iterator::count([1u8, 2u8].iter());\n\
+                  g: u8 = Option::unwrap(Some(3u8)); h: bool = Range::contains(0.0..1.0, 0.5); i: u8 = last();";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["5", "5", "10", "10", "5", "2", "3", "true", "0"]);
+    for (value, code) in [
+        ("Reversible::rev([1u8, 2u8].iter().filter(|x| x > 1)).fold(0u8, |a, x| a + x)", "E0180"),
+        ("dot([1u8, 2u8].iter().filter(|x| x > 1))", "E0187"),
+        ("Range::contains(3u8, 2) as u8", "E0180"),
+        ("Range::<u8>::contains(0u16..3, 2) as u8", "E0180"),
+        ("Range::map(0u8.., |x| x).fold(0u8, |a, x| a + x)", "E0161"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(items, &format!("x: u8 = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
+    }
+}

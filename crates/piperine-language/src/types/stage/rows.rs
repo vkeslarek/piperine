@@ -1,5 +1,5 @@
 //! The rules of the rows of T1 (Appendix B.2.1) that say more than the table's data: the code of a clause of a row chosen by
-//! the stage of the excess, whether a row judges an excess written in place, and whether it judges the instances placed in it. Each row family is a file of its own under
+//! the stage of the excess, and whether a row judges an excess written in place. Each row family is a file of its own under
 //! `rows/`, one `mod` line and one entry of `RowRules::ALL` here, so the judge (`judge.rs`) never changes when a row lands.
 
 mod analysis_reads;
@@ -15,6 +15,7 @@ mod param_default;
 mod param_rows;
 mod port_rows;
 mod selector_rows;
+mod structure_rows;
 
 use super::judge::PositionSite;
 use super::Stage;
@@ -38,15 +39,20 @@ pub(in crate::types) trait RowRule {
         None
     }
 
+    /// Whether the judge reports the stage of what stands at these rows: false for a row whose stage elaboration alone knows.
+    fn judges_stage(&self) -> bool {
+        true
+    }
+
     /// Whether the judge reports at these rows an excess written in the position itself, and not only one reached through a
     /// call: true once the row's own check where it is typed no longer says it.
     fn judges_written(&self) -> bool {
         false
     }
 
-    /// Whether the judge reports at these rows an instance placed in the position, with the code the "Places" cell of the row
-    /// names (the row's own code when it names none): true once no check where a placement is typed says it any more.
-    fn judges_placements(&self) -> bool {
+    /// Whether what reads these positions calls the function values that stand there: a function that emits is then an `emit`
+    /// of the position, as it is where a call names it.
+    fn calls_content(&self) -> bool {
         false
     }
 }
@@ -56,7 +62,7 @@ pub(super) struct RowRules;
 
 impl RowRules {
     /// Every rule, in the order the row tasks added them.
-    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows, &include_str::IncludePath, &param_default::ParamDefault, &param_rows::ParamRows, &discrete_rows::DiscreteRows, &delay_row::DelayRow, &selector_rows::SelectorRows, &continuous_rows::ContinuousRows, &function_bodies::FunctionBodies, &port_rows::PortRows, &core_inputs::CoreInputs, &cross_tolerances::CrossTolerances];
+    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows, &include_str::IncludePath, &param_default::ParamDefault, &param_rows::ParamRows, &discrete_rows::DiscreteRows, &delay_row::DelayRow, &selector_rows::SelectorRows, &continuous_rows::ContinuousRows, &function_bodies::FunctionBodies, &port_rows::PortRows, &core_inputs::CoreInputs, &cross_tolerances::CrossTolerances, &structure_rows::StructureRows];
 
     /// The rules that speak for the row numbered `row`.
     pub(super) fn of(row: u8) -> impl Iterator<Item = &'static dyn RowRule> {

@@ -377,7 +377,7 @@ impl ResolveContext<'_> {
             DeclarationKind::Enum(_) => self
                 .variant(owner, name)
                 .or_else(|| self.associated(owner, name))
-                .or_else(|| self.repr_member(name))
+                .or_else(|| self.derivable_member(name))
                 .map(|v| (PomResolution::Declaration(v), true))
                 .or_else(|| self.default_member(name)),
             // `Self::NAME` in a trait: its own items, then each supertrait in the order written.
@@ -385,7 +385,7 @@ impl ResolveContext<'_> {
                 Some(item) => Some((PomResolution::Declaration(item), true)),
                 None => self.through_bounds(&t.supertraits, name, self.parent_namespace(owner).unwrap_or(from), visiting),
             },
-            DeclarationKind::Struct(_) => self.associated(owner, name).or_else(|| self.repr_member(name)).map(|v| (PomResolution::Declaration(v), true)).or_else(|| self.default_member(name)),
+            DeclarationKind::Struct(_) => self.associated(owner, name).or_else(|| self.derivable_member(name)).map(|v| (PomResolution::Declaration(v), true)).or_else(|| self.default_member(name)),
             DeclarationKind::Nature(_) | DeclarationKind::Module(_) => self.associated(owner, name).map(|v| (PomResolution::Declaration(v), true)),
             DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) => self.through_bounds(bounds, name, from, visiting),
             _ => None,
@@ -450,11 +450,12 @@ impl ResolveContext<'_> {
         required.into_iter().find_map(|required| self.through_supertraits(required, name, seen))
     }
 
-    /// The item `name` of the library trait `Repr` (`WIDTH`, `encode`, `decode`), which every struct and enum reads
-    /// through its name (§2): `Mode::WIDTH`. `None` when `std` declares no `Repr` or it has no such item.
-    fn repr_member(&self, name: &str) -> Option<DeclarationId> {
-        let repr = self.design.language_items().declaration(LanguageItem::Repr)?;
-        self.associated(repr, name)
+    /// The item `name` of a library trait a derive gives a struct or an enum with no `impl` to name it by, read through the type's
+    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `Point::lt` of the comparison traits (H.8). The check
+    /// refuses a type that does not have the trait. `None` for any other name.
+    fn derivable_member(&self, name: &str) -> Option<DeclarationId> {
+        let traits = [LanguageItem::Repr, LanguageItem::PartialEq, LanguageItem::PartialOrd];
+        traits.into_iter().filter_map(|item| self.design.language_items().declaration(item)).find_map(|declared| self.associated(declared, name))
     }
 
     /// The associated constant or function `name` of `owner`: an item of the trait itself, or of one of its `impl` blocks, the
@@ -508,7 +509,7 @@ impl ResolveContext<'_> {
     /// `named`, or the module at the end of its chain when it is an alias: an `impl` for an alias is one for its module
     /// (§8.6.11). The targets are walked where each alias is written; a chain that depends on itself ends at the alias met
     /// twice.
-    fn module_behind(&self, named: DeclarationId) -> DeclarationId {
+    pub(super) fn module_behind(&self, named: DeclarationId) -> DeclarationId {
         let mut met = Vec::new();
         let mut at = named;
         while let DeclarationKind::Alias(data) = &self.design.declaration_data(at).kind {

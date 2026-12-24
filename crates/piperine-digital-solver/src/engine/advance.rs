@@ -82,7 +82,8 @@ impl EngineDigital {
     /// watch before the instant goes on to the failure.
     ///
     /// The first instant after the host's cancel is one too when no other cause made it a landing: it runs first, as for a
-    /// watch, so that a time point stays one.
+    /// watch, so that a time point stays one. So is an instant that changed a net only a variable of the host reads, where the engine
+    /// lands on those (`land_on_observed`).
     pub fn advance_instant(&mut self, to: DigitalTick) -> Result<AdvanceStep, DigitalError> {
         let Some(s) = self.next_due() else { return Ok(AdvanceStep::Reached) };
         if s >= to {
@@ -92,11 +93,13 @@ impl EngineDigital {
             return Ok(AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostStop });
         }
         self.host_waits.note_ahead(false);
+        self.observed.open_ahead();
         let cancelled = self.is_cancelled();
         let sub = self.mark();
         let stepped = self.microsteps(s, &[], EngineHorizon::uniform(to), EngineMode::default(), true);
         let watched = self.host_waits.fired_ahead();
-        if watched || cancelled || matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
+        let observed = self.observed.lands_ahead();
+        if watched || cancelled || observed || matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
             self.rewind(&sub);
         }
         self.release(sub);
@@ -105,6 +108,7 @@ impl EngineDigital {
             Ok(Stepped::Done(outcome)) if outcome.finish => AdvanceStep::Final(s),
             _ if watched => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostWaiter },
             Ok(Stepped::Done(_)) if cancelled => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostCancel },
+            Ok(Stepped::Done(_)) if observed => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::Observed },
             Ok(Stepped::Done(_)) => AdvanceStep::Ran(s),
             Err(error) => return Err(error),
         })

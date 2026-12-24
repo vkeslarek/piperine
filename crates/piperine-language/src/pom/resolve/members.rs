@@ -115,18 +115,10 @@ impl<'a> MemberResolution<'a> {
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(BodyExpressionId(i as u32)).kind else { continue };
             let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { continue };
             if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.names_probe(segment.resolution)) {
-                operands.extend(args.iter().map(|arg| self.unparenthesized(arg.value)));
+                operands.extend(args.iter().map(|arg| self.design.inside_parentheses(arg.value)));
             }
         }
         operands
-    }
-
-    /// `expr` with its parentheses peeled.
-    fn unparenthesized(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
     }
 
     /// The member `name` of the receiver expression: what it names, and the

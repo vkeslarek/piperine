@@ -912,6 +912,7 @@ impl Differentiation<'_> {
                 self.let_in_place(statement, local, initial_value, Flat { moves: flat.moves || whole, ..flat })
             }
             Statement::Assign { place, operator, value } if needed && self.assigns_a_tangent(&place) => self.assign_in_place(statement, place, operator, value),
+            Statement::Assign { ref place, operator: Some(operator), value } if beside.is_none() && self.code()?.works(value) && self.changes_locals(value)? => self.compound_in_place(statement, place, operator, value, &data),
             data => {
                 let operands: Vec<(ExpressionId, bool)> = data.operands().into_iter().map(|operand| (operand, false)).collect();
                 self.flat_operands(&operands, false)?;
@@ -1021,23 +1022,26 @@ impl Differentiation<'_> {
     }
 
     /// Writes the assignment `statement`, preceded by that of the tangent of what the place becomes to the same place of the
-    /// tangent local. A compound assignment becomes `place = place op value`, a statement of its own: its tangent reads both.
+    /// tangent local. A compound assignment becomes `place = place op value`, a statement of its own: its tangent reads both, and
+    /// what the place held is read before the value runs ([`Differentiation::compound_value`]).
     fn assign_in_place(&mut self, statement: StatementId, place: Place, operator: Option<BinaryOp>, value: ExpressionId) -> Result<(), NotDifferentiable> {
         let origin = self.origin_of(value);
-        let operands: Vec<(ExpressionId, bool)> = std::iter::once((value, true)).chain(place.index_operands().map(|index| (index, true))).collect();
-        let flats = self.flat_operands(&operands, true)?;
-        for ((index, _), flat) in operands.iter().zip(&flats).skip(1) {
-            self.hold(*index, *flat)?;
-        }
         let local_type = self.code()?.local_type(place.local);
-        let path = self.path_again(&place.path);
-        let (read, part_type) = self.place_read(place.local, &local_type, &path, &origin);
-        let (becomes, flat, statement) = match operator {
-            None => (value, flats[0], statement),
+        let (becomes, part_type, flat, statement) = match operator {
+            None => {
+                let operands: Vec<(ExpressionId, bool)> = std::iter::once((value, true)).chain(place.index_operands().map(|index| (index, true))).collect();
+                let flats = self.flat_operands(&operands, true)?;
+                for ((index, _), flat) in operands.iter().zip(&flats).skip(1) {
+                    self.hold(*index, *flat)?;
+                }
+                let path = self.path_again(&place.path);
+                let (_, part_type) = self.place_read(place.local, &local_type, &path, &origin);
+                (value, part_type, flats[0], statement)
+            }
             Some(operator) => {
-                let becomes = self.add_expression(Expression::Binary { operator, left: read, right: value }, part_type.clone(), &origin);
+                let becomes = self.compound_value(&place, operator, value, true)?;
                 let assigned = self.builder.statement(Statement::Assign { place: place.clone(), operator: None, value: becomes });
-                (becomes, self.flat(becomes, true)?, assigned)
+                (becomes, self.type_of(becomes), self.flat(becomes, true)?, assigned)
             }
         };
         let carries = self.carries(&part_type);
@@ -1064,6 +1068,38 @@ impl Differentiation<'_> {
         frame.note_tangent(place.local, Some(slot));
         frame.written_tangents.beside.insert(statement, TangentStatement { slot: Some(slot), zero });
         self.write_given(statement)
+    }
+
+    /// Walks the operands of `place operator= value` in the order §1.5.12 and §1.5.18 evaluate them, each index of the place, what
+    /// the place holds and then the value, and gives `place operator value` over what they became. Where the value may change a
+    /// local, what the place reads and what it holds are bound before it. The last two are `wanted` or not.
+    fn compound_value(&mut self, place: &Place, operator: BinaryOp, value: ExpressionId, wanted: bool) -> Result<ExpressionId, NotDifferentiable> {
+        let origin = self.origin_of(value);
+        let changes = self.changes_locals(value)?;
+        let indexes: Vec<(ExpressionId, bool)> = place.index_operands().map(|index| (index, true)).collect();
+        let flats = self.flat_operands(&indexes, true)?;
+        for ((index, _), flat) in indexes.iter().zip(flats) {
+            if changes && self.reads_held_local(*index) {
+                self.bind_value(*index, true, flat)?;
+            } else {
+                self.hold(*index, flat)?;
+            }
+        }
+        let local_type = self.code()?.local_type(place.local);
+        let path = self.path_again(&place.path);
+        let (read, part_type) = self.place_read(place.local, &local_type, &path, &origin);
+        // an assigned local is a held one, so a value that may change it has the read bound before it
+        self.flat_operands(&[(read, wanted), (value, wanted)], true)?;
+        Ok(self.add_expression(Expression::Binary { operator, left: read, right: value }, part_type, &origin))
+    }
+
+    /// Writes `place operator= value`, whose tangent no `ddx` reads and whose value holds a `ddx`, as a plain assignment: the
+    /// statements the `ddx` writes out before it may change what the place held.
+    fn compound_in_place(&mut self, statement: StatementId, place: &Place, operator: BinaryOp, value: ExpressionId, given: &Statement) -> Result<(), NotDifferentiable> {
+        let becomes = self.compound_value(place, operator, value, false)?;
+        let assigned = self.builder.statement(Statement::Assign { place: place.clone(), operator: None, value: becomes });
+        self.write_given(assigned)?;
+        self.note_given(statement, given, None)
     }
 
     /// The projections `path` over other reads of its indexes.

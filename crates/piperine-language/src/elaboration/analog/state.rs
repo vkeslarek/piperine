@@ -1,6 +1,5 @@
 //! The state of analog lowering (§14): [`AnalogSites`], what a run keeps across the analog blocks it lowers, and
-//! [`AnalogScope`], the branch and site context of the analog code being lowered. Both go to `elab/analog/` with the
-//! methods that read them.
+//! [`AnalogScope`], the branch and site context of the analog code being lowered.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +31,9 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) marked_sites: BTreeMap<LoweredExpr, MarkedSite>,
     /// The `ddx` calls the code being lowered holds, which no pass has differentiated yet (`partial.rs`).
     pub(in crate::elaboration) undifferentiated: Vec<UndifferentiatedCall>,
+    /// Every `ddx` lowered. The pass puts the derivative at the id of the call, so each is still a result of stage `linearized` after it,
+    /// a derivative that is a constant included (§14.2.1).
+    pub(in crate::elaboration) derivatives: BTreeSet<LoweredExpr>,
     /// Whether the code being lowered computes the value of a signal again: it places no source and caps no step
     /// (`reach/signal_copies.rs`).
     pub(in crate::elaboration) copies_a_signal: bool,

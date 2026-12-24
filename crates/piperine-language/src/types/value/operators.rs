@@ -5,9 +5,10 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
+use crate::types::traits::derives::DerivedTrait;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
 use super::literal_variables::WidthChoice;
@@ -84,7 +85,7 @@ impl OperatorTrait {
     }
 
     /// The library trait of the operator (H.10), whose name messages give.
-    fn trait_item(self) -> LanguageItem {
+    pub(super) fn trait_item(self) -> LanguageItem {
         match self {
             Self::BitAnd => LanguageItem::BitAnd,
             Self::BitOr => LanguageItem::BitOr,
@@ -195,13 +196,69 @@ impl ExpressionTyping<'_, '_> {
         !self.state.traits.library_functions(operator.function_item(), ty).is_empty()
     }
 
+    /// Whether the trait `item` that `ty` has by its derive or its parts takes `other` on its right: a derive is an `impl` with the type
+    /// itself as `Rhs` (H.8 rules 2 and 3), so beside an `impl PartialEq<u8> for S` the type of the right operand chooses between them.
+    pub(super) fn parts_take(&mut self, item: LanguageItem, ty: &CheckedType, other: BodyExpressionId) -> bool {
+        let Some(which) = DerivedTrait::of_item(item) else { return false };
+        if !self.trait_typing().has_by_parts(ty, which) {
+            return false;
+        }
+        match self.typed_arguments(&[other]).1.first() {
+            Some(found) => found.fits(ty) && self.state.literals.admits(found, ty),
+            None => self.waiting_form(other).is_some_and(|form| form.fits(ty)),
+        }
+    }
+
+    /// Checks `operand`, the left or only one of the operator `whole`, where a number of the type `expected` is wanted of the operator, with
+    /// the operand on its right in `rhs`. `None` when it is a number the operator computes with, or its mismatch is reported; else the
+    /// type the operand has of its own and that takes the operator from an `impl` or a bound (`impl Neg<u8> for Grams`): the operator is
+    /// then the call of it, whose `Out`, never the operand, meets what is expected (H.10 rules 1 and 5).
+    pub(super) fn operand_of_an_impl(&mut self, operator: OperatorTrait, operand: BodyExpressionId, rhs: Option<BodyExpressionId>, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
+        let node = self.state.design.expression_node(operand).clone();
+        if let BodyExpressionKind::Parenthesized(inner) = node.kind {
+            let own = self.operand_of_an_impl(operator, inner, rhs, expected, code);
+            match &own {
+                Some(own) => self.state.result.expressions[operand.index()] = Some(own.clone()),
+                None => self.settle_checked(operand, Some(expected.clone()), expected),
+            }
+            return own;
+        }
+        if self.modules().template_read_of(operand).is_some() {
+            self.check_as(operand, expected, code);
+            return None;
+        }
+        let file = self.file_of_expression(operand);
+        self.state.values.refused_operands.remove(&operand);
+        let found = self.expected_flow(operand, &node, file, expected, code);
+        if let Some(own) = found.as_ref().filter(|own| self.takes_operator_from_an_impl(operator, own, rhs)) {
+            self.state.result.expressions[operand.index()] = Some(own.clone());
+            return Some(own.clone());
+        }
+        let refused = self.report_found_mismatch(operand, file, node.span, found.clone(), expected, code);
+        if let Some(own) = found.clone().filter(|_| refused) {
+            self.state.values.refused_operands.insert(operand, own);
+        }
+        self.settle_checked(operand, found, expected);
+        None
+    }
+
+    /// Whether `operator` on a left operand of the type `own` is the function of an `impl` or of a bound: one is written for a struct or an
+    /// enum, a bound of a type parameter gives it, or one for a built-in type takes the operand on its right, `rhs`.
+    fn takes_operator_from_an_impl(&mut self, operator: OperatorTrait, own: &CheckedType, rhs: Option<BodyExpressionId>) -> bool {
+        match own {
+            CheckedType::Param(param) => self.bound_gives_operator(*param, operator),
+            CheckedType::Struct(_) | CheckedType::Enum(_) => self.has_operator_impl(operator, own),
+            _ => self.has_composite_right_operand(operator, own) && rhs.is_some_and(|rhs| self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found))),
+        }
+    }
+
     /// `Some` of the type of `whole` when its binary operator `op` is the call of its trait: the left operand is a struct, an enum or a
     /// type parameter, or a built-in type the project wrote an `impl` of the trait for with a right operand of such a type; an ordering
     /// operator of a struct or an enum is a call only when the project wrote the `impl` (a derive orders by its fields). `None` when the
     /// operator is the built-in one, which the caller types.
     pub(super) fn operator_by_trait(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> OperatorTyping {
         let Some(operator) = OperatorTrait::of_binary(op) else { return OperatorTyping::Untouched };
-        let (first, _) = self.literal_last(lhs, rhs);
+        let (first, _) = self.in_typing_order(lhs, rhs);
         if first != lhs {
             return OperatorTyping::Untouched;
         }
@@ -223,7 +280,7 @@ impl ExpressionTyping<'_, '_> {
         let applies = if matches!(ty, CheckedType::Node(_) | CheckedType::Carrier { .. }) {
             self.has_operator_impl(operator, &ty)
         } else if operator.is_ordering() {
-            matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty))
+            matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty) && !self.parts_take(operator.trait_item(), &ty, rhs))
         } else {
             Self::takes_operator_traits(&ty) || (self.has_composite_right_operand(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
         };

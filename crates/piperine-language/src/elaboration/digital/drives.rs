@@ -6,6 +6,7 @@
 use super::DigitalLowering;
 use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
 
+use super::carrier_arrays::ArrayShape;
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
 use crate::elaboration::structure::generation::Iteration;
@@ -148,7 +149,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn runs_over_locals(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId) -> bool {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        let runs = |at: &BodyExpressionId| matches!(self.state.design.expression_node(*at).kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Assign { .. });
+        let runs = |at: &BodyExpressionId| self.state.design.expression_node(*at).kind.is_loop_or_assignment();
         if inside.iter().any(runs) {
             return true;
         }
@@ -158,8 +159,7 @@ impl DigitalLowering<'_, '_, '_> {
                 return true;
             }
         }
-        let values = self.values();
-        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| values.named_declaration(at)).collect();
+        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| self.state.design.path_declaration(at)).collect();
         for name in names {
             // out of the map while its source is read: a source that reads a name of the same `let` reads the outer one
             let Some(source) = scope.values.let_sources.remove(&name) else { continue };
@@ -181,13 +181,28 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expression_origin(value);
         let (lowered, _) = self.lower_drive_value(scope, value, None)?;
         let name = format!("{}{instance}.{port_name}", self.state.structure.frames[scope.values.frame].prefix);
-        // an array handed whole (`S(c.q)`) is an array of carriers, as long as the value
-        let count = match self.type_of(lowered) {
-            ValueType::Array(element, count) if self.state.types.carrier_array(port).is_some() && *element == ty => Some(count),
-            _ => None,
-        };
+        let lengths = self.state.types.carrier_array(port).map(|_| self.lengths_over(self.type_of(lowered), &ty));
+        let shape = lengths.map(ArrayShape::dense);
+        let count = shape.as_ref().map(ArrayShape::count);
         let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count });
-        self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] });
+        match &shape {
+            // an array of carriers is defined element by element, as `place = expr;` of one is
+            Some(shape) => self.define_run(&PlaceTarget::of_carrier(carrier), shape, (lowered, None), &origin),
+            None => self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] }),
+        }
         Some(carrier)
+    }
+
+    /// The lengths of the array type `array` down to its elements of type `element`, the outermost first.
+    fn lengths_over(&self, array: ValueType, element: &ValueType) -> Vec<u64> {
+        let mut lengths = Vec::new();
+        let mut held = array;
+        while held != *element
+            && let ValueType::Array(inner, length) = held
+        {
+            lengths.push(length);
+            held = *inner;
+        }
+        lengths
     }
 }

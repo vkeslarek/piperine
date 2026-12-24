@@ -125,7 +125,7 @@ impl TransientSystem<'_> {
                 &owned
             }
         };
-        let stage = DdtStage { phase: self.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump };
+        let stage = self.stage();
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_tran_into(x, amb, stage, out)?;
@@ -135,6 +135,11 @@ impl TransientSystem<'_> {
         let gshunt = self.context.tolerances.gshunt;
         out.extend(self.shunted_nodes().into_iter().map(|node| Stamp::Matrix(node.clone(), node, gshunt)));
         Ok(())
+    }
+
+    /// The stage the present solve integrates.
+    fn stage(&self) -> DdtStage {
+        DdtStage { phase: self.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump }
     }
 
     /// The nodes the user's `gshunt` ties to ground: every one, or none without a `gshunt`.

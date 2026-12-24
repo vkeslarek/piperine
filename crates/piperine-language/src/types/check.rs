@@ -229,18 +229,19 @@ impl<'d> Checker<'d> {
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let mut roots = self.state.positions.structural_roots().to_vec();
-        let sites = StructuralSites::new(self.state.design, &self.state.result.expressions, &self.state.result.callees, self.state.positions.given_inputs());
+        let sites = StructuralSites::new(self.state.design, &self.state.result, self.state.positions.given_inputs());
         roots.extend(sites.roots());
         let optional_inputs = sites.optional_inputs();
-        let reader = StructuralParams::new(self.state.design, &stages);
+        let reader = StructuralParams::new(self.state.design, &stages, self.state.analog.bindings());
         // the default of a param makes structural only the params declared before it (§8.1.2)
         let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
-        let mut structural_params = reader.of_every(&roots);
+        let mut structural_params = reader.of_positions(&roots, self.state.positions.template_heads());
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
+            structural_params.extend(reader.of_folded(vec![default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
         }
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
+        let template_params = reader.of_template_heads(self.state.positions.template_heads());
         let emits = self.state.modules.emitting();
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);
@@ -249,11 +250,12 @@ impl<'d> Checker<'d> {
         result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
         result.stages = stages;
         result.structural_params = structural_params;
+        result.template_params = template_params;
         result.instance_reads = instance_reads;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
-        let deciding = StructuralParams::new(self.state.design, &result.stages).deciding_presence(&result, &optional_inputs);
+        let deciding = StructuralParams::new(self.state.design, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);
         result.structural_params.extend(deciding);
         Ok(result)
     }
@@ -270,6 +272,7 @@ impl<'d> Checker<'d> {
         PositionJudge::new(&mut self).judge();
         InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
+        self.expressions().judge_constant_values();
         let mut warnings = std::mem::take(&mut self.state.diagnostics.warnings);
         Self::in_source_order(&mut warnings);
         (self.sorted_diagnostics(), warnings)
@@ -277,7 +280,8 @@ impl<'d> Checker<'d> {
 
     /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
     /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
-    /// alias (§8.6.4), and the arrays of every generic instance written (Appendix C.2.1). Such a fault is one of the design, not of one
+    /// alias (§8.6.4), the arrays of every generic instance written (Appendix C.2.1), the generic parameter list of every type (§3.8) and
+    /// the value of every `const` (§3.9). Such a fault is one of the design, not of one
     /// top; a checker of its own judges them, so the table of the top lists nothing they read.
     fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
         self.judges_declarations = true;
@@ -287,15 +291,20 @@ impl<'d> Checker<'d> {
                 self.reach(decl);
             }
         }
+        for constant in self.expressions().constants_with_one_value() {
+            self.reach(constant);
+        }
         self.drain();
+        self.generic_lists_of_types();
         InstanceLimit::new(&mut self).judge_written();
+        self.expressions().judge_constant_values();
         self.sorted_diagnostics()
     }
 
     /// The header of every trait `impl` of the design and what the bounds of its parameters write, reached or not, read by a checker of their
     /// own so the table of the top reaches nothing more: the elaborator chooses among all the `impl`s that apply to a type, so
     /// what it reads may not depend on which ones the check of the top happened to reach.
-    fn every_impl_header(mut self) -> Types<'d> {
+    pub(super) fn every_impl_header(mut self) -> Types<'d> {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
             if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
@@ -307,14 +316,14 @@ impl<'d> Checker<'d> {
         self.state.result
     }
 
-    /// The generic parameter list of every struct, enum and trait names each parameter once (§3.8.1). These items are no
-    /// seed of the check, which reads a generic type where it is used, so their lists are judged here.
+    /// The generic parameter list of every struct, enum and trait keeps the rules of §3.8, used or not. A use of one reads the
+    /// list where it is written, and the check of its declaration does not, so their lists are judged here.
     fn generic_lists_of_types(&mut self) {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
             let data = self.state.design.declaration_data(decl);
             if data.generics_span.is_some() && matches!(data.kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Trait(_)) {
-                self.generics().generic_names_are_distinct(decl);
+                self.generics().generic_signature(decl);
             }
         }
     }
@@ -418,9 +427,13 @@ impl<'d> Checker<'d> {
 
     /// Demand the check of `decl` now, and of every function and constant its check reaches, before an evaluation reads
     /// them (P3.2): a length or a const argument the checker evaluates calls what it calls fully typed. `Err` with the chain
-    /// when the demand reaches a declaration whose own check is still open: the value depends on itself (§1.2.3, `E0188`).
+    /// when the demand reaches a declaration whose own check is still open: the value depends on itself (§1.2.3, `E0188`). An open
+    /// `impl` is no value: its rules read a constant it gives (`[bool; Self::WIDTH]` of its trait), and that constant is demanded itself.
     pub(super) fn demand(&mut self, decl: DeclarationId) -> Result<(), DemandChain> {
         if self.worklist.open.contains(&decl) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
+                return Ok(());
+            }
             let path: Vec<DeclarationId> = self.worklist.open.iter().chain(&self.worklist.demand_path).copied().collect();
             return DemandChain::closed_by(&path, decl).map_or(Ok(()), Err);
         }
@@ -488,6 +501,14 @@ impl<'d> Checker<'d> {
     /// A diagnostic of a rule of the specification that carries its own code: [`Diagnostics::coded`].
     pub(super) fn coded(&mut self, file: FileId, code: &'static str, span: Span, message: String, label: &str) {
         self.state.diagnostics.coded(file, code, span, message, label);
+    }
+
+    /// Refuses with `code` the const expression `expression`, whose value no fold gives. When the judge of the positions finds an
+    /// `emit` or an instance in it, that is why it does not fold, and the judge's words replace these.
+    pub(super) fn does_not_fold(&mut self, file: FileId, code: &'static str, expression: BodyExpressionId, message: String, label: &str) {
+        let span = self.state.design.expression_node(expression).span;
+        self.state.positions.note_unfolded(expression, code);
+        self.coded(file, code, span, message, label);
     }
 
     /// `P0001` at `span`, naming `form`: [`Diagnostics::refuse`].
@@ -559,6 +580,16 @@ impl Diagnostics {
         if self.reported_spans.insert((file, span.start, span.end)) {
             self.list.push(DesignDiagnostic { file, diagnostic });
         }
+    }
+
+    /// Takes back the diagnostic of `code` reported at `span`, if there is one, so that another may be said there.
+    pub(super) fn withdraw(&mut self, file: FileId, code: &str, span: Span) -> Option<DesignDiagnostic> {
+        let at = self.list.iter().position(|found| {
+            let primary = found.diagnostic.span();
+            found.file == file && found.diagnostic.code == code && (primary.start, primary.end) == (span.start, span.end)
+        })?;
+        self.reported_spans.remove(&(file, span.start, span.end));
+        Some(self.list.remove(at))
     }
 
     /// One warning per code and construct.

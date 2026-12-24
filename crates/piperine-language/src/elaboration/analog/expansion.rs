@@ -6,7 +6,7 @@
 use super::AnalogLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
+use piperine_ir::{ExpressionId as LoweredExpr, Terminal, TypeConstant};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::event_values::EventSourceBinding;
@@ -32,6 +32,8 @@ pub(in crate::elaboration) struct Environment {
     texts: BTreeMap<DeclarationId, String>,
     /// A handle parameter: the caller's node.
     handles: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// A name of an array pattern: the node of the caller's array it stands for.
+    element_nodes: BTreeMap<DeclarationId, Terminal>,
     /// A name of a carrier the run chose: the places it chose among.
     references: BTreeMap<ReferenceName, BoundReference>,
     /// The value of each index the run computed on the way to an array of carriers.
@@ -62,6 +64,7 @@ impl Environment {
             locals: scope.values.local_index.clone(),
             texts: scope.digital.texts.clone(),
             handles: scope.digital.handles.clone(),
+            element_nodes: scope.digital.element_nodes.clone(),
             references: scope.digital.references.clone(),
             array_indexes: scope.digital.array_indexes.clone(),
             bundles: scope.digital.bundles.clone(),
@@ -84,6 +87,9 @@ impl Environment {
             if let Some(handle) = self.handles.get(name) {
                 scope.digital.handles.insert(*name, *handle);
             }
+            if let Some(node) = self.element_nodes.get(name) {
+                scope.digital.element_nodes.insert(*name, *node);
+            }
             if let (Some(source), Some(environment)) = (self.sources.get(name), self.callable_environments.get(name)) {
                 AnalogLowering::name_callable(scope, *name, *source, environment.clone());
             }
@@ -96,6 +102,7 @@ impl Environment {
         scope.values.local_index = self.locals;
         scope.digital.texts = self.texts;
         scope.digital.handles = self.handles;
+        scope.digital.element_nodes = self.element_nodes;
         scope.digital.references = self.references;
         scope.digital.array_indexes = self.array_indexes;
         scope.digital.bundles = self.bundles;

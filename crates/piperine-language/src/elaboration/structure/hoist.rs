@@ -210,13 +210,13 @@ impl StructureLowering<'_, '_, '_> {
     /// The binding of the module-body `let` whose value is the placement `call` alone, when there is one.
     fn placement_let(&self, call: BodyExpressionId) -> Option<DeclarationId> {
         let written = self.state.design.expression_node(call).owner;
-        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.peel_parentheses(value) == call))
+        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.state.design.inside_parentheses(value) == call))
     }
 
     /// A read of a module-body `let`: the result of the placement it binds, else its value
     /// lowered where the read stands (Appendix C.1.1: inlined at each read).
     pub(in crate::elaboration) fn lower_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let value = self.peel_parentheses(value);
+        let value = self.state.design.inside_parentheses(value);
         if matches!(self.state.design.expression_node(value).kind, BodyExpressionKind::Call { .. }) && self.result_callee(value).is_some() {
             return self.lower_result(scope, value);
         }
@@ -435,7 +435,10 @@ impl StructureLowering<'_, '_, '_> {
         self.state.constants.set_frame_params(keys_with_lengths);
         self.functions().discharge_body(module);
         self.state.constants.set_frame_params(outer_params);
+        // the contents are lowered in scopes of their own, and a site one of them reads first is a site of this body
+        let parked = self.park_body_locals(scope);
         let lowered = self.hoist_contents(scope, &opened, &caller);
+        self.unpark_body_locals(scope, parked);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.frames[index].generated = std::mem::take(&mut self.state.structure.generated);
         self.state.structure.generated = std::mem::take(&mut self.state.structure.frames[parent].generated);

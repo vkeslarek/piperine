@@ -6,12 +6,21 @@
 //! placement, so a parent that counts the nodes of a child (`reach/fields.rs`) finds the same answer as the child's own body. A
 //! signal the search does not prove explicit keeps its node and its unknown: the meaning is the same (Appendix C.1.2, note 7).
 //!
+//! A signal whose value a discrete carrier or the time moves alone keeps its unknown when code outside the solve reads it, or when
+//! nothing does (`explicit_readers.rs`): what it holds between two solutions, and the time points it makes, are those of the unknown.
+//! One whose value reads a param the host may set in a run keeps it when code outside the solve reads it. A signal the host's run prints
+//! or names as a node keeps it too (`StructuralOverrides::with_read_nodes`): a small-signal analysis gives its phasor, its derivative
+//! and its noise, which are those of an unknown.
+//!
 //! An element of an array of signals is judged by the same rule, each element apart (`explicit_elements.rs`), over the explicit
 //! signals found here.
 //!
 //! An explicit node stands in the tables of a frame as a terminal numbered from [`ExplicitNodes::FIRST`], where no node of a
 //! body reaches. Every read of a potential goes through `probe_read`, which replaces it; one that reached the IR would be
 //! refused by the builder as a node the body does not have.
+//!
+//! The contribution of a node nothing reads is still evaluated in every solve, for the fault its value may raise
+//! (`bind_unread_explicit_nodes`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -21,6 +30,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, L
 use super::AnalogLowering;
 use super::contributed_signals::ContributedSignals;
 use super::explicit_elements::ExplicitElement;
+use super::explicit_readers::PotentialSources;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CallSites;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
@@ -195,7 +205,7 @@ pub(super) struct NodeUses {
 
 /// The one contribution of a candidate.
 #[derive(Clone, Copy)]
-pub(super) struct Definition {
+pub(super) struct NodeDefinition {
     /// The `analog` block that holds the contribution: at its top level, or for an element of an array in a loop there too.
     pub(super) block: DeclarationId,
     /// The left side.
@@ -213,8 +223,12 @@ struct Reached {
     nodes: BTreeSet<DeclarationId>,
     /// The nodes whose last accepted potential alone is read.
     past: BTreeSet<DeclarationId>,
+    /// The params read.
+    params: BTreeSet<DeclarationId>,
     /// The probes of a flow.
     flows: Vec<BodyExpressionId>,
+    /// Whether an item of an instance is read.
+    items: bool,
 }
 
 impl Reached {
@@ -237,7 +251,7 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
     /// Where it names each node.
     uses: NodeUses,
     /// The candidates left, each with its contribution.
-    definitions: BTreeMap<DeclarationId, Definition>,
+    definitions: BTreeMap<DeclarationId, NodeDefinition>,
 }
 
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
@@ -278,12 +292,14 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         // every candidate is judged against all of them, so two that read each other both keep their unknown
         let kept: BTreeSet<DeclarationId> = defined.into_iter().filter(|signal| search.stands_for_its_value(*signal)).collect();
         search.definitions.retain(|signal, _| kept.contains(signal));
+        let replaceable: BTreeSet<DeclarationId> = search.definitions.keys().copied().filter(|signal| search.is_hidden_by_its_expression(*signal)).collect();
+        search.definitions.retain(|signal, _| replaceable.contains(signal));
         search.hold(candidates)
     }
 
     /// The contribution of `signal` when it is the only one that names it, a potential contribution to it alone at the top level of
     /// an `analog` block, and every other use of the signal reads its potential.
-    fn definition_of(&self, signal: DeclarationId) -> Option<Definition> {
+    fn definition_of(&self, signal: DeclarationId) -> Option<NodeDefinition> {
         let mut targets = Vec::new();
         for (_, named) in self.uses.uses.get(&signal)? {
             match named {
@@ -302,13 +318,13 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             [_, second] => self.is_ground(second),
             _ => false,
         };
-        if self.elaboration.quantity_role(*callee) != Some(ProbeRole::Potential) || !to_ground || self.elaboration.declaration_named(nodes[0]) != Some(signal) {
+        if self.elaboration.quantity_role(*callee) != Some(ProbeRole::Potential) || !to_ground || self.elaboration.state.design.named_by(nodes[0]) != Some(signal) {
             return None;
         }
         self.blocks.iter().find_map(|block| {
             let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind else { return None };
             behavior.body.iter().find_map(|statement| match &design.statement_node(*statement).kind {
-                BodyStatementKind::Contribution { left, right } if *left == target => Some(Definition { block: *block, target, value: *right, span: design.statement_node(*statement).span }),
+                BodyStatementKind::Contribution { left, right } if *left == target => Some(NodeDefinition { block: *block, target, value: *right, span: design.statement_node(*statement).span }),
                 _ => None,
             })
         })
@@ -317,7 +333,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     /// Whether the node argument `argument` is the reference, `gnd`.
     pub(super) fn is_ground(&self, argument: BodyExpressionId) -> bool {
         let design = self.elaboration.state.design;
-        let argument = self.elaboration.peel_parentheses(argument);
+        let argument = self.elaboration.state.design.inside_parentheses(argument);
         matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
     }
 
@@ -409,7 +425,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             if let BodyExpressionKind::Call { callee, .. } = kind {
                 // the last accepted solution is no part of this one
                 if self.elaboration.state.types.core_item(expression) == Some(LanguageItem::LastAccepted) {
-                    let carrier = self.inside(expression).into_iter().filter_map(|inside| self.elaboration.declaration_of_path(inside));
+                    let carrier = self.inside(expression).into_iter().filter_map(|inside| self.elaboration.state.design.path_declaration(inside));
                     reached.past.extend(carrier.filter(|named| matches!(design.declaration_data(*named).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_))));
                     continue;
                 }
@@ -417,8 +433,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     reached.flows.push(expression);
                 }
             }
+            reached.items |= self.elaboration.reads_an_item_of_an_instance(expression);
             open.extend(walk.expression_children(kind));
-            let Some(declaration) = self.elaboration.declaration_of_path(expression).filter(|declaration| followed.insert(*declaration)) else { continue };
+            let Some(declaration) = self.elaboration.state.design.path_declaration(expression).filter(|declaration| followed.insert(*declaration)) else { continue };
             match &design.declaration_data(declaration).kind {
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) => {
                     reached.nodes.insert(declaration);
@@ -430,6 +447,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     // a `let` of a nested block: the statements of its own block, a superset of what it reads
                     (None, None) => open.extend(self.elaboration.block_declaring(declaration).into_iter().flat_map(|(statements, _)| statements).flat_map(|statement| walk.statement_children(statement))),
                 },
+                DeclarationKind::Param(_) => {
+                    reached.params.insert(declaration);
+                }
                 _ => {}
             }
         }
@@ -445,6 +465,22 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         !reached.nodes.contains(&signal) && !self.makes_a_place(value) && reached.flows.iter().all(|flow| self.is_solved_flow(*flow))
     }
 
+    /// Whether nothing outside the solve can tell the expression of `signal` from its unknown (`explicit_readers.rs`): the value moves
+    /// with unknowns alone, or only code that moves with the solve reads it.
+    fn is_hidden_by_its_expression(&self, signal: DeclarationId) -> bool {
+        let value = self.definitions[&signal].value;
+        let reached = self.reach(&[value]);
+        let own = PotentialSources { carrier: reached.items, unknown: !reached.flows.is_empty(), param: false };
+        let named = reached.nodes.iter().filter(|node| !self.definitions.contains_key(node)).chain(&reached.params);
+        let sources = named.map(|name| self.elaboration.sources_of_a_name(*name)).fold(own, PotentialSources::with);
+        if sources.hold_the_left_value() {
+            return true;
+        }
+        let inside: BTreeSet<BodyExpressionId> = self.inside(value).into_iter().collect();
+        let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(read, named)| !matches!(named, NodeUse::Target(_)) && !inside.contains(read)).map(|(read, _)| *read);
+        self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
+    }
+
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.
     pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
         self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
@@ -454,7 +490,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
             // one the run chooses may be such a closure
             None if let BodyExpressionKind::Call { callee, .. } = self.elaboration.state.design.expression_node(expression).kind && self.elaboration.is_numbered(callee) => true,
-            None => self.elaboration.declaration_of_path(expression).is_some_and(|name| self.is_limiting_closure(name)),
+            None => self.elaboration.state.design.path_declaration(expression).is_some_and(|name| self.is_limiting_closure(name)),
         })
     }
 
@@ -463,7 +499,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         if !matches!(self.elaboration.typed_local(name), Some(CheckedType::Fn(..))) {
             return false;
         }
-        let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.peel_parentheses(value)) else { return false };
+        let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.state.design.inside_parentheses(value)) else { return false };
         matches!(self.elaboration.state.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) && self.elaboration.expression_reach(value).limits
     }
 
@@ -492,7 +528,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// The nodes the probe `probe` names, in one order for both directions; `None` when one is no name of a node.
     fn ends(&self, probe: BodyExpressionId) -> Option<[Option<DeclarationId>; 2]> {
-        let end = |argument: BodyExpressionId| match self.elaboration.declaration_named(argument) {
+        let end = |argument: BodyExpressionId| match self.elaboration.state.design.named_by(argument) {
             Some(node) => Some(Some(node)),
             None => self.is_ground(argument).then_some(None),
         };
@@ -527,7 +563,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         loop {
             let before = held.len();
             for (signal, definition) in &self.definitions {
-                let named: Vec<DeclarationId> = self.inside(definition.value).into_iter().filter_map(|expression| self.elaboration.declaration_of_path(expression)).collect();
+                let named: Vec<DeclarationId> = self.inside(definition.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).collect();
                 if named.iter().any(|name| held.contains(name) || self.is_block_let(*name, definition)) {
                     held.insert(*signal);
                 }
@@ -540,7 +576,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// Whether `name` is a `let` of the block around the contribution `definition`: neither one of the module's body nor one the
     /// expression binds itself.
-    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &Definition) -> bool {
+    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &NodeDefinition) -> bool {
         let design = self.elaboration.state.design;
         let data = design.declaration_data(name);
         let expression = design.expression_node(definition.value).span;
@@ -598,10 +634,10 @@ impl NodeUses {
                     ProbeRole::Potential => NodeUse::Read,
                     ProbeRole::Flow => NodeUse::Node,
                 };
-                roles.extend(elaboration.call_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), named)));
+                roles.extend(elaboration.call_arguments(*expression).into_iter().map(|argument| (elaboration.state.design.inside_parentheses(argument), named)));
             } else if elaboration.state.types.core_item(*expression).is_some_and(LanguageItem::reads_a_carrier) {
                 // the past of a potential is that of its value (§6 rule 19)
-                roles.extend(design.carrier_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), NodeUse::Read)));
+                roles.extend(design.carrier_arguments(*expression).into_iter().map(|argument| (elaboration.state.design.inside_parentheses(argument), NodeUse::Read)));
             } else if elaboration.state.types.core_item(*expression) == Some(LanguageItem::Ddx) {
                 // a derivative against a potential needs the potential as a quantity of its own
                 against.extend(elaboration.call_arguments(*expression).get(1).copied());
@@ -624,7 +660,7 @@ impl NodeUses {
             roles.extend(inside.into_iter().map(|expression| (expression, NodeUse::Node)));
         }
         for expression in expressions {
-            let Some(node) = elaboration.declaration_of_path(expression) else { continue };
+            let Some(node) = design.path_declaration(expression) else { continue };
             if matches!(design.declaration_data(node).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::FnParam(_)) {
                 let (named, _) = elaboration.element_named(expression);
                 found.uses.entry(node).or_default().push((expression, roles.get(&named).copied().unwrap_or(NodeUse::Node)));
@@ -646,7 +682,7 @@ impl NodeUses {
         let design = elaboration.state.design;
         let (Some(_), Some(slots)) = (Self::function_body(design, function), elaboration.state.types.binding(call)) else { return Vec::new() };
         let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
-        parameters.zip(slots).filter_map(|(parameter, slot)| Some((elaboration.peel_parentheses((*slot)?), NodeUse::Given { function, parameter }))).collect()
+        parameters.zip(slots).filter_map(|(parameter, slot)| Some((elaboration.state.design.inside_parentheses((*slot)?), NodeUse::Given { function, parameter }))).collect()
     }
 
     /// The arguments the placement `call` of `module` binds to its node ports.
@@ -658,7 +694,7 @@ impl NodeUses {
         };
         let ports = design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Port(_)));
         let is_node = |port: &DeclarationId| (elaboration.state.types.carrier(*port).is_none() || elaboration.state.types.node_array(*port).is_some()) && !elaboration.is_operand(*port) && !design.is_bundle_owner(*port);
-        ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.peel_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
+        ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.state.design.inside_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
     }
 }
 
@@ -669,20 +705,6 @@ impl Elaboration<'_, '_> {
             (Some(slots), _) => slots.iter().flatten().copied().collect(),
             (None, BodyExpressionKind::Call { arguments, .. }) => arguments.iter().map(|argument| argument.value).collect(),
             (None, _) => Vec::new(),
-        }
-    }
-
-    /// The declaration the name `expression`, in parentheses or not, stands for.
-    pub(super) fn declaration_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        self.declaration_of_path(self.peel_parentheses(expression))
-    }
-
-    /// The declaration the path `expression` stands for; `None` for any other expression.
-    pub(in crate::elaboration) fn declaration_of_path(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
-        match self.state.design.path_node(*path).segments.last()?.resolution {
-            PomResolution::Declaration(declaration) => Some(declaration),
-            _ => None,
         }
     }
 
@@ -731,11 +753,19 @@ impl AnalogLowering<'_, '_, '_> {
         let is_candidate = |child: &DeclarationId| {
             let DeclarationKind::Signal(signal) = &design.declaration_data(*child).kind else { return false };
             signal.initial_value.is_none()
+                && !self.is_read_by_the_host(module, *child)
                 && design.nature_of(signal.value_type).is_some_and(|nature| design.nature_kind(nature) == NatureKind::SignalFlow)
                 && self.state.types.carrier(*child).is_none()
                 && self.state.types.node_array(*child).is_none()
         };
         design.declaration_data(module).children.iter().copied().filter(is_candidate).collect()
+    }
+
+    /// Whether the host names the signal `signal` of `module` as a node of its run: it is a reader outside the solve, for which the
+    /// signal keeps its unknown.
+    pub(super) fn is_read_by_the_host(&self, module: DeclarationId, signal: DeclarationId) -> bool {
+        let of_top = self.state.structure.top == Some(module);
+        self.state.design.declaration_data(signal).name.as_ref().is_some_and(|name| self.state.overrides.reads_node(&name.text, of_top))
     }
 
     /// What the field reads of the design name, gathered once for a run.
@@ -825,6 +855,22 @@ impl AnalogLowering<'_, '_, '_> {
         let expression = self.emit(Expression::Local(local), ValueType::F64, origin);
         self.note_explicit_node(scope, &node, expression);
         Some(true)
+    }
+
+    /// Binds the value of each explicit node of the frame that no `analog` block read. Its contribution stands in a block, which is
+    /// evaluated in every solve (Part IV §10 rule 10) whether or not anything reads the node, so a panic in the value fails the run
+    /// as one in a `let` of the block does; a value that cannot fault costs the solve nothing.
+    pub(super) fn bind_unread_explicit_nodes(&mut self, scope: &mut ElaboratorScope) {
+        let nodes: Vec<ExplicitNode> = self.state.digital.structure.explicit_nodes.of_frame(scope.values.frame).cloned().collect();
+        let outer = (std::mem::replace(&mut scope.analog.in_analog_code, true), std::mem::replace(&mut scope.analog.in_analog_block, true));
+        let position = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
+        for node in nodes {
+            let origin = self.expression_origin(node.signal.value);
+            // a value that is held already is found by its name, and one with no value has said why
+            let _bound = self.lower_explicit_value(scope, node, origin);
+        }
+        scope.values.position = position;
+        (scope.analog.in_analog_code, scope.analog.in_analog_block) = outer;
     }
 
     /// The potential between `plus` and `minus` when one of them is an explicit node: the difference of the two values. `None` when

@@ -383,7 +383,7 @@ module M(o: Bit, bus: Bus) {
 }
 
 /// A commit through a reference writes the carriers the reference may name, so each of them has it among its writers
-/// (§3.1.6): through a `let`, an `if` that chooses and a call that returns its argument.
+/// (§3.1.6): through a `let`, an `if` that chooses, a call that returns its argument and the `break`s of a `loop`.
 #[test]
 fn a_commit_through_a_reference_is_a_writer_of_the_carriers_it_may_name() {
     let src = "\
@@ -392,6 +392,7 @@ module M(clk: Bit, c: Bit) {
     signal x: Bit;
     signal y: Bit;
     signal z: Bit;
+    signal w: Bit;
 }
 digital for M {
     on clk.rise() {
@@ -401,13 +402,16 @@ digital for M {
         chosen <- false;
         let returned = same(z);
         returned <- true;
+        let looped = loop { if c == true { break w; } break (y); };
+        looped <- true;
     }
 }
 ";
     let design = ReflectionDesigns::with_prelude(src);
     let m = design.module("M").unwrap();
     assert_eq!(m.signal("x").unwrap().writers().len(), 2, "the `let` and the choice");
-    assert_eq!(m.signal("y").unwrap().writers().len(), 1, "the choice");
+    assert_eq!(m.signal("y").unwrap().writers().len(), 2, "the choice and the loop");
+    assert_eq!(m.signal("w").unwrap().writers().len(), 1, "the loop");
     assert_eq!(m.signal("z").unwrap().writers().len(), 1, "the call");
 }
 

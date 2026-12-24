@@ -136,6 +136,24 @@ fn a_definition_runs_a_loop_and_a_closure() {
     assert_eq!(Run::last(&table)[1..], [10, 22, 11].map(TableCell::Integer), "after four edges");
 }
 
+/// An array of `2^32` slots beside one of 4.
+const HUGE: &str = "module Bench() { signal huge: [Bit<u8>; 1 << 32] = [7; 1 << 32]; signal four: [Bit<u8>; 4] = [1; 4]; }\n";
+
+#[test]
+fn the_default_table_leaves_out_an_array_too_long_to_print_and_says_so() {
+    // §5.1.8: nothing proportional to the declared length. The run names no probe: `four` is a column, `huge` is not, and the
+    // warning names it; its element is still read by name
+    let mut session = Run::session_over(HUGE, "Bench", &[]).unwrap_or_else(|f| panic!("{f}"));
+    let warnings = session.warnings().to_vec();
+    assert_eq!(warnings, ["warning: the default table leaves out `Bench.huge`, an array of 4294967296 elements (more than 1024): name it, or an element of it, with `print`".to_string()]);
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Bench.four".to_string()]);
+    let named = Run::session_over(HUGE, "Bench", &["Bench.huge[1000000]"]).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(Run::last(&named)[1], TableCell::Integer(7), "one element of the array is read, and no other");
+    let named = Run::session_over(HUGE, "Bench", &["Bench.huge[1000000]"]).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(named.rows[0][1], TableCell::Integer(7));
+}
+
 /// An array of three nets that sum their drives, driven whole by `Fixed`, at one element by `One` and by the host's module, at a
 /// run-time element by `Writer` (2 ns); `Reader` reads a run-time element and its own `others`.
 const RESOLVED_ARRAYS: &str = "nature Total; impl Discrete<f64> for Total {}\n\
@@ -404,4 +422,109 @@ fn an_index_of_the_run_past_an_inner_level_ends_the_run() {
         Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("the index is out of range for a level of 2 elements"), "{message}"),
         other => panic!("the run fails: {other:?}"),
     }
+}
+
+/// A counter `s` of the rising edges of a 2 ns clock (1, 3 and 5 ns) and arrays its reaction commits elements of, beside a net
+/// of one carrier that takes the same values (`twin` and `ar[1]`). The reads of a reaction are of before the edge, so at the
+/// edge `n` (from 0) it reads `s` = `n`.
+const EDGES: &str = "#[derive(Repr, PartialEq)]\nstruct Pair { a: u8, b: bool }\n\
+module Clk(out clk: Bit = false) { }\n\
+digital for Clk { on clk.changed() { clk <- !clk after 1n; } }\n\
+module Counting(in clk: Bit) {\n    signal s: Bit<u8> = 0;\n    signal ar: [Bit<u8>; 2] = [0; 2];\n    signal twin: Bit<u8> = 0;\n\
+    signal pairs: [Bit<Pair>; 2] = [Pair { a: 1, b: false }; 2];\n    signal maybe: [Bit<Option<u8>>; 2] = [None; 2];\n    signal reals: [Bit<f64>; 2] = [0.5; 2];\n}\n\
+digital for Counting {\n    on clk.rise() {\n        s <- s + 1;\n        ar[0] <- ar[0] + 1;\n        ar[(s % 2) as usize] <- 100 + s;\n        if s % 2 == 1 { twin <- 100 + s; }\n\
+        pairs[1] <- Pair { a: 7 + s, b: true };\n        maybe[0] <- Some(s);\n        reals[1] <- 1.5 * (s as f64 + 1.0);\n    }\n}\n\
+module Rail(a: Electrical) { }\n\
+analog for Rail { i(a, gnd) +> v(a) - 1.0; }\n\
+module Digital() { signal clk: Bit; let c = Clk(clk); let m = Counting(clk); }\n\
+module Mixed() { signal e: Electrical; let r = Rail(e); signal clk: Bit; let c = Clk(clk); let m = Counting(clk); }\n";
+
+/// A transient of `EDGES` on a print grid.
+struct EdgeRun;
+
+impl EdgeRun {
+    /// The rows of the 6 ns transient of `top` every `print_step` over `print`, without the time.
+    fn rows(top: &str, max_step: Option<f64>, print_step: f64, print: &[&str]) -> Vec<Vec<TableCell>> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("edges.msl");
+        std::fs::write(&file, EDGES).expect("write the model");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            analysis: Some("transient".into()),
+            top: Some(top.into()),
+            stop: Some(6e-9),
+            print_step: Some(print_step),
+            max_step,
+            print: print.iter().map(|p| p.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.into_iter().map(|row| row[1..].to_vec()).collect()
+    }
+
+    /// The column `at` of `rows`.
+    fn column(rows: &[Vec<TableCell>], at: usize) -> Vec<TableCell> {
+        rows.iter().map(|row| row[at].clone()).collect()
+    }
+
+    /// The leaf `leaf` of the composite cells of the column `at` of `rows`.
+    fn leaves(rows: &[Vec<TableCell>], at: usize, leaf: &str) -> Vec<TableCell> {
+        rows.iter()
+            .map(|row| match &row[at] {
+                TableCell::Composite(whole) => whole.leaf(leaf).unwrap_or(TableCell::Absent),
+                other => panic!("a composite cell: {other:?}"),
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_row_shows_an_element_as_the_last_instant_before_it_left_it() {
+    // LR-05 AC 4 for an array of carriers, in a design with no analog unknown (one step from 0 to the stop). At 1 ns `s` is 0:
+    // `ar[0]` takes 0 + 1 and then 100 + 0, the last commit wins; at 3 ns `s` is 1: `ar[0]` = 101, `ar[1]` = 101; at 5 ns
+    // `s` is 2: `ar[0]` = 102. Rows each 0.5 ns: two before the edge at 1 ns, four from it, four from 3 ns, three from 5 ns
+    let rows = EdgeRun::rows("Digital", None, 5e-10, &["m.ar[0]", "m.ar[1]", "m.ar", "m.twin"]);
+    let first = [0, 0, 100, 100, 100, 100, 101, 101, 101, 101, 102, 102, 102].map(TableCell::Integer);
+    let second = [0, 0, 0, 0, 0, 0, 101, 101, 101, 101, 101, 101, 101].map(TableCell::Integer);
+    assert_eq!(EdgeRun::column(&rows, 0), first);
+    assert_eq!(EdgeRun::column(&rows, 1), second);
+    assert_eq!(EdgeRun::leaves(&rows, 2, "[0]"), first, "the whole array shows the same");
+    assert_eq!(EdgeRun::leaves(&rows, 2, "[1]"), second, "the whole array shows the same");
+    assert_eq!(EdgeRun::column(&rows, 3), second, "the net of one carrier that takes the values of `ar[1]`");
+}
+
+#[test]
+fn a_row_between_two_analog_steps_shows_an_element_of_before_the_next_edge() {
+    // LR-05 AC 4 with an analog unknown and steps of up to 5 ns: the row at 2.5 ns is after the edge at 1 ns only
+    // (`ar` = [100, 0]), the row at 5 ns is after the three edges ([102, 101])
+    let rows = EdgeRun::rows("Mixed", Some(5e-9), 2.5e-9, &["m.ar[0]", "m.ar[1]", "m.ar", "m.twin"]);
+    assert_eq!(EdgeRun::column(&rows, 0), [0, 100, 102].map(TableCell::Integer));
+    assert_eq!(EdgeRun::column(&rows, 1), [0, 0, 101].map(TableCell::Integer));
+    assert_eq!(EdgeRun::leaves(&rows, 2, "[0]"), [0, 100, 102].map(TableCell::Integer));
+    assert_eq!(EdgeRun::leaves(&rows, 2, "[1]"), [0, 0, 101].map(TableCell::Integer));
+    assert_eq!(EdgeRun::column(&rows, 3), [0, 0, 101].map(TableCell::Integer));
+}
+
+#[test]
+fn a_row_shows_an_element_that_is_a_struct_an_option_or_a_real_as_it_was() {
+    // LR-05 AC 4 for elements that are composite values: rows each 1 ns, the edges at 1, 3 and 5 ns read `s` = 0, 1, 2.
+    // `pairs[1].a` is 1 and then 7 + s, `maybe[0]` is `None` and then `Some(s)` (its `value` absent while `None`),
+    // `reals[1]` is 0.5 and then 1.5 (s + 1); the elements no edge commits keep their initial value
+    let rows = EdgeRun::rows("Digital", None, 1e-9, &["m.pairs[1].a", "m.pairs", "m.maybe[0].value", "m.maybe", "m.reals[1]", "m.reals"]);
+    let field = [1, 7, 7, 8, 8, 9, 9].map(TableCell::Integer);
+    assert_eq!(EdgeRun::column(&rows, 0), field);
+    assert_eq!(EdgeRun::leaves(&rows, 1, "[1].a"), field);
+    assert_eq!(EdgeRun::leaves(&rows, 1, "[1].b"), [false, true, true, true, true, true, true].map(TableCell::Bool));
+    assert!(EdgeRun::leaves(&rows, 1, "[0].a").iter().all(|cell| *cell == TableCell::Integer(1)), "{rows:?}");
+    let mut payload = vec![TableCell::Absent];
+    payload.extend([0, 0, 1, 1, 2, 2].map(TableCell::Integer));
+    assert_eq!(EdgeRun::column(&rows, 2), payload);
+    assert_eq!(EdgeRun::leaves(&rows, 3, "[0].value"), payload);
+    assert!(EdgeRun::leaves(&rows, 3, "[1].some").iter().all(|cell| *cell == TableCell::Bool(false)), "{rows:?}");
+    let real = [0.5, 1.5, 1.5, 3.0, 3.0, 4.5, 4.5].map(TableCell::Real);
+    assert_eq!(EdgeRun::column(&rows, 4), real);
+    assert_eq!(EdgeRun::leaves(&rows, 5, "[1]"), real);
+    assert!(EdgeRun::leaves(&rows, 5, "[0]").iter().all(|cell| *cell == TableCell::Real(0.5)), "{rows:?}");
 }

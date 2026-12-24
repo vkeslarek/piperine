@@ -4,10 +4,10 @@
 //! steady gain and its frequency response, each reading only the lag or the frequency besides the parameter cone.
 
 use piperine_abi::layout::F64;
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, Linkage, TermEnd, TermOperator, TermSpecification};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, Linkage, TermOperator};
 use piperine_ir::{Body, DependencyTarget as Query};
 
-use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
+use super::{BodyPlan, FunctionPlan, HistorySite, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
 use crate::prepared::PreparedValues;
 
 impl BodyPlan {
@@ -41,19 +41,17 @@ impl BodyPlan {
     /// compaction tolerances, after the delay terms.
     pub(crate) fn convolution_terms(s: &mut PlanShape, body: Body<'_>, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in body.convolutions().iter().enumerate() {
-            let (k, at) = (k as u32, Self::origin_text(&site.origin));
-            let output = s.term_end(pins.convolution(k));
+            let k = k as u32;
             let relative = s.tolerance(pins.convolution_relative_tolerance(k));
             let absolute = s.tolerance(pins.convolution_absolute_tolerance(k));
-            let (value, history) = (format!("convolution{k}.value"), format!("convolution{k}.history"));
-            s.term(TermSpecification::new(&value, TermOperator::Direct, output, TermEnd::Ground).origin(&at));
-            terms.push(PlanTerm::ConvolutionOutput(k));
-            let term = TermSpecification::new(&history, TermOperator::Convolution, output, TermEnd::Ground)
-                .origin(&at)
-                .compaction_relative_tolerance(relative)
-                .compaction_absolute_tolerance(absolute);
-            s.term(term);
-            terms.push(PlanTerm::ConvolutionHistory(k));
+            let pair = HistorySite {
+                name: format!("convolution{k}"),
+                origin: Self::origin_text(&site.origin),
+                output: s.term_end(pins.convolution(k)),
+                operator: TermOperator::Convolution,
+                planned: [PlanTerm::ConvolutionOutput(k), PlanTerm::ConvolutionHistory(k)],
+            };
+            Self::history_terms(s, terms, pair, |term| term.compaction_relative_tolerance(relative).compaction_absolute_tolerance(absolute));
         }
     }
 

@@ -1,4 +1,4 @@
-//! The sink a host lends a run (SMO-18): it borrows a local of the host for the length of one call, sees each record of the
+//! The sink a host lends a run: it borrows a local of the host for the length of one call, sees each record of the
 //! run in the order the solver delivers them, and what it kept is read once the call returns.
 
 use std::path::Path;

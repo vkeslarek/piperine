@@ -290,6 +290,7 @@ impl<'b> Demands<'b> {
             }
             _ => (0, data.operands()),
         };
+        let held_before = order;
         let order = match data {
             Statement::Let { .. } | Statement::Assign { .. } => order.max(self.closures.last().copied().unwrap_or(0)),
             _ => order,
@@ -301,6 +302,10 @@ impl<'b> Demands<'b> {
         let mut works = needed;
         for operand in operands.iter().rev() {
             works |= self.expression(*operand, order);
+        }
+        // `place op= value` reads what the place held before the value runs, whatever the value then assigns to the local
+        if let Statement::Assign { place, operator: Some(_), .. } = data {
+            self.demand(place.local, held_before);
         }
         works
     }

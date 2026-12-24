@@ -15,7 +15,7 @@ pub struct TwinTrace {
 }
 
 /// One noise source of one instance, read at an output over a sweep: what [`TwinTrace::noise_density`] reads.
-pub struct NoiseProbe<'a> {
+pub struct TwinNoiseProbe<'a> {
     /// The output node.
     pub output: &'a str,
     /// The input source of the sweep.
@@ -92,7 +92,7 @@ impl TwinTrace {
     /// The output power density of the noise source `probe.source` of the instance `probe.instance` at the node
     /// `probe.output`, over the logarithmic sweep `probe.sweep` whose input is the source `probe.input`, as
     /// `(frequency, density)` in V^2/Hz.
-    pub fn noise_density(&mut self, probe: &NoiseProbe<'_>) -> Vec<(f64, f64)> {
+    pub fn noise_density(&mut self, probe: &TwinNoiseProbe<'_>) -> Vec<(f64, f64)> {
         let (start, stop, steps) = probe.sweep;
         let sweep_options = AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps, logarithmic: true };
         let options = NoiseAnalysisOptions { sweep_options, output_node: self.bench.node(probe.output), reference_node: NodeIdentifier::Gnd, input_source_name: Some(self.bench.path(probe.input)), output_flow: None };

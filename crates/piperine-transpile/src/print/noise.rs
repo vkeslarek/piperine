@@ -89,7 +89,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
             let Some(noise) = printer.body.noise_sources().get(*source as usize) else {
                 return Err(printer.unsupported(&format!("noise source {source}, which the body does not have")));
             };
-            let label = noise.group.as_ref().map_or_else(|| source.to_string(), |group| format!("{source} `{group}`"));
+            let label = noise.group.as_ref().map_or_else(|| source.to_string(), |group| format!("{source} `{}`", Text::in_format(group)));
             let density = format!("densities_[{j}]");
             // the frequency the density was read at, which every fault names
             let frequency = printer.read_name(PlanSource::Frequency);

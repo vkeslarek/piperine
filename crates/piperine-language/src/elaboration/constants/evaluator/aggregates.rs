@@ -6,7 +6,7 @@ use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
-use crate::types::{Length, Nominal, CheckedType};
+use crate::types::{Length, LogicPattern, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
@@ -95,10 +95,7 @@ impl ConstEval<'_, '_> {
 
     /// The declaration a callee names when the call builds a struct or a variant.
     pub(super) fn constructed(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
-        let mut callee = callee;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(callee).kind {
-            callee = *inner;
-        }
+        let callee = self.design.inside_parentheses(callee);
         let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
         match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
@@ -149,16 +146,13 @@ impl ConstEval<'_, '_> {
         Ok(self.make(CompositeKind::Range { low: lo.is_some(), high: hi.is_some(), inclusive }, parts))
     }
 
-    /// `logic("10xx")` (§22.1.4) written in a constant context: the `Logic<N>` struct whose two planes the literal pattern
-    /// names. A pattern that is no literal is a fault (it needs the text known where it is read).
-    pub(super) fn logic_literal(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId]) -> Result<TypeConstant, ConstFault> {
-        let text = match args.first().map(|arg| &self.design.expression_node(*arg).kind) {
-            Some(BodyExpressionKind::Literal(lit)) => lit.str_value(),
-            _ => None,
-        };
-        let Some(text) = text else { return Err(ConstFault::mistyped(expr, "a `logic` pattern that is no literal")) };
-        let pattern = crate::types::LogicPattern::parse(&text).map_err(|_| ConstFault::mistyped(expr, "a `logic` pattern with a character that names no level"))?;
-        let (binary, value) = pattern.planes();
+    /// `logic(p)` (§22.1.4) in a constant context: the `Logic<N>` struct whose two planes the text `p` stands for names, or
+    /// `E0702` where the text is no pattern of `N` levels.
+    pub(super) fn logic_value(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let [pattern] = args else { return Err(ConstFault::mistyped(expr, "a `logic` called with other than one pattern")) };
+        let levels = self.typed(expr).and_then(|ty| LogicPattern::levels_of(&ty));
+        let (_, text) = self.text_of_expression(*pattern, bindings)?;
+        let (binary, value) = LogicPattern::judged(&text, levels).map_err(|refusal| ConstFault::Coded { expression: *pattern, code: "E0702", message: refusal.message, label: refusal.label })?.planes();
         Ok(self.make(CompositeKind::Struct, vec![TypeConstant::Integer(binary as i128), TypeConstant::Integer(value as i128)]))
     }
 

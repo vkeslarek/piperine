@@ -60,10 +60,46 @@ impl NativeMetadata {
         self.metadata.sites.iter().map(|info| Py::new(py, NativeSiteInfo { info: info.clone() })).collect()
     }
 
-    /// The path and the type of every operating-point variable a `print` reads, in instance and body order.
+    /// The path, the type and the doc comments of every operating-point variable a `print` reads, in instance and body order.
     #[getter]
-    fn operating_point_variables(&self) -> Vec<(String, String)> {
-        self.metadata.operating_point_variables.iter().map(|info| (info.path.clone(), info.value_type.clone())).collect()
+    fn operating_point_variables(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.operating_point_variables.iter().map(|info| (info.path.clone(), info.value_type.clone(), info.docs.clone())).collect()
+    }
+
+    /// The path, the module and the doc comments of every instance.
+    #[getter]
+    fn instances(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.instances.iter().map(|info| (info.path.clone(), info.module.clone(), info.docs.clone())).collect()
+    }
+
+    /// The path, the nature and the doc comments of every analog node.
+    #[getter]
+    fn nodes(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.nodes.iter().map(|info| (info.path.clone(), info.nature.clone(), info.docs.clone())).collect()
+    }
+
+    /// The path, the type and the doc comments of every discrete carrier.
+    #[getter]
+    fn carriers(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.carriers.iter().map(|info| (info.path.clone(), info.value_type.clone(), info.docs.clone())).collect()
+    }
+
+    /// The instance, the two node paths and the kind of every branch.
+    #[getter]
+    fn branches(&self) -> Vec<(String, String, String, &'static str)> {
+        self.metadata.branches.iter().map(|info| (info.instance.clone(), info.plus.clone(), info.minus.clone(), info.kind)).collect()
+    }
+
+    /// The path of the carrier and the doc comments of every definition.
+    #[getter]
+    fn drives(&self) -> Vec<(String, Vec<String>)> {
+        self.metadata.drives.iter().map(|info| (info.path.clone(), info.docs.clone())).collect()
+    }
+
+    /// The kind, name, file, line and doc comments of every documented declaration.
+    #[getter]
+    fn documentation(&self) -> Vec<(&'static str, String, String, u32, Vec<String>)> {
+        self.metadata.documentation.iter().map(|info| (info.kind, info.name.clone(), info.file.clone(), info.line, info.docs.clone())).collect()
     }
 
     /// A readable summary of the declared surface.
@@ -125,10 +161,28 @@ impl NativeParamInfo {
         self.info.structural
     }
 
+    /// Whether a host may `set` the param.
+    #[getter]
+    fn settable(&self) -> bool {
+        self.info.settable
+    }
+
     /// Where the value came from: `default`, `alias <path>`, `placement` or `host`.
     #[getter]
     fn origin(&self) -> String {
         self.info.origin.to_string()
+    }
+
+    /// The default the module writes, as spelled; `None` for a param that writes none.
+    #[getter]
+    fn default(&self) -> Option<&str> {
+        self.info.default.as_deref()
+    }
+
+    /// The doc comments of the param, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
     }
 
     /// A readable summary of the param.
@@ -169,6 +223,12 @@ impl NativePortInfo {
     #[getter]
     fn value_type(&self) -> &str {
         &self.info.value_type
+    }
+
+    /// The doc comments of the port, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
     }
 
     /// A readable summary of the port.
@@ -251,6 +311,12 @@ impl NativeAliasInfo {
         self.info.instances.clone()
     }
 
+    /// The doc comments of the alias, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
+    }
+
     /// A readable summary of the alias.
     fn __repr__(&self) -> String {
         format!("AliasInfo(path={:?}, target={:?}, instances={})", self.info.path, self.info.target, self.info.instances.len())
@@ -289,6 +355,12 @@ impl NativeItemInfo {
     #[getter]
     fn value_type(&self) -> Option<&str> {
         self.info.value_type.as_deref()
+    }
+
+    /// The doc comments of the item, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
     }
 
     /// A readable summary of the item.

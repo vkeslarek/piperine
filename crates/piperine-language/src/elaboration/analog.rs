@@ -13,6 +13,7 @@ mod delays;
 mod derivatives;
 pub(super) mod explicit_elements;
 pub(super) mod explicit_nodes;
+mod explicit_readers;
 pub(super) mod expansion;
 pub(super) mod histories;
 pub(super) mod host_sources;
@@ -52,7 +53,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers analog code (§14): the owner of the methods of `elab/analog/`. It borrows the whole run: analog code is value code with branches, sites and operators around it.
+/// Lowers analog code (§14): the owner of the methods of `elaboration/analog/`. It borrows the whole run: analog code is value code with branches, sites and operators around it.
 pub(in crate::elaboration) struct AnalogLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

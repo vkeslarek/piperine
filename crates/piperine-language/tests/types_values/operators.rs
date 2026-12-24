@@ -143,7 +143,41 @@ fn float_remainder_checks() {
     let (_, found) = CheckedSource::body_diagnostics("", "let x: f32 = 1.0; let y: f64 = 2.0; let m = x % y;");
     assert_eq!(CheckedSource::codes(&found), ["E0180"]);
     let (_, found) = CheckedSource::body_diagnostics("", "let m = true % false;");
-    assert_eq!(CheckedSource::codes(&found), ["E0180", "E0180"]);
+    // re-pinned from two: the operator takes no `bool`, which is one mistake however many operands show it (§1.5)
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+}
+
+#[test]
+fn an_operator_no_operand_of_which_it_takes_is_one_e0180() {
+    // §1.5: the operator takes no operand of the type, one mistake; the operation has no type, so the place it stands in adds none
+    for (items, body, at) in [
+        ("", "let s = \"a\" + \"b\";", "\"a\""),
+        ("", "let s: bool = \"a\" + \"b\";", "\"a\""),
+        ("fn turned(a: f64) -> f64 { !a }", "let x = turned(1.0);", "!a"),
+        ("fn turned(a: str) -> str { -a }", "let x = turned(\"b\");", "a"),
+    ] {
+        let (src, found) = CheckedSource::body_diagnostics(items, body);
+        assert_eq!(CheckedSource::codes(&found), ["E0180"], "{items} {body}: {found:?}");
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{items} {body}");
+    }
+    // an operation of `f64`s where an integer or another float is wanted is of the wrong type once, however long it is, and the
+    // operand that is of a third type is another mistake
+    let values = "let a: f64 = 1.0; let b: f64 = 2.0; let k = 3u8;";
+    for (body, at) in [
+        ("let x: u8 = a + b;", vec!["a"]),
+        ("let x: u8 = (a + b) * a - 2.0;", vec!["a"]),
+        ("let x: f32 = a * b;", vec!["a"]),
+        ("let x: u8 = a + 1;", vec!["a"]),
+        ("let x: u8 = k + b;", vec!["b"]),
+        ("let x: u8 = a + true;", vec!["a", "true"]),
+    ] {
+        let (src, found) = CheckedSource::body_diagnostics("", &format!("{values} {body}"));
+        assert_eq!(found.iter().map(|found| CheckedSource::snippet(&src, found)).collect::<Vec<_>>(), at, "{body}: {found:?}");
+        assert!(CheckedSource::codes(&found).iter().all(|code| code == "E0180" || code == "E0210"), "{body}: {found:?}");
+    }
+    // two mistakes are still two: the second operand has its own
+    let (_, found) = CheckedSource::body_diagnostics("", "let s = \"a\" + (1.0 + true);");
+    assert_eq!(CheckedSource::codes(&found), ["E0180", "E0180"], "{found:?}");
 }
 
 #[test]

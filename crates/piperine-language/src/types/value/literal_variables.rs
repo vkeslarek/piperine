@@ -228,6 +228,14 @@ pub(in crate::types) struct LiteralMark {
     literals: usize,
 }
 
+/// What the variables of the declarations being checked were before a `meet` that may be undone (`LiteralVariables::restore`).
+struct HeldVariables {
+    /// Each such variable, by its number, and what it was.
+    slots: Vec<(u32, VariableSlot)>,
+    /// The width ties there were.
+    width_links: HashMap<u32, u32>,
+}
+
 /// The literal variables of one check and the literals they type.
 #[derive(Debug, Default, Clone)]
 pub(in crate::types) struct LiteralVariables {
@@ -777,9 +785,31 @@ impl LiteralVariables {
 
     /// Whether a value of type `found` is of the type `wanted`, which a rule requires: equal, once each literal's open type in
     /// either meets the type at the same place in the other (§1.4.4). The one test of a type against a required one, so an open
-    /// type is met, never compared.
+    /// type is met, never compared. A refusal fixes nothing: a part that met before another one was refused is open again.
     pub(in crate::types) fn takes(&mut self, found: &CheckedType, wanted: &CheckedType) -> bool {
-        found == wanted || (Self::agrees(self.meet(found, wanted)) && self.with_widths(found) == self.with_widths(wanted))
+        if found == wanted {
+            return true;
+        }
+        let before = self.held_variables();
+        let taken = Self::agrees(self.meet(found, wanted)) && self.with_widths(found) == self.with_widths(wanted);
+        if !taken {
+            self.restore(before);
+        }
+        taken
+    }
+
+    /// What a `meet` may write, as it is now. An open type is of a variable of a declaration being checked, and so is each
+    /// variable tied to it.
+    fn held_variables(&self) -> HeldVariables {
+        HeldVariables { slots: self.open.iter().map(|variable| (*variable, self.slots[*variable as usize])).collect(), width_links: self.width_links.clone() }
+    }
+
+    /// Undoes every `meet` made since `held` was read.
+    fn restore(&mut self, held: HeldVariables) {
+        for (variable, slot) in held.slots {
+            self.slots[variable as usize] = slot;
+        }
+        self.width_links = held.width_links;
     }
 
     /// Gives every variable made since `mark` that no use fixed its default, `f64` or `i32` (§1.4.2): the end of the body, where
@@ -972,15 +1002,10 @@ impl LiteralVariables {
 
     /// [`LiteralVariables::settled`] as it would be had `open` taken the type `wanted`; nothing is written.
     pub(in crate::types) fn settled_with(&mut self, open: &CheckedType, wanted: &CheckedType) -> Substitution {
-        // an open type is of a variable of a declaration being checked, and so is each variable tied to it
-        let held: Vec<(u32, VariableSlot)> = self.open.iter().map(|variable| (*variable, self.slots[*variable as usize])).collect();
-        let links = self.width_links.clone();
+        let before = self.held_variables();
         let _met = self.meet(open, wanted);
         let settled = self.settled();
-        for (variable, slot) in held {
-            self.slots[variable as usize] = slot;
-        }
-        self.width_links = links;
+        self.restore(before);
         settled
     }
 
@@ -1116,5 +1141,51 @@ impl ExpressionTyping<'_, '_> {
                 None => self.check_float_literal(literal.file, literal.span, &literal.raw, &ty),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A table with one float literal and one integer literal typed in it.
+    struct TwoLiterals {
+        /// The table.
+        literals: LiteralVariables,
+        /// The type of the float literal.
+        float: CheckedType,
+        /// The type of the integer literal.
+        integer: CheckedType,
+    }
+
+    impl TwoLiterals {
+        /// The table of `1.5` and `7`, nothing fixed.
+        fn open() -> Self {
+            let mut literals = LiteralVariables::default();
+            let float = literals.float_literal(FileId(0), Span::new(0, 3), "1.5");
+            let integer = literals.integer_literal(FileId(0), Span::new(5, 6), "7", (7, false));
+            TwoLiterals { literals, float, integer }
+        }
+    }
+
+    #[test]
+    fn a_refused_takes_leaves_every_width_open() {
+        let TwoLiterals { mut literals, float, integer } = TwoLiterals::open();
+        let found = CheckedType::Tuple(vec![float.clone(), integer.clone(), CheckedType::Bool]);
+        let wanted = CheckedType::Tuple(vec![CheckedType::F32, CheckedType::UnsignedInteger(8), CheckedType::Str]);
+        assert!(!literals.takes(&found, &wanted), "a `bool` is no `str`");
+        assert_eq!(literals.resolved(&float), float, "the float width is open");
+        assert_eq!(literals.resolved(&integer), integer, "the integer type is open");
+    }
+
+    #[test]
+    fn a_takes_that_agrees_fixes_the_width() {
+        let TwoLiterals { mut literals, float, integer } = TwoLiterals::open();
+        assert!(literals.takes(&float, &CheckedType::F32));
+        assert!(literals.takes(&integer, &CheckedType::UnsignedInteger(8)));
+        assert_eq!(literals.resolved(&float), CheckedType::F32);
+        assert_eq!(literals.resolved(&integer), CheckedType::UnsignedInteger(8));
+        assert!(!literals.takes(&float, &CheckedType::F64), "a use fixed it");
+        assert_eq!(literals.resolved(&float), CheckedType::F32);
     }
 }

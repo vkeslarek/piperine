@@ -85,11 +85,11 @@ impl DigitalLowering<'_, '_, '_> {
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
                 self.enter_iteration(scope, &iteration);
                 // a site a reaction is the first to read keeps its inputs over the body's locals, not the reaction's
-                self.state.digital.structure.parked_locals = Some(std::mem::take(&mut scope.values.locals));
+                let parked = self.park_body_locals(scope);
                 let undifferentiated = std::mem::take(&mut self.state.analog.undifferentiated);
                 self.lower_reaction(scope, child);
                 self.state.analog.undifferentiated = undifferentiated;
-                scope.values.locals = self.state.digital.structure.parked_locals.take().unwrap_or_default();
+                self.unpark_body_locals(scope, parked);
                 crate::elaboration::elaborator::Elaboration::leave_iteration(scope, &iteration);
             }
         }
@@ -217,7 +217,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Judges the event `placed`, which no reaction watches, as a watched one is judged (§13 rule 10): the tolerances of a `cross`
     /// (`E0510`), and what a `fn` that places one computes. It leaves nothing in the IR; whether it stands.
     pub(in crate::elaboration) fn judge_unwatched_event(&mut self, scope: &mut ElaboratorScope, placed: BodyExpressionId) -> bool {
-        let placed = self.peel_parentheses(placed);
+        let placed = self.state.design.inside_parentheses(placed);
         match self.state.types.core_item(placed) {
             Some(LanguageItem::Cross) => {
                 let reported = self.state.diagnostics.len();
@@ -241,7 +241,7 @@ impl DigitalLowering<'_, '_, '_> {
         for child in self.state.design.declaration_data(module).children.clone() {
             let DeclarationKind::Let(declared) = &self.state.design.declaration_data(child).kind else { continue };
             let value = declared.value;
-            if self.state.types.core_item(self.peel_parentheses(value)) == Some(LanguageItem::Cross) {
+            if self.state.types.core_item(self.state.design.inside_parentheses(value)) == Some(LanguageItem::Cross) {
                 self.judge_unwatched_event(scope, value);
             }
         }
@@ -342,7 +342,7 @@ impl DigitalLowering<'_, '_, '_> {
                     return None;
                 };
                 // what it watches is the potential of the branch, the defining expression of an explicit node (§13 rule 12)
-                let watched = self.without_locals(scope, expr, |this, scope| this.analog().called_branch_potential(scope, expr))?;
+                let watched = self.event_value(scope, expr, false, |values, scope| values.analog().called_branch_potential(scope, expr))?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = match self.tolerance(scope, etol)? {
                     Some(given) => Some(given),
@@ -437,28 +437,35 @@ impl DigitalLowering<'_, '_, '_> {
         false
     }
 
-    /// The argument of `at` or a tolerance of `cross`, which belongs to the event: a `let` of it stands for its source, and one
-    /// that a loop or an assignment writes takes a local of the drives' table, as in the value of a drive (`drives.rs`).
+    /// The argument of `at` or a tolerance of `cross`, which belongs to the event.
     pub(in crate::elaboration) fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
-        if !self.runs_over_locals(scope, arg) {
-            return self.without_locals(scope, arg, |this, scope| this.values().lower_expression(scope, arg));
-        }
+        let runs = self.runs_over_locals(scope, arg);
+        self.event_value(scope, arg, runs, |values, scope| values.lower_expression(scope, arg))
+    }
+
+    /// What `lower` gives of `at`, a value the event evaluates on its own: it reads no local of the code around it, a `let` of it stands
+    /// for its source and a `match` reads its scrutinee at each test (§13 rule 4), unless it `runs` over locals. What must be bound
+    /// (the parameter of a closure, a `let` that is assigned, wherever the value reads it from) takes a local of the drives' table, as
+    /// in the value of a drive (`drives.rs`). `None` after a diagnostic.
+    fn event_value(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, runs: bool, lower: impl Fn(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         loop {
             let first = self.state.digital.structure.drive_locals.len();
             let outer = std::mem::replace(&mut scope.values.locals, self.state.digital.structure.drive_locals.clone());
-            let rules = (std::mem::replace(&mut scope.values.inline_lets, false), std::mem::replace(&mut scope.digital.no_locals, false));
-            let lowered = self.values().lower_expression(scope, arg);
+            let initializers = std::mem::take(&mut scope.values.local_initializers);
+            let rules = (std::mem::replace(&mut scope.values.inline_lets, !runs), std::mem::replace(&mut scope.digital.no_locals, !runs));
+            let lowered = self.analog().lower_differentiated(scope, &lower);
             (scope.values.inline_lets, scope.digital.no_locals) = rules;
+            scope.values.local_initializers = initializers;
             let own = std::mem::replace(&mut scope.values.locals, outer);
             let lowered = lowered?;
-            // a placement in the argument was hoisted while it was lowered, and its own drives took the indexes of these locals:
-            // it stands now, so the argument is lowered again after them
+            // a placement in the value was hoisted while it was lowered, and its own drives took the indexes of these locals:
+            // it stands now, so the value is lowered again after them
             if own.len() > first && self.state.digital.structure.drive_locals.len() > first {
                 continue;
             }
             if !self.values().free_locals(lowered).is_empty() {
-                let span = self.state.design.expression_node(arg).span;
-                self.broken_invariant(scope.values.file, span, "the argument of an event reads a local of the code around it");
+                let span = self.state.design.expression_node(at).span;
+                self.broken_invariant(scope.values.file, span, "what an event watches or waits for reads a local of the code around it");
                 return None;
             }
             if own.len() > first {
@@ -466,23 +473,6 @@ impl DigitalLowering<'_, '_, '_> {
             }
             return Some(lowered);
         }
-    }
-
-    /// What `lower` gives of `at`, an expression of an event that binds no local. `None` after a diagnostic.
-    fn without_locals(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
-        let before = scope.values.locals.len();
-        // a `let` of the argument is its source expression at each read; a `match` reads its scrutinee at each test (§13 rule 4)
-        let outer = (std::mem::replace(&mut scope.values.inline_lets, true), std::mem::replace(&mut scope.digital.no_locals, true));
-        let lowered = lower(self, scope);
-        (scope.values.inline_lets, scope.digital.no_locals) = outer;
-        let lowered = lowered?;
-        // the event holds no local: neither one its argument binds nor one inside a value a name stands for
-        if scope.values.locals.len() > before || self.reads_local(lowered) {
-            let span = self.state.design.expression_node(at).span;
-            self.broken_invariant(scope.values.file, span, "what an event watches or waits for binds a local");
-            return None;
-        }
-        Some(lowered)
     }
 
     /// The `ttol` or `etol` argument `arg` of `cross`, lowered as an optional input (`optional_inputs.rs`): `Some(None)` for one
@@ -581,6 +571,7 @@ impl DigitalLowering<'_, '_, '_> {
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
             Builtin::Prev if let Some(read) = self.read_through_reference(scope, recv, origin.clone(), Self::previous_of_reference) => read,
+            Builtin::Prev if self.may_reach_no_element(scope, recv) => Some(self.fault_of_no_element(&base, &origin)),
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,

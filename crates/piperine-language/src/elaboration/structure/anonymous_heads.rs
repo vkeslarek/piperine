@@ -15,10 +15,7 @@ impl PlacementHead {
     /// The head of the placement `call`, parentheses aside.
     pub(super) fn of(design: &Design, call: BodyExpressionId) -> PlacementHead {
         let BodyExpressionKind::Call { callee, class, .. } = &design.expression_node(call).kind else { return PlacementHead::Computed(None) };
-        let mut head = *callee;
-        while let BodyExpressionKind::Parenthesized(inner) = &design.expression_node(head).kind {
-            head = *inner;
-        }
+        let head = design.inside_parentheses(*callee);
         match (&design.expression_node(head).kind, class) {
             (BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. }, _) => PlacementHead::Path(*path),
             (_, CallClass::Instance { module, .. }) => PlacementHead::Computed(*module),

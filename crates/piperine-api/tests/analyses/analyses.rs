@@ -725,3 +725,134 @@ fn a_bound_step_is_no_jump() {
     let statistics = session.outcome().statistics.clone().expect("a transient leaves its statistics");
     assert_eq!(statistics.analog().jump_steps, 0, "a cap is no jump");
 }
+
+/// A divider whose two resistances sit on a bound of their `where`: `r1` on its lower one, `r2` on its upper one.
+const ON_ITS_BOUND: &str = "module Src(a: Electrical) { dc: f64 = 1.0; }\n\
+analog for Src { v(a) +> dc; }\n\
+module Low(a: Electrical, b: Electrical) { r: f64 = 1.0 where r >= 1.0; }\n\
+analog for Low { i(a, b) +> v(a, b) / r; }\n\
+module High(a: Electrical, b: Electrical) { r: f64 = 3.0 where r <= 3.0; }\n\
+analog for High { i(a, b) +> v(a, b) / r; }\n\
+module Top() { signal a: Electrical; signal b: Electrical; let s = Src(a); let r1 = Low(a, b); let r2 = High(b, gnd); }\n";
+
+#[test]
+fn sens_of_a_param_on_the_bound_of_its_where_differences_one_side() {
+    // v(b) = r2 / (r1 + r2) at r1 = 1, r2 = 3: d/dr1 = -r2 / 16 and d/dr2 = r1 / 16; the other side of each is refused by its
+    // `where`, and a difference of one side with a step of 1e-6 of the value is within 1e-5 of the derivative
+    let overrides = RequestOverrides { analysis: Some("sens".into()), print: vec!["b".into()], with_respect_to: vec!["r1.r".into(), "r2.r".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(ON_ITS_BOUND, overrides).unwrap_or_else(|f| panic!("{f}"));
+    for (row, wanted) in [-3.0 / 16.0, 1.0 / 16.0].into_iter().enumerate() {
+        let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
+        assert!(((found - wanted) / wanted).abs() < 1e-5, "row {row}: {found} against {wanted}");
+    }
+}
+
+/// Two derivatives of calls that emit, one of which takes a text the run chooses: `ddx(2x^2)` and `ddx(3x^2)` at `x` 0.75.
+const DIFFERENTIATED_RECORDS: &str = "fn seen(x: f64) -> f64 { emit(\"seen\", x: x); 2.0 * x * x }\n\
+fn tagged(tag: str, x: f64) -> f64 { emit(\"seen\", tag: tag, x: x); 3.0 * x * x }\n\
+module S(a: Electrical) { }\n\
+analog for S { v(a) +> 0.75; }\n\
+module D(a: Electrical, b: Electrical, c: Electrical) { }\n\
+analog for D { v(b) +> ddx(seen(v(a)), v(a)); v(c) +> ddx(tagged(if v(a) > 0.5 { \"high\" } else { \"low\" }, v(a)), v(a)); }\n\
+module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
+
+#[test]
+fn a_call_that_emits_or_takes_a_text_of_the_run_has_its_derivative() {
+    // §14.2, §14.5: `ddx(2 v^2, v)` is `4 v` = 3 and `ddx(3 v^2, v)` is `6 v` = 4.5 at `v` = 0.75
+    let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["b".into(), "c".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(DIFFERENTIATED_RECORDS, overrides).unwrap_or_else(|f| panic!("{f}"));
+    for (row, wanted) in [3.0, 4.5].into_iter().enumerate() {
+        let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
+        assert!((found - wanted).abs() < 1e-9, "row {row}: {found} against {wanted}");
+    }
+}
+
+/// Programs of the compatibility ledger that run: see the tests below.
+struct CompatibilityRun;
+
+impl CompatibilityRun {
+    /// The reals of the operating point of `text` at each of `printed`.
+    fn operating_point(text: &str, printed: &[&str]) -> Vec<f64> {
+        let print = printed.iter().map(|path| path.to_string()).collect();
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
+        let table = AnalysisRun::run_text(text, overrides).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.iter().map(|row| match row[1] {
+            TableCell::Real(value) => value,
+            _ => panic!("a real: {table:?}"),
+        }).collect()
+    }
+}
+
+#[test]
+fn a_ddx_is_an_operand_and_through_f32_it_is_0() {
+    // COMPAT-02, §14.2: at `v(a)` = 2, `1 + ddx(v^2, v)` is `1 + 4` = 5; a conversion out of `f64` is a rounding, whose derivative is 0
+    let text = "module S(a: Electrical) { }\nanalog for S { v(a) +> 2.0; }\nmodule D(a: Electrical, b: Electrical, c: Electrical) { }\n\
+                analog for D { v(b) +> 1.0 + ddx(v(a) * v(a), v(a)); v(c) +> ddx((v(a) as f32) as f64, v(a)); }\n\
+                module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
+    let found = CompatibilityRun::operating_point(text, &["b", "c"]);
+    assert!((found[0] - 5.0).abs() < 1e-9 && found[1].abs() < 1e-12, "{found:?}");
+}
+
+#[test]
+fn a_carrier_an_undelayed_definition_drives_needs_no_initial_value() {
+    // COMPAT-02: `x` has no initial value and `x = a` drives it: it is `a`, 5, from the start
+    let text = "module Top() { signal a: Bit<u8> = 5; signal x: Bit<u8>; x = a; }\n";
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-9), print: vec!["x".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(text, overrides).unwrap_or_else(|f| panic!("{f}"));
+    assert!(table.rows.iter().all(|row| row[1] == TableCell::Integer(5)) && !table.rows.is_empty(), "{table:?}");
+}
+
+/// A quantity, a nature with a potential and a flow of the model, a discrete nature, the model's own probe function, a param of
+/// closure type and a closure of the `analog` block that probe the carriers they take, and a module of two copies.
+const MODEL_CAPABILITIES: &str = "pub struct Height;\n\
+nature Level;\n\
+impl Potential<Height> for Level { const UNITS: str = \"m\"; const ABSTOL: f64 = 1n; }\n\
+impl Flow<Current> for Level { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
+fn height<N: Potential<Height>>(a: N) -> f64 { potential(a) }\n\
+nature Flag;\n\
+impl Discrete<bool> for Flag {}\n\
+fn call_it(f: fn(Electrical) -> f64, a: Electrical) -> f64 { f(a) }\n\
+module Cell(a: Electrical, o: Electrical) { p: fn(Electrical) -> f64 = |x: Electrical| v(x); }\n\
+analog for Cell { let twice = |x: Electrical| 2.0 * v(x); v(o) +> p(a) + call_it(twice, a); }\n\
+module Stack(h: Level) {}\n\
+impl InstanceMultiplicity for Stack { fn count(self) -> f64 { 2.0 } }\n\
+analog for Stack { flow(h, gnd) +> height(h); }\n\
+module Top() {\n\
+    signal a: Electrical;\n\
+    signal o: Electrical;\n\
+    signal h: Level;\n\
+    signal f: Flag = false;\n\
+    let c = Cell(a, o);\n\
+    let s = Stack(h);\n\
+}\n\
+analog for Top { v(a) +> 1.0; flow(gnd, h) +> 4.0; }\n\
+";
+
+#[test]
+fn a_closure_over_carriers_and_a_models_own_impls_run() {
+    // COMPAT-01: at `v(a)` = 1, `p(a) + twice(a)` is `1 + 2 v(a)` = 3; `Stack` is two copies (`count`), so 4 A into `h` is
+    // `2 height(h)` and `h` = 2
+    let found = CompatibilityRun::operating_point(MODEL_CAPABILITIES, &["o", "h"]);
+    assert!((found[0] - 3.0).abs() < 1e-9 && (found[1] - 2.0).abs() < 1e-9, "{found:?}");
+}
+
+/// The operators that hold their own state, each called as written before amendment A4.
+const STATEFUL_OPERATORS: &str = "module Top() {\n\
+    signal a: Electrical;\n\
+    signal o: Electrical;\n\
+    let ramp = transition(1.0, Some(0.0), Some(1n), Some(1n));\n\
+    let filtered = laplace_nd::<1, 2>(v(a)) { num: [1.0], den: [1.0, 1u] };\n\
+}\n\
+analog for Top {\n\
+    v(a) +> 1.0;\n\
+    v(o) +> idt(v(a), 0.0) + idtmod(v(a), Some(0.0), 1.0, Some(0.0)) + slew(v(a), 1M, 1M) + ramp + filtered;\n\
+}\n\
+";
+
+#[test]
+fn the_operators_that_hold_their_own_state_are_written_and_run_as_before() {
+    // COMPAT-02: at the operating point `idt` and `idtmod` hold their initial value 0, `slew` and `transition` follow their
+    // constant input 1, and the low-pass `laplace_nd` of `v(a)` = 1 has unit gain: 3
+    let found = CompatibilityRun::operating_point(STATEFUL_OPERATORS, &["o"]);
+    assert!((found[0] - 3.0).abs() < 1e-9, "{found:?}");
+}

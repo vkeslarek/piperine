@@ -1,6 +1,7 @@
 //! DC sensitivity analysis (`.sens`) — options, result types, and the
 //! driver: DC sensitivities by central finite difference over the restamp
-//! path. For each `(label, param)`, perturb the parameter `±dp`, re-solve
+//! path, one-sided for a param whose `where` refuses one of the two neighbours.
+//! For each `(label, param)`, perturb the parameter `±dp`, re-solve
 //! the operating point (same compiled circuit, symbolic LU reused for the
 //! run), and difference the requested outputs: solved analog nets, and the
 //! flows of terms.
@@ -13,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use crate::circuit::instance::CircuitInstance;
+use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
 use crate::circuit::net::CircuitNet;
 use crate::circuit::result::{DcAnalysisResult, FlowTerm};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
@@ -162,6 +163,31 @@ impl<'a> SensitivitySolver<'a> {
         self.circuit.set(label, param, crate::circuit::bind::ParamValue::Real(value))
     }
 
+    /// Whether the `where`s of the circuit take `value` for `label.param`, writing nothing.
+    fn admits(&self, label: &str, param: &str, value: f64) -> crate::circuit::result::Result<bool> {
+        let write = ParamWrite { path: label.to_string(), param: param.to_string(), value: crate::circuit::bind::ParamValue::Real(value) };
+        match self.circuit.check_together(std::slice::from_ref(&write)) {
+            Ok(()) | Err(WriteRefusal::Reshape { .. }) => Ok(true),
+            Err(WriteRefusal::Where { .. }) => Ok(false),
+            Err(refusal) => Err(refusal.of(&write)),
+        }
+    }
+
+    /// The two values the difference for `label.param` at `value` is taken between, `step` to each side, and their distance.
+    /// A side its `where` refuses is left at `value`; with both refused there is no difference to take.
+    fn neighbours(&self, label: &str, param: &str, value: f64, step: f64) -> crate::circuit::result::Result<(f64, f64, f64)> {
+        let (above, below) = (self.admits(label, param, value + step)?, self.admits(label, param, value - step)?);
+        match (above, below) {
+            (true, true) => Ok((value + step, value - step, 2.0 * step)),
+            (true, false) => Ok((value + step, value, step)),
+            (false, true) => Ok((value, value - step, step)),
+            (false, false) => Err(AnalogError::simple(
+                SolverDomain::Sensitivity,
+                format!("`{label}.{param}` = {value}: its `where` refuses {} and {}, so no difference can be taken", value - step, value + step),
+            )),
+        }
+    }
+
     /// Solves an operating point using the sensitivity analysis policy.
     fn solve_op(&mut self) -> crate::circuit::result::Result<PerturbedPoint> {
         let values = {
@@ -209,7 +235,7 @@ impl<'a> SensitivitySolver<'a> {
         Ok(())
     }
 
-    /// Perturbs each selected parameter and returns central-difference derivatives.
+    /// Perturbs each selected parameter and returns the difference quotients: central, or of one side at a bound.
     pub fn solve(mut self) -> crate::circuit::result::Result<SensitivityResult> {
         // Validate everything up front — no partial writes on a bad request.
         let mut currents = Vec::with_capacity(self.options.params.len());
@@ -225,9 +251,10 @@ impl<'a> SensitivitySolver<'a> {
         for ((label, param), p0) in params.iter().zip(currents) {
             let dp = if p0 == 0.0 { self.options.parameter_step_relative } else { self.options.parameter_step_relative * p0.abs() };
 
-            self.write_param(label, param, p0 + dp)?;
+            let (high, low, span) = self.neighbours(label, param, p0, dp)?;
+            self.write_param(label, param, high)?;
             let plus = self.solve_op()?;
-            self.write_param(label, param, p0 - dp)?;
+            self.write_param(label, param, low)?;
             let minus = self.solve_op()?;
             self.write_param(label, param, p0)?;
 
@@ -241,10 +268,10 @@ impl<'a> SensitivitySolver<'a> {
                 let b = minus.values.get_net(out).unwrap_or(a);
                 result
                     .derivatives
-                    .insert((out.label().to_string(), format!("{label}.{param}")), (a - b) / (2.0 * dp));
+                    .insert((out.label().to_string(), format!("{label}.{param}")), (a - b) / span);
             }
             for (term, (a, b)) in self.options.terms.iter().zip(plus.flows.iter().zip(&minus.flows)) {
-                *result.derivatives.entry((term.label(), format!("{label}.{param}"))).or_insert(0.0) += (a - b) / (2.0 * dp);
+                *result.derivatives.entry((term.label(), format!("{label}.{param}"))).or_insert(0.0) += (a - b) / span;
             }
         }
         Ok(result)

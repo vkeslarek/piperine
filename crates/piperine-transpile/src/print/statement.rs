@@ -222,24 +222,37 @@ impl StatementPrinter {
     }
 
     /// `place = value;` or `place op= value;` through a place whose indexes run once each, in order, whatever the place
-    /// reads: the operand first (it may read the array it assigns), then each index value into a local, then the rows
-    /// borrowed one by one, each checked against its own length. The locals are the printer's own names (`Text::generated`),
-    /// which no MSL name prints as, so none hides a name the place or the operand reads.
+    /// reads. Plain `=`: the operand first (it may read the array it assigns), then the indexes. `op=` is
+    /// `place = place op value` (§1.5.12): the indexes, then the old value of the place, then the operand, which may write
+    /// the array or a local the index reads. The rows are then borrowed one by one, each checked against its own length.
+    /// The locals are the printer's own names (`Text::generated`), which no MSL name prints as, so none hides a name the
+    /// place or the operand reads.
     fn assign_through_cells(expressions: &ExpressionPrinter<'_>, (name, local_ty): (&str, &ValueType), path: &[Projection], op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
-        let (operand, mut lines) = (Text::generated("operand"), Vec::new());
+        let operand = Text::generated("operand");
         let right = match op {
             Some(op) => Some(Self::compound_operands(expressions, &Self::place_type(expressions, local_ty, path, value)?, op, value)?),
             None => None,
         };
-        lines.push(format!("let {operand} = {};", match &right { Some((_, right)) => right.clone(), None => expressions.expression(value)? }));
-        let (mut target, mut ty, mut cells) = (name.to_string(), local_ty.clone(), 0);
-        let mut reads = Vec::new();
+        let mut indexes = Vec::new();
         for step in path {
             if let Projection::Index(index) = step {
-                reads.push(format!("let {} = {};", Text::generated(&format!("at{}", reads.len())), expressions.index_value(*index)?));
+                indexes.push(format!("let {} = {};", Text::generated(&format!("at{}", indexes.len())), expressions.index_value(*index)?));
             }
         }
-        lines.extend(reads);
+        let mut lines = Vec::new();
+        let old = Text::generated("before");
+        match &right {
+            Some((_, right)) => {
+                lines.append(&mut indexes);
+                lines.push(format!("let {old} = {};", Self::element_of(expressions, (name, local_ty), path, value)?));
+                lines.push(format!("let {operand} = {right};"));
+            }
+            None => {
+                lines.push(format!("let {operand} = {};", expressions.expression(value)?));
+                lines.append(&mut indexes);
+            }
+        }
+        let (mut target, mut ty, mut cells) = (name.to_string(), local_ty.clone(), 0);
         for step in path {
             match step {
                 Projection::Field(k) => {
@@ -257,10 +270,33 @@ impl StatementPrinter {
             }
         }
         lines.push(match right {
-            Some((symbol, _)) => format!("{target} = {target} {symbol} {operand};"),
+            Some((symbol, _)) => format!("{target} = {old} {symbol} {operand};"),
             None => format!("{target} = {operand};"),
         });
         Ok(format!("#[allow(unused_assignments)] {{ {} }}", lines.join(" ")))
+    }
+
+    /// The value of the element or field `path` reaches, read with the indexes the `at<k>_` locals hold, each checked against
+    /// the length of its row.
+    fn element_of(expressions: &ExpressionPrinter<'_>, (name, local_ty): (&str, &ValueType), path: &[Projection], value: ExpressionId) -> Result<String, TranspileError> {
+        let (mut target, mut ty, mut cells) = (name.to_string(), local_ty.clone(), 0);
+        for step in path {
+            match step {
+                Projection::Field(k) => {
+                    let label = expressions.field_name(&ty, *k).ok_or_else(|| expressions.unsupported(value, "an assignment to a field that does not exist"))?;
+                    let next = Self::field_type(expressions, &ty, *k).ok_or_else(|| expressions.unsupported(value, "an assignment to a field that does not exist"))?;
+                    target = format!("{target}.{label}");
+                    ty = next;
+                }
+                Projection::Index(_) => {
+                    let ValueType::Array(element, _) = &ty else { return Err(expressions.unsupported(value, "an assignment to an element of a value that is not an array")) };
+                    let site = expressions.site(value);
+                    target = format!("{target}[runtime::ControlIndex::of({}, {target}.len(), {site:?})]", Text::generated(&format!("at{cells}")));
+                    (ty, cells) = ((**element).clone(), cells + 1);
+                }
+            }
+        }
+        Ok(target)
     }
 
     /// The type of the element or field `path` reaches from a local of type `local_ty`.

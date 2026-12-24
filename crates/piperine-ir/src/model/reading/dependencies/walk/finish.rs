@@ -3,7 +3,7 @@
 use super::{Task, DependencyWalk};
 use super::super::{Class, Sources, SourceValue};
 use crate::ids::ExpressionId;
-use crate::model::{BinaryOp, Expression, UnaryOp};
+use crate::model::{BinaryOp, Expression, ExpressionRead, UnaryOp};
 
 impl<'a> DependencyWalk<'a> {
     /// Combines the operand values of `id`, left on the value stack by its operands' tasks.
@@ -26,33 +26,8 @@ impl<'a> DependencyWalk<'a> {
                 self.enter(id, *function, values, next);
                 return;
             }
-            Expression::Math { arguments: args, .. } => {
-                let values = self.pop_count(args.len());
-                SourceValue::nonlinear(&values)
-            }
-            Expression::CallValue { arguments: args, .. } => {
-                let values = self.pop_count(1 + args.len());
-                SourceValue::nonlinear(&values)
-            }
-            Expression::Cast { .. } | Expression::LevelCast { .. } => {
-                let value = self.pop();
-                SourceValue::nonlinear([&value])
-            }
-            Expression::Same { .. } => {
-                let values = self.pop_count(2);
-                SourceValue::nonlinear(&values)
-            }
-            Expression::Method { arguments: args, .. } => {
-                let values = self.pop_count(1 + args.len());
-                SourceValue::nonlinear(&values)
-            }
             // An element read is a read of its carrier (CV-24) and of what its index reads.
             Expression::CarrierElement { carrier, index } | Expression::ElementPrevious { carrier, index } | Expression::ElementChanged { carrier, index } => self.element_read(id, *carrier, *index),
-            // An aggregate and each of its projections read everything its parts read; a dispatch, what its value and its arms read.
-            Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => {
-                let values = self.pop_count(ir.expressions[id.index()].kind.operands().len());
-                SourceValue::nonlinear(&values)
-            }
             Expression::Closure { .. } => {
                 let body = self.pop();
                 let value = self.close_closure(body);
@@ -63,6 +38,16 @@ impl<'a> DependencyWalk<'a> {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Local(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Probe { .. } | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::SessionParameter { .. } | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) => {
                 self.refuse(id, "a leaf has no operands to finish")
             }
+            // Every other form is one abstract value of what its operands read: an aggregate and each of its
+            // projections, a dispatch of its value and its arms.
+            form => match form.own_read() {
+                ExpressionRead::Nothing => {
+                    let values = self.pop_count(form.operands().len());
+                    SourceValue::nonlinear(&values)
+                }
+                // a form that reads by itself has a rule above, or is valued as a leaf: it is never dropped here
+                _ => self.refuse(id, "a read with no rule of its own"),
+            },
         };
         self.done(id, value);
     }
