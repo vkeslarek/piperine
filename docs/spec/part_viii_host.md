@@ -377,7 +377,8 @@ The language already states an optimization problem; the host solves it.
    one above an infeasible one, and any that ran above one that did not; among feasible ones by
    the score `combine` gives, among infeasible ones by the sum of what their constraints miss.
    Each candidate is one run, differentiated by every param of `vary` besides those the request
-   names, and it keeps the stream `checks` whatever the request keeps. At the best candidate so
+   names, and it keeps the stream `checks` whatever the request keeps, for the search alone: the
+   host is shown the streams its request keeps (**PARA REVISAO**). At the best candidate so
    far the margin of each instance that writes a target is taken as a line, and the next
    candidate is the point of a region around it where the lines promise the highest score with
    every constraint met, or, where no point of the region meets them all, the smallest sum of
