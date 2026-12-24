@@ -26,11 +26,13 @@ use crate::protocol::{
 mod linear;
 mod missing;
 mod solved;
+mod whole_step;
 
 use linear::TangentLinear;
 pub use linear::TangentCounts;
 use missing::Losses;
 pub(crate) use solved::{SolvedEquilibrium, SolvedStage, SolvedStep};
+use whole_step::{CrossedPath, CrossedPoint, StageLook, StageValue};
 
 /// How one real of a param of an instance moves with a requested param.
 #[derive(Clone, Debug, PartialEq)]
@@ -164,6 +166,9 @@ struct Direction {
     losses: Losses,
     /// The slots that moved with the param at some time of the run, in value or by the instant they changed at.
     moved: BTreeSet<u32>,
+    /// The reals of `slots` that had a derivative at some time of the run, by slot and byte: one that stands still now is listed with the
+    /// value 0, since a device may read the value it had before.
+    known: BTreeSet<(u32, u32)>,
 }
 
 /// The derivatives at the last accepted point: what the tangent of the next step starts from, put back with the rest of a
@@ -178,8 +183,8 @@ pub struct PointState {
     motion: EventMotion,
     /// The solution of the point.
     solution: Vec<f64>,
-    /// The slope of each crossing at the point.
-    slopes: BTreeMap<(usize, usize), CrossingSlope>,
+    /// The expression of each crossing at the point.
+    crossed: BTreeMap<(usize, usize), CrossedPoint>,
 }
 
 /// One direction through the stages of a step.
@@ -196,6 +201,8 @@ struct StepWalk {
     params: Vec<Walked>,
     /// The end alone, moved by 1; its unknowns are then `dx/dt` at the end. `None` in a step whose ends all stay.
     end: Option<Walked>,
+    /// Its stages, in a step whose crossed expressions are looked at as a whole; empty in any other.
+    looks: Vec<StageLook>,
 }
 
 /// The derivatives a run carries beside its values.
@@ -224,6 +231,8 @@ pub struct ForwardSensitivity {
     equilibrium: Option<SolvedEquilibrium>,
     /// The derivatives at the last accepted point.
     state: PointState,
+    /// The crossings that rose in the solutions of the last instant so far.
+    risen: Vec<EventNetId>,
     /// How the last instant moves: a step retaken to it keeps it, and it is no part of a mark.
     instant: Vec<Motion>,
     /// What a host reads of the last accepted point.
@@ -271,6 +280,7 @@ impl ForwardSensitivity {
             step: None,
             equilibrium: None,
             state: PointState::default(),
+            risen: Vec::new(),
             instant: Vec::new(),
             point: PointMotions::default(),
             request,
@@ -377,7 +387,7 @@ impl ForwardSensitivity {
         let (params, size) = (self.params(), self.linear.size());
         let direction = Direction { unknowns: vec![0.0; size], slots: vec![Vec::new(); self.slots], losses: Losses::new(size), ..Direction::default() };
         self.instant = vec![Ok(0.0); params];
-        self.state = PointState { directions: vec![direction; params], instant: self.instant.clone(), motion: EventMotion::still(params), solution: vec![0.0; size], slopes: BTreeMap::new() };
+        self.state = PointState { directions: vec![direction; params], instant: self.instant.clone(), motion: EventMotion::still(params), solution: vec![0.0; size], crossed: BTreeMap::new() };
         self.point = PointMotions::default();
     }
 
@@ -418,6 +428,7 @@ impl ForwardSensitivity {
                 };
                 match motion.value {
                     Ok(value) => {
+                        direction.known.insert((motion.slot.0, motion.leaf));
                         let rounded = self.rounded_slots.iter().find(|(slot, _)| *slot == motion.slot.0 && value != 0.0);
                         if let Some((slot, position)) = rounded {
                             direction.losses.lose_slot(*slot, self.reasons.number(self.request.rounded[*position].reason()));
@@ -426,6 +437,12 @@ impl ForwardSensitivity {
                         direction.moved.insert(motion.slot.0);
                     }
                     Err(reason) => direction.losses.lose_slot(motion.slot.0, reason),
+                }
+            }
+            for (slot, byte) in &direction.known {
+                let leaves = &mut direction.slots[*slot as usize];
+                if leaves.iter().all(|leaf| leaf.byte != *byte) {
+                    leaves.push(LeafTangent { byte: *byte, value: 0.0 });
                 }
             }
             for slot in direction.losses.slots() {
@@ -543,13 +560,22 @@ impl ForwardSensitivity {
         analog.restore(&step.before);
         let walk = self.walk(&step, self.moves(solve, due), analog)?;
         let (times, uncertain) = match solve {
-            TangentSolve::Step => self.end_of_step(&step, &walk, due, analog)?,
+            TangentSolve::Step => {
+                self.risen.clear();
+                self.end_of_step(&step, &walk, due, analog)?
+            }
             TangentSolve::Retake => {
-                // the instant is the one the step was retaken to: its time is known, and only the slopes are new
-                self.end_of_step(&step, &walk, None, analog)?;
+                // the instant is the one the step was retaken to: its time is known, and a crossing that rose there has its event
+                let risen = self.risen.clone();
+                let (_, mut uncertain) = self.end_of_step(&step, &walk, None, analog)?;
+                uncertain.retain(|uncertain| !risen.contains(&uncertain.event));
+                (self.instant.clone(), uncertain)
+            }
+            _ => {
+                // the solution the values are of is replaced
+                self.state.crossed.values_mut().for_each(|crossed| crossed.replaced = true);
                 (self.instant.clone(), Vec::new())
             }
-            _ => (self.instant.clone(), Vec::new()),
         };
         let (solution, ambient) = step.end()?;
         let end = self.keep(walk, times, (solution, ambient), analog)?;
@@ -580,7 +606,9 @@ impl ForwardSensitivity {
         let mut walk = StepWalk {
             params: self.state.directions.iter().map(|direction| Walked { unknowns: vec![0.0; size], history: direction.history.clone() }).collect(),
             end: ends_move.then(|| Walked { unknowns: vec![0.0; size], history: HistoryTangents::still(analog) }),
+            looks: Vec::new(),
         };
+        let looked_at = step.holds_backward_euler() && !self.crossings.is_empty();
         let last = step.stages.len().saturating_sub(1);
         for (position, solved) in step.stages.iter().enumerate() {
             let mut stamps = step.assembled(solved, analog)?;
@@ -606,7 +634,15 @@ impl ForwardSensitivity {
                 let mut right_side = vec![0.0; size];
                 analog.stage_tangent(&at, &walked.history, &mut right_side)?;
                 let computed = self.linear.solve(&factored, &right_side)?;
-                let kept = if position == last && step.holds_backward_euler() { self.rate(&at, &factored, analog)? } else { computed.clone() };
+                let rate = if step.holds_backward_euler() && (position == last || looked_at) { Some(self.rate(&at, &factored, analog)?) } else { None };
+                if let Some(rate) = rate.as_ref().filter(|_| looked_at) {
+                    walk.looks.push(StageLook {
+                        rate: rate.clone(),
+                        left_out: Self::left_out(rate, &computed, (solved.time - step.start()?, step.time_step)),
+                        moved: walk.params.iter().map(|walked| walked.unknowns.clone()).collect(),
+                    });
+                }
+                let kept = rate.filter(|_| position == last).unwrap_or_else(|| computed.clone());
                 analog.keep_stage_tangent(&at, &SolvedTangent { computed: &computed, kept: &kept }, &mut walked.history)?;
                 walked.unknowns = kept;
             }
@@ -618,6 +654,12 @@ impl ForwardSensitivity {
     /// The change of the time a difference in time is relative to at the stage `solved` of `step`.
     fn time_scale(step: &SolvedStep, solved: &SolvedStage) -> f64 {
         step.time_step.max(Self::TIME_SCALE * solved.time.abs())
+    }
+
+    /// What a first-order stage `width` seconds wide left out of its solution, by unknown: the solve moves with its width by `computed`, for a
+    /// move of 1 of the end of a step of `length` seconds, where the solution moves by `rate`, and the difference grows as the width does.
+    fn left_out(rate: &[f64], computed: &[f64], (width, length): (f64, f64)) -> Vec<f64> {
+        rate.iter().zip(computed).map(|(rate, computed)| 0.5 * (width * rate - length * computed)).collect()
     }
 
     /// `dx/dt` at the last stage `at` of a step that holds a backward-Euler stage. The derivative of such a stage in its own length is
@@ -642,47 +684,106 @@ impl ForwardSensitivity {
         let Some(end) = walk.end.as_ref().filter(|_| !self.crossings.is_empty()) else { return Ok((causes.into_times(), uncertain)) };
         let (solution, ambient) = step.end()?;
         let rising = analog.rising(solution, ambient)?;
-        let slopes = std::mem::take(&mut self.state.slopes);
+        let crossed = std::mem::take(&mut self.state.crossed);
         for index in 0..self.crossings.len() {
             let (place, event) = self.crossings[index].clone();
             let rose = rising.iter().find(|rising| (rising.instance, rising.watch) == place.watch);
+            self.risen.extend(rose.map(|_| event));
+            let known = crossed.get(&place.watch);
+            let path = self.crossed_path(&place, known.and_then(CrossedPoint::compared), (step, walk), analog)?;
             // across a jump the slope before says nothing of the curvature: the step itself does
-            let before = match slopes.get(&place.watch).filter(|_| step.jump != JumpPosition::Reads) {
-                Some(before) => Some(*before),
-                None => self.slope_inside(&place, step, analog)?,
+            let before = match &path {
+                Some(path) => Some(path.middle(step.start()?)),
+                None => known.map(|known| known.slope),
             };
             for param in 0..self.params() {
                 let motion = self.crossing_at((&place, param), (solution, ambient), (&walk.params[param].unknowns, &end.unknowns), before, analog)?;
-                self.state.slopes.insert(place.watch, CrossingSlope { time: ambient.time, slope: motion.slope });
+                let rises_to_it = self.keep_crossed(param, ambient.time, &motion);
+                let hidden = match &path {
+                    Some(path) => {
+                        let cornered = path.falls() && known.is_some_and(|known| known.is_near(param, self.state.motion.times()[param], Self::REACH * self.scale(param)));
+                        self.hidden_event((&place, param), (path, rose.is_some(), cornered), (step, walk), analog)?
+                    }
+                    None => None,
+                };
                 if let Some(rose) = rose {
-                    let time = self.crossing_time((&place, param), &motion, (step, rose.ttol.unwrap_or(self.ttol)), analog)?;
+                    let starts_past = path.as_ref().is_some_and(CrossedPath::starts_past);
+                    let time = self.crossing_time((&place, param), &motion, (step, rose.ttol.unwrap_or(self.ttol), starts_past), analog)?;
+                    let time = time.and_then(|time| hidden.map_or(Ok(time), Err));
                     causes.add(param, time, || self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() }));
                     continue;
                 }
                 // an extremum lies between two points whose slopes point apart: only there is one looked for
-                if !before.is_some_and(|before| before.slope * motion.slope <= 0.0) {
+                let turns = path.is_none() && before.is_some_and(|before| before.slope * motion.slope <= 0.0);
+                let hidden = if turns { self.near_miss((&place, param), &motion, analog)? } else { hidden };
+                uncertain.extend(hidden.map(|reason| UncertainEvent { event, param, reason }));
+                if path.is_none() && !turns && !rises_to_it {
                     break;
-                }
-                if self.lost_crossing((&place, param), analog)?.is_none() && motion.extremum_within(Self::REACH * self.scale(param)) && self.moves_crossing((&place, param), analog)? {
-                    uncertain.push(UncertainEvent { event, param, reason: self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() }) });
                 }
             }
         }
         Ok((causes.into_times(), uncertain))
     }
 
-    /// The mean slope of a crossing between the last two stages of `step`, which is its slope half way between them, for a step no accepted
-    /// slope leads to: the first of a run, and one that reads a jump.
-    fn slope_inside(&self, place: &CrossingPlace, step: &SolvedStep, analog: &mut Assembly) -> Result<Option<CrossingSlope>> {
-        let [.., middle, last] = step.stages.as_slice() else { return Ok(None) };
-        let still = vec![0.0; self.linear.size()];
-        let mut value = |solved: &SolvedStage| {
+    /// Keeps the crossed expression that moves by `motion` with the param `param` at the time `time`, the end of a step, for the step after it.
+    /// Whether it rose to there and stands under its level.
+    fn keep_crossed(&mut self, param: usize, time: f64, motion: &CrossingMotion) -> bool {
+        let params = self.params();
+        let slope = CrossingSlope { time, slope: motion.slope };
+        let point = self.state.crossed.entry(motion.watch).or_insert_with(|| CrossedPoint { slope, value: motion.value, replaced: false, fixed: vec![0.0; params] });
+        point.fixed[param] = motion.fixed;
+        motion.value <= 0.0 && motion.slope >= 0.0
+    }
+
+    /// Why a crossing that did not rise in a step may do so for a small move of a param, from an extremum between the point `motion` is of and
+    /// the one before it; `None` when it may not.
+    fn near_miss(&self, of: (&CrossingPlace, usize), motion: &CrossingMotion, analog: &Assembly) -> Result<Option<u32>> {
+        let near = motion.extremum_within(Self::REACH * self.scale(of.1)) && self.lost_crossing(of, analog)?.is_none() && self.moves_crossing(of, analog)?;
+        Ok(near.then(|| self.reasons.number(MissingGradient::EventAppears { event: of.0.path.clone() })))
+    }
+
+    /// The expression of a crossing over the whole of a step no accepted slope leads to, `before` its value at the point before it; `None` in
+    /// any other step.
+    fn crossed_path(&self, place: &CrossingPlace, before: Option<f64>, (step, walk): (&SolvedStep, &StepWalk), analog: &mut Assembly) -> Result<Option<CrossedPath>> {
+        let ([first, last], [first_look, last_look]) = (step.stages.as_slice(), walk.looks.as_slice()) else { return Ok(None) };
+        let start = step.start()?;
+        let mut value = |solved: &SolvedStage, look: &StageLook| {
             let at = PointTangent { solution: &solved.solution, ambient: step.ambient_of(solved), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
-            analog.crossing_motion(place.watch, &at, &still, &still, None).map(|motion| motion.value)
+            let motion = analog.crossing_motion(place.watch, &at, &look.left_out, &look.rate, None)?;
+            Ok(StageValue { elapsed: solved.time - start, value: motion.value, left_out: motion.fixed, slope: motion.slope })
         };
-        let (from, to) = (value(middle)?, value(last)?);
-        let elapsed = last.time - middle.time;
-        Ok((elapsed > 0.0).then(|| CrossingSlope { time: last.time - 0.5 * elapsed, slope: (to - from) / elapsed }))
+        let stages = [value(first, first_look)?, value(last, last_look)?];
+        Ok(Some(CrossedPath::new(stages, before, step.jump == JumpPosition::Reads)))
+    }
+
+    /// Why an event of a crossing that the run did not see, or saw once, may appear or vanish with a param inside a step looked at as a whole:
+    /// `path` turns at the level for a small move of the param, or so near it that the interpolant cannot tell, or passes it unseen.
+    /// `rose` is whether the crossing rose in the step, and `cornered` whether it falls from a near miss at its start. `None` when none does.
+    fn hidden_event(
+        &self,
+        of: (&CrossingPlace, usize),
+        (path, rose, cornered): (&CrossedPath, bool, bool),
+        (step, walk): (&SolvedStep, &StepWalk),
+        analog: &mut Assembly,
+    ) -> Result<Option<u32>> {
+        let (turns, hides) = (path.turns(rose), path.hides_a_crossing(rose));
+        if (turns.is_empty() && !hides && !cornered) || !self.moves_crossing(of, analog)? {
+            return Ok(None);
+        }
+        let (event, small, start) = (of.0.path.clone(), Self::REACH * self.scale(of.1), self.state.motion.times()[of.1]);
+        let mut fixed = Vec::with_capacity(walk.looks.len());
+        for (solved, look) in step.stages.iter().zip(&walk.looks) {
+            let at = (solved.solution.as_slice(), step.ambient_of(solved));
+            fixed.push(self.crossing_at(of, at, (&look.moved[of.1], &look.rate), None, analog)?.fixed.abs());
+        }
+        let largest = fixed.into_iter().fold(0.0, f64::max);
+        // the start of the step moves with the jump: so does a turn there
+        let reach = |at: f64| (largest + (path.slope(at) * start).abs()) * small;
+        if cornered || turns.iter().any(|turn| turn.value.abs() <= reach(turn.at) && turn.may_cross(reach(turn.at))) {
+            return Ok(Some(self.reasons.number(MissingGradient::EventAppears { event })));
+        }
+        let undecided = hides || turns.iter().any(|turn| turn.may_cross(reach(turn.at)));
+        Ok(undecided.then(|| self.reasons.number(MissingGradient::EventUndecided { event })))
     }
 
     /// The motion of a crossing with a param at the point `at`, over the derivative of its unknowns with the step moved as a whole and
@@ -731,14 +832,14 @@ impl ForwardSensitivity {
         Ok(analog.observed_reads(value, &unknowns, &slots)?.then(|| self.reasons.number(rounded.reason())))
     }
 
-    /// `dt/dp` of a crossing that rose in the step of `within`, whose time tolerance follows it.
-    fn crossing_time(&self, of: (&CrossingPlace, usize), motion: &CrossingMotion, within: (&SolvedStep, f64), analog: &Assembly) -> Result<Motion> {
-        let ((place, param), (step, ttol)) = (of, within);
+    /// `dt/dp` of a crossing that rose in the step of `within`, whose time tolerance follows it, and whether the jump the step read made it.
+    fn crossing_time(&self, of: (&CrossingPlace, usize), motion: &CrossingMotion, within: (&SolvedStep, f64, bool), analog: &Assembly) -> Result<Motion> {
+        let ((place, param), (step, ttol, starts_past)) = (of, within);
         if let Some(reason) = self.lost_crossing(of, analog)? {
             return Ok(Err(reason));
         }
         // already past its level where the step starts: the jump the step read made it, at the time of that jump
-        if step.jump == JumpPosition::Reads && motion.value - motion.slope * step.time_step > 0.0 {
+        if starts_past {
             return Ok(self.state.instant[param]);
         }
         let (grazes, reach) = (motion.grazes(ttol), motion.extremum_within(Self::REACH * self.scale(param)));

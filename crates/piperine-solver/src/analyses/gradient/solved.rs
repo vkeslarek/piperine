@@ -100,6 +100,11 @@ impl SolvedStep {
         }
     }
 
+    /// The time it starts at.
+    pub(crate) fn start(&self) -> Result<f64> {
+        Ok(self.end()?.1.time - self.time_step)
+    }
+
     /// The device stamps of the stage `solved` at its solution. The assembly stands before the stage.
     pub(crate) fn assembled(&self, solved: &SolvedStage, analog: &mut Assembly) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let (stage, ambient) = (self.stage_of(solved), self.ambient_of(solved));

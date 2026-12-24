@@ -418,6 +418,74 @@ fn a_crossing_that_grazes_has_no_derivative_by_what_moves_it() {
     }
 }
 
+/// A capacitor charged from 0 V by a source that drops to 0 V at `drop`, behind one resistor or two, and a crossing of a level it does not reach.
+struct DroppedCharge {
+    /// The circuits in series, each a resistor and a capacitor.
+    sections: usize,
+    /// The time of the drop, seconds: a whole number of steps.
+    drop: f64,
+}
+
+impl DroppedCharge {
+    /// The length of every step, seconds.
+    const STEP: f64 = 1.0e-5;
+
+    /// The value of the last capacitor at the drop, as the run computes it.
+    fn at_the_drop(&self) -> f64 {
+        let (run, watched, _) = self.run(10.0);
+        let point = &run.points[run.first_after(self.drop) - 1];
+        assert!((point.time - self.drop).abs() < 1.0e-12, "the drop is a point of the run, not {}", point.time);
+        point.unknowns[watched.index().expect("a solved node")]
+    }
+
+    /// The derivative by the level `level` of what its crossing switches, two steps after the drop.
+    fn by_the_level(&self, level: f64) -> Result<f64, MissingGradient> {
+        let (run, _, behind) = self.run(level);
+        let (before, after) = (run.first_after(self.drop) - 1, run.first_after(self.drop + 1.5 * Self::STEP));
+        assert_eq!(run.missing(before, 0, &behind), Ok(0.0), "nothing is missing before the drop");
+        run.missing(after, 0, &behind)
+    }
+
+    /// The run with the crossing at `level`, the node of the last capacitor and the one behind the crossing.
+    fn run(&self, level: f64) -> (Run, AnalogReference, AnalogReference) {
+        let mut bench = Bench::new();
+        bench.builder.device(DigitalSource::module(), "one", &[], &[Bench::net("one")]);
+        bench.builder.device(Delay::module(), "timer", &[("at", ParamValue::Real(self.drop))], &[Bench::net("due")]);
+        bench.builder.device(Setter::module(), "set", &[], &[Bench::net("due"), Bench::net("dropped")]);
+        let source = bench.gate(-SUPPLY, ["dropped", "one", "off"]);
+        let watched = (0..self.sections).fold(source, |drive, section| bench.rc(&section.to_string(), &drive));
+        let threshold = bench.held("level", level);
+        bench.latch("cmp", 1.0e-12, [&watched, &threshold], "reached");
+        let switched = bench.builder.node("switched");
+        let ports = [Bench::net("reached"), Bench::net("off"), Bench::net("off"), Bench::net("never"), BindPort::Node(switched.clone())];
+        bench.builder.device(Gate::module(), "behind", &[("vref", ParamValue::Real(1.0))], &ports);
+        let behind = bench.rc("behind", &switched);
+        (bench.run(self.drop + 5.0 * Self::STEP, Self::STEP, &[Bench::param("level", "dc", level)]), watched, behind)
+    }
+}
+
+#[test]
+fn a_capacitor_that_turns_just_under_a_level_at_a_jump_has_no_derivative_by_the_level() {
+    // The charge rises to the drop and falls from there: the corner is the near miss, and no slope beside it is 0.
+    let charge = DroppedCharge { sections: 1, drop: 1.0e-3 };
+    let top = charge.at_the_drop();
+    let reason = charge.by_the_level(top * (1.0 + 5.0e-7));
+    assert!(matches!(&reason, Err(MissingGradient::EventAppears { event }) if event == "cmp.rise"), "{reason:?}");
+    assert_eq!(charge.by_the_level(top + 1.0e-3), Ok(0.0), "a corner 1 mV under the level is no near miss");
+}
+
+#[test]
+fn a_capacitor_that_touches_a_level_just_after_a_jump_has_no_derivative_by_the_level() {
+    // Behind two equal sections the slope of the second capacitor is `x1 - x2 = 0.4472 exp(-0.382 u)` per time constant: 5 mV at u = 11.8. After
+    // the drop `x1` falls by 1 V per time constant, so the slope is 0 after 5 us, inside the first step, and 12.5 uV higher.
+    let charge = DroppedCharge { sections: 2, drop: 1.18e-2 };
+    let top = charge.at_the_drop() + 1.25e-5;
+    let reason = charge.by_the_level(top + 5.0e-6);
+    let is_told = matches!(&reason, Err(MissingGradient::EventAppears { event } | MissingGradient::EventUndecided { event }) if event == "cmp.rise");
+    assert!(is_told, "the first-order stages of the step leave out 50 uV, so it cannot tell 5 uV: {reason:?}");
+    assert_eq!(charge.by_the_level(top + 1.0e-2), Ok(0.0), "a peak 10 mV under the level is no near miss");
+}
+
 #[test]
 fn two_crossings_of_one_instant_that_move_apart_have_no_order() {
     // A ramp of 1 V/ms crosses two levels of half a volt at once; either level moves one crossing and not the other.
