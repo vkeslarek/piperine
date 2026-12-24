@@ -658,7 +658,7 @@ impl AnalogLowering<'_, '_, '_> {
         let design = self.state.design;
         let is_candidate = |child: &DeclarationId| {
             let DeclarationKind::Signal(signal) = &design.declaration_data(*child).kind else { return false };
-            let Some(array) = self.state.constants.typed_node_array(*child).filter(|_| signal.initial_value.is_none()) else { return false };
+            let Some(array) = self.state.constants.typed_node_array(*child).filter(|_| signal.initial_value.is_none() && !self.is_read_by_the_host(module, *child)) else { return false };
             matches!(array.innermost(), CheckedType::Node(nature) if design.nature_kind(*nature) == NatureKind::SignalFlow)
         };
         design.declaration_data(module).children.iter().copied().filter(is_candidate).collect()

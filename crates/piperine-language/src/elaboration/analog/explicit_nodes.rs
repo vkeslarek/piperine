@@ -8,7 +8,9 @@
 //!
 //! A signal whose value a discrete carrier or the time moves alone keeps its unknown when code outside the solve reads it, or when
 //! nothing does (`explicit_readers.rs`): what it holds between two solutions, and the time points it makes, are those of the unknown.
-//! One whose value reads a param the host may set in a run keeps it when code outside the solve reads it.
+//! One whose value reads a param the host may set in a run keeps it when code outside the solve reads it. A signal the host's run prints
+//! or names as a node keeps it too (`StructuralOverrides::with_read_nodes`): a small-signal analysis gives its phasor, its derivative
+//! and its noise, which are those of an unknown.
 //!
 //! An element of an array of signals is judged by the same rule, each element apart (`explicit_elements.rs`), over the explicit
 //! signals found here.
@@ -751,11 +753,19 @@ impl AnalogLowering<'_, '_, '_> {
         let is_candidate = |child: &DeclarationId| {
             let DeclarationKind::Signal(signal) = &design.declaration_data(*child).kind else { return false };
             signal.initial_value.is_none()
+                && !self.is_read_by_the_host(module, *child)
                 && design.nature_of(signal.value_type).is_some_and(|nature| design.nature_kind(nature) == NatureKind::SignalFlow)
                 && self.state.types.carrier(*child).is_none()
                 && self.state.types.node_array(*child).is_none()
         };
         design.declaration_data(module).children.iter().copied().filter(is_candidate).collect()
+    }
+
+    /// Whether the host names the signal `signal` of `module` as a node of its run: it is a reader outside the solve, for which the
+    /// signal keeps its unknown.
+    pub(super) fn is_read_by_the_host(&self, module: DeclarationId, signal: DeclarationId) -> bool {
+        let of_top = self.state.structure.top == Some(module);
+        self.state.design.declaration_data(signal).name.as_ref().is_some_and(|name| self.state.overrides.reads_node(&name.text, of_top))
     }
 
     /// What the field reads of the design name, gathered once for a run.

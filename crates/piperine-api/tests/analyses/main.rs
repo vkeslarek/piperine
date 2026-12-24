@@ -2,6 +2,7 @@
 
 mod analyses;
 mod default_signals;
+mod explicit_forms;
 mod flow_terms;
 mod fourier;
 mod fourier_runs;
