@@ -51,6 +51,8 @@ pub module VoltageControlledSwitch(p: Electrical, n: Electrical, cp: Electrical,
     signal under_upper_edge: Tracked;
     /// Positive while the control voltage is over the lower edge of the band.
     signal over_lower_edge: Tracked;
+    /// The start of the analysis, one event every reaction reads.
+    let start = init();
 }
 
 analog for VoltageControlledSwitch {
@@ -69,7 +71,7 @@ analog for VoltageControlledSwitch {
 }
 
 digital for VoltageControlledSwitch {
-    on init() && vh <= 0.0 && v(cp, cn) >= vt - vh.abs() && v(cp, cn) <= vt + vh.abs() {
+    on start && vh <= 0.0 && v(cp, cn) >= vt - vh.abs() && v(cp, cn) <= vt + vh.abs() {
         closed <- true;
     }
     on above(above_band) {
@@ -78,10 +80,10 @@ digital for VoltageControlledSwitch {
     on above(below_band) {
         closed <- false;
     }
-    on above(under_upper_edge) && !init() && vh < 0.0 {
+    on above(under_upper_edge) && !start && vh < 0.0 {
         closed <- false;
     }
-    on above(over_lower_edge) && !init() && vh < 0.0 {
+    on above(over_lower_edge) && !start && vh < 0.0 {
         closed <- true;
     }
 }

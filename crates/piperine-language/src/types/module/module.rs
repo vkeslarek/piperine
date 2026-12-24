@@ -198,11 +198,18 @@ impl ModuleTyping<'_, '_> {
             let generated = !self.state.design.generation_loops(decl).is_empty();
             self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
         }
-        let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        if self.is_resolved(&ty) {
-            return self.analog().resolved_initial(decl, &ty, init);
+        if let (Some(ty), Some(init)) = (ty, signal.initial_value) {
+            self.signal_initial_value(decl, &ty, init);
         }
-        let value = match &ty {
+    }
+
+    /// The initial value `init` of the signal `decl`, or of the field `decl` of a bundle, of the type `ty` (Appendix B.2.1, row 10): a
+    /// value of what it carries, an `f64` for a node (§5.1.5).
+    pub(in crate::types) fn signal_initial_value(&mut self, decl: DeclarationId, ty: &CheckedType, init: BodyExpressionId) {
+        if self.is_resolved(ty) {
+            return self.analog().resolved_initial(decl, ty, init);
+        }
+        let value = match ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),
             // an array of carriers: the array of their values (`[0; 8]`); an array of nodes: an array of `f64`
             array @ CheckedType::Array(..) if matches!(array.innermost(), CheckedType::Carrier { .. }) => array.read_value(),
@@ -636,6 +643,9 @@ impl ModuleTyping<'_, '_> {
         let span = self.state.design.expression_node(arg).span;
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
+        if carrier.is_some() {
+            self.carriers().note_chosen_elements(arg, "the index in a connection");
+        }
         match (&carrier, dir) {
             (Some((_, CheckedType::Node(_))), _) => {
                 self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
@@ -719,6 +729,9 @@ impl ModuleTyping<'_, '_> {
         }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
+        if carrier.is_some() {
+            self.carriers().note_chosen_elements(arg, "the index in a connection");
+        }
         match carrier {
             Some((decl, held)) if held.is_carrier_element() => {
                 if !self.same_shape(&held, port) {
