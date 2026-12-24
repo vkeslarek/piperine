@@ -1292,7 +1292,7 @@ Proof: run apihost | test a_set_at_zero_applies_before_the_analysis ... ok
 Proof: run apihost | test a_timed_set_applies_after_the_step_to_its_time ... ok
 
 **C57** - A timed set of a structural param is `E0803` before the run. (HII-13, AC 3; T27)
-Proof: run apilib | test session::tests::set_at_refuses_a_structural_param_after_the_start_before_the_run ... ok
+Proof: run apilib | test session::tests::set_refuses_a_structural_param_after_the_start_before_the_run ... ok
 
 **C58** - A negative `at` is `E0806`. (HII-13, AC 4; T26)
 Proof: run apihost | test a_negative_at_is_e0806 ... ok

@@ -786,7 +786,7 @@ Proof: run solver | test the_declared_rule_lands_on_every_clock_edge_and_the_obs
 Proof: run bucklong | test the_wall_time_and_the_peak_are_reported ... ok
 
 **C30** - The five scenario families pass unedited (TP-06, AC 5; T23)
-Proof: run scenarios | test the_package_declares_the_five_scenario_runs ... ok
+Proof: run scenarios | test the_package_declares_every_scenario_run ... ok
 
 **C31** - The second `eval` of a function allocates nothing and a short buffer is still refused (TP-07, AC 1; T19)
 Proof: run abialloc | test the_second_eval_of_a_function_allocates_nothing ... ok
