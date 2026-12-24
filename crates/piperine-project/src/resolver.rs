@@ -141,6 +141,24 @@ struct ResolverWalk {
 }
 
 impl ResolverWalk {
+    /// A walk of the package at `root` that has read nothing yet, with the commits `lock` records and `options` keeps.
+    fn new(root: &Path, lock: &Lockfile, options: &ResolverOptions) -> ResolverWalk {
+        let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|p| options.update.covers(p));
+        ResolverWalk {
+            lock: kept.into_iter().map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            locked: options.locked,
+            offline: options.offline,
+            updated: updated.into_iter().map(|p| p.source.clone()).collect(),
+            recorded: BTreeSet::new(),
+            dependencies: root.join("target").join("deps"),
+            graph: CrateGraph::new(),
+            packages: Vec::new(),
+            ids: HashMap::new(),
+            stack: Vec::new(),
+            resolved: HashMap::new(),
+        }
+    }
+
     /// Make the crate of the package at `dir` and walk its dependencies.
     fn enter(&mut self, dir: &Path, identity: Identity, manifest: ProjectManifest, commit: Option<String>) -> Result<CrateId, Errors> {
         let name = manifest.package.name.clone();
@@ -284,13 +302,7 @@ impl Resolver {
             vec![Resolver::fault(dir, Span::new(0, 0), "E0170", message, "a package holds a `Piperine.toml`", None)]
         })?;
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
-        let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|p| options.update.covers(p));
-        let mut walk = ResolverWalk {
-            lock: kept.into_iter().map(|p| (p.source.clone(), p.commit.clone())).collect(),
-            locked: options.locked,
-            offline: options.offline,
-            updated: updated.into_iter().map(|p| p.source.clone()).collect(),
-            recorded: BTreeSet::new(), dependencies: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
+        let mut walk = ResolverWalk::new(&root, &lock, &options);
         if !Resolver::crate_root(&root).is_file() {
             let message = format!("the package `{}` has no crate root `{}`", manifest.package.name, Resolver::crate_root(&root).display());
             return Err(vec![Resolver::fault(&root, Span::new(0, 0), "E0175", message, "the crate root is `src/lib.msl`", None)]);
@@ -303,6 +315,21 @@ impl Resolver {
             Resolver::write_lockfile(&root, &resolved)?;
         }
         Ok(PackageGraph { graph: walk.graph, packages: walk.packages, lock_changes: Lockfile::changes(&lock, &resolved) })
+    }
+
+    /// The own name of the package that `source`, a dependency of the package at `root`, locates; a git source is
+    /// fetched for it, as `options` allows. `None` when no package can be read there: the resolution of the manifest
+    /// that asks for it says why.
+    pub fn located_name(root: &Path, source: &ManifestSource, options: ResolverOptions) -> Option<String> {
+        let root = root.canonicalize().ok()?;
+        let target = match source {
+            ManifestSource::Path(path) => root.join(path),
+            ManifestSource::Git { url, reference } => {
+                let lock = Lockfile::load(&root).ok()?.unwrap_or_default();
+                ResolverWalk::new(&root, &lock, &options).checkout(url, reference).ok()?.0
+            }
+        };
+        Some(ProjectManifest::load(&target).ok()?.package.name)
     }
 
     /// Refuses `--locked` beside an update: one forbids what the other asks for.

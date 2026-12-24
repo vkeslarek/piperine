@@ -101,15 +101,16 @@ fn add_of_a_present_name_is_p0010() {
 
 #[test]
 fn a_failed_resolution_restores_the_manifest_and_leaves_the_lockfile() {
-    // CLP-01 AC 6: the name given is not the package's, so the resolution fails after the manifest is written
+    // CLP-01 AC 6: the package has no crate root, so the resolution fails after the manifest is written
     let family = PackageFamily::with_app("");
     let url = family.repository("lib", "lib");
     Packages::add(&family.app(), None, &ManifestSource::Git { url, reference: GitRef::DefaultBranch }, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
     family.package("parts", "parts", "");
+    std::fs::remove_file(family.base.join("parts/src/lib.msl")).expect("the crate root goes");
     let (manifest, lockfile) = (family.read("Piperine.toml"), family.read("Piperine.lock"));
     assert!(String::from_utf8_lossy(&lockfile).contains("[[package]]"), "an entry before");
     let (code, _) = Refusal::of(Packages::add(&family.app(), Some("other"), &ManifestSource::Path("../parts".into()), Resolution::default()));
-    assert_eq!(code, "E0173");
+    assert_eq!(code, "E0175");
     assert_eq!(family.read("Piperine.toml"), manifest);
     assert_eq!(family.read("Piperine.lock"), lockfile);
 }

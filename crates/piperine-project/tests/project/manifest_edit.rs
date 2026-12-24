@@ -51,7 +51,7 @@ impl Manifest {
     fn added(before: &str) -> String {
         let manifest = Manifest::of(before);
         let mut edit = manifest.open();
-        edit.add("rc", &Manifest::path("../rc")).unwrap();
+        edit.add("rc", &Manifest::path("../rc"), None).unwrap();
         edit.text()
     }
 
@@ -74,7 +74,7 @@ impl Manifest {
 fn add_writes_a_path_entry_the_reader_reads_back() {
     let manifest = Manifest::of(&format!("{PACKAGE}\n[dependencies]\n"));
     let mut edit = manifest.open();
-    edit.add("rc", &Manifest::path("../rc")).unwrap();
+    edit.add("rc", &Manifest::path("../rc"), None).unwrap();
     let expected = format!("{PACKAGE}\n[dependencies]\nrc = {{ path = \"../rc\" }}\n");
     assert_eq!(edit.text(), expected);
     assert_eq!(Manifest::read_back(&edit.text(), "rc"), Manifest::path("../rc"));
@@ -94,7 +94,7 @@ fn add_writes_each_git_reference() {
     for (reference, written) in cases {
         let manifest = Manifest::of(&format!("{PACKAGE}\n[dependencies]\n"));
         let mut edit = manifest.open();
-        edit.add("lib", &Manifest::git(reference.clone())).unwrap();
+        edit.add("lib", &Manifest::git(reference.clone()), None).unwrap();
         let entry = format!("lib = {{ git = \"https://host/repo.git\"{written} }}\n");
         assert_eq!(edit.text(), format!("{PACKAGE}\n[dependencies]\n{entry}"));
         assert_eq!(Manifest::read_back(&edit.text(), "lib"), Manifest::git(reference));
@@ -106,11 +106,11 @@ fn add_of_a_present_name_is_refused_and_changes_nothing() {
     let text = format!("{PACKAGE}\n[dependencies]\nrc = {{ path = \"../old\" }}\n");
     let manifest = Manifest::of(&text);
     let mut edit = manifest.open();
-    let refused = edit.add("rc", &Manifest::path("../rc")).unwrap_err();
+    let refused = edit.add("rc", &Manifest::path("../rc"), None).unwrap_err();
     assert_eq!(refused, ManifestEditError::Present { name: "rc".to_string() });
     assert_eq!(edit.text(), text);
 
-    let ManifestEditError::Package(errors) = edit.add("not-a-name", &Manifest::path("../rc")).unwrap_err() else {
+    let ManifestEditError::Package(errors) = edit.add("not-a-name", &Manifest::path("../rc"), None).unwrap_err() else {
         panic!("a name the reader refuses was added");
     };
     assert_eq!(errors[0].code(), "E0171");
@@ -165,7 +165,7 @@ fn restore_writes_the_first_bytes_back() {
     let text = format!("# first\r\n{PACKAGE}\n[dependencies]\nbase = {{ path = \"../base\" }}");
     let manifest = Manifest::of(&text);
     let mut edit = manifest.open();
-    edit.add("rc", &Manifest::path("../rc")).unwrap();
+    edit.add("rc", &Manifest::path("../rc"), None).unwrap();
     edit.write().unwrap();
     assert_ne!(manifest.bytes(), text.as_bytes());
     edit.restore().unwrap();
@@ -211,7 +211,7 @@ fn add_then_remove_is_the_first_bytes() {
     for text in [buck, no_newline.as_str(), inline.as_str()] {
         let manifest = Manifest::of(text);
         let mut edit = manifest.open();
-        edit.add("rc", &Manifest::path("../rc")).unwrap();
+        edit.add("rc", &Manifest::path("../rc"), None).unwrap();
         edit.write().unwrap();
         assert_ne!(manifest.bytes(), text.as_bytes());
         let mut edit = manifest.open();
@@ -257,7 +257,7 @@ fn a_write_that_fails_leaves_the_old_file_whole() {
     let text = format!("{PACKAGE}\n[dependencies]\n");
     let manifest = Manifest::of(&text);
     let mut edit = manifest.open();
-    edit.add("rc", &Manifest::path("../rc")).unwrap();
+    edit.add("rc", &Manifest::path("../rc"), None).unwrap();
     let mode = |mode| fs::set_permissions(&manifest.root, fs::Permissions::from_mode(mode)).unwrap();
     mode(0o555);
     let written = edit.write();
@@ -298,7 +298,7 @@ fn dotted_keys_inside_an_inline_table_are_edited_as_one_dependency() {
     assert_eq!(Manifest::added(&text), added);
 
     let mut edit = Manifest::of(&text).open();
-    let refused = edit.add("a", &Manifest::path("../other")).unwrap_err();
+    let refused = edit.add("a", &Manifest::path("../other"), None).unwrap_err();
     assert_eq!(refused, ManifestEditError::Present { name: "a".to_string() });
 
     let open = "dependencies = {\n    b = { path = \"b\" },\n";
@@ -315,7 +315,7 @@ fn a_manifest_made_read_only_is_not_replaced() {
     let text = format!("{PACKAGE}\n[dependencies]\n");
     let manifest = Manifest::of(&text);
     let mut edit = manifest.open();
-    edit.add("rc", &Manifest::path("../rc")).unwrap();
+    edit.add("rc", &Manifest::path("../rc"), None).unwrap();
     let file = manifest.root.join("Piperine.toml");
     fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
     let direct = fs::write(&file, "").unwrap_err().to_string();
@@ -324,4 +324,15 @@ fn a_manifest_made_read_only_is_not_replaced() {
     assert!(errors[0].diagnostic.message.ends_with(&direct), "{}", errors[0].diagnostic.message);
     assert_eq!(manifest.bytes(), text.as_bytes());
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o444);
+}
+
+#[test]
+fn a_key_that_is_not_the_package_name_is_written_with_package() {
+    // §3.6.8, after the reference key; the same name says nothing
+    let manifest = Manifest::of("[package]\nname = \"app\"\nversion = \"1.0.0\"\n");
+    let mut edit = manifest.open();
+    edit.add("lib", &Manifest::git(GitRef::Tag("v1".to_string())), Some("amps")).unwrap();
+    edit.add("rc", &Manifest::path("../rc"), Some("rc")).unwrap();
+    let written = "\n[dependencies]\nlib = { git = \"https://host/repo.git\", tag = \"v1\", package = \"amps\" }\nrc = { path = \"../rc\" }\n";
+    assert!(edit.text().ends_with(written), "{}", edit.text());
 }

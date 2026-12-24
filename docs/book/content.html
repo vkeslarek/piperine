@@ -7134,7 +7134,7 @@ analysis = "op"
 [dependencies]
 lowpass = { path = "../lowpass" }</pre>
 
-<p>Your own lines stay as you wrote them: the command adds its line, under a <code>[dependencies]</code> table it makes when there is none, and touches nothing else. The key it writes is the name of the package. A rename, a key that differs from the package's name, is still a line you write by hand, with <code>package = "lowpass"</code> in it. The design runs:</p>
+<p>Your own lines stay as you wrote them: the command adds its line, under a <code>[dependencies]</code> table it makes when there is none, and touches nothing else. The key it writes is the name of the package. A key of your own, <code>piperine add filters --path ../lowpass</code>, is a rename, and the line it writes says so with <code>package = "lowpass"</code>. The design runs:</p>
 
 <pre data-lang="sh">piperine run</pre>
 <pre data-lang="text" data-cli-output="piperine run" data-cli-project="tuner" data-cli-session="tuner">run op: op, top Tuner

@@ -96,7 +96,8 @@ impl Packages {
         Some(if way.is_empty() { ".".to_string() } else { way.join("/") })
     }
 
-    /// Adds a dependency, resolves, and on any failure restores the manifest.
+    /// Adds a dependency, resolves, and on any failure restores the manifest. A key that is not the located
+    /// package's own name is written with `package`, so a git source is fetched before the manifest is edited.
     pub fn add(root: &Path, name: Option<&str>, source: &ManifestSource, resolution: Resolution) -> Result<AddedDependency, Failure> {
         let package = Packages::package_name(root)?;
         let name = match name {
@@ -108,7 +109,13 @@ impl Packages {
             return Err(Failure::Host { code: "P0010", message });
         }
         let mut edit = ManifestEdit::open(root).map_err(|error| Packages::refused(error, &package))?;
-        edit.add(&name, source).map_err(|error| Packages::refused(error, &package))?;
+        // a name already there is refused by the edit, before any repository is read
+        let located = if edit.dependencies().contains(&name) {
+            None
+        } else {
+            Resolver::located_name(root, source, Packages::options(LockUpdate::Keep, resolution))
+        };
+        edit.add(&name, source, located.as_deref()).map_err(|error| Packages::refused(error, &package))?;
         Packages::commit(&edit, root, resolution, &package)?;
         Ok(AddedDependency { name, source: source.clone() })
     }
@@ -142,8 +149,12 @@ impl Packages {
 
     /// The packages of `root`, resolved as `update` and `resolution` say.
     fn resolve(root: &Path, update: LockUpdate, resolution: Resolution) -> Result<PackageGraph, Failure> {
-        let options = ResolverOptions { update, locked: resolution.locked, offline: resolution.offline };
-        Resolver::resolve(root, options).map_err(Failure::Package)
+        Resolver::resolve(root, Packages::options(update, resolution)).map_err(Failure::Package)
+    }
+
+    /// What `update` and `resolution` allow of the resolver.
+    fn options(update: LockUpdate, resolution: Resolution) -> ResolverOptions {
+        ResolverOptions { update, locked: resolution.locked, offline: resolution.offline }
     }
 
     /// Writes the edited manifest and resolves it; when either fails the manifest holds again the bytes it held.

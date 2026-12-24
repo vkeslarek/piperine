@@ -61,12 +61,14 @@ impl ManifestEdit {
     }
 
     /// Adds `name = { path = ".." }` or `name = { git = "..", branch|tag|rev = ".." }` as the last entry of
-    /// `[dependencies]`, making the table after the last table of the file when there is none.
-    pub fn add(&mut self, name: &str, source: &ManifestSource) -> Result<(), ManifestEditError> {
+    /// `[dependencies]`, making the table after the last table of the file when there is none. `package` is the
+    /// located package's own name; the entry says it, with `package = ".."`, when it is not `name`.
+    pub fn add(&mut self, name: &str, source: &ManifestSource, package: Option<&str>) -> Result<(), ManifestEditError> {
         if self.dependencies().iter().any(|present| present == name) {
             return Err(ManifestEditError::Present { name: name.to_string() });
         }
-        let entry = format!("{} = {}", Key::new(name), ManifestEdit::inline_table(source));
+        let renamed = package.filter(|package| *package != name);
+        let entry = format!("{} = {}", Key::new(name), ManifestEdit::inline_table(source, renamed));
         let text = DependencySection::of(&self.text, &self.document()?).with(&entry).ok_or_else(|| self.unplaced())?;
         // A name or a source the reader refuses leaves the text as it was.
         self.keep(text)
@@ -158,9 +160,9 @@ impl ManifestEdit {
         ManifestEditError::Package(vec![PackageError { file: file.to_path_buf(), text: text.to_string(), diagnostic }])
     }
 
-    /// `source` as the inline table of an entry: `path`, or `git` then the reference key.
-    fn inline_table(source: &ManifestSource) -> String {
-        let pairs: Vec<(&str, &str)> = match source {
+    /// `source` as the inline table of an entry: `path`, or `git` then the reference key; then `package`, when given.
+    fn inline_table(source: &ManifestSource, package: Option<&str>) -> String {
+        let mut pairs: Vec<(&str, &str)> = match source {
             ManifestSource::Path(path) => vec![("path", path.as_str())],
             ManifestSource::Git { url, reference } => {
                 let reference = match reference {
@@ -172,6 +174,7 @@ impl ManifestEdit {
                 std::iter::once(("git", url.as_str())).chain(reference).collect()
             }
         };
+        pairs.extend(package.map(|package| ("package", package)));
         let pairs: Vec<String> = pairs.into_iter().map(|(key, value)| format!("{key} = {}", Value::from(value))).collect();
         format!("{{ {} }}", pairs.join(", "))
     }

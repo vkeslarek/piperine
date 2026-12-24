@@ -162,15 +162,44 @@ fn add_of_a_path_without_a_manifest_exits_1_with_the_resolvers_error() {
 
 #[test]
 fn a_failed_add_leaves_both_files_byte_identical() {
-    // CLP-01 AC 6: the key is not the package's name, which the resolver finds after the manifest is written
+    // CLP-01 AC 6: the package has no crate root, which the resolver finds after the manifest is written
     let family = PackageFamily::with_app("");
     let url = family.repository("lib", "lib");
     family.done(&["add", "--git", &url]);
-    family.package("parts", "parts", "");
+    let parts = family.package("parts", "parts", "");
+    std::fs::remove_file(parts.join("src/lib.msl")).expect("the crate root goes");
     let before = family.files();
     let err = family.refused(&["add", "other", "--path", "../parts"], 1);
-    assert!(err.contains("E0173"), "{err}");
+    assert!(err.contains("E0175"), "{err}");
     assert_eq!(family.files(), before);
+}
+
+#[test]
+fn add_under_another_key_writes_the_package_name() {
+    // §3.6.8: the key is not the package's name, so the entry says it, and the next command resolves
+    let family = PackageFamily::with_app("");
+    family.package("parts", "resistors", "");
+    let url = family.repository("lib", "amps");
+    assert_eq!(family.done(&["add", "other", "--path", "../parts"]), "added other (path ../parts)
+");
+    assert_eq!(family.done(&["add", "gain", "--git", &url]), format!("added gain (git {url})
+"));
+    let manifest = family.read("Piperine.toml");
+    assert!(manifest.contains("other = { path = \"../parts\", package = \"resistors\" }\n"), "{manifest}");
+    assert!(manifest.contains(&format!("gain = {{ git = \"{url}\", package = \"amps\" }}\n")), "{manifest}");
+    let tree = family.done(&["tree"]);
+    assert!(tree.contains("  other: resistors v0.1.0") && tree.contains("  gain: amps v0.1.0"), "{tree}");
+}
+
+#[test]
+fn add_of_a_url_that_is_not_the_package_name_writes_the_package_name() {
+    // A15: the key is the URL's last segment
+    let family = PackageFamily::with_app("");
+    let url = family.repository("sources", "amps");
+    assert_eq!(family.done(&["add", "--git", &url]), format!("added sources (git {url})\n"));
+    let manifest = family.read("Piperine.toml");
+    assert!(manifest.contains(&format!("sources = {{ git = \"{url}\", package = \"amps\" }}\n")), "{manifest}");
+    family.done(&["tree"]);
 }
 
 #[test]

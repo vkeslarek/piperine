@@ -71,7 +71,7 @@ The user's answers Q1 (a), Q2 (a) and Q3 (a) stand as written above. Everything 
 | A12 | A variable of a raw file is named `v(<path>)` for a node, `i(<path>)` for a flow (the table's own label) and by its column name otherwise; the scale is `time`, `frequency`, or the swept param's path. Letter case is kept | tried on ngspice-47, 2026-12-24: it loads such a file in both forms, finds `v(top.out)` for `v(Top.out)`, and reads NaN |
 | A13 | The `Date:` line of a raw file is the UTC time of the write; a test compares the file without that line | the first text asks for a date; a run's standard output stays deterministic |
 | A14 | `update <name>` names a package of the lockfile; a name that is none is exit 1, naming it and listing the locked packages | the lockfile is keyed by package name and source, and holds transitive packages a dependency key does not name |
-| A15 | `add --git` without a name takes the last segment of the URL, less a trailing `.git`; when the repository's package has another name, the resolver's `E0173` says so and the manifest is restored. `add` writes no `version` and no `package` key | the name of a git package is not known before the fetch |
+| A15 | `add --git` without a name takes the last segment of the URL, less a trailing `.git`; `add` fetches a git source before it edits the manifest and, for `--git` and `--path` alike, writes `package = "<name>"` when the located package's name is not the key. `add` writes no `version` key | amended 2026-12-24: without `package` the manifest `add` wrote did not resolve (`E0173`) |
 | A16 | `remove` leaves the `[dependencies]` header in place, also when the table is then empty | so that `add` then `remove` is byte-identical on a manifest that had the header (`examples/buck`) |
 | A17 | A PNG is drawn by the CLI's own rasterizer over the `Plot` geometry, with an embedded bitmap font: the same panels, series, lanes, ticks, labels and legend at the same coordinates and size as the SVG, not the same letter shapes | no rasterizer of SVG text without a font stack; see P2 |
 | A18 | The terminal plot is 100 columns by 24 rows for each panel, one mark per series (`*`, `+`, `o`, `x`, `#`, `@`, `%`, `&`), the range of each axis on its border, a legend line per series, and one row per discrete lane | the first text gives only the width and the limit of 8 |
@@ -112,7 +112,7 @@ The user's answers Q1 (a), Q2 (a) and Q3 (a) stand as written above. Everything 
 | The plugin system (trust, permissions, device plugins) | Removed by the user; Q1 (a) needs none |
 | Python itself | `python-host`, delivered; the run keys `raw` and `raw_format` are command-line keys there, as `csv` and `plot` are |
 | Device plugins | `device-plugins`, planned apart (A1) |
-| A `version` or `package` key written by `add`; line editing and history in the REPL | A15, P9 |
+| A `version` key written by `add`; line editing and history in the REPL | A15, P9 |
 | A raw file of a batch | A8 |
 | A raw file of an `sp`, `pz`, `tf` or `sens` result | The raw format's plots are vectors over a scale; those results are tables of another shape. Refused naming the analysis |
 | Interactive plot windows | A file or the terminal only |
