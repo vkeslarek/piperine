@@ -1122,6 +1122,16 @@ pub(super) enum StructuralGiven {
     Text(String),
 }
 
+impl std::fmt::Display for StructuralGiven {
+    /// The value as the host wrote it.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StructuralGiven::Number(number) => write!(formatter, "{number}"),
+            StructuralGiven::Text(text) => formatter.write_str(text),
+        }
+    }
+}
+
 impl StructuralOverrides {
     /// No binding: what `Elaborator::run` elaborates with.
     pub fn none() -> StructuralOverrides {
@@ -1171,6 +1181,13 @@ impl StructuralOverrides {
         let path = format!("{instance}.{param}");
         let entries = self.entries.iter().filter_map(|(entry, value)| Some((Self::below(entry, &path)?, value)));
         entries.filter(|(leaf, _)| leaf.is_empty() || leaf.starts_with(['.', '['])).map(|(leaf, value)| (leaf.to_string(), value.clone())).collect()
+    }
+
+    /// The leaves the host gave of `param` of the instance at `instance` after the last value it gave the whole param, in the order given.
+    fn leaves_given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+        let mut given = self.given_to(instance, param);
+        let whole = given.iter().rposition(|(leaf, _)| leaf.is_empty()).map_or(0, |at| at + 1);
+        given.split_off(whole)
     }
 
     /// What follows `path`, a path from the top, in `entry`, written in full or relative to the top; `None` when `entry` starts otherwise.
@@ -1225,25 +1242,61 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let given = self.host_given(path, &plans[index].name)?;
-        // a `str` param is fixed at elaboration: the host gives it no value (§23.1 rule 7, D-15)
-        if self.is_text_param(key) {
-            let message = format!("`{path}.{}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it", plans[index].name);
-            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a `str` param is bound in the source"));
-            return None;
-        }
-        // nor to one that holds a text or a template in a part
-        if self.is_held_param(key) {
-            let message = format!("`{path}.{}` holds a `str` or a template: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it", plans[index].name);
-            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a param of an elaboration-value type is bound in the source"));
-            return None;
-        }
-        // D13: the host has no text for a template or a function; the param is bound in the source (§8.1.19, §23.1 rule 7).
-        if self.is_template_param(key) {
-            let message = format!("`{path}.{}` is a param of a module or a function type: it is bound in the source, a host cannot give it the value {given:?}", plans[index].name);
-            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a param of a module or a function type is bound in the source"));
+        if self.refuse_fixed_param(path, &plans[index], &given, at) {
             return None;
         }
         self.given_constant(path, &plans[index], &given, at)
+    }
+
+    /// `value`, what the source or the host gives the param `plan` of the instance `path` of `module`, with the leaves of it the host
+    /// bound before the run, in the order given: a key param takes a leaf as it takes a whole value, before anything reads it (§23.1
+    /// rule 2). A param that is no key has its leaves written after elaboration. `None` after the diagnostic of a leaf no value can be
+    /// read into, which names it: `E0801` for one the type does not have, `E0802` for the others.
+    pub(super) fn with_host_leaves(&mut self, module: DeclarationId, path: &str, plan: &super::body::ParamPlan, value: TypeConstant, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
+        if !self.state.structure.keys.is_key(module, plan.declaration) {
+            return Some(value);
+        }
+        let mut held = value;
+        for (leaf, given) in self.state.overrides.leaves_given_to(path, &plan.name) {
+            if self.refuse_fixed_param(path, plan, &given, at) {
+                return None;
+            }
+            match self.constant_with_leaf(plan.declaration, held, &leaf, &given) {
+                Ok(changed) => held = changed,
+                Err(why) => {
+                    self.refuse_leaf(path, plan, held, (&leaf, &given), &why, at);
+                    return None;
+                }
+            }
+        }
+        Some(held)
+    }
+
+    /// Reports why the leaf `leaf` of the param `plan` of the instance `path`, which holds `held`, does not take the value `given`.
+    fn refuse_leaf(&mut self, path: &str, plan: &super::body::ParamPlan, held: TypeConstant, (leaf, given): (&str, &StructuralGiven), why: &str, at: (FileId, crate::msl::Span)) {
+        let param = format!("{path}.{}", plan.name);
+        let (code, message) = match self.has_leaf(plan.declaration, held, leaf) {
+            true => ("E0802", format!("`{param}{leaf}` refuses the value `{given}`: {why}")),
+            false => ("E0801", format!("`{param}{leaf}` names no leaf of `{param}`")),
+        };
+        self.report(at.0, crate::msl::Diagnostic::new(code, message, at.1, "the value a host gave"));
+    }
+
+    /// Whether the param `plan` of the instance `path` is of a type whose values are fixed at elaboration, so that the host cannot
+    /// give it `given`: `E0803` is reported (§8.1.19, §23.1 rule 7).
+    fn refuse_fixed_param(&mut self, path: &str, plan: &super::body::ParamPlan, given: &StructuralGiven, at: (FileId, crate::msl::Span)) -> bool {
+        let (key, name) = (plan.declaration, format!("{path}.{}", plan.name));
+        let (message, label) = if self.is_text_param(key) {
+            (format!("`{name}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it"), "a `str` param is bound in the source")
+        } else if self.is_held_param(key) {
+            (format!("`{name}` holds a `str` or a template: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it"), "a param of an elaboration-value type is bound in the source")
+        } else if self.is_template_param(key) {
+            (format!("`{name}` is a param of a module or a function type: it is bound in the source, a host cannot give it the value {given:?}"), "a param of a module or a function type is bound in the source")
+        } else {
+            return false;
+        };
+        self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, label));
+        true
     }
 
     /// What the host bound before the run to the param `name` of the instance `path`.
