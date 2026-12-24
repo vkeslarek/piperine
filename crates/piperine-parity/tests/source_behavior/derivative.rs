@@ -453,9 +453,11 @@ fn a_flux_of_two_states_runs_as_the_flux_of_one() {
     // rests, so both stay at their operating point.
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes/flux_states.msl");
     let anode = |top: &str| {
-        let built = BuiltDesign::of(&ParityProject::new(&path), top);
-        let node = OutputProbe::node(&built.ir, top, "a");
-        let (_, result) = built.run_with(20e-9, 0.1e-9);
+        let mut running = ParityProject::new(&path).compile(top).unwrap_or_else(|r| panic!("{r}"));
+        let node = OutputProbe::node(&running.ir, top, "a");
+        let mut options = TransientAnalysisOptions::new(20e-9, 0.1e-9);
+        options.max_time_step = 0.1e-9;
+        let result = running.circuit.transient(options, AnalysisContext::default()).and_then(|mut transient| transient.solve()).unwrap_or_else(|e| panic!("{top}: {e}"));
         let volts: Vec<f64> = result.iter().map(|point| point.get_node(&node).expect("v(a)")).collect();
         assert!(volts.len() > 200, "{top} runs to its end by the cap: {} steps", volts.len());
         volts
