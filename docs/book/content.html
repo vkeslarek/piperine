@@ -9045,7 +9045,7 @@ piperine count</pre>
 
 <pre data-lang="text" data-cli-output="piperine count" data-cli-project="rc" data-cli-path="tools">3 .msl files in rc</pre>
 
-<p>The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
+<p>It counts three: the library, the bench, and the bench <code>delayed.msl</code> that chapter 1 added to this project. The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
 
 <h3>A bigger project: the buck converter</h3>
 
