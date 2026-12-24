@@ -45,7 +45,7 @@ impl ModuleTyping<'_, '_> {
             (Some(resolved), None) if self.is_resolved(resolved) => self.analog().resolved_initial(decl, resolved, default),
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
-                let value = array.read_value();
+                let value = self.initial_value_type(decl, array.read_value());
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.array_initial_value(default, &value);
             }
@@ -209,11 +209,23 @@ impl ModuleTyping<'_, '_> {
             array @ CheckedType::Array(..) => Self::potentials_of(array),
             _ => CheckedType::F64,
         };
+        let value = self.initial_value_type(decl, value);
         self.state.positions.note(init, 10, "the initial value of a signal");
         if matches!(ty, CheckedType::Array(..)) {
             return self.array_initial_value(init, &value);
         }
         self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, &value, "E0210"));
+    }
+
+    /// The type the written initial value of `decl`, whose values are of the type `value`, has: `value` itself, and for a field of
+    /// an array of bundles the field's own type, the array without its element levels. The value is the field declaration's
+    /// (§7 rule 10), so every element starts at it.
+    fn initial_value_type(&self, decl: DeclarationId, mut value: CheckedType) -> CheckedType {
+        for _ in 0..self.state.design.element_levels(decl) {
+            let CheckedType::Array(element, _) = value else { break };
+            value = *element;
+        }
+        value
     }
 
     /// The initial value `init` of an array of carriers or of nodes, of the type `value` (§5.1.5). A length of it that a param gives is
