@@ -152,14 +152,14 @@ impl SpecInventory {
 
 /// The table rows of the sections of `docs/spec/`, as the generated cases and the `generated:` proofs read them.
 #[derive(Clone, Debug)]
-pub struct SectionRows {
+pub struct SpecTableRows {
     texts: Vec<(String, String)>,
 }
 
-impl SectionRows {
+impl SpecTableRows {
     /// The sections of the workspace's specification.
-    pub fn of_workspace() -> SectionRows {
-        SectionRows { texts: SpecInventory::texts_under("docs/spec") }
+    pub fn of_workspace() -> SpecTableRows {
+        SpecTableRows { texts: SpecInventory::texts_under("docs/spec") }
     }
 
     /// The body rows of every table under the heading numbered `section` (`B.3.6`, `H.1`), its subsections included, each a list of cells as written; `None`

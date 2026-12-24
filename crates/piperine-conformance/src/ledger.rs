@@ -245,7 +245,7 @@ pub struct LedgerTable {
     pub name: String,
     /// What its rows are items of.
     pub kind: LedgerKind,
-    /// Whether its lane has judged every row (`# filled`); a skeleton is held to its coverage alone.
+    /// Whether its lane has judged every row (`# filled`); a skeleton is held to its coverage and its fingerprints alone.
     pub filled: bool,
     /// Its rows, in order.
     pub rows: Vec<LedgerRow>,
@@ -364,12 +364,11 @@ impl RuleLedger {
         faults
     }
 
-    /// The faults of every row of the filled tables: a rule reworded since the row was judged, a class that does not exist, a side with no proof, a proof
-    /// that names nothing.
+    /// The faults of the rows. Of a filled table: a rule reworded since the row was judged, a class that does not exist, a side with no proof, a proof that
+    /// names nothing. Of a skeleton: a rule reworded since its fingerprint was written.
     pub fn row_faults(&self, inventory: &SpecInventory, sources: &dyn ProofSources) -> Vec<String> {
         let items: BTreeMap<&str, &SpecItem> = inventory.items().iter().map(|item| (item.id.as_str(), item)).collect();
-        let judged = self.rows().filter(|(table, _)| table.filled);
-        judged.flat_map(|(table, row)| RowJudge { ledger: self, table, row, sources }.faults(items.get(row.item.as_str()).copied())).collect()
+        self.rows().flat_map(|(table, row)| RowJudge { ledger: self, table, row, sources }.faults(items.get(row.item.as_str()).copied())).collect()
     }
 
     /// Every row with its table.
@@ -402,6 +401,15 @@ impl RowJudge<'_> {
     /// Every fault of the row, whose item is `item` when the text has it.
     fn faults(&self, item: Option<&SpecItem>) -> Vec<String> {
         let mut found: Vec<String> = item.and_then(|item| self.reworded(item)).into_iter().collect();
+        if self.table.filled {
+            found.extend(self.judged());
+        }
+        found.into_iter().map(|fault| format!("{}: {fault}", self.table.place(self.row))).collect()
+    }
+
+    /// The faults of the row's class and cells.
+    fn judged(&self) -> Vec<String> {
+        let mut found = Vec::new();
         match ClassRule::of(self.table.kind, &self.row.class) {
             Some(rule) => {
                 found.extend(self.cell("accepts", &self.row.accepts, rule.accepts, RuleSide::Accepts));
@@ -413,7 +421,7 @@ impl RowJudge<'_> {
         if self.row.note.starts_with("proposed:") {
             found.push("the skeleton's proposal still stands in the note: judge it and take it out".to_string());
         }
-        found.into_iter().map(|fault| format!("{}: {fault}", self.table.place(self.row))).collect()
+        found
     }
 
     /// The fault of a row judged against another text than the one of today.
@@ -627,10 +635,14 @@ mod tests {
     }
 
     #[test]
-    fn a_skeleton_is_held_to_its_coverage_alone() {
-        let ledger = RuleLedger::of_texts(&[("part", "# skeleton\n8.1\t\t\t\t\t\n8.2\t\t\t\t\t\n8.3\t\t\t\t\t\nE0318\t\t\t\t\t\n")]);
+    fn a_skeleton_is_held_to_its_coverage_and_its_fingerprints() {
+        let row = |item: &SpecItem| format!("{}\t\t{}\t\t\tproposed: test:crate/lib::a::gone\n", item.id, item.fingerprint());
+        let skeleton = format!("# skeleton\n{}", Planted::inventory().items().iter().map(row).collect::<String>());
+        let ledger = RuleLedger::of_texts(&[("part", &skeleton)]);
         assert_eq!(ledger.coverage_faults(&Planted::inventory()), Vec::<String>::new());
         assert_eq!(ledger.row_faults(&Planted::inventory(), &Planted::sources()), Vec::<String>::new());
+        let reworded = SpecInventory::of_texts(&[("part.md", &Planted::SPECIFICATION.replace("two", "2"))]);
+        assert_eq!(ledger.row_faults(&reworded, &Planted::sources()).len(), 1);
     }
 
     #[test]

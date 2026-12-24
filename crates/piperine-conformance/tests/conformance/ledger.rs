@@ -1,10 +1,10 @@
 //! The ledger of the specification held to its text: a row per item, a proof per side, a proof that exists. Every table is held to its coverage; the rows of a
-//! table are judged once its first line says `# filled`.
+//! table are judged whole once its first line says `# filled`.
 
 use std::sync::OnceLock;
 
 use piperine_conformance::case_file::CaseFile;
-use piperine_conformance::inventory::{SectionRows, SpecInventory};
+use piperine_conformance::inventory::{SpecTableRows, SpecInventory};
 use piperine_conformance::ledger::{CitedCase, GapEntries, LedgerKind, ProofSources, RuleLedger};
 use piperine_repository_guards::{ItemScan, SourceTree, TestTarget, TestTargets};
 
@@ -13,7 +13,7 @@ use crate::cases::CaseSuite;
 /// The proofs of the workspace: its tests, its cases, the tables of the specification and `GAPS.md`.
 pub struct WorkspaceProofs {
     tests: TestTargets,
-    rows: SectionRows,
+    rows: SpecTableRows,
     gaps: GapEntries,
 }
 
@@ -24,7 +24,7 @@ impl WorkspaceProofs {
         SHARED.get_or_init(|| {
             let tree = SourceTree::of_workspace();
             let scan = ItemScan::of(&tree);
-            WorkspaceProofs { tests: TestTargets::of_workspace(&tree, &scan), rows: SectionRows::of_workspace(), gaps: GapEntries::of_workspace() }
+            WorkspaceProofs { tests: TestTargets::of_workspace(&tree, &scan), rows: SpecTableRows::of_workspace(), gaps: GapEntries::of_workspace() }
         })
     }
 

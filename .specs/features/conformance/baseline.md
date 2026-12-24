@@ -88,3 +88,13 @@ PIPERINE_CACHE_DIR=/var/tmp/piperine-cache-conformance-<lane> nice -n 19 /var/tm
 ```
 
 `run` exits 0 when a `require` fails (it does not judge): read `pass=` of every line. See `findings/census.md`.
+
+## 8. The first build
+
+`cargo test -p piperine-conformance -p piperine-abi-conformance`: green, no warning. `cargo test -p piperine-transpile --test compile external_library`: green.
+`cargo check -p piperine-cli --all-targets`: no warning. The guards are red on the base itself in 8 targets; of the failures, these are this feature's:
+
+| Guard | Why | Until |
+| ----- | --- | ----- |
+| `workspace_shape::instructions_list_the_kept_crates` | the two crates have no row in the table of `CLAUDE.md` | the user answers Question D |
+| `every_proof_names_a_test_that_exists` | the "Checks" of `tasks.md` name the tests the lanes write | the merge of the lanes |
