@@ -267,7 +267,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(crate::pom::PomResolution::Declaration(decl)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) => Some(decl),
             _ => None,
         }
     }
