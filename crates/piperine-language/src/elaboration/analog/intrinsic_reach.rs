@@ -227,9 +227,6 @@ impl AnalogLowering<'_, '_, '_> {
             analog.values().lower_inlined_closure(scope, source, body, origin.clone())
         })?;
         statements.extend(inner);
-        if statements.is_empty() && value.is_some() {
-            return value;
-        }
         Some(self.digital().inlined_block(statements, value, origin.clone()))
     }
 }
