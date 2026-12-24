@@ -21,10 +21,12 @@ impl LimitedJunction {
     fn context() -> AnalysisContext {
         let mut context = AnalysisContext::default();
         context.tolerances.reltol = 1e-10;
+        context.tolerances.vntol = 1e-12;
         context
     }
 
-    /// `d v(k) / d param` of the operating point, by two of them `step` to each side of `value`.
+    /// `d v(k) / d param` of the operating point, by two of them `step` to each side of `value`. The junction moves by 6e-3 of a
+    /// step of the source, so 1 mV leaves a curvature of 1e-8 of the slope.
     fn slope(instance: &str, param: &str, value: f64, step: f64) -> f64 {
         let at = |value: f64| {
             let mut bench = Self::bench();
@@ -47,7 +49,7 @@ fn the_transfer_function_of_a_limited_junction_is_the_slope_of_its_operating_poi
     let mut bench = LimitedJunction::bench();
     let options = TransferFunctionAnalysisOptions { output: AnalogVariable::Node(bench.node("k")), output_ref: None, input: bench.stimulus("v1") };
     let found = bench.circuit().transfer_function(options, LimitedJunction::context()).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{error}"));
-    LimitedJunction::assert("gain", LimitedJunction::slope("v1", "dc", 5.0, 1e-2), found.gain);
+    LimitedJunction::assert("gain", LimitedJunction::slope("v1", "dc", 5.0, 1e-3), found.gain);
 }
 
 #[test]
@@ -57,7 +59,7 @@ fn the_pole_of_a_limited_junction_is_that_of_its_operating_point() {
     let options = PoleZeroOptions { input: bench.stimulus("v1"), output: AnalogVariable::Node(bench.node("k")), output_ref: None };
     let poles = bench.circuit().pz(options, LimitedJunction::context()).and_then(|solver| solver.poles()).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(poles.len(), 1, "one capacitance: {poles:?}");
-    LimitedJunction::assert("pole", -1.0 / (1e3 * 1e-6 * LimitedJunction::slope("v1", "dc", 5.0, 1e-2)), poles[0].re);
+    LimitedJunction::assert("pole", -1.0 / (1e3 * 1e-6 * LimitedJunction::slope("v1", "dc", 5.0, 1e-3)), poles[0].re);
 }
 
 #[test]
