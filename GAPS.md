@@ -116,8 +116,8 @@ blocks.
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L122 | a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` written in a closure that is called through its value (the limiter of a `limit`, the kernel of a `convolve`), owner `user`; bound to a name outside the closure and read in it, it runs | §14 rules 3a, 5 | `a call of `delay` in a closure that is called through its value` | S |
-| L123 | a call of `ac_stim` or `bound_step` in a loop whose trip count is not known at elaboration (a `while`, a `loop`, a `for` over a bound of the run), owner `user`; a loop of known count is unrolled and runs, and so does one that reads a body `let` that holds the call | §14.2.1, §14.10.1 | `a call of `ac_stim` in a loop whose trip count is not known at elaboration` | S |
+| L122 | a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` written in a closure that is called through its value (the limiter of a `limit`, the kernel of a `convolve`), owner `user`; bound to a name outside the closure and read in it, it runs | §14 rules 3a, 5 | `P0001`: "a call of `delay` in a closure that is called through its value" | S |
+| L123 | a call of `ac_stim` or `bound_step` in a loop whose trip count is not known at elaboration (a `while`, a `loop`, a `for` over a bound of the run), owner `user`; a loop of known count is unrolled and runs, and so does one that reads a body `let` that holds the call and whose value cannot fault and writes no record | §14.2.1, §14.10.1 | `P0001`: "a call of `ac_stim` in a loop whose trip count is not known at elaboration", "a `let` that holds a call of `ac_stim`, whose value can fault or writes a record, read in a loop whose trip count is not known at elaboration" | S |
 | L125 | an operand of a module with a result that a placed child places, read by the parent (`r.h.x` with `pub let h = H(i(p));`), where the operand reads a flow the child contributes to or an `inflow()`, owner `user`; the flow is of the child's body, which gives its parents its `let`s and no operand. Bound to a `pub let` of the child, it runs | §8.2.8, §11 rule 1 | `E0353`, `is read where no sum and no unknown of the code holds it` | S |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
@@ -128,7 +128,7 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `a commit at a run-time index that chooses among 8192 elements of a value` | S |
+| L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `P0001`: "a commit at a run-time index that chooses among 8192 elements of a value" | S |
 
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps

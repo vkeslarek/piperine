@@ -4,7 +4,7 @@
 
 
 use piperine_language::pom::Design;
-use piperine_language::types::Types;
+use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 
@@ -157,4 +157,15 @@ fn clone_as_a_method_is_e0161() {
 fn a_generic_function_held_and_never_called_is_e0181() {
     // T599: nothing gives `T`: one `E0181`, at the name
     CheckedSource::assert_refused(&CheckedSource::source("fn idf<T>(x: T) -> T { x }", "let g = idf;"), "E0181", "never called");
+}
+
+#[test]
+fn a_generic_function_given_to_a_method_of_an_open_literal_takes_its_arguments_from_the_bound() {
+    // §1.4.4, §3.8.6: `F: Fn(T) -> U` of `map` gives `idf` its `T`, whatever the width of the literal the receiver holds is still to
+    // be; one with its argument written fixes that width instead, as a function that is not generic does
+    let items = "fn idf<T>(x: T) -> T { x }";
+    for (value, width) in [("Some(3.0).map(idf)", 64), ("Some(3.0f32).map(idf)", 32), ("Some(3.0).map(idf::<f64>)", 64), ("Some(3.0).map(idf::<f32>)", 32)] {
+        let found = CheckedSource::standard_local_types(items, &format!("let k = {value}.unwrap_or(0.0);"), &["k"]);
+        assert_eq!(found.into_iter().map(Some).collect::<Vec<_>>(), [CheckedType::float(width)], "{value}");
+    }
 }

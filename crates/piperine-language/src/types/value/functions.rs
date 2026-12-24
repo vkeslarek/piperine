@@ -100,7 +100,7 @@ impl ExpressionTyping<'_, '_> {
         for child in data.children.iter().copied() {
             let DeclarationKind::FnParam(p) = &self.state.design.declaration_data(child).kind else { continue };
             let ty = match p {
-                FnParamData::Named { value_type: ty } => self.lower_reference_type(*ty),
+                FnParamData::Named { value_type: ty } => self.lower_signature_type(*ty),
                 FnParamData::SelfValue => self.self_parameter(decl, child),
                 FnParamData::Variadic { value_type: ty } => {
                     let written = self.lower_type(*ty);
@@ -113,7 +113,7 @@ impl ExpressionTyping<'_, '_> {
             params.push((child, ty));
         }
         let ret = match f.return_type {
-            Some(r) => self.lower_reference_type(r),
+            Some(r) => self.lower_signature_type(r),
             None => Some(CheckedType::Unit),
         };
         ok &= ret.is_some();
@@ -150,10 +150,12 @@ impl ExpressionTyping<'_, '_> {
             self.state.values.set_fn_where(false);
         }
         for (param, ty) in parts.params {
-            match ty {
+            // the `self` of an `impl` for `N: Discrete<T>` is the carrier a parameter of that bound is; its signature keeps the type the
+            // `impl` is written for, which the receiver is matched with
+            match ty.and_then(|ty| if f.body.is_some() { self.carriers().carrier_of_parameter(ty) } else { Some(ty) }) {
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
-                    let ty = self.read_in_the_body(ty);
+                    let ty = self.parameter_in_the_body(param, ty);
                     self.state.result.locals.insert(param, ty);
                 }
                 None => {

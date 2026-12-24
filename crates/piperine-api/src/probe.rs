@@ -112,10 +112,12 @@ pub enum Column {
         /// Index in the analog solution.
         index: usize,
     },
-    /// A discrete net, by its id in the digital plan, with its type.
+    /// A discrete net, by its id in the digital plan and its path, with its type.
     Net {
         /// Net identifier in the digital plan.
         id: u32,
+        /// Full path of the net, which its changes are named by: the column of a port of a child is labelled by the port.
+        path: String,
         /// Type used to decode the value.
         value_type: ValueType,
     },
@@ -820,7 +822,7 @@ impl Probe {
             }
             Probe::Net { path, value_type: ty, .. } | Probe::Param { path, value_type: ty } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, path: path.clone(), value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
+                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, path: path.clone(), value_type: ty.clone() } } else { Column::Net { id: at, path: path.clone(), value_type: ty.clone() } })
             }
         }
     }

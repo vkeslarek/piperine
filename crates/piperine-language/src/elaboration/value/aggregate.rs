@@ -401,7 +401,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Struct { fields, .. } => self.named_fields(fields)?,
             _ => return None,
         };
-        let mut test = self.emit(Expression::IsVariant { expression: whole, variant: position }, ValueType::Bool, origin.clone());
+        let mut test = self.variant_test(scope, whole, position, origin.clone());
         let mut bindings = Vec::new();
         for (index, inner, binding) in fields {
             let again = self.read_subject(scope, subject, origin.clone())?;
@@ -418,6 +418,20 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         Some(PatternTest { test: Some(test), bindings })
+    }
+
+    /// Whether `whole` is the variant `variant`. Where no local is bound (the guard of an event) the scrutinee is read again at each
+    /// test: of a variant written in place whose fields cannot fault the answer is known, and nothing it holds is read for it.
+    fn variant_test(&mut self, scope: &ElaboratorScope, whole: LoweredExpr, variant: u32, origin: IrOrigin) -> LoweredExpr {
+        let written = match self.state.builder.expression_kind(whole) {
+            Some(Expression::VariantOf { variant: written, .. }) if scope.digital.no_locals => Some(*written),
+            _ => None,
+        };
+        let test = match written {
+            Some(written) if !self.digital().can_fault(whole) => Expression::Bool(written == variant),
+            _ => Expression::IsVariant { expression: whole, variant },
+        };
+        self.emit(test, ValueType::Bool, origin)
     }
 
     /// `[a, b]`, `[first, .., last]` and `[head, rest @ ..]` over an array (§1.6.7): each sub-pattern

@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 
 use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::declaration::{AliasData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
+use super::super::declaration::{AliasData, DeclarationKind, FnParamData, GenerationData, GenericParamData};
 use super::super::declaration::BehaviorData;
 use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
@@ -610,16 +610,7 @@ impl Names<'_, '_> {
         let design = self.context.design;
         let BodyPatternKind::Identifier { name, sub: None, .. } = &design.pattern_node(id).kind else { return None };
         let res = self.lookup(&name.text, Prefer::Values, &mut Vec::new())?;
-        let names_one = match res {
-            PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
-                DeclarationKind::Const(_) => true,
-                DeclarationKind::Variant(v) => v.form == DeclaredFieldsForm::Unit,
-                DeclarationKind::Struct(s) => s.form == DeclaredFieldsForm::Unit,
-                _ => false,
-            },
-            _ => false,
-        };
-        names_one.then_some(res)
+        self.context.is_tested_by_a_pattern(res).then_some(res)
     }
 
     /// Resolve the paths a pattern mentions (constants, variants, struct

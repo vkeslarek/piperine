@@ -24,6 +24,13 @@ impl NatureSource {
         let err = Types::check(&design, "Top").expect_err("expected diagnostics");
         (src, err)
     }
+
+    /// The diagnostics of checking every item of `NATURES` followed by `body`, placed or not, and the source.
+    fn model_diagnostics(body: &str) -> (String, Vec<DesignDiagnostic>) {
+        let src = format!("{NATURES}{body}");
+        let err = Types::check_model(&CheckedSource::design_of(&src)).expect_err("expected diagnostics");
+        (src, err)
+    }
 }
 
 #[test]
@@ -281,6 +288,28 @@ fn an_expression_on_a_carrier_port_that_is_not_in_is_e0315() {
         assert_eq!(CheckedSource::codes(&d), ["E0315"], "{args}");
         assert!(d[0].diagnostic.message.contains("`p`") || d[0].diagnostic.message.contains("`n`"), "{}", d[0].diagnostic.message);
         assert!(["2.0 * v(a)", "1.0", "true"].contains(&CheckedSource::snippet(&src, &d[0])), "{}", CheckedSource::snippet(&src, &d[0]));
+    }
+}
+
+#[test]
+fn a_default_that_reads_itself_or_a_later_param_is_e0321_in_a_module_never_placed() {
+    // §8.1.16: the default is an expression over earlier params, a rule of the module as written: `Cell` has no instance
+    let cell = |params: &str| format!("module Cell(a: E) {{ {params} }}\nmodule Top(a: E) {{ }}");
+    for (params, at, read) in [
+        ("x: f64 = y; y: f64 = 1.0;", "y", "`y`"),
+        ("x: f64 = x;", "x", "`x`"),
+        ("w: f64 = 1.0; x: f64 = 2.0 * (w + y); y: f64 = 1.0;", "2.0 * (w + y)", "`y`"),
+        ("x: f64 = { let t = y; t }; y: f64 = 1.0;", "{ let t = y; t }", "`y`"),
+    ] {
+        let (src, d) = NatureSource::model_diagnostics(&cell(params));
+        assert_eq!(CheckedSource::codes(&d), ["E0321"], "{params}: {:?}", CheckedSource::messages(&d));
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{params}");
+        assert!(d[0].diagnostic.message.contains(read), "{params}: {}", d[0].diagnostic.message);
+    }
+    // an earlier param, and a param of one name of another module bound in a template's block
+    let design = CheckedSource::design_of(&format!("{NATURES}{CELLS}{}", cell("x: f64 = 1.0; y: f64 = x + 1.0; part: Other = Other { cs: y }; cs: f64 = 2.0;").replace("module Cell(", "module Holder(")));
+    if let Err(found) = Types::check_model(&design) {
+        panic!("{:?}", CheckedSource::messages(&found));
     }
 }
 

@@ -18,7 +18,7 @@ impl ModuleTyping<'_, '_> {
         let mut found = Vec::new();
         for item in items.iter().copied() {
             match &self.state.design.declaration_data(item).kind {
-                DeclarationKind::Generation(_) => found.extend(self.generated_items(&self.state.design.declaration_data(item).children)),
+                DeclarationKind::Generation(_) => found.extend(self.generated_items(&self.state.design.module_items(&self.state.design.declaration_data(item).children))),
                 _ => found.push(item),
             }
         }
@@ -43,7 +43,12 @@ impl ModuleTyping<'_, '_> {
 
     /// `element` as the array a generation `for` around `decl` makes of it, nested once for each (§8.2.23).
     pub(in crate::types) fn generated_type(&mut self, decl: DeclarationId, element: CheckedType) -> CheckedType {
-        self.state.design.generation_loops(decl).into_iter().rev().fold(element, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
+        self.generated_below(decl, 0, element)
+    }
+
+    /// [`Self::generated_type`] to a name inside the `inside` outermost of the `for`s around `decl`: the array of the others.
+    pub(in crate::types) fn generated_below(&mut self, decl: DeclarationId, inside: usize, element: CheckedType) -> CheckedType {
+        self.state.design.generation_loops(decl).into_iter().skip(inside).rev().fold(element, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
     }
 
     /// The generation `for`s of `decl` the reader `expr` is not inside: the levels of its array the reader sees whole.
@@ -107,7 +112,8 @@ impl ModuleTyping<'_, '_> {
         if declarations {
             self.generation_header(decl, generation);
         }
-        for child in data.children.iter().copied() {
+        // a bundle signal is followed by the fields it stands for, as in the body itself
+        for child in self.state.design.module_items(&data.children) {
             match self.state.design.declaration_data(child).kind {
                 DeclarationKind::Param(_) => {
                     if declarations {

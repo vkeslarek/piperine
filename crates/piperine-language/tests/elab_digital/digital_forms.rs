@@ -108,11 +108,12 @@ fn an_array_port_of_nodes_takes_every_array_its_elements_name() {
 #[test]
 fn a_drive_of_a_value_that_runs_a_loop_runs_it_wherever_the_loop_is_written() {
     // §8.2 and §3.2: a `let` of the module, a function, the result of a module and a closure given to a param each stand for a value;
-    // the loop that makes it runs over locals of the drives, whichever of them holds it
+    // the loop that makes it runs over locals of the drives, whichever of them holds it. The result of a module is the last expression
+    // of its body (§8.3.2), here a block: a `for` among the items is a generation and holds no assignment (§10 rule 8)
     let loops = "{ let s = 0.0; for k in 0..3 { s += x * (k as f64); } s }";
     for (items, value) in [
         (format!("fn f(x: f64) -> f64 {loops}"), "f(c as f64)"),
-        (format!("module M(x: f64) -> f64 {loops}"), "M(2.0)"),
+        (format!("module M(x: f64) -> f64 {{ {loops} }}"), "M(2.0)"),
         (String::new(), "z"),
         (String::new(), "g(c as f64)"),
     ] {

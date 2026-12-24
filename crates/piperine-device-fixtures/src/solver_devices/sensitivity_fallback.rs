@@ -186,6 +186,67 @@ impl DeviceImplementation for SilentLimit {
     }
 }
 
+/// A current `g * x` behind a limit whose unlimited input `x = scale * v(p)` declares no partial against `scale`: `g` has a
+/// declared partial, the value the limit holds, and `scale` moves that value.
+/// pins: scale=0 (PARAM F64, 1e-3); g=1 (PARAM F64, 1e-3); p=2 (PORT)      limits: x      terms: T0 FLOW{p, GROUND} "i"
+/// fn 0 "limit": reads [p, scale] writes [x.PROPOSED, x.VALUE] partials (0<-p)
+/// fn 1 "i": reads [x, g] writes [T0] partials (0<-x) (0<-g)
+pub struct ScaledLimit;
+static SCALED_LIMIT: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl ScaledLimit {
+    /// The shape of `ScaledLimit`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let scale = ShapeParts::real_parameter(&mut builder, "scale", Some(&G_DEFAULT));
+        let g = ShapeParts::real_parameter(&mut builder, "g", Some(&G_DEFAULT));
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let x = builder.limit(LimitSpecification::new("x").origin(ORIGIN));
+        let current = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground).origin(ORIGIN));
+        let mut limit = FunctionSpecification::new("limit").origin(ORIGIN);
+        let read_p = limit.read::<f64>(Read::continuous_pin_value(p));
+        limit.read::<f64>(Read::discrete_pin_value(scale));
+        let proposed = limit.write::<f64>(Write::limit_proposed(x));
+        limit.write::<f64>(Write::limit_value(x));
+        limit.partial(proposed, read_p);
+        builder.function(limit);
+        let mut flow = FunctionSpecification::new("i").origin(ORIGIN);
+        let (read_x, read_g) = (flow.read::<f64>(Read::limit_value(x)), flow.read::<f64>(Read::discrete_pin_value(g)));
+        let write = flow.write::<f64>(Write::term_value(current));
+        flow.partial(write, read_x);
+        flow.partial(write, read_g);
+        builder.function(flow);
+        builder.freeze().expect("the scaled limit freezes")
+    }
+
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<ScaledLimit>(&SCALED_LIMIT, "ScaledLimit")
+    }
+}
+
+impl DeviceImplementation for ScaledLimit {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ScaledLimit::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ScaledLimit, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (input, factor) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
+        frame.write(WritePosition::at(0), &(factor * input))?;
+        if function.position() == 0 {
+            frame.write(WritePosition::at(1), &(factor * input))?;
+            frame.partials(&[factor])
+        } else {
+            frame.partials(&[factor, input])
+        }
+    }
+}
+
 /// A conductance `g` beside a convolution of the same voltage whose steady gain is `2 * g`, taken from a discrete pin that a
 /// function computes with no partial: at an equilibrium `i = 3 * g * v(p)`.
 /// pins: g=0 (PARAM F64, 1e-3); gain=1 (PRIVATE F64); p=2 (PORT)

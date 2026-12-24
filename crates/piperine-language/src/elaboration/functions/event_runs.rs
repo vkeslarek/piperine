@@ -308,7 +308,7 @@ impl FunctionLowering<'_, '_, '_> {
         let locals = scope.values.locals.len();
         let tests = match selector {
             SymbolicSelector::Condition(condition) => {
-                let lowered = self.values().lower_expression(scope, condition)?;
+                let lowered = self.analog().lower_guard_tests(scope, |values, scope| Some(vec![values.lower_expression(scope, condition)?]))?.pop()?;
                 vec![if holds { lowered } else { self.negated(lowered, condition) }]
             }
             SymbolicSelector::Pattern { subject, pattern } => {
@@ -341,7 +341,7 @@ impl FunctionLowering<'_, '_, '_> {
         let before = Environment::of(scope);
         let held = scope.digital.no_locals;
         scope.digital.no_locals = held || names_read;
-        let tests = self.values().standalone_arm_tests(scope, scrutinee, earlier, arm);
+        let tests = self.analog().lower_guard_tests(scope, |values, scope| values.standalone_arm_tests(scope, scrutinee, earlier, arm));
         scope.digital.no_locals = held;
         before.restore(scope);
         tests

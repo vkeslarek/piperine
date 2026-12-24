@@ -16,7 +16,7 @@ use crate::types::{ConstTerm, FoldValues, Length, LengthMeasure, Obligation, Sub
 struct LengthReading {
     /// The params of the module, as the evaluator reads them.
     params: Bindings,
-    /// Every integer parameter and param by its declaration.
+    /// Every parameter and param by its declaration.
     values: FoldValues,
 }
 
@@ -24,9 +24,7 @@ impl LengthReading {
     /// `params` of a module with `generic`, the integers its generic arguments stand for.
     fn new(params: Bindings, generic: FoldValues) -> LengthReading {
         let mut values = generic;
-        for (param, number) in params.integers() {
-            u128::try_from(number).into_iter().for_each(|number| values.bind_number(param, number));
-        }
+        values.bind_params(&params);
         LengthReading { params, values }
     }
 }
@@ -55,6 +53,11 @@ impl FunctionLowering<'_, '_, '_> {
                     let (wanted, given) = (self.length_read(expected, &wanted), self.length_read(found, &reading));
                     let lengths = self.compared((name.as_str(), *measure), (*file, *span), (expected, wanted), (found, given));
                     lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ_in((*meeting, *measure), &name, (wanted, given), *span)))
+                }
+                // folded as the lengths are, by the evaluator of the body, which reads a param of any type
+                Obligation::Constant { expression, file, span, under } if under.is_empty() => {
+                    let value = self.length_read(&Length::Generic(ConstTerm::Expression(*expression)), &reading);
+                    Self::constant_fault(&name, (*file, *span), value.and_then(|value| u128::try_from(value).ok()))
                 }
                 Obligation::Where { .. } | Obligation::Constant { .. } => self.length_fault(&name, &obligation, &reading.values),
             };

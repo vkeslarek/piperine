@@ -4,7 +4,7 @@
 //! is the type of those levels (§12.1.9). One drive per element: the book tells a definition of one element from the
 //! commits of another (`E0221` only when they share an element).
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PlacePart, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BundlePlace, DeclarationId, DeclarationKind, PlacePart, PomResolution};
 
 use super::CarrierTyping;
 use crate::evaluation::ConstPosition;
@@ -280,19 +280,19 @@ impl CarrierTyping<'_, '_> {
         self.element_reached(declared, &steps)
     }
 
-    /// The elements of the leaf `decl` the element indexes `indexes` of an array of bundles name (`lanes[k]` given to a bundle
-    /// port reaches the element `k` of each of its leaves, struct of arrays): the whole leaf when there is none.
-    pub(in crate::types) fn element_of_indexes(&mut self, decl: DeclarationId, indexes: &[BodyExpressionId]) -> Element {
-        if indexes.is_empty() {
+    /// The elements of the leaf `place` its element indexes name (`lanes[k]` given to a bundle port reaches the element `k` of each
+    /// of its leaves, struct of arrays): the whole leaf when there is none.
+    pub(in crate::types) fn element_of_place(&mut self, place: &BundlePlace) -> Element {
+        if place.elements.is_empty() {
             return Element::Whole;
         }
-        let port_ty = match &self.state.design.declaration_data(decl).kind {
+        let written = match &self.state.design.declaration_data(place.declaration).kind {
             DeclarationKind::Port(p) => p.value_type,
             DeclarationKind::Signal(s) => s.value_type,
             _ => return Element::Whole,
         };
-        let Some(declared) = self.port_type(port_ty) else { return Element::Whole };
-        let steps: Vec<ElementTargetStep> = indexes.iter().map(|index| ElementTargetStep::Index(*index)).collect();
+        let Some(declared) = self.port_type(written).map(|declared| self.modules().generated_below(place.declaration, place.inside, declared)) else { return Element::Whole };
+        let steps: Vec<ElementTargetStep> = place.elements.iter().map(|index| ElementTargetStep::Index(*index)).collect();
         self.element_reached(declared, &steps)
     }
 

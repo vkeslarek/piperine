@@ -10,7 +10,7 @@
 //! the module placed declares ([`PlacedTerm`](super::placed_term::PlacedTerm)).
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, BodyExpressionId, Design, FileId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, Design, FileId};
 
 use super::GenericsSolver;
 use crate::types::{CheckedType, ConstTerm, DeferredLength, Length, LengthMeasure, Substitution};
@@ -83,6 +83,14 @@ impl Obligation {
         self.terms().iter().flat_map(ConstTerm::placed_terms).any(|placed| placed.placement() == value)
     }
 
+    /// The module that writes the const expression the obligation folds, whose bodies know it: the check of another module reads the
+    /// types of its params too. `None` for a comparison, which belongs to the module where the two meet.
+    fn written_in(&self, design: &Design) -> Option<DeclarationId> {
+        let Obligation::Constant { expression, .. } = self else { return None };
+        let owner = design.expression_node(*expression).owner;
+        std::iter::successors(Some(owner), |declaration| design.declaration_data(*declaration).parent).find(|declaration| matches!(design.declaration_data(*declaration).kind, DeclarationKind::Module(_)))
+    }
+
     /// Whether a term of it is known only in a body of the module being checked.
     fn is_known_in_a_body(&self, design: &Design) -> bool {
         self.terms().iter().any(|term| term.is_known_in_a_body(design))
@@ -93,11 +101,17 @@ impl GenericsSolver<'_, '_> {
     /// Records `obligation` where it is discharged: under the value given to a placed module when it reads what that placement
     /// gives, under the module being checked when it reads a param of a module, else under the generic item being checked, when
     /// there is one.
-    pub(in crate::types) fn defer(&mut self, obligation: Obligation) {
+    pub(in crate::types) fn defer(&mut self, mut obligation: Obligation) {
         let design = self.state.design;
         if obligation.is_known_in_a_body(design) {
             let given = self.state.generics.given().filter(|given| obligation.reads_the_placement_of(*given));
-            let list = match (given, self.state.generics.module()) {
+            let checked = self.state.generics.module();
+            let module = obligation.written_in(design).or(checked);
+            // what the module being checked gives is no part of what another writes
+            if module != checked && let Obligation::Constant { under, .. } = &mut obligation {
+                under.clear();
+            }
+            let list = match (given, module) {
                 (Some(given), _) => self.state.result.given_obligations.entry(given).or_default(),
                 (None, Some(module)) => self.state.result.body_obligations.entry(module).or_default(),
                 (None, None) => return,

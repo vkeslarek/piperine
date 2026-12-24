@@ -709,7 +709,10 @@ impl Length {
             Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
             Length::Generic(ConstTerm::Given(given)) => format!("{{{}}}", given.name(design)),
             Length::Generic(ConstTerm::Placed(placed)) => Length::Generic(placed.term().clone()).name(design),
-            Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+            Length::Generic(ConstTerm::Width(ty)) => match &**ty {
+                CheckedType::Param(param) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+                open => format!("{}::WIDTH", open.source_name(design)),
+            },
             Length::Generic(ConstTerm::Inferred(_)) => "_".to_string(),
         }
     }
@@ -782,9 +785,9 @@ pub enum ConstTerm {
     /// A term of a placed module read through the placement: the `n` of `t: [f64; n]` in `c.t`. It has the value the params of that
     /// instance give it, in the body that places it.
     Placed(Box<PlacedTerm>),
-    /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
-    /// instantiated with.
-    Width(DeclarationId),
+    /// The `WIDTH` of the `Repr` of a type (§2) that reads a parameter, `T::WIDTH` or `Option::<T>::WIDTH`: the number of levels the
+    /// type has once its parameters are instantiated.
+    Width(Box<CheckedType>),
     /// The width of the float type of an unsuffixed float literal (§1.4.2), by its number: an inference variable of the
     /// body (§1.4.4) that the first use that fixes it settles, `64` when nothing does. `Float<_>` with this width is the type
     /// of such a literal while it is open.

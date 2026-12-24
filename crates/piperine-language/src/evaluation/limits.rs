@@ -1,5 +1,5 @@
-//! The three limits of a required evaluation (Appendix C.2, P3.8) and the counter of its steps. An evaluation that does not
-//! end is cut at a limit and reported, never left to hang: the step and specialisation limits are `E0106`, the instance depth
+//! The limits of a required evaluation (Appendix C.2, P3.8) and the counter of its steps. An evaluation that does not
+//! end is cut at a limit and reported, never left to hang: the step, specialisation and type size limits are `E0106`, the instance depth
 //! `E0341`. The numbers are the defaults of C.2.1.
 
 /// The bounds that make an evaluation end: held in one value so a test or a host may move them together.
@@ -9,14 +9,17 @@ pub struct EvaluationLimits {
     pub steps: u64,
     /// The specialisations of one function. The next is `E0106`.
     pub specialisations: usize,
+    /// The parts of one type: the type itself, each of its type and const arguments and the types of its fields, an array counting its
+    /// element once. A type with more is `E0106`.
+    pub type_parts: usize,
     /// The nesting of instances. The next nesting is `E0341`.
     pub instance_depth: usize,
 }
 
 impl Default for EvaluationLimits {
-    /// The defaults of C.2.1: 2^24 steps, 1 024 specialisations of one function, an instance depth of 1 024.
+    /// The defaults of C.2.1: 2^24 steps, 1 024 specialisations of one function, 65 536 parts of one type, an instance depth of 1 024.
     fn default() -> Self {
-        EvaluationLimits { steps: 1 << 24, specialisations: 1024, instance_depth: 1024 }
+        EvaluationLimits { steps: 1 << 24, specialisations: 1024, type_parts: 1 << 16, instance_depth: 1024 }
     }
 }
 
@@ -29,6 +32,16 @@ impl EvaluationLimits {
     /// Whether `count` specialisations of one function pass the specialisation limit.
     pub fn passed_by_specialisations(&self, count: usize) -> bool {
         count > self.specialisations
+    }
+
+    /// What `E0106` says of a type with more parts than one may have.
+    pub fn type_message(&self) -> String {
+        format!("this type has more than {} parts (Appendix C.2)", self.type_parts)
+    }
+
+    /// What `E0106` says of an instance of the item `name` whose arguments make such a type.
+    pub fn instance_type_message(&self, name: &str) -> String {
+        format!("specialising `{name}` makes a type of more than {} parts (Appendix C.2)", self.type_parts)
     }
 
     /// Whether an instance nested `depth` levels deep passes the instance depth.

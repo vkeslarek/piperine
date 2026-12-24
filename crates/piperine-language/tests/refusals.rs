@@ -315,8 +315,10 @@ impl RefusalLedger {
     /// Less what phase 6 emptied at its end: the forms of the syntax the checker types, the values, places, names, types
     /// and events the check refuses with the code of their rule, and the forms that run. Less the last of the `Analog`
     /// family, the record that reads a flow a statement with a later record adds to: the records leave their statements (`record_order.rs`).
+    /// Plus the four `GAPS.md` L121 to L123 own: a call of a site in a closure called through its value, one in a loop of no known count,
+    /// a `let` that holds one read in such a loop, and a commit that chooses among too many elements.
     fn family_sums() -> [(&'static str, usize); 1] {
-        [("Value", 4)]
+        [("Value", 8)]
     }
 }
 
@@ -333,7 +335,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 4, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 8, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -345,7 +347,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 4, "the one sum is 4; the table had 510 rows");
+    assert_eq!(total, 8, "the one sum is 8; the table had 510 rows");
 }
 
 /// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows

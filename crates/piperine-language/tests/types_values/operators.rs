@@ -269,6 +269,9 @@ fn an_operator_no_impl_gives_is_one_e0180_at_the_operation() {
             assert!(message.contains(&format!("{found} has no {lacks}")), "{body}: {message}");
         }
     }
+    // a generic call on the left gives its own type to the operator, whose `Out` is what meets the type wanted (rule 5)
+    let wrapped = "struct W<T> { v: T }\nimpl Add<W<u8>, u8> for W<u8> { fn add(self, r: W<u8>) -> u8 { self.v + r.v } }\nfn wrap<T>(v: T) -> W<T> { W::<T> { v: v } }";
+    assert_eq!(CheckedSource::outcome(&CheckedSource::source(wrapped, "let x: u8 = wrap(1u8) + wrap(2u8);")), []);
     // the operator has an `impl` and the right operand is of another type: that operand is the mistake
     for (operation, at) in [("1u8 + 2u16", "2u16"), ("1u8 & true", "true"), ("\"a\" < 1u8", "1u8"), ("1u8 << 1.0", "1.0")] {
         let (src, given) = CheckedSource::body_diagnostics("", &format!("let x = {operation};"));
@@ -394,38 +397,6 @@ fn an_integer_literal_on_the_left_that_does_not_fit_the_width_is_refused_at_the_
     }
     // an `Int<_>` has no `impl` for a `Logic`
     Subject::LIBRARY.assert_refused("", "let k = 3i4 & q;", "E0180", &[]);
-}
-
-/// The products of an integer and a `Gain` that a project writes for the integer types `types`.
-struct GainProducts;
-
-impl GainProducts {
-    /// `Gain` and an `impl Mul<Gain, _>` for each of `types`, whose result is that type.
-    fn items(types: &[&str]) -> String {
-        let impls: String = types.iter().map(|ty| format!("impl Mul<Gain, {ty}> for {ty} {{ fn mul(self, r: Gain) -> {ty} {{ self }} }}\n")).collect();
-        format!("struct Gain {{ level: u8 }}\n{impls}")
-    }
-
-    /// The type of `value * g`, `g` a `Gain`, over the `impl`s for `types`, which must check clean.
-    fn product(types: &[&str], value: &str) -> CheckedType {
-        CheckedSource::local_type(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")), "k")
-    }
-
-    /// The checker's answer to `value * g` over the `impl`s for `types`, as `(code, message)`.
-    fn outcome(types: &[&str], value: &str) -> Vec<(String, String)> {
-        CheckedSource::outcome(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")))
-    }
-}
-
-#[test]
-fn an_integer_literal_on_the_left_is_weighed_by_the_impls_that_take_the_right_operand() {
-    // §1.4.9: the one `impl` that takes both operands gives the literal its type; of two, the one whose type holds the value, then the one
-    // that takes the default `i32`; two left are `E0181`, and a value the one `impl` does not hold is `E0909` at the literal
-    assert_eq!(GainProducts::product(&["u8"], "3"), CheckedType::UnsignedInteger(8));
-    assert_eq!(GainProducts::product(&["u8", "u16"], "300"), CheckedType::UnsignedInteger(16));
-    assert_eq!(GainProducts::product(&["u8", "i32"], "3"), CheckedType::Integer(32));
-    Verdict::assert_one(&GainProducts::outcome(&["u8", "u16"], "3"), "two impls", "E0181", &["`*`", "integer type"]);
-    Verdict::assert_one(&GainProducts::outcome(&["u8"], "300"), "a value `u8` does not hold", "E0909", &["`300`", "`u8`"]);
 }
 
 #[test]

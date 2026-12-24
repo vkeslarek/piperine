@@ -24,6 +24,7 @@ impl ExpressionTyping<'_, '_> {
         if !expected.is_carrier_element() || !matches!(expected.innermost(), CheckedType::Carrier { .. }) {
             return false;
         }
+        let expected = &self.resolved(expected);
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => {

@@ -423,6 +423,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::ForwardedConductance>(solver_devices::sensitivity_fallback::ForwardedConductance::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::SilentGain>(solver_devices::sensitivity_fallback::SilentGain::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::SilentLimit>(solver_devices::sensitivity_fallback::SilentLimit::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::ScaledLimit>(solver_devices::sensitivity_fallback::ScaledLimit::module(), Check::Generic),
         ]
     }
 

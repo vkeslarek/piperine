@@ -404,14 +404,14 @@ fn a_placement_in_generation_reads_a_param_of_its_module_and_the_loop_variable()
 #[test]
 fn a_param_in_generation_over_a_param_and_the_loop_variable_reads_through_three_levels() {
     // §8.2.8, §8.2.23: `R.k` and `R.twice` of a cell whose `k` the placement gives over a param of its module and the loop
-    // variable (`k: m3 + (j as f64)`): the loop variable is a constant of the iteration, so the params the value reads are the
-    // module's own (`m3`, then `m4`, then the reader's `m = 1.5`), each fixed by its placement, and the reader reads each
-    // iteration's `k` (`cells[1]`: 0.75 + 1, `cells[0]`: 0.75)
+    // variable (`k: m3 + (j as f64)`): the loop variable is a constant of the iteration, and `m3` is `m4 * 0.5` with `m4` the reader's
+    // own `m`. No position here needs a constant, so none of them is structural (§8.1.2): the reader reads each iteration's `k` over
+    // `m` in place, and a host write of `m` reaches it
     let models = format!(
         "{MODELS}module GRows(a: Electrical) {{ m3: f64 = 1.0; for j in 0..2 {{ pub let cells = Cell(a) {{ k: m3 + (j as f64) }}; }} }}\n\
          module GTower(a: Electrical) {{ m4: f64 = 1.0; pub let rows = GRows(a) {{ m3: m4 * 0.5 }}; }}\n"
     );
-    for (read, lowered) in [("p.rows.cells[1].k", "direct 1.75"), ("p.rows.cells[1].twice", "direct (1.75 * 2.0)"), ("p.rows.cells[0].k", "direct 0.75"), ("p.rows.cells[0].twice", "direct (0.75 * 2.0)")] {
+    for (read, lowered) in [("p.rows.cells[1].k", "direct ((m * 0.5) + (1i32 as f64))"), ("p.rows.cells[1].twice", "direct (((m * 0.5) + (1i32 as f64)) * 2.0)"), ("p.rows.cells[0].k", "direct ((m * 0.5) + (0i32 as f64))"), ("p.rows.cells[0].twice", "direct (((m * 0.5) + (0i32 as f64)) * 2.0)")] {
         let src = format!("{models}module Top() {{ m: f64 = 1.5; signal a: Electrical; signal o: Electrical; let p = GTower(a) {{ m4: m }}; }}\nanalog for Top {{ potential(a) +> 1.0; potential(o) +> {read}; }}\n");
         let printed = SourceElaboration::ir(&src, "Top").print_structural();
         let line = printed.lines().find(|line| line.contains("b1.potential +> direct")).unwrap_or_else(|| panic!("{read}: the read of `o`: {printed}"));
@@ -429,8 +429,9 @@ const OWN_GENERATED: &str = "module Cell(a: Electrical) { pub k: f64 = 1.0; pub 
 #[test]
 fn a_body_reads_the_param_of_its_own_generated_child_over_a_param_and_the_loop_variable() {
     // §8.2.8, §8.2.23 (verification finding 13): `c[1].k` with `k: m + (j as f64)` is the iteration's value, the loop variable bound
-    // where the child's key value folds as it is for a child of a child (C35): `c[1].k` = 0.25 + 1, `c[0].k` = 0.25
-    for (read, lowered) in [("c[1].k", "direct 1.25"), ("c[0].k", "direct 0.25")] {
+    // as it is for a child of a child (C35). `m` is a param of the reader that no position needing a constant reads, so it is not
+    // structural (§8.1.2): `k` is read over it in place
+    for (read, lowered) in [("c[1].k", "direct (m + (1i32 as f64))"), ("c[0].k", "direct (m + (0i32 as f64))")] {
         let printed = SourceElaboration::ir(&OWN_GENERATED.replace("READ", read), "Top").print_structural();
         assert!(printed.lines().any(|line| line.trim() == format!("b0.potential +> {lowered}")), "`{read}` lowers `{lowered}`: {printed}");
     }
@@ -438,10 +439,10 @@ fn a_body_reads_the_param_of_its_own_generated_child_over_a_param_and_the_loop_v
 
 #[test]
 fn a_condition_over_the_param_of_an_own_generated_child_reads_the_iterations_value() {
-    // §8.2.23 (verification finding 13): the same read under an `if` folds the condition over the iteration's `k`, never `E0321`
+    // §8.2.23 (verification finding 13): the same read under an `if` reads the iteration's `k` over `m` in place, never `E0321`
     for (read, lowered) in [
-        ("if c[1].k > 1.0 { v(c[1].sn) } else { 0.0 }", "direct if (1.25 > 1.0) { probe(\"c[1].sn\", gnd) } else { 0.0 }"),
-        ("if c[0].k > 1.0 { v(c[0].sn) } else { 0.0 }", "direct if (0.25 > 1.0) { probe(\"c[0].sn\", gnd) } else { 0.0 }"),
+        ("if c[1].k > 1.0 { v(c[1].sn) } else { 0.0 }", "direct if ((m + (1i32 as f64)) > 1.0) { probe(\"c[1].sn\", gnd) } else { 0.0 }"),
+        ("if c[0].k > 1.0 { v(c[0].sn) } else { 0.0 }", "direct if ((m + (0i32 as f64)) > 1.0) { probe(\"c[0].sn\", gnd) } else { 0.0 }"),
     ] {
         let printed = SourceElaboration::ir(&OWN_GENERATED.replace("READ", read), "Top").print_structural();
         assert!(printed.lines().any(|line| line.trim() == format!("b0.potential +> {lowered}")), "`{read}` lowers `{lowered}`: {printed}");

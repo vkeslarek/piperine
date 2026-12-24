@@ -30,6 +30,7 @@ use super::site_uses::SiteUses;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyExpressionId, FileId};
+use crate::refusal::{Refusal, ValueForm};
 
 /// A site whose call stands in an `analog` block, by its place in its table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -514,7 +515,7 @@ impl AnalogLowering<'_, '_, '_> {
             let message = format!("a `{name}` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
             Diagnostic::new("E0416", message, span, format!("a `{name}` site in a loop that is not unrolled"))
         } else {
-            Diagnostic::new("P0001", format!("a call of `{name}` in a loop whose trip count is not known at elaboration"), span, "called once in each pass").with_help("call it once outside the loop, with the value the loop computed")
+            Refusal::of(ValueForm::SiteCallInUncountedLoop).with_detail(name).diagnostic(span).with_help("call it once outside the loop, with the value the loop computed")
         };
         self.report(file, diagnostic);
     }
@@ -523,9 +524,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// under the code [`Self::refuse_repeated`] gives a call written in the loop.
     pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { site, file, span }: SiteCall) {
         let name = site.name();
-        let code = if site.unrolls_its_loop() { "E0416" } else { "P0001" };
-        let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
-        self.report(file, Diagnostic::new(code, message, span, format!("a `{name}` read inside a loop")).with_help("bind the call alone to a name, and compute the rest of the value in the loop"));
+        let diagnostic = if site.unrolls_its_loop() {
+            let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
+            Diagnostic::new("E0416", message, span, format!("a `{name}` read inside a loop"))
+        } else {
+            Refusal::of(ValueForm::SiteLetReadInUncountedLoop).with_detail(name).diagnostic(span)
+        };
+        self.report(file, diagnostic.with_help("bind the call alone to a name, and compute the rest of the value in the loop"));
     }
 
     /// `P0001` for `call`, which stands in a closure the code calls through its value: the limiter of a `limit`, a kernel of a `convolve`.
@@ -534,8 +539,8 @@ impl AnalogLowering<'_, '_, '_> {
             self.internal_error("a closure that holds a site of an `analog` block holds no call of one");
             return;
         };
-        let message = format!("a call of `{}` in a closure that is called through its value", site.name());
-        self.report(file, Diagnostic::new("P0001", message, span, "the function that takes the closure runs it").with_help("bind the call to a name outside the closure and read the name in it"));
+        let refused = Refusal::of(ValueForm::SiteCallInFunctionValue).with_detail(site.name()).diagnostic(span);
+        self.report(file, refused.with_help("bind the call to a name outside the closure and read the name in it"));
     }
 
     /// The loop `id` an inlined call that leaves early runs its body in: the body runs once, each `break` one way out of it.
