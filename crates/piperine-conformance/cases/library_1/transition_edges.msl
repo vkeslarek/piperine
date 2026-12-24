@@ -1,0 +1,58 @@
+//! items: 22.2.11/2, 22.2.11/4, 22.2.11/5, 22.2.11/6, 22.2.11/7, 22.2.11/8, 22.2.11/9, 22.2.11/10, 22.2.11/11, 22.2.14/2, 22.2.11/1, 22.2.11/3
+//! expect: run transient stop=40n max_step=0.2n
+//! checks: 22.2.11/2, 22.2.11/4, 22.2.11/5, 22.2.11/6, 22.2.11/7, 22.2.11/8, 22.2.11/9, 22.2.11/10, 22.2.11/11, 22.2.14/2, 22.2.11/1, 22.2.11/3
+
+module Top() {
+    signal x: Bit<f64> = 1.0;
+    signal w: Bit<f64> = 1.0;
+    signal late: Bit<f64> = 0.0;
+    signal step: Bit<f64> = 0.0;
+    signal o: Electrical;
+    signal doubled: Electrical;
+    signal seeded: Electrical;
+    signal zero: Electrical;
+    // a delay of 5 ns, rising in 10 ns, falling in 4 ns
+    let y = transition(x, 5n, 10n, 4n);
+    // an expression over a carrier is read directly
+    let twice = transition(w * 2.0, 0.0, 0.0, 0.0);
+    let followed = transition(late, 0.0, 2n, 2n);
+    // H(s) = s / (1 + s tau): a zero at the root 0, a unit step at 1 ns gives (1 / tau) exp(-t / tau)
+    let high = laplace_zd::<1, 2>(step) { zeros: [(0.0, 0.0)], den: [1.0, 2n] };
+}
+analog for Top {
+    v(o) +> y;
+    v(doubled) +> twice;
+    v(seeded) +> followed;
+    v(zero) +> high;
+}
+fn near(a: f64, b: f64) -> bool { (a - b).abs() < 1m }
+digital for Top {
+    on init() {
+        // §22.2.11 rule 11: committed while the operating point is solved, and still followed
+        late <- 2.0;
+        // at rest on the input: no ramp from the seed of the state at 0
+        require("22.2.11/10", v(o) == 1.0);
+    }
+    on at(1n) {
+        step <- 1.0;
+        require("22.2.11/11", near(v(seeded), 2.0));
+        require("22.2.11/2", v(doubled) == 2.0);
+    }
+    on at(2n) {
+        require("22.2.11/8", v(o) == 1.0);
+        // `x` bound to the `in` port, the result read in `analog`
+        require("22.2.11/1", v(o) == 1.0);
+        require("22.2.11/3", v(doubled) == 2.0);
+    }
+    on at(3n) { require("22.2.14/2", near(v(zero) / (0.5G * (-1.0).exp()), 1.0)); }
+    // the first value of `x` reaches `xd` after `td` with no ramp
+    on at(8n) { require("22.2.11/7", v(o) == 1.0); }
+    on at(10n) { x <- 3.0; }
+    // the transport delay: no change before 15 ns, then half way at 20 ns
+    on at(14n) { require("22.2.11/4", v(o) == 1.0); }
+    on at(17n) { x <- 0.0; }
+    on at(20n) { require("22.2.11/5", near(v(o), 2.0)); }
+    // the change that arrives mid-ramp at 22 ns starts from 2.4, and falls in 4 ns
+    on at(24n) { require("22.2.11/6", near(v(o), 1.2)); }
+    on at(26n) { require("22.2.11/9", near(v(o), 0.0)); }
+}
