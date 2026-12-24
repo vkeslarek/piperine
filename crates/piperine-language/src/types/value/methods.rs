@@ -675,19 +675,37 @@ impl ExpressionTyping<'_, '_> {
         Some(ret)
     }
 
+    /// `E0180` for the call `expr` of `function`, the `rev` of the trait of the reversible iterators, on `recv_ty`, an iterator that cannot
+    /// run backwards: the `impl` it needs is missing, and the message names it (H.7 rule 3).
+    fn iterator_runs_forward_only(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType) -> Option<CheckedType> {
+        let design = self.state.design;
+        let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let trait_name = design.declaration_data(function).parent.and_then(|owner| self.state.traits.trait_of_impl(owner).or(Some(owner))).map_or_else(String::new, named);
+        let CheckedType::Iterator { element, .. } = recv_ty else { return None };
+        let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
+        let node = design.expression_node(expr);
+        // at the name, as every refusal of a method is
+        let span = if let BodyExpressionKind::MethodCall { method, .. } = &node.kind { method.span } else { node.span };
+        let file = self.file_of_expression(expr);
+        let message = format!("mismatched types: this `{iterator}` has no `impl {trait_name}<{element}>`, so `{}` does not apply to it: the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those have one (Appendix H.7 rule 3)", named(function));
+        self.coded(file, "E0180", span, message, "an iterator that only runs forward");
+        None
+    }
+
     /// A call `recv.name(args)` of the intrinsic method `function` of `std` (an `extern "intrinsic"` method of Appendix H,
     /// §3 rule 10), whose lowering is `row`: typed from its declared signature as any method is, a generic one with its own
     /// arguments inferred (an `Fn` bound admits a closure, a function's name or a closure variable); the call records the row
     /// the elaborator lowers. An iterator a row yields has the reversibility H.7 rule 3 gives it, which `Iterator<T>` does
     /// not write. `None` after a refusal.
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: CalleeMethod, args: &[BodyArgument]) -> Option<CheckedType> {
-        // H.6 rule 3: a range without both bounds is no iterator, so no method of one is its own; H.7 rule 3: `rev` is no method of an
-        // iterator that cannot run backwards
-        let open_range = row.is_iterator_row() && matches!(recv_ty, CheckedType::Range { iterable: false, .. });
-        if open_range || (row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. })) {
+        // H.6 rule 3: a range without both bounds is no iterator, so no method of one is its own
+        if row.is_iterator_row() && matches!(recv_ty, CheckedType::Range { iterable: false, .. }) {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
             return self.method_not_found(&node, recv_ty, file);
+        }
+        if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
+            return self.iterator_runs_forward_only(expr, function, recv_ty);
         }
         self.method_arguments_fit(expr, function)?;
         let called = self.method_signature(expr, recv, recv_ty, function, args)?;
