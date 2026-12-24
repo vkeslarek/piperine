@@ -501,6 +501,11 @@ impl Assembly {
         Ok(acc)
     }
 
+    /// Whether an analog function writes what a run is told whatever it solves for: a trace, a crossing or a step bound.
+    pub fn reports(&self) -> bool {
+        self.has_crossings() || self.plan.instances.iter().any(|inst| !inst.step_bounds.is_empty() || !inst.traces.is_empty())
+    }
+
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).
     pub fn has_crossings(&self) -> bool {
         self.plan.instances.iter().any(|inst| inst.crossings.iter().any(|w| w.value.is_some()))

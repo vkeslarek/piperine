@@ -323,3 +323,13 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
 - Accepted-after: a length of any form over a generic parameter or a param of a module (`{k + 1}`, `twice(k)`, an `if`, a block with a
   `let`, `width_of::<T>()`, `Self::doubled()`, a `let` of the module by its name alone), §3.8.5 and §3.9.2; it was `E0180` or `E0188`.
 - Behaves-otherwise: an event function says the fault of an outer condition whatever the inner conditions are (`E0105`, §1.8.3).
+
+## The second language review, findings 8, 9, 11 and 12 (2026-12-23)
+
+- Accepted-after: a local written inside an `if`, a `match`, a condition or a field of an `emit` beside a flow of the module, where only the
+  name of the local tied the flow to what a contribution to it reads (§11 rule 1): an arm an inner `if` closes, an arm that reads the local
+  and then gives it the flow. It was `E0353`; a value that waits for the flow and reaches a contribution to it still is.
+- Accepted-after: a tuple, an array, a struct or an enum that holds a real as a field of an `emit` in `analog` (§19); the generated source
+  did not compile.
+- Accepted-after: an analysis of a design whose every node is explicit (Part II §6 rule 19) gives the values of its nodes, and writes its
+  traces, which it left out with no word; printing a node was a failure.

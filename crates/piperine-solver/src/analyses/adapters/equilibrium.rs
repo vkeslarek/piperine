@@ -25,7 +25,7 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     type Mark = AssemblySnapshot;
 
     fn has_unknowns(&self) -> bool {
-        self.dc.system.circuit.netlist().max_index().is_some()
+        self.dc.system.circuit.evaluates_analog(self.dc.system.context.reads_variables)
     }
 
     fn propose(&mut self, _now: f64, _stop: f64, _next_due: Option<f64>) -> f64 {

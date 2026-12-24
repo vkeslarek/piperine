@@ -630,7 +630,8 @@ pub trait AnalogSide {
     /// next `propose` after a rejection is smaller (the protocol also caps
     /// consecutive rejections, `ProtocolOptions::max_rejections`).
     type Mark;
-    /// Whether any continuous unknown exists.
+    /// Whether there is anything continuous to solve or to evaluate: an unknown, or, in a circuit with none, a value of the analog
+    /// functions the run reads.
     fn has_unknowns(&self) -> bool;
     /// The next step's end (step control, `CAP` watches), at most `stop`. `next_due` is the next
     /// scheduled time point in seconds (the discrete side's next queued commit), when there is one.
