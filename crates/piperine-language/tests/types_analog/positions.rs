@@ -1617,6 +1617,8 @@ mod placements {
 
 /// Row 10 of T1 at a bundle field (§7 rule 10): the initial value is judged as one of a signal is.
 mod bundle_fields {
+    use piperine_language_fixtures::checked::CheckedSource;
+
     use super::PositionSource;
 
     #[test]
@@ -1633,6 +1635,18 @@ mod bundle_fields {
         ] {
             PositionSource::assert_refused(&format!("{items}struct Wires {{ out level: Bit<f64> = {value} }}\nmodule Top() {{ signal wires: Wires; }}"), code, at, &[]);
         }
+    }
+
+    #[test]
+    fn the_initial_value_of_a_bundle_nothing_uses_is_row_10_too() {
+        // a struct is judged where it is declared, used or not: the value was typed and judged only through a signal of the bundle
+        for (value, code) in [("now()", "E0210"), ("temperature().unwrap_or(300.0)", "E0323"), ("\"text\"", "E0210")] {
+            let (codes, at, _) = PositionSource::model_refused(&format!("struct Wires {{ out level: Bit<f64> = {value} }}\nmodule Top() {{ }}"));
+            assert_eq!((codes, at.as_str()), (vec![code.to_string()], value));
+        }
+        // a value over a parameter of the bundle has its type where the bundle is used, and one of row 10's own stage is accepted
+        let clean = CheckedSource::standard_design_of("const LEVEL: f64 = 2.0;\nstruct Wires { out level: Bit<f64> = LEVEL * 0.5, in rows: [Bit; 2] = [false; 2] }\nstruct Carried<T> { out held: Bit<T> = 0 }\nmodule Top() { }");
+        assert!(piperine_language::types::Types::check_model(&clean).is_ok());
     }
 }
 

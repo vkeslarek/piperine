@@ -74,11 +74,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it.
+    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it, and the
+    /// initial value of a field, a position of row 10 used or not. One of a field over a parameter of the bundle is of the type each
+    /// use gives it, so it is judged there.
     fn declared_bundle(&mut self, decl: DeclarationId) {
         for child in self.state.design.declaration_data(decl).children.clone() {
             if let DeclarationKind::Field(field) = &self.state.design.declaration_data(child).kind {
-                self.modules().bundle_type(field.value_type);
+                let (written, initial, directed) = (field.value_type, field.initial_value, field.direction.is_some());
+                let ty = self.modules().bundle_type(written);
+                if let (true, Some(initial)) = (directed && ty.is_some_and(|ty| !ty.has_param()), initial)
+                    && let Some(carrier) = self.carriers().port_type(written)
+                {
+                    self.modules().signal_initial_value(child, &carrier, initial);
+                }
             }
         }
     }
