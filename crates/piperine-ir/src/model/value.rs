@@ -1,12 +1,16 @@
 //! The expression and statement node set, its operators and the places a statement writes.
 
 mod fault_forms;
+mod method_facts;
+mod own_read;
 
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
 use crate::real::IrReal;
 use crate::differentiate::Variable;
+pub(crate) use method_facts::{MethodOperands, MethodResult};
+pub use own_read::ExpressionRead;
 use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
@@ -339,8 +343,6 @@ pub enum Expression {
         /// The field index within the variant.
         field: u32
     },
-    /// `T::default()` (H.8 rule 4): the type is the one written.
-    Default(ValueType),
     /// `table_model(x, table, control)` (§22.2.15): the interpolant of the `table` of `(abscissa,
     /// value)` samples, strictly increasing in the abscissa, read at `x`, an `f64`. The table and the
     /// control are elaboration constants, so the form holds them and the run only evaluates it.
@@ -477,7 +479,8 @@ impl TableControl {
 
 impl Expression {
     /// The expressions the form evaluates directly, in evaluation order: not the statements of a
-    /// block or a loop body (`Expression::statements`).
+    /// block or a loop body (`Expression::statements`). The passes that only walk a form ask this and
+    /// `statements`, so both name every variant: a new one does not compile until it says what it holds.
     pub fn operands(&self) -> Vec<ExpressionId> {
         match self {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
@@ -503,7 +506,6 @@ impl Expression {
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
             Expression::Panic { message, shown } => std::iter::once(*message).chain(*shown).collect(),
             Expression::Ddx { value, .. } => vec![*value],
-            Expression::Default(_) => Vec::new(),
             Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => vec![*index],
@@ -515,7 +517,12 @@ impl Expression {
     pub fn statements(&self) -> &[StatementId] {
         match self {
             Expression::Block { statements: body, .. } | Expression::Loop { body } | Expression::While { body, .. } | Expression::ForRange { body, .. } => body,
-            _ => &[],
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => &[],
+            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::SessionParameter { .. } | Expression::Others(_) | Expression::Resolve { .. } => &[],
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Math { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
+            Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => &[],
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => &[],
+            Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => &[],
         }
     }
 
@@ -577,7 +584,8 @@ impl Expression {
             Expression::CarrierElement { carrier, .. } => Expression::CarrierElement { carrier: *carrier, index: at(0) },
             Expression::ElementPrevious { carrier, .. } => Expression::ElementPrevious { carrier: *carrier, index: at(0) },
             Expression::ElementChanged { carrier, .. } => Expression::ElementChanged { carrier: *carrier, index: at(0) },
-            leaf => leaf.clone(),
+            // the forms with no operand: each is kept as it is
+            leaf @ (Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::SessionParameter { .. } | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) | Expression::Loop { .. } | Expression::Others(_) | Expression::Resolve { .. }) => leaf.clone(),
         })
     }
 }
@@ -961,62 +969,7 @@ pub enum ValueMethod {
 impl ValueMethod {
     /// The MSL name of the method: `sin` for `x.sin()`, `abs` for an integer's `x.abs()`.
     pub fn name(self) -> &'static str {
-        match self {
-            ValueMethod::Min => "min",
-            ValueMethod::Max => "max",
-            ValueMethod::Clamp => "clamp",
-            ValueMethod::Floor => "floor",
-            ValueMethod::Sin => "sin",
-            ValueMethod::Cos => "cos",
-            ValueMethod::Tan => "tan",
-            ValueMethod::Asin => "asin",
-            ValueMethod::Acos => "acos",
-            ValueMethod::Atan => "atan",
-            ValueMethod::Atan2 => "atan2",
-            ValueMethod::Sinh => "sinh",
-            ValueMethod::Cosh => "cosh",
-            ValueMethod::Tanh => "tanh",
-            ValueMethod::Powf => "powf",
-            ValueMethod::Powi => "powi",
-            ValueMethod::Log10 => "log10",
-            ValueMethod::Log2 => "log2",
-            ValueMethod::Ceil => "ceil",
-            ValueMethod::Round => "round",
-            ValueMethod::Trunc => "trunc",
-            ValueMethod::Fract => "fract",
-            ValueMethod::Signum => "signum",
-            ValueMethod::RemEuclid => "rem_euclid",
-            ValueMethod::Hypot => "hypot",
-            ValueMethod::IsNan => "is_nan",
-            ValueMethod::IsFinite => "is_finite",
-            ValueMethod::IsInfinite => "is_infinite",
-            ValueMethod::IntegerAbs => "abs",
-            ValueMethod::Pow => "pow",
-            ValueMethod::SaturatingAdd => "saturating_add",
-            ValueMethod::SaturatingSub => "saturating_sub",
-            ValueMethod::SaturatingMul => "saturating_mul",
-            ValueMethod::AddOverflows => "add_overflows",
-            ValueMethod::SubOverflows => "sub_overflows",
-            ValueMethod::MulOverflows => "mul_overflows",
-            ValueMethod::AbsDiff => "abs_diff",
-            ValueMethod::WrappingAdd => "wrapping_add",
-            ValueMethod::WrappingSub => "wrapping_sub",
-            ValueMethod::WrappingMul => "wrapping_mul",
-            ValueMethod::LeadingZeros => "leading_zeros",
-            ValueMethod::TrailingZeros => "trailing_zeros",
-            ValueMethod::CountOnes => "count_ones",
-            ValueMethod::RotateLeft => "rotate_left",
-            ValueMethod::RotateRight => "rotate_right",
-            ValueMethod::DivEuclid => "div_euclid",
-            ValueMethod::Copysign => "copysign",
-            ValueMethod::MulAdd => "mul_add",
-            ValueMethod::ToDegrees => "to_degrees",
-            ValueMethod::ToRadians => "to_radians",
-            ValueMethod::Cbrt => "cbrt",
-            ValueMethod::ExpM1 => "exp_m1",
-            ValueMethod::Ln1p => "ln_1p",
-            ValueMethod::FiniteOrZero => "finite_or_zero",
-        }
+        self.facts().name
     }
 }
 

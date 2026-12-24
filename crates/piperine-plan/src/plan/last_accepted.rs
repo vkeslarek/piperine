@@ -3,10 +3,10 @@
 //! of its own writes the term: the terms function writes its value (`-x`) at every solve, and the solver keeps the value
 //! of the last accepted one.
 
-use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage, TermEnd, TermOperator, TermSpecification};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage, TermOperator};
 use piperine_ir::Body;
 
-use super::{BodyPlan, PlanPins, PlanShape, PlanTerm};
+use super::{BodyPlan, HistorySite, PlanPins, PlanShape, PlanTerm};
 
 impl BodyPlan {
     /// One private output pin per last-accepted site, after the convolution output pins (ABI §6.1).
@@ -24,13 +24,15 @@ impl BodyPlan {
     /// Last-accepted sites: the output term `u` and the history term `-x`, after the convolution terms.
     pub(crate) fn last_accepted_terms(s: &mut PlanShape, body: Body<'_>, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in body.last_accepted().iter().enumerate() {
-            let (k, at) = (k as u32, Self::origin_text(&site.origin));
-            let output = s.term_end(pins.last_accepted(k));
-            let (value, history) = (format!("last_accepted{k}.value"), format!("last_accepted{k}.history"));
-            s.term(TermSpecification::new(&value, TermOperator::Direct, output, TermEnd::Ground).origin(&at));
-            terms.push(PlanTerm::LastAcceptedOutput(k));
-            s.term(TermSpecification::new(&history, TermOperator::LastAccepted, output, TermEnd::Ground).origin(&at));
-            terms.push(PlanTerm::LastAcceptedHistory(k));
+            let k = k as u32;
+            let pair = HistorySite {
+                name: format!("last_accepted{k}"),
+                origin: Self::origin_text(&site.origin),
+                output: s.term_end(pins.last_accepted(k)),
+                operator: TermOperator::LastAccepted,
+                planned: [PlanTerm::LastAcceptedOutput(k), PlanTerm::LastAcceptedHistory(k)],
+            };
+            Self::history_terms(s, terms, pair, |term| term);
         }
     }
 }

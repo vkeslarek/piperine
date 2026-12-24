@@ -1,6 +1,6 @@
 //! What the run records of each IR node it adds: its type, its continuity and its origin.
 
-use piperine_ir::{ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{ValueEnvironment, Expression, ExpressionRead, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 use crate::pom::{BodyExpressionId};
 use super::Elaboration;
 
@@ -122,25 +122,16 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// Whether an expression of kind `kind`, whose operands are lowered already, is continuous.
     pub(in crate::elaboration) fn continuous_kind(&self, kind: &Expression) -> bool {
         let any = |es: &[LoweredExpr]| es.iter().any(|e| self.continuous(*e));
-        match kind {
-            Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Environment(ValueEnvironment::Time | ValueEnvironment::Static | ValueEnvironment::Gmin | ValueEnvironment::SourceScale | ValueEnvironment::Frequency) => true,
-            Expression::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) | Expression::SessionParameter { .. } | Expression::Fired(_) | Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Previous(_) => false,
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => self.continuous(*expr),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => self.continuous(*index),
-            Expression::Binary { left: lhs, right: rhs, .. } => any(&[*lhs, *rhs]),
-            Expression::Same { first: a, second: b } => any(&[*a, *b]),
-            Expression::LevelCast { expression: expr, .. } => self.continuous(*expr),
-            Expression::If { condition: cond, then, otherwise } => any(&[*cond, *then, *otherwise]),
-            Expression::Block { statements: stmts, value } => stmts.iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false)) || value.is_some_and(|v| self.continuous(v)),
-            Expression::Call { function, arguments: args } => self.state.functions.variants.continuous(*function) || any(args),
-            Expression::Math { arguments: args, .. } => any(args),
-            Expression::Method { receiver, arguments: args, .. } => self.continuous(*receiver) || any(args),
-            Expression::Closure { body, .. } => self.continuous(*body),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => any(&[*x, *f]) || seed.is_some_and(|s| self.continuous(s)),
-            Expression::Stimulus { magnitude: mag, phase, .. } => self.continuous(*mag) || phase.is_some_and(|p| self.continuous(p)),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_) => {
-                any(&kind.operands()) || kind.statements().iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false))
-            }
-        }
+        let reads_continuous = match kind.own_read() {
+            ExpressionRead::Probe { .. } | ExpressionRead::Flow(_) | ExpressionRead::Derivative(_) | ExpressionRead::Delay(_) | ExpressionRead::Convolution(_) | ExpressionRead::LastAccepted(_) | ExpressionRead::Noise(_) => true,
+            ExpressionRead::Environment(ValueEnvironment::Time | ValueEnvironment::Static | ValueEnvironment::Gmin | ValueEnvironment::SourceScale | ValueEnvironment::Frequency) => true,
+            ExpressionRead::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) => false,
+            ExpressionRead::Called(function) => self.state.functions.variants.continuous(function),
+            ExpressionRead::Nothing | ExpressionRead::Local(_) | ExpressionRead::Param(_) | ExpressionRead::ParamPrevious(_) | ExpressionRead::SessionParameter(_) | ExpressionRead::Fired(_) => false,
+            ExpressionRead::Carrier(_) | ExpressionRead::CarrierPrevious(_) | ExpressionRead::CarrierChanged(_) | ExpressionRead::Others(_) | ExpressionRead::Drives(_) => false,
+            ExpressionRead::Named(_) | ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => false,
+        };
+        // a form is continuous too when what it evaluates is
+        reads_continuous || any(&kind.operands()) || kind.statements().iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false))
     }
 }

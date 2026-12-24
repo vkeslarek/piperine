@@ -1140,7 +1140,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let local = self.bind_local(scope, binding);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
-                scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
+                scope.analog.limit_name = name.map(|n| (self.state.design.inside_parentheses(init), n));
                 let init_expression = init;
                 let init = self.lower_expression(scope, init);
                 scope.analog.limit_name = None;

@@ -201,10 +201,7 @@ impl CarrierTyping<'_, '_> {
         if self.state.values.context() != TypeCheckContext::Analog {
             return false;
         }
-        let mut placed = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(placed).kind {
-            placed = *inner;
-        }
+        let placed = self.state.design.inside_parentheses(expr);
         match self.state.result.callees.get(&placed) {
             Some(Callee::Core(LanguageItem::Cross)) => self.stands_whole_in_a_statement(placed),
             _ => self.state.result.event_sources().may_give(placed),

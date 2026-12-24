@@ -56,6 +56,15 @@ pub struct Table {
 }
 
 impl TableCell {
+    /// Whether two cells are the same value, a real by its bits: a NaN is the same as itself, inside a composite value too.
+    pub(crate) fn is_same(&self, other: &TableCell) -> bool {
+        match (self, other) {
+            (TableCell::Real(a), TableCell::Real(b)) => a.to_bits() == b.to_bits(),
+            (TableCell::Composite(a), TableCell::Composite(b)) => a.is_same(b),
+            _ => self == other,
+        }
+    }
+
     /// The value of the net of a param: the bytes of the value itself. A length other than the type's is a `Failure`.
     pub fn decode_param(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
         if NumberCell::is_number_width(ty) {

@@ -32,7 +32,7 @@ struct LocalVersions {
 
 /// Where the locals of a statement stand once it is written over.
 #[derive(Default)]
-pub(super) struct Places {
+pub(super) struct LocalPlaces {
     /// The place of each local read or written.
     pub(super) locals: BTreeMap<u32, u32>,
     /// The place of each flow sum added to; a read of one reads the sum itself.
@@ -143,7 +143,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(Statement::Assign { place, operator: None, .. }) if place.path.is_empty() => Some(place.local),
             _ => None,
         };
-        let mut places = Places { locals: versions.iter().map(|(local, version)| (*local, version.current)).collect(), sums: BTreeMap::new() };
+        let mut places = LocalPlaces { locals: versions.iter().map(|(local, version)| (*local, version.current)).collect(), sums: BTreeMap::new() };
         let mut next = None;
         for local in writes {
             let Some(version) = versions.get_mut(local) else { continue };
@@ -183,7 +183,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The statement `id` with each local of `places` in its place there; itself when it touches none.
-    pub(super) fn placed_statement(&mut self, places: &Places, id: LoweredStmt) -> LoweredStmt {
+    pub(super) fn placed_statement(&mut self, places: &LocalPlaces, id: LoweredStmt) -> LoweredStmt {
         let Some(before) = self.state.builder.statement_kind(id).cloned() else { return id };
         let mut placed = before.clone();
         for operand in placed.operands_mut() {
@@ -196,7 +196,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The expression `id` with each local of `places` in its place there; itself when it touches none.
-    pub(super) fn placed_expression(&mut self, places: &Places, id: LoweredExpr) -> LoweredExpr {
+    pub(super) fn placed_expression(&mut self, places: &LocalPlaces, id: LoweredExpr) -> LoweredExpr {
         Stack::deep(|| {
             let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return id };
             if let Expression::Local(local) = kind {

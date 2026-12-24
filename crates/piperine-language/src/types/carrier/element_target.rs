@@ -4,7 +4,7 @@
 //! is the type of those levels (§12.1.9). One drive per element: the book tells a definition of one element from the
 //! commits of another (`E0221` only when they share an element).
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PlacePart, PomResolution};
 
 use super::CarrierTyping;
 use crate::evaluation::ConstPosition;
@@ -220,28 +220,23 @@ impl CarrierTyping<'_, '_> {
     /// The steps from the root of `place` to it, outermost last, and the root expression.
     fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementTargetStep>) {
         let mut steps = Vec::new();
-        let mut at = place;
+        let mut at = self.state.design.inside_parentheses(place);
         loop {
-            match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Parenthesized(inner) => at = *inner,
-                BodyExpressionKind::Index { expression: expr, index } => {
-                    steps.push(ElementTargetStep::Index(*index));
-                    at = *expr;
+            let whole = match self.state.design.place_part(at) {
+                PlacePart::Element { whole, index } => {
+                    steps.push(ElementTargetStep::Index(index));
+                    whole
                 }
-                // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`pom/bundles.rs`),
-                // and the element of an array of bundles it is in names the first levels of that leaf (`rx[k].valid`)
-                BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => {
-                    steps.extend(place.elements.iter().rev().map(|index| ElementTargetStep::Index(*index)));
+                PlacePart::Field { whole, .. } => {
+                    steps.push(ElementTargetStep::Field);
+                    whole
+                }
+                PlacePart::Whole { elements } => {
+                    steps.extend(elements.into_iter().rev().map(ElementTargetStep::Index));
                     break;
                 }
-                // a port or a signal of an instance (`inst.name`) is the root of the place, whose elements the steps name
-                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
-                BodyExpressionKind::Field { expression: expr, .. } => {
-                    steps.push(ElementTargetStep::Field);
-                    at = *expr;
-                }
-                _ => break,
-            }
+            };
+            at = self.state.design.inside_parentheses(whole);
         }
         steps.reverse();
         (at, steps)

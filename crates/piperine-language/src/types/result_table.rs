@@ -123,6 +123,8 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// The params the head of a placement through a template reads, those of the block of the template included (`stage/structural.rs`).
+    pub(super) template_params: BTreeSet<DeclarationId>,
     /// What the positions that need a constant read of placed instances (§8.2.8, `stage/structural.rs`).
     pub(super) instance_reads: super::stage::InstanceReads,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
@@ -325,6 +327,7 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            template_params: BTreeSet::new(),
             instance_reads: super::stage::InstanceReads::default(),
             assigned: BTreeSet::new(),
             settled_literals: Substitution::new(),
@@ -525,6 +528,12 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether elaboration folds `param` with the template at the head of a placement: the head reads it, or the block of a template
+    /// the head reaches does (`let t = M { g: gain }; t(s)`), whose values are constants of the template held.
+    pub fn is_folded_with_a_template(&self, param: DeclarationId) -> bool {
+        self.template_params.contains(&param)
     }
 
     /// Whether a position that needs a constant reads `param` through an instance (`g.n`, §8.2.8).
@@ -852,19 +861,6 @@ impl<'d> Types<'d> {
         let signature = super::GenericSignature::of(self.design, owner);
         let mut inference = super::generics::inference::Inference::new(&signature);
         inference.unify(self.local(first)?, receiver);
-        signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
-    }
-
-    /// The arguments of the generic `impl` that declares `function` when its `Self` is `own` (a call through a bound with no
-    /// receiver, `T::default()`): what the type the `impl` is written for gives each parameter when it meets `own`. `None` for a
-    /// function of no generic `impl`, or when `own` leaves a parameter open.
-    pub fn impl_arguments_of_self(&self, function: DeclarationId, own: &CheckedType) -> Option<Vec<GenericValue>> {
-        let owner = self.design.declaration_data(function).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        let crate::pom::DeclarationKind::Impl(data) = &self.design.declaration_data(owner).kind else { return None };
-        let written = self.written(data.self_value_type)?;
-        let signature = super::GenericSignature::of(self.design, owner);
-        let mut inference = super::generics::inference::Inference::new(&signature);
-        inference.unify(written, own);
         signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
     }
 

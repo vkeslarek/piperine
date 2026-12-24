@@ -1,7 +1,7 @@
 //! A transient that lives between two calls: paused and gone on with, cancelled, failed, continued to a later stop
 //! (feature `host-iii`).
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,27 +58,27 @@ struct CancelAt {
     /// The flag.
     flag: Arc<AtomicBool>,
     /// The steps seen.
-    calls: Rc<Cell<usize>>,
+    calls: Rc<RefCell<usize>>,
     /// The step that sets it.
     at: usize,
 }
 
 impl StepObserver for CancelAt {
     fn step(&mut self, _: &StepView<'_>) {
-        self.calls.set(self.calls.get() + 1);
-        if self.calls.get() == self.at {
+        *self.calls.borrow_mut() += 1;
+        if *self.calls.borrow() == self.at {
             self.flag.store(true, Ordering::Relaxed);
         }
     }
 }
 
 /// Keeps the time and the current of the capacitor `c1` of the first step it sees.
-struct FirstCurrent(Rc<Cell<Option<(f64, Option<f64>)>>>);
+struct FirstCurrent(Rc<RefCell<Option<(f64, Option<f64>)>>>);
 
 impl StepObserver for FirstCurrent {
     fn step(&mut self, step: &StepView<'_>) {
-        if self.0.get().is_none() {
-            self.0.set(Some((step.time(), step.term_value("c1", "q"))));
+        if self.0.borrow().is_none() {
+            self.0.replace(Some((step.time(), step.term_value("c1", "q"))));
         }
     }
 }
@@ -361,12 +361,12 @@ fn a_cancelled_run_goes_on() {
     Live::run_to(&mut live, None, &plain);
     let reference = live.finish().expect("the run ends");
 
-    let (flag, calls, tape) = (Arc::new(AtomicBool::new(false)), Rc::new(Cell::new(0)), Rc::new(RefCell::new(Vec::new())));
+    let (flag, calls, tape) = (Arc::new(AtomicBool::new(false)), Rc::new(RefCell::new(0)), Rc::new(RefCell::new(Vec::new())));
     let mut live = Live::of(Live::clocked(HALF), Live::options().with_cancel(Arc::clone(&flag)));
     let observer = CancelAt { flag: Arc::clone(&flag), calls: Rc::clone(&calls), at: 3 };
     let hands = HostHands { sink: Box::new(Tape(Rc::clone(&tape))), observer: Box::new(observer) };
     let stop = live.advance(&Until::default(), hands).expect("a cancel is no failure");
-    assert_eq!((stop.reason, calls.get()), (LiveReason::Cancelled, 3));
+    assert_eq!((stop.reason, *calls.borrow()), (LiveReason::Cancelled, 3));
     assert!(stop.at.time > 0.0 && stop.at.time < STOP);
     flag.store(false, Ordering::Relaxed);
     assert_eq!(Live::run_to(&mut live, None, &tape).reason, LiveReason::End);
@@ -574,10 +574,10 @@ fn the_flow_of_a_term_is_there_at_the_first_new_step() {
     let mut live = Live::charging();
     live.advance(&Until::default(), NoHands::lend()).expect("the run goes on");
     live.extend(1.0e-3, None).expect("a later stop");
-    let first = Rc::new(Cell::new(None));
+    let first = Rc::new(RefCell::new(None));
     let hands = HostHands { sink: Box::new(NoHands), observer: Box::new(FirstCurrent(Rc::clone(&first))) };
     live.advance(&Until::default(), hands).expect("the run goes on");
-    let (time, current) = first.get().expect("a step");
+    let (time, current) = first.borrow().expect("a step");
     // the largest step the host wrote holds after the old stop, whose row is not made again
     assert!(time > 5.0e-4 && time <= 5.0e-4 + 1.0e-6 + 1.0e-15, "{time:e}");
     Live::assert_charging_current(time, current);

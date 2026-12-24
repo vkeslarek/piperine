@@ -223,7 +223,7 @@ fn a_lossless_ltra_line_equals_the_lossless_line() {
 /// `i1`, `v2`, `i2`. Before one delay each end draws `Y0 (v - v0) - (1 - e^(-alpha T)) i0' + Y0 e^(-alpha T) v0' -
 /// e^(-alpha T) (Y0 v_ic' + i_ic')`: the own convolution's weight is still `alpha t` small, every other convolution is its
 /// `steady` times its baseline, `convolve`'s solved start `v0`, `i0` (the series-resistance operating point), and the far
-/// wave is the seeded one.
+/// wave is the seeded one (a recorded deviation).
 struct SeededLine;
 
 impl SeededLine {
@@ -1034,7 +1034,7 @@ fn the_coupled_loss_transient_equals_the_exact_line() {
 }
 
 /// The exact end voltages of a sine twin that starts from a nonzero operating point (fix round 4, finding 61): ngspice's
-/// `txl` and `cpl` do not start from it (`deviations.md`), so the twin is held to the line itself, by Fourier
+/// `txl` and `cpl` do not start from it (two recorded deviations), so the twin is held to the line itself, by Fourier
 /// synthesis (`.specs/features/spice-models/tools/cpl/sine.py`), at every 0.1 ns of its run.
 struct SineGolden;
 

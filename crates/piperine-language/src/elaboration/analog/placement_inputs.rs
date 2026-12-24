@@ -50,6 +50,6 @@ impl AnalogLowering<'_, '_, '_> {
     /// Whether `given` names a local whose value at the end of the block is not what it is here: one declared below the top of the
     /// block, or one that is assigned.
     fn reads_a_passing_local(&self, scope: &ElaboratorScope, given: BodyExpressionId) -> bool {
-        self.read_bindings(given).iter().filter_map(|name| scope.values.local_index.get(name)).any(|local| scope.values.locals[*local as usize].mutable || scope.values.named.is_below_the_top(*local))
+        self.state.design.bindings_read_in(given).iter().filter_map(|name| scope.values.local_index.get(name)).any(|local| scope.values.locals[*local as usize].mutable || scope.values.named.is_below_the_top(*local))
     }
 }

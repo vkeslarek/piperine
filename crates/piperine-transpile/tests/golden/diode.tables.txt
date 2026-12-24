@@ -8,5 +8,5 @@ section (owner 0, kind 1): 9 rows of 12 words
   pin 6 `check:n` @ devices.msl:33:5 unit `` layout 1/1 [v leaf 1 at 0 x1] linkage Private flags 16 initial None elements None
   pin 7 `check:cj0` @ devices.msl:34:5 unit `` layout 1/1 [v leaf 1 at 0 x1] linkage Private flags 16 initial None elements None
   pin 8 `prepared:values` @ devices.msl:31:1 unit `` layout 16/1 [values leaf 2 at 0 x16] linkage Private flags 0 initial None elements None
-section (owner 0, kind 2): 2 rows of 4 words
-section (owner 0, kind 3): 2 rows of 4 words
+section (owner 0, kind 2): 3 rows of 4 words
+section (owner 0, kind 3): 3 rows of 4 words

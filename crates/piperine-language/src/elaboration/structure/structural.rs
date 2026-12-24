@@ -26,7 +26,6 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use piperine_ir::{BodyId, TypeConstant};
 
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::ProbeChoices;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
@@ -538,23 +537,18 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The params of every reached module, a generic one's too, that elaboration folds wherever they are read: those the condition
-    /// of a node chosen at elaboration reads (the body names one node, §1.4.7) and those the default of a later param reads (the
-    /// default is folded, §8.1.16). Both are structural (§8.1.2).
-    pub(in crate::elaboration) fn classify_folded_param_keys(&mut self, modules: &[DeclarationId]) {
-        for module in modules {
-            let order = self.params_of(*module);
-            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).collect();
-            for param in read {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
-    }
-
     /// Classifies the key params of `modules` (the reached modules with a body) and, for what elaboration folds, of
     /// `with_generic` (the same and the generic ones, each instance of which is a body): see the module documentation. Run once,
     /// before any body is lowered.
     pub(in crate::elaboration) fn classify_key_params(&mut self, modules: &[DeclarationId], with_generic: &[DeclarationId]) {
+        // A param the checker found structural by the position table (Appendix B.2.1), or read by the head of a placement through a
+        // template, is a key of its module: the checker is the one reader of those positions.
+        for module in with_generic {
+            let order = self.params_of(*module);
+            for param in order.iter().copied().filter(|param| self.state.types.is_structural_param(*param) || self.state.types.is_folded_with_a_template(*param)).collect::<Vec<_>>() {
+                self.state.structure.keys.add(*module, param, &order);
+            }
+        }
         for module in modules {
             let order = self.params_of(*module);
             for contribution in self.potential_capable_contributions(*module) {
@@ -565,33 +559,10 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        // A param the checker found structural by the position table (Appendix B.2.1: a read at a † row, a choice of structure) is a
-        // key of its module: the one reader, so the checker and the keys agree.
-        for module in modules {
-            let order = self.params_of(*module);
-            let marked: Vec<DeclarationId> = order.iter().copied().filter(|param| self.state.types.is_structural_param(*param)).collect();
-            for param in marked {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
         // A param read by the initial value of a node or a carrier is structural too: the body folds it.
         for module in with_generic {
             let order = self.params_of(*module);
             for param in self.params_read_by_initial_values(*module) {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
-        // A param read by the length of an array of carriers or nodes is structural too (§8.1.2, QC2).
-        for module in with_generic {
-            let order = self.params_of(*module);
-            for param in self.params_read_by_array_lengths(*module) {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
-        // A param read by the range or the condition of a generation is structural too (§8.2.7, GN-20).
-        for module in with_generic {
-            let order = self.params_of(*module);
-            for param in self.params_read_by_generation(*module) {
                 self.state.structure.keys.add(*module, param, &order);
             }
         }
@@ -604,20 +575,6 @@ impl StructureLowering<'_, '_, '_> {
                 self.collect_params(high, &mut read);
             }
             for param in read {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
-        // A param read by a const generic argument of a placement is structural too (`Taps::<{ count }>`, GN-20).
-        for module in with_generic {
-            let order = self.params_of(*module);
-            for param in self.params_read_by_generic_arguments(*module) {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
-        // A param read by the head of a placement through a template (`nch(l, w)(d, g, s, b)`, `C1(a, b)`) is structural too (§8.4.6, GN-20).
-        for module in with_generic {
-            let order = self.params_of(*module);
-            for param in self.params_read_by_template_heads(*module) {
                 self.state.structure.keys.add(*module, param, &order);
             }
         }
@@ -635,8 +592,7 @@ impl StructureLowering<'_, '_, '_> {
             changed = false;
             for module in with_generic {
                 let order = self.params_of(*module);
-                for (child, param) in self.params_that_feed_key_params(*module) {
-                    let _ = child;
+                for (_, param) in self.params_that_feed_key_params(*module) {
                     changed |= self.state.structure.keys.add(*module, param, &order);
                 }
             }
@@ -691,71 +647,11 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The params of `module` that the condition or the scrutinee of a node chosen at elaboration reads (`v(if k > 0.5 { x } else
-    /// { p })`), in its body and its behaviors.
-    fn params_read_by_node_choices(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        let mut owners = BTreeSet::new();
-        let mut pending: Vec<DeclarationId> = std::iter::once(module).chain(data.behaviors.iter().copied()).collect();
-        while let Some(decl) = pending.pop() {
-            if owners.insert(decl) {
-                pending.extend(self.state.design.declaration_data(decl).children.iter().copied());
-            }
-        }
-        let mut found = Vec::new();
-        // a choice a probe reads is a dispatch on its selector: its params stay settable (`probe_choices.rs`)
-        let types = self.state.types;
-        let probed = ProbeChoices::of(self.state.design, |call| types.core_item(call) == Some(crate::pom::LanguageItem::Ddx));
-        let arrays = self.choices_of_array_references();
-        for index in 0..self.state.design.expression_count() {
-            let expr = BodyExpressionId(index as u32);
-            let gives_a_node = || {
-                let given = self.typed(expr);
-                matches!(given, Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) || self.is_bundle(given.as_ref())
-            };
-            if probed.contains(&expr) || !owners.contains(&self.state.design.expression_node(expr).owner) || !(arrays.contains(&expr) || gives_a_node()) {
-                continue;
-            }
-            match &self.state.design.expression_node(expr).kind {
-                BodyExpressionKind::If { condition: cond, .. } => self.collect_choice_params(*cond, &mut found, &mut Vec::new()),
-                // a function that gives a node chooses it by the values it is given
-                BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } => {
-                    for argument in arguments {
-                        self.collect_choice_params(argument.value, &mut found, &mut Vec::new());
-                    }
-                }
-                BodyExpressionKind::Match { scrutinee, arms } => {
-                    self.collect_choice_params(*scrutinee, &mut found, &mut Vec::new());
-                    for guard in arms.iter().filter_map(|arm| arm.guard) {
-                        self.collect_choice_params(guard, &mut found, &mut Vec::new());
-                    }
-                }
-                _ => {}
-            }
-        }
-        found
-    }
-
-    /// The `if`s and `match`es in the initializer of a `let` of an array of carriers or of nodes: which array the name stands for is
-    /// chosen at elaboration (`digital/references.rs`).
-    fn choices_of_array_references(&self) -> BTreeSet<BodyExpressionId> {
-        let design = self.state.design;
-        let mut inside = Vec::new();
-        for index in 0..design.statement_count() as u32 {
-            let BodyStatementKind::Let { pattern, initial_value: Some(initial), .. } = &design.statement_node(BodyStatementId(index)).kind else { continue };
-            let BodyPatternKind::Identifier { binding, .. } = &design.pattern_node(*pattern).kind else { continue };
-            if self.state.types.handle(*binding) && matches!(self.typed_local(*binding), Some(crate::types::CheckedType::Array(..))) {
-                crate::pom::BodyWalk::new(design).descendants_depth_first(*initial, &mut inside);
-            }
-        }
-        inside.into_iter().filter(|expression| matches!(design.expression_node(*expression).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. })).collect()
-    }
-
     /// Adds every param a node choice's condition `expr` reads to `found`, through the initializers of the `let`s it reads
     /// (`let s = sel; if s { .. }`), the values assigned to them and the conditions around those (`if k > 0.5 { s = !s; }`).
     fn collect_choice_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>, followed: &mut Vec<DeclarationId>) {
         self.collect_params(expr, found);
-        for local in self.read_bindings(expr) {
+        for local in self.state.design.bindings_read_in(expr) {
             // each `let` is followed once: one that reads itself (`s = !s`, `{ s = !s; s }`) adds nothing new
             if followed.contains(&local) {
                 continue;
@@ -765,7 +661,7 @@ impl StructureLowering<'_, '_, '_> {
                 self.collect_choice_params(init, found, followed);
             }
             if self.state.types.is_assigned(local) {
-                for read in self.assignment_reads(local) {
+                for read in self.state.design.assignment_reads(local) {
                     self.collect_choice_params(read, found, followed);
                 }
             }
@@ -781,58 +677,6 @@ impl StructureLowering<'_, '_, '_> {
         found
     }
 
-    /// The params of `module` that the default of a later param reads (`g: f64 = 1.0 / r`); a read of the param itself or of a
-    /// later one is `E0321` (`body.rs`), and fixes nothing.
-    fn params_read_by_defaults(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        let order = self.params_of(module);
-        let mut found = Vec::new();
-        for (position, param) in order.iter().enumerate() {
-            if let DeclarationKind::Param(data) = &self.state.design.declaration_data(*param).kind
-                && let Some(default) = data.default
-            {
-                let mut read = Vec::new();
-                self.collect_params(default, &mut read);
-                found.extend(read.into_iter().filter(|read| order[..position].contains(read)));
-            }
-        }
-        found
-    }
-
-    /// The params of `module` that the length of one of its arrays of carriers or nodes reads (`signal s: [Bit; n]`).
-    fn params_read_by_array_lengths(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        let mut found = Vec::new();
-        for child in &self.state.design.declaration_data(module).children {
-            let Some(mut at) = self.state.types.carrier_array(*child).or_else(|| self.state.types.node_array(*child)) else { continue };
-            while let crate::types::CheckedType::Array(element, length) = at {
-                if let crate::types::Length::Generic(crate::types::ConstTerm::Expression(expr)) = length {
-                    found.extend(self.params_a_fold_reads(*expr));
-                }
-                at = element;
-            }
-        }
-        found
-    }
-
-    /// The params of `module` that the range of a generation `for`, or the condition of a generation `if`, reads.
-    fn params_read_by_generation(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        let mut found = Vec::new();
-        // the generation of the body, and of the `digital` blocks, which are written beside the module
-        let mut pending: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().chain(&data.behaviors).copied().collect();
-        while let Some(decl) = pending.pop() {
-            let item = self.state.design.declaration_data(decl);
-            match &item.kind {
-                DeclarationKind::Generation(crate::pom::GenerationData::For { iter, .. }) => self.collect_params(*iter, &mut found),
-                DeclarationKind::Generation(crate::pom::GenerationData::If { condition: cond, .. }) => self.collect_params(*cond, &mut found),
-                _ => {}
-            }
-            if matches!(item.kind, DeclarationKind::Generation(_) | DeclarationKind::Behavior(_)) {
-                pending.extend(item.children.iter().copied());
-            }
-        }
-        found
-    }
-
     /// Adds every param `expr` reads, whatever else it reads, to `found`.
     pub(super) fn collect_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>) {
         let node = self.state.design.expression_node(expr);
@@ -845,40 +689,6 @@ impl StructureLowering<'_, '_, '_> {
         for child in crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind) {
             self.collect_params(child, found);
         }
-    }
-
-    /// The params of `module` that a const generic argument of one of its placements reads (`Taps::<{ count }>`).
-    fn params_read_by_generic_arguments(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        let mut found = Vec::new();
-        for call in &data.instances {
-            let Some(instantiation) = self.state.types.instantiation(*call) else { continue };
-            for argument in &instantiation.arguments {
-                if let crate::types::GenericValue::Const(term) = argument {
-                    found.extend(term.expressions().into_iter().flat_map(|expr| self.params_a_fold_reads(expr)));
-                }
-            }
-        }
-        found
-    }
-
-    /// The params of `module` that the head of one of its placements through a template reads: `l` and `w` of
-    /// `nch(l, w)(d, g, s, b)`, whatever function the head calls (§8.4.6). A head that is a param of module type or a template
-    /// written in place is not one: the first is structural already, the second is read as a placement's block.
-    fn params_read_by_template_heads(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        let mut found = Vec::new();
-        for call in &data.instances {
-            let BodyExpressionKind::Call { callee, class: crate::pom::CallClass::Instance { module: Some(placed), via }, .. } = &self.state.design.expression_node(*call).kind else { continue };
-            match via {
-                Some(via) if via == placed || self.is_module_param(*via) => continue,
-                None if !self.has_an_expression_head(*call) => continue,
-                _ => {}
-            }
-            // through the `let`s that hold the template (`let t = if sel { .. } else { .. }; t(x)`)
-            self.collect_choice_params(*callee, &mut found, &mut Vec::new());
-        }
-        found
     }
 
     /// The params of `module` that the initial value of one of its nodes or carriers reads (`signal a:
@@ -910,7 +720,7 @@ impl StructureLowering<'_, '_, '_> {
     /// operator that folds an operand has each argument given to it read as a constant, so the params the argument reads are
     /// structural in the placer. `visited` are the modules being asked, so a placement cycle ends.
     fn operator_folds_operand(&self, module: DeclarationId, input: DeclarationId, visited: &mut Vec<DeclarationId>) -> bool {
-        if !self.is_hoisted(module) || visited.contains(&module) {
+        if !self.state.design.declares_result(module) || visited.contains(&module) {
             return false;
         }
         if self.params_read_by_initial_values(module).contains(&input) || self.operands_read_by_optional_inputs(module).contains(&input) {
@@ -1010,7 +820,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier], host: Option<&str>) -> Option<(BodyKey, BodyId)> {
         let keys = self.state.structure.keys.of(module).to_vec();
         // a module with a result has no body of its own until it is asked for as the top of a design (`hoist.rs`)
-        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && host.is_none() && !self.is_hoisted(module) {
+        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && host.is_none() && !self.state.design.declares_result(module) {
             return Some((BodyKey::unkeyed(module), self.state.structure.body_ids.get(&module).copied()?));
         }
         let mut keyed = Bindings::new();

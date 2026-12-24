@@ -1,4 +1,4 @@
-//! The cancel flag of the analyses context (SMO-19): a periodic steady state ends at the next accepted step of
+//! The cancel flag of the analyses context: a periodic steady state ends at the next accepted step of
 //! whichever of its transients is running, an operating point before its next Newton attempt, and a flag never
 //! set changes nothing.
 

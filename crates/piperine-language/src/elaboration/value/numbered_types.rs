@@ -103,7 +103,9 @@ impl ValueLowering<'_, '_, '_> {
     /// differentiates, whose tangents are those of its caller.
     fn belongs_to_its_caller(&mut self, expression: BodyExpressionId, in_analog: &OnceCell<BTreeSet<DeclarationId>>) -> bool {
         let is_closure = matches!(self.state.design.expression_node(expression).kind, BodyExpressionKind::Closure { .. });
-        let reach = match self.function_named(expression) {
+        let design = self.state.design;
+        let function = design.path_declaration(expression).filter(|named| matches!(design.declaration_data(*named).kind, DeclarationKind::Fn(_)));
+        let reach = match function {
             Some(function) => self.function_reach(function),
             None if is_closure => self.expression_reach(expression),
             None => return false,
@@ -116,13 +118,6 @@ impl ValueLowering<'_, '_, '_> {
     fn runs_where_a_node_is_named(&mut self, expression: BodyExpressionId) -> bool {
         let Some(CheckedType::Fn(_, result, _)) = self.typed(expression) else { return false };
         !matches!(result.innermost(), CheckedType::Module(_)) && !self.analog().is_no_value_of_a_run(&result) && self.analog().takes_a_node(expression)
-    }
-
-    /// The function the path `expression` names.
-    fn function_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
-        let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)).then_some(named)
     }
 
     /// Whether the function value `expression` writes a record and is written in code where no closure of the IR writes one: `analog`

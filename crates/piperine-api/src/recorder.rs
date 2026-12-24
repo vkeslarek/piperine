@@ -8,16 +8,21 @@
 //! as it was after the last instant at or before `k*h`, however many instants lay between two
 //! analog steps. At every step the value the changes add up to must be the one the solver
 //! reads; a difference is a change the solver did not report, and the run fails naming the net.
+//! An array of carriers changes one element at a time (`CellChange`), and a param a net holds changes as any net.
 //!
 //! A row is settled once no later change can reach it. Settled rows leave in order, to the table file and to the sink of the
 //! host (`Recorder::hand_settled`). A run that reached its stop closes the recorder and may still go on to a later stop: the
 //! last step stays the left end of the next row, so a continued grid repeats no row and misses none.
+
+mod cell_change;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use piperine_solver::prelude::{NetId, StepObserver, StepView, StopTick};
+
+use cell_change::CellChange;
 
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
@@ -48,10 +53,11 @@ struct RecorderGrid {
 /// grid row only the latest is kept, and with no grid only the latest of the column. A change reaches the first row
 /// whose time plus the slack is not before it, and every row after it until a later change of the column, so the
 /// latest change at or before a row is all that row reads. A column therefore holds at most one change per grid
-/// row still to be made, however many changes the run makes.
+/// row still to be made, however many changes the run makes; a change of a whole array column holds at most one value per
+/// element, so it is never larger than the row it makes.
 struct PendingChanges {
     /// Per column: the changes not applied yet, oldest first, each with the first grid multiple it reaches.
-    per_column: Vec<Vec<(u64, TableCell)>>,
+    per_column: Vec<Vec<(u64, CellChange)>>,
     /// The columns that hold an entry.
     columns_with_changes: Vec<usize>,
 }
@@ -88,40 +94,37 @@ impl PendingChanges {
         k
     }
 
-    /// A change of `column` to `cell` at `time`; `grid` is the step and the slack of the print grid, if the run has one.
-    /// It replaces the column's last change when that reaches the same row.
-    fn push(&mut self, column: usize, time: f64, cell: TableCell, grid: Option<(f64, f64)>) {
+    /// The change `change` of `column` at `time`; `grid` is the step and the slack of the print grid, if the run has one.
+    /// It joins the column's last change when that reaches the same row.
+    fn push(&mut self, column: usize, time: f64, change: CellChange, grid: Option<(f64, f64)>) {
         let key = grid.map_or(0, |(step, slack)| PendingChanges::first_row(time, step, slack));
         let entries = &mut self.per_column[column];
         if entries.is_empty() {
             self.columns_with_changes.push(column);
         }
         match entries.last_mut() {
-            Some(last) if last.0 == key => last.1 = cell,
-            _ => entries.push((key, cell)),
+            Some(last) if last.0 == key => last.1.join(change),
+            _ => entries.push((key, change)),
         }
     }
 
-    /// Moves into `held` the latest change of each column that reaches the grid multiple `row` or an earlier one; the
-    /// changes applied are dropped.
+    /// Moves into `held`, oldest first, the changes of each column that reach the grid multiple `row` or an earlier one.
     fn apply_through(&mut self, row: u64, held: &mut [TableCell]) {
         for &column in &self.columns_with_changes {
             let entries = &mut self.per_column[column];
             let reached = entries.partition_point(|(key, _)| *key <= row);
-            if reached > 0 {
-                held[column] = entries[reached - 1].1.clone();
-                entries.drain(..reached);
+            for (_, change) in entries.drain(..reached) {
+                change.apply(&mut held[column]);
             }
         }
     }
 
-    /// Moves into `held` the latest change of each column, and empties the set.
+    /// Moves into `held` every change of each column, oldest first, and empties the set.
     fn apply_all(&mut self, held: &mut [TableCell]) {
         for column in self.columns_with_changes.drain(..) {
-            if let Some((_, cell)) = self.per_column[column].pop() {
-                held[column] = cell;
+            for (_, change) in self.per_column[column].drain(..) {
+                change.apply(&mut held[column]);
             }
-            self.per_column[column].clear();
         }
     }
 
@@ -179,10 +182,10 @@ impl Recorder {
         let mut by_path: HashMap<String, Vec<usize>> = HashMap::new();
         for (at, (column, label)) in columns.iter().zip(&labels).enumerate() {
             match column {
-                Column::Net { .. } => by_path.entry(label.clone()).or_default().push(at),
+                Column::Net { .. } | Column::Param { .. } => by_path.entry(label.clone()).or_default().push(at),
                 // a column showing one leaf of a net is still changed by the net's path
-                Column::Shaped { path, .. } => by_path.entry(path.clone()).or_default().push(at),
-                Column::Unknown { .. } | Column::Param { .. } | Column::Held { .. } | Column::Array { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. } => {}
+                Column::Shaped { path, .. } | Column::Array { path, .. } => by_path.entry(path.clone()).or_default().push(at),
+                Column::Unknown { .. } | Column::Held { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. } => {}
             }
         }
         // every net column is seeded by the first step, and no other column reads `held`
@@ -217,24 +220,35 @@ impl Recorder {
         paths
     }
 
+    /// Whether `column` shows a net, whose value is made of its changes and never sampled at a step.
+    fn follows_changes(column: &Column) -> bool {
+        matches!(column, Column::Net { .. } | Column::Shaped { .. } | Column::Array { .. } | Column::Param { .. })
+    }
+
+    /// The columns of the net a change names by `path`, and the element that changed when the change is of one element of
+    /// an array net, named `net[element]`; `None` for a net no column prints.
+    fn changed_columns<'r>(by_path: &'r HashMap<String, Vec<usize>>, path: &str) -> Option<(&'r [usize], Option<usize>)> {
+        if let Some(columns) = by_path.get(path) {
+            return Some((columns.as_slice(), None));
+        }
+        let (net, element) = path.strip_suffix(']')?.rsplit_once('[')?;
+        Some((by_path.get(net)?.as_slice(), Some(element.parse().ok()?)))
+    }
+
     /// A change of the net at `path` to `bytes` at `time`, as the solver commits it. A path no
     /// column prints is not the recorder's.
     pub(crate) fn change(&mut self, path: &str, time: f64, bytes: &[u8]) {
-        let Some(at) = self.by_path.get(path) else { return };
+        let Some((at, element)) = Recorder::changed_columns(&self.by_path, path) else { return };
         let slack = self.grid.as_ref().map_or(0.0, |grid| grid.slack);
         if self.failure.is_some() {
             return;
         }
         for &column in at {
-            let decoded = match &self.columns[column] {
-                Column::Net { value_type: ty, .. } => TableCell::decode(ty, bytes),
-                Column::Shaped { shape, leaf, .. } => Probe::shown(shape, leaf.as_deref(), bytes),
-                _ => continue,
-            };
-            match decoded {
-                Ok(cell) => {
-                    Recorder::reach_pending(&mut self.table.rows, self.dropped, &self.pending, slack, column, time, &cell);
-                    self.changes.push(column, time, cell, self.grid.as_ref().map(|grid| (grid.step, grid.slack)));
+            match CellChange::of(&self.columns[column], element, bytes) {
+                Ok(None) => {}
+                Ok(Some(change)) => {
+                    Recorder::reach_pending(&mut self.table.rows, self.dropped, &self.pending, slack, column, time, &change);
+                    self.changes.push(column, time, change, self.grid.as_ref().map(|grid| (grid.step, grid.slack)));
                 }
                 Err(failure) => {
                     self.failure = Some(failure);
@@ -246,10 +260,10 @@ impl Recorder {
 
     /// A change at `time` reaches every row already made whose time plus the slack is not before
     /// it: the row shows the net as the last instant within rounding of it left it.
-    fn reach_pending(rows: &mut TableRows, dropped: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, cell: &TableCell) {
+    fn reach_pending(rows: &mut TableRows, dropped: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, change: &CellChange) {
         for &(row, at) in pending {
             if time <= at + slack {
-                rows[row - dropped][column + 1] = cell.clone();
+                change.clone().apply(&mut rows[row - dropped][column + 1]);
             }
         }
     }
@@ -393,7 +407,7 @@ impl Recorder {
             self.started = true;
             self.changes.clear();
             for (held, (cell, column)) in self.held.iter_mut().zip(cells.iter().zip(&self.columns)) {
-                if matches!(column, Column::Net { .. } | Column::Shaped { .. }) {
+                if Recorder::follows_changes(column) {
                     *held = cell.clone();
                 }
             }
@@ -422,31 +436,20 @@ impl Recorder {
 
     /// The end of a step: every change of the step is applied, and each net the changes make
     /// must be the net the solver reads. Then the step is the previous one.
-    fn settle(&mut self, time: f64, mut cells: Vec<TableCell>) {
+    fn settle(&mut self, time: f64, cells: Vec<TableCell>) {
         self.changes.apply_all(&mut self.held);
         for (at, column) in self.columns.iter().enumerate() {
-            if matches!(column, Column::Net { .. } | Column::Shaped { .. }) {
-                if !Recorder::same(&self.held[at], &cells[at]) {
-                    let (held, read) = (&self.held[at], &cells[at]);
-                    self.failure = Some(Failure::Backend(format!(
-                        "the net `{}` changed without a change reaching the recorder: its changes make {held:?} at {time} and the solver reads {read:?}",
-                        self.table.columns[at + 1]
-                    )));
-                    return;
-                }
-                cells[at] = self.held[at].clone();
+            if Recorder::follows_changes(column) && !self.held[at].is_same(&cells[at]) {
+                let (held, read) = (&self.held[at], &cells[at]);
+                self.failure = Some(Failure::Backend(format!(
+                    "the net `{}` changed without a change reaching the recorder: its changes make {held:?} at {time} and the solver reads {read:?}",
+                    self.table.columns[at + 1]
+                )));
+                return;
             }
         }
         if let Some(grid) = self.grid.as_mut() {
             grid.prev = Some((time, cells));
-        }
-    }
-
-    /// Whether two cells are the same value, a real by its bits.
-    fn same(a: &TableCell, b: &TableCell) -> bool {
-        match (a, b) {
-            (TableCell::Real(a), TableCell::Real(b)) => a.to_bits() == b.to_bits(),
-            _ => a == b,
         }
     }
 
@@ -479,14 +482,14 @@ impl Recorder {
             self.changes.apply_through(k, &mut self.held);
             let prev = self.grid.as_ref().and_then(|g| g.prev.as_ref());
             let values = cells.iter().enumerate().map(|(i, b)| match (&self.columns[i], prev) {
-                (Column::Net { .. } | Column::Shaped { .. }, _) => self.held[i].clone(),
+                (Column::Net { .. } | Column::Shaped { .. } | Column::Array { .. } | Column::Param { .. }, _) => self.held[i].clone(),
                 // a flow term and an operating-point variable are reals of the accepted solution, interpolated as an unknown is
                 (Column::Unknown { .. } | Column::Term { .. } | Column::Variable { .. }, Some((t0, before))) if at != time => match (&before[i], b) {
                     (TableCell::Real(a), TableCell::Real(b)) => TableCell::Real(a + (b - a) * (at - t0) / (time - t0)),
                     (before, _) => before.clone(),
                 },
                 (Column::Held { held }, _) => held.cell_at(at),
-                (Column::Unknown { .. } | Column::Param { .. } | Column::Array { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. }, _) => b.clone(),
+                (Column::Unknown { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. }, _) => b.clone(),
             });
             let row = Recorder::row(at, values.collect());
             if at + slack > time {
@@ -521,7 +524,7 @@ impl Tap {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
             Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
             Column::Shaped { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
-            Column::Array { id, shape, leaf } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
+            Column::Array { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
             Column::Param { id, path, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::of_param(path, ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),
@@ -572,6 +575,7 @@ mod tests {
     use piperine_plan::CarrierLayout;
 
     use super::*;
+    use crate::composite::{CellShape, CompositeCell};
 
     /// A column of a recorded table: an analog unknown or a net.
     struct ColumnSample;
@@ -583,6 +587,11 @@ mod tests {
 
         fn net(id: u32, ty: ValueType) -> Column {
             Column::Net { id, value_type: ty }
+        }
+
+        /// The net `T.r`, an array of `length` carriers of shape `part`: whole, or its one `leaf`.
+        fn array(id: u32, part: CellShape, length: usize, leaf: Option<&str>) -> Column {
+            Column::Array { id, path: "T.r".into(), shape: CellShape::Array(Box::new(part), length), leaf: leaf.map(String::from) }
         }
     }
 
@@ -1154,5 +1163,175 @@ mod tests {
         let table = Table { columns: vec!["time".into(), "v".into()], rows: sink.0.into() };
         crate::csv_table::CsvTable::write(&table, &mut whole).expect("a vector takes writes");
         assert_eq!(std::fs::read(&path).expect("the file"), whole);
+    }
+
+    /// The array net `T.r` of two bytes, shown whole and by each element beside the net `T.q`, which changes with element 0.
+    struct ArrayRun;
+
+    impl ArrayRun {
+        /// The recorder of `T.q`, `T.r[0]`, `T.r[1]` and `T.r`.
+        fn recorder() -> Recorder {
+            let byte = || CellShape::Scalar(ValueType::UnsignedInteger(8));
+            let columns = vec![
+                ColumnSample::net(0, ValueType::UnsignedInteger(8)),
+                ColumnSample::array(1, byte(), 2, Some("[0]")),
+                ColumnSample::array(2, byte(), 2, Some("[1]")),
+                ColumnSample::array(3, byte(), 2, None),
+            ];
+            Recorder::new(columns, ["T.q", "T.r[0]", "T.r[1]", "T.r"].map(String::from).to_vec(), 0.0)
+        }
+
+        /// The cells of the four columns while the elements are `first` and `second`.
+        fn cells(first: i128, second: i128) -> [TableCell; 4] {
+            let [a, b] = [first, second].map(TableCell::Integer);
+            [a.clone(), a.clone(), b.clone(), TableCell::Composite(Box::new(CompositeCell::Array(vec![CompositeCell::Scalar(a), CompositeCell::Scalar(b)])))]
+        }
+
+        /// The steps at 0 and 1 of `recorder`: element 0 is 5 at 0.3, element 1 is 6 at 0.6, element 0 is 7 at 0.9.
+        fn feed(recorder: &mut Recorder) {
+            recorder.step(0.0, &SolverReading::reading(0.0, &ArrayRun::cells(1, 2)));
+            for (net, time, value) in [("T.q", 0.3, 5), ("T.r[0]", 0.3, 5), ("T.r[1]", 0.6, 6), ("T.q", 0.9, 7), ("T.r[0]", 0.9, 7)] {
+                recorder.change(net, time, &[value]);
+            }
+            recorder.step(1.0, &SolverReading::reading(0.0, &ArrayRun::cells(7, 6)));
+        }
+
+        /// The rows of `recorder` without the time.
+        fn rows(recorder: Recorder) -> Vec<Vec<TableCell>> {
+            let table = RecordedTable::of(recorder).unwrap_or_else(|f| panic!("{f}"));
+            table.rows.iter().map(|row| row[1..].to_vec()).collect()
+        }
+    }
+
+    #[test]
+    fn an_element_of_an_array_net_is_held_as_a_net_of_one_carrier_is() {
+        // LR-05 AC 4: between the steps at 0 and 1 the rows at 0.25, 0.5 and 0.75 show the elements after the last change
+        // at or before them, (1, 2), (5, 2) and (5, 6), never the (7, 6) the step at 1 reads; the net `T.q` is the witness
+        let mut recorder = ArrayRun::recorder().with_grid(0.25, 1.0);
+        ArrayRun::feed(&mut recorder);
+        let want = [(1, 2), (1, 2), (5, 2), (5, 6), (7, 6)].map(|(first, second)| ArrayRun::cells(first, second).to_vec());
+        assert_eq!(ArrayRun::rows(recorder), want);
+    }
+
+    #[test]
+    fn an_array_net_without_a_grid_shows_each_step() {
+        // LR-03 AC 1: with no grid the rows are the steps, the changes between them folded
+        let mut recorder = ArrayRun::recorder();
+        ArrayRun::feed(&mut recorder);
+        assert_eq!(ArrayRun::rows(recorder), [ArrayRun::cells(1, 2).to_vec(), ArrayRun::cells(7, 6).to_vec()]);
+    }
+
+    #[test]
+    fn a_change_of_an_element_within_rounding_of_a_made_row_reaches_it() {
+        // LR-05 AC 5: the row at 0.5 is made by the step at 0.5; the change of element 1 a hair after it (1e-10, slack
+        // 5e-10) reaches the row, in the column of the element and in the whole array, and leaves element 0 as it was
+        let mut recorder = ArrayRun::recorder().with_grid(0.5, 1.0);
+        for time in [0.0, 0.5] {
+            recorder.step(time, &SolverReading::reading(0.0, &ArrayRun::cells(1, 2)));
+        }
+        recorder.change("T.r[1]", 0.5 + 1e-10, &[6]);
+        recorder.step(1.0, &SolverReading::reading(0.0, &ArrayRun::cells(1, 6)));
+        assert_eq!(ArrayRun::rows(recorder), [ArrayRun::cells(1, 2), ArrayRun::cells(1, 6), ArrayRun::cells(1, 6)].map(|cells| cells.to_vec()));
+    }
+
+    #[test]
+    fn an_array_net_that_changed_unobserved_fails_naming_it() {
+        // LR-06 AC 4: an element the solver reads changed with no change reported fails the run, for the element and the
+        // whole array, naming the column and never taking the reader's value
+        for leaf in [Some("[1]"), None] {
+            let columns = vec![ColumnSample::array(0, CellShape::Scalar(ValueType::UnsignedInteger(8)), 2, leaf)];
+            let mut recorder = Recorder::new(columns, vec!["the array".into()], 0.0).with_grid(0.5, 1.0);
+            let read = |second| if leaf.is_some() { ArrayRun::cells(1, second)[2].clone() } else { ArrayRun::cells(1, second)[3].clone() };
+            recorder.step(0.0, &SolverReading::reading(0.0, &[read(2)]));
+            recorder.step(1.0, &SolverReading::reading(0.0, &[read(3)]));
+            match RecordedTable::of(recorder) {
+                Err(Failure::Backend(message)) => assert!(message.contains("`the array`") && message.contains("at 1"), "{message}"),
+                other => panic!("a failure naming the column, found {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_changes_of_an_array_hold_one_value_per_element_and_row() {
+        // DP-31: 999 changes over the two elements between two steps leave one entry per grid row they reach, each of at
+        // most the two elements; the column of element 0 holds nothing of the changes of element 1
+        let mut recorder = ArrayRun::recorder().with_grid(0.25, 1.0);
+        recorder.step(0.0, &SolverReading::reading(0.0, &ArrayRun::cells(1, 2)));
+        for i in 1..1000u32 {
+            recorder.change(if i % 2 == 0 { "T.r[0]" } else { "T.r[1]" }, f64::from(i) * 0.001, &[(i % 200) as u8]);
+        }
+        let whole = &recorder.changes.per_column[3];
+        assert_eq!(whole.len(), 4, "one entry per row 1 to 4");
+        for (_, change) in whole {
+            let CellChange::Elements(parts) = change else { panic!("changes of elements: {change:?}") };
+            assert_eq!(parts.len(), 2, "one value per element");
+        }
+        let mut only_second = ArrayRun::recorder().with_grid(0.25, 1.0);
+        only_second.step(0.0, &SolverReading::reading(0.0, &ArrayRun::cells(1, 2)));
+        only_second.change("T.r[1]", 0.3, &[9]);
+        assert!(only_second.changes.per_column[1].is_empty(), "element 0 did not change");
+    }
+
+    #[test]
+    fn an_element_of_an_array_of_arrays_changes_at_its_own_subscripts() {
+        // part II §5.1.8: the net of a 2 by 3 array of carriers counts six elements in one run, so its element 5 is `[1][2]`:
+        // the change at 0.3 reaches the row at 0.5 there and leaves `[0][2]` as it was. A carrier that itself holds an array
+        // of three bytes is one element, `T.r[1]` with all of them, and the same change of the value
+        let byte = || CellShape::Scalar(ValueType::UnsignedInteger(8));
+        let row = || CellShape::Array(Box::new(byte()), 3);
+        let cells = |last: u8| {
+            let shape = CellShape::Array(Box::new(row()), 2);
+            [TableCell::Integer(i128::from(last)), TableCell::Integer(2), shape.decode(&[0, 1, 2, 3, 4, last]).expect("six bytes")]
+        };
+        for (net, bytes) in [("T.r[5]", vec![9]), ("T.r[1]", vec![3, 4, 9])] {
+            let columns = [Some("[1][2]"), Some("[0][2]"), None].into_iter().enumerate().map(|(id, leaf)| ColumnSample::array(id as u32, row(), 2, leaf)).collect();
+            let labels = ["T.r[1][2]", "T.r[0][2]", "T.r"].map(String::from).to_vec();
+            let mut recorder = Recorder::new(columns, labels, 0.0).with_grid(0.25, 0.5);
+            recorder.step(0.0, &SolverReading::reading(0.0, &cells(5)));
+            recorder.change(net, 0.3, &bytes);
+            recorder.step(0.5, &SolverReading::reading(0.0, &cells(9)));
+            assert_eq!(ArrayRun::rows(recorder), [cells(5), cells(5), cells(9)].map(|cells| cells.to_vec()), "{net}");
+        }
+    }
+
+    #[test]
+    fn a_leaf_of_an_element_the_value_does_not_hold_is_absent_until_it_does() {
+        // part VIII, the absent cell: `T.r[1].value` of an array of `Option<u8>` is absent while the element is `None`, 4
+        // once it is `Some(4)` at 0.3, and absent again after the `None` at 0.8
+        let option = CellShape::Option(Box::new(CellShape::Scalar(ValueType::UnsignedInteger(8))));
+        let mut recorder = Recorder::new(vec![ColumnSample::array(0, option, 2, Some("[1].value"))], vec!["T.r[1].value".into()], 0.0).with_grid(0.25, 1.0);
+        recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Absent]));
+        recorder.change("T.r[1]", 0.3, &[1, 4]);
+        recorder.change("T.r[1]", 0.8, &[0, 0]);
+        recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Absent]));
+        let some = TableCell::Integer(4);
+        let want = [TableCell::Absent, TableCell::Absent, some.clone(), some, TableCell::Absent].map(|cell| vec![cell]);
+        assert_eq!(ArrayRun::rows(recorder), want);
+    }
+
+    #[test]
+    fn a_param_a_net_holds_is_held_between_two_steps() {
+        // LR-05 AC 4: a param's net set at 0.6, between the steps at 0 and 1, shows 2 at 0.5 and 5 from 1.0 on
+        let ty = ValueType::F64;
+        let mut recorder = Recorder::new(vec![Column::Param { id: 0, path: "T.k".into(), value_type: ty }], vec!["T.k".into()], 0.0).with_grid(0.5, 1.0);
+        recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Real(2.0)]));
+        recorder.change("T.k", 0.6, &5.0f64.to_le_bytes());
+        recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Real(5.0)]));
+        assert_eq!(ArrayRun::rows(recorder), [2.0, 2.0, 5.0].map(|value| vec![TableCell::Real(value)]));
+    }
+
+    #[test]
+    fn a_nan_inside_a_composite_net_is_the_value_the_solver_reads() {
+        // LR-06 AC 4: the changes and the reader agree on a NaN by its bits, inside an array as in a net of one real, so the
+        // run goes on; a NaN is no number, so a comparison by value would call the two different
+        let nan = |bits: u64| TableCell::Composite(Box::new(CompositeCell::Array(vec![CompositeCell::Scalar(TableCell::Real(f64::from_bits(bits)))])));
+        let quiet = f64::NAN.to_bits();
+        let mut recorder = Recorder::new(vec![ColumnSample::array(0, CellShape::Scalar(ValueType::F64), 1, None)], vec!["T.r".into()], 0.0);
+        recorder.step(0.0, &SolverReading::reading(0.0, &[nan(0)]));
+        recorder.change("T.r[0]", 0.5, &quiet.to_le_bytes());
+        recorder.step(1.0, &SolverReading::reading(0.0, &[nan(quiet)]));
+        let rows = ArrayRun::rows(recorder);
+        assert!(rows[1][0].is_same(&nan(quiet)), "{rows:?}");
+        assert!(!rows[1][0].is_same(&nan(quiet ^ 1)), "another pattern of NaN is another value");
     }
 }

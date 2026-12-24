@@ -19,7 +19,7 @@ use piperine_ir::{BinaryOp, Expression, IrOrigin, IrReal, Place, Statement, Stat
 
 use super::AnalogLowering;
 use super::flow_order::{FactsWalk, StatementFacts};
-use super::local_versions::Places;
+use super::local_versions::LocalPlaces;
 use super::record_order::PartNeeds;
 use super::site_shadow::{CopiedCode, CopiedRecords};
 use super::site_uses::SiteUses;
@@ -112,7 +112,7 @@ impl AnalogLowering<'_, '_, '_> {
                 self.written(*output, parted.own == Some(*output), value)
             });
         }
-        let mut places = Places { locals: self.copies_of(scope, parted, &parted.locals.iter().copied().collect(), apart), sums: BTreeMap::new() };
+        let mut places = LocalPlaces { locals: self.copies_of(scope, parted, &parted.locals.iter().copied().collect(), apart), sums: BTreeMap::new() };
         if let Some(own) = parted.own {
             places.locals.insert(own, self.like_local(scope, own, true));
         }

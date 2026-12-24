@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design};
 use crate::types::{Callee, CheckedType, GenericBound, GenericSignature, Types};
 
 /// The leaf sets a call gives the carried parameters of its callee: for each, the group of leaves of the argument. Empty for a
@@ -53,7 +53,7 @@ impl CarriedParameters {
         let candidates = CarriedCandidates { design, types };
         let mut reads: BTreeMap<DeclarationId, Vec<BodyExpressionId>> = (0..design.declaration_count() as u32).map(DeclarationId).filter(|function| candidates.is_specialised(*function)).flat_map(|function| candidates.callable_parameters(function)).map(|parameter| (parameter, Vec::new())).collect();
         for expression in (0..design.expression_count() as u32).map(BodyExpressionId) {
-            if let Some(found) = candidates.read(expression).and_then(|read| reads.get_mut(&read)) {
+            if let Some(found) = design.path_declaration(expression).and_then(|read| reads.get_mut(&read)) {
                 found.push(expression);
             }
         }
@@ -138,14 +138,5 @@ impl CarriedCandidates<'_, '_> {
             _ => false,
         };
         self.parameters(function).filter(|parameter| callable(parameter) && !self.types.is_assigned(*parameter)).collect()
-    }
-
-    /// The declaration `expression` reads, when it is a path that names one.
-    fn read(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(expression).kind else { return None };
-        match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(PomResolution::Declaration(declaration)) => Some(declaration),
-            _ => None,
-        }
     }
 }

@@ -1,4 +1,4 @@
-//! Elaboration values run through `Session` (ELAB-06): a reference to a carrier that goes through the arms of a `match`, a function
+//! Elaboration values run through `Session`: a reference to a carrier that goes through the arms of a `match`, a function
 //! with an early return or a `let`, and a call given as the argument of the same function; a `let` of an array of carriers; a
 //! node a function gives; ranges and iterators as values; and the forms the front end's tests only elaborate, each run here to its
 //! value: guards, definitions, limits, references, chosen closures, texts, nodes, events and templates, and chains of `let`s. The

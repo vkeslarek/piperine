@@ -1,6 +1,6 @@
 //! Scope: the parity of the BSIM transistors of `std::spice::bsim` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract, and what ngspice-47 computes against its
-//! own equations (the channel noise, the relaxation constants, the records of the safe-operating-area
+//! own equations (the channel noise, a recorded deviation, the relaxation constants, the records of the safe-operating-area
 //! checks), held to closed forms.
 
 use std::path::{Path, PathBuf};
@@ -111,7 +111,7 @@ fn the_bsim2_channel_and_flicker_noise_equal_their_closed_forms() {
 }
 
 /// The small-signal gain of a twin against the slope of its own operating point, where ngspice-47's hand derivatives are
-/// not those of its current.
+/// not those of its current (two recorded deviations).
 struct GainAgainstSlope;
 
 impl GainAgainstSlope {
@@ -250,7 +250,7 @@ fn the_bsim3_writes_a_record_for_each_bound_ngspice_warns_of() {
 }
 
 /// The Elmore constant `tconst` of the non-quasi-static charge node of `Bsim3`, the reported `elmore_constant` of the
-/// module, against the formula `b3temp.c` 620-621 writes: `u0temp elm / (cox weffCV leffCV^3)` (ngspice's
+/// module, against the formula `b3temp.c` 620-621 writes: `u0temp elm / (cox weffCV leffCV^3)` (a recorded deviation; ngspice's
 /// instance copy, 802-803, divides by a stale root where `leffCV^2` is meant, so no ngspice run can hold this value).
 struct ElmoreConstant;
 

@@ -15612,9 +15612,9 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
-#### T392: The thirteen exceptions in the spec
+#### T392: The eleven exceptions in the spec
 
-**What**: A guard: each of the thirteen exceptions is stated as an exception in the section that owns it, and the spec states no rule of its own for `||`, `&&`, `?`, `Option` or an event position.
+**What**: A guard: each of the eleven exceptions is stated as an exception in the section that owns it, and the spec states no rule of its own for `||`, `&&`, `?`, `Option` or an event position.
 **Where**: `crates/piperine-language/tests/spec_structure/exceptions.rs`
 **Depends on**: T391
 **Requirement**: EXC-01
@@ -15623,7 +15623,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C311 (EXC-01 AC 1): `exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section` passes (`lang-spec`)
+- [ ] C311 (EXC-01 AC 1): `exceptions::exc01_ac1_spec_state_eleven_exceptions_design_exception_section` passes (`lang-spec`)
 - [ ] C312 (EXC-01 AC 2): `exceptions::exc01_ac2_spec_state_no_rule_own_option_event` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/exceptions.rs`
@@ -16961,7 +16961,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 #### T457: Fable: the simplification review
 
-**What**: Fable reads `git diff main...HEAD` and `docs/spec/` with the refinement's adversarial brief (`/var/tmp/spec-closure/BRIEF.md`, the critic's instructions of `rounds/`): every rule that is not a principle, a table row or one of the thirteen exceptions; every construct not stated as types plus capabilities; any special case or deferral. Each finding goes to `simplification-review.md` with a proposed fix task.
+**What**: Fable reads `git diff main...HEAD` and `docs/spec/` with the refinement's adversarial brief (`/var/tmp/spec-closure/BRIEF.md`, the critic's instructions of `rounds/`): every rule that is not a principle, a table row or one of the eleven exceptions; every construct not stated as types plus capabilities; any special case or deferral. Each finding goes to `simplification-review.md` with a proposed fix task.
 **Where**: `.specs/features/spec-closure/simplification-review.md`
 **Depends on**: T456
 **Requirement**: EXC-01
@@ -18078,8 +18078,8 @@ Proof: run lang-spec | test codes::code01_ac3_raise_source_code_spec_lists_excep
 **C310** - The spec SHALL reword the rows `E0125`, `E0126`, `E0133`, `E0162`, `E0185`, `E0188`, `E0210`, `E0304`, `E0318`, `E0380`, `E0382`, `E0441`, `E0450`, `E0457`, `E0601` and `E0611` as the design's code map states. (CODE-01, AC 4)
 Proof: run lang-spec | test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162 ... ok
 
-**C311** - The spec SHALL state each of the twelve exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces. (EXC-01, AC 1)
-Proof: run lang-spec | test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section ... ok
+**C311** - The spec SHALL state each of the eleven exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces. (EXC-01, AC 1)
+Proof: run lang-spec | test exceptions::exc01_ac1_spec_state_eleven_exceptions_design_exception_section ... ok
 
 **C312** - The spec SHALL state no rule of its own for `||`, `&&`, `?`, `Option` or an event position: each SHALL be the call of a `std` trait (NAME-11 to NAME-13, CALL-01) or a type rule. (EXC-01, AC 2)
 Proof: run lang-spec | test exceptions::exc01_ac2_spec_state_no_rule_own_option_event ... ok

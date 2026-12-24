@@ -352,7 +352,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The local a place is rooted in: `x` of `x`, `x.f` and `x[i]`.
     pub(super) fn root_local(&self, place: BodyExpressionId) -> Option<DeclarationId> {
-        match &self.design.expression_node(self.peel(place)).kind {
+        match &self.design.expression_node(self.design.inside_parentheses(place)).kind {
             BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } => self.root_local(*expr),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(local)) => Some(local),
@@ -553,7 +553,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `for k in low..high { body }` and `..=`: the variable is the counter of each iteration; of no
     /// value. A `for` over anything but a range of integers is refused by name.
     fn exec_for(&mut self, expr: BodyExpressionId, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let iter = self.peel(iter);
+        let iter = self.design.inside_parentheses(iter);
         let wide = self.range_element(iter).and_then(|element| element.integer_shape()).is_some_and(|(width, _)| width > 64);
         let (false, &BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }) = (wide, &self.design.expression_node(iter).kind) else {
             // an array, a named range, an iterator chain or a range of integers past 64 bits: its elements in order (`composite.rs`)
@@ -585,7 +585,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `place = value;` and `place op= value;` over a local: the local takes the value (§1.5.12). A
     /// compound operator reads the local and wraps as the type of the local does.
     fn exec_assign(&mut self, expr: BodyExpressionId, op: Option<crate::pom::BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
-        let target = self.peel(lhs);
+        let target = self.design.inside_parentheses(lhs);
         if let Some(result) = self.assign_into(expr, target, op, rhs, bindings) {
             return result;
         }
@@ -681,20 +681,12 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// `expr` without the parentheses around it.
-    pub(super) fn peel(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
-    }
-
     // ---- function values ---------------------------------------------------------------------
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
     pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
-        let expr = self.peel(expr);
+        let expr = self.design.inside_parentheses(expr);
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { site: expr, params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
@@ -799,7 +791,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         match self.text_reader(expr) {
             Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
-            Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
+            Some(LanguageItem::LogicFunction) => return self.logic_value(expr, args, bindings),
             Some(LanguageItem::TableModel) => return self.table_model_value(expr, args, bindings),
             _ => {}
         }

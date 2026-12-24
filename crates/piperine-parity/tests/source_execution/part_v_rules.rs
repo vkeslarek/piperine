@@ -1,5 +1,5 @@
 //! The rules of Part V that no other test names (U6), each from source: the order of the records of a microstep (§19
-//! rule 8), the rounding of scheduled times to ticks (§15 T2 to T4), `E0502` (§15), `E0506` (§16), a crossing between
+//! rule 8), the rounding of scheduled times to ticks (§15), `E0502` (§15), `E0506` (§16), a crossing between
 //! two sweep points (§16.1 rule 2) and a rejected step that leaves no record (§15 I8). Every expected value is written
 //! from the rule, never read off a run.
 
@@ -146,7 +146,7 @@ impl PartFive {
         (found - ticks * TICK).abs() < TICK * 1e-6
     }
 
-    /// §15 T2 to T4 with a tick of 2^-30 s.
+    /// The rounding of scheduled times and of a crossing (§15) with a tick of 2^-30 s.
     fn tick_rounding() {
         let run = PartFive::rounding(8.0);
         // T2: `at` 2.5 ticks is a tie, which goes to the later tick

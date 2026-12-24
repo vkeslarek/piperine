@@ -20,10 +20,7 @@ impl Elaborator<'_> {
             }
             origins.push(locator.declaration(item));
             let Some(value) = ConstEval::body_let_value(self.design, item) else { continue };
-            let mut placed = value;
-            while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(placed).kind {
-                placed = *inner;
-            }
+            let placed = self.design.inside_parentheses(value);
             let node = self.design.expression_node(placed);
             if matches!(node.kind, BodyExpressionKind::Call { class: CallClass::Instance { .. }, .. }) {
                 origins.push(locator.origin(self.design.declaration_data(node.owner).file, node.span));

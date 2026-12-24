@@ -895,7 +895,7 @@ impl Head {
     }
 
     /// The reaction on the rise of `clk` where `en` holds and on its fall where it does not, each chosen by `en`.
-    pub(super) fn chosen_by_en() -> String {
+    pub(super) fn chosen_by_enable() -> String {
         Head::guarded_by("(clk.rise() && en) || (clk.fall() && !en)", &["((en && (!clk.prev())) && clk)", "(((!en) && clk.prev()) && (!clk))"])
     }
 
@@ -992,7 +992,7 @@ fn an_event_function_chooses_between_events_by_a_value_decided_at_the_instant() 
     // branch's event guarded by the choice, `(c && e1) || (!c && e2)`; a `let` reassigned in a `for` over constant bounds
     // is read by the choice; a `match` over the carrier is one arm per disjunct
     let by_if = "fn pick(c: Bit, s: Bit) -> Event { if s { c.rise() } else { c.fall() } }\n";
-    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::chosen_by_en());
+    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::chosen_by_enable());
     assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction(by_if, "pick(clk, en)"));
     assert_ne!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction(by_if, "pick(en, clk)"), "the choice reads the argument of the call");
     let chain = "fn tier(c: Bit, a: Bit, b: Bit) -> Event { if a { c.rise() } else if b { c.fall() } else { c.changed() } }\n";

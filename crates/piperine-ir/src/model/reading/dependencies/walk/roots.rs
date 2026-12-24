@@ -14,7 +14,7 @@ struct DriveSources {
 }
 
 /// The sources of the events of a body: what each guard, `cross`, `at` and tolerance reads.
-struct EventSources {
+struct EventRoots {
     guards: Vec<Sources>,
     time_tolerances: Vec<Sources>,
     error_tolerances: Vec<Sources>,
@@ -217,11 +217,11 @@ impl<'a> DependencyWalk<'a> {
     }
 
     /// What each event's `cross`, tolerances, `at` and guard read.
-    fn event_sources(&mut self, data: &BodyData, owner: &str) -> EventSources {
+    fn event_sources(&mut self, data: &BodyData, owner: &str) -> EventRoots {
         let count = data.events.len();
         let locals = data.locals_of_drives().len();
         let mut read = |root: Option<ExpressionId>| root.map_or_else(Sources::default, |root| self.closure_sources(owner, root, locals));
-        let mut events = EventSources { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
+        let mut events = EventRoots { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
         for event in &data.events {
             let cross = match event.source {
                 EventSource::Cross { expression: e, .. } => Some(e),

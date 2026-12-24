@@ -59,11 +59,13 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The heads of the placements through a template, each a † row too: elaboration folds the template with what its block binds.
+    template_heads: Vec<BodyExpressionId>,
     /// The values bound to params (row 8), which elaboration folds. Kept after the judge has taken the sites.
     bound_values: Vec<BodyExpressionId>,
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
     /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
-    given_inputs: Vec<GivenInput>,
+    given_inputs: Vec<JudgedInput>,
     /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
     /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
     conditional_sites: Vec<PositionSite>,
@@ -82,7 +84,7 @@ pub(in crate::types) struct PositionSites {
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::types) struct GivenInput {
+pub(in crate::types) struct JudgedInput {
     /// The placement, which tells the arguments of one call from those of another.
     pub(in crate::types) call: BodyExpressionId,
     /// The value input of the module.
@@ -105,10 +107,16 @@ impl PositionSites {
         self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: Some(code), words, placed: false, input: None, when_none: None });
     }
 
-    /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
-    /// placement, row 4): a param it reads is structural.
+    /// Record that `expression` stands at a † row of T1 without being a site of the judge (the count of an array repeat, row 1): a
+    /// param it reads is structural.
     pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
         self.structural_roots.push(expression);
+    }
+
+    /// Record that `head` is the template at the head of a placement (row 4): a structural read.
+    pub(in crate::types) fn note_template_head(&mut self, head: BodyExpressionId) {
+        self.note_structural_read(head);
+        self.template_heads.push(head);
     }
 
     /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
@@ -145,7 +153,7 @@ impl PositionSites {
 
     /// Record that `argument` was given to the value input `input`.
     pub(in crate::types) fn note_given_input(&mut self, call: BodyExpressionId, input: DeclarationId, argument: Option<BodyExpressionId>) {
-        self.given_inputs.push(GivenInput { call, input, argument });
+        self.given_inputs.push(JudgedInput { call, input, argument });
     }
 
     /// Record that `expression` stands at the row `row` of T1, named `words`, only where a caller gives the value input
@@ -185,13 +193,18 @@ impl PositionSites {
     }
 
     /// What each placement or call gave each value input of its module, kept once the judge has matched the positions.
-    pub(in crate::types) fn given_inputs(&self) -> &[GivenInput] {
+    pub(in crate::types) fn given_inputs(&self) -> &[JudgedInput] {
         &self.given_inputs
     }
 
     /// The expressions whose params are structural, in order of recording; the sites the judge took included.
     pub(in crate::types) fn structural_roots(&self) -> &[BodyExpressionId] {
         &self.structural_roots
+    }
+
+    /// The heads of the placements through a template, in order of recording.
+    pub(in crate::types) fn template_heads(&self) -> &[BodyExpressionId] {
+        &self.template_heads
     }
 
     /// The values bound to params, in order of expression.
@@ -264,6 +277,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.template_heads = std::mem::take(&mut taken.template_heads);
         self.checker.state.positions.bound_values = taken.sites.values().filter(|site| site.row.number == 8).map(|site| site.expression).collect();
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)

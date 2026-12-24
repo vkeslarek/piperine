@@ -39,7 +39,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers value code (§1.5, §3): the owner of the methods of `elab/value/`. It borrows the whole run: lowering is mutually recursive and reaches the other concerns.
+/// Lowers value code (§1.5, §3): the owner of the methods of `elaboration/value/`. It borrows the whole run: lowering is mutually recursive and reaches the other concerns.
 pub(in crate::elaboration) struct ValueLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

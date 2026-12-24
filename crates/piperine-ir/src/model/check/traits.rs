@@ -1,6 +1,6 @@
 //! Which Appendix H.8 traits a value type implements: the built-in types by rule 7, a struct or an
-//! enum by what it derives. `Ir::check` asks it where an aggregate is compared (§1.3.10), where
-//! `Default` builds one, and where a derive demands each field to implement the same trait (rule 6).
+//! enum by what it derives. `Ir::check` asks it where an aggregate is compared (§1.3.10) and where a derive demands
+//! each field to implement the same trait (rule 6).
 
 use super::TypeCheck;
 use crate::model::{Derives, ReprForm, TypeData, ValueType};

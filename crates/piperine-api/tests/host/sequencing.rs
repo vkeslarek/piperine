@@ -1,5 +1,5 @@
 //! A session run in pieces: the waits and the stops that end a call, what a pause and a continuation keep, the states of a
-//! session and the calls each one takes, and the run bound for a host that stops it (T21).
+//! session and the calls each one takes, and the run bound for a host that stops it.
 #![cfg(unix)]
 
 use std::path::PathBuf;

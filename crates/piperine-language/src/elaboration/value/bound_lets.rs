@@ -311,7 +311,7 @@ impl ValueLowering<'_, '_, '_> {
         if parent.is_some_and(|item| self.state.structure.generated.of(item).is_some()) {
             return true;
         }
-        let peeled = self.peel_parentheses(value);
+        let peeled = self.state.design.inside_parentheses(value);
         matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. })
             && self.placed_module(peeled, self.state.constants.frame_params()).is_some_and(|module| matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some()))
     }

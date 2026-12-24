@@ -14,7 +14,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers functions (§3.4): the owner of the methods of `elab/functions/`. It borrows the whole run: a call reaches a function and lowers it where the call stands.
+/// Lowers functions (§3.4): the owner of the methods of `elaboration/functions/`. It borrows the whole run: a call reaches a function and lowers it where the call stands.
 pub(in crate::elaboration) struct FunctionLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

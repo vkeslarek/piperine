@@ -53,6 +53,20 @@ static SESSION_FIELDS: [ShapeField; 2] = [ShapeField { name: SESSION_VALUE, leaf
 /// so `known` is 0 and the read is `None`.
 pub static SESSION_PARAMETER: ShapeLayout = ShapeLayout { size: 16, align: 8, fields: List::from_slice(&SESSION_FIELDS) };
 
+/// A site with a history (a delay, a convolution, a last-accepted read), as its two terms are written.
+pub(crate) struct HistorySite {
+    /// The stem of the terms' names, `delay0`.
+    name: String,
+    /// The `file:line:col` of the site.
+    origin: String,
+    /// The end the output pin of the site is.
+    output: TermEnd,
+    /// The operator of the history term.
+    operator: TermOperator,
+    /// What the output term and the history term compute.
+    planned: [PlanTerm; 2],
+}
+
 /// What one term of the shape computes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlanTerm {
@@ -757,16 +771,29 @@ impl BodyPlan {
     /// Delay sites: the output term `u` and the history term `-x` that carries `TIME` and `max`, after the derivative terms.
     fn delay_terms(s: &mut PlanShape, body: Body<'_>, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in body.delays().iter().enumerate() {
-            let (k, at) = (k as u32, Self::origin_text(&site.origin));
-            let output = s.term_end(pins.delay(k));
+            let k = k as u32;
             let maximum = s.tolerance(pins.delay_maximum(k));
-            let (value, history) = (format!("delay{k}.value"), format!("delay{k}.history"));
-            s.term(TermSpecification::new(&value, TermOperator::Direct, output, TermEnd::Ground).origin(&at));
-            terms.push(PlanTerm::DelayOutput(k));
             let interpolation = Self::delay_interpolation(site.interpolation);
-            s.term(TermSpecification::new(&history, TermOperator::Delay, output, TermEnd::Ground).origin(&at).maximum_delay(maximum).interpolation(interpolation));
-            terms.push(PlanTerm::DelayHistory(k));
+            let pair = HistorySite {
+                name: format!("delay{k}"),
+                origin: Self::origin_text(&site.origin),
+                output: s.term_end(pins.delay(k)),
+                operator: TermOperator::Delay,
+                planned: [PlanTerm::DelayOutput(k), PlanTerm::DelayHistory(k)],
+            };
+            Self::history_terms(s, terms, pair, |term| term.maximum_delay(maximum).interpolation(interpolation));
         }
+    }
+
+    /// The two terms of a site that has a history: the output `u` (`<name>.value`) and the history `-x`
+    /// (`<name>.history`), which `carried` completes with what its operator takes.
+    fn history_terms(s: &mut PlanShape, terms: &mut Vec<PlanTerm>, site: HistorySite, carried: impl for<'a> FnOnce(TermSpecification<'a>) -> TermSpecification<'a>) {
+        let (value, history) = (format!("{}.value", site.name), format!("{}.history", site.name));
+        let [output_term, history_term] = site.planned;
+        s.term(TermSpecification::new(&value, TermOperator::Direct, site.output, TermEnd::Ground).origin(&site.origin));
+        terms.push(output_term);
+        s.term(carried(TermSpecification::new(&history, site.operator, site.output, TermEnd::Ground).origin(&site.origin)));
+        terms.push(history_term);
     }
 
     /// The ABI's `delay_interpolation` of the order a delay site was folded to (§14.6, ABI §6.1).

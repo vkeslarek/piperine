@@ -77,13 +77,8 @@ impl BindingValues {
         let mut decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
             .map(BodyExpressionId)
             .filter_map(|expression| {
-                let conditions = match &design.expression_node(expression).kind {
-                    BodyExpressionKind::If { condition, .. } | BodyExpressionKind::While { condition, .. } => vec![*condition],
-                    BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-                    BodyExpressionKind::For { iter, .. } => vec![*iter],
-                    _ => return None,
-                };
-                Some((expression, conditions))
+                let conditions = design.expression_node(expression).kind.conditions();
+                (!conditions.is_empty()).then_some((expression, conditions))
             })
             .collect();
         decisions.extend(Self::exit_decisions(design, &decisions));

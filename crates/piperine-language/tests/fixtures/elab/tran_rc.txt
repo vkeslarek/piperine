@@ -1,3 +1,5 @@
+nature Charge
+  potential Coulomb charge "C" abstol 1e-14
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
@@ -7,9 +9,11 @@ body Capacitor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) flow
-  observable "q" Signal = (c * probe(p, n))
+  observable "q" Signal = q
+  local q: f64
   analog
-    b0.flow +> ddt (c * probe(p, n))
+    let q = (c * probe(p, n))
+    b0.flow +> ddt q
 body Resistor
   param r: f64 where (r > 0.0)
   node p: Electrical port

@@ -186,7 +186,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.values().build_type_arena();
         self.structure().plan_params(&modules);
         self.structure().classify_module_param_keys(&with_generic);
-        self.structure().classify_folded_param_keys(&with_generic);
         self.structure().classify_key_params(&modules, &with_generic);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
