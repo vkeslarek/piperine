@@ -692,3 +692,24 @@ fn a_where_holds_at_equality_and_reads_the_other_params() {
         }
     }
 }
+
+/// A divider whose two resistances sit on a bound of their `where`: `r1` on its lower one, `r2` on its upper one.
+const ON_ITS_BOUND: &str = "module Src(a: Electrical) { dc: f64 = 1.0; }\n\
+analog for Src { v(a) +> dc; }\n\
+module Low(a: Electrical, b: Electrical) { r: f64 = 1.0 where r >= 1.0; }\n\
+analog for Low { i(a, b) +> v(a, b) / r; }\n\
+module High(a: Electrical, b: Electrical) { r: f64 = 3.0 where r <= 3.0; }\n\
+analog for High { i(a, b) +> v(a, b) / r; }\n\
+module Top() { signal a: Electrical; signal b: Electrical; let s = Src(a); let r1 = Low(a, b); let r2 = High(b, gnd); }\n";
+
+#[test]
+fn sens_of_a_param_on_the_bound_of_its_where_differences_one_side() {
+    // v(b) = r2 / (r1 + r2) at r1 = 1, r2 = 3: d/dr1 = -r2 / 16 and d/dr2 = r1 / 16; the other side of each is refused by its
+    // `where`, and a difference of one side with a step of 1e-6 of the value is within 1e-5 of the derivative
+    let overrides = RequestOverrides { analysis: Some("sens".into()), print: vec!["b".into()], with_respect_to: vec!["r1.r".into(), "r2.r".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(ON_ITS_BOUND, overrides).unwrap_or_else(|f| panic!("{f}"));
+    for (row, wanted) in [-3.0 / 16.0, 1.0 / 16.0].into_iter().enumerate() {
+        let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
+        assert!(((found - wanted) / wanted).abs() < 1e-5, "row {row}: {found} against {wanted}");
+    }
+}
