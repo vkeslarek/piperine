@@ -296,8 +296,9 @@ impl PanicFault {
 
     /// A spec code the panic's message starts with (`E0705: ..`), and the message without it.
     fn leading_code(&self) -> Option<(&'static str, &str)> {
-        // the codes a model panic may carry as its own: `E0705` is `table_model` outside its table under `E`
-        const CODES: [&str; 2] = ["E0105", "E0705"];
+        // the codes a model panic may carry as its own: `E0705` is `table_model` outside its table under `E`,
+        // `E0231` a commit that makes the `where` of its signal false (§5.1.11)
+        const CODES: [&str; 3] = ["E0105", "E0231", "E0705"];
         let code = CODES.iter().find(|code| self.operation.starts_with(&format!("{code}: ")))?;
         Some((code, &self.operation[code.len() + 2..]))
     }
