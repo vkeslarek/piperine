@@ -237,3 +237,39 @@ fn add_then_remove_leaves_the_manifest_of_the_buck_byte_identical() {
     PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&copy, &["remove", "parts"]));
     assert_eq!(std::fs::read(copy.join("Piperine.toml")).expect("the manifest"), before);
 }
+
+#[test]
+fn tree_prints_the_package_and_its_dependencies_indented() {
+    // CLP-03 AC 1: manifest order, a key that is not the package's name written before it
+    let family = PackageFamily::with_app("\n[dependencies]\nzeta = { path = \"../zeta\" }\nshort = { path = \"../long\", package = \"long\" }\n");
+    family.package("zeta", "zeta", "\n[dependencies]\nleaf = { path = \"../leaf\" }\n");
+    family.package("long", "long", "");
+    family.package("leaf", "leaf", "");
+    let want = "app v0.1.0\n  zeta v0.1.0 (path ../zeta)\n    leaf v0.1.0 (path ../leaf)\n  short: long v0.1.0 (path ../long)\n";
+    assert_eq!(family.done(&["tree"]), want);
+}
+
+#[test]
+fn tree_marks_a_package_seen_twice() {
+    // CLP-03 AC 1: `shared` is listed under both, its own dependency only the first time
+    let family = PackageFamily::with_app("\n[dependencies]\nfirst = { path = \"../first\" }\nshared = { path = \"../shared\" }\n");
+    family.package("first", "first", "\n[dependencies]\nshared = { path = \"../shared\" }\n");
+    family.package("shared", "shared", "\n[dependencies]\nleaf = { path = \"../leaf\" }\n");
+    family.package("leaf", "leaf", "");
+    let want = "app v0.1.0\n  first v0.1.0 (path ../first)\n    shared v0.1.0 (path ../shared)\n      leaf v0.1.0 (path ../leaf)\n  shared v0.1.0 (path ../shared) (*)\n";
+    assert_eq!(family.done(&["tree"]), want);
+}
+
+#[test]
+fn tree_of_a_package_without_dependencies_is_one_line() {
+    assert_eq!(PackageFamily::with_app("").done(&["tree"]), "app v0.1.0\n");
+}
+
+#[test]
+fn tree_shows_the_commit_of_a_git_dependency() {
+    let family = PackageFamily::with_app("");
+    let url = family.repository("lib", "lib");
+    let commit = family.git("lib", &["rev-parse", "HEAD"]);
+    family.done(&["add", "--git", &url]);
+    assert_eq!(family.done(&["tree"]), format!("app v0.1.0\n  lib v0.1.0 (git {url} {commit})\n"));
+}
