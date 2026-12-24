@@ -22,7 +22,7 @@ use super::delay::{DelayMotion, DelayRead};
 use super::force::ForceRow;
 use super::history_tangent::{ChargeMotion, HistoryTangents, SampleTangent};
 use super::limit::Limits;
-use super::plan::{DeviceInstancePlan, MarkedReads, TermPlan};
+use super::plan::{DeviceInstancePlan, TermPlan};
 use super::read_motion::{InstanceMotion, ReadMotion};
 use super::slot_view::SlotView;
 
@@ -379,23 +379,6 @@ impl Assembly {
                 self.instance_motion(index, (at.solution, at.ambient), motion)?.derivative(function, write, byte as usize)
             }
         }
-    }
-
-    /// The equations a read of any of `slots` reaches, by index and in order: those whose unknowns lose their tangent when
-    /// the value there has none. A term reads a slot in its value, its delay or its kernel, itself or through a limit.
-    pub fn equations_reading(&self, slots: &[u32]) -> Result<Vec<usize>, AnalogError> {
-        self.check_slots(slots)?;
-        let marked = MarkedReads { unknowns: &[], slots };
-        let mut reached = std::collections::BTreeSet::new();
-        for instance in &self.plan.instances {
-            let limits = instance.limits_reading(marked);
-            for term in instance.terms.iter().filter(|term| instance.term_reads(term, marked, &limits)) {
-                reached.extend([&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()));
-            }
-        }
-        let forces = self.plan.forces.iter().filter(|force| slots.contains(&(force.slot() as u32)));
-        reached.extend(forces.filter_map(|force| force.row().index()));
-        Ok(reached.into_iter().collect())
     }
 
     /// Refuses a discrete slot the assembly does not have.
