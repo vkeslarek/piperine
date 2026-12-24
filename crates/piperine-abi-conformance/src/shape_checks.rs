@@ -14,15 +14,20 @@ use crate::instance::{CreationFailure, DescriptorFields, InstanceRecipe};
 use crate::parameter_cone::PointSource;
 use crate::{CheckOutcome, ConformanceCheck};
 
-/// The checks of this module, in the order of the sections they hold.
+/// The checks of this module that call `create` alone, in the order of the sections they hold.
 pub const CHECKS: &[ConformanceCheck] = &[
     ConformanceCheck { section: "2.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::default_shape(device_type) },
     ConformanceCheck { section: "2.3", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::entry_fields(device_type) },
     ConformanceCheck { section: "2.5", entries: ShapeRules::parameters, judge: ShapeRules::parameter_value },
-    ConformanceCheck { section: "3.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::shape_in_use(device_type) },
     ConformanceCheck { section: "3.3", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::created_parameters(device_type) },
     ConformanceCheck { section: "8.1.4", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::creation_messages(device_type) },
     ConformanceCheck { section: "8.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::creation(device_type) },
+];
+
+/// The check of the shape of an instance in use. It calls every entry, so it runs after the checks that name the entry they call: a device that ends the
+/// process in one is told by that entry's name.
+pub const CHECKS_IN_USE: &[ConformanceCheck] = &[
+    ConformanceCheck { section: "3.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::shape_in_use(device_type) },
 ];
 
 /// One call of `create`.

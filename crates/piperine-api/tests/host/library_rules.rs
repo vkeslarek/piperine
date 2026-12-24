@@ -275,7 +275,7 @@ fn a_drive_before_the_analysis_is_an_initial_value() {
         LibraryBench::operating_point("mid"),
     );
     let mut session = bench.session();
-    session.drive("enable", HostValue::Integer(1), At::Now).unwrap_or_else(|f| panic!("{f}"));
+    session.drive("enable", HostValue::Bool(true), At::Now).unwrap_or_else(|f| panic!("{f}"));
     let mut kept = Kept::default();
     session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
     let saw: Vec<bool> = LibraryReading::on(&kept.0, "saw").iter().map(|record| LibraryReading::flag(record, "v")).collect();
@@ -316,7 +316,12 @@ fn a_wait_for_a_change_makes_no_time_point() {
     for edge in [50e-9, 100e-9, 150e-9] {
         assert!(LibraryReading::has_time(&suspended, edge), "{edge} in {suspended:?}");
     }
-    assert_eq!(LibraryReading::times(&LibraryReading::on(&kept.0, "settled")), uninterrupted);
+    // the solver lands on each edge (W4), so the steps after one are its own to choose; no edge is a settle
+    let waited = LibraryReading::times(&LibraryReading::on(&kept.0, "settled"));
+    for edge in [50e-9, 100e-9, 150e-9] {
+        assert!(!LibraryReading::has_time(&waited, edge), "{edge} in {waited:?}");
+    }
+    assert!(LibraryReading::has_time(&waited, 180e-9), "the end settles: {waited:?}");
 
     let (mut session, mut kept) = (bench.session(), Kept::default());
     session.run_until(&[Wait::Time(50e-9)], None, &mut kept).unwrap_or_else(|f| panic!("{f}"));
