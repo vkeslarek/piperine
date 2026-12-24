@@ -69,6 +69,42 @@ fn an_element_of_an_array_of_carriers_carries_its_own_slope() {
     Bank::holds(&result, "after", "cap", Bank::released(1.5e-3));
 }
 
+#[test]
+fn the_previous_value_of_an_element_that_stopped_moving_keeps_its_slope() {
+    // the element 1 goes 0, a b, 0.25 and the element 0 goes 0, 0.25, a b. At 1.5 ms the element 1 has the slope 0 and its previous value a b has b and a;
+    // the element 0 has b and a and its previous value 0.25 has 0. At 0.9 ms both previous values are the initial 0
+    let params = ["GradientPrevious.source.a", "GradientPrevious.source.b"];
+    let result = GradientRun::new("previous").by(&params).finish();
+    let (moving, still) = ([2.0, 1.5], [0.0, 0.0]);
+    let expected = [
+        ("before", [("present", 3.0, moving), ("fixed", 0.0, still), ("low", 0.0, still), ("high", 0.0, still)]),
+        ("after", [("present", 0.25, still), ("fixed", 3.0, moving), ("low", 0.25, still), ("high", 3.0, moving)]),
+    ];
+    for (stream, fields) in expected {
+        for (name, value, slopes) in fields {
+            let field = RealField::new("GradientPrevious", stream, name);
+            Reading::holds(&result, "previous", field, value);
+            for (param, slope) in params.into_iter().zip(slopes) {
+                result.holds(field, param, slope);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_previous_value_in_an_analog_body_is_refused_when_the_element_moves() {
+    // the true derivative of v(previous) by a is b = 2 at 1.5 ms, and none is kept there: the run says so, and never gives 0
+    GradientRun::new("previous_block").finish();
+    let (code, message) = GradientRun::new("previous_block").by(&["GradientPreviousBlock.source.a"]).refusal();
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("bank"), "it names the array: {message}");
+    // the source beside it moves no element: the same read is then a true 0, and its own voltage has 1
+    let beside = "GradientPreviousBlock.beside.dc";
+    let result = GradientRun::new("previous_block").by(&[beside]).finish();
+    result.holds(RealField::new("GradientPreviousBlock", "after", "plain"), beside, 1.0);
+    result.holds(RealField::new("GradientPreviousBlock", "after", "previous"), beside, 0.0);
+}
+
 /// `gradient_others.msl`: a net that adds up `steady`, `late^2` from the instant on, and the reader's own drive.
 struct AddedDrives;
 

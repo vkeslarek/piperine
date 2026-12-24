@@ -8,23 +8,31 @@
 //! ```
 //!
 //! at `R = 1k`, `C = 1u`, `dc = 1 V`, `vth = 0.4 V`. In the second pair what the sample gains with `R` and what it loses because the
-//! instant moves cancel. The records `fixed` and `crossed` hold the carriers, read 0.5 ms after each sample.
+//! instant moves cancel. That the instant does move is held beside it, `t* = -R C ln(1 - vth/dc)`, 5.108256238e-4 s:
+//!
+//! ```text
+//! dt*/dR = t* / R    dt*/d(dc) = -R C vth / (dc (dc - vth))    dt*/dvth = R C / (dc - vth)
+//! ```
+//!
+//! The records `fixed` and `crossed` hold the carriers, read 0.5 ms after each sample.
 
 use crate::{Capacitor, Detector, Resistor, Vdc};
 
-/// Holds `v(a)` as it is when `take` rises, and gives it as the record `held` 0.5 ms later.
+/// Holds `v(a)` and the time as they are when `take` rises, and gives them as the record `held` 0.5 ms later.
 pub module Sampler(a: Electrical, in take: Bit) {
     signal held: Bit<f64> = 0.0;
+    signal instant: Bit<f64> = 0.0;
     signal taken: Bit = false;
 }
 
 digital for Sampler {
     on take.rise() {
         held <- v(a);
+        instant <- now();
         taken <- true after 500u;
     }
     on taken.rise() {
-        emit("held", value: held);
+        emit("held", value: held, instant: instant);
     }
 }
 

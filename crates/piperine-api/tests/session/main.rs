@@ -21,6 +21,7 @@ mod gallery_runs;
 mod generic_mcu;
 mod gradients;
 mod guarded_limits;
+mod irreversible_gradients;
 mod let_chains;
 mod limit_chains;
 mod metadata;
