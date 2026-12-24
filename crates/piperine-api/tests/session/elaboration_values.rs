@@ -887,3 +887,12 @@ fn an_array_pattern_of_a_law_names_the_nodes_of_the_ports_it_is_given() {
         analog for Top { v(a) +> 3.0; v(b) +> 1.0; v(s) +> 1.0; i(t) +> v(t) / 1000.0; v(gnd_a) +> 0.0; v(gnd_b) +> 0.0; }\n";
     ValueDesign::assert_operating_point(&format!("{device}{bench}"), &[("Top.x", 4.0), ("Top.y", 13.0), ("Top.z", 2.0)]);
 }
+
+#[test]
+fn a_struct_that_holds_an_array_of_more_than_32_elements_is_carried() {
+    // §2: the last element of each array and the byte between them, 1 + 2 + 3 = 6
+    let design = "#[derive(Repr)]\nstruct Part { a: [f64; 40], b: u8, c: [[u8; 2]; 35] }\n\
+        module Top() { signal y: Electrical; signal s: Bit<Part> = Part { a: [1.0; 40], b: 2, c: [[3; 2]; 35] }; }\n\
+        analog for Top { v(y) +> s.a[39] + s.b as f64 + s.c[34][1] as f64; }\n";
+    ValueDesign::assert_operating_point(design, &[("Top.y", 6.0)]);
+}
