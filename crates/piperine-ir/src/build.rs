@@ -14,7 +14,7 @@ use crate::differentiate::GivenFunctions;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam, LiveDefault,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
@@ -293,6 +293,7 @@ impl IrBuilder {
             reaches: Vec::new(),
             frozen_params: Vec::new(),
             initial_params: Vec::new(),
+            live_defaults: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
@@ -491,6 +492,13 @@ impl IrBuilder {
     /// Records that an initial value of `body` took the value of its param `param` at elaboration.
     pub fn initial_param(&mut self, body: BodyId, param: String) -> Result<(), BuildError> {
         self.body_data(body)?.initial_params.push(param);
+        Ok(())
+    }
+
+    /// Records that `body` recomputes the default of one of its params (§8.1.16), after the ones recorded before: the caller
+    /// adds them in the order of their params.
+    pub fn live_default(&mut self, body: BodyId, default: LiveDefault) -> Result<(), BuildError> {
+        self.body_data(body)?.live_defaults.push(default);
         Ok(())
     }
 
@@ -837,6 +845,7 @@ impl IrBuilder {
             origin: spec.origin,
             nets: Vec::new(),
             param_origins: Vec::new(),
+            live_defaults: Vec::new(),
             alias: None,
         });
         id
@@ -847,6 +856,14 @@ impl IrBuilder {
     pub fn set_param_origins(&mut self, instance: InstanceId, origins: Vec<ParamOrigin>) -> Result<(), BuildError> {
         let data = self.instance_data(instance)?;
         data.param_origins = origins;
+        Ok(())
+    }
+
+    /// Records the params of `instance` that hold their default, by index and ascending (`InstanceData::live_defaults`). An id
+    /// this builder never handed out is a [`BuildError`].
+    pub fn set_live_defaults(&mut self, instance: InstanceId, params: Vec<u32>) -> Result<(), BuildError> {
+        let data = self.instance_data(instance)?;
+        data.live_defaults = params;
         Ok(())
     }
 

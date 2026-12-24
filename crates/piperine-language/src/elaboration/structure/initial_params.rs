@@ -32,4 +32,13 @@ impl StructureLowering<'_, '_, '_> {
             false => bindings,
         }
     }
+
+    /// What the default of the key param `key` folds over at a placement whose earlier keys hold `earlier`: for a key of initial values
+    /// alone, the others of that kind too, since its default may read them.
+    pub(super) fn default_bindings_of_key(&self, key: DeclarationId, earlier: &Bindings) -> Bindings {
+        match self.state.structure.keys.is_initial(key) {
+            true => earlier.for_initial_values(),
+            false => earlier.clone(),
+        }
+    }
 }

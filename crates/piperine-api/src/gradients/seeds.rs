@@ -1,6 +1,6 @@
 //! `GradientSeeds`: how every real param of a design moves with each param a run differentiates by.
 //!
-//! A param a placement derives from another is recomputed by a function the design compiled (`Derive`), which gives values and
+//! A param a placement or its own default derives from another is recomputed by a function the design compiled (`Derive`), which gives values and
 //! no derivative. Its derivative is a central difference of that function over the table of the session, down the whole chain
 //! (`Params::moved`), as `Params::changes` recomputes it for a `set`.
 //!
@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_abi::difference::{CentralDifference, ReadRise};
 use piperine_ir::Ir;
-use piperine_plan::GradientReads;
+use piperine_plan::{DeriveSource, GradientReads};
 use piperine_solver::prelude::{GradientParam, ParamTangent};
 
 use super::{FloatLeaf, GradientParams};
@@ -88,6 +88,10 @@ impl DerivedReal {
         let mut reached = BTreeSet::from([(path.instance.as_str(), path.param.as_str())]);
         let mut reals = Vec::new();
         for binding in table.plan().bindings() {
+            // a default the host replaced follows nothing any more (§8.1.17)
+            if binding.source == DeriveSource::Default && !table.holds_default(&binding.child, &binding.param) {
+                continue;
+            }
             let mut moving = binding.reads.iter().filter(|read| reached.contains(&(binding.parent.as_str(), read.as_str()))).peekable();
             if moving.peek().is_none() {
                 continue;

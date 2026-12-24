@@ -33,7 +33,7 @@ mod types;
 mod value;
 
 pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
-pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, ExternalAbi, ExternalBody, FrozenParam, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
+pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, ExternalAbi, ExternalBody, FrozenParam, Inflow, LiveDefault, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, ElementNames, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub(crate) use observables::ObservableIndex;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
@@ -154,6 +154,10 @@ pub struct InstanceData {
     /// backends do not read it.
     #[serde(default, skip_serializing_if = "ParamOrigin::is_hidden")]
     pub(crate) param_origins: Vec<ParamOrigin>,
+    /// The indices of the params of the instance that hold their default, ascending: nothing bound them at elaboration, and the
+    /// body lists a `LiveDefault` of each (§8.1.16).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) live_defaults: Vec<u32>,
     /// The path of the alias the instance was written through (§8.6.6), the head as written; `None` for an instance placed by
     /// its module's name. A derived record, read by the host's list of aliases.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -170,6 +174,7 @@ impl InstanceData {
         self.params.shrink_to_fit();
         self.nets.shrink_to_fit();
         self.param_origins.shrink_to_fit();
+        self.live_defaults.shrink_to_fit();
     }
 }
 

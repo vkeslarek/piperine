@@ -2,13 +2,14 @@
 //! it may (never an `in` port or a reached carrier), a carrier has a drive or commits, never both, a
 //! reaction waits on events of its body, a `cross` and an `at` watch a real, a tolerance is a constant
 //! or a param expression, what a delay or a convolution fixes once per analysis reads no input, a commit and an emit sit in a reaction, a drive, an event guard or an `at`
-//! argument reads no input, and a placement's param value reads only the parent's params.
+//! argument reads no input, a placement's param value reads only the parent's params, and a live
+//! default only the params before its own.
 
 use std::collections::{BTreeSet, HashSet};
 
 use super::ClassCheck;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, IrOrigin, Statement, ValueType};
+use crate::model::{BodyData, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, IrOrigin, LiveDefault, Statement, ValueType};
 
 /// Which element of its carrier a write names, as far as the IR says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,21 +263,61 @@ impl ClassCheck<'_> {
     /// A param value of a placement reads only params of the parent: no node, carrier, local,
     /// environment, site, flow or previous value, directly or through a function it calls.
     pub(super) fn parent_reads(&mut self, item: &str, root: ExpressionId) {
-        let ir = self.reader.ir;
-        let (direct, _) = self.reach(&[], &[root]);
-        let direct: BTreeSet<ExpressionId> = direct.into_iter().collect();
+        let direct = self.direct_reads(root);
         for e in self.reach_calls(&[root]) {
-            let Some(data) = ir.expressions.get(e.index()) else { continue };
+            let Some(data) = self.reader.ir.expressions.get(e.index()) else { continue };
+            if let Some(what) = Self::beyond_params(&data.kind, direct.contains(&e)) {
+                self.findings.report(item.to_string(), data.origin.clone(), format!("the value of a child param reads {what}: only the parent's params may be read"));
+            }
+        }
+    }
+
+    /// A live default of `body` reads only params before its own, directly or through a function it calls: the host
+    /// recomputes it from the params of the instance alone (§8.1.16).
+    pub(super) fn default_reads(&mut self, item: &str, body: &BodyData, default: &LiveDefault) {
+        let direct = self.direct_reads(default.expression);
+        for e in self.reach_calls(&[default.expression]) {
+            let Some(data) = self.reader.ir.expressions.get(e.index()) else { continue };
             let what = match &data.kind {
-                Expression::Probe { .. } => "a probe",
-                Expression::Environment(_) => "an environment read",
-                Expression::Carrier(_) | Expression::Previous(_) => "a carrier",
-                Expression::Flow { .. } => "a branch flow",
-                Expression::Limit { .. } | Expression::Stimulus { .. } => "a `limit` or `ac_stim` site",
-                Expression::Local(_) | Expression::Block { .. } | Expression::Closure { .. } if direct.contains(&e) => "a local, a block or a closure",
-                _ => continue,
+                Expression::Param(read) if direct.contains(&e) && *read >= default.param => {
+                    body.params.get(*read as usize).map(|param| format!("param {}, which is not declared before it", param.name))
+                }
+                kind => Self::beyond_params(kind, direct.contains(&e)).or_else(|| Self::of_a_solve(kind)).map(str::to_string),
             };
-            self.findings.report(item.to_string(), data.origin.clone(), format!("the value of a child param reads {what}: only the parent's params may be read"));
+            if let Some(what) = what {
+                self.findings.report(item.to_string(), data.origin.clone(), format!("a live default reads {what}: only the params before its own may be read"));
+            }
+        }
+    }
+
+    /// The expressions `root` holds, those of the functions it calls left out.
+    fn direct_reads(&self, root: ExpressionId) -> BTreeSet<ExpressionId> {
+        self.reach(&[], &[root]).0.into_iter().collect()
+    }
+
+    /// What `kind` reads that is no param; `direct` when it stands in the value itself, not in a function it calls.
+    fn beyond_params(kind: &Expression, direct: bool) -> Option<&'static str> {
+        match kind {
+            Expression::Probe { .. } => Some("a probe"),
+            Expression::Environment(_) => Some("an environment read"),
+            Expression::Carrier(_) | Expression::Previous(_) => Some("a carrier"),
+            Expression::Flow { .. } => Some("a branch flow"),
+            Expression::Limit { .. } | Expression::Stimulus { .. } => Some("a `limit` or `ac_stim` site"),
+            Expression::Local(_) | Expression::Block { .. } | Expression::Closure { .. } if direct => Some("a local, a block or a closure"),
+            _ => None,
+        }
+    }
+
+    /// What `kind` reads of a run: an element or the resolution of a carrier, a site of the `analog` block, a session
+    /// parameter, the previous value of a param, an event.
+    fn of_a_solve(kind: &Expression) -> Option<&'static str> {
+        match kind {
+            Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } | Expression::Others(_) | Expression::Resolve { .. } => Some("a carrier"),
+            Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => Some("a site of the `analog` block"),
+            Expression::SessionParameter { .. } => Some("a session parameter"),
+            Expression::ParamPrevious(_) => Some("the previous value of a param"),
+            Expression::Fired(_) => Some("an event"),
+            _ => None,
         }
     }
 

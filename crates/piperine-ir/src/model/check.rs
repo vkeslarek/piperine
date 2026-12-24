@@ -170,7 +170,8 @@ struct TypeCheck<'a> {
 
 /// The class check (`classes.rs`): what each class of position may read and write. A body writes
 /// only the carriers it may, a commit and an emit sit in a reaction, an event waits on what an event
-/// may, and a drive, an event guard, an `at` argument or a placement's param value reads no input.
+/// may, a drive, an event guard, an `at` argument or a placement's param value reads no input, and a live default reads
+/// only the params before its own.
 struct ClassCheck<'a> {
     reader: IrReader<'a>,
     findings: &'a mut BrokenInvariants,

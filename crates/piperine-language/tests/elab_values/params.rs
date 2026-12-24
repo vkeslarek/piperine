@@ -340,23 +340,271 @@ fn an_option_param_bound_over_the_parents_param_reads_some_of_it() {
     }
 }
 
+/// The designs of the defaults that follow the params they read (§8.1.16), and what their IR says of each param.
+struct LiveDefaultDesign {
+    /// The design elaborated.
+    ir: piperine_ir::Ir,
+}
+
+impl LiveDefaultDesign {
+    /// Example 1 of the feature's specification: a chain of defaults, a param the placement gives and one it leaves to its default.
+    const CHAIN: &'static str = "module R(a: Electrical) {\n    r: f64 = 2.0 where r > 0.0;\n    g: f64 = 1.0 / r where g < 10.0;\n    g2: f64 = 2.0 * g;\n}\nanalog for R { i(a, gnd) +> v(a, gnd) * g2; }\n\nmodule Top() {\n    k: f64 = 4.0;\n    signal x: Electrical;\n    let fed = R(x) { r: k };\n    let own = R(x) { g: 0.25 };\n    let both = R(x);\n}\nanalog for Top { i(x, gnd) +> -1.0; }\n";
+
+    /// Example 2: a default that is an array length.
+    const LENGTH: &'static str = "module Bank(a: Electrical) {\n    k: i32 = 2;\n    n: i32 = 2 * k;\n    signal taps: [Electrical; n];\n}\nanalog for Bank { i(a, gnd) +> v(a, gnd); }\n\nmodule Top() {\n    signal x: Electrical;\n    let b = Bank(x);\n}\nanalog for Top { i(x, gnd) +> -1.0; }\n";
+
+    /// Example 3: a default the parent took when it was elaborated.
+    const READ: &'static str = "module R(a: Electrical) {\n    pub r: f64 = 2.0;\n    pub g: f64 = 1.0 / r;\n}\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }\n\nmodule Top() {\n    signal x: Electrical;\n    let u = R(x);\n}\nanalog for Top { i(x, gnd) +> -1.0 * u.g; }\n";
+
+    /// Example 4: a default of an enum type, one over it, and a `str` beside them.
+    const STAGE: &'static str = "enum Mode { Fast, Slow }\nmodule Stage(a: Electrical) {\n    r: f64 = 2.0;\n    label: str = \"stage\";\n    mode: Mode = if r > 1.0 { Mode::Fast } else { Mode::Slow };\n    gain: f64 = match mode { Mode::Fast => 2.0 / r, Mode::Slow => 1.0 / r };\n}\nanalog for Stage { i(a, gnd) +> v(a, gnd) * gain; }\nmodule Top() { signal x: Electrical; let s = Stage(x); }\nanalog for Top { i(x, gnd) +> -1.0; }\n";
+
+    /// Example 5: a module with a result, whose default is lowered in the code of its placer.
+    const RESULT: &'static str = "module Scale(x: f64) -> f64 {\n    r: f64 = 2.0;\n    g: f64 = 1.0 / r;\n    x * g\n}\nmodule Top() {\n    k: f64 = 4.0;\n    signal a: Electrical;\n    let y = Scale(v(a, gnd)) { r: k };\n}\nanalog for Top { i(a, gnd) +> y - 1.0; }\n";
+
+    /// `Top` of `src`, which elaborates to an IR that passes `check()`.
+    fn new(src: &str) -> LiveDefaultDesign {
+        LiveDefaultDesign { ir: SourceElaboration::ir(src, "Top") }
+    }
+
+    /// The instance at `path`.
+    fn at(&self, path: &str) -> piperine_ir::InstanceHandle<'_> {
+        self.ir.instance_at(path).unwrap_or_else(|| panic!("no instance {path}"))
+    }
+
+    /// The names of the params of the instance at `path` that its body marks structural.
+    fn structural(&self, path: &str) -> Vec<&str> {
+        self.at(path).body().params().iter().filter(|param| param.structural).map(|param| param.name.as_str()).collect()
+    }
+
+    /// The params the body of the instance at `path` holds a default of as an expression.
+    fn live(&self, path: &str) -> Vec<&str> {
+        let body = self.at(path).body();
+        body.live_defaults().iter().map(|default| body.params()[default.param as usize].name.as_str()).collect()
+    }
+
+    /// The params that the instance at `path` holds at such a default.
+    fn held(&self, path: &str) -> Vec<&str> {
+        let instance = self.at(path);
+        instance.live_defaults().iter().map(|param| instance.body().params()[*param as usize].name.as_str()).collect()
+    }
+
+    /// The values of the params of the instance at `path`, each a real.
+    fn reals(&self, path: &str) -> Vec<f64> {
+        let real = |constant: &TypeConstant| match constant {
+            TypeConstant::Real(real) => real.get(),
+            other => panic!("{path}: {other} is no real"),
+        };
+        self.at(path).params().iter().map(real).collect()
+    }
+
+    /// The expression of the live default of the param at `param` of the instance at `path`.
+    fn default_of(&self, path: &str, param: u32) -> piperine_ir::ExpressionId {
+        self.at(path).body().live_default(param).unwrap_or_else(|| panic!("{path}: no live default of param {param}")).expression
+    }
+
+    /// The indices of the params the expression `root` reads, ascending.
+    fn reads(&self, root: piperine_ir::ExpressionId) -> Vec<u32> {
+        let (mut found, mut pending) = (std::collections::BTreeSet::new(), vec![root]);
+        while let Some(at) = pending.pop() {
+            if let Expression::Param(index) = self.ir.expression(at) {
+                found.insert(*index);
+            }
+            pending.extend(self.ir.expression(at).operands());
+        }
+        found.into_iter().collect()
+    }
+}
+
 #[test]
 fn a_default_that_reads_earlier_params_is_folded_per_instance() {
-    // §8.1.16: `g: f64 = 1.0 / r` folds at each placement over the `r` it takes there; §8.1.2: `r` is structural, since a host
-    // `set` of it would leave `g` stale, and each body states the default its `r` gives
+    // §8.1.16: `g: f64 = 1.0 / r` folds at each placement over the `r` it takes there. Re-pinned by live-param-defaults: `r` was
+    // structural, a body for each value of it, since a host `set` of it would have left `g` stale. The host now recomputes `g`, so
+    // `r` is not structural, the one body holds the default as an expression, and its own value is the one of the default `r`
     let src = "module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }\n\
                module Top() { signal x: Electrical; let bound = R(x) { r: 4.0 }; let defaulted = R(x); let given = R(x) { g: 3.0 }; }";
-    let ir = SourceElaboration::ir(src, "Top");
-    let values = |path: &str| ir.instance_at(path).expect("the instance").params().iter().map(|c| c.to_string()).collect::<Vec<_>>();
+    let design = LiveDefaultDesign::new(src);
+    let values = |path: &str| design.at(path).params().iter().map(|c| c.to_string()).collect::<Vec<_>>();
     assert_eq!(values("Top.bound"), ["4.0".to_string(), (1.0_f64 / 4.0).to_string()], "`g` reads the bound `r`");
     assert_eq!(values("Top.defaulted"), ["2.0".to_string(), (1.0_f64 / 2.0).to_string()], "`g` reads the default of `r`");
     assert_eq!(values("Top.given"), ["2.0", "3.0"], "a given `g` is the value given");
-    let body = ir.instance_at("Top.bound").expect("the instance").body();
-    assert!(body.params()[0].structural, "`r` is structural");
-    assert_eq!(body.params()[1].default, Some(TypeConstant::Real(IrReal::new(1.0 / 4.0))), "the body's default of `g` reads its own `r`");
+    let body = design.at("Top.bound").body();
+    assert_eq!(body.id(), design.at("Top.defaulted").body().id(), "one body serves every value of `r`");
+    assert!(!body.params()[0].structural && !body.params()[1].structural, "neither chooses structure");
+    assert_eq!(body.params()[1].default, Some(TypeConstant::Real(IrReal::new(1.0 / 2.0))), "the body's default of `g` is over the default of `r`");
+    assert_eq!(design.live("Top.bound"), ["g"]);
+    for (path, held) in [("Top.bound", vec!["g"]), ("Top.defaulted", vec!["g"]), ("Top.given", vec![])] {
+        assert_eq!(design.held(path), held, "{path}");
+    }
     // the top's own params are bound the same way
     let ir = SourceElaboration::ir("module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }", "R");
-    assert_eq!(ir.instance_at("R").expect("the top").params()[1], TypeConstant::Real(IrReal::new(1.0 / 2.0)));
+    let top = ir.instance_at("R").expect("the top");
+    assert_eq!(top.params()[1], TypeConstant::Real(IrReal::new(1.0 / 2.0)));
+    assert_eq!(top.live_defaults(), [1], "the top holds its default too");
+}
+
+#[test]
+fn a_param_read_by_a_live_default_is_not_structural() {
+    // LPD-01 AC 1: neither chooses structure, and the default reads `r` alone
+    let design = LiveDefaultDesign::new("module Top(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for Top { i(a, gnd) +> v(a, gnd) * g; }");
+    assert_eq!(design.structural("Top"), Vec::<&str>::new());
+    assert_eq!(design.reads(design.default_of("Top", 1)), [0]);
+}
+
+#[test]
+fn the_first_example_marks_no_param_structural() {
+    // LPD-01 AC 2, LPD-07: example 1. `fed` and `both` leave `g` to its default and `own` gives it; `g2` is left everywhere
+    let design = LiveDefaultDesign::new(LiveDefaultDesign::CHAIN);
+    for path in ["Top", "Top.fed", "Top.own", "Top.both"] {
+        assert_eq!(design.structural(path), Vec::<&str>::new(), "{path}");
+    }
+    assert_eq!(design.live("Top.both"), ["g", "g2"], "in the order of the params");
+    assert_eq!((design.held("Top.fed"), design.held("Top.own"), design.held("Top.both")), (vec!["g", "g2"], vec!["g2"], vec!["g", "g2"]));
+    assert_eq!(design.held("Top"), Vec::<&str>::new(), "`k` is a constant default, which reads nothing");
+    assert_eq!((design.reals("Top.fed"), design.reals("Top.own"), design.reals("Top.both")), (vec![4.0, 0.25, 0.5], vec![2.0, 0.25, 0.5], vec![2.0, 0.5, 1.0]));
+    assert_eq!((design.reads(design.default_of("Top.both", 1)), design.reads(design.default_of("Top.both", 2))), (vec![0], vec![1]), "each default reads what it writes");
+}
+
+#[test]
+fn a_default_of_an_elaboration_value_param_fixes_what_it_reads() {
+    // LPD-02 AC 4: a `str` is fixed at elaboration (§8.1.19), so its default folds there and the param it reads is a key
+    let design = LiveDefaultDesign::new("module Top() { fast: bool = true; label: str = if fast { \"fast\" } else { \"slow\" }; }");
+    assert_eq!(design.structural("Top"), ["fast", "label"]);
+    assert_eq!((design.live("Top"), design.held("Top")), (vec![], vec![]));
+}
+
+#[test]
+fn a_default_over_a_key_and_a_live_param_folds_the_key_only() {
+    // LPD-02 AC 5: `n` is an array length, a key; `g` reads it and `r`, which stays live. The body of `n = 4` folds `g` over its `n`
+    let design = LiveDefaultDesign::new("module Bank(a: Electrical) { n: usize = 2; r: f64 = 3.0; g: f64 = r * (n as f64); signal taps: [Electrical; n]; }\nanalog for Bank { i(a, gnd) +> v(a, gnd) * g; }\nmodule Top() { signal x: Electrical; let b = Bank(x) { n: 4 }; }");
+    assert_eq!(design.structural("Top.b"), ["n"]);
+    assert_eq!((design.live("Top.b"), design.held("Top.b")), (vec!["g"], vec!["g"]));
+    assert!(design.reads(design.default_of("Top.b", 2)).contains(&1), "the default reads `r`");
+    assert_eq!(design.at("Top.b").body().params()[2].default, Some(TypeConstant::Real(IrReal::new(12.0))));
+}
+
+#[test]
+fn a_default_that_reaches_a_length_is_folded_at_the_placement() {
+    // LPD-02 AC 3, example 2, and `key_value` (`children.rs`): the default of a key reads keys alone, so it folds over the keys of
+    // the placement, and no default is live
+    let design = LiveDefaultDesign::new(LiveDefaultDesign::LENGTH);
+    assert_eq!(design.structural("Top.b"), ["k", "n"]);
+    assert_eq!((design.live("Top.b"), design.held("Top.b")), (vec![], vec![]));
+    let given = LiveDefaultDesign::new(&LiveDefaultDesign::LENGTH.replace("Bank(x)", "Bank(x) { k: 3 }"));
+    assert_eq!(given.at("Top.b").params(), [TypeConstant::Integer(3), TypeConstant::Integer(6)]);
+}
+
+#[test]
+fn a_frozen_default_freezes_the_params_it_reads() {
+    // LPD-11 AC 4, example 3: `Top` took `u.g` when it was elaborated, and a write of `u.r` recomputes it in the child alone
+    let frozen = |src: &str| {
+        let design = LiveDefaultDesign::new(src);
+        let mut listed: Vec<String> = design.at("Top").body().frozen_params().iter().map(|frozen| format!("{}.{}", frozen.instance, frozen.param)).collect();
+        listed.sort();
+        listed
+    };
+    assert_eq!(frozen(LiveDefaultDesign::READ), ["u.g", "u.r"]);
+    // a `g` the placement gives was computed from no param of the child
+    assert_eq!(frozen(&LiveDefaultDesign::READ.replace("R(x)", "R(x) { g: 0.25 }")), ["u.g"]);
+}
+
+#[test]
+fn a_default_of_an_enum_and_one_that_matches_it_are_expressions() {
+    // example 4: an `if` and a `match` over a param are expressions of the params, with no local; the `str` alone is structural
+    let design = LiveDefaultDesign::new(LiveDefaultDesign::STAGE);
+    assert_eq!(design.structural("Top.s"), ["label"]);
+    assert_eq!((design.live("Top.s"), design.held("Top.s")), (vec!["mode", "gain"], vec!["mode", "gain"]));
+    assert_eq!((design.reads(design.default_of("Top.s", 2)), design.reads(design.default_of("Top.s", 3))), (vec![0], vec![0, 2]));
+    for param in [2, 3] {
+        assert!(matches!(design.ir.expression(design.default_of("Top.s", param)), Expression::If { .. }), "param {param}");
+    }
+    assert_eq!(design.at("Top.s").params()[3], TypeConstant::Real(IrReal::new(1.0)), "`Fast`: 2 / 2");
+}
+
+#[test]
+fn a_default_that_binds_a_local_is_computed_by_a_function() {
+    // a default stands in no code of the body, so one with a `let` or a `match` over a computed value is a call of a function of the
+    // params it reads, as a value a placement gives is
+    let design = LiveDefaultDesign::new("module R(a: Electrical) { r: f64 = 2.0; g: f64 = { let s = r * r; s + 1.0 }; h: f64 = match r * 2.0 > 3.0 { true => r, false => 1.0 }; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g * h; }\nmodule Top() { signal x: Electrical; let u = R(x); }");
+    assert_eq!((design.live("Top.u"), design.reals("Top.u")), (vec!["g", "h"], vec![2.0, 5.0, 2.0]));
+    for param in [1, 2] {
+        let default = design.default_of("Top.u", param);
+        assert!(matches!(design.ir.expression(default), Expression::Call { .. }), "param {param}");
+        assert_eq!(design.reads(default), [0], "param {param}");
+    }
+}
+
+#[test]
+fn a_default_of_a_module_with_a_result_is_read_in_its_placer() {
+    // example 5 and `fold_placement_params` (`reach/placement_params.rs`): `Scale` is code of `Top`, which reads its `k` in place, so
+    // no body lists the default of `g` and `k` stays live
+    let design = LiveDefaultDesign::new(LiveDefaultDesign::RESULT);
+    assert_eq!(design.structural("Top"), Vec::<&str>::new());
+    assert_eq!((design.live("Top"), design.held("Top")), (vec![], vec![]));
+}
+
+#[test]
+fn a_deferred_where_is_judged_over_the_defaults() {
+    // `default_bindings` (`deferred_where.rs`): the `where` of a placed param that reads a live default of the placer is judged at
+    // elaboration over the defaults of every param, `k = 1 / 2` here
+    let source = |least: &str| format!("module Scale(x: f64) -> f64 {{ r: f64 = 2.0 where r > {least}; x * r }}\nmodule Top() {{ base: f64 = 2.0; k: f64 = 1.0 / base; signal a: Electrical; let y = Scale(v(a, gnd)) {{ r: k }}; }}\nanalog for Top {{ i(a, gnd) +> y - 1.0; }}");
+    let design = LiveDefaultDesign::new(&source("0.4"));
+    assert_eq!((design.structural("Top"), design.held("Top")), (vec![], vec!["k"]));
+    let refused = SourceElaboration::run(&source("0.6"), "Top").expect_err("0.5 is not more than 0.6");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0317"]);
+}
+
+#[test]
+fn a_node_choice_reads_a_default_over_keys() {
+    // `placement_bindings` (`structural.rs`): which node the probe reads is chosen at elaboration by `sel`, whose default is folded
+    // over the `base` of the placement
+    let source = |block: &str| format!("module Pick(a: Electrical, b: Electrical) -> f64 {{ base: f64 = 2.0; sel: bool = base > 1.0; v(if sel {{ a }} else {{ b }}, gnd) }}\nmodule Top() {{ signal p: Electrical; signal q: Electrical; let y = Pick(p, q){block}; }}\nanalog for Top {{ i(p, gnd) +> y; }}");
+    for (block, chosen) in [("", 0), (" { base: 0.5 }", 1)] {
+        let design = LiveDefaultDesign::new(&source(block));
+        let probed: Vec<piperine_ir::Terminal> = design.ir.expressions().filter_map(|expression| if let Expression::Probe { plus, .. } = expression { Some(*plus) } else { None }).collect();
+        assert!(!probed.is_empty() && probed.iter().all(|plus| *plus == piperine_ir::Terminal::Node(chosen)), "{block}: {probed:?}");
+    }
+}
+
+#[test]
+fn a_template_gives_its_module_the_defaults_over_its_block() {
+    // `template_bindings` (`evaluator/templates.rs`): a method of a template reads the default `vth0` folded over the `base` of the
+    // block. A read of a param by its name through a value of the module makes it a key, and its default makes `base` one, so nothing is live
+    let design = LiveDefaultDesign::new("module Bsim(d: Electrical) { base: f64 = 0.2; vth0: f64 = 2.0 * base; }\nimpl Bsim { fn vth(self) -> f64 { self.vth0 } }\nconst N1: Bsim = Bsim { base: 0.3 };\nmodule Top() { signal x: Electrical; vt: f64 = N1.vth(); let m = N1(x); }");
+    assert_eq!(design.reals("Top"), [0.6]);
+    assert_eq!((design.reals("Top.m"), design.structural("Top.m"), design.held("Top.m")), (vec![0.3, 0.6], vec!["base", "vth0"], vec![]));
+    assert_eq!(design.held("Top"), Vec::<&str>::new(), "`vt` reads a template, whose values are constants");
+}
+
+#[test]
+fn a_param_an_alias_or_a_template_gives_is_not_held_by_its_default() {
+    // LPD-07: the block of an alias and that of a template bind a param as the placement's own does
+    let design = LiveDefaultDesign::new("module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }\nalias Fixed = R { g: 0.5 };\nmodule Top() { signal x: Electrical; let t = R { g: 0.25 }; let by_alias = Fixed(x); let by_template = t(x); let plain = R(x); }");
+    assert_eq!((design.held("Top.by_alias"), design.held("Top.by_template"), design.held("Top.plain")), (vec![], vec![], vec!["g"]));
+    assert_eq!((design.reals("Top.by_alias"), design.reals("Top.by_template")), (vec![2.0, 0.5], vec![2.0, 0.25]));
+}
+
+#[test]
+fn a_length_given_to_a_port_reads_a_default_over_keys() {
+    // `bind_given_param` (`evaluator/given_lengths.rs`): the length of the port is the default of `n` over the `m` of the placement
+    let design = LiveDefaultDesign::new("module Bus(a: [Electrical; n]) { m: usize = 1; n: usize = m + 1; g: f64 = 2.0; }\nanalog for Bus { i(a[0], gnd) +> v(a[0], gnd) * g; }\nmodule Top() { signal two: [Electrical; 2]; signal three: [Electrical; 3]; let a = Bus(two); let b = Bus(three) { m: 2 }; }");
+    for (path, length) in [("Top.a", 2), ("Top.b", 3)] {
+        assert_eq!((design.structural(path), design.live(path)), (vec!["m", "n"], vec![]), "{path}");
+        assert_eq!(design.at(path).params()[1], TypeConstant::Integer(length), "{path}");
+    }
+}
+
+#[test]
+fn a_generic_instance_lowers_its_own_live_default() {
+    // LPD-03, edge: each instance of a generic module is a body, whose default is lowered under its own `N`; a const generic is no param,
+    // so the default reads `r` alone
+    let design = LiveDefaultDesign::new("module G<const N: usize>(a: Electrical) { r: f64 = 2.0; g: f64 = r * (N as f64); }\nanalog<N> for G<N> { i(a, gnd) +> v(a, gnd) * g; }\nmodule Top() { signal x: Electrical; let two = G::<2>(x); let three = G::<3>(x); }");
+    for (path, g) in [("Top.two", 4.0), ("Top.three", 6.0)] {
+        assert_eq!((design.structural(path), design.held(path)), (vec![], vec!["g"]), "{path}");
+        assert_eq!(design.reals(path), [2.0, g], "{path}");
+        assert_eq!(design.reads(design.default_of(path, 1)), [0], "{path}");
+    }
+    assert_ne!(design.default_of("Top.two", 1), design.default_of("Top.three", 1), "each body has its own expression");
 }
 
 #[test]

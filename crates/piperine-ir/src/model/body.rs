@@ -122,6 +122,10 @@ pub struct BodyData {
     /// one they had at elaboration, so another value before a run is another body, and a write during a run changes no initial value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) initial_params: Vec<String>,
+    /// The defaults that read a param no elaboration fixes, in the order of their params (§8.1.16): a host's write of what one
+    /// reads recomputes it in each instance that holds it (`InstanceData::live_defaults`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) live_defaults: Vec<LiveDefault>,
     /// The ammeters `p.inflow()` adds, one per port read so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) inflows: Vec<Inflow>,
@@ -306,6 +310,15 @@ pub struct FrozenParam {
     pub instance: String,
     /// The name of the param in the child.
     pub param: String,
+}
+
+/// A default the body recomputes: param `param` is `expression` over the body's earlier params (§8.1.16).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveDefault {
+    /// The index of the param in the body.
+    pub param: u32,
+    /// The default, over the body's params: it reads only params before `param`.
+    pub expression: ExpressionId,
 }
 
 /// What a `Reach` names: the body's own node or carrier of role `Reached` or `Resolved` (`node`, `carrier`),

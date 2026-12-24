@@ -1,4 +1,4 @@
-//! Row 7 of T1 (Appendix B.2.1): the default of a param admits `const` (a param read there is structural, §8.1.2). A later
+//! Row 7 of T1 (Appendix B.2.1): the default of a param admits a param (§8.1.16). A later
 //! read is `E0321`, `E0323` for an `analysis`-stage one (`analysis_reads.rs`), and an instance placed there is `E0352`: the
 //! judge reports both, written in the default or reached through a function, so no check where a default is typed says them.
 

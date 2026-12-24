@@ -1,4 +1,4 @@
-//! The code pass of the type check: every root of code in the IR (a param's `where`, a placement's
+//! The code pass of the type check: every root of code in the IR (a param's `where`, its live default, a placement's
 //! param value, the `analog` block, a drive, an event, a guarded `limit`, a primitive's value input, a
 //! reaction, a function body) is walked once, with the owner that bounds it. A function may call
 //! itself wherever it is reached from, `analog` included (§3 rule 12): it makes no structure.
@@ -40,6 +40,7 @@ impl TypeCheck<'_> {
             self.require_type(&walk, check, &ValueType::Bool);
             self.walk_from(&mut walk, WalkStep::Expression(check, WalkPosition::top()));
         }
+        self.live_defaults(body);
         self.child_param_values(body);
         let mut block_locals = vec![false; body.locals.len()];
         if let Some(analog) = &body.analog {
@@ -106,6 +107,19 @@ impl TypeCheck<'_> {
     /// Whether `kind` is one local.
     fn reads_locals_only(&self, kind: &Expression) -> bool {
         matches!(kind, Expression::Local(_))
+    }
+
+    /// The live defaults of a body: each has its param's type and reads only the params before it.
+    fn live_defaults(&mut self, body: &BodyData) {
+        let ir = self.reader.ir;
+        for default in &body.live_defaults {
+            let Some(param) = body.params.get(default.param as usize) else { continue };
+            let item = format!("body {} default of param {}", body.name, param.name);
+            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, item.clone()), 0);
+            self.require_type(&walk, default.expression, &param.value_type);
+            self.walk_from(&mut walk, WalkStep::Expression(default.expression, WalkPosition::top()));
+            ClassCheck { reader: self.reader, findings: &mut *self.findings }.default_reads(&item, body, default);
+        }
     }
 
     /// The param values a body gives its children: each has the param's type and reads only the
