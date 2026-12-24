@@ -8,7 +8,7 @@ use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
 use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::analog::expansion::Environment;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Projection, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, PomResolution};
@@ -46,7 +46,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_assignment(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Assign { op, left: lhs, right: rhs } = node.kind else { return false };
-        let Some(place) = self.place_of(scope, lhs) else { return false };
+        let Some(mut place) = self.place_of(scope, lhs) else { return false };
         if self.place_type(scope, &place).is_none() {
             self.broken_invariant(scope.values.file, node.span, "an assignment to a place whose type has no value in the IR reached lowering");
             return false;
@@ -55,6 +55,8 @@ impl ValueLowering<'_, '_, '_> {
         if op.is_some()
             && let Some(Callee::Method(function)) = self.state.types.callee(expr)
         {
+            // the element written is the one the call's receiver was read from, whatever the call's argument writes (§1.5.12)
+            self.hold_indexes(scope, out, &mut place, node.span);
             let origin = self.expression_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
             out.push(self.statement(Statement::Assign { place, operator: None, value }));
@@ -63,6 +65,20 @@ impl ValueLowering<'_, '_, '_> {
         let Some(value) = self.lower_expression(scope, rhs) else { return false };
         out.push(self.statement(Statement::Assign { place, operator: op.map(Self::binary_op), value }));
         true
+    }
+
+    /// Binds each index of `place` that is no literal to a local of `out`, which the place reads from here on.
+    fn hold_indexes(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, place: &mut Place, span: crate::msl::Span) {
+        for step in &mut place.path {
+            let Projection::Index(index) = step else { continue };
+            let Some(kind) = self.state.builder.expression_kind(*index) else { continue };
+            if matches!(kind, Expression::Integer(_)) {
+                continue;
+            }
+            let origin = self.state.locator.origin(scope.values.file, span);
+            let held = self.hold(scope, out, "at", *index);
+            *index = self.read(scope, held, &origin);
+        }
     }
 
     /// An assignment where a value is read (`if c { x = 1.0 }` without braces, a match arm): a
