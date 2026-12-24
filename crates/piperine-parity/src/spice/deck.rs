@@ -239,7 +239,7 @@ impl Deck {
         self.option("temp")
     }
 
-    /// The options only ngspice reads: how its Newton and its warnings are limited, the grid of its output (`interp`), and the
+    /// The options only ngspice reads: how its Newton and its warnings are limited, the grid of its output, and the
     /// default reference temperature `tnom`, which the twin's model states as its own param.
     const ORACLE_OPTIONS: [&'static str; 6] = ["interp", "itl1", "itl2", "maxwarns", "tnom", "warn"];
 

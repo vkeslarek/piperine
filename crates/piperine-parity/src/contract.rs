@@ -220,7 +220,7 @@ impl ToleranceContract {
     };
 
     /// The stated accuracy of `CoupledTransmissionLines` whose loss couples its modes, for a drive of 1 V: the largest
-    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl, deviation CPL-5). The
+    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl). The
     /// setup measures its own error and refuses a line above it, so the bound is the model's, not a test's.
     pub const COUPLED_LINE_FIT: Self = Self {
         reltol: 0.0,

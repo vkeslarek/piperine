@@ -34,6 +34,21 @@ ngspice: element `U`, `.model … urc` (`urc/`). A uniform distributed RC line e
 
 The lump count of ngspice and the resistances are written in the order of `urcsetup.c`: `r0 = l·rperl`, `c0 = l·cperl`, `i0 = l·isperl`, `r1 = r0(k − 1)/(2k^n − 2)`, `c1 = c0(k − 1)/(k^(n−1)(k + 1) − 2)`, `i1 = i0(k − 1)/(k^(n−1)(k + 1) − 2)`.
 
+## `UniformRcLump(low, high, reference)`
+
+No device of ngspice, and not `pub`: one lump of `UniformRcLine`, which places the first and each lump the next. `UniformRcLine` computes every param from its own.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `index` | none | `u32`, required | — | The lump's number, from 1. | required | — |
+| `count` | none | `u32`, required | — | The number of lumps of the line. | required | — |
+| `proportion` | none | `f64`, required | — | The factor of this lump's values over the first's, `ratio^(index - 1)`, as the product ngspice accumulates. | required | — |
+| `ratio` | none | `f64`, required | — | The ratio of the progression, the line's `k`. | required | — |
+| `resistance` | none | `f64`, required | Ω | The resistance of the first lump. | required | — |
+| `capacitance` | none | `f64`, required | F | The capacitance of the first lump, or the `cjo` of its diodes. | required | — |
+| `saturation` | none | `Option<f64>`, required (may be `None`) | A | The saturation current of the first lump's diodes; left out, the lumps are capacitors. | required | — |
+| `diode_resistance` | none | `f64`, required | Ω | The series resistance of every diode. | required | — |
+
 ## Ngspice parameters with no param
 
 | ngspice | Device | Row of design §3.9 |

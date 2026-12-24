@@ -389,3 +389,4 @@ cir	the extension of a SPICE netlist file
 limvds	the drain-source limiter of ngspice, as SPICE and §22.4 name it
 u	the letter of an unsigned type written with its width, as PROOF-03 AC 1 writes `u10`
 uvlo	the under-voltage lockout, as the buck's SPEC §8.1 names it
+vbsusr	the param of the BSIM silicon-on-insulator models that states the start value of the body voltage, as ngspice names it
