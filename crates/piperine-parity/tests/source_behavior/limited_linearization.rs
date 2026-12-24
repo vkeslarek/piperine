@@ -93,7 +93,7 @@ fn a_param_differenced_first_leaves_the_next_one_at_the_solution() {
     let node = AnalogVariable::Node(bench.node("k"));
     let output = bench.circuit().nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(k)");
     let (label, instance) = (output.label().to_string(), bench.path("d1"));
-    let options = AdjointOptions::new(output, ["emission", "saturation"].map(|param| (instance.clone(), param.to_string())).to_vec());
+    let options = AdjointOptions::new(output, ["emission", "saturation"].map(|param| AdjointParam::alone(&instance, param)).to_vec());
     let result = bench.circuit().adjoint(options, LimitedJunction::context()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("{error}"));
     for (param, value, step) in [("emission", 1.0, 1e-4), ("saturation", 1e-14, 1e-18)] {
         let quantity = format!("d v(k) / d {param}");
