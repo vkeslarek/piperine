@@ -77,7 +77,7 @@ Every `f64` method has its derivative in the last column. `dx` is the tangent of
 arguments of the same name; "against `p`" is understood (P3.9: the tangent is taken against one leaf at a time). A derivative is
 a statement beside the value, under the same control flow. **A method is not added to this table without its derivative**, and
 no method yields a silent 0: where the tangent is 0, the cell says 0 and the reason is stated by the rule. The column belongs to
-`f64`: a float of another width, an integer and a `bool` are constant under `ddx` (P3.9). A conversion out of `f64`, `x as T` of §1.5 to a float width, an integer or `bool`, is a rounding or truncating function and has the derivative `0`: it is no method, so it has no row, and this sentence is its cell. [EVAL-08; CD-59, SM-05, SM-16]
+`f64`: an integer and a `bool` are constant under `ddx` (P3.9). A conversion from a float to an integer or to `bool`, `x as T` of §1.5, is a rounding or truncating function and has the derivative `0`: it is no method, so it has no row, and this sentence is its cell. The column is written for `f64` and holds for every float width, computed in that width; a conversion between float widths carries the derivative (§14.2.3). [EVAL-08; CD-59, SM-05, SM-16]
 
 | Name | Signature | Note | Derivative |
 | --- | --- | --- | --- |
@@ -309,6 +309,8 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
     - a tuple and an array `[T; N]`: each trait that every part implements;
     - an `Option<T>`, like any enum with `#[derive(..)]`: each trait that `T` implements, and `Default` for every `T`;
     - a function pointer: `Debug`.
+
+> **Amendment.** (question 23, decided 2026-12-24 by delegation) H.8 rules 4 and 6: a derive that does not hold is `E0187`, naming the field or the missing trait: `#[derive(Default)]` on an enum (question 48) and `#[derive(Eq)]` over a float field included; `sum` on an element type without `Add` is `E0187` too. *(PARA REVISÃO)*
 
 8. `From<T>` is `trait From<T> { fn from(x: T) -> Self; }`. `B::from(a)` is the function of the one `impl From<A> for B`. When `B` has no `impl From` at all, `from` is not a name of `B` and does not resolve (`E0161`, the code of every name that does not resolve); when `B` has an `impl From<C> for B` for another type and `a` is not a `C`, the call is `E0180`, naming the missing impl. The generic resolution does this and no rule of its own names `from`. A conversion that can fail returns a `T?` instead (`to_bits`, §22.1). The library implements `Logic<N>: From<UInt<N>>` and `Logic<1>: From<bool>` (§22.1).
 

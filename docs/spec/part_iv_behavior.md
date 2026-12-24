@@ -635,6 +635,8 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   microstep" (rule 2): every crossing written in a design, in a `fn` or a reaction body included, is located by the solver whether
   or not an `on` waits on it (§14.9), so the read is true exactly at the instants that crossing is located.
 
+> **Amendment.** (question 64, decided 2026-12-24 by delegation) §13 rule 22: a `settle` reaction is the exception to the last sentence: a `cross` read there is false (Part V §15). *(PARA REVISÃO)*
+
 > **Resolution.** §13 rule 9 extends "an event used as a `bool`" from reaction bodies to guards. The
 > stdlib monitor `Stable` (§22.5) is written this way.
 
@@ -1021,15 +1023,18 @@ entering the module at its port `p`.
     a leaf that moves with itself alone. A value of an instance, contributed to a signal of it or read as `inst.analog.name`, that reads the
     flow of a branch of the instance or places a module is computed by the instance alone, and a `ddx` of another module through it is `E0459`. Where the value is made from
     a flow the statement of the `ddx` contributes to, neither comes first: `E0353` (§11 rule 1). *(PARA REVISÃO)* Any other probe, a value of the environment
-    (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
+    (`now()`, a param, a carrier read) are constant; the result of an instance that reads nodes of the caller carries their tangent
+    (§8.3.16), and a result with memory (`idt`, a `delay` by more than zero, `convolve`) is constant; `limit` is transparent
+    (§18 rule 3);
     the flow of a branch that has no potential contribution is a probe like any other, contributing 1 against itself; a value fixed
     during the solve (stage `solve` or earlier, `last_accepted(x)` included) has the tangent 0. A `delay` by zero is its operand and
     carries its tangent. *(PARA REVISÃO)* A `delay` by more than zero and an `idt` are values of the past, constant to `ddx`.
     *(PARA REVISÃO)*
   - *The tangent of a value* against a leaf has the shape of the value over its `f64` parts: an `f64` for an `f64`; a struct,
     tuple, array, enum or `f64?` of tangents for a composite; for an elaboration value, the tangent of its environment; nothing for an
-    integer, a `bool`, a text or a float of another width, which are constant. A conversion out of `f64` is a rounding function whose
-    derivative, 0, is stated beside the derivative column of Appendix H.2. No form yields a silent 0.
+    integer, a `bool` or a text, which are constant. A conversion from one float width to another carries the derivative: the
+    derivative of `x as T` is the derivative of `x` rounded to `T`, and arithmetic in another width has the tangent of the same
+    operation in that width. A conversion to an integer or to `bool` has the derivative 0. No form yields a silent 0.
   - *The tangent of a statement* is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`; `x = e` gains
     `dx = de`; a pattern binds the tangents of what it binds; a loop, `break`, `continue` and an early `return` run as written. A
     `while`, a `loop`, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array read by an index and a
@@ -1054,6 +1059,10 @@ entering the module at its port `p`.
   - *The highest order.* The order of a `ddx` is one more than the highest order of a `ddx` its argument was made from, written there or
     read through names, calls and the passes of an unrolled loop. An order above 8 is `E0459` at the first `ddx` that forms it; the message
     gives the order and, in an unrolled loop, the pass. *(PARA REVISÃO)*
+
+> **Amendment.** (question 65, decided 2026-12-24 by delegation) §14.2.1: a closure that holds a `ddx`, bound to a local and called where it stands, in a loop of the run included, is the function written there and is accepted. *(PARA REVISÃO)*
+
+> **Amendment.** (question 1, decided 2026-12-24 by delegation) §14.2.3 and Appendix H.2: a float of another width is differentiated in that width, so a value that passes through `f32` keeps its derivative. *(PARA REVISÃO)*
 
   The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
   site. `a % b` has the tangent `da − db · trunc(a / b)` (H.2 rule 11).
@@ -1361,7 +1370,9 @@ analog for Lowpass { v(b) +> y; }
   `E0458`.
 - **§14.14.3** `convolve` places nothing and stands where a probe stands (§14 rule 3a). Its result is a continuous
   expression with a direct dependence on `x` (§8.3.6).
-- **§14.14.4** For `ddx` the result of `convolve` is held constant, as the result of any instance is (§14.2.3).
+- **§14.14.4** For `ddx` the result of `convolve` is held constant (§14.2.3).
+
+> **Amendment.** (question 53, decided 2026-12-24 by delegation) §14.2.3 and §14.14.4: the sentence "the result of any other instance are constant" is withdrawn: `ddx(Squared(g), v(g))` is the true derivative of the module's result, and only a result with memory is constant. *(PARA REVISÃO)*
 
 **Dynamic semantics.** Per solve: the `convolve` row of §16.2.
 

@@ -172,6 +172,8 @@ argument, a generation range or condition, an array length, a param default and 
   (`E0324`); `E0811` is said of an **operator** named as the top, that is, a module with a result, whose operands the host
   cannot drive as a source.
 
+> **Amendment.** (question 39, decided 2026-12-24 by delegation) §8.1.11: a range of an array (§1.5.9) is a value: it connects to an `in` port, is `E0314` at an `out` port and is `E0315` at a port of nodes. *(PARA REVISÃO)*
+
 > **Resolution.** §8.1.7 rejects `= expr` on a port of a continuous nature. A node's starting value
 > is given where the node is declared (§6) or by the host's nodeset (§18), so that it is given once.
 
@@ -356,6 +358,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   event positions (§13); an expression that calls `emit` only where `emit` is allowed (§19).
 - **§8.2.18** Inside a block or a function, an immutable `let` is the same rule read in one place.
 
+> **Amendment.** (question 24, decided 2026-12-24 by delegation) §8.2.14: the `E0180` of a pattern that is no identifier is confirmed. *(PARA REVISÃO)*
+
 > **Resolution.** §8.2.11 requires unique names even across the arms of one generation `if`. A
 > module variant is selected with a template (§8.4), not with two items of one name.
 
@@ -453,7 +457,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
   (§21). Where a constant is needed (Appendix B.2.1, rows 1 and 8), a param or a named expression of a
   placed instance is one: it has the value the placement gives it, in any order of the source; items
-  that need one another are `E0332`, and one that reads a value of the run is `E0188` (PARA REVISÃO,
+  that need one another are `E0332`, and one that reads a value of the run is refused with the code of
+  the row, `E0188` for row 1 and `E0321` for row 8 (PARA REVISÃO,
   2026-12-23). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
   end reads as it does one level down, a `pub let` in the reader's context. The one item read
@@ -474,6 +479,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   child at its value at elaboration, so a host write of such a param after the session opened is
   `E0803` naming the reader, as is one of a param of an instance between the two that the placement of the child
   passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth (PARA REVISÃO, SM-29).
+
+> **Amendment.** (question 52, decided 2026-12-24 by delegation) §8.2.8: a bound param value that reads a value of the run is `E0321`, the code of row 8 of Appendix B.2.1; a const argument is `E0188`, the code of row 1. *(PARA REVISÃO)*
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
@@ -798,8 +805,9 @@ written.
 - **§8.4.4** A placement whose head is a template value, an alias or a module takes connections and a param block:
   `cell(connections) { params }` is `cell { params }(connections)`. A template value is not closed to further binding: applying it
   again binds more params, a later binding replacing an earlier one.
-- **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types and
-  directions `P`, in order. Port names do not matter. A value of type `C` is a template of such a
+- **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types `P`, in
+  order; the bound writes no direction, and each placement is judged against the directions of the module bound
+  (§8.1.11) *(question 71, decided 2026-12-24 by delegation, PARA REVISÃO)*. Port names do not matter. A value of type `C` is a template of such a
   module. A bound may combine a trait and `Fn(P)`, `N: Mosfet + Fn(Electrical, Electrical)`:
   only a module that declares `impl Mosfet for` it fits (`E0187` otherwise). An input that is a
   bundle carries its view (§7 rules 3 to 5): `Fn(Pipe)` asks for a module that has the bundle as a
