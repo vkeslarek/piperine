@@ -35,3 +35,12 @@ Case `values_2/s32_no_candidate_by_dot.msl`: two `impl`s of `Pick<u8>` and `Pick
 
 Program of `values_2/s3_method_no_bound_gives.msl`. The code and place are right. The text says the reason twice
 ("no bound of `T` give none called `nothing` (§3 rule 9); no bound of the parameter gives it").
+
+## Contradiction: §3.3 rule 6 (`E0180`) and §11 (`E0417`) for a `Logic` contributed
+
+`i(p, gnd) +> bus;` with `bus` a `Bit<Logic<1>>`.
+
+- §3.3.6: "a `Logic` where an `f64` or a `bool` is required is `E0180`". §11's table: `E0417`, the right side of `+>` is not
+  `f64`.
+- Seen: `E0417`, the more specific code. The case `values_2/s33_logic_in_analog.msl` uses an `analog` condition instead, where
+  only `E0180` applies. Proposal: §3.3.6 says "except where a more specific code names the position".

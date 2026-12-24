@@ -10,7 +10,7 @@
 3/7	refusable	e8a930e35b13fef9	case:values_2/s3_functions.msl	case:values_2/s3_node_handed_back.msl	
 3/8	refusable	7fa93f12fb37d4d8	case:values_2/s3_functions.msl	case:values_2/s3_false_where.msl	
 3/9	refusable	2dfe8c0c0768b884	case:values_2/s3_bounded_generic.msl	case:values_2/s3_method_no_bound_gives.msl;case:values_2/s3_operator_no_bound_gives.msl	
-3/10	refusable	3d12072dae7d9fa6	gap:L12;test:piperine-language/std::every_item_but_the_intrinsics_has_a_body	case:values_2/s3_other_abi.msl;case:values_2/s3_intrinsic_outside_std.msl	
+3/10	refusable	3d12072dae7d9fa6	gap:L12;test:piperine-language/pom::resolve::intrinsic_fn_is_accepted_in_std	case:values_2/s3_other_abi.msl;case:values_2/s3_intrinsic_outside_std.msl	
 3/11	refusable	94e99bb7fe33f5fd	gap:L12	gap:L12	
 3/12	refusable	cf6d1c9a548777d1	case:values_2/s3_functions.msl	case:values_2/s3_recursion_that_places.msl	
 note 3/1	definition	73640e2bc59e6994	-	-	see 3/0, 3/10
@@ -25,7 +25,7 @@ note 3/4	definition	96011b40b2281160	-	-	see 3/12
 3.1.2	value	05d1ce889e1b480d	case:values_2/s31_impl.msl	value	
 3.1.3	value	8838b5cafedfccb5	case:values_2/s31_impl.msl	value	
 3.1.4	refusable	751ae843dceb8d78	case:values_2/s31_impl.msl	case:values_2/s31_probe_method_in_a_reaction.msl	
-3.1.5	refusable	458411b88b4a1ca0	test:piperine-parity/source_structure::handles::a_handle_is_read_probed_passed_on_and_has_carrier_methods	case:values_2/s31_node_carried.msl;case:values_2/s31_reference_in_an_array.msl	
+3.1.5	refusable	458411b88b4a1ca0	case:values_2/s3_functions.msl;test:piperine-parity/source_structure::handles::a_handle_is_read_probed_passed_on_and_has_carrier_methods	case:values_2/s31_node_carried.msl;case:values_2/s31_reference_in_an_array.msl	
 3.1.6	value	b3489fdeddc13b9b	case:values_2/s31_impl.msl;test:piperine-api/session::elaboration_values::a_commit_through_a_reference_that_is_chosen_writes_the_carrier_chosen	value	
 3.1.7	value	6cd1f6107469c3a1	case:values_2/s31_impl.msl	value	
 3.1.8	refusable	39be90ed5c3f08dc	case:values_2/s31_impl.msl	case:values_2/s31_default_impl_on_other_argument.msl	
@@ -54,48 +54,48 @@ note 3.1/3	definition	afa008ced6c3512c	-	-	see 3.1.10
 note 3.2/1	refusable	64f107b59a194556	case:values_2/s32_parameters.msl	case:values_2/s32_forwarded_field_twice.msl	
 note 3.2/2	definition	d5f39b2941132fc5	-	-	see 3.2.7, 3.2.9
 3.2.17	value	2926e086e86d478c	case:values_2/s32_parameters.msl	value	
-3.3.1		29534bacd891fa4d			proposed: test:piperine-parity/source_values::explicit::a_binary_carrier_of_any_shape_is_read_as_its_value_everywhere
-3.3.2		1c57c3caabff7c08			proposed: test:piperine-language/elab_values::explicit::known_values_fold_by_the_level_rules;test:piperine-transpile/digital::reaction::same_cast_and_math_compute_their_tables
-3.3.3		369792128dcc7500			proposed: test:piperine-ir/model::control::a_loop_trip_count_reaches_what_the_loop_assigns;test:piperine-parity/source_stdlib::logic::an_option_of_logic_is_none_or_a_whole_vector;test:piperine-language/elab_values::explicit::known_values_fold_by_the_level_rules
-3.3.4		4e15d7643a16732c			proposed: test:piperine-parity/source_structure::generics::a_carrier_of_a_hand_written_type_starts_at_its_default_levels;test:piperine/book::core_std::the_resolved_line_runs_on_its_nature;test:piperine/book::digital::the_flip_flop_runs_for_a_type_with_a_default;test:piperine-api/session::session::an_undriven_top_port_without_default_refuses_the_analysis
-3.3.5		e156c0ee15d604b8			proposed: test:piperine-ir/model::digital::carriers_and_drives_print;test:piperine-parity/source_values::aggregates::an_index_reads_and_writes_the_element_it_names;test:piperine-parity/source_values::explicit::control_on_a_carrier_runs_one_path;test:piperine-transpile/compile::reject::an_ir_that_fails_check_gives_no_source
-3.3.6		e71c0adc2d074ac8			proposed: test:piperine-api/host::carrier_arrays::an_analog_read_of_an_element_lists_no_internal_net;test:piperine-ir/model::amendments::a_previous_value_read_prints_and_checks;test:piperine-language/elab_analog::mixed_design::analog_reads_a_hoisted_result;test:piperine-language/types_values::explicit::a_function_that_reads_its_parameter_takes_a_carrier_in_analog
-3.3.7		d7cfeb1d23a4beea			proposed: test:piperine-language/elab_digital::digital::a_model_may_write_its_own_rise_on_its_own_nature
-note 3.3/1		2b876dc4fb308cc0			
-3.3.8		1919023a45953d21			
-3.3.9		a295f80edc2d7440			
-3.4.1		8786012eed2e37a8			proposed: test:piperine-language/elab_values::value_forms::types_forms_run_or_have_their_codes
-3.4.2		fe2694a699fe50e1			
-3.4.3		33470e0ba07438b8			proposed: test:piperine/book::packages::e0401_a_behavior_block_lives_in_the_file_of_its_module
-3.4.4		777aa02bc6994b44			
-3.4.5		9c6f55f368347b8f			
-3.4.6		69c157566ea5cd0f			
-3.4.7		b92fb8ebdc00532f			
-3.4.8		f11194aca8f60383			
-3.4.9		dfba06d9ddb6fbb2			
-3.4.10		57fd155e16b02e47			
-3.4.11		3c6ffd5463c34dc6			
-3.4.12		383bf798f8e026e6			
-3.4.13		f040eacbfe99d5b3			proposed: test:piperine-language/types_values::visibility::a_named_pattern_uses_the_fields_it_names_and_the_message_names_the_kind_of_member;test:piperine-language/types_values::visibility::a_private_tuple_field_is_held_by_the_call_and_the_positional_pattern
-3.4.14		0160a725eafbe3f6			
-3.4.15		a95772d8f1f38bb2			
-3.4.16		09a526686a486622			
-note 3.4/1		60769ef406447878			
-note 3.4/2		07d33fe0b49bd590			
-note 3.4/3		36babb5b799d1c2c			
-3.5.1		cbb7efcf75dc0857			
-3.5.2		d141ed560fbe1984			
-3.5.3		75a2605d18aa3d2e			
-3.5.4		5941295e8b99eee1			proposed: test:piperine-language/types_values::values::a_param_hiding_a_function_is_e0180_with_a_note_at_the_function;test:piperine-language/types_values::expected_types::a_closure_typed_by_its_first_call_hides_a_function_and_names_a_second_type;test:piperine-parity/source_values::fixes::a_closure_parameter_placeholder_is_filled_by_its_first_call
-3.5.5		95ffc679277b57c3			
-3.5.6		e65f62958c6a55cd			
-3.5.7		c825936d8c2c79c8			
-3.5.8		c6c32c845fa3d1dc			
-3.5.9		cf9f07d5397559ed			
-3.5.10		d626d7231fa734ae			
-3.5.11		0ddca6ead702f673			
-note 3.5/1		4d0609d394e96391			
-note 3.5/2		2b66124744e53858			
+3.3.1	value	29534bacd891fa4d	case:values_2/s33_values_and_names.msl	value	
+3.3.2	value	1c57c3caabff7c08	case:values_2/s33_values_and_names.msl	value	
+3.3.3	value	369792128dcc7500	case:values_2/s33_values_and_names.msl	value	
+3.3.4	refusable	4e15d7643a16732c	case:values_2/s33_values_and_names.msl	case:values_2/s33_no_default.msl	
+3.3.5	refusable	e156c0ee15d604b8	case:values_2/s33_a_bool_condition.msl	case:values_2/s33_logic_as_a_condition.msl	
+3.3.6	refusable	e71c0adc2d074ac8	case:values_2/s33_values_and_names.msl	case:values_2/s33_logic_in_analog.msl	
+3.3.7	refusable	d7cfeb1d23a4beea	case:values_2/s33_logic_decides_through_a_method.msl	case:values_2/s33_logic_decides_structure.msl	
+note 3.3/1	definition	2b876dc4fb308cc0	-	-	see 3.3.2; says what was retired
+3.3.8	value	1919023a45953d21	case:values_2/s33_values_and_names.msl	value	
+3.3.9	value	a295f80edc2d7440	case:values_2/s33_values_and_names.msl	value	
+3.4.1	value	8786012eed2e37a8	case:values_2/s33_values_and_names.msl;test:piperine-language/pom::design::mod_loads_sibling_file_or_mod_file	value	
+3.4.2	value	fe2694a699fe50e1	case:values_2/s33_values_and_names.msl;test:piperine-language/pom::crates::the_prelude_reaches_every_crate	value	
+3.4.3	refusable	33470e0ba07438b8	test:piperine-language/pom::classify::behavior_binds_across_namespaces_of_one_file	test:piperine-language/pom::classify::behavior_for_module_in_other_source_is_e0401	
+3.4.4	value	777aa02bc6994b44	case:values_2/s33_values_and_names.msl	value	
+3.4.5	value	9c6f55f368347b8f	case:values_2/s33_values_and_names.msl	value	
+3.4.6	refusable	69c157566ea5cd0f	case:values_2/s34_public_member.msl	case:values_2/s34_private_member.msl	
+3.4.7	refusable	b92fb8ebdc00532f	test:piperine-language/pom::resolve::one_name_in_two_tables_is_clean	test:piperine-language/pom::resolve::duplicate_item_is_e0162_and_both_are_kept	
+3.4.8	refusable	f11194aca8f60383	test:piperine-language/pom::resolve::local_item_wins_over_glob;test:piperine-language/pom::crates::a_namespace_item_hides_a_prelude_item	test:piperine-language/pom::resolve::import_colliding_with_an_item_is_e0162;test:piperine-language/pom::resolve::name05_ac2_item_any_kind_port_signal_let_param	
+3.4.9	refusable	dfba06d9ddb6fbb2	test:piperine-language/pom::resolve::two_globs_of_one_declaration_are_clean	test:piperine-language/pom::resolve::ambiguous_glob_is_e0162_only_when_used;test:piperine-language/pom::resolve::two_functions_of_one_name_stay_e0143	
+3.4.10	refusable	57fd155e16b02e47	test:piperine-language/pom::resolve::duplicate_items_in_a_block_are_e0162	test:piperine-language/pom::resolve::duplicate_items_in_a_block_are_e0162	
+3.4.11	refusable	3c6ffd5463c34dc6	test:piperine-language/pom::resolve::associated_paths_resolve_to_variant_const_fn;test:piperine-language/pom::crates::crate_names_the_root_of_the_containing_crate	test:piperine-language/pom::resolve::self_assoc_missing_everywhere_is_e0161	
+3.4.12	refusable	383bf798f8e026e6	test:piperine-language/pom::resolve::use_self_with_alias_and_nesting;test:piperine-language/pom::crates::use_forms_of_a_dependency_resolve	test:piperine-language/pom::crates::a_pub_use_reexports_across_crates	
+3.4.13	refusable	f040eacbfe99d5b3	test:piperine-language/types_values::visibility::a_named_pattern_uses_the_fields_it_names_and_the_message_names_the_kind_of_member	test:piperine-language/pom::resolve::private_item_links_and_reports_e0161;test:piperine-language/types_values::visibility::a_private_tuple_field_is_held_by_the_call_and_the_positional_pattern	
+3.4.14	value	0160a725eafbe3f6	case:values_2/s33_values_and_names.msl;test:piperine-language/pom::resolve::body_names_are_order_independent	value	
+3.4.15	refusable	a95772d8f1f38bb2	case:values_2/s33_values_and_names.msl	case:values_2/s34_fn_item_does_not_see_locals.msl	
+3.4.16	value	09a526686a486622	case:values_2/s33_values_and_names.msl	value	
+note 3.4/1	definition	60769ef406447878	-	-	see 3.4.7, 3.4.9
+note 3.4/2	definition	07d33fe0b49bd590	-	-	see 3.4.5
+note 3.4/3	definition	36babb5b799d1c2c	-	-	see 3.4.11, 3.4.13
+3.5.1	value	cbb7efcf75dc0857	test:piperine-language/pom::crates::mod_files_load_beside_their_own_crate_root;test:piperine-language/pom::crates::crate_names_the_root_of_the_containing_crate	value	
+3.5.2	value	d141ed560fbe1984	test:piperine-language/pom::crates::a_renamed_dependency_resolves_by_its_dependency_name	value	
+3.5.3	refusable	75a2605d18aa3d2e	test:piperine-language/pom::crates::std_is_a_dependency_of_every_crate	test:piperine-project/project::manifest::a_bad_dependency_name_or_requirement_is_e0171	
+3.5.4	value	5941295e8b99eee1	test:piperine-language/pom::crates::a_local_name_wins_over_a_dependency_in_a_path;test:piperine-language/pom::crates::a_dependency_name_hides_a_prelude_item	value	
+3.5.5	refusable	95ffc679277b57c3	test:piperine-language/pom::crates::only_a_type_namespace_local_clashes_with_a_dependency	test:piperine-language/pom::crates::a_use_path_that_names_a_local_and_a_dependency_is_e0163	
+3.5.6	refusable	e65f62958c6a55cd	test:piperine-language/pom::crates::a_dependency_name_starts_a_path	case:values_2/s35_own_name_not_in_scope.msl	
+3.5.7	refusable	c825936d8c2c79c8	test:piperine-language/pom::crates::crate_names_the_root_of_the_containing_crate	test:piperine-language/pom::crates::super_at_a_crate_root_is_e0161	
+3.5.8	refusable	c6c32c845fa3d1dc	test:piperine-language/pom::crates::a_pub_use_reexports_across_crates;test:piperine-language/pom::crates::a_glob_of_a_dependency_brings_only_pub_items	test:piperine-language/pom::crates::a_private_item_of_another_crate_is_e0161;test:piperine-language/pom::crates::a_pub_item_in_a_private_namespace_is_e0161	
+3.5.9	value	cf9f07d5397559ed	test:piperine-language/pom::crates::the_prelude_reaches_every_crate;test:piperine-language/pom::crates::std_files_see_the_prelude	value	
+3.5.10	refusable	d626d7231fa734ae	test:piperine-project/project::paths::the_graph_mirrors_the_manifests	test:piperine-language/pom::crates::graph_rejects_a_cycle_and_names_it;test:piperine-project/project::paths::a_dependency_cycle_is_e0174_with_its_chain	
+3.5.11	refusable	0ddca6ead702f673	test:piperine-language/pom::crates::a_dependency_name_starts_a_path	case:values_2/s35_extern_crate.msl	
+note 3.5/1	definition	4d0609d394e96391	-	-	see 3.5.4, 3.5.5
+note 3.5/2	definition	2b66124744e53858	-	-	see 3.5.9
 3.6.1		5639882bb36154f5			
 3.6.2		8ec9cc59935511f6			proposed: test:piperine-language/std::on_demand::the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound;test:piperine-language/std::sm27_complex_is_read_only_by_a_design_that_names_it
 3.6.3		5fa7ffb48151a0ea			

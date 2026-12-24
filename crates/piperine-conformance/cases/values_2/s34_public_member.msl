@@ -1,0 +1,6 @@
+//! items: 3.4.6
+//! expect: accept
+
+module Cell(p: Electrical) { pub k: f64 = 1.0; }
+module Top() { signal p: Electrical; signal s: Bit<f64> = 0.0; let cell = Cell(p); }
+digital for Top { on init() { s <- cell.k; } }
