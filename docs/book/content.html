@@ -5619,7 +5619,7 @@ r2 = 16 k: b = 4.706 V</pre>
 
 <h3>Many points from one run</h3>
 
-<p>The loop above is yours, and it can do anything a program can. But most loops are one of three: the same analysis over a grid of values, the same analysis with parts that are not exact, and a search for the values that work best. For these you do not write the loop. You write a key in the run, and the command, the Python host and the Rust host all read it.</p>
+<p>The loop above is yours, and it can do anything a program can. But most loops are one of three: the same analysis over a grid of values, the same analysis with parts that are not exact, and a search for the values that work best. For these you do not write the loop. You write a key in the run, and the command, the Python host and the host library all read it.</p>
 
 <h4>A grid of values</h4>
 
@@ -7276,6 +7276,8 @@ digital for Latch { on clk.rise() { q <- d; } }</pre>
 <div class="table-wrap"><table>
 <tbody>
 <tr><td><code>State</code></td><td>A unitless nature for internal states, its quantities <code>Value</code> and <code>Rate</code> read by the probes <code>pos</code> and <code>rate</code>.</td></tr>
+<tr><td><code>Charge</code>, <code>Flux</code></td><td>The natures of a signal that holds a charge or a flux, their quantities <code>Coulomb</code> and <code>Weber</code> read by the probes <code>charge</code> and <code>flux</code>: a capacitor contributes its charge to one and takes its current from the <code>ddt</code> of it.</td></tr>
+<tr><td><code>Tracked</code></td><td>The nature of any other value kept over time, a threshold crossed or a limited voltage, read by <code>potential</code>.</td></tr>
 <tr><td><code>vt</code></td><td>The thermal voltage at the temperature you pass: <code>vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))</code> is the run's.</td></tr>
 <tr><td><code>multiplicity</code></td><td>The run's multiplicity, <code>simparam("multiplicity")</code>: <code>Some</code> when the run sets it, else <code>None</code>.</td></tr>
 <tr><td><code>white_noise</code>, <code>flicker_noise</code>, <code>noise_table</code></td><td>Noise sources with a flat, a 1/f and a tabulated spectrum.</td></tr>

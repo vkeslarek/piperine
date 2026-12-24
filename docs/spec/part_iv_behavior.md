@@ -662,7 +662,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   `impl LogicalAnd<bool> for Event` (type `Event`); a model may implement them for its own types. So `a || b` has type
   `Event` when both operands do, and `ev && c` has type `Event` when `ev` does and `c` is a `bool`. `!` has no impl on
   `Event` and `bool && Event` has none: outside a guard and a reaction body (rule 9) each is `E0180` naming the missing
-  impl. A `bool` alone is not an event. *Dynamic:* `a || b` fires in a microstep when either fires. `ev && c` fires when `ev`
+  impl, and `E0440` is retired. A `bool` alone is not an event. *Dynamic:* `a || b` fires in a microstep when either fires. `ev && c` fires when `ev`
   fires and `c` is true; `c` is called in that microstep and reads what the reaction would read (§12.1.1, §12.1.5). When the
   guard is false the reaction does not run, and no guard is neither true nor false (§3.3.5, §3.3.8). The spec states no rule of
   its own for `||` and `&&`: each is a call of a `std` trait (EXC-01 AC 2).
@@ -1133,7 +1133,7 @@ left out the reference (§6). Its argument is a state of the jump rule (§15.2).
 - **§14.5.2** `ddt` has no tolerance argument: one is refused by the one argument rule (§3.2), `ddt(q, 1e-9)` with `E0180` (the
   second argument binds `b`), `ddt(q, n, 1e-9)` with `E0141` and `ddt(q, abstol: 1e-9)` with `E0140`. The tolerance of the state
   in the truncation-error test (§17.2.1) is the `ABSTOL` of the `Potential<Q>` impl of the nature of the carrier. A nature
-  written for a charge gives it there (`Charge`, [§22.2.18](part_vii_stdlib.md#222-analog)).
+  written for a charge gives it there (`Charge`, [§22.2.18](part_vii_stdlib.md#222-analog-functions-and-modules)).
 - **§14.5.2a** `ddt` places nothing. Two reads of `ddt(q)` in one module read one history, kept for the carrier, and a `fn` or
   a closure that receives a carrier may call it: `|[a], _| 1n * ddt(a)` is a legal `value:` of a behavioural source.
 
