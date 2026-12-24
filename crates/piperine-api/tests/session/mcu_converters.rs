@@ -23,7 +23,7 @@ module Capacitor(p: Electrical, n: Electrical) { c: f64; }
 analog for Capacitor { i(p, n) +> c * ddt(p, n); }
 ";
 
-    /// The firmware library `mcu_converters` in the generic chip of 17 pads, 8 ADC inputs and 1 DAC output, both
+    /// The firmware library `mcu_converters` in the generic chip of 18 pads, 8 ADC inputs and 2 DAC outputs, both
     /// converters against the supply of 3.3 V, with the circuit `circuit` over the signals `gpio`, `adc`, `dac` and `vdd`.
     fn chip(circuit: &str) -> ConverterBench {
         ConverterBench::of(&format!(
@@ -31,9 +31,9 @@ analog for Capacitor { i(p, n) +> c * ddt(p, n); }
 #[link(\"{path}\")]
 extern \"cosim\" module Firmware(io: McuIo) {{}}
 module Top() {{
-    signal gpio: [Electrical; 17];
+    signal gpio: [Electrical; 18];
     signal adc: [Electrical; 8];
-    signal dac: [Electrical; 1];
+    signal dac: [Electrical; 2];
     signal vdd: Electrical;
     let supply = Supply(vdd) {{ volts: 3.3 }};
     let mcu = Mcu(gpio, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};
@@ -86,6 +86,19 @@ impl ConverterTable {
             TableCell::Integer(value) => value,
             ref other => panic!("{name} is an integer: {other:?}"),
         }
+    }
+
+    /// The time and value of each row of the real column `name`.
+    fn reals(&self, name: &str) -> Vec<(f64, f64)> {
+        let column = self.0.columns.iter().position(|column| column.ends_with(name)).unwrap_or_else(|| panic!("no column {name} in {:?}", self.0.columns));
+        self.0
+            .rows
+            .iter()
+            .map(|row| match (&row[0], &row[column]) {
+                (TableCell::Real(time), TableCell::Real(value)) => (*time, *value),
+                other => panic!("{name} is real: {other:?}"),
+            })
+            .collect()
     }
 
     /// The integer of the column `name` at the end of the run.
@@ -300,4 +313,30 @@ fn the_four_traits_share_one_queue() {
     }
     let (_, records) = ConverterBench::chip(&circuit).run(100e-6, &[]);
     assert_eq!(PrintedLines::of(&records), ["one=1241 async=1241 sequence=[2482, 620] triggered=1861 stream=[3102, 3723, 3102, 3723]"]);
+}
+
+#[test]
+fn the_dac_is_a_level_behind_its_resistance() {
+    // Code 100 of 255 over 3.3 V is 1.294118 V. DAC 0 has a load of 1 kOhm behind its own 1 kOhm, so the node holds half,
+    // 0.647059 V. The firmware reads pad 8 (1 us), waits 10 us and writes it at 11 us, and the level moves in tr = 10 ns: a
+    // straight ramp from 0 at 11.00 us to the end value at 11.01 us. The code 300 is refused and moves nothing.
+    // DAC 1 drives ADC input 0 alone, which draws nothing once settled: 1.294118 / 3.3 * 4095 = 1605.88 -> 1606.
+    let mut circuit = String::from(
+        "    let select = Resistor(gpio[8], vdd) { r: 1k };
+    let load = Resistor(dac[0], gnd) { r: 1k };
+    let back = Resistor(dac[1], adc[0]) { r: 1.0 };
+",
+    );
+    for input in 1..8 {
+        circuit.push_str(&format!("    let source_{input} = Supply(adc[{input}]) {{ volts: 0.0 }};\n"));
+    }
+    let (table, records) = ConverterBench::chip(&circuit).run(30e-6, &["dac[0]"]);
+    let full = 100.0 / 255.0 * 3.3 / 2.0;
+    let rows = table.reals("dac[0]");
+    for (time, volts) in &rows {
+        let ramp = ((time - 11e-6) / 10e-9).clamp(0.0, 1.0) * full;
+        assert!((volts - ramp).abs() <= 1e-6, "at {time:e} s the node is at {volts} V, not {ramp}");
+    }
+    assert!(rows.iter().any(|(time, _)| *time < 11e-6) && rows.iter().any(|(time, _)| *time > 16e-6), "the run covers both writes");
+    assert_eq!(PrintedLines::of(&records), ["max=255 back=1606 over=the DAC code 300 is out of the range 0..=255"]);
 }

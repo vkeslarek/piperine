@@ -12,7 +12,7 @@ use std::convert::Infallible;
 use std::rc::Rc;
 
 use piperine_embedded::adc::{AdcConfig, AdcSequence, OneShot, SampleStream, TriggeredAdc};
-use piperine_embedded::chip::{ProvidesAdc, ProvidesAdcSequence, ProvidesAdcStream, ProvidesTriggeredAdc};
+use piperine_embedded::chip::{Chip, ProvidesAdc, ProvidesAdcSequence, ProvidesAdcStream, ProvidesTriggeredAdc};
 use piperine_embedded::configuration::{Duration, Hertz};
 use piperine_embedded::configuration_error::{ConfigError, ConfigQuantity};
 use piperine_embedded::description::{AdcPin, PeripheralKind, PinFunction, TimerId};
