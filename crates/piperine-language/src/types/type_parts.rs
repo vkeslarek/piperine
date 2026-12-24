@@ -111,6 +111,11 @@ impl<'d> Types<'d> {
         !PartsCount { types: self, left: limit, partial: false }.take(ty, under)
     }
 
+    /// Whether the generic argument `argument`, its parameters replaced as `under` says, has more than `limit` parts.
+    pub(super) fn argument_has_more_parts_than(&self, limit: usize, argument: &GenericValue, under: &Substitution) -> bool {
+        !PartsCount { types: self, left: limit, partial: false }.take_argument(argument, under)
+    }
+
     /// Whether an argument `under` gives, or a type the code of `item` then has, has more than `limit` parts. What the code of an item
     /// with no argument has was judged where the check made it.
     pub(crate) fn instance_has_more_parts_than(&self, limit: usize, item: DeclarationId, under: &Substitution) -> bool {
