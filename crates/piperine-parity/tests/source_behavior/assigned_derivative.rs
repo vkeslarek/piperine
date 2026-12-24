@@ -62,7 +62,7 @@ fn a_ddx_through_a_closure_that_captured_a_function_is_the_slope_of_the_function
 }
 
 #[test]
-fn a_ddx_calls_the_function_last_given_where_the_code_runs_straight_on() {
+fn a_derivative_calls_the_function_last_given_where_the_code_runs_on() {
     // `assigned_function_derivative.msl` at y = 0.7 and y = -0.7, the functions written there: `2 y^2` and `y^2`, 4 y and 2 y; `3 y^2`
     // and `y^2`, 6 y and 2 y; `2 y`; `3 y`; `2 y^2` and `y^2`
     let names = ["c.o[0]", "c.o[1]", "c.o[2]", "c.o[3]", "c.o[4]"];
