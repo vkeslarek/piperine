@@ -62,6 +62,7 @@ impl ModuleTyping<'_, '_> {
             self.state.values.poison(binding);
             return true;
         }
+        self.state.result.expressions[expr.index()] = Some(expected.clone());
         self.state.result.template_items.insert(read, expected.clone());
         self.state.result.expressions[read.index()] = Some(expected.clone());
         // each `let` between the use and the read (`let t = c0.cs; let u = t;`) is one name of the read
@@ -79,6 +80,35 @@ impl ModuleTyping<'_, '_> {
             named = value;
         }
         true
+    }
+
+    /// Settles each count of the declaration just typed that reads an item through a template where nothing else said the type of the item
+    /// (§8.4.8): a count is a `usize`. It gives that type to the open integer literal beside the item (`let k = c.n + 1;`), whose type
+    /// is the item's, and to a name taken from a tuple, which holds a value (§1.2.4). An item read alone keeps the type of its module.
+    pub(in crate::types) fn settle_counts(&mut self) {
+        let count_type = CheckedType::UnsignedInteger(64);
+        for count in std::mem::take(&mut self.state.modules.counts) {
+            let written = self.state.design.same_value(count);
+            if self.waits_as_a_part_of_a_tuple(written) {
+                self.fix_template_read(written, &count_type);
+            }
+            let Some(counted) = self.state.result.value_type(count).cloned() else { continue };
+            if self.is_open_type_of_an_item(&counted) {
+                self.expressions().meet_literals(count, &counted, &count_type);
+            }
+        }
+    }
+
+    /// Whether `ty` is the type of an integer literal nothing fixed yet, which an item read through a template has with it.
+    pub(in crate::types) fn is_open_type_of_an_item(&self, ty: &CheckedType) -> bool {
+        let open = self.state.literals.resolved(ty);
+        open.is_open_integer() && self.state.result.template_items.values().any(|item| self.state.literals.resolved(item) == open)
+    }
+
+    /// Whether `expr` names a read through a template with no type yet by a name taken from a tuple, through every `let` between.
+    fn waits_as_a_part_of_a_tuple(&self, expr: BodyExpressionId) -> bool {
+        let locals = std::iter::successors(self.template_local_of(expr), |local| self.state.analog.bindings().value_of(*local).and_then(|value| self.template_local_of(value)));
+        locals.into_iter().any(|local| self.is_taken_from_a_tuple(local))
     }
 
     /// The `let` with no type that `expr` names, bound to a read through a template.
