@@ -684,7 +684,7 @@ fn a_ddx_of_its_own_result_in_a_loop_is_refused() {
 }
 
 #[test]
-fn a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused() {
+fn a_ddx_in_a_closure_of_the_ir_is_refused() {
     let function_type = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
     let refused = TangentPass::refusal(|b| {
         let mut s = Writer::new(b);
@@ -695,8 +695,14 @@ fn a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused() {
         (vec![Program::local("f", function_type.clone(), false), Program::local("x", ValueType::F64, false)], vec![bind])
     });
     assert_eq!(refused, Differentiation::DDX_IN_A_CLOSURE);
-    // `(if v(a) > 0 { |x| x * k } else { |x| x * x })(v(a))`: a callee chosen in the run, given an argument that moves
-    let chosen = |b: &mut IrBuilder, moves: bool| {
+}
+
+#[test]
+fn a_callee_the_run_chooses_takes_an_argument_that_moves_only_when_a_closure_is_among_its_leaves() {
+    // §14.2.3, the refusal of a call: `(if v(a) > 0 { |x| x * k } else { |x| x * x })(v(a))`, a choice whose leaves are closures, is
+    // dispatched to them; the same choice between two named functions is a `fn` pointer
+    let function_type = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
+    let chosen = |b: &mut IrBuilder, moves: bool, is_named: bool| {
         let Captured { mut locals, mut prefix } = Captured::new(b);
         let mut s = Writer::new(b);
         let (p, q) = (s.local(3, ValueType::F64), s.local(3, ValueType::F64));
@@ -704,7 +710,11 @@ fn a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused() {
         let squared = s.add(Expression::Closure { params: vec![3], body: square }, function_type.clone());
         let (x, zero, scaled) = (s.variable(), s.real(0.0), s.local(1, function_type.clone()));
         let positive = s.binary(BinaryOp::GreaterThan, x, zero);
-        let callee = s.choice(positive, scaled, squared);
+        let [left, right] = [(); 2].map(|()| s.local(0, ValueType::F64));
+        let doubled = s.binary(BinaryOp::Add, left, right);
+        let function = s.function("doubled", &[("x", ValueType::F64)], &[], ValueType::F64, doubled);
+        let [first, second] = [(); 2].map(|()| s.add(Expression::FunctionRef(function), function_type.clone()));
+        let callee = if is_named { s.choice(positive, first, second) } else { s.choice(positive, scaled, squared) };
         prefix.push(s.bind(4, callee));
         locals.extend([Program::local("z", ValueType::F64, false), Program::local("g", function_type.clone(), false)]);
         let callee = s.local(4, function_type.clone());
@@ -713,7 +723,7 @@ fn a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused() {
         Program { locals, statements: prefix, value }
     };
     let refused = TangentPass::refusal(|b| {
-        let mut program = chosen(b, true);
+        let mut program = chosen(b, true, true);
         let mut s = Writer::new(b);
         let slope = s.add(Expression::Ddx { value: program.value, variable: TangentPass::OWN }, ValueType::F64);
         program.statements.push(s.bind(5, slope));
@@ -722,8 +732,11 @@ fn a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused() {
     });
     assert_eq!(refused, Differentiation::FN_POINTER_CALL);
     // held, the call carries the tangent of what the leaf captured: `2 · 3v` above 0, `4` below
-    TangentPass::agrees("the leaf that captured", 0.7, [6.0, 0.0], |b| chosen(b, false));
-    TangentPass::agrees("the leaf that did not", -0.7, [0.0, 0.0], |b| chosen(b, false));
+    TangentPass::agrees("the leaf that captured", 0.7, [6.0, 0.0], |b| chosen(b, false, false));
+    TangentPass::agrees("the leaf that did not", -0.7, [0.0, 0.0], |b| chosen(b, false, false));
+    // given `v`, which moves, `3 v^2` above 0 and `v^2` below: `6 v` and 6, `2 v` and 2
+    TangentPass::agrees("the leaf that captured, moving", 0.7, [4.2, 6.0], |b| chosen(b, true, false));
+    TangentPass::agrees("the leaf that did not, moving", -0.7, [-1.4, 2.0], |b| chosen(b, true, false));
 }
 
 #[test]

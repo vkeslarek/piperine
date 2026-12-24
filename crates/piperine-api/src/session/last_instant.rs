@@ -300,7 +300,7 @@ impl Session {
         let mut points = Vec::with_capacity(count);
         for value in &values {
             let mut pins = SweepPins { transient: self.suspended()?, writes: Vec::new() };
-            HostWrite::one(&mut table, self.design.compiled(), &mut pins, |write| Session::give_swept(write, &ir, &path, *value))?;
+            HostWrite::one(&mut table, self.design.compiled(), &mut pins, |write| Session::give_number(write, &ir, &path, *value))?;
             writes.push(pins.writes);
             points.push(self.instant_columns(&probes, &table)?);
         }

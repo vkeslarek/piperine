@@ -4,7 +4,8 @@
 //! carries one, and returns the pair of `f`'s value and its tangent. Its body is `f`'s body with its tangent statements
 //! (`statements`), so one run gives both: a call `f(a)` under a `ddx` becomes the call `f'(a, da)`, whose first half is
 //! the value and whose second half the tangent. It is made once per function of the IR, which is one instantiation of
-//! its source item (its type and const arguments are fixed), and kept by the builder (`IrBuilder::tangent_function`).
+//! its source item (its type and const arguments are fixed), and per set of functions its calls are known to give it
+//! (`given_functions`), and kept by the builder (`IrBuilder::tangent_function`).
 //! A function whose result holds no `f64`, or whose arguments all have the tangent 0, is constant and is not called for
 //! a tangent. A function's body reads no probe and no flow, so its tangent function is the same whatever `ddx` is
 //! taken against.
@@ -19,7 +20,7 @@ use crate::model::{DispatchArm, EmitField, Expression, IrOrigin, Local, Place, P
 
 use super::shape::Tangent;
 use super::statements::TangentFrame;
-use super::{Differentiation, NotDifferentiable};
+use super::{Differentiation, GivenFunctions, NotDifferentiable};
 
 /// Where the locals of a function sit in its tangent function: the params first, then a tangent param for each param
 /// whose type carries a tangent, then the function's other locals, moved past the tangent params.
@@ -75,9 +76,10 @@ impl TangentFunction {
 
 impl Differentiation<'_> {
     /// Whether a call of `function` under a `ddx` may call its tangent function: its result and one of its params
-    /// carry a tangent.
+    /// carry a tangent, and it does not give the zero tangent of an enum, which is constant.
     pub(crate) fn calls_a_tangent_function(&self, function: FunctionId) -> bool {
-        self.builder.function_data(function).is_some_and(|data| self.carries(&data.return_type) && data.params.iter().any(|param| self.carries(&param.value_type)))
+        !self.builder.gives_a_zero_tangent(function)
+            && self.builder.function_data(function).is_some_and(|data| self.carries(&data.return_type) && data.params.iter().any(|param| self.carries(&param.value_type)))
     }
 
     /// The call `function'(args, dargs)` of the tangent function of `function`, the pair of the value and its tangent;
@@ -86,7 +88,7 @@ impl Differentiation<'_> {
         let Some(data) = self.builder.function_data(function).cloned() else {
             return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
-        if !self.carries(&data.return_type) {
+        if !self.carries(&data.return_type) || self.builder.gives_a_zero_tangent(function) {
             return Ok(None);
         }
         let mut tangents = Vec::with_capacity(args.len());
@@ -96,7 +98,7 @@ impl Differentiation<'_> {
         if tangents.iter().all(|tangent| *tangent == Tangent::Zero) {
             return Ok(None);
         }
-        let tangent_function = self.tangent_function(function, origin)?;
+        let tangent_function = self.tangent_function((function, self.given_functions(args)), origin)?;
         let mut arguments = args.to_vec();
         for (index, param) in data.params.iter().enumerate() {
             if self.carries(&param.value_type) {
@@ -107,12 +109,14 @@ impl Differentiation<'_> {
         Ok(Some(self.add_expression(Expression::Call { function: tangent_function, arguments }, pair_type, origin)))
     }
 
-    /// The tangent function of `function`, made once. It is reserved before its body is written, so a call of `function`
-    /// in its own body, or in the body of a function it calls, calls the tangent function being made.
-    fn tangent_function(&mut self, function: FunctionId, origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
-        if let Some(made) = self.builder.tangent_function(function) {
+    /// The tangent function of the function of `call` for the functions beside it, which its calls give it, made once.
+    /// It is reserved before its body is written, so a call of the function in its own body, or in the body of a function
+    /// it calls, calls the tangent function being made.
+    fn tangent_function(&mut self, call: (FunctionId, GivenFunctions), origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
+        if let Some(made) = self.builder.tangent_function_given(&call) {
             return Ok(made);
         }
+        let function = call.0;
         let Some(original) = self.builder.function_data(function).cloned() else {
             return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
@@ -120,27 +124,31 @@ impl Differentiation<'_> {
         let parts = TangentFunction::of(&original.params, &original.locals, &carrying);
         let pair_type = ValueType::Tuple(vec![original.return_type.clone(), original.return_type.clone()]);
         let placeholder = self.add_expression(Expression::Unit, ValueType::Unit, &original.origin);
-        let spec = BuildFunctionSpec { name: format!("{}$tangent", original.name), origin: original.origin.clone(), params: parts.params.clone(), return_type: pair_type.clone(), locals: parts.locals.clone(), body: placeholder };
-        let tangent = self.builder.begin_tangent(function, spec);
-        match self.write_tangent_function(original.body, parts, &pair_type) {
+        let spec = BuildFunctionSpec { name: self.builder.tangent_name(function, &original.name), origin: original.origin.clone(), params: parts.params.clone(), return_type: pair_type.clone(), locals: parts.locals.clone(), body: placeholder };
+        let tangent = self.builder.begin_tangent(call.clone(), spec);
+        match self.write_tangent_function(original.body, parts, &call.1, &pair_type) {
             Ok((locals, body)) => {
                 self.builder.define_tangent(tangent, locals, body);
                 Ok(tangent)
             }
             Err(error) => {
-                self.builder.abandon_tangent(function);
+                self.builder.abandon_tangent(&call);
                 Err(error)
             }
         }
     }
 
     /// The locals and the body of a tangent function: the function's body copied with its locals moved, with its tangent
-    /// statements, in a frame of its own.
-    fn write_tangent_function(&mut self, original_body: ExpressionId, parts: TangentFunction, pair_type: &ValueType) -> Result<(Vec<Local>, ExpressionId), NotDifferentiable> {
+    /// statements, in a frame of its own whose params hold the functions `given`.
+    fn write_tangent_function(&mut self, original_body: ExpressionId, parts: TangentFunction, given: &GivenFunctions, pair_type: &ValueType) -> Result<(Vec<Local>, ExpressionId), NotDifferentiable> {
         let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
         let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default() };
+        let origin = inner.origin_of(body);
+        for param in 0..parts.params.len() as u32 {
+            inner.note_carried(param, given.get(&param).cloned(), &origin)?;
+        }
         let body = inner.function_body(body, Vec::new(), pair_type);
         let body = inner.written(body)?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();

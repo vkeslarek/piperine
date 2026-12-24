@@ -540,7 +540,7 @@ fn info_of_the_chapter_lists_its_operating_point_variables() {
     let overrides = RequestOverrides { print: vec!["r1.power".to_string(), "r2.power".to_string()], ..Lowpass::overrides("op") };
     let ran = Lowpass::model(&chapter).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let listed: Vec<(&str, &str)> = ran.metadata.operating_point_variables.iter().map(|variable| (variable.path.as_str(), variable.value_type.as_str())).collect();
-    assert_eq!(listed, [("Lowpass.r1.power", "f64"), ("Lowpass.r2.power", "f64")], "the rows of `opvars`");
+    assert_eq!(listed, [("Lowpass.r1.power", "f64"), ("Lowpass.r2.power", "f64"), ("Lowpass.c1.q", "f64")], "the rows of `opvars`");
     Printed::holds("6.250000e-3", ran.signal("Lowpass.r1.power"), "2.5 V across 1 kOhm");
     Printed::holds("1.875000e-2", ran.signal("Lowpass.r2.power"), "7.5 V across 3 kOhm");
 }

@@ -284,8 +284,10 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
 /// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
 const VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
 
-/// A device whose `analog` block defines a signal, and no `let`.
-const DEFINED: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Cap(a: Electrical) { signal held: Tracked; }\nanalog for Cap { potential(held) +> 2.0 * v(a); i(a) +> 1u * ddt(held); }\nmodule Top() {\n    signal x: Electrical;\n    let v1 = Vsource(x, gnd) { dc: 1.5 };\n    let c = Cap(x);\n}\n";
+/// A device whose `analog` block defines three signals and an element of an array, and no `let`: `own` and the element 1 read themselves,
+/// so the solver holds an unknown for them, and `held`, `last` and the element 0 are their expressions. `x`, a node with a flow, is defined
+/// by no block.
+const DEFINED: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Cap(a: Electrical) {\n    signal held: Tracked;\n    pub signal own: Tracked;\n    signal row: [Tracked; 2];\n    pub signal last: Tracked;\n}\nanalog for Cap {\n    potential(own) +> 0.5 * potential(own) + v(a);\n    potential(held) +> 2.0 * v(a);\n    potential(row[1]) +> 0.5 * potential(row[1]) + v(a);\n    potential(row[0]) +> v(a);\n    potential(last) +> 4.0 * v(a);\n    i(a) +> 1u * ddt(held);\n}\nmodule Top() {\n    signal x: Electrical;\n    let v1 = Vsource(x, gnd) { dc: 1.5 };\n    let c = Cap(x);\n}\n";
 
 /// A device whose `analog` block binds a `let` with the name of one of its params.
 const SHADOWED: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { gm: f64 = 1e-3; }\nanalog for G { let gm = 2.0 * v(d, s); i(d, s) +> gm * 1e-3; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g = G(a, gnd);\n}\n";
@@ -313,10 +315,29 @@ fn operating_point_variables_are_listed_in_instance_order_with_their_types() {
 
 #[test]
 fn a_signal_the_analog_block_defines_is_listed() {
-    // §21, the operating-point variables: a signal defined in `analog` is one, of the type of a potential, and a `print` reads it
-    assert_eq!(ListedVariables::of(DEFINED), [("Top.c.held", "f64")].map(|(path, ty)| (path.to_string(), ty.to_string())));
-    let table = MetadataRun::run_text(DEFINED, MetadataRun::op(&["Top.c.held"])).unwrap_or_else(|f| panic!("{f}"));
-    assert!((RealCell::real(&table.rows[0][1]) - 3.0).abs() < 1e-9, "twice 1.5 V: {:?}", table.rows);
+    // §21, the operating-point variables: every signal an `analog` block defines, in the order of the source, whether the solver holds an
+    // unknown for it or not, and a `print` reads each: with 1.5 V, `x = x / 2 + 1.5` is 3
+    let wanted = [("Top.c.held", 3.0), ("Top.c.own", 3.0), ("Top.c.row[0]", 1.5), ("Top.c.row[1]", 3.0), ("Top.c.last", 6.0)];
+    assert_eq!(ListedVariables::of(DEFINED), wanted.map(|(path, _)| (path.to_string(), "f64".to_string())));
+    let table = MetadataRun::run_text(DEFINED, MetadataRun::op(&wanted.map(|(path, _)| path))).unwrap_or_else(|f| panic!("{f}"));
+    for (row, (path, value)) in table.rows.iter().zip(wanted) {
+        assert_eq!(row[0], TableCell::Text(path.into()));
+        assert!((RealCell::real(&row[1]) - value).abs() < 1e-9, "{path}: {row:?}");
+    }
+}
+
+#[test]
+fn the_netlist_lists_a_signal_whether_it_has_an_unknown_or_not() {
+    // §21: every node, by the instance that declares it, the branch that defines each signal, and the `pub` ones as nodes
+    let found = MetadataRun::opened(DEFINED, MetadataRun::op(&[])).metadata();
+    let nodes: Vec<(&str, &str)> = found.nodes.iter().map(|node| (node.path.as_str(), node.nature.as_str())).collect();
+    assert_eq!(nodes, [("Top.x", "Electrical"), ("Top.c.held", "Tracked"), ("Top.c.own", "Tracked"), ("Top.c.row[0]", "Tracked"), ("Top.c.row[1]", "Tracked"), ("Top.c.last", "Tracked")]);
+    let mut defined: Vec<&str> = found.branches.iter().filter(|branch| branch.instance == "Top.c" && branch.minus == "gnd" && branch.kind == "potential").map(|branch| branch.plus.as_str()).collect();
+    defined.sort_unstable();
+    assert_eq!(defined, ["Top.c.held", "Top.c.last", "Top.c.own", "Top.c.row[0]", "Top.c.row[1]"]);
+    let mut items: Vec<(&str, &str, Option<&str>)> = found.items.iter().map(|item| (item.path.as_str(), item.kind, item.value_type.as_deref())).collect();
+    items.sort_unstable();
+    assert_eq!(items, [("Top.c.last", "node", Some("Tracked")), ("Top.c.own", "node", Some("Tracked"))]);
 }
 
 #[test]

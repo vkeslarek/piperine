@@ -24,6 +24,7 @@ pub(crate) struct ControlArguments;
 impl ControlArguments {
     /// The `HostValue` a Python value spells: a bool, an integer, a real or a `str`, a text the type of what is written reads. A
     /// NumPy scalar is the Python scalar it is, so a cell read from a table is a value. `call` names the method in a refusal.
+    /// `set` alone takes `None`, before it comes here.
     pub(crate) fn value(value: &Bound<'_, PyAny>, call: &str) -> PyResult<HostValue> {
         let refused = || PyTypeError::new_err(format!("{call}() takes a bool, an integer, a real or a str"));
         let numpy_bool = value.get_type().name().is_ok_and(|name| name == "bool_" || name == "bool");

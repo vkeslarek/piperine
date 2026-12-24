@@ -9,6 +9,7 @@ use piperine_language::pom::Design;
 
 use super::DeclaredAlias;
 use super::documentation::DeclaredDocs;
+use super::signals::ListedSignal;
 
 /// A `pub` item of an instance: a signal, a `let` or a placement a parent's code may read (§8.2.8). The host reads every item by
 /// its path, `pub` or not (§21 rule 5).
@@ -85,6 +86,8 @@ impl DeclaredItems {
         for node in body.nodes().iter().filter(|node| node.role == NodeRole::Signal && self.is_public(&node.origin)) {
             items.push(item(&node.name, "node", Some(ir.nature(node.nature).name().to_string()), &node.origin));
         }
+        let explicit = ListedSignal::explicit(body).filter(|signal| self.is_public(signal.origin));
+        items.extend(explicit.map(|signal| item(signal.name, "node", Some(ir.nature(signal.nature).name().to_string()), signal.origin)));
         // the body's own: a signal of a child it drives (`c.line`) is the child's item
         let reached = |index: usize| body.reaches().iter().any(|reach| matches!(reach.item, ReachedItem::Carrier { carrier, .. } if carrier as usize == index));
         let signals = body.carriers().iter().enumerate().filter(|(_, carrier)| matches!(carrier.role, CarrierRole::Signal | CarrierRole::Resolved { port: false, .. }) && self.is_public(&carrier.origin));
@@ -92,7 +95,7 @@ impl DeclaredItems {
             let element = ir.written(&carrier.value_type);
             items.push(item(&carrier.name, "carrier", Some(carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"))), &carrier.origin));
         }
-        for observable in body.observables().iter().filter(|observable| self.is_public(&observable.origin)) {
+        for observable in body.observables().iter().filter(|observable| observable.signal_nature().is_none() && self.is_public(&observable.origin)) {
             items.push(item(&observable.host_name(), "let", Some(ir.written(ir.expression_type(observable.expression))), &observable.origin));
         }
         for unlisted in body.unlisted_observables().iter().filter(|unlisted| self.is_public(&unlisted.origin)) {
