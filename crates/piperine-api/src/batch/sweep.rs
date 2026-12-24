@@ -7,26 +7,24 @@ use super::{BatchOptions, BatchSink, Sweep};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::request::RunSpec;
+use crate::request::{PointLimit, RunSpec};
 use crate::session::ParamTrial;
 use crate::table::Table;
 
 impl Sweep {
     /// How many points the sweep has, the product of its axes' values, read without a design: what a host says before it
-    /// runs one. `P0010` for a sweep with no axis, an axis with no point, or more points than a batch numbers.
+    /// runs one. `P0010` for a sweep with no axis, an axis with no point, or more points than the limit.
     pub fn point_count(&self) -> Result<usize, Failure> {
         let refused = |message: &str| Failure::Host { code: "P0010", message: message.to_string() };
         if self.axes.is_empty() {
             return Err(refused("`sweeps` has no axis"));
         }
-        let mut points: u32 = 1;
+        let mut points = 1;
         for axis in &self.axes {
-            points = u32::try_from(axis.values()?.len())
-                .ok()
-                .and_then(|count| points.checked_mul(count))
-                .ok_or_else(|| refused("the grid of `sweeps` has more points than a batch numbers"))?;
+            points = PointLimit::product(points, axis.values()?.len())
+                .ok_or_else(|| refused(&format!("the grid of `sweeps` has more than {} points", PointLimit::MOST)))?;
         }
-        Ok(points as usize)
+        Ok(points)
     }
 
     /// The run of `spec` at every point of the grid, on `design`, as one table: a column per axis, named by its param's full
@@ -146,6 +144,16 @@ mod tests {
                 Err(Failure::Host { code: "P0010", .. }) => {}
                 other => panic!("{sweep:?}: P0010, found {other:?}"),
             }
+        }
+    }
+
+    #[test]
+    fn a_product_of_axes_over_the_limit_is_p0010() {
+        // 4000 x 4000 = 16 000 000, each axis well under the limit of 10 000 000
+        let axis = |param: &str| SweepAxis::Linear { param: param.into(), from: 1.0, to: 4000.0, step: 1.0 };
+        match (Sweep { axes: vec![axis("r1.r"), axis("c1.c")] }).point_count() {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`sweeps`") && message.contains("10000000"), "{message}"),
+            other => panic!("P0010, found {other:?}"),
         }
     }
 
