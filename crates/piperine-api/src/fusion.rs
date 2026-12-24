@@ -18,6 +18,9 @@ pub enum FusionOff {
     DeclaredTimePoints,
     /// A `settle` event of the design keeps the `Declared` time-point rule in force.
     SettleEvent,
+    /// The run has gradients: the motion of an event and the derivative of a commit are those of one instance's reaction, which
+    /// a unit does not show.
+    Gradients,
     /// The host runs the transient in pieces, or forces a carrier: a unit runs several microsteps in one call, and a host
     /// stops between two.
     Interactive,
@@ -30,6 +33,7 @@ impl FusionOff {
             FusionOff::Asked => "the host asked for no fusion",
             FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
             FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
+            FusionOff::Gradients => "the run computes gradients",
             FusionOff::Interactive => "the host stops the run at an instant or forces a carrier",
         }
     }
@@ -52,6 +56,14 @@ impl FusionDecision {
             (settles, FusionOff::SettleEvent),
         ];
         FusionDecision { reasons: holds.into_iter().filter(|(held, _)| *held).map(|(_, reason)| reason).collect() }
+    }
+
+    /// This decision for a run with gradients, when `is_asked`: never fused, `Gradients` after the reasons of its options.
+    pub(crate) fn with_gradients(mut self, is_asked: bool) -> FusionDecision {
+        if is_asked {
+            self.reasons.push(FusionOff::Gradients);
+        }
+        self
     }
 
     /// This decision for a run the host stops at an instant, or whose carriers it forces: never fused, `Interactive` last

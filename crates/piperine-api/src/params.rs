@@ -452,6 +452,13 @@ impl Params {
         self.changes_together(vec![given], derive)
     }
 
+    /// What `value` in the `f64` param `param` of `instance` changes down the plan, the param itself first, with nothing written:
+    /// what its derivative is differenced from. A param a placement gives is moved as any other, for the question is asked at it.
+    pub(crate) fn moved(&self, instance: &str, param: &str, value: f64, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+        let standing = self.standing(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
+        self.changes_together(vec![Changed { value, bytes: Some(value.to_le_bytes().to_vec()), ..standing }], derive)
+    }
+
     /// The change the host's `value` makes to `param` of `instance`, nothing derived from it yet.
     pub(crate) fn given_number(&self, instance: &str, param: &str, value: f64) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
@@ -733,6 +740,16 @@ mod tests {
             other => panic!("a host failure, found {other}"),
         }
         assert_eq!(written, ["Top.t=5", "Top.m.rr=15", "Top.m.l.r=30"]);
+        assert_eq!((params.get("Top", "t"), params.get("Top.m", "rr"), params.get("Top.m.l", "r")), (Some(1.0), Some(3.0), Some(6.0)));
+    }
+
+    #[test]
+    fn a_param_is_moved_down_the_whole_chain_and_nothing_is_written() {
+        // `rr = 3 t` and `r = 2 rr`; `rr` itself, which a placement gives, is moved alike
+        let params = Params::of(&ScaleChain::chain());
+        let shown = |changes: Vec<Changed>| changes.iter().map(|change| format!("{}={}", change.label(), change.value)).collect::<Vec<_>>();
+        assert_eq!(shown(params.moved("Top", "t", 5.0, &Scales).expect("moved")), ["Top.t=5", "Top.m.rr=15", "Top.m.l.r=30"]);
+        assert_eq!(shown(params.moved("Top.m", "rr", 7.0, &Scales).expect("moved")), ["Top.m.rr=7", "Top.m.l.r=14"]);
         assert_eq!((params.get("Top", "t"), params.get("Top.m", "rr"), params.get("Top.m.l", "r")), (Some(1.0), Some(3.0), Some(6.0)));
     }
 

@@ -1,9 +1,16 @@
 //! The gradients of a session: which params have one, what a request refuses, the entries of the records and the columns of the table.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use piperine_api::{Failure, GradientAvailability, Metadata, NoGradientReason, Project, RequestOverrides, RunSpec, Session};
-use piperine_transpile::Settings;
+use piperine_api::{
+    Advanced, At, CompileStage, Failure, GradientAvailability, GradientEntry, Gradients, HostValue, Metadata, NoGradient, NoGradientReason, Project, Record, RecordField,
+    RequestAnalysis, RequestGrid, RequestOverrides, RunSpec, Session, SessionBuilt, Table, TableCell,
+};
+use piperine_api::fusion::FusionOff;
+use piperine_parity::compile_cache::{CompileCache, FreshCache};
+use piperine_parity::contract::ToleranceContract;
+use piperine_parity::sinks::{Ignore, Kept};
+use piperine_transpile::{Settings, Transpiler};
 
 /// A param for each reason a param has no gradient: `r` has one; `mode` only selects; `rating` is read by its `where` alone; `size` is
 /// structural; `copies` is no `f64`; `watchdog` is of a foreign library, which is not there, so that a design that opened it
@@ -99,6 +106,84 @@ impl Written {
     }
 }
 
+/// A run of the project `tests/e2e/gradients`, whose designs state their derivatives.
+struct GradientRun {
+    /// The session, which has run.
+    session: Session,
+    /// Its table.
+    table: Table,
+    /// Its records.
+    records: Vec<Record>,
+}
+
+impl GradientRun {
+    /// The project.
+    fn project() -> Project {
+        Project::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/gradients")).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The run `name` with `overrides`, opened.
+    fn open(name: &str, overrides: RequestOverrides) -> Session {
+        let project = GradientRun::project();
+        let spec = project.request(Some(name), &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The run `name` by `params`, run.
+    fn by(name: &str, params: &[&str]) -> GradientRun {
+        GradientRun::of(GradientRun::open(name, RequestOverrides { gradients: Written::list(params), ..RequestOverrides::default() }))
+    }
+
+    /// `session`, run.
+    fn of(mut session: Session) -> GradientRun {
+        let mut kept = Kept(Vec::new());
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        GradientRun { session, table, records: kept.0 }
+    }
+
+    /// The gradients of the run.
+    fn gradients(&self) -> &Gradients {
+        self.session.outcome().gradients.as_ref().expect("a run with `gradients`")
+    }
+
+    /// The entries of the run.
+    fn entries(&self) -> &[GradientEntry] {
+        &self.gradients().entries
+    }
+
+    /// The column `name` of the table.
+    fn column(&self, name: &str) -> Vec<f64> {
+        let at = self.table.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column `{name}` in {:?}", self.table.columns));
+        self.table.rows.iter().map(|row| GradientRun::real(&row[at])).collect()
+    }
+
+    /// The real a cell holds.
+    fn real(cell: &TableCell) -> f64 {
+        match cell {
+            TableCell::Real(value) => *value,
+            other => panic!("a real, found {other:?}"),
+        }
+    }
+
+    /// Holds `found` to `expected` under the contract of a gradient, and to 0 exactly where the closed form is 0.
+    fn holds(expected: f64, found: f64, what: &str) {
+        if expected == 0.0 {
+            assert_eq!(found, 0.0, "{what}");
+        } else {
+            assert!(ToleranceContract::GRADIENT.holds(expected, found), "{what}: {found:e} is not {expected:e}");
+        }
+    }
+
+    /// Holds `entry` to the derivative `expected`.
+    fn entry_holds(entry: &GradientEntry, expected: f64) {
+        let what = format!("d({}.{}.{})/d({}) at {}", entry.instance, entry.stream, entry.field, entry.param, entry.stamp());
+        match &entry.value {
+            Ok(found) => GradientRun::holds(expected, *found, &what),
+            Err(missing) => panic!("{what}: {missing}"),
+        }
+    }
+}
+
 #[test]
 fn each_param_says_whether_it_has_a_gradient_and_why_not() {
     // GRD-02: one param per reason, and the words a host prints; nothing compiles for it
@@ -132,6 +217,10 @@ fn an_excluded_param_has_no_gradient() {
     let (code, message) = design.refusal(&design.point(&["load.r"], &["Top.load.r"]));
     assert_eq!(code, "E0809");
     assert!(message.contains("`Top.load.r`") && message.contains("`exclude_gradients`"), "{message}");
+    // and the metadata of a session says what `describe` says
+    let session = GradientRun::open("divider", RequestOverrides { exclude_gradients: Written::list(&["r1.r"]), ..RequestOverrides::default() });
+    let found = session.metadata().params.into_iter().find(|param| param.path == "GradientDivider.r1.r").expect("the param");
+    assert_eq!(found.gradient, GradientAvailability::None(NoGradientReason::Excluded));
 }
 
 #[test]
@@ -165,5 +254,72 @@ fn a_param_with_no_gradient_is_e0809_with_its_reason() {
         let (code, message) = design.refusal(&spec);
         assert_eq!(code, "E0809", "{entry}: {message}");
         assert!(message.contains(path) && message.contains(reason), "{entry}: {message}");
+        // the timed build refuses what the session does
+        let settings = CompileCache::shared().settings();
+        assert_eq!(Written::coded(Session::open_until(&design.project, &spec, &settings, CompileStage::Plan)).0, "E0809", "{entry}");
     }
+}
+
+#[test]
+fn an_analysis_with_no_gradient_is_refused_by_name() {
+    // GRD-12 AC 3: a host may write the request itself, so the session refuses what the keys of a manifest do
+    let design = WrittenDesign::of(REASONS);
+    let grid = || RequestGrid::PerDecade(10);
+    let (node, source) = (|| "a".to_string(), || "source".to_string());
+    let analyses = [
+        RequestAnalysis::Ac { from: 1.0, to: 10.0, grid: grid() },
+        RequestAnalysis::Tf { input: source(), output: node() },
+        RequestAnalysis::Pz { input: source(), output: node() },
+        RequestAnalysis::Sensitivity { with_respect_to: vec!["load.r".into()] },
+        RequestAnalysis::Noise { output: node(), input: None, from: 1.0, to: 10.0, grid: grid() },
+        RequestAnalysis::Pss { period: 1e-3, tstab: 0.0, max_step: None, print_step: None },
+        RequestAnalysis::Sp { ports: vec![node()], z0: vec![50.0], from: 1.0, to: 10.0, grid: grid() },
+    ];
+    for analysis in analyses {
+        let name = analysis.name();
+        let mut spec = design.point(&["load.r"], &[]);
+        spec.analysis = analysis;
+        let (code, message) = design.refusal(&spec);
+        assert_eq!(code, "P0010", "{name}: {message}");
+        assert!(message.contains(&format!("`{name}`")) && message.contains("`gradients`"), "{message}");
+    }
+}
+
+#[test]
+fn a_run_without_the_key_builds_the_design_of_today() {
+    // GRD-11: the source of a run with no gradient, by which the cache is keyed, is what a build that knows of none prints; an
+    // exclusion alone changes nothing of it, and a request does
+    let cache = FreshCache::seeded();
+    let project = GradientRun::project();
+    let build = |gradients: &[&str], excluded: &[&str]| {
+        let overrides = RequestOverrides { gradients: Written::list(gradients), exclude_gradients: Written::list(excluded), ..RequestOverrides::default() };
+        let spec = project.request(Some("divider"), &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &cache.settings()).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let plain = build(&[], &[]);
+    let SessionBuilt::Compiled { source } = plain.built() else { panic!("a fresh cache holds no design: {:?}", plain.built()) };
+    let transpiler = Transpiler::new(std::sync::Arc::new(Advanced::ir(&plain).clone())).unwrap_or_else(|e| panic!("{e}"));
+    let compiled = transpiler.compile(&cache.settings()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(compiled.report().cache_hit, "the key of a build with no gradient");
+    assert!(matches!(build(&[], &["r1.r"]).built(), SessionBuilt::Cached { source: found } if found == source), "an exclusion is no request");
+    assert_eq!(plain.outcome().fusion.decision.reasons(), &[FusionOff::SettleEvent], "the design's own reason alone");
+    let asked = build(&["r1.r"], &[]);
+    assert!(matches!(asked.built(), SessionBuilt::Compiled { .. }), "partials by a param are another source");
+    assert_eq!(asked.outcome().fusion.decision.reasons(), &[FusionOff::SettleEvent, FusionOff::Gradients]);
+}
+
+#[test]
+fn what_changes_a_param_or_holds_a_value_is_refused_in_a_run_with_gradients() {
+    // D24, D39: refused by name with the session as it was, and taken by the same run without the key
+    let mut session = GradientRun::open("edge", RequestOverrides { gradients: Written::list(&["source.k"]), ..RequestOverrides::default() });
+    let late = Written::coded(session.set("source.k", HostValue::Real(2e3), At::Time(1e-4)));
+    let force = Written::coded(session.force("late", HostValue::Bool(true), At::Start));
+    let release = Written::coded(session.release("late", At::Start));
+    for ((code, message), action) in [(late, "the set of `source.k`"), (force, "the force of `late`"), (release, "the release of `late`")] {
+        assert_eq!(code, "P0010", "{message}");
+        assert!(message.contains(action) && message.contains("`gradients`"), "{message}");
+    }
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let mut plain = GradientRun::open("edge", RequestOverrides::default());
+    plain.set("source.k", HostValue::Real(2e3), At::Time(1e-4)).unwrap_or_else(|f| panic!("{f}"));
 }

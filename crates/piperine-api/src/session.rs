@@ -30,6 +30,7 @@ use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
 mod force;
 mod fourier_window;
 mod frequency;
+mod gradients;
 mod carrier_write;
 mod host_carrier;
 mod host_write;
@@ -600,7 +601,7 @@ impl Session {
     /// The fusion of a run of `spec` on `design`, as the session opens: what is decided, and its report.
     fn fusion_of(design: &CompiledDesign, spec: &RunSpec) -> (FusionDecision, FusionRunReport) {
         let (ir, plan) = (design.ir(), design.compiled().fusion());
-        let decision = FusionDecision::of(&spec.options, ir);
+        let decision = FusionDecision::of(&spec.options, ir).with_gradients(!spec.gradients.is_empty());
         let report = FusionRunReport::of(decision.clone(), &spec.options, plan, plan.report(ir));
         (decision, report)
     }
@@ -615,6 +616,7 @@ impl Session {
         let (decision, report) = Session::fusion_of(&self.design, &self.spec);
         self.circuit = Some(self.bound_again(written, decision.choice(&self.spec.options))?);
         self.outcome.fusion = report;
+        self.outcome.gradients = None;
         self.verdict = Rc::default();
         self.stage = RunStage::Ready;
         Ok(())
@@ -895,7 +897,9 @@ impl Session {
         if last == CompileStage::Elaborate {
             return Ok(timing);
         }
-        let transpiler = Transpiler::new(ir).map_err(|e| LinkFailure { project, spec }.of(e))?;
+        // the design `open` builds: the one its params ask, refused as `open` refuses them
+        let reads = GradientParams::of(&ir, spec)?.reads(&ir);
+        let transpiler = Transpiler::differentiated(ir, reads).map_err(|e| LinkFailure { project, spec }.of(e))?;
         timing.set(CompileStage::Plan, clock.since_last());
         if last == CompileStage::Plan {
             return Ok(timing);
@@ -1171,6 +1175,7 @@ impl Session {
         let mut table = Params::of(&ir);
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
         let compiled = if sets_a_param && !table.plan().bindings().is_empty() {
+            // the derive functions alone are read, which a gradient does not change
             let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
             Some(transpiler.compile(&settings()?).map_err(|e| Failure::Backend(e.to_string()))?)
         } else {

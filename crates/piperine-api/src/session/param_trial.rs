@@ -36,7 +36,7 @@ impl<'d> ParamTrial<'d> {
         if let Some(swept) = &request.swept {
             swept.refuse_structural(design.ir(), design.compiled().external_structure())?;
         }
-        let fusion = FusionDecision::of(&spec.options, design.ir()).choice(&spec.options);
+        let fusion = FusionDecision::of(&spec.options, design.ir()).with_gradients(!spec.gradients.is_empty()).choice(&spec.options);
         let circuit = Session::circuit_of(design, &spec.options, fusion)?;
         let mut joint = JointParams::of(design.ir(), design.compiled());
         joint.request(&request)?;

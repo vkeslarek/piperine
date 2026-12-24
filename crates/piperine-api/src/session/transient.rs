@@ -110,7 +110,11 @@ impl Session {
             return Err(Failure::Backend(format!("a `{}` run has no transient to begin", self.spec.analysis.name())));
         };
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
-        let options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
+        let mut options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
+        if let Some(columns) = self.gradient_columns(&circuit)? {
+            options = options.with_gradients(self.gradient_request(&columns)?);
+            self.begin_gradients(columns.names().to_vec());
+        }
         let options = LiveOptions { options, context: self.context.clone(), policy: Policy::default() };
         let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir()))?;
         let changes = self.hand_actions(&mut transient)?;

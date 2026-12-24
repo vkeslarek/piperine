@@ -1,18 +1,22 @@
 //! The gradients of a run as a host reads them: what a run asked for them gives ([`Gradients`]), why one is missing
 //! ([`NoGradient`]), and which params have one ([`GradientAvailability`]).
 
+mod columns;
+mod float_leaves;
 mod params;
+mod seeds;
 
 use std::fmt;
 
 use piperine_plan::GradientObstacle;
 use piperine_solver::prelude::MissingGradient;
 
-use crate::failure::Failure;
 use crate::record::{Record, SweptPoint};
-use crate::request::RunSpec;
 
+pub(crate) use columns::{GradientColumns, GradientRows, NetTangent, RowPlace, SignalNames};
+pub(crate) use float_leaves::FloatLeaf;
 pub(crate) use params::GradientParams;
+pub(crate) use seeds::GradientSeeds;
 
 /// The derivatives of a run with the key `gradients`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -23,20 +27,6 @@ pub struct Gradients {
     pub entries: Vec<GradientEntry>,
     /// The names of the columns `d(<signal>)/d(<param>)` the run adds to its table, in order.
     pub signal_columns: Vec<String>,
-}
-
-impl Gradients {
-    /// `P0010` for a request with `gradients` or `exclude_gradients`, which nothing reads yet: a run never leaves out in silence
-    /// what it was asked.
-    pub(crate) fn refuse(spec: &RunSpec) -> Result<(), Failure> {
-        let key = match (spec.gradients.is_empty(), spec.exclude_gradients.is_empty()) {
-            (false, _) => "gradients",
-            (true, false) => "exclude_gradients",
-            (true, true) => return Ok(()),
-        };
-        let message = format!("run `{}`: `{key}` is not computed yet (gradients T24)", spec.name);
-        Err(Failure::Host { code: "P0010", message })
-    }
 }
 
 /// The derivative of one field of one record with respect to one param.
