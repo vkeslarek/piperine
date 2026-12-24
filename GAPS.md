@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 3 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
-| §7 Host surface | H10, H15, H22, H23, H24, H25 |
+| §7 Host surface | H15, H22, H23, H24, H25 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -312,7 +312,6 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |
-| H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot. Owner: `cli-packages` | — | S each |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
 | H22 | A gradient through a reaction is a difference of the reaction along the motion of its reads (§23.3.4a), exact to about 1e-10, and no derivative the device states: ABI 1.0 carries no sensitivity lane of a commit. A reaction that carries `IRREVERSIBLE` cannot be called again, so one that writes a real carrier has no gradient (`P0010`). Owner: ABI 1.1 | §23.3.4 | M |
 | H23 | No gradient through an `extern "osdi"` instance: a run that asks for one is refused with `E0809` naming the instance (and the model itself does not run yet, L33). Owner: `foreign-models` | §23.3.6, §8.5 | M |

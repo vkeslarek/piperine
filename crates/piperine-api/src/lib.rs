@@ -119,7 +119,7 @@ pub use raw_file::{RawDate, RawKind, RawPlot, RawVariable};
 pub use record::{RecordField, Record, Streams, SweptPoint};
 pub use run_control::{At, Instant, Progress, SessionState, Stop, StopReason, Wait};
 pub use run_sink::{RunSink, Unobserved};
-pub use request::{FourierRequest, OutputTarget, PlotTarget, RawFormat, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use request::{FourierRequest, OutputDestination, PlotTarget, RawFormat, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
