@@ -67,6 +67,15 @@ fn a_chain_of_growing_module_arguments_is_e0341() {
 }
 
 #[test]
+fn a_chain_of_module_arguments_that_double_is_e0106() {
+    // Appendix C.2: the type argument has 2^k values at the k-th level, so the limit on the parts of a type comes before the instance depth
+    let src = "module Grow<T>(a: Electrical) { let next = Grow::<(T, T)>(a); }\n\
+               module Top() { signal x: Electrical; let g = Grow::<f64>(x); }\n";
+    let found = ModuleElaboration::refused(src, "Top");
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`Grow`")), "{found:?}");
+}
+
+#[test]
 fn a_param_read_by_a_generic_argument_or_a_length_is_structural() {
     // GN-20 AC 1 (§8.1.2): `count` is read by the const generic argument of `Taps::<{ count }>` and `n` by the length of an
     // array: each fixes structure, so each param is `structural` in the body that holds it and the body is lowered per value

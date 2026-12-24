@@ -405,8 +405,17 @@ fn a_param_has_a_width_over_an_earlier_param() {
     assert_eq!(WidthOverParam::declared("Float<{ n * 8 - 8 }> = 1.5").1, Some(TypeConstant::FloatBits(0x3e00)));
     assert!(matches!(WidthOverParam::declared("(Float<{ n * 16 + 16 }>, f64) = (1.0, 2.0)").0, ValueType::Tuple(parts) if parts == [ValueType::F64, ValueType::F64]));
     // a generic type of the IR is entered for the instance, one of an array over the param too
-    for option in ["Option<UInt<{ n }>> = 5", "Option<UInt<{ n }>> = Some(5)", "Option<[f64; n]> = Some([0.0; n])"] {
+    for option in ["Option<UInt<{ n }>> = Some(5)", "Option<[f64; n]> = Some([0.0; n])"] {
         assert!(matches!(WidthOverParam::declared(option), (ValueType::Enum(_), Some(TypeConstant::Aggregate(_)))), "{option}");
+    }
+    // a value given to a param is lifted into the `Option` (§3.2.3), a default is not, whatever the width
+    let lifted = |held: &str, given: &str| format!("module Kid(a: Electrical) {{ n: usize = 3; w: Option<{held}> = None; }}\nmodule Top() {{ signal a: Electrical; let kid = Kid {{ {given} }}(a); }}");
+    for (held, given) in [("UInt<{ n }>", ""), ("UInt<{ n }>", "w: 5"), ("UInt<{ n }>", "n: 4, w: Some(9)"), ("(UInt<{ n }>, f64)", "w: (5, 1.0)"), ("[f64; n]", "w: [0.0; 3]")] {
+        SourceElaboration::ir(&lifted(held, given), "Top");
+    }
+    assert_eq!(WidthOverParam::refused(&lifted("UInt<{ n }>", "w: 9")), ["E0909"], "a lifted literal is judged in the width of its instance");
+    for option in ["Option<u3>", "Option<UInt<{ n }>>"] {
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 5; }}")), ["E0180"], "{option}");
     }
 }
 
@@ -497,4 +506,58 @@ fn a_param_that_gives_no_width_is_refused() {
         assert_eq!(WidthOverParam::refused(&format!("module Top() {{ {declared} }}")), ["E0103"], "{declared}");
     }
     assert_eq!(WidthOverParam::refused("module Top() { w: UInt<{ n }> = 1; n: usize = 3; }"), ["E0321"]);
+}
+
+/// `Mid` hands its param `scale` down to the `Cell` it places, whose `k` `Mid` or `Top` reads.
+struct PassedOn;
+
+impl PassedOn {
+    /// The design with `items` in the body of `Mid`, `mid` in its `analog` block and `top` in the one of `Top`.
+    fn elaborated(items: &str, mid: &str, top: &str) -> piperine_ir::Ir {
+        SourceElaboration::ir(
+            &format!(
+                "pub module Cell(a: Electrical) {{ pub k: f64 = 1.0; pub n: usize = 1; pub let twice = 2.0 * k; }}\n\
+                 pub module Mid(a: Electrical, b: Electrical) {{ scale: f64 = 0.5; count: usize = 2; {items} }}\nanalog for Mid {{ {mid} }}\n\
+                 module Top() {{ signal a: Electrical; signal b: Electrical; let mid = Mid(a, b) {{ scale: 0.25 }}; }}\nanalog for Top {{ {top} }}\n"
+            ),
+            "Top",
+        )
+    }
+
+    /// Whether the param `param` of the instance at `path` is structural.
+    fn is_structural(ir: &piperine_ir::Ir, path: &str, param: &str) -> bool {
+        let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no `{path}`: {ir}"));
+        instance.body().params().iter().find(|found| found.name == param).unwrap_or_else(|| panic!("no param `{param}` in `{path}`: {ir}")).structural
+    }
+}
+
+#[test]
+fn a_param_passed_on_to_a_child_that_is_read_is_structural_only_where_a_constant_is_needed() {
+    // §8.1.2: a read of `passed.k` in a flow, a condition of a value or a `let` over it needs no constant, so neither `k` nor the
+    // `scale` its placement gives is structural; the reader has the value over its own `scale` in place
+    for (items, read, lowered) in [
+        ("pub let passed = Cell(a) { k: scale * 2.0 };", "passed.k", "direct (scale * 2.0)"),
+        ("pub let passed = Cell(a) { k: scale * 2.0 };", "passed.twice", "direct (2.0 * (scale * 2.0))"),
+        ("for j in 0..2 { pub let passed = Cell(a) { k: scale + (j as f64) }; }", "passed[1].k", "direct (scale + (1i32 as f64))"),
+        ("for j in 0..2 { pub let passed = Cell(a) { k: scale + (j as f64) }; }", "if passed[1].k > 1.0 { v(a) } else { 0.0 }", "direct if ((scale + (1i32 as f64)) > 1.0) { probe(a, gnd) } else { 0.0 }"),
+    ] {
+        let ir = PassedOn::elaborated(items, &format!("i(a, gnd) +> {read};"), "");
+        let printed = ir.print_structural();
+        assert!(printed.lines().any(|line| line.trim().ends_with(lowered)), "`{read}` lowers `{lowered}`: {printed}");
+        assert!(!PassedOn::is_structural(&ir, "Top.mid", "scale"), "{read}: {printed}");
+    }
+    // read one level above, where the placement fixes the value: the constant is listed for the host, with the param it is made from
+    let ir = PassedOn::elaborated("pub let passed = Cell(a) { k: scale };", "", "i(a, gnd) +> mid.passed.k;");
+    let frozen: Vec<String> = ir.instance_at("Top").expect("the top").body().frozen_params().iter().map(|found| format!("{}.{}", found.instance, found.param)).collect();
+    assert_eq!(frozen, ["mid.passed.k", "mid.scale"], "{ir}");
+    assert!(!PassedOn::is_structural(&ir, "Top.mid", "scale") && !PassedOn::is_structural(&ir, "Top.mid.passed", "k"), "{ir}");
+    // a position that needs a constant makes both structural, and so does the kind of a branch that they alone select (§11 rule 3)
+    for (items, mid, [given, read]) in [
+        ("pub let passed = Cell(a) { n: count }; signal held: [Electrical; passed.n];", "", ["count", "n"]),
+        ("pub let passed = Cell(a) { k: scale };", "if passed.k > 1.0 { v(a, b) +> 0.0; } else { i(a, b) +> 1.0; }", ["scale", "k"]),
+        ("pub let passed = Cell(a) { k: scale };", "if passed.twice > 1.0 { v(a, b) +> 0.0; } else { i(a, b) +> 1.0; }", ["scale", "k"]),
+    ] {
+        let ir = PassedOn::elaborated(items, mid, "");
+        assert!(PassedOn::is_structural(&ir, "Top.mid", given) && PassedOn::is_structural(&ir, "Top.mid.passed", read), "{items} {mid}: {ir}");
+    }
 }

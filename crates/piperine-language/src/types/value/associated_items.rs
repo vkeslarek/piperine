@@ -180,7 +180,9 @@ impl ExpressionTyping<'_, '_> {
         if owner.name.text == PathWord::SELF_TYPE || through_parameter {
             return None;
         }
-        self.own_item(read.implementation?, AssociatedName::function(&member.name.text))
+        // the layout of an array or a tuple is an entry of the table with no `impl` written: the trait itself, whose function is no `impl`'s
+        let implementation = read.implementation.filter(|entry| matches!(design.declaration_data(*entry).kind, DeclarationKind::Impl(_)))?;
+        self.own_item(implementation, AssociatedName::function(&member.name.text))
     }
 
     /// The function or constant `name` the `impl` `entry` writes itself, when it does.

@@ -248,6 +248,8 @@ impl<'d> Checker<'d> {
         let mut result = self.state.result;
         result.warnings = warnings;
         result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
+        // the largest type of an item was read while some of its expressions had none
+        result.counted_parts = super::type_parts::CountedParts::default();
         result.stages = stages;
         result.structural_params = structural_params;
         result.template_params = template_params;
@@ -571,6 +573,12 @@ impl Diagnostics {
     /// and after typing a part to know whether that part was refused.
     pub(super) fn count(&self) -> usize {
         self.list.len()
+    }
+
+    /// Whether something inside `span` of `file` is refused, by this typing of it or by an earlier one, whose diagnostic
+    /// [`Diagnostics::report`] says once.
+    pub(super) fn refuses_inside(&self, file: FileId, span: Span) -> bool {
+        self.reported_spans.range((file, span.start, 0)..=(file, span.end, usize::MAX)).any(|(_, _, end)| *end <= span.end)
     }
 
     /// Appends `note` to the message of each diagnostic coded `code` reported after `mark`.

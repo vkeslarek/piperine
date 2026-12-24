@@ -267,18 +267,20 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// A connection that names what its port cannot take, while a parameter of the module is still open, is the refusal of
-    /// that connection (a node at a `Bit<T>` port is `E0250`, §6.1), not a parameter nothing gives. `None` after it.
+    /// that connection (a node at a `Bit<T>` port is `E0250`, §6.1), not a parameter nothing gives. `None` after it, also where an earlier typing of the placement said it.
     fn refuse_misfit_connection(&mut self, inference: &Inference<'_>, references: &[ReferenceConnection]) -> Option<()> {
         if inference.open().is_empty() {
             return Some(());
         }
-        let reported = self.state.diagnostics.count();
+        let mut refused = false;
         for connection in references.iter().filter(|connection| connection.port.has_param()) {
             if !inference.agrees(&connection.port, &connection.given) {
                 self.modules().connect_reference(connection.value, connection.direction, &connection.port);
+                let (file, span) = (self.file_of_expression(connection.value), self.state.design.expression_node(connection.value).span);
+                refused |= self.state.diagnostics.refuses_inside(file, span);
             }
         }
-        (self.state.diagnostics.count() == reported).then_some(())
+        (!refused).then_some(())
     }
 
     /// Learns a parameter bound by `Fn(P)` from the template or the function value a param block binds to a param of its type

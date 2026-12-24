@@ -455,7 +455,7 @@ impl StructureLowering<'_, '_, '_> {
         let (bound, ok) = self.bind_child_ports(scope, (placed, through.is_some()), &ports, args);
         let PortBindings { terminals, carriers, windows } = bound;
         let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller);
+        let wanted_lengths = self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller);
         let (mut given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, &fields, ok), index, (file, node.span))?;
         if !self.port_shapes_agree(scope, (&ports, &substitution), args, &key_values) {
             return None;
@@ -483,7 +483,10 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone().reading_the_instances_of(&caller), frames: self.operator_params(scope.values.frame), multipliers }))
+        // a value over the parent's params is folded again for each instance, in the lengths and the widths its placement gives it
+        let mut unrolled = scope.values.unrolled.clone().reading_the_instances_of(&caller);
+        unrolled.hold_placed(wanted_lengths);
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled, frames: self.operator_params(scope.values.frame), multipliers }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).

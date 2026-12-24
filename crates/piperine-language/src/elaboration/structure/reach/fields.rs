@@ -9,16 +9,15 @@
 //!   carrier of it (`CarrierRole::Reached`), an array of either the same array (§8.2.23: `c.q[1]`); each is listed in
 //!   `BodyData::reaches` under the name the child's body gives it (`slots.rs`) and bound by placement to the child instance's
 //!   own once the child is placed (`placement.rs`).
-//! * A `pub` param reads the value the placement gives it: the param is a key param
-//!   (`structural.rs`), so the body variant fixes it, and the frame holds that constant.
+//! * A `pub` param reads the value the placement gives it: the constant the frame holds when the value folds (listed for the host,
+//!   `frozen_params.rs`), else the value itself, read in place. The read makes the param no key; a position that needs a constant does
+//!   (`structural.rs`).
 //! * A `pub let` is lowered in the reach frame, and so is the result of an operator the child places: the operator is the child's,
 //!   with the state it has there, never a second one of the reader's.
 //!
 //! An operator (a module with a result) is lowered in the body that places it: its frame already holds
 //! the body's own nodes and carriers, and is used as it is. A child the operator places is a child of the same body, named under
 //! the operator (`x.r1`), and is reached through the operator's frame.
-
-use std::collections::BTreeSet;
 
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, NodeRole, IrOrigin, Terminal, ValueType};
@@ -35,8 +34,8 @@ use super::slots::ReachedSlot;
 use crate::elaboration::structure::generation::Iteration;
 use crate::msl::{Diagnostic, Span};
 use super::analog_reads::AnalogLetSite;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
-use crate::types::{Callee, CheckedType};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::types::CheckedType;
 
 impl StructureLowering<'_, '_, '_> {
     /// The node a field read `c.mid` names, as a terminal of the body.
@@ -692,53 +691,8 @@ impl StructureLowering<'_, '_, '_> {
         Some(target)
     }
 
-    /// The params of other modules that a field read `c.e` of a `pub let` makes key params: the
-    /// ones the `let`'s value reads, which the reach frame must hold as constants. A `count` the simulator alone calls reads the
-    /// params of its own instance, where the body holds them (`multipliers.rs`): it reaches through no instance.
-    pub(in crate::elaboration) fn params_read_through_reaches(&self) -> Vec<(DeclarationId, DeclarationId)> {
-        let counts = self.counts_of_the_simulator();
-        let mut found = Vec::new();
-        for index in 0..self.state.design.expression_count() {
-            let expr = BodyExpressionId(index as u32);
-            if self.typed(expr).is_none() || counts.contains(&self.state.design.expression_node(expr).owner) {
-                continue;
-            }
-            let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = &self.state.design.expression_node(expr).kind else { continue };
-            let Some(module) = self.state.design.declaration_data(*item).parent.and_then(|p| self.module_around(p)) else { continue };
-            match &self.state.design.declaration_data(*item).kind {
-                DeclarationKind::Param(_) => found.push((module, *item)),
-                DeclarationKind::Binding(_) => {
-                    if let Some(params) = self.body_let_source(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
-                        found.extend(params.into_iter().map(|p| (module, p)));
-                    }
-                }
-                _ => {}
-            }
-        }
-        found
-    }
-
-    /// The `count` of every written `impl InstanceMultiplicity` (§8.5.6) that no expression of the design calls.
-    fn counts_of_the_simulator(&self) -> BTreeSet<DeclarationId> {
-        let design = self.state.design;
-        let Some(count) = design.language_items().declaration(LanguageItem::InstanceMultiplicityCount) else { return BTreeSet::new() };
-        let multiplicity = design.declaration_data(count).parent;
-        let written = self.state.impls.impls().iter().filter(|entry| entry.trait_declaration == multiplicity);
-        let mut counts: BTreeSet<DeclarationId> = written.flat_map(|entry| design.declaration_data(entry.declaration).children.iter().copied()).collect();
-        for index in 0..design.expression_count() {
-            match self.state.types.callee(BodyExpressionId(index as u32)) {
-                Some(Callee::Function(called) | Callee::Method(called)) => {
-                    counts.remove(&called);
-                }
-                Some(Callee::Bound { item }) if item == count => return BTreeSet::new(),
-                _ => {}
-            }
-        }
-        counts
-    }
-
     /// The module that `decl` is in, or is.
-    fn module_around(&self, mut decl: DeclarationId) -> Option<DeclarationId> {
+    pub(in crate::elaboration::structure) fn module_around(&self, mut decl: DeclarationId) -> Option<DeclarationId> {
         loop {
             match &self.state.design.declaration_data(decl).kind {
                 DeclarationKind::Module(_) => return Some(decl),

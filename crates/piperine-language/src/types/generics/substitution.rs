@@ -322,7 +322,7 @@ impl Substitution {
     }
 
     /// The type and the arguments of a nominal type with every bound parameter replaced.
-    fn apply_nominal(&self, nominal: &Nominal) -> Nominal {
+    pub(in crate::types) fn apply_nominal(&self, nominal: &Nominal) -> Nominal {
         Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.apply_value(argument)).collect() }
     }
 }

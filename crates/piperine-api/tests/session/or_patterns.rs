@@ -1,5 +1,6 @@
 //! The names of an or-pattern (§1.6.8): each takes its value from the first alternative that matches (§1.6.13), read only
-//! once that one does, in digital, analog and `fn` bodies, in constants, in a drive and in every form that takes a pattern.
+//! once that one does, in digital, analog and `fn` bodies, in constants, in a drive and in every form that takes a pattern;
+//! and beside them every pattern of a `let` of a module body (§1.6.11).
 //! The values and the slopes are worked out by hand.
 #![cfg(unix)]
 
@@ -176,6 +177,75 @@ fn a_function_body_reads_the_name_that_matched() {
     OrPatterns::values(
         "",
         &[("pick((1, 5))", 5), ("pick((4, 2))", 4), ("payload(P::A(3, 6))", 6), ("payload(P::C(9))", 9), ("payload(P::S { f: 1, g: 2 })", 2), ("payload(P::A(1, 6))", 77)],
+    );
+}
+
+#[test]
+fn a_module_body_let_reads_the_name_that_matched() {
+    // `a` is always the first part; `b` is the third part of `t` until `t` starts with `true`, then the second; `d` is 8, the second;
+    // the parent reads 6 of the child; iteration 1 gives 1
+    OrPatterns::digital(
+        "k: bool = true; signal t: Bit<(bool, u8, u8)> = (false, 3, 4);
+         let ((a, _) | (_, a)) = (1u8, 5u8); let ((true, b, _) | (_, _, b)) = t; let (c, ((true, d, _) | (_, _, d))) = (7u8, (k, 8u8, 9u8));
+         let child = Child();
+         for g in 0..2 { let ((e, _) | (_, e)) = (g as u8, 9u8); signal made: Bit<u8>; made = e; }
+         signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8>; signal s3: Bit<u8> = 0; signal s4: Bit<u8>; signal s5: Bit<u8>;
+         s0 = a; s1 = b; s2 = c + d; s4 = child.m; s5 = made[1]; }
+module Child() { pub let ((m, _) | (_, m)) = (6u8, 2u8); }
+digital for Top { on at(1n) { s3 <- b; } on at(2n) { t <- (true, 3, 4); } }",
+        &[1, 3, 15, 4, 6, 1],
+    );
+}
+
+#[test]
+fn a_module_body_let_reads_the_parts_every_pattern_takes() {
+    // `Half` of 40 is 20, placed in a struct, in an array and under `_`; the parent reads 6 + 2 and 2 + 3 of the child;
+    // `t` is 40 until 2 ns and 60 after, so its half is 30 at the end
+    OrPatterns::digital(
+        "signal t: Bit<u8> = 40;
+         let Pair { l: half, r } = Pair { l: Half(t), r: 3 }; let [first, .., last] = [Half(t), 5, r + 1]; let whole @ (a, (_, b)) = (7u8, (8u8, 9u8)); let _ = (Half(t), 1u8);
+         let child = Child();
+         signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8>; signal s3: Bit<u8>; signal s4: Bit<u8>; signal s5: Bit<u8>; signal s6: Bit<u8> = 0;
+         s0 = half; s1 = first + last; s2 = a + b; s3 = whole.0 + whole.1.0; s4 = child.l + child.other; s5 = child.pair[0] + child.z; }
+module Half(in x: Bit<u8>) -> u8 { x / 2 }
+module Child() { pub let Pair { l, r: other } = Pair { l: 6, r: 2 }; pub let pair @ [_, z] = [2u8, 3u8]; }
+digital for Top { on at(1n) { s6 <- half + r; } on at(2n) { t <- 60; } }",
+        &[30, 34, 16, 15, 8, 5, 23],
+    );
+}
+
+#[test]
+fn a_name_a_pattern_takes_in_generation_is_the_array_of_its_iterations() {
+    // iteration g gives e = g, f = 10 g + 1, l = g + 20, last = f, w = (f, 2), o = g + 40 and pair = [g, 7]; n is 10 i + j; only the even
+    // iterations make p = g + 50; the child gives q = k + 60
+    OrPatterns::digital(
+        "for g in 0..3 {
+             let (e, f) = (g as u8, (10 * g + 1) as u8); let Pair { l, r } = Pair { l: e + 20, r: 3 }; let [h, .., last] = [e, 9, f];
+             let w @ (u, _) = (f, 2u8); let ((o, _) | (_, o)) = (e + 40, 9u8); let (pair, _) = ([e, 7u8], 0u8);
+             signal inside: Bit<u8>; inside = e + f + pair[1];
+         }
+         for i in 0..2 { for j in 0..3 { let (n, _) = ((10 * i + j) as u8, 0u8); } let (row, _) = (n[2], 0u8); }
+         for g in 0..4 { if g % 2 == 0 { let (p, _) = ((g + 50) as u8, 0u8); } }
+         let made = Made(); signal at: Bit<u8> = 1; signal kept: Bit<u8>; let keep = Keep { base: f[2] }(kept);
+         signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8>; signal s3: Bit<u8>; signal s4: Bit<u8>; signal s5: Bit<u8>; signal s6: Bit<u8>;
+         signal s7: Bit<u8>; signal s8: Bit<u8>; signal s9: Bit<u8>; signal s10: Bit<u8>; signal s11: Bit<u8>; signal s12: Bit<u8>; signal s13: Bit<u8>;
+         s0 = e[2]; s1 = f[1]; s2 = l[2] + r[0]; s3 = last[2] + h[1]; s4 = w[2].0 + u[0]; s5 = o[1]; s6 = n[1][2];
+         s7 = p[2]; s8 = made.q[1]; s9 = inside[2]; s10 = pair[2][0]; s11 = f[at as usize]; s12 = kept; s13 = row[1]; }
+module Made() { for k in 0..3 { pub let (q, _) = ((k + 60) as u8, 0u8); } }
+module Keep(out o: Bit<u8>) { base: u8; o = base; }",
+        &[2, 11, 25, 22, 22, 41, 12, 52, 61, 30, 2, 11, 21, 12],
+    );
+}
+
+#[test]
+fn a_pattern_that_names_an_item_binds_nothing_in_a_module_body() {
+    // `Mark` is the unit struct in the pattern, in the value and after the `let`s, however many patterns name it
+    OrPatterns::digital(
+        "let (a, Mark) = (3u8, Mark); let (Mark, b) = (Mark, 4u8); let Mark = Mark; let [Lone, _] = [Lone, Lone]; signal s0: Bit<u8>; s0 = a + 10 * b; }
+struct Mark;
+enum Single { Lone }
+use Single::*;",
+        &[43],
     );
 }
 
