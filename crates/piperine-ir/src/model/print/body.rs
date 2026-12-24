@@ -72,7 +72,7 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&node.origin);
             self.line(1, &format!("node {}: {nature} {role}{initial_value}{at}", IrPrinter::name(&node.name)));
         }
-        for carrier in &body.carriers {
+        for (index, carrier) in body.carriers.iter().enumerate() {
             let role = match &carrier.role {
                 CarrierRole::In => "in".to_string(),
                 CarrierRole::Out => "out".to_string(),
@@ -82,7 +82,8 @@ impl<'a> IrPrinter<'a> {
                 CarrierRole::Resolved { driven: None, .. } => "resolved".to_string(),
                 CarrierRole::Internal => "internal".to_string(),
             };
-            let initial_value = carrier.initial_value.map_or(String::new(), |c| format!(" init {c}"));
+            let kept = if body.kept_initial_values.contains(&(index as u32)) { " kept" } else { "" };
+            let initial_value = carrier.initial_value.map_or(String::new(), |c| format!(" init {c}{kept}"));
             let at = self.at(&carrier.origin);
             self.line(1, &format!("carrier {}: {} {role}{initial_value}{at}", IrPrinter::name(&carrier.name), carrier.value_type));
         }
