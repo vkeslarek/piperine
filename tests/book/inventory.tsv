@@ -221,7 +221,7 @@ block	packages#23	e67cfddbbe16bc66	shown	-	-	-
 block	packages#24	0e345d75fa25da7c	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
 block	packages#25	be922b6c809f1ae2	shown	-	-	-
 block	packages#26	76c9808ac529cf13	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
-block	packages#27	905af44d7a813eff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
+block	packages#27	da328807a5c938a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine add --git https://example.com/acme/amps.git --branch main
 block	packages#28	a6de2694d7a6fdf3	shown	-	-	-
 block	packages#29	7f65f9abd37fea8c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine tree
 block	packages#30	8856cf5a3734ebd0	run	piperine/book::packages::the_tuner_runs_on_the_packages_the_commands_add	-	-
@@ -1272,6 +1272,7 @@ claim	cli~c3b58268	c3b582685d5b9980	prose	-	-	The first line of the output is th
 claim	cli~15b545c2	15b545c27ad7e7e0	prose	-	-	A line that fails is reported on the error output, and the shell goes on to the next line.
 claim	cli~d147e7bc	d147e7bc32640ac1	prose	-	-	The command exits with 1 when any line failed, and with 0 otherwise.
 claim	cli~e588ae90	e588ae907120884c	prose	-	-	A sweep, a Monte Carlo run or a search is not one session, so open refuses such a run and tells you to use piperine run.
+claim	cli~c8b613a3	c8b613a38081e82c	binary	piperine-cli/commands::raw::a_raw_of_dash_is_standard_output_and_holds_nothing_else	-	--raw - writes the raw file to standard output, so it can be piped, and standard output holds nothing else: the header, the records and the table of the run go to standard error. - means standard output for --raw and for --plot, so one run cannot give it to both (P0010).
 claim	solver~95d8c226	95d8c226ae3825f3	prose	-	-	A loop of functions is accepted only if it passes through a net marked to relax, which is iterated until it stops changing; a net that still moves after its bounded passes stops the run with E0511, naming the loop's drives.
 claim	solver~2f2b78ce	2f2b78ce5c076de4	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	The = 0.0 on vout is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess.
 claim	welcome~174ddaf4	174ddaf4b9e1a9cd	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The first line under the header is the record the bench wrote: one time constant after the step, vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs.
