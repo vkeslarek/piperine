@@ -241,6 +241,14 @@ impl<'s> Inference<'s> {
         }
     }
 
+    /// Learns the length of an array written in place with `items` items at a position of type `declared`: it is known before
+    /// any item has a type (`[]`, `[None, None]`, §1.4.4).
+    fn learn_written_length(&mut self, declared: &CheckedType, items: usize) {
+        if let (CheckedType::Array(_, declared), Ok(items)) = (declared, u64::try_from(items)) {
+            self.unify_length(declared, &Length::Fixed(items));
+        }
+    }
+
     /// A const parameter that is the whole length of an array takes the length of the array it meets.
     fn unify_length(&mut self, declared: &Length, given: &Length) {
         let Length::Generic(ConstTerm::Param(parameter)) = declared else { return };
@@ -604,6 +612,13 @@ impl GenericsSolver<'_, '_> {
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
                     continue;
                 }
+                if let BodyExpressionKind::Array(items) = &self.state.design.expression_node(*value).kind {
+                    inference.learn_written_length(declared, items.len());
+                    // nothing but the length was open, or there is no item to give the rest
+                    if items.is_empty() || (stage == ArgumentStage::Waiting && !self.mentions_open_parameter(declared, inference)) {
+                        continue;
+                    }
+                }
                 if self.modules().is_bundle_type(declared) {
                     self.modules().note_bundle_position(*value);
                 }
@@ -666,7 +681,7 @@ impl GenericsSolver<'_, '_> {
     /// type the bound writes with what is known substituted (§3.8.6), and the parameters of an enclosing item by `outer` (the
     /// `impl` of a generic method): a closure with parameters of no written type takes them from it, a `fn` name or a typed
     /// closure gives its own, and what it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
-    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument], outer: &Substitution) {
+    pub(super) fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument], outer: &Substitution) {
         for (arg, declared) in args.iter().zip(params) {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
             let wanted = outer.apply(&wanted);
