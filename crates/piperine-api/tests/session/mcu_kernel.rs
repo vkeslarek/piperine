@@ -182,11 +182,15 @@ impl KernelRun {
         let mut found: Vec<(i64, String)> = Vec::new();
         for row in &self.rows {
             if found.last().is_none_or(|(_, last)| *last != row[column]) {
-                let time: f64 = row[0].trim_start_matches("Real(").trim_end_matches(')').parse().expect("the first column is the time");
-                found.push(((time * 1e15).round() as i64, row[column].clone()));
+                found.push(((KernelRun::time(row) * 1e15).round() as i64, row[column].clone()));
             }
         }
         found
+    }
+
+    /// The time of `row`, in seconds.
+    fn time(row: &[String]) -> f64 {
+        row[0].trim_start_matches("Real(").trim_end_matches(')').parse().expect("the first column is the time")
     }
 
     /// The text `changes` gives of the byte `value`.
@@ -393,18 +397,22 @@ impl OwnProcess {
     }
 }
 
-/// The firmware `mcu_idle`: one beat of a pad, with what its straps add beside it.
-struct IdleBeat;
+/// The firmware `mcu_idle`, asleep beside a square wave of the bench, with what its straps add.
+struct IdleBuses;
 
-impl IdleBeat {
-    /// The steps a run of `stop` seconds accepts, with the straps `first` and `second` at these levels. Both straps are there in
-    /// every run, and the pull-ups of the I2C bus too, so that the circuit is the same.
-    fn steps(stop: f64, [first, second]: [bool; 2]) -> u64 {
+impl IdleBuses {
+    /// The steps accepted from 10 ms to `stop` seconds, with the straps `first` and `second` at these levels. The bench moves
+    /// pad 8 each 10 ms, so the steps of each period start from its edge, and the first period, where the firmware takes its
+    /// peripherals, is left out. The straps and the pull-ups of the I2C bus are there in every run: the circuit is the same.
+    fn steps(stop: f64, [first, second]: [bool; 2]) -> usize {
         let strap = |on: bool| if on { "vdd" } else { "gnd" };
         let source = format!(
-            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+            "use std::mcu::{{Mcu, McuIo}};\n{board}module Square(p: Electrical) {{ signal up: Bit = false; }}\n\
+             digital for Square {{ on every(10m, 10m) {{ up <- !up; }} }}\nanalog for Square {{ v(p) +> transition(if up {{ 3.3 }} else {{ 0.0 }}, 0.0, 10n, 10n); }}\n\
+             #[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
              module Top() {{\n    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n    signal vdd: Electrical;\n    \
-             let supply = Source(vdd) {{ volts: 3.3 }};\n    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
+             let supply = Source(vdd) {{ volts: 3.3 }};\n    let square = Square(pad[8]);\n    \
+             let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
              let first = Resistor({first}, pad[40]) {{ r: 1k }};\n    let second = Resistor({second}, pad[41]) {{ r: 1k }};\n    \
              let data = Resistor(vdd, pad[27]) {{ r: 4.7k }};\n    let clock = Resistor(vdd, pad[28]) {{ r: 4.7k }};\n}}\n",
             board = KernelBench::BOARD,
@@ -412,19 +420,8 @@ impl IdleBeat {
             first = strap(first),
             second = strap(second),
         );
-        let bench = KernelBench::written(source);
-        let project = Project::file(&bench.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides {
-            top: Some("Top".into()),
-            analysis: Some("transient".into()),
-            stop: Some(stop),
-            print: vec!["Top.pad[8]".into()],
-            ..RequestOverrides::default()
-        };
-        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
-        session.outcome().statistics.clone().expect("a transient leaves its statistics").steps().accepted()
+        let run = KernelBench::written(source).run(stop, &["Top.pad[8]"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        run.rows.iter().filter(|row| KernelRun::time(row) >= 10e-3).count()
     }
 }
 
@@ -538,12 +535,12 @@ fn two_firmware_libraries_in_one_design_each_have_their_copies() {
 
 #[test]
 fn three_idle_buses_add_no_accepted_step() {
-    let alone = IdleBeat::steps(1.0, [false, false]);
-    let taken = IdleBeat::steps(1.0, [true, false]);
-    // The beat has 100 edges in 1 s, so the count is not of an empty run.
-    assert!(alone > 100, "the beat takes steps: {alone}");
-    assert!(taken <= alone, "a UART, an I2C and an SPI bus, taken and idle, take {taken} steps where the beat alone takes {alone}");
+    let alone = IdleBuses::steps(1.01, [false, false]);
+    let taken = IdleBuses::steps(1.01, [true, false]);
+    // The bench has an edge each 10 ms, so the count is not of an empty run.
+    assert!(alone > 100, "the edges of the bench take steps: {alone}");
+    assert!(taken <= alone, "a UART, an I2C and an SPI bus, taken and idle for 1 s, take {taken} steps where the chip alone takes {alone}");
     // The count tells a firmware that meets the simulator from one that does not: 1,000 short delays in 10 ms.
-    let short = IdleBeat::steps(10e-3, [false, true]);
+    let short = IdleBuses::steps(20e-3, [false, true]);
     assert!(short >= 1_000, "each meeting is a step: {short}");
 }
