@@ -196,9 +196,15 @@ impl RealSlope {
 
     /// The derivative by differences over `scale`; `None` where they show none.
     fn over<E>(&self, scale: f64, real_at: &impl Fn(f64) -> Result<f64, E>) -> Result<Option<f64>, E> {
-        let ends = |step: f64| -> Result<(f64, f64), E> { Ok((real_at(self.value + step)?, real_at(self.value - step)?)) };
+        let first = CentralDifference::RELATIVE_STEP * scale;
+        let ends = |step: f64| match (real_at(self.value + step), real_at(self.value - step)) {
+            (Ok(ahead), Ok(behind)) => Ok((ahead, behind)),
+            // the code may refuse a value far from the one the param has: that step then tells nothing
+            _ if step > first => Ok((f64::NAN, f64::NAN)),
+            (Err(error), _) | (_, Err(error)) => Err(error),
+        };
         let reads = |step: f64| -> Result<Vec<ReadRise>, E> { Ok(vec![ReadRise { rise: real_at(self.value + step)? - self.middle, value: self.value, change: step }]) };
-        CentralDifference { step: CentralDifference::RELATIVE_STEP * scale, middle: self.middle }.slope(ends, reads)
+        CentralDifference { step: first, middle: self.middle }.slope(ends, reads)
     }
 }
 
