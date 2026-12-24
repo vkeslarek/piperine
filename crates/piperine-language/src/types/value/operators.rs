@@ -583,14 +583,15 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The arguments `args` a choice among impls weighs, each with its position: those with a type of their own. A closure
-    /// takes its parameters' types from the type expected of it, and a form that waits for its type (`None`, whose type
-    /// arguments nothing gives) takes it from the choice: neither is typed ahead of the choice that gives it, nor vetoes it (a
-    /// literal that waits is typed here as its own form, which `fitting` reads by every width it may take).
+    /// takes its parameters' types from the type expected of it, the name of a generic function its arguments from there too
+    /// (§1.4.4), and a form that waits for its type (`None`, whose type arguments nothing gives) takes it from the choice: none
+    /// is typed ahead of the choice that gives it, nor vetoes it (a literal that waits is typed here as its own form, which
+    /// `fitting` reads by every width it may take).
     pub(super) fn typed_arguments(&mut self, args: &[BodyExpressionId]) -> (Vec<usize>, Vec<CheckedType>) {
         let mut positions: Vec<usize> = Vec::new();
         let mut given: Vec<CheckedType> = Vec::new();
         for (position, arg) in args.iter().enumerate() {
-            if self.closure_expression(*arg).is_some() || self.waiting_form(*arg).is_some_and(|form| form.needs_its_expected_type()) {
+            if self.closure_expression(*arg).is_some() || self.generic_function_named(*arg).is_some() || self.waiting_form(*arg).is_some_and(|form| form.needs_its_expected_type()) {
                 continue;
             }
             if let Some(found) = self.infer(*arg) {

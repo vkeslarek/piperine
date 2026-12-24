@@ -707,7 +707,9 @@ impl GenericsSolver<'_, '_> {
                 && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
             {
                 // a generic function's name is the instance the bound's parameters pick; its result gives the open one
-                self.expressions().generic_function_for(arg.value, function, parameters, None)
+                let given = self.expressions().generic_function_for(arg.value, function, parameters, None);
+                self.function_value_fixes_literals(&expected, given.as_ref(), inference);
+                given
             } else if generic.is_none() && !self.mentions_open_parameter(&expected, inference) && self.named_function_misses_bound(arg.value, declared, &expected) {
                 // the bound's own type stands for it, so the parameter is not reported as open too
                 Some(expected.clone())
@@ -743,9 +745,12 @@ impl GenericsSolver<'_, '_> {
 
     /// A function value of any form (a field read, a tuple part, an `if` that chooses one) fixes the open literals the bound
     /// carries, as a function's name checked against the bound does: `fold(0.0, (t.0))` with `t.0` an `fn(f64, f64) -> f64` reads
-    /// the `0.0` as an `f64` (§1.4.4, §22.10). Met only where the two agree; a function value that does not is the bound's `E0187`.
+    /// the `0.0` as an `f64` (§1.4.4, §22.10). A result the function value is still to give (`U` of `map`) leaves the parameters to be met
+    /// alone. Met only where the two agree; a function value that does not is the bound's `E0187`.
     fn function_value_fixes_literals(&mut self, expected: &CheckedType, given: Option<&CheckedType>, inference: &Inference<'_>) {
-        let Some(given @ CheckedType::Fn(..)) = given else { return };
+        let (Some(given @ CheckedType::Fn(_, result, _)), CheckedType::Fn(parameters, wanted, capture)) = (given, expected) else { return };
+        let wanted = if self.mentions_open_parameter(wanted, inference) { result } else { wanted };
+        let expected = &CheckedType::Fn(parameters.clone(), wanted.clone(), capture.clone());
         if self.mentions_open_parameter(expected, inference) || !self.state.literals.takes_as(given, expected) {
             return;
         }
