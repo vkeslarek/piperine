@@ -24,7 +24,7 @@ impl TraitTyping<'_, '_> {
             ImplTarget::Declared(target) if declared_here(*target) => return,
             ImplTarget::Declared(target) => format!("the type `{}` of another crate", design.declaration_data(*target).name.as_ref().map_or("", |name| name.text.as_str())),
             ImplTarget::Primitive(_) | ImplTarget::Integer { .. } | ImplTarget::Float => "a primitive type".to_string(),
-            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Other | ImplTarget::Blanket(_) => "a type form".to_string(),
+            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Structural | ImplTarget::Other | ImplTarget::Blanket(_) => "a type form".to_string(),
         };
         let item = design.declaration_data(decl);
         let (file, span) = (item.file, design.type_node(data.self_value_type).span);

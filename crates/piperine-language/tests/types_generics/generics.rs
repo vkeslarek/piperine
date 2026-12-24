@@ -891,3 +891,23 @@ fn a_method_no_bound_gives_says_so_once() {
     assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{found:?}");
     assert_eq!(found[0].diagnostic.message, "no method `nothing` on `T`: `T` has no bound that gives it (§3 rule 9)");
 }
+
+#[test]
+fn an_array_or_a_tuple_with_a_part_without_repr_has_none() {
+    // §2 rules 1 and 3: the layout is the parts', so a part without one is refused as a struct without `Repr` is: `E0161` by the
+    // dot, `E0187` at a bound and by the trait's path; the layout is the built-in one, so a written `impl` beside it is `E0187`
+    let items = "struct N { a: u2 }\nfn levels<T: Repr>(x: T) -> usize { x.encode().len() }";
+    for (body, code) in [
+        ("[N { a: 1 }].encode()[0]", "E0161"),
+        ("(1u2, N { a: 1 }).encode()[0]", "E0161"),
+        ("levels([N { a: 1 }]) == 1", "E0187"),
+        ("levels((1u2, [N { a: 1 }])) == 1", "E0187"),
+        ("{ let back: Option<[N; 1]> = Repr::decode([true, false]); back.is_some() }", "E0187"),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}\nfn f() -> bool {{ {body} }}\nmodule Top() {{ }}"));
+        assert_eq!(GenericSources::codes_of(&found), [code], "{body}: {found:?}");
+    }
+    let written = "impl Repr for [u8; 2] {\n    const WIDTH: u32 = 1;\n    fn encode(self) -> [bool; 1] { [true] }\n    fn decode(levels: [bool; 1]) -> Option<[u8; 2]> { None }\n}\nmodule Top() { }";
+    let found = GenericSources::standard_found(written);
+    assert!(GenericSources::codes_of(&found).contains(&"E0187".to_string()), "{found:?}");
+}
