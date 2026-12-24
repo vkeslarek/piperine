@@ -1049,6 +1049,11 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
   by `Fn(P) -> R` takes a function or a closure (§3.8.6). A placement of one
   follows §14 rule 3: where it may stand is the class of the namespace that declares it (§22.8).
 
+- **§8.5.18** Each instance of a `"cosim"` module, in each run, is given a copy of the artifact of its own. What the
+  artifact keeps outside its instances (the `static` values of a firmware) is state of that one instance, with its
+  initial value when the run starts: two instances share none, and neither do two runs. *(PARA REVISÃO, pending
+  user review)*
+
 > **Resolution.** §8.5.16 is stated here. The C interface of `"cosim"` (the step function, its
 > descriptor, how it returns the next time it wants to run) is the device ABI of §8.5.8 (G.65).
 

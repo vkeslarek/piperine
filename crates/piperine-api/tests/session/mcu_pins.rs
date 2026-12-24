@@ -133,6 +133,11 @@ impl PinTable {
         found
     }
 
+    /// The time of the first row after `time` seconds.
+    fn first_after(&self, time: f64) -> f64 {
+        self.0.rows.iter().map(|row| PinTable::real(&row[0])).find(|at| *at > time + 1e-15).expect("a row after the time")
+    }
+
     /// The index of the column `name`.
     fn column(&self, name: &str) -> usize {
         self.0.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name} in {:?}", self.0.columns))
@@ -344,10 +349,37 @@ digital for Top {
     let table = PinBench::of("McuPadCell", items).run(3.9e-6, &["Top.la", "Top.lb", "Top.lc", "Top.ea", "Top.eb", "Top.ec"]);
     LevelChanges::assert("3.3 V", &table.changes("Top.la"), &[(0.0, 0), (0.924e-6, 1), (3.604e-6, 0)]);
     LevelChanges::assert("5 V", &table.changes("Top.lb"), &[(0.0, 0), (1.4e-6, 1), (3.4e-6, 0)]);
-    LevelChanges::assert("stepped", &table.changes("Top.lc"), &[(0.0, 0), (1e-6, 1)]);
+    // A crossing made by a jump is not located (§14): it is at the end of the step that reads the jump, the first after 1 µs.
+    LevelChanges::assert("stepped", &table.changes("Top.lc"), &[(0.0, 0), (table.first_after(1e-6), 1)]);
     for (name, edges) in [("Top.ea", 2.0), ("Top.eb", 2.0), ("Top.ec", 1.0)] {
         assert_eq!(table.at(name, 3.9e-6), edges, "{name}");
     }
+}
+
+#[test]
+fn a_pad_taken_over_at_its_own_level_does_not_move() {
+    // One pad is held at 3.3 V by its pull-up and one at 0 V by its pull-down, both released. At 1 µs each is driven at the
+    // level it has: the driver starts from the pad's level and not from 0 V, so neither moves. A line that idles high, the
+    // TXD of a CAN controller, would else show a start of frame. The leak of 1e12 Ω takes 0.15 µV off the pull-up of 45 kΩ.
+    let items = "\
+module Top() {
+    signal high: Electrical; signal low: Electrical; signal vdd: Electrical;
+    signal up: Bit<u8> = 1; signal down: Bit<u8> = 2; signal sense: Bit<u8> = 1; signal watch: Bit<u8> = 1;
+    signal first: Bit<u8> = 2; signal second: Bit<u8> = 2;
+    signal la: Bit<u8>; signal ea: Bit<u32>; signal lb: Bit<u8>; signal eb: Bit<u32>;
+    let rail = Supply(vdd) { volts: 3.3 };
+    let upper = McuPadCell(first, up, sense, watch, la, ea, high, vdd, gnd);
+    let lower = McuPadCell(second, down, sense, watch, lb, eb, low, vdd, gnd);
+}
+digital for Top { on at(1u) { first <- 1; second <- 0; } }
+";
+    let table = PinBench::of("McuPadCell", items).run(2e-6, &["Top.high", "Top.low", "Top.ea", "Top.eb"]);
+    for (name, volts) in [("Top.high", 3.3), ("Top.low", 0.0)] {
+        let column = table.column(name);
+        let seen: Vec<f64> = table.0.rows.iter().map(|row| PinTable::real(&row[column])).collect();
+        assert!(seen.iter().all(|seen| (seen - volts).abs() < 1e-6), "{name} stays at {volts} V: {seen:?}");
+    }
+    assert_eq!([table.at("Top.ea", 2e-6), table.at("Top.eb", 2e-6)], [table.at("Top.ea", 0.5e-6), table.at("Top.eb", 0.5e-6)], "no edge is counted");
 }
 
 #[test]

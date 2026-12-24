@@ -383,9 +383,9 @@ impl SimulatedFirmware for ImpossiblePower {
         let frequency = |asked: u64, limit: u64| Some(ConfigError::OutOfRange { what: ConfigQuantity::Frequency, asked, limit });
         let dead_time = |asked: u64, limit: u64| Some(ConfigError::OutOfRange { what: ConfigQuantity::DeadTime, asked, limit });
         let config = PowerPwmConfig::default().with_frequency(Hertz::mega(1));
-        // Two counts of 100 MHz are 50 MHz; 65535 counts are 1525.9 Hz.
+        // Two counts of 100 MHz are 50 MHz; a long period divides the clock, so that only 0 is too low.
         assert_eq!(chip.power_pwm(timer, pins, &config.with_frequency(Hertz::mega(60))).err(), frequency(60_000_000, 50_000_000));
-        assert_eq!(chip.power_pwm(timer, pins, &config.with_frequency(Hertz::kilo(1))).err(), frequency(1_000, 1_526));
+        assert_eq!(chip.power_pwm(timer, pins, &config.with_frequency(Hertz(0))).err(), frequency(0, 1));
         // Half a period of 1 MHz is 500 ns, for either edge.
         let long = chip.power_pwm(timer, pins, &config.with_dead_time(DeadTime { rising_ns: 10, falling_ns: 501 })).err();
         assert_eq!(long, dead_time(501, 500));

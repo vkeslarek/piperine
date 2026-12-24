@@ -8,8 +8,8 @@ firmware makes, were tried with the trunk binary and ideal gate drives (below).
 
 **PWM**
 - The counts of a period are the clock over the frequency, rounded down: the real period is `counts / clock`.
-- A plain timer is prescaled by the least divider that keeps the counts at 65535 or under. A power timer has no prescaler: it
-  refuses a frequency under clock / 65536, 1526 Hz at 100 MHz.
+- A plain timer is prescaled by the least divider that keeps the counts at 65535 or under. A power timer was
+  given none and refused a frequency under clock / 65536; the join gave it the same rule, for the chip's own driver has it.
 - The "next boundary" is strictly after the write. A duty written before an output first runs is in force at once.
 - The duty is compared continuously: one updated in mid-period acts on the rest of that period.
 - `set_frequency` keeps the duties in counts, not in per cent.

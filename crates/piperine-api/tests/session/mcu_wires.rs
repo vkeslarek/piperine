@@ -570,8 +570,13 @@ fn a_byte_of_the_host_is_a_frame_on_the_line() {
         busy.drive("value", HostValue::Integer(0x01), At::Time(at)).expect("the byte");
         busy.drive("count", HostValue::Integer(count), At::Time(at)).expect("the frame");
     }
-    let report = busy.run(&mut WireRecords::default()).err().expect("the second byte fails the run").report();
-    assert!(report.contains("a byte driven while the frame before it is on the line"), "{report}");
+    // `fatal` ends the run with its record, which fails the verdict
+    let mut ended = WireRecords::default();
+    busy.run(&mut ended).unwrap_or_else(|f| panic!("the run ends by its record: {}", f.report()));
+    let failed: Vec<&Value> = ended.0.iter().filter(|r| r["stream"] == "sim" && r["fields"]["failed"] == true).collect();
+    assert_eq!(failed.len(), 1, "one byte is refused: {:?}", ended.0);
+    let message = failed[0]["fields"]["msg"].as_str().expect("a message");
+    assert!(message.contains("a byte driven while the frame before it is on the line"), "{message}");
 }
 
 #[test]

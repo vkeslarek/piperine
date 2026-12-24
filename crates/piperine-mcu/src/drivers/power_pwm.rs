@@ -1,7 +1,7 @@
 //! The PWM for power stages: complementary pairs with a dead time, and the break input.
 //!
-//! The counts of a period are the power timer's clock over the frequency, with no prescaler. A call acts at its instant and
-//! then costs a register access.
+//! The counts of a period are the power timer's clock over the frequency, the clock divided by the least number with which
+//! they fit 65535. A call acts at its instant and then costs a register access.
 
 use piperine_embedded::chip::{Chip, ProvidesBreakInput, ProvidesPowerPwm};
 use piperine_embedded::configuration::{Duration, Hertz};

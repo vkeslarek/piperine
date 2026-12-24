@@ -334,7 +334,7 @@ impl BoardRun {
         }
         std::fs::write(&file, lines).expect("the records are written");
         let printed = std::process::Command::new(env!("CARGO"))
-            .args(["run", "--quiet", "--offline", "-p", "piperine-mcu", "--bin", "piperine-mcu", "--target-dir"])
+            .args(["run", "--quiet", "--offline", "-p", "piperine-mcu", "--features", "runner", "--bin", "piperine-mcu", "--target-dir"])
             .arg(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("piperine-mcu"))
             .args(["--", "limits"])
             .arg(&file)
@@ -400,13 +400,14 @@ fn a_count_or_a_rate_the_chip_lacks_is_refused() {
             other => panic!("a text, not {other:?}"),
         })
         .collect();
-    // The module has two I2C buses, a 12-bit ADC and 2 MS/s.
+    // The module has two I2C buses and a 12-bit ADC of 2 MS/s; the default sample time of 1 µs and the conversion of 0.5 µs
+    // make a round of 1.5 µs, so at most 666 666 conversions a second.
     assert_eq!(
         said,
         [
             "the chip has no I2C bus 3",
             "resolution (bits) 16 is out of range, the limit is 12",
-            "sample rate (conversions/s) 3000000 is out of range, the limit is 2000000",
+            "sample rate (conversions/s) 3000000 is out of range, the limit is 666666",
         ]
     );
 }
