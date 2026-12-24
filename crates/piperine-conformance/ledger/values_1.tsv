@@ -103,7 +103,7 @@ note 1.5/1	definition	7141f6e98620f192	-	-	see 1.5.18, 1.5.20, 1.5.21
 1.6.5	value	92aea0a33503d4f3	case:values_1/1.6-1.8-control.msl	value	
 1.6.6	refusable	561f2f21228c0d5b	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-field-left-out.msl	
 1.6.7	refusable	3dfc36af9aa3a641	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-array-count.msl	
-1.6.8	refusable	402a4205b4a8150b	case:values_1/1.6-or-patterns-bind.msl;case:values_1/1.6-1.8-control.msl	case:values_1/1.6-or-names.msl	the two 1.6-or-patterns cases are red until the or-pattern fault is fixed
+1.6.8	refusable	402a4205b4a8150b	case:values_1/1.6-or-patterns-bind.msl;case:values_1/1.6-1.8-control.msl	case:values_1/1.6-or-names.msl	
 1.6.9	value	ec6cf41b4d0b39fc	case:values_1/1.6-1.8-control.msl	value	
 1.6.10	refusable	80d256c5a6207eaf	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-name-twice.msl	
 1.6.11	refusable	c95631ea7416da03	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-refutable-let.msl	

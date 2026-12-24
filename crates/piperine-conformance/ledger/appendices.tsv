@@ -205,8 +205,8 @@ H.7/8	value	09891f3ec5e3c0e5	case:appendices/methods_and_operators_run.msl	value
 H.7/9	value	29412c058499c6ec	case:appendices/methods_and_operators_run.msl	value	
 H.7/10	value	9b443056fbb1f1bf	case:appendices/methods_and_operators_run.msl	value	
 H.8/1	refusable	7c58597dd067fe89	case:appendices/methods_and_operators_run.msl	case:appendices/h8_derive_clone_refused.msl	
-H.8/2	refusable	6b710c06ca4bd814	case:appendices/methods_and_operators_run.msl	case:appendices/h8_eq_without_partial_eq_refused.msl	the text gives E0187 (a supertrait not implemented, §3.7.3); the case is red until the compiler follows (queue item 18)
-H.8/3	refusable	aa03dda9ae809478	case:appendices/methods_and_operators_run.msl	case:appendices/h8_partial_ord_without_partial_eq_refused.msl	the text gives E0187 (a supertrait not implemented, §3.7.3); the case is red until the compiler follows (queue item 18)
+H.8/2	refusable	6b710c06ca4bd814	case:appendices/methods_and_operators_run.msl	case:appendices/h8_eq_without_partial_eq_refused.msl	the text gives E0187: a supertrait not implemented (§3.7.3)
+H.8/3	refusable	aa03dda9ae809478	case:appendices/methods_and_operators_run.msl	case:appendices/h8_partial_ord_without_partial_eq_refused.msl	the text gives E0187: a supertrait not implemented (§3.7.3)
 H.8/4	refusable	7351308fd901dca8	case:appendices/methods_and_operators_run.msl	case:appendices/h8_default_over_field_without_default_refused.msl;case:appendices/h8_default_of_an_integer_refused.msl	
 H.8/5	value	3ae43dc5eaeee47a	case:appendices/methods_and_operators_run.msl	value	
 H.8/6	refusable	0aa42fe414812053	case:appendices/methods_and_operators_run.msl	case:appendices/h8_derive_and_impl_overlap_refused.msl	
