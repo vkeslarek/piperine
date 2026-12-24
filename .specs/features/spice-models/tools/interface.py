@@ -1087,6 +1087,21 @@ BSIM3_INTRO = ("ngspice: element `M`, `.model ... nmos|pmos`, level 8 and 49 wit
                "`qd`, `cqd`, `cgg`, `cgd`, `cgs`, `cdg`, `cdd`, `cds`, `cbg`, `cbd`, `cbs`, `capbd`, `capbs`.")
 
 
+# The params a variant has and `Bsim3` does not, a row each; `version` of `Bsim3V32` stands with the rows of the map.
+BSIM3_VARIANT_OWN_ROWS = {
+    "bsim3v32": [
+        "| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | The initial drain-source, gate-source and bulk-source voltages, ngspice's vector in its order: each given one holds its branch in the operating point of a transient (`b3v32par.c` 99-117). | given-ness read, by element | none |",
+        "| `lmlt` | `lmlt` | `f64 = 1.0` | — | Channel length shrink factor: the drawn length is `l lmlt` (`b3v32set.c` 1089-1092). | default | none |",
+    ],
+    "bsim3v1": [
+        "| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | The initial drain-source, gate-source and bulk-source voltages, ngspice's vector in its order: each given one holds its branch in the operating point of a transient (`b3v1par.c` 88-106). | given-ness read, by element | none |",
+    ],
+    "bsim3v0": [
+        "| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | The initial drain-source, gate-source and bulk-source voltages, ngspice's vector in its order: each given one holds its branch in the operating point of a transient (`b3v0par.c` 82-100). | given-ness read, by element | none |",
+    ],
+}
+
+
 def bsim3_difference(devices, key, module, note):
     """The section of a variant of BSIM3: what it changes against `Bsim3`, from the map."""
     device = devices[key]
@@ -1110,6 +1125,10 @@ def bsim3_difference(devices, key, module, note):
         out[6:8] = BSIM3_VARIANT_MSL_LISTS[key]
     out.extend(BSIM3_VARIANT_ROW_OVERRIDES.get(key, {}).get(line.split("`")[1], line) for line in differing)
     out.append("")
+    if key in BSIM3_VARIANT_OWN_ROWS:
+        out.extend(["The params it has of its own:", "", "| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |"])
+        out.extend(BSIM3_VARIANT_OWN_ROWS[key])
+        out.append("")
     details = BSIM3_VARIANT_DETAILS.get(key, [])
     if details:
         out.extend(f"- {line}" for line in details)

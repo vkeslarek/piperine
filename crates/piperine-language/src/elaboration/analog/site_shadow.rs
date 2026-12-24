@@ -682,7 +682,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
         let given = self.state.digital.structure.convolutions[k as usize].clone();
         // an arm that is off for the whole analysis asks for no past and no kernel: one that is not finite there is none of its own (§14.14.11)
-        let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &scope.values).holds_local(*on));
+        let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values).holds_local(*on));
         let past = if never.is_some() { WhereOff::Zero } else { WhereOff::Finite };
         let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), past));
         let steady = inputs.next().map(|steady| {

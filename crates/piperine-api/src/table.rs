@@ -96,6 +96,11 @@ impl TableCell {
         })
     }
 
+    /// The value of the param at `path`, from the bytes of its net; a refusal names the param.
+    pub(crate) fn of_param(path: &str, ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
+        TableCell::decode_param(ty, bytes).map_err(|failure| Failure::Backend(format!("the param `{path}`: {failure}")))
+    }
+
     /// The value of `bytes`, laid out as a carrier of `ty`. Bytes of another length than the
     /// layout's are a `Failure`, never a truncated value.
     pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
@@ -225,7 +230,7 @@ impl Table {
                     Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
-                    Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
+                    Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::of_param(path, ty, &bytes)).transpose()?,
                     Probe::Shaped { path, shape, leaf, .. } => {
                         // of an array, the bytes of an element asked for and no other
                         let part = ArrayPart::of(shape, leaf.as_deref());
@@ -431,7 +436,7 @@ impl Table {
                             None => step.printed_net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
                         },
                         Probe::Param { path, value_type: ty } => match step.digital_named(path) {
-                            Some(bytes) => Some(TableCell::decode_param(ty, bytes)?),
+                            Some(bytes) => Some(TableCell::of_param(path, ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
                         Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_value(term)).sum::<Option<f64>>().map(TableCell::Real),
