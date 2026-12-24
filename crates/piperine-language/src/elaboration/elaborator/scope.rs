@@ -30,6 +30,7 @@ impl ElaboratorScope {
         sub.values.committed_value = scope.values.committed_value;
         sub.values.environment = scope.values.environment.clone();
         sub.values.callables = scope.values.callables.clone();
+        sub.values.in_a_call = scope.values.in_a_call;
         sub.values.callable_environments = scope.values.callable_environments.clone();
         sub.digital.ordinals = scope.digital.ordinals.clone();
         sub.digital.in_reaction = scope.digital.in_reaction;

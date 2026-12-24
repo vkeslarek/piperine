@@ -22,14 +22,14 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 0 silent, 1 broken, 4 loud, 0 spec holes, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 0 silent, 1 broken, 3 loud, 0 spec holes, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
 | ------- | --- |
 | §2 Broken | B3 |
 | §3 Silent (read this first) | none |
-| §4 Loud | L12, L33, L107, L119; §4.9: what `std::spice` does not provide |
+| §4 Loud | L12, L33; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33 |
 | §7 Host surface | H8, H10, H15, H21 |
@@ -102,8 +102,6 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L33 | `extern "osdi"` modules, owner `foreign-models` | §8.5.7–§8.5.16 | `extern "osdi" module` | L |
-| L107 | the flow of a branch the module gives no potential contribution is the sum of every contribution to it, wherever the read stands: each block of the `analog` code puts the statements that add to it before the statements that read it; a `trace` or an `emit` is never moved across another one, so a read in a trace that must follow an add made in a later trace is refused by name, `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" (owner `spec-closure` T440, which writes the trace from source; found by T86's flow sum) | §11 rule 1, §14.2.3 | `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" | M |
-| L119 | a node a function may be left without: a parameter of type `H?`, `Electrical?` or any optional node, read in the body of the function (its `match`, its probe). The choice `None` or `Some` is known where the call stands, but a function has one body in the IR, which holds no node a call may leave out. A parameter of a module, and one the body never reads, have no such limit. Owner `spec-closure` T301 (found by it) | §3.2.8, §3.1.5 | `P0001`: "a node a function may be left without (`H?`, a parameter of it), read in its body" | S |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without

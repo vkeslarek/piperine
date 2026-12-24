@@ -417,7 +417,10 @@ impl DigitalLowering<'_, '_, '_> {
         let message = format!("an initial value of {} for an array of {}: the lengths differ (§5.1.5)", name(lengths), name(&shape.dims));
         let node = self.state.design.expression_node(init);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-        self.report(file, crate::msl::Diagnostic::new("E0210", message, span, "another length"));
+        // the body said it already where it compared its lengths (`functions/module_lengths.rs`)
+        if !self.state.diagnostics.iter().any(|said| said.file == file && said.diagnostic.code == "E0210" && said.diagnostic.primary.0 == span) {
+            self.report(file, crate::msl::Diagnostic::new("E0210", message, span, "another length"));
+        }
         None
     }
 

@@ -227,9 +227,9 @@ impl Metadata {
         if ir.is_composite_value(&param.value_type) {
             CellShape::of(ir, &param.value_type).zip(held.composite_bytes(instance.path(), &param.name)).and_then(|(shape, bytes)| shape.decode(bytes).ok())
         } else if let (ValueType::Enum(_), Some(tag)) = (&param.value_type, current) {
-            // a unit enum param is its tag (PI-02), shown as the variant's name
+            // a unit enum param is its tag (PI-02), shown as the variant's name, or the levels of its hand-written `Repr`
             CellShape::of(ir, &param.value_type).and_then(|shape| match &shape {
-                CellShape::Enum { tag_width, .. } => shape.decode(&(tag as i128).to_le_bytes()[..*tag_width]).ok(),
+                CellShape::Enum { .. } | CellShape::Levels(_) => shape.decode(&(tag as i128).to_le_bytes()[..shape.width()]).ok(),
                 _ => None,
             })
         } else {

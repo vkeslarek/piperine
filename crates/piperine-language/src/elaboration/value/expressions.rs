@@ -11,9 +11,9 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
-use crate::elaboration::digital::references::ReferenceSelection;
+use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
 use super::compound::EnumLayout;
-use super::operand_exits::ExitArms;
+use super::operand_exits::{ExitArms, HeldOperand};
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -183,6 +183,9 @@ impl ValueLowering<'_, '_, '_> {
                 return self.read_held_operand(scope, expr, held);
             }
         }
+        if let Some(index) = scope.digital.array_indexes.get(&expr).copied() {
+            return self.read_held_operand(scope, expr, HeldOperand::Value(index));
+        }
         if BodyWalk::new(self.state.design).an_operand_leaves(expr) {
             let origin = self.expression_origin(expr);
             return self.lower_left_by_an_operand(scope, expr, origin);
@@ -197,7 +200,7 @@ impl ValueLowering<'_, '_, '_> {
         // that does not is a value of its own (`digital/references.rs`).
         let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never) && !BodyWalk::new(self.state.design).always_leaves(expr));
         match (selects, &node.kind) {
-            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) => {}
+            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Parenthesized(_)) => {}
             (Some(true), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) => {
                 if !self.digital().note_returned_references(scope, expr) {
                     return None;
@@ -243,6 +246,8 @@ impl ValueLowering<'_, '_, '_> {
             _ if chosen.is_some() => chosen,
             _ if selects == Some(true) => Some(ReferenceSelection::value_type()),
             Some(CheckedType::Never) => Some(ValueType::Unit),
+            // a name of a value with a node in a part is read by a pattern, a probe or a call that names it, never as a value (§3.1.5)
+            Some(_) if self.names_held_nodes(scope, expr) => None,
             // an instance of a generic type that only a module's parameters name (`A<N>` under `M<2>`) is entered in the
             // IR's types where its first value is read
             other => other.and_then(|t| {
@@ -706,11 +711,11 @@ impl ValueLowering<'_, '_, '_> {
         if !self.state.types.handle(decl) {
             return None;
         }
-        if let Some(reference) = scope.digital.references.get(&decl).cloned() {
+        if let Some(reference) = scope.digital.references.get(&ReferenceName::Declared(decl)).cloned() {
             return Some(self.digital().read_reference(scope, &reference, origin.clone()));
         }
         let bound = scope.digital.handles.get(&decl).copied()?;
-        Some(self.lower_expression(scope, bound))
+        Some(self.digital().read_written_element(scope, bound, origin))
     }
 
     /// The internal error of a function or a closure that holds a site or writes a record of its caller read as a value where no number
@@ -967,7 +972,7 @@ impl ValueLowering<'_, '_, '_> {
             let file = self.state.design.declaration_data(node.owner).file;
             let carried = std::mem::replace(&mut ok, true);
             // the operands before an exit of an unrolled loop run first, and the statement only where it did not leave (`operand_exits.rs`)
-            let binds_an_exit = self.binds_an_exit(&node);
+            let binds_an_exit = self.binds_an_exit(&node) || self.leaves_by_a_node_here(scope, &node);
             let settled = if binds_an_exit { Some(true) } else { self.settle_statement(scope, &mut out, &mut arms, &node) };
             let start = out.len();
             ok &= match settled {
@@ -985,7 +990,7 @@ impl ValueLowering<'_, '_, '_> {
             if scope.values.unrolled_exit.is_some() {
                 break;
             }
-            if binds_an_exit || self.ends_expanded_code(scope, &out) {
+            if self.end_code_of_a_call(scope, &mut out, start) || binds_an_exit {
                 break;
             }
             // nothing follows the tail: its own exits guard no statement of this block
@@ -1010,6 +1015,11 @@ impl ValueLowering<'_, '_, '_> {
         let (i, count) = position;
         let mut ok = true;
         match &node.kind {
+            // an optional node left out takes the exit of its `?` or of its `else`
+            _ if self.leaves_by_a_node_here(scope, node) => match self.lower_node_exit_of(scope, node) {
+                Some(exit) => out.push(self.statement(Statement::Expression(exit))),
+                None => ok = false,
+            },
             // the initializer never gives the value the names would hold: the statement is the exit it is
             BodyStatementKind::Let { initial_value: Some(init), .. } if self.binds_an_exit(node) => match self.lower_expression(scope, *init) {
                 Some(exit) => out.push(self.statement(Statement::Expression(exit))),
@@ -1034,6 +1044,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
             // A `cross` or an `at` that stands alone in an `analog` block is watched by no reaction: it holds no value (§13 rule 10)
             BodyStatementKind::Expression { expression: expr, .. } if scope.analog.in_analog_block && matches!(self.typed(*expr), Some(CheckedType::Event)) => ok &= self.digital().judge_unwatched_event(scope, *expr),
+            // `b?;` of an optional node given: the statement leaves nothing to run
+            BodyStatementKind::Expression { expression: expr, semi: true } if self.tries_a_node(*expr) => {}
             BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
                 Some(lowered) if i + 1 == count && !semi => *value = Some(lowered),
                 Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
@@ -1084,13 +1096,24 @@ impl ValueLowering<'_, '_, '_> {
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
             // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference(scope, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(held @ CheckedType::Array(..)) if self.state.types.handle(binding) || matches!(held.innermost(), CheckedType::Node(_) | CheckedType::AnyNode)) => self.digital().lower_array_reference_let(scope, out, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
-                let node = self.digital().returned_argument(init).unwrap_or(init);
+                let Some(node) = self.analog().node_bound_to(scope, init) else { return false };
                 scope.digital.handles.insert(binding, node);
                 true
             }
+            // A `let` of an optional node stands for the node given, or for none (`analog/optional_nodes.rs`): no run assigns it another
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_optional_node(self.typed_local(binding).as_ref()) => {
+                if self.state.types.is_assigned(binding) {
+                    let held = self.typed_local(binding);
+                    self.refuse_type_with_no_value(file, span, held.as_ref());
+                    return false;
+                }
+                self.analog().optional_argument(scope, binding, init).bind(scope);
+                true
+            }
+            _ if self.holds_optional_node(self.typed(init).as_ref()) => self.analog().bind_matched(scope, pat, init).is_some(),
             // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)
             BodyPatternKind::Identifier { binding, sub: None, .. } if scope.values.inline_lets => {
                 self.bind_source(scope, binding, init);

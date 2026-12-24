@@ -237,6 +237,14 @@ impl ConstEval<'_, '_> {
         matching.found().clone()
     }
 
+    /// The level count of `ty`, whose layout the `impl Repr` `entry` writes by hand (§2 rule 2): its `WIDTH`, what `ty` gives the
+    /// parameters of the `impl` bound. `None` while the check did not type the constant.
+    pub(crate) fn written_levels(&self, entry: DeclarationId, ty: &CheckedType) -> Option<u32> {
+        let width = self.impls.library_item(entry, LanguageItem::ReprWidth)?;
+        let DeclarationKind::Const(data) = &self.design.declaration_data(width).kind else { return None };
+        u32::try_from(self.types.fold_with(data.value?, self.self_type_bindings(entry, ty).fold_values())?).ok()
+    }
+
     /// `found` with each parameter of the `impl` `entry` it leaves open bound as the instance being evaluated binds it: a read
     /// written inside that `impl` sees the parameters the instance gives (`T` of `impl<T> A<3, T> for S`).
     fn completed_bindings(&self, entry: DeclarationId, mut found: Substitution) -> Substitution {

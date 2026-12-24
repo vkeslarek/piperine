@@ -6,7 +6,8 @@
 //! through a `LIMIT` input's `PROPOSED` partials (`g·p`, ABI §6.2). The
 //! pattern depends on no value, so it is the same in every solve (C13).
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
+use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawShape;
@@ -248,6 +249,9 @@ pub(crate) struct LimitPlan {
     pub partial: Vec<(usize, AnalogReference)>,
     /// The partials of the proposed value against the value of another limit: a limit whose input reads a limited value.
     pub chain: Vec<LimitChain>,
+    /// `(partial, source)`: partials of the proposed value against the value of a small-signal source, in the function that
+    /// writes it.
+    pub sources: Vec<(usize, usize)>,
     /// The unknowns the unlimited input moves with: the column of each `partial`, in order, then those reached through
     /// `chain` alone, each once.
     pub columns: Vec<AnalogReference>,
@@ -372,6 +376,8 @@ pub struct AnalogPlan {
     pub(crate) chain: Option<ChainRefusal>,
     /// The rows of the nodes the host may hold at a voltage; none in a circuit with no such node.
     pub(crate) forces: Vec<ForceRow>,
+    /// The unknowns that are the rate of a `ddt` state, which the update test leaves out (§17.1 rule 1).
+    rates: Arc<BTreeSet<usize>>,
 }
 
 
@@ -386,6 +392,7 @@ impl AnalogPlan {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
         let chain = DerivativeClassification::chain(&bound);
+        let rates = Arc::new(DerivativeClassification::rates(&bound));
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -405,7 +412,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, forces: Vec::new() })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, forces: Vec::new(), rates })
     }
 
     /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions
@@ -447,6 +454,11 @@ impl AnalogPlan {
     /// The matrix positions the declared terms and partials can reach, each once.
     pub fn pattern(&self) -> Vec<(AnalogReference, AnalogReference)> {
         self.pattern.clone()
+    }
+
+    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1).
+    pub fn rates(&self) -> Arc<BTreeSet<usize>> {
+        Arc::clone(&self.rates)
     }
 
     /// The number of bound instances, in the order `bind` received them.
@@ -837,7 +849,7 @@ impl AnalogPlan {
 
     /// The limits: one plan per limit of the shape, by limit index, its writes filled in by the functions.
     fn bind_limits(reading: &ShapeReading<'_, '_>) -> Vec<LimitPlan> {
-        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), columns: Vec::new() };
+        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), sources: Vec::new(), columns: Vec::new() };
         reading.view.limits().map(|(_, l)| plan(l)).collect()
     }
 
@@ -1084,7 +1096,8 @@ impl InstanceTables {
 
     /// Records the partials of a function: a partial of a term's value against a continuous pin is a direct column,
     /// against a limit's or a small-signal source's value a `via`; a partial of a limit's proposed value is one of
-    /// its columns, or a link of its chain when it is against another limit's value. A partial is addressed by its position.
+    /// its columns, a link of its chain when it is against another limit's value, or one of its sources. A partial is
+    /// addressed by its position.
     fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
         for (seed, partial) in specification.partials.iter().enumerate() {
             let missing = || reading.outside("partial of function", seed as u32);
@@ -1105,8 +1118,12 @@ impl InstanceTables {
                     let limit = &mut self.limits[reading.limit(write.index())?];
                     if let Some(column) = column {
                         limit.partial.push((seed, column));
-                    } else if let Some(HeldRead::Limit(read)) = held {
-                        limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() });
+                    } else {
+                        match held {
+                            Some(HeldRead::Limit(read)) => limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() }),
+                            Some(HeldRead::Source(source)) => limit.sources.push((seed, source)),
+                            None => {}
+                        }
                     }
                 }
                 _ => {}

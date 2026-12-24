@@ -76,6 +76,18 @@ impl StructureLowering<'_, '_, '_> {
         if !ConditionalPosition::new(self.state.design, self.state.types).makes_structure(choice) && !self.chooses_by_held_param(choice) {
             return None;
         }
+        let matched = match &self.state.design.expression_node(choice).kind {
+            BodyExpressionKind::Match { scrutinee, .. } => Some(*scrutinee),
+            BodyExpressionKind::If { condition, .. } => match self.state.design.expression_node(*condition).kind {
+                BodyExpressionKind::Let { expression, .. } => Some(expression),
+                _ => None,
+            },
+            _ => None,
+        };
+        // what an optional node chooses binds names of nodes, which are no constants (`analog/optional_nodes.rs`)
+        if matched.is_some_and(|matched| self.holds_optional_node(self.typed(matched).as_ref())) {
+            return None;
+        }
         match self.state.design.expression_node(choice).kind.clone() {
             BodyExpressionKind::If { condition, .. } => match self.state.design.expression_node(condition).kind {
                 BodyExpressionKind::Let { pattern, expression } => {
@@ -117,7 +129,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The arm at `position` with what the `names` of its pattern hold as constants, `at` the expression matched. A name whose value
     /// has no constant form is left out, so a read of it is refused by name.
-    fn arm_with_names(&mut self, at: BodyExpressionId, position: usize, names: Vec<(DeclarationId, ArmValue)>) -> ReducedArm {
+    pub(in crate::elaboration) fn arm_with_names(&mut self, at: BodyExpressionId, position: usize, names: Vec<(DeclarationId, ArmValue)>) -> ReducedArm {
         let mut arm = ReducedArm::at(position);
         for (name, value) in names {
             if let ArmValue::Text(text) = &value {

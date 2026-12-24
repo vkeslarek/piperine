@@ -93,15 +93,16 @@ pub(in crate::elaboration) enum ElementLookup {
 
 impl DigitalLowering<'_, '_, '_> {
     /// The name `expr` indexes, and its indexes, the outermost level first: `g` and `r`, `c` of `g[r][c]`. A name bound to an array
-    /// of carriers or of nodes is the array it stands for, whose own indexes come first (`references.rs`).
-    fn indexed_name(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
-        let mut at = self.named_place(scope, expr);
+    /// of carriers or of nodes is the array it stands for, whose own indexes come first (`references.rs`): the array literal itself,
+    /// where the run picks an element of one written in place (`written_arrays.rs`).
+    pub(super) fn indexed_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+        let mut at = self.written_element(scope, expr);
         let mut indexes = Vec::new();
         loop {
-            match &self.state.design.expression_node(at).kind {
+            match self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Index { expression: inner, index } => {
-                    indexes.push(*index);
-                    at = self.named_place(scope, *inner);
+                    indexes.push(index);
+                    at = self.written_element(scope, inner);
                 }
                 _ => match self.referenced_array(scope, at).filter(|_| !indexes.is_empty()) {
                     Some(array) => at = self.peel_parentheses(array),
@@ -116,7 +117,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// The element `expr` names when it is `x[i]` (or `g[r][c]`) of an array of carriers of this module, or the handle
     /// bound to one.
     pub(in crate::elaboration) fn element_lookup(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> ElementLookup {
-        let (at, mut indexes) = self.indexed_name(scope, expr);
+        let named = self.indexed_name(scope, expr);
+        self.element_at(scope, expr, named)
+    }
+
+    /// The element `indexes` name of the array `at`, or the handle `at` is bound to one, for the expression `expr` that names it.
+    pub(super) fn element_at(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (at, mut indexes): (BodyExpressionId, Vec<BodyExpressionId>)) -> ElementLookup {
         if indexes.iter().any(|index| matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. })) {
             return ElementLookup::No;
         }
@@ -493,8 +499,21 @@ impl DigitalLowering<'_, '_, '_> {
                 }
                 (frame, item)
             }
+            // a node of an array of them written in place, at an index that names none of its elements (`written_arrays.rs`)
+            _ if !indexes.is_empty() && self.is_written_array(at) => {
+                let known = self.folded_indexes(scope, &indexes, None, "the index of an array of nodes")?;
+                let shape = ArrayShape::dense(vec![self.written_items(at).len() as u64]);
+                let span = self.state.design.expression_node(arg).span;
+                self.stored_run(scope.values.file, span, &shape, &known[..1], " nodes")?;
+                return Some(None);
+            }
             _ => return Some(None),
         };
+        // the code of a child reads its own arrays of nodes by name, and its frame holds each once it is reached
+        let is_elaborated = !self.state.structure.generated.of(decl).is_some_and(Vec::is_empty);
+        if frame == scope.values.frame && is_elaborated && self.state.structure.frames.get(frame).is_some_and(|held| held.is_reached()) && self.state.types.node_array(decl).is_some() {
+            self.structure().reach_node_array(frame, decl);
+        }
         let Some(shape) = self.state.structure.frames.get(frame).and_then(|f| f.node_shapes.get(&decl)).cloned() else {
             // a node of an arm that was not elaborated (§8.2.24)
             if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {

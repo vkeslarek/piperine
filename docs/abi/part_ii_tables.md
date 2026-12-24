@@ -270,7 +270,9 @@ then applies only the convergence test. On a function that writes no limit the f
 **6.3 Small-signal sources.** The value of a small-signal source reads as 0 in every solve. A function
 adds it where the source acts and declares a partial against it. At most one function of the shape
 writes its strength; bind refuses a second writer, as it refuses a second writer of a term's value. The
-analysis that the kind names injects the strength through the declared partials.
+analysis that the kind names injects the strength through the declared partials. A function that limits
+may declare one of its proposed value: the source then acts on every term that reads the limit, directly
+or through other limits.
 
 | `small_signal_source_kind::` | Value | The strength | Injected by |
 | --- | --- | --- | --- |

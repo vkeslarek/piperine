@@ -83,6 +83,11 @@ impl AnalogLowering<'_, '_, '_> {
             Some(slots) => slots.iter().flatten().copied().collect(),
             None => args.iter().map(|arg| arg.value).collect(),
         };
+        // `v(a, b?)` of a node left out: the function leaves before the probe
+        if let Some(exit) = self.values().exit_of_a_node(scope, &operands) {
+            let exit = exit?;
+            return Some(self.values().fit_to(exit, &ty));
+        }
         let operands = operands.into_iter().map(NodeOperand::Written).collect();
         self.lower_node_probe(scope, NodeProbe { probe: expr, operands, purpose: ProbePurpose::Read { flow }, value_type: ty, origin })
     }
@@ -389,10 +394,13 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A node argument: a port or signal of the body, or ground; parentheses around it name the same node (`v((x))`).
     pub(in crate::elaboration) fn lower_terminal(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Terminal> {
-        let arg = self.named_place(scope, arg);
+        let arg = self.digital().written_element(scope, arg);
         // `None` in the place of a probe's second node is the reference (§14.1)
         if self.state.design.names_none(arg) {
             return Some(Terminal::Ground);
+        }
+        if self.is_optional_node(self.typed(arg).as_ref()) {
+            return self.optional_terminal(scope, arg);
         }
         // `if k > 0.5 { x } else { p }`: the node the choice folds to at elaboration (`node_choice.rs`)
         if let Some(chosen) = self.chosen_node(scope, arg) {

@@ -49,7 +49,7 @@ impl StructureLowering<'_, '_, '_> {
             chain.push(FrameParams {
                 constants: held.params.clone(),
                 deferred,
-                unrolled: held.unrolled.clone(),
+                unrolled: held.unrolled.clone().reading_the_instances_of(&self.frame_bindings(parent)),
                 caller: self.state.structure.frames[parent].substitution.clone(),
                 own: held.substitution.clone(),
             });

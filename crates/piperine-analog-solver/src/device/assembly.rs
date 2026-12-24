@@ -247,7 +247,8 @@ impl InstanceState {
                 }
             }
             if let Some((fi, _)) = x.proposed {
-                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)) {
+                let against_sources = x.sources.iter().map(|(p, _)| p);
+                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)).chain(against_sources) {
                     let v = self.functions[fi].jacobian[*p];
                     if !v.is_finite() {
                         return Self::not_finite(inst, format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);
@@ -499,6 +500,11 @@ impl Assembly {
             }
         }
         Ok(acc)
+    }
+
+    /// Whether an analog function writes what a run is told whatever it solves for: a trace, a crossing or a step bound.
+    pub fn reports(&self) -> bool {
+        self.has_crossings() || self.plan.instances.iter().any(|inst| !inst.step_bounds.is_empty() || !inst.traces.is_empty())
     }
 
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).
@@ -867,13 +873,13 @@ impl Assembly {
 
     /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
     /// "Host procedures"): the residual-shaped right-side stamps
-    /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` term whose
-    /// value has a partial `g` against a discrete pin of `wrt`, its own or
+    /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` or `DELAY` term
+    /// (at an equilibrium a delayed value is the present one) whose value has a partial `g` against a discrete pin of `wrt`, its own or
     /// through the limits it reads. `wrt` lists
     /// each such pin with `d`, the derivative of its bytes with respect to the
     /// param (1 for the param's own pin, the chained product through discrete
     /// functions for a derived pin). Partials against a param are seeded only
-    /// here (never in a Newton solve); a `DDT` or `DELAY` term adds nothing at
+    /// here (never in a Newton solve); a `DDT` or `LAST_ACCEPTED` term adds nothing at
     /// an equilibrium; a `CONVOLUTION` term adds `g·∂x/∂p + ∂g/∂p·x` of its
     /// steady gain `g` and its value `x`. A term with no declared path yields no stamp.
     pub fn param_stamps(
@@ -892,9 +898,9 @@ impl Assembly {
         let mut out = Vec::new();
         for (ti, t) in inst.terms.iter().enumerate() {
             let g = match t.operator {
-                TermOperator::Direct => d[ti],
+                TermOperator::Direct | TermOperator::Delay => d[ti],
                 TermOperator::Convolution => pins.convolution_derivative(inst, ti, d[ti], &ctx, &mut scratch)?,
-                _ => continue,
+                TermOperator::TimeDerivative | TermOperator::LastAccepted => continue,
             };
             if g == 0.0 {
                 continue;

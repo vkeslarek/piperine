@@ -314,8 +314,12 @@ impl TransientSolver<'_> {
         // remainder would be a step of a few femtoseconds, or less than a tick, which the
         // companion of a charge integrates as noise (a capped step after a jump can end there).
         // The `CAP` bound still holds after the snap: a step is never stretched past it.
-        if st.stop - end < 2.0 * run.sample_point {
-            end = st.stop.min(st.current_time + run.cap);
+        // A scheduled time is landed on in the same way: steps of 2 ps that add up to a due time can
+        // stop 1e-19 s short of it, and no Newton solve settles a step of that size.
+        for landing in next_due.into_iter().chain([st.stop]) {
+            if landing > end && landing - end < 2.0 * run.sample_point {
+                end = landing.min(st.stop).min(cap_end);
+            }
         }
         run.proposed = end;
         run.bound = if end == cap_end && end < st.current_time + dt {

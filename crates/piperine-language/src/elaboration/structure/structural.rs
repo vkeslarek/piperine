@@ -15,6 +15,8 @@
 //!   (`BodyVariants`), are named `Name~p=v` (the `~` of function variants, `variants.rs`) and are
 //!   lowered in id order with their key params bound to constants (`ValueScope::keys`): a condition
 //!   that reads only key params and constants folds (`lower.rs`).
+//! * An instance has a body of its own, whatever its module's key params, when the host gives before the run a value to a param of an
+//!   instance below it that its body reads as a constant (`BodyKey::host`).
 
 use super::StructureLowering;
 use super::multipliers::Multiplier;
@@ -43,12 +45,15 @@ pub(in crate::elaboration) struct BodyKey {
     pub(in crate::elaboration) values: Vec<String>,
     /// The instances above the body that stand for more than one copy (`multipliers.rs`), the outermost first; empty for most.
     pub(in crate::elaboration) multipliers: Vec<Multiplier>,
+    /// The path of the one instance the body is lowered for, when the host gives before the run a value to something the body reads
+    /// below that instance (`reach/frozen_params.rs`); `None` for a body its instances share.
+    pub(in crate::elaboration) host: Option<String>,
 }
 
 impl BodyKey {
     /// The key of the one body of a module with no key param.
     pub(in crate::elaboration) fn unkeyed(module: DeclarationId) -> BodyKey {
-        BodyKey { module, instance: None, values: Vec::new(), multipliers: Vec::new() }
+        BodyKey { module, instance: None, values: Vec::new(), multipliers: Vec::new(), host: None }
     }
 }
 
@@ -618,7 +623,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         // A param of a child that the parent reads through `inst.name` is fixed by the placement.
         for (module, param) in self.params_read_through_reaches() {
-            if modules.contains(&module) {
+            // an instance of a generic module is a body too, whose param a constant of the reader took
+            if modules.contains(&module) || (with_generic.contains(&module) && self.state.types.is_read_through_an_instance(param)) {
                 let order = self.params_of(module);
                 self.state.structure.keys.add(module, param, &order);
             }
@@ -996,21 +1002,22 @@ impl StructureLowering<'_, '_, '_> {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// The key of the body `module` gets under `multipliers` when its params hold `values`, and the id of that body:
+    /// The key of the body `module` gets under `multipliers` when its params hold `values`, for the instance `host` alone when there is
+    /// one, and the id of that body:
     /// a module with no key param has its one body; a variant takes the next id the first time its
     /// values are asked for and is lowered by `lower_pending_bodies`. `None` when a key param has
     /// no value in `values`.
-    pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<(BodyKey, BodyId)> {
+    pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier], host: Option<&str>) -> Option<(BodyKey, BodyId)> {
         let keys = self.state.structure.keys.of(module).to_vec();
         // a module with a result has no body of its own until it is asked for as the top of a design (`hoist.rs`)
-        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && !self.is_hoisted(module) {
+        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && host.is_none() && !self.is_hoisted(module) {
             return Some((BodyKey::unkeyed(module), self.state.structure.body_ids.get(&module).copied()?));
         }
         let mut keyed = Bindings::new();
         for key in &keys {
             self.bind_param(&mut keyed, *key, values.get(*key)?);
         }
-        let key = self.body_key(module, instance, values, multipliers)?;
+        let key = BodyKey { host: host.map(str::to_string), ..self.body_key(module, instance, values, multipliers)? };
         if let Some(id) = self.state.structure.body_variants.ids.get(&key) {
             return Some((key.clone(), *id));
         }
@@ -1022,10 +1029,10 @@ impl StructureLowering<'_, '_, '_> {
         Some((key, id))
     }
 
-    /// The key of the body `module` gets under `multipliers` when its params hold `values`. `None` when a key param has no value in `values`.
+    /// The key of the body the instances of `module` share under `multipliers` when its params hold `values`. `None` when a key param has no value in `values`.
     pub(super) fn body_key(&self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<BodyKey> {
         let texts = self.state.structure.keys.of(module).iter().map(|key| values.get(*key).map(|value| self.key_text(value))).collect::<Option<Vec<_>>>()?;
-        Some(BodyKey { module, instance: instance.cloned(), values: texts, multipliers: multipliers.to_vec() })
+        Some(BodyKey { module, instance: instance.cloned(), values: texts, multipliers: multipliers.to_vec(), host: None })
     }
 
     /// Lowers every variant requested and not yet lowered, in id order; a variant may request
@@ -1037,22 +1044,23 @@ impl StructureLowering<'_, '_, '_> {
         self.resolve_reaches();
     }
 
-    /// The plan of the body that `module` gets under `multipliers` when its params hold `values`, lowering the
+    /// The plan of the body that `module` gets under `multipliers` when its params hold `values` (for the instance `host` alone when
+    /// there is one), lowering the
     /// variant if nothing asked for it before (the top, or a binding of the host).
-    pub(super) fn body_plan(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<ModulePlan> {
-        let (key, _) = self.request_body(module, instance, values, multipliers)?;
+    pub(super) fn body_plan(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier], host: Option<&str>) -> Option<ModulePlan> {
+        let (key, _) = self.request_body(module, instance, values, multipliers, host)?;
         self.lower_pending_bodies();
         self.state.structure.plans.get(&key).cloned()
     }
 
     /// The name of the body of `key`: the module's, then `~param=value` for each key param and `~copies=module` for each instance above
-    /// it that stands for more than one copy.
+    /// it that stands for more than one copy, then `~at=path` for a body of one instance.
     pub(super) fn body_name(&self, key: &BodyKey) -> String {
         let name = match &key.instance {
             Some(instance) => instance.name(self),
             None => self.state.design.declaration_data(key.module).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
         };
-        if key.values.is_empty() && key.multipliers.is_empty() {
+        if key.values.is_empty() && key.multipliers.is_empty() && key.host.is_none() {
             return name;
         }
         let mut pairs: Vec<String> = self.state.structure.keys.of(key.module).iter().zip(&key.values).map(|(param, value)| format!("{}={value}", self.state.design.declaration_data(*param).name.as_ref().map_or("", |n| n.text.as_str()))).collect();
@@ -1060,6 +1068,7 @@ impl StructureLowering<'_, '_, '_> {
             let module = above.instance.as_ref().map_or_else(|| self.written_name(above.module), |instance| instance.name(self));
             format!("copies={module}")
         }));
+        pairs.extend(key.host.iter().map(|path| format!("at={path}")));
         format!("{name}~{}", pairs.join(","))
     }
 }
@@ -1341,9 +1350,22 @@ impl StructuralOverrides {
         self.observed.iter().any(|path| path.match_indices(prefix).any(|(at, _)| at == 0 || path[..at].ends_with('.')))
     }
 
-    /// Whether the host may have given a value to a param named `param` of some instance, or to a leaf of it; with `leaf`, to a leaf only.
-    pub(in crate::elaboration) fn may_give(&self, param: &str, leaf: bool) -> bool {
-        self.entries.iter().any(|(entry, _)| entry.split(['.', '[']).any(|name| name == param) && !(leaf && entry.rsplit('.').next() == Some(param)))
+    /// Whether the host gave a value to a param of an instance below the one at `instance`.
+    pub(super) fn gives_below(&self, instance: &str) -> bool {
+        self.entries.iter().any(|(entry, _)| Self::below(entry, instance).and_then(|below| below.strip_prefix('.')).is_some_and(|below| below.contains('.')))
+    }
+
+    /// What the host gave to `param` of the instance at `instance`, in the order given: the path of a leaf of it as written (`.x`, `[2]`),
+    /// empty for the whole param, and the value.
+    fn given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+        let path = format!("{instance}.{param}");
+        let entries = self.entries.iter().filter_map(|(entry, value)| Some((Self::below(entry, &path)?, value)));
+        entries.filter(|(leaf, _)| leaf.is_empty() || leaf.starts_with(['.', '['])).map(|(leaf, value)| (leaf.to_string(), value.clone())).collect()
+    }
+
+    /// What follows `path`, a path from the top, in `entry`, written in full or relative to the top; `None` when `entry` starts otherwise.
+    fn below<'e>(entry: &'e str, path: &str) -> Option<&'e str> {
+        entry.strip_prefix(path).or_else(|| entry.strip_prefix(path.split_once('.')?.1))
     }
 
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
@@ -1357,11 +1379,26 @@ impl StructuralOverrides {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// What the host bound before the run to the param `name` of the instance `path`, read as a value of the param `param`,
-    /// which holds `like`; `None` when it bound nothing that reads so (the write after elaboration then says why).
+    /// What the host bound before the run to the param `name` of the instance `path` or to leaves of it, read as a value of the param
+    /// `param`, which holds `like`; `None` when it bound nothing that reads so (the write after elaboration then says why, and
+    /// `refuse_unread_leaves` of a leaf).
     pub(in crate::elaboration) fn host_constant(&mut self, path: &str, name: &str, param: DeclarationId, like: TypeConstant) -> Option<TypeConstant> {
-        let top = path.split('.').next().unwrap_or(path);
-        let given = self.state.overrides.value(top, path, name).cloned()?;
+        let mut held = None;
+        for (leaf, given) in self.state.overrides.given_to(path, name) {
+            held = if leaf.is_empty() { self.whole_constant(param, given, like) } else { self.constant_with_leaf(param, held.unwrap_or(like), &leaf, &given).ok().or(held) };
+        }
+        held
+    }
+
+    /// Why a leaf the host gave of the param `name` of the instance `path`, which holds `value`, has no value while the design is
+    /// elaborated: the leaf and the reason, for the first such one.
+    pub(super) fn unread_leaf(&mut self, path: &str, name: &str, param: DeclarationId, value: TypeConstant) -> Option<(String, String)> {
+        let given = self.state.overrides.given_to(path, name);
+        given.into_iter().filter(|(leaf, _)| !leaf.is_empty()).find_map(|(leaf, given)| self.constant_with_leaf(param, value, &leaf, &given).err().map(|why| (leaf, why)))
+    }
+
+    /// The value `given` of the whole param `param`, which holds `like`; `None` for one it does not read.
+    fn whole_constant(&mut self, param: DeclarationId, given: StructuralGiven, like: TypeConstant) -> Option<TypeConstant> {
         match (given, like) {
             (StructuralGiven::Text(text), _) => self.constant_of_text(param, &text).ok(),
             (StructuralGiven::Number(number), TypeConstant::Bool(_)) => Some(TypeConstant::Bool(number != 0.0)),

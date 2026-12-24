@@ -29,6 +29,7 @@
 mod bindings;
 mod evaluator;
 mod faults;
+mod instance_items;
 
 pub use bindings::Bindings;
 pub(in crate::elaboration) use bindings::{HeldConstant, PlacedLength, PlacedLengths};
@@ -39,3 +40,4 @@ pub(in crate::elaboration) use evaluator::sequences::CountedRange;
 pub(in crate::elaboration) use evaluator::dispatch::AssociatedItem;
 pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};
 pub use faults::{ConstFault, FaultExit};
+pub(in crate::elaboration) use instance_items::{InstanceItem, InstanceItems, InstanceValue};

@@ -66,6 +66,9 @@ pub struct AnalysisContext {
     /// frequency of a sweep or the next accepted step of a transient ends it with `AnalogError::Cancelled`. `None`
     /// reads nothing.
     pub cancel: Option<CancelFlags>,
+    /// Whether the host reads operating-point variables (§21 rule 5). The analog side of a circuit with no unknown is evaluated for
+    /// them, and left alone in a run that reads none.
+    pub reads_variables: bool,
 }
 
 impl std::fmt::Debug for AnalysisContext {
@@ -75,6 +78,7 @@ impl std::fmt::Debug for AnalysisContext {
             .field("max_rounds", &self.max_rounds)
             .field("nodeset", &self.nodeset.len())
             .field("cancel", &self.cancel)
+            .field("reads_variables", &self.reads_variables)
             .finish()
     }
 }
@@ -86,6 +90,7 @@ impl Default for AnalysisContext {
             max_rounds: Self::DEFAULT_MAX_ROUNDS,
             nodeset: Vec::new(),
             cancel: None,
+            reads_variables: false,
         }
     }
 }

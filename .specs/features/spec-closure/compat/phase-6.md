@@ -247,7 +247,8 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   with `N` = 0 is 2^64 - 1, past the limit below, and stays `E0104`. Arithmetic over plain literals alone is exact.
 - PARA REVISAO (Appendix C.2.1, new row): an array holds at most 2^32 elements, `E0104` past it, in every array type and `[x; N]`,
   whether the length is written, wrapped (`[0.0; 0usize - 1usize]`) or given by the arguments or the params of an instance. No bound
-  was stated before.
+  was stated before. An instance of a generic struct or enum is held to it where it is written, so `fn first(b: Buffer<4294967297>)`
+  is refused though nothing calls `first` (T914).
 
 ## T896: a param read through a `let` or an `if` is structural
 
@@ -310,3 +311,27 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
 - Accepted-after: a generation (2), an unrolled loop, a compiled loop and the loop of an event function (11) over a range wider than 64
   bits; an assignment to the variable of an unrolled loop (12, §1.5.12: the name a `for` binds is a local, and so a place).
 - Refused-after: `E0414` where a selector reads a probe through an assigned local, a tuple, a field, an element or a payload (8, §11 rule 3).
+
+## The second language review, findings 2, 4 and 6 (2026-12-23)
+
+- Refused-after: two lengths of a definition that differ by the type a constant is read through (`T::WIDTH * 2` and `U::WIDTH * 2`), by
+  the label of an argument (`area(a: Some(N))` and `area(b: Some(N))`) or by the type a call names are two lengths (`E0180`, §1.2.3);
+  the second was read as the first.
+- Refused-after: a length over a generic parameter or a param that also reads a value of the body (`[1.0; x + N]`) is `E0180` or `E0188`
+  where it is written, instantiated or not; it was `E0104` at each instantiation, `E0112` in a module, and accepted where nothing
+  instantiated it.
+- Accepted-after: a length of any form over a generic parameter or a param of a module (`{k + 1}`, `twice(k)`, an `if`, a block with a
+  `let`, `width_of::<T>()`, `Self::doubled()`, a `let` of the module by its name alone), §3.8.5 and §3.9.2; it was `E0180` or `E0188`.
+- Accepted-after: a length or a param value over a `pub` param or `let` of a placed instance (`{g.n + k}`, `let m = g.n;`), §8.2.8; it
+  was `E0112`. PARA REVISAO: the param read is structural in the child (§8.1.2), so a host `set` of it during a run is `E0803`.
+- Behaves-otherwise: an event function says the fault of an outer condition whatever the inner conditions are (`E0105`, §1.8.3).
+
+## The second language review, findings 8, 9, 11 and 12 (2026-12-23)
+
+- Accepted-after: a local written inside an `if`, a `match`, a condition or a field of an `emit` beside a flow of the module, where only the
+  name of the local tied the flow to what a contribution to it reads (§11 rule 1): an arm an inner `if` closes, an arm that reads the local
+  and then gives it the flow. It was `E0353`; a value that waits for the flow and reaches a contribution to it still is.
+- Accepted-after: a tuple, an array, a struct or an enum that holds a real as a field of an `emit` in `analog` (§19); the generated source
+  did not compile.
+- Accepted-after: an analysis of a design whose every node is explicit (Part II §6 rule 19) gives the values of its nodes, and writes its
+  traces, which it left out with no word; printing a node was a failure.

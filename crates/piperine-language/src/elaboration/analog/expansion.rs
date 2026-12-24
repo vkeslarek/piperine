@@ -10,11 +10,12 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::event_values::EventSourceBinding;
-use crate::elaboration::digital::references::BoundReference;
+use crate::elaboration::digital::references::{BoundReference, ReferenceName};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable};
+use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable, InlinedArgument};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::value::operand_exits::HeldOperand;
+use super::optional_nodes::OptionalNode;
 use super::unroll::DEPTH;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
@@ -32,7 +33,9 @@ pub(in crate::elaboration) struct Environment {
     /// A handle parameter: the caller's node.
     handles: BTreeMap<DeclarationId, BodyExpressionId>,
     /// A name of a carrier the run chose: the places it chose among.
-    references: BTreeMap<DeclarationId, BoundReference>,
+    references: BTreeMap<ReferenceName, BoundReference>,
+    /// The value of each index the run computed on the way to an array of carriers.
+    array_indexes: BTreeMap<BodyExpressionId, LoweredExpr>,
     /// A name of a bundle: the place it stands for, or the one the run chose.
     bundles: BTreeMap<BundleName, BoundBundle>,
     /// A name that folds to a constant here: a loop variable, a parameter whose argument folds.
@@ -60,6 +63,7 @@ impl Environment {
             texts: scope.digital.texts.clone(),
             handles: scope.digital.handles.clone(),
             references: scope.digital.references.clone(),
+            array_indexes: scope.digital.array_indexes.clone(),
             bundles: scope.digital.bundles.clone(),
             unrolled: scope.values.unrolled.clone(),
             sources: scope.values.let_sources.clone(),
@@ -93,6 +97,7 @@ impl Environment {
         scope.digital.texts = self.texts;
         scope.digital.handles = self.handles;
         scope.digital.references = self.references;
+        scope.digital.array_indexes = self.array_indexes;
         scope.digital.bundles = self.bundles;
         scope.values.unrolled = self.unrolled;
         scope.values.let_sources = self.sources;
@@ -112,6 +117,8 @@ pub(in crate::elaboration) enum ExpansionArgument {
     Text { param: DeclarationId, text: String },
     /// A handle: the caller's node.
     Handle { param: DeclarationId, target: BodyExpressionId },
+    /// A node that may be left out, or a value with one in a part: what it is, or the choice of the run it is.
+    HeldNodes(InlinedArgument),
     /// A bundle: what the caller's name of it stands for.
     Bundle { param: DeclarationId, bound: BoundBundle },
     /// A function or a closure that holds a site: the parameter stands for the caller's expression, which each call of it
@@ -139,9 +146,10 @@ impl ExpansionArgument {
             }
             ExpansionArgument::Handle { param, target } => {
                 scope.digital.bundles.remove(&BundleName::Declared(param));
-                scope.digital.references.remove(&param);
+                scope.digital.references.remove(&ReferenceName::Declared(param));
                 scope.digital.handles.insert(param, target);
             }
+            ExpansionArgument::HeldNodes(argument) => argument.bind(scope),
             ExpansionArgument::Bundle { param, bound } => {
                 scope.digital.handles.remove(&param);
                 scope.digital.bundles.insert(BundleName::Declared(param), bound);
@@ -170,16 +178,17 @@ impl AnalogLowering<'_, '_, '_> {
         true
     }
 
-    /// Each parameter of `function` with its argument evaluated where the call stands. `None` after a diagnostic.
-    pub(in crate::elaboration) fn expanded_arguments(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, children: &[DeclarationId], slots: &[Option<BodyExpressionId>]) -> Option<Vec<ExpansionArgument>> {
-        let params: Vec<DeclarationId> = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
+    /// Each parameter of `parameters`, with the type it has in the instance called, and its argument, evaluated where the call stands and
+    /// under the generic arguments there: a name of the callee's `T` is no name of the caller's. `None` after a diagnostic.
+    pub(in crate::elaboration) fn expanded_arguments(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, parameters: &[(DeclarationId, Option<CheckedType>)], slots: &[Option<BodyExpressionId>]) -> Option<Vec<ExpansionArgument>> {
         let mut arguments = Vec::new();
-        for (index, (param, slot)) in params.iter().zip(slots).enumerate() {
-            let local = self.typed_local(*param);
+        for (index, ((param, local), slot)) in parameters.iter().zip(slots).enumerate() {
             let argument = match (local.as_ref(), *slot) {
+                (held, Some(arg)) if self.holds_optional_node(held) => ExpansionArgument::HeldNodes(self.optional_argument(scope, *param, arg)),
+                (held, None) if self.is_optional_node(held) => ExpansionArgument::HeldNodes(OptionalNode::left_out(*param)),
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
-                (Some(held), Some(arg)) if self.digital().holds_event(held) => ExpansionArgument::Event { param: *param, binding: EventSourceBinding::here(scope, arg) },
+                (Some(held), Some(arg)) if self.digital().holds_event(held) => ExpansionArgument::Event { param: *param, binding: self.digital().event_bound_here(scope, arg) },
                 (_, Some(arg)) if self.intrinsic_callable(scope, arg).is_some() => {
                     let (source, environment) = self.held_callable(scope, arg);
                     ExpansionArgument::Callable { param: *param, source, environment }
@@ -202,6 +211,12 @@ impl AnalogLowering<'_, '_, '_> {
             arguments.push(argument);
         }
         Some(arguments)
+    }
+
+    /// The parameters among `children`, those of a function, each with its type under the generic arguments of the instance being lowered.
+    pub(in crate::elaboration) fn typed_parameters(&self, children: &[DeclarationId]) -> Vec<(DeclarationId, Option<CheckedType>)> {
+        let parameters = children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+        parameters.map(|parameter| (parameter, self.typed_local(parameter))).collect()
     }
 
     /// The constant `expr` folds to over the frame's params and the names an expansion has bound; `None` when it is no

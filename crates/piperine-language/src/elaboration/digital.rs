@@ -28,6 +28,7 @@ pub(super) mod field_definitions;
 pub(super) mod separate_elements;
 pub(super) mod signal_where;
 pub(super) mod state;
+mod written_arrays;
 
 use std::ops::{Deref, DerefMut};
 

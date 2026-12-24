@@ -39,7 +39,7 @@ pub use fusion::{
     BoundaryInput, BoundaryOutput, BoundarySource, DomainGrouping, DomainMode, DomainReport, FunctionNets, FusedBoundary, FusedDomain, FusedDomainPlan, FusedNet, FusedOrder, FusedSchedule, FusedSite, FusedSites, FusedSlot, FusedState, FusedUnitPins, FusedUnitPlan, FusionCandidates, FusionExclusion, GlobalPin,
     FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
 };
-pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
+pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan, TraceColumn, TraceLog};
 pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
 pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedTest, PreparedValues};

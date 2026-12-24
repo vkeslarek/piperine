@@ -44,9 +44,10 @@ impl ConstTerm {
         }
     }
 
-    /// Whether the value of the term is known only in a body: it reads a param of the module being checked or of one it places.
+    /// Whether the value of the term is known only in a body: it reads a param, a `let` or a generation index of the module being
+    /// checked, or an item of one it places.
     pub(super) fn is_known_in_a_body(&self, design: &Design) -> bool {
-        !self.placed_terms().is_empty() || !self.module_params(design).is_empty()
+        !self.placed_terms().is_empty() || self.reads_a_name_of_a_module(design)
     }
 }
 
@@ -59,6 +60,23 @@ impl CheckedType {
             None
         });
         found.into_inner()
+    }
+
+    /// The first constant the type is written over, an array length or a const argument, that is an expression with no value yet.
+    pub(crate) fn constant_left_open(&self) -> Option<BodyExpressionId> {
+        match self {
+            CheckedType::Array(element, length) => match length.term() {
+                Some(ConstTerm::Expression(expression)) => Some(*expression),
+                _ => element.constant_left_open(),
+            },
+            CheckedType::Tuple(items) => items.iter().find_map(CheckedType::constant_left_open),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => nominal.arguments.iter().find_map(|argument| match argument {
+                GenericValue::Type(ty) => ty.constant_left_open(),
+                GenericValue::Const(ConstTerm::Expression(expression)) => Some(*expression),
+                _ => None,
+            }),
+            _ => None,
+        }
     }
 
     /// The type of an item of the instance `placement` names: each const term but a number is read through it.
@@ -74,9 +92,9 @@ impl CheckedType {
     }
 
     /// The type the placed module declares for the param or the port `value` is given to, its generic arguments in place already:
-    /// each const term that reads a param of that module is read through the placement.
+    /// each const term that reads a param or a `let` of that module is read through the placement.
     pub(in crate::types) fn wanted_of(&self, design: &Design, value: BodyExpressionId) -> CheckedType {
-        self.replacing_terms(&|term| (!term.module_params(design).is_empty()).then(|| ConstTerm::Placed(Box::new(PlacedTerm { placement: value, term: term.clone() }))))
+        self.replacing_terms(&|term| term.reads_a_name_of_a_module(design).then(|| ConstTerm::Placed(Box::new(PlacedTerm { placement: value, term: term.clone() }))))
     }
 
     /// This type, the one wanted, with each length read through a placement replaced by the one `found` has at the same place: a

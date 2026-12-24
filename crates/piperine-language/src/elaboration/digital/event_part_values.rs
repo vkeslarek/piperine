@@ -32,15 +32,17 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// What `binding` holds now, with its type. `None` after a diagnostic.
     fn bound_part(&mut self, scope: &mut ElaboratorScope, binding: &EventSourceBinding) -> Option<TypedPart> {
-        let Some(checked) = self.typed(binding.source()) else {
-            self.internal_error("the source of a name that holds an event has no type");
-            return None;
-        };
-        let value = Self::in_environment_of(scope, binding, |scope, source| match binding.compound() {
-            Some(assignment) => self.values().compound_value(scope, assignment),
-            None => self.values().lower_expression(scope, source),
+        let mut held = self.in_environment_of(scope, binding, |digital, scope, source| {
+            let Some(checked) = digital.typed(source) else {
+                digital.internal_error("the source of a name that holds an event has no type");
+                return None;
+            };
+            let value = match binding.compound() {
+                Some(assignment) => digital.values().compound_value(scope, assignment),
+                None => digital.values().lower_expression(scope, source),
+            }?;
+            Some(TypedPart { value, checked })
         })?;
-        let mut held = TypedPart { value, checked };
         for part in binding.path() {
             held = self.part_of(held, part)?;
         }

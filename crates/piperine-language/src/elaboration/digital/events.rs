@@ -411,11 +411,10 @@ impl DigitalLowering<'_, '_, '_> {
         Conjunct { value, in_body: self.continuous(value) || scope.values.locals.len() > locals || self.reads_local(value) }
     }
 
-    /// `outer`, the tests of the choice that leads to `disjunct`, joins its guard, in order: a conjunct that may fail is read only
-    /// where they hold (§1.8.3), and one that cannot fail may be read before them.
-    pub(in crate::elaboration) fn guard_under(&mut self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
-        let first = disjunct.conjuncts.iter().position(|conjunct| self.can_fault(conjunct.value)).unwrap_or(disjunct.conjuncts.len());
-        disjunct.conjuncts.splice(first..first, outer);
+    /// `outer`, the tests of the choice that leads to `disjunct`, are read before its guard, in order: the choice inside is reached
+    /// only where they hold (§1.8.3), so a fault of theirs is said whatever the tests inside are.
+    pub(in crate::elaboration) fn guard_under(&self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
+        disjunct.conjuncts.splice(0..0, outer);
     }
 
     /// Whether evaluating the lowered `expression` may fail.
@@ -531,7 +530,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The carrier of the body a receiver names, in the frame of `scope`.
     pub(super) fn carrier_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let expr = self.named_place(scope, expr);
+        let expr = self.written_element(scope, expr);
         let node = self.state.design.expression_node(expr).clone();
         // a call that returns the reference it was given is that carrier
         if let BodyExpressionKind::Call { .. } = &node.kind
@@ -581,7 +580,7 @@ impl DigitalLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
-            Builtin::Prev if let Some(reference) = self.chosen_reference(scope, recv) => self.previous_of_reference(scope, &reference, origin),
+            Builtin::Prev if let Some(read) = self.read_through_reference(scope, recv, origin.clone(), Self::previous_of_reference) => read,
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,

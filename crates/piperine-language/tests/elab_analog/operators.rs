@@ -228,7 +228,7 @@ fn an_option_argument_of_a_core_module_is_read_whatever_its_spelling() {
     let chosen = SourceElaboration::ir(&Sources::design("v(o, gnd) +> ac_stim(1.0, temperature());"), "Top");
     assert!(chosen.expressions().any(|expression| matches!(expression, Expression::VariantField { .. })), "{chosen}");
     // the seed of a `limit`; one whose presence no fold settles is refused at the input (§8.1.2)
-    let limit = |seed: &str| Sources::holding(&format!("held +> v(a, gnd); v(o, gnd) +> limit(held, |new, old| 0.5 * (new + old){seed});"));
+    let limit = |seed: &str| Sources::holding(&format!("potential(held) +> v(a, gnd); v(o, gnd) +> limit(held, |new, old| 0.5 * (new + old){seed});"));
     for (seed, given) in [(", 0.6", true), (", Some(0.6)", true), (", None", false), ("", false)] {
         let ir = SourceElaboration::ir(&limit(seed), "Top");
         let seeds: Vec<bool> = ir.expressions().filter_map(|expression| if let Expression::Limit { seed, .. } = expression { Some(seed.is_some()) } else { None }).collect();

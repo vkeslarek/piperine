@@ -153,7 +153,21 @@ impl ExpressionTyping<'_, '_> {
         self.reach(read.item);
         let implementations = self.state.traits.implementations_of(read.item);
         implementations.into_iter().for_each(|implementation| self.reach(implementation));
-        self.state.result.associated_reads.insert(expr, read);
+        let item = read.item;
+        // recorded before the headers are read: a header may write this very constant
+        let is_first = self.state.result.associated_reads.insert(expr, read).is_none();
+        if is_first && matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Const(_)) {
+            self.record_headers_of_the_trait_of(item);
+        }
+    }
+
+    /// Records the header of every `impl` of the trait that declares the constant `constant`: a length the constant gives is folded
+    /// while the check runs, by the `impl` a type chooses.
+    fn record_headers_of_the_trait_of(&mut self, constant: DeclarationId) {
+        let Some(trait_declaration) = self.trait_declaring(constant) else { return };
+        let headers = &self.state.result.impl_headers;
+        let entries: Vec<DeclarationId> = self.state.traits.impls().iter().filter(|entry| entry.trait_declaration == Some(trait_declaration)).map(|entry| entry.declaration).filter(|entry| !headers.contains_key(entry)).collect();
+        entries.into_iter().for_each(|entry| BoundCheck::new(self).record_impl_header(entry));
     }
 
     /// The function the `impl` `read` names writes itself, when the path `callee` reaches it through a named type (no `Self`, no
@@ -758,8 +772,12 @@ impl ExpressionTyping<'_, '_> {
         let (params, ret) = self.declared_signature(read.item)?;
         let mut substitution = Substitution::of(&self.generics().generic_signature(trait_declaration), &values);
         substitution.bind(trait_declaration, GenericValue::Type(read.receiver.clone()));
-        let params = params.iter().map(|param| self.settle_repr_width(trait_declaration, &read.receiver, substitution.apply(param))).collect();
-        let ret = self.settle_repr_width(trait_declaration, &read.receiver, substitution.apply(&ret));
+        let params = params.iter().map(|param| {
+            let param = self.generics().substitute(&substitution, param);
+            self.settle_repr_width(trait_declaration, &read.receiver, param)
+        }).collect();
+        let ret = self.generics().substitute(&substitution, &ret);
+        let ret = self.settle_repr_width(trait_declaration, &read.receiver, ret);
         Some((params, ret))
     }
 
@@ -783,7 +801,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(header) = self.state.result.impl_headers.get(&entry) {
             read.arguments.values = header.trait_arguments.iter().map(|value| found.apply_value(value)).collect();
         }
-        (params.iter().map(|parameter| found.apply(parameter)).collect(), found.apply(&ret), read)
+        (params.iter().map(|parameter| self.generics().substitute(&found, parameter)).collect(), self.generics().substitute(&found, &ret), read)
     }
 
     /// What the item `name` names, in a diagnostic: `constant` or `function`.

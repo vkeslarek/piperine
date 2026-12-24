@@ -1003,17 +1003,22 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
 #[test]
 fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
     // T761, T776: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as the local it is, so a link costs its
-    // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent
-    let chain = |contribution: fn(usize) -> String| {
+    // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent.
+    // The count is of the arena, with the expressions the tangent pass made and nothing reads. By the code of the pass, for the link
+    // `x = (p + p) * 0.5`, whose `p` has the tangent `dp`:
+    //   6 = `p`, `p`, `p + p`, `0.5`, the product, and the read of `x` its variable is;
+    //   9 = `dp` twice, made to ask whether `p` moves (`flat_form`); `dp`, `dp`, `dp + dp`, the zero tangent of `0.5`, `0.5` read again
+    //       and the product `(dp + dp) * 0.5` (`binary`); and the read of `x` made for the shape of its tangent (`let_in_place`)
+    let chain = |held: &'static str, contribution: fn(usize) -> String| {
         move |count: usize| {
             let links: String = (1..=count).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5; ", previous = link - 1)).collect();
-            format!("module Top() {{ signal a: Electrical; signal kept: Tracked; }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
+            format!("module Top() {{ signal a: Electrical;{held} }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
         }
     };
-    let derivative = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
-    let state = LetChain::cost_of_a_link(chain(|end| format!("potential(kept) +> x{end}; i(a, gnd) +> ddt(kept) * 1.0e-12;")));
-    let density = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
-    assert_eq!([derivative, state, density], [15, 6, 6]);
+    let derivative = LetChain::cost_of_a_link(chain("", |end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
+    let state = LetChain::cost_of_a_link(chain(" signal kept: Tracked;", |end| format!("potential(kept) +> x{end}; i(a, gnd) +> ddt(kept) * 1.0e-12;")));
+    let density = LetChain::cost_of_a_link(chain("", |end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
+    assert_eq!([derivative, state, density], [6 + 9, 6, 6]);
 }
 
 #[test]

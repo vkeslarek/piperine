@@ -16,14 +16,18 @@ const ABSOLUTE_TOLERANCE: f64 = 1e-12;
 /// The most halvings of ngspice's search for the largest safe step of an RLC line (`ltratemp.c`, `maxiter`).
 const SAFE_STEP_HALVINGS: u32 = 50;
 
-/// The panels of the quadrature of the kernels of the RLC line that have no closed form.
-const QUADRATURE_PANELS: u32 = 16;
+/// The most panels of the quadrature of the kernels of the RLC line that have no closed form.
+const QUADRATURE_PANELS: f64 = 64.0;
 
-/// The nodes of the five-point Gauss-Legendre rule on `[-1, 1]`.
-const GAUSS_NODES: [f64; 5] = [-0.9061798459386640, -0.5384693101056831, 0.0, 0.5384693101056831, 0.9061798459386640];
+/// The span of the argument of the Bessel functions one panel covers: ten nodes integrate the kernels over it within 1e-13
+/// of their value.
+const PANEL_ARGUMENT: f64 = 6.0;
 
-/// The weights of the five-point Gauss-Legendre rule.
-const GAUSS_WEIGHTS: [f64; 5] = [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891];
+/// The nodes of the ten-point Gauss-Legendre rule on `[-1, 1]`.
+const GAUSS_NODES: [f64; 10] = [-0.9739065285171717, -0.8650633666889845, -0.6794095682990244, -0.4333953941292472, -0.14887433898163122, 0.14887433898163122, 0.4333953941292472, 0.6794095682990244, 0.8650633666889845, 0.9739065285171717];
+
+/// The weights of the ten-point Gauss-Legendre rule.
+const GAUSS_WEIGHTS: [f64; 10] = [0.06667134430868814, 0.1494513491505806, 0.21908636251598204, 0.26926671930999635, 0.29552422471475287, 0.29552422471475287, 0.26926671930999635, 0.21908636251598204, 0.1494513491505806, 0.06667134430868814];
 
 /// The coefficients of `z = x^2` in the numerator of `(erf(x) - x) / x` below 0.84375.
 const ERF_SMALL_NUMERATOR: [f64; 5] = [1.28379167095512558561e-01, -3.25042107247001499370e-01, -2.84817495755985104766e-02, -5.77027029648944159157e-03, -2.37630166566501626084e-05];
@@ -258,33 +262,32 @@ pub fn rlc_h3_dash_integral(time: f64, delay: f64, beta: f64) -> f64 {
     (-beta * time).exp() * bessel_i0(beta * (time * time - delay * delay).sqrt()) - (-beta * delay).exp()
 }
 
-/// The lower end of panel `panel` of the graded partition of `[delay, time]`: the panels are narrow at the delay, where
-/// the kernels turn, and wide at long lags.
-fn panel_edge(time: f64, delay: f64, panel: u32) -> f64 {
-    let fraction = panel as f64 / QUADRATURE_PANELS as f64;
-    delay + (time - delay) * fraction * fraction
+/// The panels of the quadrature over `[delay, time]` of a kernel whose Bessel functions reach the argument
+/// `beta sqrt(time^2 - delay^2)`. With `u = delay + (time - delay) q^2` the argument grows as `q`, so equal panels of `q` over
+/// `[0, 1]` hold equal parts of it, and the integrand has no root at the delay.
+fn quadrature_panels(time: f64, delay: f64, beta: f64) -> f64 {
+    (beta * (time * time - delay * delay).sqrt() / PANEL_ARGUMENT).ceil().max(1.0).min(QUADRATURE_PANELS)
 }
 
 /// The second integral of `h2` of an RLC line at the lag `time`, `∫ (time - u) h2(u) du` over `[delay, time]`, by
-/// Gauss-Legendre quadrature on graded panels. ngspice has no closed form for it: `ltramisc.c` integrates the linear
+/// Gauss-Legendre quadrature in `q`. ngspice has no closed form for it: `ltramisc.c` integrates the linear
 /// interpolation of `h2` between its own accepted points (`twiceintlinfunc` in `LTRArlcCoeffsSetup`), a difference recorded as
 /// deviation LTRA-1 of the `spice-models` ledger.
 pub fn rlc_h2_twice_integral(time: f64, delay: f64, alpha: f64, beta: f64) -> f64 {
     if time <= delay {
         return 0.0;
     }
+    let panels = quadrature_panels(time, delay, alpha);
+    let half = 0.5 / panels;
     let sum = 0.0;
-    for panel in 0..QUADRATURE_PANELS {
-        let lower = panel_edge(time, delay, panel);
-        let upper = panel_edge(time, delay, panel + 1);
-        let middle = 0.5 * (lower + upper);
-        let half = 0.5 * (upper - lower);
-        for node in 0..5 {
-            let u = middle + half * GAUSS_NODES[node];
-            sum = sum + GAUSS_WEIGHTS[node] * half * (time - u) * rlc_h2(u, delay, alpha, beta);
+    for panel in 0..panels as u32 {
+        for node in 0..10 {
+            let q = (2.0 * panel as f64 + 1.0 + GAUSS_NODES[node]) * half;
+            let u = delay + (time - delay) * q * q;
+            sum = sum + GAUSS_WEIGHTS[node] * q * (time - u) * rlc_h2(u, delay, alpha, beta);
         }
     }
-    sum
+    2.0 * (time - delay) * half * sum
 }
 
 /// The second integral of `h3'` of an RLC line at the lag `time`, the integral of `rlc_h3_dash_integral` over
@@ -294,17 +297,16 @@ pub fn rlc_h3_dash_twice_integral(time: f64, delay: f64, beta: f64) -> f64 {
     if time <= delay {
         return 0.0;
     }
+    let panels = quadrature_panels(time, delay, beta);
+    let half = 0.5 / panels;
     let sum = 0.0;
-    for panel in 0..QUADRATURE_PANELS {
-        let lower = panel_edge(time, delay, panel);
-        let upper = panel_edge(time, delay, panel + 1);
-        let middle = 0.5 * (lower + upper);
-        let half = 0.5 * (upper - lower);
-        for node in 0..5 {
-            sum = sum + GAUSS_WEIGHTS[node] * half * rlc_h3_dash_integral(middle + half * GAUSS_NODES[node], delay, beta);
+    for panel in 0..panels as u32 {
+        for node in 0..10 {
+            let q = (2.0 * panel as f64 + 1.0 + GAUSS_NODES[node]) * half;
+            sum = sum + GAUSS_WEIGHTS[node] * q * rlc_h3_dash_integral(delay + (time - delay) * q * q, delay, beta);
         }
     }
-    sum
+    2.0 * (time - delay) * half * sum
 }
 
 /// `erfc(sqrt(argument))` as `LTRArcCoeffsSetup` takes it: zero from an argument of 100 on.
@@ -505,10 +507,10 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     /// Do not hold the step of an RLC line below the step that keeps its impulse responses near straight (ngspice:
     /// `truncdontcut`).
     truncdontcut: bool = false;
-    /// Relative tolerance of the straight-line checks: the safe step of an RLC line and the compaction of the history;
+    /// Relative tolerance of the straight-line check that gives the safe step of an RLC line; the history is not compacted;
     /// left out, the run's relative tolerance (ngspice: `compactrel`, zero standing for left out).
     compactrel: Option<f64>;
-    /// Absolute tolerance of the same checks [V or A]; left out, the run's absolute tolerance (ngspice: `compactabs`, zero
+    /// Absolute tolerance of the same check [V or A]; left out, the run's absolute tolerance (ngspice: `compactabs`, zero
     /// standing for left out, `ltraset.c` 49-52).
     compactabs: Option<f64>;
     /// Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit`
@@ -559,6 +561,9 @@ analog for LossyTransmissionLine {
     // ltraset.c 49-52: a zero tolerance of the straight-line checks is the run's
     let compact_relative = if compactrel.unwrap_or(0.0) == 0.0 { None } else { compactrel };
     let compact_absolute = if compactabs.unwrap_or(0.0) == 0.0 { None } else { compactabs };
+    // ltraacct.c 84: ngspice drops a point of the history only under `.options trytocompact`, which is off: every point that is
+    // not exactly on the line through its neighbours stays
+    let kept_history = Some(0.0);
     let limited = match step_control {
         LineStepControl::StepLimit => true,
         LineStepControl::NoStepLimit => false,
@@ -641,12 +646,12 @@ analog for LossyTransmissionLine {
             } else {
                 delayed_one
             };
-            let own_one = convolve(p1, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compact_relative, compact_absolute, b: n1);
-            let own_two = convolve(p2, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compact_relative, compact_absolute, b: n2);
-            let carried_two = convolve(kept_current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compact_relative, compact_absolute);
-            let carried_one = convolve(kept_current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compact_relative, compact_absolute);
-            let across_two = convolve(p2, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compact_relative, compact_absolute, b: n2);
-            let across_one = convolve(p1, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compact_relative, compact_absolute, b: n1);
+            let own_one = convolve(p1, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), kept_history, kept_history, b: n1);
+            let own_two = convolve(p2, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), kept_history, kept_history, b: n2);
+            let carried_two = convolve(kept_current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), kept_history, kept_history);
+            let carried_one = convolve(kept_current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), kept_history, kept_history);
+            let across_two = convolve(p2, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), kept_history, kept_history, b: n2);
+            let across_one = convolve(p1, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), kept_history, kept_history, b: n1);
             let changing = slope_changes(potential(slope_two), last_accepted(slope_two).unwrap_or(potential(slope_two)), rel, abs)
                 || slope_changes(potential(slope_one), last_accepted(slope_one).unwrap_or(potential(slope_one)), rel, abs);
             let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compact_relative.unwrap_or(RELATIVE_TOLERANCE), compact_absolute.unwrap_or(ABSOLUTE_TOLERANCE));
@@ -667,12 +672,12 @@ analog for LossyTransmissionLine {
         LineCase::Rc => {
             let cbyr = c / r;
             let rclsqr = r * c * len * len;
-            let own_one = convolve(p1, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compact_relative, compact_absolute, b: n1);
-            let own_two = convolve(p2, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compact_relative, compact_absolute, b: n2);
-            let carried_two = convolve(kept_current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compact_relative, compact_absolute);
-            let carried_one = convolve(kept_current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compact_relative, compact_absolute);
-            let across_two = convolve(p2, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compact_relative, compact_absolute, b: n2);
-            let across_one = convolve(p1, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compact_relative, compact_absolute, b: n1);
+            let own_one = convolve(p1, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), kept_history, kept_history, b: n1);
+            let own_two = convolve(p2, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), kept_history, kept_history, b: n2);
+            let carried_two = convolve(kept_current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
+            let carried_one = convolve(kept_current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
+            let across_two = convolve(p2, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history, b: n2);
+            let across_one = convolve(p1, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history, b: n1);
             if is_static() {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);

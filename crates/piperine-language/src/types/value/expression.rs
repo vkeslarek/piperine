@@ -362,7 +362,7 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => self.break_values(body),
+            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             // the aggregate an event is taken from may be written in place
@@ -370,20 +370,6 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
             _ => Vec::new(),
         }
-    }
-
-    /// The values the `break`s of the `loop` with the body `body` carry: not those of a loop or a closure inside it.
-    fn break_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
-        let walk = BodyWalk::new(self.state.design);
-        let (mut values, mut open) = (Vec::new(), walk.block_expressions(body));
-        while let Some(at) = open.pop() {
-            match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Break(value) => values.extend(*value),
-                BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. } => {}
-                kind => open.extend(walk.expression_children(kind)),
-            }
-        }
-        values
     }
 
     /// The last expression of `block`, written with no `;`: the one that gives the block its value.
@@ -397,11 +383,17 @@ impl ExpressionTyping<'_, '_> {
     /// The type of `init`, the value of a `let` that writes no type: in a `fn` and a module body a name may hold an `Event` (§13
     /// rule 8), so the value stands in an event position there; in a reaction body an event is read (§13 rule 2).
     pub(in crate::types) fn infer_let_value(&mut self, init: BodyExpressionId) -> Option<CheckedType> {
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
-            self.state.values.set_event_slot(init);
-        }
         self.modules().note_bundle_position(init);
-        self.infer(init)
+        self.infer_held(init)
+    }
+
+    /// The type of `held`, a value a name takes or a part of one, which no type is expected of: an `Event` may be one where a name
+    /// may hold it, in a `fn` and in a module body (§13 rule 8).
+    pub(super) fn infer_held(&mut self, held: BodyExpressionId) -> Option<CheckedType> {
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
+            self.state.values.set_event_slot(held);
+        }
+        self.infer(held)
     }
 
     /// The type of `expr` read off the kind of its node, with no type expected of it.
@@ -459,7 +451,10 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Assign { op, left: lhs, right: rhs } => self.assignment(expr, *op, *lhs, *rhs),
             BodyExpressionKind::While { condition: cond, body } => self.while_loop(*cond, body),
-            BodyExpressionKind::Loop { body } => self.loop_expression(body, None),
+            BodyExpressionKind::Loop { body } => {
+                self.modules().note_bundle_breaks(expr, body);
+                self.loop_expression(body, None)
+            }
             BodyExpressionKind::For { pattern: pat, iter, body } => self.for_loop(*iter, *pat, body),
             BodyExpressionKind::Break(value) => self.break_expression(expr, *value),
             BodyExpressionKind::Continue => self.continue_expression(expr),

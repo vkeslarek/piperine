@@ -19,7 +19,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, PathId, PatternId, PomResolution};
-use crate::types::{Builtin, CheckedType, Nominal};
+use crate::types::{Builtin, CheckedType, Nominal, Substitution};
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
 /// What a name that holds an event stands for: the expression it was bound to and what the names of that expression stood for
@@ -30,6 +30,8 @@ pub(in crate::elaboration) struct EventSourceBinding {
     source: BodyExpressionId,
     /// The environment of the point it was bound at.
     environment: Rc<Environment>,
+    /// The generic arguments the source stands under: those of the function that writes it, not of the one that reads the name.
+    substitution: Rc<Substitution>,
     /// The parts that lead from the source to what the name holds, outermost first: none for the whole of it.
     path: Vec<EventPart>,
     /// The assignment `part op= value` the binding is the outcome of, whose source is the part as it was; `None` for a value bound as
@@ -40,9 +42,9 @@ pub(in crate::elaboration) struct EventSourceBinding {
 }
 
 impl EventSourceBinding {
-    /// `source` bound where `scope` stands.
-    pub(in crate::elaboration) fn here(scope: &ElaboratorScope, source: BodyExpressionId) -> EventSourceBinding {
-        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), path: Vec::new(), compound: None, assigned: Vec::new() }
+    /// `source` bound where `scope` stands, under the generic arguments `substitution`.
+    fn here(scope: &ElaboratorScope, source: BodyExpressionId, substitution: &Substitution) -> EventSourceBinding {
+        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), substitution: Rc::new(substitution.clone()), path: Vec::new(), compound: None, assigned: Vec::new() }
     }
 
     /// The part of this one that `path` leads to.
@@ -221,7 +223,7 @@ impl DigitalLowering<'_, '_, '_> {
             return found;
         }
         scope.digital.event_parts.extend(binding.path.iter().rev().cloned());
-        let found = Self::in_environment_of(scope, binding, |scope, source| self.disjuncts(scope, source));
+        let found = self.in_environment_of(scope, binding, |digital, scope, source| digital.disjuncts(scope, source));
         scope.digital.event_parts.truncate(asked);
         found
     }
@@ -260,14 +262,14 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(None);
         };
         let held = match op {
-            None => EventSourceBinding::here(scope, value),
+            None => self.event_bound_here(scope, value),
             Some(_) if self.typed(target).is_some_and(|part| self.holds_event(&part)) => {
                 let span = self.state.design.expression_node(target).span;
                 self.broken_invariant(scope.values.file, span, "an operator over a part that holds an event reached lowering");
                 return Some(None);
             }
             // the part as it was here, under the operator: the environment kept is the one before this assignment
-            Some(_) => EventSourceBinding { compound: Some(assignment), ..EventSourceBinding::here(scope, target) },
+            Some(_) => EventSourceBinding { compound: Some(assignment), ..self.event_bound_here(scope, target) },
         };
         if let Some(binding) = scope.digital.event_sources.get_mut(&name) {
             binding.assigned.push((path, held));
@@ -348,33 +350,38 @@ impl DigitalLowering<'_, '_, '_> {
     /// The element at `place` of the array `sequence` holds, as it was where it was bound, and the constant it folds to when it is
     /// written as one. `None` after a diagnostic.
     pub(in crate::elaboration) fn element_of(&mut self, scope: &mut ElaboratorScope, sequence: &EventSourceBinding, place: usize) -> Option<(LoweredExpr, Option<TypeConstant>)> {
-        Self::in_environment_of(scope, sequence, |scope, source| {
-            let source = self.peel_parentheses(source);
-            let written = match &self.state.design.expression_node(source).kind {
+        self.in_environment_of(scope, sequence, |digital, scope, source| {
+            let source = digital.peel_parentheses(source);
+            let written = match &digital.state.design.expression_node(source).kind {
                 BodyExpressionKind::Array(items) => items.get(place).copied(),
                 BodyExpressionKind::ArrayRepeat { element, .. } => Some(*element),
                 _ => None,
             };
             if let Some(element) = written {
-                let folded = self.analog().fold_scalar(scope, element);
-                return Some((self.values().lower_expression(scope, element)?, folded));
+                let folded = digital.analog().fold_scalar(scope, element);
+                return Some((digital.values().lower_expression(scope, element)?, folded));
             }
-            let origin = self.expression_origin(source);
-            let whole = self.values().lower_expression(scope, source)?;
-            let ValueType::Array(element, _) = self.type_of(whole) else {
-                self.internal_error("a `for` over an array whose value is no array");
+            let origin = digital.expression_origin(source);
+            let whole = digital.values().lower_expression(scope, source)?;
+            let ValueType::Array(element, _) = digital.type_of(whole) else {
+                digital.internal_error("a `for` over an array whose value is no array");
                 return None;
             };
-            let index = self.emit(Expression::Integer(place as i128), ValueType::UnsignedInteger(64), origin.clone());
-            Some((self.emit(Expression::Index { expression: whole, index }, *element, origin), None))
+            let index = digital.emit(Expression::Integer(place as i128), ValueType::UnsignedInteger(64), origin.clone());
+            Some((digital.emit(Expression::Index { expression: whole, index }, *element, origin), None))
         })
     }
 
-    /// What `read` gives for the source of `binding`, read where it was bound.
-    pub(super) fn in_environment_of<T>(scope: &mut ElaboratorScope, binding: &EventSourceBinding, read: impl FnOnce(&mut ElaboratorScope, BodyExpressionId) -> T) -> T {
+    /// `source` bound where `scope` stands, under the generic arguments of the instance being lowered.
+    pub(in crate::elaboration) fn event_bound_here(&self, scope: &ElaboratorScope, source: BodyExpressionId) -> EventSourceBinding {
+        EventSourceBinding::here(scope, source, self.state.constants.substitution())
+    }
+
+    /// What `read` gives for the source of `binding`, read where it was bound and under the generic arguments it was bound under.
+    pub(super) fn in_environment_of<T>(&mut self, scope: &mut ElaboratorScope, binding: &EventSourceBinding, read: impl FnOnce(&mut Self, &mut ElaboratorScope, BodyExpressionId) -> T) -> T {
         let outer = Environment::of(scope);
         Environment::clone(&binding.environment).restore(scope);
-        let found = crate::stack::Stack::deep(|| read(scope, binding.source));
+        let found = self.under_instance(Some(&binding.substitution), |digital| crate::stack::Stack::deep(|| read(digital, scope, binding.source)));
         outer.restore(scope);
         found
     }

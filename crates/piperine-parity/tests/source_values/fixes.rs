@@ -274,7 +274,7 @@ fn a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on() {
 
 #[test]
 fn cross_with_tolerances_runs() {
-    // FIX-12 AC 1: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)` and `cross(a, None, 1p, 1u)` type-check, build
+    // FIX-12 AC 1: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)` and `cross(a, gnd, 1p, 1u)` type-check, build
     // and run: each fires once, at the 0.5 V of a 1 V/µs ramp (0.5 µs), within the solver's default
     // `ttol` (1 ps).
     let seen = BuiltDesign::of(&FixesModels::project("cross_tol.msl"), "SpellingsBench").run(0.8e-6, 0.05e-6);
@@ -926,6 +926,18 @@ impl FixesReadings {
 }
 
 #[test]
+fn a_written_repr_is_the_layout_wherever_its_values_go() {
+    // §2 rules 2 and 4. `rank` numbers `Gray` from 1 at `A`; `read` is `a`, plus 10 where `b`; `read_both` is `read(h)` plus 100 times the
+    // rank of `g` plus 1000 times `k`. The defaults: 4, 3 + 10, and 12 + 300 + 5000. The values given: 2, 1, and 0 + 400 + 1000. The
+    // carriers: the same `Both` as the default, 2 + 40 + 300 of three elements, and 3 + 90 of a pair. The levels: `[0, 1, 1]` of the type no
+    // carrier holds is 2 + 4; `Both` is `[0, 0, 1, 0, 1, 0]`, `[1, 1]` and 5 at level 8, 4 + 16 + 64 + 128 + 5 * 256, of 6 + 2 + 4 levels
+    let rows = [("p1", 4.0), ("q1", 13.0), ("r1", 5312.0), ("p2", 2.0), ("q2", 1.0), ("r2", 1400.0), ("c1", 5312.0), ("c2", 342.0), ("c3", 93.0), ("s1", 6.0), ("s2", 1492.0), ("s3", 12.0)];
+    for (node, value) in rows {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Top", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("hand_written_repr.msl", "Top", node));
+    }
+}
+
+#[test]
 fn integer_literals_take_the_impl_their_width_settles() {
     // §1.4.9 (T539): an unsuffixed integer literal is an inference variable weighed by every integer type its value fits, in a
     // param value, an analog body and a reaction, the items before and after the modules. With `Lift<u8>` and `Lift<i64>` (the
@@ -1388,5 +1400,36 @@ fn an_iteration_of_an_unrolled_loop_assigns_its_own_variable() {
     // §1.5.12, §1.8.9: `k += 1` over 0 and 1 gives 1 + 2; `k = 10` in the second of three iterations gives 0 + 10 + 2
     for (node, value) in [("a1", 3.0), ("a2", 12.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_variable_assigned.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn the_constant_of_any_trait_is_a_length() {
+    // §1.2.5, §3.7.1: the levels of 5, of the pair 5 and 3 (5 + 8 * 3), 2 * 3 high levels (2^6 - 1), 6 there and back, and 2 * 7 high
+    // levels of a type whose layout is written by hand (2^14 - 1), where its one field alone would give 2 * 2
+    FixesReadings::assert_rows(&["associated_lengths.msl"], &[5.0, 29.0, 63.0, 6.0, 16383.0]);
+}
+
+#[test]
+fn a_length_is_any_const_expression_and_its_whole_meaning() {
+    // §1.2.3, §3.8.5, §3.9.2: `area(a: Some(3))` is 32 and `area(b: Some(3))` 13; `T::WIDTH + 1` and `U::WIDTH + 1` are 9 and 17, as the
+    // arguments of a function and as the fields of a struct; an `if` gives 2 and 5; `T::COUNT + N` and `T::COUNT + 1` are 4; a call that
+    // names a type gives 8 and 16; a block with a `let` 8; a function called through `Self` 2 * 2 + 1; a
+    // lone `N`, a lone `T::WIDTH` and `2 + 1` as counts 5, 8 and 3
+    FixesReadings::assert_rows(&["const_lengths.msl"], &[32_013.0, 9_017.0, 9_017.0, 25.0, 44.0, 816.0, 8.0, 5.0, 5_083.0]);
+    // over the param of a module, the braces and the call of a plain function: 4 and 6 elements at 3, 6 and 10 at 5; over a `let` of the
+    // module, by its name alone or inside an expression: 2, 4 and 7 elements, then 2, 6 and 11; over a param and a `let` of an instance,
+    // whatever the order they are written in (§8.2.8): 3, 4, 6 and 9 elements, then 4, 6, 8 and 12
+    for (node, value) in [("a1", 406.0), ("a2", 610.0), ("a3", 20_407.0), ("a4", 20_611.0), ("a5", 3_040_609.0), ("a6", 4_060_812.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_lengths.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn a_local_written_beside_a_flow_reaches_the_contributions_that_read_it() {
+    // §11 rule 1: every node stands at 1 less the sum of the contributions to it. An inner `if` that closes the arm: 2 and 1; an arm that
+    // reads `n` and then gives it the flow: 4 and 4; the same in the `else`: 3 and 6; a condition that assigns: 2 and 5
+    for (node, value) in [("a1", -1.0), ("o1", 0.0), ("a2", -3.0), ("o2", -3.0), ("a3", -2.0), ("o3", -5.0), ("a4", -1.0), ("o4", -4.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("nested_flow_versions.msl", "Bench", node));
     }
 }

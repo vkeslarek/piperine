@@ -1,9 +1,7 @@
 //! The array lengths a module writes over its own params (`[f64; n]`, `Tail<{ n }>`, §8.1.2), compared where the params have their
 //! values: a pair that met inside the module in each body it is lowered to, and a value given to one of its params or ports where
 //! it is placed, the length wanted over the params of the module placed and the one found over those of the body that places it.
-//! Two lengths that differ are `E0180`. A length with no value is refused where its type is lowered.
-
-use std::collections::BTreeMap;
+//! Two lengths that differ are `E0180`, or `E0210` for an initial value. A length with no value is refused where its type is lowered.
 
 use piperine_ir::TypeConstant;
 
@@ -12,21 +10,23 @@ use super::FunctionLowering;
 use crate::elaboration::constants::{Bindings, GivenLength, PlacedLength, PlacedLengths};
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
-use crate::types::{ConstTerm, Length, Obligation, Substitution};
+use crate::types::{ConstTerm, FoldValues, Length, Obligation, Substitution};
 
 /// What the const parameters and the module params of one body stand for.
 struct LengthReading {
     /// The params of the module, as the evaluator reads them.
     params: Bindings,
     /// Every integer parameter and param by its declaration.
-    values: BTreeMap<DeclarationId, u128>,
+    values: FoldValues,
 }
 
 impl LengthReading {
     /// `params` of a module with `generic`, the integers its generic arguments stand for.
-    fn new(params: Bindings, generic: BTreeMap<DeclarationId, u128>) -> LengthReading {
+    fn new(params: Bindings, generic: FoldValues) -> LengthReading {
         let mut values = generic;
-        values.extend(params.integers().into_iter().filter_map(|(param, number)| u128::try_from(number).ok().map(|number| (param, number))));
+        for (param, number) in params.integers() {
+            u128::try_from(number).into_iter().for_each(|number| values.bind_number(param, number));
+        }
         LengthReading { params, values }
     }
 }
@@ -45,7 +45,7 @@ impl FunctionLowering<'_, '_, '_> {
         let reading = self.reading_of_the_body();
         for obligation in obligations {
             let fault = match &obligation {
-                Obligation::SameLength { file, span, expected, found, under } => {
+                Obligation::SameLength { file, span, expected, found, under, meeting } => {
                     if self.is_read_through_different_instances(expected) || self.is_read_through_different_instances(found) {
                         let message = format!("mismatched types in `{name}`: a length read here is not the same in every instance of the generation it names");
                         self.report(*file, Diagnostic::new("E0180", message, *span, "array lengths that differ"));
@@ -53,7 +53,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                     let wanted = LengthReading { params: reading.params.clone(), values: self.values_under(under, &reading.values) };
                     let lengths = self.length_read(expected, &wanted).zip(self.length_read(found, &reading));
-                    lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ(&name, wanted, given, *span)))
+                    lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ_in(*meeting, &name, (wanted, given), *span)))
                 }
                 Obligation::Where { .. } | Obligation::Constant { .. } => self.length_fault(&name, &obligation, &reading.values),
             };
@@ -116,9 +116,10 @@ impl FunctionLowering<'_, '_, '_> {
         })
     }
 
-    /// Whether `length` is read through instances of a generation that have different ones there.
+    /// Whether `length` is read through instances of a generation that have different ones there, or over the index of a generation,
+    /// which gives each iteration its own.
     fn is_read_through_different_instances(&self, length: &Length) -> bool {
-        length.term().is_some_and(|term| term.placed_terms().iter().any(|placed| self.state.constants.frame_params().placed(placed) == Some(PlacedLength::Several)))
+        length.term().is_some_and(|term| term.reads_a_generation_index(self.state.design) || term.placed_terms().iter().any(|placed| self.state.constants.frame_params().placed(placed) == Some(PlacedLength::Several)))
     }
 
     /// What the parameters of the body being lowered stand for: its generic arguments and its key values.

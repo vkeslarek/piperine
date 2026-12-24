@@ -1,4 +1,4 @@
-//! The host library's session over MSL on disk: `Session::open` and its choice of the top, the compiler's refusals and one compile per design, whether a run is fused, before-run bindings, `Probe` over elaborated MSL, `Project` over packages on disk, what `print` can name beyond a node, a function of params where the solver reads a value once, and a user nature's tolerances, an operating-point variable named by path, an instance with a value input read, swept and named by the host, the `impl` a call through a bound runs, the analog intrinsics wherever a run-time value is computed, the complex numbers of `std::complex`, the operating point told from a point of a DC sweep, a parent's read of a child's `analog` `let`, an instance that stands for several copies, an explicit node named as a node, and the inputs of sites that read a local of the code around the call. The fences of Appendices D, E and F are run in `galleries`. Elaboration values held, passed and chosen are run in `elaboration_values`. Each former target is a module of this one.
+//! The host library's session over MSL on disk: `Session::open` and its choice of the top, the compiler's refusals and one compile per design, whether a run is fused, a `limit` that reads another or a small-signal source, before-run bindings, `Probe` over elaborated MSL, `Project` over packages on disk, what `print` can name beyond a node, a function of params where the solver reads a value once, and a user nature's tolerances, an operating-point variable named by path, an instance with a value input read, swept and named by the host, the `impl` a call through a bound runs, the analog intrinsics wherever a run-time value is computed, the complex numbers of `std::complex`, the operating point told from a point of a DC sweep, a parent's read of a child's `analog` `let`, an instance that stands for several copies, an explicit node named as a node, and the inputs of sites that read a local of the code around the call. The fences of Appendices D, E and F are run in `galleries`. Elaboration values held, passed and chosen are run in `elaboration_values`. The corners of the library's waveforms are in `waveform_corners`. Each former target is a module of this one.
 
 mod aliases;
 mod analog_intrinsics;
@@ -11,6 +11,7 @@ mod closure_params;
 mod compiled_design;
 mod complex_numbers;
 mod cosim;
+mod ddx_in_a_sweep;
 mod deferred_where;
 mod elaboration_values;
 mod event_arguments;
@@ -38,3 +39,4 @@ mod site_functions;
 mod site_inputs;
 mod top_ports;
 mod value_input_instances;
+mod waveform_corners;

@@ -642,7 +642,9 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   return type, when written, is followed by a block. A closure may read the locals, the
   parameters and the `self` of the body that contains it: each is captured by value where the
   closure is written, so the closure holds a copy and a later assignment of the local does
-  not reach it. A closure **MUST NOT** call itself.
+  not reach it. A closure **MUST NOT** call itself. A captured reference (§3 rule 7) stays the reference it is, and the
+  closure does not carry a node out of the call that was given it: returning that closure is `E0133` (*PARA REVISÃO,
+  pending user review*).
 - **§1.5.15** `e?` is `match Try::branch(e) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, the
   function of the trait `Try<T, R>`, where `R` is the result type of the enclosing function or closure taken from the expected type of
   the position (P5.2). `Option` implements `Try` in MSL (`impl<T, U> Try<T, Option<U>> for Option<T>`), so `e?` takes an `Option<T>`
@@ -964,6 +966,8 @@ pub trait Repr {
 - **§2 rule 3.** `#[derive(Repr)]` requires every field of the type to implement `Repr`.
 - **§2 rule 4.** A hand-written `encode` and `decode` are ordinary functions. For every value
   `x`, `decode(encode(x))` **MUST** be `Some(x)`.
+  The levels are the ones `encode` gives the whole value: a field of such a value has no levels of its own, so a commit or a
+  definition whose place names one is `E0112`. *(PARA REVISÃO, pending user review)*
 
 | Type | `WIDTH` | Layout |
 | --- | --- | --- |
@@ -1005,7 +1009,7 @@ pub trait Repr {
 | --- | --- | --- |
 | `E0110` | `#[derive(Repr)]` on a type with a field that does not implement `Repr` | elaboration |
 | `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels; two equal discriminants (modulo `2^N` under `#[repr(uN)]`); a sparse or a negative discriminant without `#[repr(uN)]` | elaboration |
-| `E0112` | a type without `Repr` where a carried type is required | elaboration |
+| `E0112` | a type without `Repr` where a carried type is required; a commit or a definition of one field of a value whose `Repr` is written by hand | elaboration |
 
 **Examples**
 
@@ -1210,7 +1214,11 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
   `u8`, `(a, b)`, `[a, b]` and `Some(a)` are values and `T` of `fn id<T>(x: T)` called as `id(a)` is `u8`. A node has no
   value and is unaffected. An `Event` reads as the `bool` "it fired at this instant" in a reaction body or a guard, taking
   the second rank of §3.7.8; anywhere else that read is `E0441`. Through a reference, `others()` is taken from the module
-  that made the call. The amendment of 2026-11-23 to this rule goes.
+  that made the call. The amendment of 2026-11-23 to this rule goes. An index the run computes names an element of an array of
+  references as it names one of an array of carriers, an inner array whole included (`w[n]` of `[[x, y], m]`): it is
+  evaluated once, where the reference is bound or the commit written, and a commit to that array is one of each of its
+  elements ([§5.1.8](part_ii_carriers.md#51-declaring-and-reading)).
+  (PARA REVISÃO, 2026-12-23: the rule for one element, said of the inner array.)
 - **§3.1.7** A method call on a carrier expression is looked up by the one rule of [§3.7.8](#37-traits): a carrier is a
   receiver like any, rank 1 decides, so an inherent function of a nature hides a carrier method of its name.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the
@@ -1246,7 +1254,7 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4) | elaboration |
+| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
 
 **Examples**
 

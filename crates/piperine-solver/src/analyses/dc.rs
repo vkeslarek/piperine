@@ -39,7 +39,8 @@ impl PortTermination {
     }
 }
 
-/// What the first solve of an operating point already depends on: reading the pattern of its matrix calls the devices.
+/// What the solves of an operating point depend on from the first: its place in time, and what the pattern of its matrix holds beside
+/// the devices.
 struct SolveStart {
     /// The `TIME` the devices read.
     time: f64,
@@ -161,6 +162,19 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         state: &CircularArrayBuffer2<f64>,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
         self.assemble_device(state)
+    }
+
+    /// The positions the devices declare and those of what the solver adds: no device is called before the discrete side
+    /// starts, which gives the discrete pins its functions write (the values params alone give among them).
+    fn positions(&mut self, _state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<(AnalogReference, AnalogReference)>> {
+        let mut positions = self.circuit.abi.analog.plan().pattern();
+        let mut added = Vec::new();
+        self.push_solver_stamps(&mut added);
+        positions.extend(added.into_iter().filter_map(|stamp| match stamp {
+            Stamp::Matrix(row, column, _) => Some((row, column)),
+            Stamp::RightHandSide(..) => None,
+        }));
+        Ok(positions)
     }
 
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {

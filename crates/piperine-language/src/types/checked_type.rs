@@ -342,8 +342,8 @@ impl CheckedType {
             // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
             (CheckedType::GenericFloat { width }, other) | (other, CheckedType::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
-            // a range fits by its elements, whichever bounds it has: they are one type (H.9), and the elaborator refuses to run through one
-            // with no end; an iterator fits by its elements where it runs backwards when that is wanted
+            // a range fits by its elements, whichever bounds it has: they are one type (H.9), and an iteration over one with
+            // no end stops the run; an iterator fits by its elements where it runs backwards when that is wanted
             (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) => found.fits(wanted),
             (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => (*found_reversible || !*wanted_reversible) && found.fits(wanted),
             (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
@@ -875,6 +875,15 @@ impl CheckedType {
                 CheckedType::Array(Box::new(element.read_value()), length.clone())
             }
             other => other.clone(),
+        }
+    }
+
+    /// What a parameter of this type holds when the call leaves it out: of a reference to a carrier that may be left out, the
+    /// optional of the value the carrier reads (§3.2.8); of any other type, the type.
+    pub(crate) fn optional_read(&self, design: &Design) -> CheckedType {
+        match self.optional_payload(design) {
+            Some(carrier @ CheckedType::Carrier { .. }) => Self::optional(design, carrier.read_value()).unwrap_or_else(|| self.clone()),
+            _ => self.clone(),
         }
     }
 

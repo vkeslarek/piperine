@@ -217,6 +217,7 @@ impl StructureLowering<'_, '_, '_> {
         named.values.let_sources = scope.values.let_sources.clone();
         named.digital.handles = scope.digital.handles.clone();
         named.digital.references = scope.digital.references.clone();
+        named.digital.array_indexes = scope.digital.array_indexes.clone();
         let mut placing = self.placing_scope(named);
         let Some(module) = self.placed_module(call, self.state.constants.frame_params()) else { return false };
         let index = self.next_child_index();
@@ -466,7 +467,7 @@ impl StructureLowering<'_, '_, '_> {
         let multipliers = self.child_multipliers(scope)?;
         let passed = self.lower_given_environment(scope, (module, index), &multipliers, &key_values, &mut given)?;
         let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();
-        let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above)?;
+        let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above, None)?;
         let mut params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
         self.give_multipliers(scope, (index, self.params_of(module).len()), &multipliers, &mut params)?;
         let origin = self.state.locator.origin(file, node.span);
@@ -480,7 +481,7 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone(), frames: self.operator_params(scope.values.frame), multipliers }))
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone().reading_the_instances_of(&caller), frames: self.operator_params(scope.values.frame), multipliers }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).

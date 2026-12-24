@@ -401,7 +401,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The array port of nodes `port` of the frame `index`, connected element by element to `terminals`, the caller's: its shape is
     /// the port's, under the frame's params and generic arguments. Another count is `E0313`. `None` after a diagnostic.
-    fn connect_array_port(&mut self, index: usize, port: DeclarationId, terminals: Vec<piperine_ir::Terminal>) -> Option<()> {
+    pub(super) fn connect_array_port(&mut self, index: usize, port: DeclarationId, terminals: Vec<piperine_ir::Terminal>) -> Option<()> {
         let array = self.state.constants.typed_node_array(port)?;
         let shape = self.digital().declared_shape(&array, index, port, "nodes")?;
         if shape.count() != terminals.len() as u64 {
@@ -428,6 +428,7 @@ impl StructureLowering<'_, '_, '_> {
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
         let outer_params = self.state.constants.set_frame_params(keys);
         self.expand_generation_of(module, index);
+        self.hold_instance_items(index, module);
         self.hold_placed_lengths(index, module);
         let keys_with_lengths = self.frame_bindings(index);
         self.state.structure.body_keys = keys_with_lengths.clone();

@@ -17,6 +17,14 @@ impl EventValueSource {
         }
     }
 
+    /// The print of the module reacting on `head`, with `items` before it, without the entry of `Pair`. The design lists every struct the
+    /// check reached, used or not (`Types::aggregate_types`), before any body is lowered; the check reaches `Pair` through the
+    /// signature of `paired` and `second`. The entry is no error for a struct of events: one held in a reaction body is a value of this type,
+    /// whose fields are the `bool`s its events read as (§13 rule 2, `an_event_held_in_a_reaction_is_whether_it_fired`).
+    fn reaction(items: &str, head: &str) -> String {
+        Head::reaction(items, head).lines().filter(|line| !(line.starts_with("type ") && line.contains("Pair"))).map(|line| format!("{line}\n")).collect()
+    }
+
     /// The lines of `printed` that declare an event, trimmed.
     fn events(printed: &str) -> Vec<&str> {
         printed.lines().map(str::trim).filter(|line| line.starts_with("event E")).collect()
@@ -105,13 +113,27 @@ fn an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is() {
         fn picked(all: [Event; 2]) -> Event { all[1] }\n";
     let (rise, fall) = (Head::reaction("", "clk.rise()"), Head::reaction("", "clk.fall()"));
     for head in ["same(clk.rise())", "same(same(clk.rise()))", "both(clk).0", "paired(clk).a", "same(both(clk).0)"] {
-        assert_eq!(Head::reaction(items, head), rise, "{head}");
+        assert_eq!(EventValueSource::reaction(items, head), rise, "{head}");
     }
     for head in ["second(Pair { a: clk.rise(), b: clk.fall() })", "second(paired(clk))", "both(clk).1", "last(clk)", "picked([clk.rise(), clk.fall()])"] {
-        assert_eq!(Head::reaction(items, head), fall, "{head}");
+        assert_eq!(EventValueSource::reaction(items, head), fall, "{head}");
     }
     assert_eq!(Head::reaction(items, "renamed(clk.rise(), en.rise())"), Head::reaction("", "en.rise() || clk.rise()"), "a name keeps the event it was bound to");
     assert_eq!(Head::reaction(items, "same(clk.rise() && en)"), Head::reaction("", "clk.rise() && en"), "an event is passed with its guard");
+}
+
+#[test]
+fn an_event_given_to_a_generic_function_keeps_the_type_it_was_written_under() {
+    // §3.8.2 with §13 rule 8: `w` is the `W` of the function that writes the call, whatever the `W` of the function it is given to is
+    let items = "trait Watched { fn watched(self, c: Bit) -> Event; }\n#[derive(Repr)] struct Rising { k: f64 }\n#[derive(Repr)] struct Falling { k: f64 }\n\
+        impl Watched for Rising { fn watched(self, c: Bit) -> Event { c.rise() } }\nimpl Watched for Falling { fn watched(self, c: Bit) -> Event { c.fall() } }\n\
+        fn own<W: Watched>(w: W, c: Bit) -> Event { w.watched(c) }\nfn given<W: Watched>(w: W, e: Event) -> Event { e }\nfn both<W: Watched>(w: W, e: Event, c: Bit) -> Event { e || w.watched(c) }\n\
+        fn passed<W: Watched>(w: W, c: Bit) -> Event { own(w, c) }\nfn held<W: Watched>(w: W, c: Bit) -> Event { given(Falling { k: 0.5 }, w.watched(c)) }\n\
+        fn joined<W: Watched>(w: W, c: Bit) -> Event { both(Falling { k: 0.5 }, w.watched(c), c) }\n";
+    for (head, written) in [("passed(Rising { k: 0.5 }, clk)", "clk.rise()"), ("held(Rising { k: 0.5 }, clk)", "clk.rise()"), ("joined(Rising { k: 0.5 }, clk)", "clk.rise() || clk.fall()")] {
+        let (found, written) = (Head::reaction(items, head), Head::reaction("", written));
+        assert_eq!(EventValueSource::events(&found), EventValueSource::events(&written), "{head}");
+    }
 }
 
 #[test]
@@ -119,7 +141,7 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     // §13 rule 8: the selector of an `Event` the run chooses is read in the microstep the event fires in, so each arm's event is
     // guarded by what selects the arm; a choice that folds is its arm
     let items = "fn same(e: Event) -> Event { e }\nfn pick(c: Bit, s: Bit) -> Event { match s { true => c.rise(), false => c.fall() } }\n";
-    let written = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    let written = Head::chosen_by_en();
     for head in ["(if en { clk.rise() } else { clk.fall() })", "same(if en { clk.rise() } else { clk.fall() })", "(if en { (clk.rise(), clk.fall()) } else { (clk.fall(), clk.rise()) }).0"] {
         assert_eq!(Head::reaction(items, head), written, "{head}");
     }
@@ -127,9 +149,8 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     assert_eq!(Head::reaction(items, "(if true { clk.rise() } else { clk.fall() })"), Head::reaction("", "clk.rise()"));
     // held by a module-body `let`
     let held = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let e = if en { clk.rise() } else { clk.fall() }; }\ndigital for Top { on e { q <- true; } }\n";
-    let direct = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { }\ndigital for Top { on (clk.rise() && en) || (clk.fall() && !en) { q <- true; } }\n";
-    let (held, direct) = (EventValueSource::printed(held), EventValueSource::printed(direct));
-    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&direct));
+    let held = EventValueSource::printed(held);
+    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&written));
 }
 
 #[test]
@@ -149,15 +170,15 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
     // tuple, of a tuple in a struct, of an array, of what a pattern took out of an `Option`; an assignment of the whole takes the
     // place of the ones before it. No head of `M` reads `en` as an event otherwise
     let items = "struct Held { n: i32, pair: (Event, bool) }\n\
-        fn on(p: (Event, bool)) -> bool { p.1 }\n\
+        fn given(p: (Event, bool)) -> bool { p.1 }\n\
         fn first(all: [Event; 2], e: bool) -> bool { e }\n";
     for body in [
-        "let p = (c.rise(), e); p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() }",
-        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if on(h.pair) { c.rise() } else { c.fall() }",
-        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if on(h.pair) { c.rise() } else { c.fall() }",
+        "let p = (c.rise(), e); p.0 = s.rise(); if given(p) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if given(h.pair) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if given(h.pair) { c.rise() } else { c.fall() }",
         "let all = [c.rise(), c.fall()]; all[1] = s.rise(); if first(all, e) { c.rise() } else { c.fall() }",
-        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() } } None => c.fall() }",
-        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if on(p) { c.rise() } else { c.fall() }",
+        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if given(p) { c.rise() } else { c.fall() } } None => c.fall() }",
+        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if given(p) { c.rise() } else { c.fall() }",
     ] {
         let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
         let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();

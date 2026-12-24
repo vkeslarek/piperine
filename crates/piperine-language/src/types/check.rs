@@ -21,6 +21,7 @@ use super::analog::AnalogTyping;
 use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
+use super::generics::instance_limit::InstanceLimit;
 use super::pattern::PatternTyping;
 use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams, StructuralSites};
 use super::{CheckedType, Types};
@@ -238,6 +239,8 @@ impl<'d> Checker<'d> {
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
             structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
         }
+        let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
+        let instance_reads = reader.instance_reads(&needed);
         let emits = self.state.modules.emitting();
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);
@@ -246,6 +249,7 @@ impl<'d> Checker<'d> {
         result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
         result.stages = stages;
         result.structural_params = structural_params;
+        result.instance_reads = instance_reads;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
@@ -264,6 +268,7 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         PositionJudge::new(&mut self).judge();
+        InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
         let mut warnings = std::mem::take(&mut self.state.diagnostics.warnings);
         Self::in_source_order(&mut warnings);
@@ -272,8 +277,8 @@ impl<'d> Checker<'d> {
 
     /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
     /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
-    /// alias (§8.6.4). Such a fault is one of the design, not of one top; a checker of its own judges them, so
-    /// the table of the top lists nothing they read.
+    /// alias (§8.6.4), and the arrays of every generic instance written (Appendix C.2.1). Such a fault is one of the design, not of one
+    /// top; a checker of its own judges them, so the table of the top lists nothing they read.
     fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
         self.judges_declarations = true;
         for index in 0..self.state.design.declaration_count() {
@@ -283,6 +288,7 @@ impl<'d> Checker<'d> {
             }
         }
         self.drain();
+        InstanceLimit::new(&mut self).judge_written();
         self.sorted_diagnostics()
     }
 
@@ -313,11 +319,17 @@ impl<'d> Checker<'d> {
         }
     }
 
-    /// Check the worklist until it is empty, then the conflicts between definitions and the coercions of a closure that captures to a
+    /// Check the worklist until it is empty, and with it the hand-written layout of every type the check of a top used; then the conflicts between definitions and the coercions of a closure that captures to a
     /// function pointer, which wait for every value of the check.
     fn drain(&mut self) {
-        while let Some(decl) = self.worklist.queue.pop_front() {
-            self.declaration(decl);
+        loop {
+            while let Some(decl) = self.worklist.queue.pop_front() {
+                self.declaration(decl);
+            }
+            // a check that judges declarations is seeded with the ones it judges, every `impl` among them
+            if self.judges_declarations || !self.trait_typing().reach_hand_written_reprs() {
+                break;
+            }
         }
         self.modules().record_conflicts();
         self.expressions().refuse_capturing_pointers();

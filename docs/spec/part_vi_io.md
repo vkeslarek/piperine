@@ -96,7 +96,10 @@ definition and no `!` form (Appendix A.1 rule 4).
    name (§22.6).
 3. **When.** An output runs when the code around it runs: once per firing in a reaction; once
    per time point in `on settle()`; at every evaluation in `analog`. The last includes
-   iterations and steps that are later rejected, which is how non-convergence is debugged.
+   iterations and steps that are later rejected, which is how non-convergence is debugged. In a
+   loop it runs at every iteration, and every record is delivered, in the order written; the
+   records one evaluation of one instance may write are bounded (Appendix C.2.1), and one more is
+   a panic (`E0105`), never a dropped record.
 4. **Only reactions decide.** A record written from `analog` depends on the path Newton took.
    It is a **trace** and nothing more, which is why it reaches neither `sim` nor `checks`
    (static rule 14).

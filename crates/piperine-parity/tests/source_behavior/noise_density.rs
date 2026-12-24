@@ -108,3 +108,11 @@ fn each_copy_of_a_noise_in_an_unrolled_for_is_a_source_of_its_own() {
     DensityBenches::assert_density_at_multiplicity("GuardedLoopBench", None, 2.0);
     DensityBenches::assert_density_at_multiplicity("LoopVariableBench", None, 1.0);
 }
+
+#[test]
+fn a_contribution_beside_an_assignment_is_no_code_of_a_density() {
+    // ABI §6.6 rule 4: `terms` alone writes the contributions. The densities and the operating-point variable `k` read a local assigned under
+    // an `if` that also contributes noise: their functions hold the assignment and not the contributions, whose inputs they do not read,
+    // so the design compiles, and the three sources of `1e-18` add to `3e-18`
+    DensityBenches::assert_matches_the_inline_density("AssignedBench");
+}

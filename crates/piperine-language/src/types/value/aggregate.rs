@@ -15,6 +15,8 @@ use super::ExpressionTyping;
 use super::lengths::EvaluatedInteger;
 use crate::evaluation::ConstPosition;
 use super::call::{CallParameters, PositionalCallee};
+use crate::types::generics::constant_reads::ConstantReads;
+use crate::types::generics::tables::GenericsTables;
 use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
@@ -118,6 +120,16 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = self.state.result.layouts.get(&owner) {
             return Some(found.clone());
         }
+        // the lengths the fields write are over the parameters of `owner`, whichever item names it first
+        let scope = GenericsTables::scope_of(self.state.design, owner);
+        let outer = self.state.generics.replace_generic_item(scope);
+        let fields = self.typed_fields(owner);
+        self.state.generics.replace_generic_item(outer);
+        fields
+    }
+
+    /// The fields `owner` declares, typed and kept in the table of layouts; `None` after a diagnostic.
+    fn typed_fields(&mut self, owner: DeclarationId) -> Option<Vec<FieldType>> {
         let mut fields: Vec<FieldType> = Vec::new();
         let mut ok = true;
         for child in self.state.design.declaration_data(owner).children.clone() {
@@ -191,8 +203,15 @@ impl ExpressionTyping<'_, '_> {
         if let Some(count) = self.fold_length(len) {
             return self.length_within_limit(file, len, u128::from(count)).map(Some);
         }
-        if let Some(length) = self.generic_length(len).or_else(|| self.module_param_length(len)) {
-            return Some(Some(length));
+        if let Some(parameter) = self.generics().generic_parameter_of(len) {
+            return Some(Some(Length::Generic(ConstTerm::Param(parameter))));
+        }
+        // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
+        if let Some(parameter) = self.generics().width_parameter_of(len) {
+            return Some(Some(Length::Generic(ConstTerm::Width(parameter))));
+        }
+        if ConstantReads::of(self.state.design, len).waits_for_the_elaborator() {
+            return self.deferred_length(len);
         }
         match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
             EvaluatedInteger::Value(count) => self.length_within_limit(file, len, count).map(Some),
@@ -224,33 +243,24 @@ impl ExpressionTyping<'_, '_> {
         Some(length)
     }
 
-    /// The length that reads a module param (`[T; n]`, `[T; n + 1]`), left as the expression: the checker types it so the
-    /// elaborator's evaluator reads it, and the elaborator folds it per body variant (§8.1.2, QC2).
-    fn module_param_length(&mut self, len: BodyExpressionId) -> Option<Length> {
-        if !self.generics().reads_module_param(len) {
-            return None;
-        }
+    /// The length `len` that the elaborator folds, left as the expression: over const parameters (`[T; N + 1]`, §3.8.3, D14) when the
+    /// item is instantiated, over a module param (`[T; n + 1]`) per body variant (§8.1.2, QC2). The checker types it, so that the
+    /// evaluator reads it. `Some(None)` for one that is no integer, which counts nothing; `None` when a diagnostic said why it has no
+    /// type.
+    fn deferred_length(&mut self, len: BodyExpressionId) -> Option<Option<Length>> {
         let file = self.file_of_expression(len);
         self.type_deferred(file, len);
-        self.state.result.value_type(len)?;
-        Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
-    }
-
-    /// The length `[T; N]` or `[T; N + 1]` writes when it names const parameters (§3.8.3, D14): a
-    /// generic length, folded when the item is instantiated; `None` for any other expression.
-    fn generic_length(&mut self, len: BodyExpressionId) -> Option<Length> {
-        match self.generics().generic_parameter_of(len) {
-            Some(parameter) => Some(Length::Generic(ConstTerm::Param(parameter))),
-            // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
-            None if let Some(parameter) = self.generics().width_parameter_of(len) => Some(Length::Generic(ConstTerm::Width(parameter))),
-            None if self.generics().mentions_generic_parameter(len) => {
-                let file = self.file_of_expression(len);
-                self.type_deferred(file, len);
-                self.generics().defer_constant(len);
-                Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
-            }
-            None => None,
+        let typed = self.state.result.value_type(len);
+        if typed.is_some_and(|ty| !ty.is_integer()) {
+            return Some(None);
         }
+        let is_typed = typed.is_some();
+        if ConstantReads::of(self.state.design, len).reads_a_generic_parameter() {
+            self.generics().defer_constant(len);
+        } else if !is_typed {
+            return None;
+        }
+        Some(Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len)))))
     }
 
     /// The file and span of a type node.
@@ -511,6 +521,16 @@ impl ExpressionTyping<'_, '_> {
             self.mismatch_text(file, span, "a constant array length", &what);
             return None;
         };
+        // the elaborator evaluates the count, a lone `N` or `T::WIDTH` too, and reads the type the check gave it
+        if matches!(length, Length::Generic(ConstTerm::Param(_) | ConstTerm::Width(_))) {
+            self.type_deferred(file, len);
+        }
+        // the count of a repeat is an array length, so a param it reads is structural (Appendix B.2.1, row 1 †)
+        self.state.positions.note_structural_read(len);
+        if matches!(length, Length::Generic(ConstTerm::Expression(_))) {
+            // a `let` of the module it names may read a value of the run: the judge of the row says so (`E0188`)
+            self.state.positions.note(len, 1, "the length of an array");
+        }
         let ty = ty?;
         Some(CheckedType::Array(Box::new(ty), length))
     }

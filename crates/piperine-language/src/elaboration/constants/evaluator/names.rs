@@ -37,6 +37,9 @@ impl ConstEval<'_, '_> {
             return self.associated_value(expr, read);
         }
         let PomResolution::Declaration(decl) = res else {
+            if let Some(node) = self.named_node(expr, bindings) {
+                return Ok(node);
+            }
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         match &self.design.declaration_data(decl).kind {
@@ -104,11 +107,17 @@ impl ConstEval<'_, '_> {
 
     /// What the operand `expr` is when it ran before this evaluation (`Bindings::held`); `None` for one that did not.
     pub(super) fn held_operand(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        Some(match bindings.held(expr)?.clone() {
+        let held = bindings.held(expr)?.clone();
+        Some(self.held_value(expr, held))
+    }
+
+    /// The value `held` is in this evaluation, for the read at `expr`.
+    pub(super) fn held_value(&mut self, expr: BodyExpressionId, held: HeldConstant) -> Result<TypeConstant, ConstFault> {
+        match held {
             HeldConstant::Known(constant) => Ok(constant),
             HeldConstant::Composite(tree) => Ok(self.adopt(&tree)),
             HeldConstant::AtRun => Err(ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() }),
-        })
+        }
     }
 
     /// A function parameter or a binding read at `expr`.
@@ -128,6 +137,7 @@ impl ConstEval<'_, '_> {
             (None, None) if self.probing() && matches!(self.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) => Ok(self.unknown_input(expr, decl)),
             // a probe reads a local of a body as the flow left it (`flow_reads.rs`)
             (None, None) if self.probing() && Self::body_let_source(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
+            (None, None) if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
@@ -141,6 +151,7 @@ impl ConstEval<'_, '_> {
             Some(value) => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
             None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
+            None if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }

@@ -20,7 +20,6 @@ use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::analog::symbolic::{SymbolicDecision, SymbolicFlow, SymbolicPass, SymbolicSelector, SymbolicStep, SymbolicTarget};
 use crate::elaboration::analog::unroll::DEPTH;
-use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::digital::events::Disjunct;
 use crate::elaboration::constants::{CountedRange, HeldConstant};
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -184,7 +183,7 @@ impl FunctionLowering<'_, '_, '_> {
         let held_type = self.typed(given);
         let mut constant = HeldConstant::AtRun;
         let held = if held_type.as_ref().is_some_and(|held| self.digital().holds_event(held)) {
-            HeldOperand::Event(EventSourceBinding::here(scope, given))
+            HeldOperand::Event(self.digital().event_bound_here(scope, given))
         } else if held_type == Some(CheckedType::Str) && self.digital().is_text_known(scope, given) {
             let text = self.digital().text_of(scope, given)?;
             constant = self.state.constants.hold_text(&text);
@@ -324,7 +323,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// `tests`, in order, join the guard of `disjunct` (`DigitalLowering::guard_under`); `locals` is how many locals the
     /// scope held before they were lowered.
     fn guard_by_tests(&mut self, scope: &ElaboratorScope, tests: Vec<LoweredExpr>, locals: usize, disjunct: &mut Disjunct) {
-        let mut digital = self.digital();
+        let digital = self.digital();
         let outer = tests.into_iter().map(|test| digital.conjunct(scope, test, locals)).collect();
         digital.guard_under(outer, disjunct);
     }
@@ -352,6 +351,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// forks the run per arm, the event of arm `k` guarded by the tests that select it: no earlier arm matched and this one did, its
     /// guard included. The names a pattern binds are read as the values they are bound to. `None` after a diagnostic.
     fn run_event_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
+        let reachable = self.analog().reachable_arms(scope, scrutinee, arms)?;
+        let arms = reachable.as_slice();
         if let Some(selected) = self.selected_arm(scope, scrutinee, arms)? {
             let arm = &arms[selected];
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
@@ -402,7 +403,7 @@ impl FunctionLowering<'_, '_, '_> {
             let Some(guard) = arm.guard else { return Some(Some(position)) };
             let before = Environment::of(scope);
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
-            let held = self.analog().folded_decision(scope, guard);
+            let held = self.analog().folded_choice(scope, guard);
             before.restore(scope);
             match held {
                 Some(true) => return Some(Some(position)),
@@ -472,7 +473,7 @@ impl FunctionLowering<'_, '_, '_> {
             None => {
                 let Some(CheckedType::Array(_, length)) = self.typed(iter) else { return self.unknown_passes(scope, span) };
                 let Some(count) = length.fixed() else { return self.unknown_passes(scope, span) };
-                (usize::try_from(count).ok(), None, Some(EventSourceBinding::here(scope, iter)))
+                (usize::try_from(count).ok(), None, Some(self.digital().event_bound_here(scope, iter)))
             }
         };
         let Some(end) = end.filter(|end| *end <= MOST_PASSES) else {

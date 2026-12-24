@@ -100,7 +100,6 @@ impl CarrierTyping<'_, '_> {
             }
             // a type parameter bound by `Repr` is a type with one (`fn f<T: Repr>(a: Bit<T>)`, §3.8.6)
             v if self.trait_typing().repr_levels(v).is_some() || matches!(v, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&crate::types::GenericBound::Repr)) => {
-                self.trait_typing().reach_hand_written_repr(v);
                 Some(value)
             }
             other => {

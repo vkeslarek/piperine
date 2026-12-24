@@ -962,7 +962,7 @@ impl CallParameters {
     /// `offset`-th parameter or port on, one per type of `types`: each named as it is declared, the trailing run of those
     /// whose type implements `Omittable` optional (§3.2.2), a wrong count `E0141`.
     pub(in crate::types) fn declared(typing: &mut ExpressionTyping<'_, '_>, declaration: DeclarationId, offset: usize, types: &[CheckedType]) -> CallParameters {
-        let omitted: Vec<Option<Instantiation>> = types.iter().map(|ty| typing.omission(ty)).collect();
+        let omitted: Vec<Option<Instantiation>> = types.iter().map(|ty| typing.omission(&ty.optional_read(typing.state.design))).collect();
         Self::declared_with(typing.state.design, declaration, offset, omitted)
     }
 

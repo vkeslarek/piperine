@@ -124,7 +124,8 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) resolved_arrays: BTreeMap<DeclarationId, (u32, super::carrier_arrays::ArrayShape)>,
     /// The terminal of the body each node port and node `signal` declaration of `module` is: frame
     /// 0's are the body's own nodes; a hoisted frame's node port is the caller's terminal for its
-    /// argument, and its node `signal` a node the body gained (`hoist.rs`).
+    /// argument, and its node `signal` a node the body gained (`hoist.rs`); a reach frame's node port is the terminal its
+    /// placement connects too (`reach/port_nodes.rs`).
     pub(in crate::elaboration) nodes: BTreeMap<DeclarationId, Terminal>,
     /// The nodes of each published `analog` `let` of `module`, one for each `f64` of its value (`reach/published_lets.rs`).
     pub(in crate::elaboration) published: BTreeMap<DeclarationId, Vec<Terminal>>,
@@ -172,6 +173,10 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// For a reach frame below another (`reach/fields.rs`), the placement it stands for in the parent reach frame and the ordinals of its
     /// iteration there: a child of a child, reached through the chain of `parent`s up to the frame of a child of the body.
     pub(in crate::elaboration) placement: Option<(DeclarationId, Vec<u64>)>,
+    /// For a reach frame, the call that places its module: what its node ports are connected to (`reach/port_nodes.rs`).
+    pub(in crate::elaboration) connection: Option<BodyExpressionId>,
+    /// The node ports of a reach frame whose connection is being read, which no other read of it goes through.
+    pub(in crate::elaboration) connecting: BTreeSet<DeclarationId>,
     /// The loop variables of the unrolled analog loops the placement sat in when it was hoisted,
     /// each a constant: what the caller's expressions of its inputs read (`unroll.rs`).
     pub(in crate::elaboration) unrolled: Bindings,
@@ -180,6 +185,8 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) loop_ordinals: Vec<u64>,
     /// The lengths its module reads through the instances it places (`structure/reach/placed_lengths.rs`).
     pub(in crate::elaboration) placed: crate::elaboration::constants::PlacedLengths,
+    /// The items its module reads of the instances it places (`structure/reach/instance_items.rs`), and no other binding.
+    pub(in crate::elaboration) instance_items: Bindings,
     /// What the generation of the frame's module unrolls into while the frame is not the one being lowered (parked by `enter_frame`;
     /// `StructureTables::generated` holds the active frame's, `hoist.rs`).
     pub(in crate::elaboration) generated: crate::elaboration::structure::generation::GeneratedItems,
@@ -246,7 +253,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, connection: None, connecting: BTreeSet::new(), unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), instance_items: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 

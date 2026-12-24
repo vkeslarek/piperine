@@ -23,6 +23,7 @@ mod noise_density;
 mod operands;
 mod partial;
 mod reactions;
+mod recorded_deviations;
 mod slew;
 mod spice_temperature;
 mod switch;

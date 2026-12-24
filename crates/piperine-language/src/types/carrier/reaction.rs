@@ -3,7 +3,6 @@
 //! definition (`E0222`, `E0220`), the value type of its target (`E0432`) and an `f64` delay
 //! (`E0433`); a carrier is driven by definitions or by commits of a module, never both (`E0221`).
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyExpressionId, FileId, ReactionData};
 
 use crate::types::check::TypeCheckContext;
@@ -41,7 +40,7 @@ impl CarrierTyping<'_, '_> {
             return;
         }
         // a commit through a bound reference writes the carriers the reference may stand for (§3.1.6, P2.8), and one to an element
-        // of a `let` of an array of carriers that element of the array it stands for
+        // of a `let` of an array of carriers that element of the array it stands for, or the carrier written there
         if let Some(binding) = self.modules().reference_binding_named(place) {
             let places = self.modules().referenced_places(binding);
             self.commit_through_reference(file, place, places, value, after);
@@ -81,13 +80,18 @@ impl CarrierTyping<'_, '_> {
     /// A commit written through a reference, the place `place`: each carrier the reference may stand for, one of `places`, is a
     /// target of the commit.
     fn commit_through_reference(&mut self, file: FileId, place: BodyExpressionId, places: Option<Vec<BodyExpressionId>>, value: BodyExpressionId, after: Option<BodyExpressionId>) {
-        let Some(targets) = places.and_then(|places| self.referenced_targets(&places)) else {
+        let Some(targets) = places.and_then(|places| self.referenced_targets(place, &places)) else {
             let span = self.state.design.expression_node(place).span;
-            self.refuse(file, span, ValueForm::ReferenceOfUnknownCarriers);
+            // a name bound to what is no carrier was refused where it is bound
+            if self.state.diagnostics.count() == 0 {
+                let message = "a commit through a reference whose carrier is computed: a carrier is named, or chosen by an `if`, a `match`, a `loop` or a function that gives it with no recursion (§1.4.7, §3.1.5)".to_string();
+                self.coded(file, "E0133", span, message, "no carrier named");
+            }
             self.committed_value(file, None, value, after);
             return;
         };
         self.committed_value(file, targets.first().map(|(_, target)| target), value, after);
+        self.drives_with_the_same_impl(&targets, value);
         if let Some((_, target)) = targets.first() {
             self.state.result.expressions[place.index()] = Some(target.held.clone());
         }
@@ -97,12 +101,27 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// The target each of `places` is for a commit, with the place; one that may not be driven is reported and left out. `None` when
-    /// a place names an element of an array of carriers that is not known where it is written.
-    fn referenced_targets(&mut self, places: &[BodyExpressionId]) -> Option<Vec<(BodyExpressionId, DriveTarget)>> {
+    /// Every resolved carrier of `targets` is driven with the `impl Resolve` the value `value` picked for the first: the reference has
+    /// one type, so they are carriers of one nature (§5.2.15).
+    fn drives_with_the_same_impl(&mut self, targets: &[(BodyExpressionId, DriveTarget)], value: BodyExpressionId) {
+        let Some(picked) = self.state.result.drive_impl(value) else { return };
+        for (_, target) in targets.iter().skip(1) {
+            self.state.result.carrier_drive_impls.entry(target.carrier).or_default().push(picked);
+        }
+    }
+
+    /// The target each of `places` is for a commit written at `written`, with the place; one that may not be driven is reported and
+    /// left out. `None` when a place names an element of an array of carriers that is not known where it is written.
+    fn referenced_targets(&mut self, written: BodyExpressionId, places: &[BodyExpressionId]) -> Option<Vec<(BodyExpressionId, DriveTarget)>> {
         let mut targets = Vec::new();
         for place in places.iter().copied() {
-            let found = if self.names_through_a_let(place) { self.targets_through_a_let(place, "commit")? } else { self.drive_target(place, "commit").into_iter().collect() };
+            let found = if self.is_written_array(place) {
+                self.targets_through_a_let(written, place, "commit")?
+            } else if self.names_through_a_let(place) {
+                self.targets_through_a_let(place, place, "commit")?
+            } else {
+                self.drive_target(place, "commit").into_iter().collect()
+            };
             targets.extend(found.into_iter().map(|target| (place, target)));
         }
         Some(targets)

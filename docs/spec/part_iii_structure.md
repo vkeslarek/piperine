@@ -207,7 +207,8 @@ argument, a generation range or condition, an array length, a param default and 
   when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
   and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
-  not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
+  not feed it. A param read through an instance (`g.n`, §8.2.8) in such a position is structural in the
+  module of `g`, as one read there is (PARA REVISÃO, 2026-12-23). One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3), which is **exception** 11. A structural param is fixed at elaboration; a host
   `set` of it during a run is refused (§8.1.24).
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
@@ -372,7 +373,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   The four restatements of this rule (the paragraph above §8.2.11, §8.1.12, §8.3.4's table and
   §8.3.9) state the same row of Appendix B.2.1 and add nothing to it.
 - **§8.2.6** A definition between carriers of the same width and different types is written with
-  the stdlib `cast` (§22.1): `byte = cast(sh);`. There is no implicit conversion.
+  the stdlib `cast` (§22.1): `byte = cast::<_, u8>(sh).unwrap();`. The receiver of `unwrap` has no
+  expected type, so the target is written (§1.4.4). There is no implicit conversion.
 - **§8.2.9** An anonymous definition obeys every rule of a definition without `after`. Its carrier
   belongs to the parent, has no name, and is read only by the port it is connected to.
 - **§8.2.10** The target `place` of a definition or a commit **MUST** name a discrete carrier, or an
@@ -449,7 +451,10 @@ expression" survive only as a reading of that order: a **discrete expression** i
   a public carrier, a public param or a public named expression, probe a public node, and attach its
   own branches to a public node. A parent never writes a child's drive and never contributes to a
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
-  (§21). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
+  (§21). Where a constant is needed (Appendix B.2.1, rows 1 and 8), a param or a named expression of a
+  placed instance is one: it has the value the placement gives it, in any order of the source; items
+  that need one another are `E0332`, and one that reads a value of the run is `E0188` (PARA REVISÃO,
+  2026-12-23). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
   end reads as it does one level down, a `pub let` in the reader's context. The one item read
   without `pub` is a named `let` at the top level of an `analog` block of the child, at
@@ -461,13 +466,14 @@ expression" survive only as a reading of that order: a **discrete expression** i
   each `f64` of it from a potential the child contributes; the two give one value. The child
   computes it where the reader cannot: the value reads a branch flow or `inflow()`, which is the
   flow of the child's branch, it places a module, a noise source or an `ac_stim`, of which there is
-  one, it needs a local where the reading code binds none, or a run param of the host gives a
-  value to what it is made from and the reader is below the top. Such a `let` with a part that is no `f64` (a
+  one, or it needs a local where the reading code binds none. Such a `let` with a part that is no `f64` (a
   `bool`, an integer, an enum, a `str`) has no potential to be read from: `E0460` at the read. A name that is
   no top-level `let` of an `analog` block is `E0343`, or `E0161` where the child was placed through a
-  callable param and its module lacks it. A value the reader computes takes a literal or a default param of the
+  callable param and its module lacks it. A value the reader computes, and a public param or named expression it
+  reads, takes a literal or a default param of the
   child at its value at elaboration, so a host write of such a param after the session opened is
-  `E0803` naming the reader; a run param of it reaches every reader (PARA REVISÃO, SM-29).
+  `E0803` naming the reader, as is one of a param of an instance between the two that the placement of the child
+  passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth (PARA REVISÃO, SM-29).
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
@@ -568,7 +574,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 **Examples**
 
-```rust
+```rust,complete
 /// Clock buffer and two flip-flops: the buffer settles before either reaction runs.
 module Shift2(in clk: Bit, in d: Bit, out q2: Bit = false) {
     signal clk2: Bit;
@@ -583,7 +589,7 @@ digital for Shift2 {
 /// Shift register, LSB first: the register is the array, the byte a cast of it.
 module UartShift(in clk: Bit, in rx: Bit, out byte: Bit<u8>) {
     signal sh: [Bit; 8] = [false; 8];
-    byte = cast(sh).unwrap();
+    byte = cast::<_, u8>(sh).unwrap();
 }
 digital for UartShift { on clk.rise() { sh[7] <- rx; for k in 0..7 { sh[k] <- sh[k + 1]; } } }
 

@@ -8,7 +8,7 @@
 //!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
 //!   instance, hoisted by the existing rule and numbered in unrolled order (D16). A trip count that
 //!   does not fold is `E0416`, the one code of §11 rule 12, whatever the loop holds. A loop that holds
-//!   none of them stays a loop in the IR.
+//!   none of them stays a loop in the IR, but one of known count that makes function values each pass has its own of (§14.2.1).
 //! * A recursion that makes no structure is a residual recursive function in `analog` as anywhere else: the IR holds a
 //!   function that calls itself, and a run bounds its depth.
 //! * A call from an `analog` block of a function that reaches a recursion that makes structure (a site of `core_sites.rs`, an
@@ -79,7 +79,7 @@ impl AnalogLowering<'_, '_, '_> {
             _ => return None,
         };
         let counted = matches!(&node.kind, BodyExpressionKind::For { iter, .. } if matches!(self.state.design.expression_node(self.peel_parentheses(*iter)).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }));
-        if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body))) {
+        if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body)) || self.makes_functions_in_known_passes(scope, &node.kind)) {
             return None;
         }
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
@@ -119,8 +119,36 @@ impl AnalogLowering<'_, '_, '_> {
         inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some()) || inside.iter().any(|expr| self.functions().gives_event(*expr))
     }
 
-    /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`, `raises_an_order`): the
-    /// bounds of each.
+    /// Whether the loop `kind` counts between bounds known at elaboration and its body makes function values each pass has its own of. One
+    /// whose count is not known stays a loop of the run, where making such a value is refused (`value/numbered_functions.rs`).
+    fn makes_functions_in_known_passes(&mut self, scope: &ElaboratorScope, kind: &BodyExpressionKind) -> bool {
+        let BodyExpressionKind::For { iter, body, .. } = kind else { return false };
+        let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.peel_parentheses(*iter)).kind else { return false };
+        if !self.makes_functions_by_pass(body) {
+            return false;
+        }
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        [low, high].into_iter().all(|bound| self.state.constants.value(bound, &bindings).is_ok())
+    }
+
+    /// Whether `body` makes a function value held as a number that a loop of the run cannot hold: a closure that keeps what it captured in
+    /// the pass, or any where the body calls such a value, which may be one an earlier pass made.
+    fn makes_functions_by_pass(&self, body: &BlockNode) -> bool {
+        let inside = self.body_expressions(body);
+        let names_a_function = |expression: BodyExpressionId| self.declaration_of_path(expression).is_some_and(|named| matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)));
+        let callees: BTreeSet<BodyExpressionId> = inside.iter().filter_map(|expression| match &self.state.design.expression_node(*expression).kind {
+            BodyExpressionKind::Call { callee, .. } => Some(*callee),
+            _ => None,
+        }).collect();
+        let calls_a_value = callees.iter().any(|callee| !names_a_function(*callee) && self.is_numbered(*callee));
+        inside.into_iter().filter(|expression| !callees.contains(expression)).any(|expression| match self.state.design.expression_node(expression).kind {
+            BodyExpressionKind::Closure { .. } => self.is_numbered(expression) && (calls_a_value || self.state.types.closure_captures(expression).is_none_or(|captured| !captured.is_empty())),
+            _ => calls_a_value && names_a_function(expression) && self.is_numbered(expression),
+        })
+    }
+
+    /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`, `raises_an_order`,
+    /// `makes_functions_by_pass`): the bounds of each.
     pub(in crate::elaboration) fn unrolled_loop_ranges(&mut self, module: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
         let design = self.state.design;
         let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return Vec::new() };
@@ -134,7 +162,7 @@ impl AnalogLowering<'_, '_, '_> {
                 for expr in crate::pom::BodyWalk::new(design).statement_own_expressions(statement) {
                     let BodyExpressionKind::For { iter, body, .. } = &design.expression_node(self.peel_parentheses(expr)).kind else { continue };
                     let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = design.expression_node(self.peel_parentheses(*iter)).kind else { continue };
-                    if self.adds_structure(body) || self.raises_an_order(body) || self.may_give_events(body) {
+                    if self.adds_structure(body) || self.raises_an_order(body) || self.makes_functions_by_pass(body) || self.may_give_events(body) {
                         ranges.push((low, high));
                     }
                 }
@@ -394,8 +422,8 @@ impl AnalogLowering<'_, '_, '_> {
         for (argument, constant) in arguments.into_iter().zip(folded) {
             let parameter = argument.parameter();
             let constant = constant.filter(|_| matches!(argument, InlinedArgument::Value { .. }));
+            // what the parameter stood for at the level around is gone with this (`InlinedArgument::bind`)
             argument.bind(scope);
-            scope.values.unrolled.unbind(parameter);
             if let Some(value) = constant {
                 scope.values.unrolled.bind(parameter, value);
             }

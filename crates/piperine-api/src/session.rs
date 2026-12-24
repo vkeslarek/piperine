@@ -346,16 +346,6 @@ impl ParamTarget {
         }
     }
 
-    /// `E0803` for a run param the elaboration cannot hand to a read that took the value: one read by an instance below the
-    /// top, whose body its instances share, or one leaf of a composite param.
-    pub(crate) fn refuse_unreached_run_param(&self, ir: &Ir) -> Result<(), Failure> {
-        let Some(reader) = self.param.reader(ir) else { return Ok(()) };
-        if reader == ir.top().path() && self.leaf.is_none() {
-            return Ok(());
-        }
-        Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, and a run param reaches such a read only for a whole param read by the top: give the value in the source", self.param.label()) })
-    }
-
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
     /// it, then what remains as the leaf (`num[2]`, `x`, `0`, `[1]`). With no instance path left the param is `top`'s own.
     fn leaf(ir: &Ir, top: &str, entry: &str) -> Option<ParamTarget> {
@@ -553,6 +543,7 @@ impl Session {
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
+        context.reads_variables = probes.iter().any(|probe| matches!(probe, Probe::OperatingPointVariable { .. }));
         let table = joint.commit(compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
         // the columns of a transient are its probes; every other table names its own

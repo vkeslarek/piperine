@@ -12,8 +12,10 @@ mod function_constants;
 mod function_results;
 mod generated;
 mod given_lengths;
+mod instance_reads;
 mod methods;
 mod names;
+mod nodes;
 mod numbers;
 pub(in crate::elaboration) mod operator_plan;
 mod options;
@@ -112,7 +114,7 @@ pub struct ConstEval<'d, 't> {
 use std::sync::Arc;
 
 use crate::pom::{ConstData, DeclarationKind, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{CheckedType, ConstTerm, GenericValue, WrittenNumber};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -217,25 +219,28 @@ impl<'d, 't> ConstEval<'d, 't> {
         let params = self.frame_params.clone();
         match self.value(expr, &params) {
             Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
-            Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(expr, wide)?.ok(),
+            Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(&self.typed(expr)?, wide)?.ok(),
             _ => None,
         }
     }
 
-    /// An evaluator that knows only `numbers`: the value of each const parameter and each param of a module, and the level count of
-    /// each type parameter, which its `T::WIDTH` reads (§2). The literal variables a check in progress left in `types` are read
+    /// An evaluator that knows only `values`: the number of each const parameter and each param of a module, and the type of each
+    /// type parameter, whose constants an expression reads, with the level count its `T::WIDTH` is (§2). The literal variables a check in progress left in `types` are read
     /// as it settled them.
-    pub(crate) fn over_numbers(design: &'d Design, types: &'t Types<'d>, numbers: &BTreeMap<DeclarationId, u128>) -> Self {
+    pub(crate) fn over_numbers(design: &'d Design, types: &'t Types<'d>, values: &FoldValues) -> Self {
         let mut evaluator = ConstEval::new(design, types);
         evaluator.substitution = types.settled_literals().clone();
-        for (declaration, number) in numbers {
-            let value = i128::try_from(*number).ok();
-            match &design.declaration_data(*declaration).kind {
+        for (parameter, given) in values.types() {
+            evaluator.substitution.bind(parameter, GenericValue::Type(given.clone()));
+        }
+        for (declaration, number) in values.numbers() {
+            let value = i128::try_from(number).ok();
+            match &design.declaration_data(declaration).kind {
                 DeclarationKind::GenericParam(GenericParamData::Const { .. }) => {
-                    value.into_iter().for_each(|value| evaluator.substitution.bind(*declaration, GenericValue::Const(ConstTerm::Value(value))));
+                    value.into_iter().for_each(|value| evaluator.substitution.bind(declaration, GenericValue::Const(ConstTerm::Value(value))));
                 }
-                DeclarationKind::Param(_) => value.into_iter().for_each(|value| evaluator.frame_params.bind(*declaration, TypeConstant::Integer(value))),
-                _ => evaluator.given_levels.extend(u32::try_from(*number).ok().map(|levels| (*declaration, levels))),
+                DeclarationKind::Param(_) => value.into_iter().for_each(|value| evaluator.frame_params.bind(declaration, TypeConstant::Integer(value))),
+                _ => evaluator.given_levels.extend(u32::try_from(number).ok().map(|levels| (declaration, levels))),
             }
         }
         evaluator
@@ -258,11 +263,12 @@ impl<'d, 't> ConstEval<'d, 't> {
             },
             ConstTerm::Expression(expression) => self.integer(*expression).and_then(|count| i128::try_from(count).ok()),
             ConstTerm::Given(given) => {
-                let levels = |ty: &CheckedType| {
+                let given_type = |ty: &CheckedType| {
                     let ty = self.substitution.apply(ty);
-                    self.types.repr_levels(&ty).or_else(|| ty.levels())
+                    let levels = self.types.repr_levels(&ty).or_else(|| ty.levels());
+                    (ty, levels)
                 };
-                self.types.fold_with(given.expression(), given.values(&|argument| self.number_of(argument), &levels)).and_then(|count| i128::try_from(count).ok())
+                self.types.fold_with(given.expression(), given.values(&|argument| self.number_of(argument), &given_type)).and_then(|count| i128::try_from(count).ok())
             }
             ConstTerm::Placed(placed) => match self.frame_params.placed(placed)? {
                 PlacedLength::One(number) => Some(number),
@@ -503,6 +509,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
             BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
+            // a node of a bundle or of an array of nodes
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if let Some(node) = self.named_node(expr, bindings) => Ok(node),
+            // an item of a placed instance (`instance_reads.rs`)
+            BodyExpressionKind::Field { .. } if let Some(item) = self.instance_item(expr, bindings) => item,
             BodyExpressionKind::Field { expression: recv, name, .. } => self.field_value(expr, *recv, &name.text, bindings),
             BodyExpressionKind::Index { expression: base, index } => self.index_value(expr, *base, *index, bindings),
             BodyExpressionKind::Range { low: lo, high: hi, inclusive } => self.range_value(*lo, *hi, *inclusive, bindings),

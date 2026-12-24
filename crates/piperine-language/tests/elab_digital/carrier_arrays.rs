@@ -318,6 +318,27 @@ fn element_and_field_commits_lower_to_their_targets() {
 }
 
 #[test]
+fn a_field_of_a_value_with_a_written_repr_is_not_written_alone() {
+    // §2 rule 4: the levels of a one-hot are its `encode`'s, so `st.n` has none of its own; the whole value is committed
+    let src = |write: &str| {
+        format!(
+            "struct S {{ n: u1 }}\n\
+             impl Repr for S {{ const WIDTH: u32 = 2; fn encode(self) -> [bool; 2] {{ [self.n == 0, self.n == 1] }} fn decode(levels: [bool; 2]) -> Option<S> {{ Some(S {{ n: if levels[1] {{ 1 }} else {{ 0 }} }}) }} }}\n\
+             #[derive(Repr)] struct Pair {{ s: S, ok: bool }}\n\
+             module Top(in clk: Bit) {{ signal st: Bit<S> = S {{ n: 0 }}; signal pair: Bit<Pair> = Pair {{ s: S {{ n: 0 }}, ok: false }}; }}\n\
+             digital for Top {{ on clk.rise() {{ {write} }} }}"
+        )
+    };
+    for refused in ["st.n <- 1;", "pair.s.n <- 1;"] {
+        let found = SourceElaboration::run(&src(refused), "Top").expect_err(refused);
+        assert_eq!(SourceElaboration::codes(&found), ["E0112"], "{refused}");
+    }
+    for whole in ["st <- S { n: 1 };", "pair.s <- S { n: 1 };", "pair.ok <- true;"] {
+        assert!(SourceElaboration::run(&src(whole), "Top").is_ok(), "{whole}");
+    }
+}
+
+#[test]
 fn an_element_definition_is_one_drive() {
     // CV-25 AC 3: `bits[0] = a;` is the drive of element 0 only, so element 1 may be driven apart; a definition's
     // element folds, else E0188 names it

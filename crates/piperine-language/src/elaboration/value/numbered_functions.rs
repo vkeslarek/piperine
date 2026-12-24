@@ -1,6 +1,6 @@
 //! Function values held as a number (`numbered_types.rs`): a function value of the run whose body belongs to the code that calls it
-//! (§14.2.1, §1.5.14). Where one is made its number is the value, and what the closure captured is kept in locals declared at the top
-//! of the root, which every call reads: a closure captures by value. A call runs, by an `if` over the number, the body of each function
+//! (§14.2.1, §1.5.14, §3 rule 7). Where one is made its number is the value, and what the closure captured is kept in locals declared at
+//! the top of the root, which every call reads: a closure captures by value. A call runs, by an `if` over the number, the body of each function
 //! the value can be, written out where the call stands, so a site is one of the block and a `ddx` sees the tangents of what the
 //! closure captured (§14.2.3).
 
@@ -120,7 +120,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         if NumberedFunctions::in_a_loop(scope) && (!statements.is_empty() || scope.values.numbered.called_in_a_loop.contains(&value_type)) {
             let span = self.state.design.expression_node(site).span;
-            let message = "a function value whose body belongs to the code that calls it (it holds a site, writes a record or differentiates) is made in a loop whose trip count is not a constant, where each pass would make another (§14.2.1)";
+            let message = "a function value whose body belongs to the code that calls it (it takes a node, holds a site, writes a record or differentiates) is made in a loop whose trip count is not a constant, where each pass would make another (§14.2.1)";
             self.report(scope.values.file, Diagnostic::new("E0416", message.to_string(), span, "a function value made in each pass"));
             return None;
         }
@@ -301,7 +301,7 @@ impl ValueLowering<'_, '_, '_> {
     fn run_numbered_function(&mut self, scope: &mut ElaboratorScope, position: usize, callee: BodyExpressionId, (arguments, result): (&HeldArguments, &ValueType), origin: &IrOrigin) -> Option<LoweredExpr> {
         if scope.values.numbered.running.contains(&position) {
             let span = self.state.design.expression_node(callee).span;
-            let message = "a function value whose body belongs to the code that calls it (it holds a site, writes a record or differentiates) calls itself through its value: the recursion cannot be unrolled (§3 rule 12)";
+            let message = "a function value whose body belongs to the code that calls it (it takes a node, holds a site, writes a record or differentiates) calls itself through its value: the recursion cannot be unrolled (§3 rule 12)";
             self.report(scope.values.file, Diagnostic::new("E0126", message.to_string(), span, "recursion does not fold"));
             return None;
         }
@@ -371,7 +371,6 @@ impl ValueLowering<'_, '_, '_> {
             self.analog().unfoldable_recursion(scope, function, span, "one called with the elements of a sequence is not unrolled");
             return None;
         }
-        self.digital().under_instance(under.as_ref(), |digital| digital.refuse_optional_references(function))?;
         let design = self.state.design;
         let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
         let caller = CapturedNames::of(scope, Substitution::new());
@@ -433,7 +432,8 @@ impl ValueLowering<'_, '_, '_> {
         let is_text = given == CheckedType::Str && self.digital().is_text_known(scope, argument);
         let is_followed = self.digital().is_emitting_callable(scope, argument) || self.analog().intrinsic_callable(scope, argument).is_some();
         let is_sequence = matches!(given, CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Event | CheckedType::Unit | CheckedType::Never | CheckedType::Carrier { .. });
-        !is_text && !is_followed && !is_sequence && self.computed_value_type(&given).is_some()
+        let is_named = self.analog().is_no_value_of_a_run(&given);
+        !is_text && !is_followed && !is_sequence && !is_named && self.computed_value_type(&given).is_some()
     }
 
     // ---- which functions reach a call ----------------------------------------------------------

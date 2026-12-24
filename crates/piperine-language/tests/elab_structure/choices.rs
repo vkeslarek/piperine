@@ -59,8 +59,8 @@ fn eval06_ac2_let_y_n_2_ddt_x_else() {
     // EVAL-06 AC 2: at `N = 1` the design holds no `idt`, nor any history; at `N = 3` it holds one
     let placed = |module: &str, placement: &str| SourceElaboration::ir(&format!("{}{module}\nmodule Top() {{ signal a: Electrical; let m = {placement}; }}", ChosenArm::ITEMS), "Top");
     let operators = |ir: &Ir| ir.instance_at("Top.m").expect("the instance").body().hoisted().len();
-    for (history, count) in [("ddt", 0), ("idt", 1), ("Gain", 1)] {
-        let module = format!("module M<const N: usize>(p: Electrical) {{ let y = if N > 2 {{ {history}(v(p, gnd)) }} else {{ 0.0 }}; }}\nanalog<N> for M<N> {{ i(p, gnd) +> y; }}");
+    for (history, count) in [("ddt(p, gnd)", 0), ("idt(v(p, gnd))", 1), ("Gain(v(p, gnd))", 1)] {
+        let module = format!("module M<const N: usize>(p: Electrical) {{ let y = if N > 2 {{ {history} }} else {{ 0.0 }}; }}\nanalog<N> for M<N> {{ i(p, gnd) +> y; }}");
         let module = |arguments: &str| placed(&module, &format!("M::<{arguments}>(a)"));
         let bare = module("1");
         assert_eq!(operators(&bare), 0, "{history}: {bare}");

@@ -13,7 +13,7 @@
 //! holds them, whatever its fields are.
 
 use piperine_abi::raw::{ShapeField, Str, leaf};
-use piperine_ir::{TypeConstant, Ir, ReprForm, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{TypeConstant, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::widths::NumberLayout;
 
@@ -116,20 +116,6 @@ impl TagWidth {
     }
 }
 
-/// The types whose `Repr` the author wrote.
-struct HandWritten;
-
-impl HandWritten {
-    /// The `width` of the hand-written `Repr` of `ty`, `None` for any other type.
-    fn width(ir: &Ir, ty: &ValueType) -> Option<u32> {
-        let (ValueType::Struct(id) | ValueType::Enum(id)) = ty else { return None };
-        match ir.type_data(*id).repr {
-            ReprForm::HandWritten { width, .. } => Some(width),
-            ReprForm::Derived => None,
-        }
-    }
-}
-
 /// The dotted name of a part of a value: the prefix, a dot, the part, with an empty side dropped.
 struct LeafName;
 
@@ -160,7 +146,7 @@ struct LeafWalk<'ir> {
 impl LeafWalk<'_> {
     /// Places the leaves of `ty` named under `name`; `None` for a type no pin holds.
     fn place(&mut self, ty: &ValueType, name: &str) -> Option<()> {
-        if let Some(width) = HandWritten::width(self.ir, ty) {
+        if let Some(width) = self.ir.hand_written_levels(ty) {
             // the ABI's leaves end at 64 bits: a wider encoding is a type no pin holds
             if width > 64 {
                 return None;
@@ -299,7 +285,7 @@ impl ConstantBytes<'_> {
     /// is not a value of `ty`.
     fn write(&mut self, ty: &ValueType, value: TypeConstant, at: &mut usize) -> Option<()> {
         // a hand-written `Repr` is a constant only as its levels word, which the elaborator computed by running `encode`
-        if let Some(width) = HandWritten::width(self.ir, ty) {
+        if let Some(width) = self.ir.hand_written_levels(ty) {
             let TypeConstant::Integer(levels) = value else { return None };
             if width > 64 || levels < 0 || levels >= 1i128 << width {
                 return None;

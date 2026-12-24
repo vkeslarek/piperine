@@ -114,6 +114,32 @@ fn an_instance_whose_array_is_past_the_limit_is_e0104() {
 }
 
 #[test]
+fn a_generic_instance_past_the_limit_is_one_e0104_wherever_it_is_written() {
+    // Appendix C.2.1: the limit holds for every array type, so for the field of an instance the top reaches (the parameter of a function it
+    // calls) as for one it does not: a parameter, a result, a `let`, an optional or an argument of another instance. Each distinct
+    // instance is judged once, at the field, whose span is reported once
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nstruct Pair<const N: usize> { left: Buffer<N> }\nenum Held<const N: usize> { Empty, Full([f64; N]) }\nstruct Bus<const N: usize> { out d: [Bit; N] }\n";
+    let past = [("E0104".to_string(), "an array of 4294967297 elements".to_string())];
+    let found = |written: &str, statement: &str| -> Vec<(String, String)> {
+        GenericCall::found(&format!("{items}{written}"), statement).into_iter().map(|(code, message)| (code, message.chars().take(past[0].1.len()).collect())).collect()
+    };
+    assert_eq!(found("fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }", "v(o) +> first(None);"), past);
+    for written in [
+        "fn first(b: Buffer<4294967297>, c: Buffer<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>) -> f64 { b.words[0] }",
+        "fn first(b: f64) -> f64 { let c: Buffer<4294967297>? = None; b }",
+        "fn first(b: Pair<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }",
+        "fn first(b: Held<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Bus<4294967297>) -> bool { true }",
+    ] {
+        assert_eq!(found(written, "v(o) +> 1.0;"), past, "{written}");
+    }
+    // the limit itself is within, and a generic item writes no number of elements
+    assert_eq!(found("fn first(b: Buffer<4294967296>) -> f64 { 1.0 }\nfn any<const N: usize>(b: Buffer<N>) -> f64 { 1.0 }", "v(o) +> 1.0;"), Vec::<(String, String)>::new());
+}
+
+#[test]
 fn an_array_of_more_nodes_than_32_bits_number_is_e0104() {
     // Appendix C.2.1: an array holds 2^32 elements, and a body numbers its nodes in 32 bits, so 2^32 nodes have one too many; the
     // count is the product of the lengths, and an array of carriers of the same length is one carrier

@@ -724,7 +724,7 @@ fn the_core_goldens_are_unchanged() {
 
 #[test]
 fn cross_tolerances_lower_to_the_event() {
-    // FIX-12 AC 1 and 2: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)`, `cross(a, None, 1p, 1u)` and a param
+    // FIX-12 AC 1 and 2: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)`, `cross(a, gnd, 1p, 1u)` and a param
     // tolerance lower onto the event; a tolerance left out stays absent (the solver's default).
     let src = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; tt: f64 = 2p; }\n\
                analog for M { potential(over) +> v(a) - 0.5; }\n\
@@ -732,8 +732,8 @@ fn cross_tolerances_lower_to_the_event() {
                  on cross(over) { q <- true; }\n\
                  on cross(over, ttol: 1p) { q <- true; }\n\
                  on cross(over, etol: 1u) { q <- true; }\n\
-                 on cross(over, None, 1p, 1u) { q <- true; }\n\
-                 on cross(over, None, tt, None) { q <- true; }\n\
+                 on cross(over, gnd, 1p, 1u) { q <- true; }\n\
+                 on cross(over, gnd, tt, None) { q <- true; }\n\
                }\n\
                module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -770,14 +770,15 @@ fn a_cross_with_no_etol_takes_the_abstol_of_the_nature_it_crosses() {
                analog for M { potential(over) +> v(a) - 0.5; }\n\
                digital for M {\n\
                  on cross(over) { q <- true; }\n\
-                 on cross(c, None, None, None) { q <- true; }\n\
+                 on cross(c, gnd, None, None) { q <- true; }\n\
                  on cross(gnd, c) { q <- true; }\n\
                  on Watch(over) { q <- true; }\n\
                  on risen(over) { q <- true; }\n\
                  on cross(over, etol: 1u) { q <- true; }\n\
                  on cross(a) { q <- true; }\n\
                }\n\
-               module Top() { signal n: Electrical; signal c: Coarse; signal q: Bit; let m = M(n, c, q); }";
+               module Top() { signal n: Electrical; signal c: Coarse; signal q: Bit; let m = M(n, c, q); }\n\
+               analog for Top { potential(c) +> 1.0; }";
     let ir = SourceElaboration::ir(src, "Top");
     use piperine_ir::{EventSource, Expression};
     let tolerances: Vec<Option<f64>> = Read { ir: &ir }
@@ -880,6 +881,24 @@ impl Head {
         SourceElaboration::ir(&Head::source(functions, head), "M").print_structural()
     }
 
+    /// The reaction on `head`, with the guard of its event `E<k>` written as `guards[k]`: a choice between events reads its
+    /// condition before the test of the event it leads to (§1.8.3), an order no head writes.
+    pub(super) fn guarded_by(head: &str, guards: &[&str]) -> String {
+        let written = |line: &str| {
+            let event = line.trim_start().strip_prefix("event E").and_then(|rest| rest.split_once(' ')).and_then(|(k, _)| k.parse::<usize>().ok());
+            match (event, line.split_once(" guard ")) {
+                (Some(k), Some((fired, _))) => format!("{fired} guard {}\n", guards[k]),
+                _ => format!("{line}\n"),
+            }
+        };
+        Head::reaction("", head).lines().map(written).collect()
+    }
+
+    /// The reaction on the rise of `clk` where `en` holds and on its fall where it does not, each chosen by `en`.
+    pub(super) fn chosen_by_en() -> String {
+        Head::guarded_by("(clk.rise() && en) || (clk.fall() && !en)", &["((en && (!clk.prev())) && clk)", "(((!en) && clk.prev()) && (!clk))"])
+    }
+
     /// The diagnostics the elaboration of `module M` reacting on `head` is refused with.
     fn refusal(functions: &str, head: &str) -> Vec<piperine_language::pom::DesignDiagnostic> {
         SourceElaboration::run(&Head::source(functions, head), "M").expect_err("the event function is refused")
@@ -973,11 +992,13 @@ fn an_event_function_chooses_between_events_by_a_value_decided_at_the_instant() 
     // branch's event guarded by the choice, `(c && e1) || (!c && e2)`; a `let` reassigned in a `for` over constant bounds
     // is read by the choice; a `match` over the carrier is one arm per disjunct
     let by_if = "fn pick(c: Bit, s: Bit) -> Event { if s { c.rise() } else { c.fall() } }\n";
-    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)"));
+    assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::chosen_by_en());
     assert_eq!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction(by_if, "pick(clk, en)"));
     assert_ne!(Head::reaction(by_if, "pick(clk, en)"), Head::reaction(by_if, "pick(en, clk)"), "the choice reads the argument of the call");
     let chain = "fn tier(c: Bit, a: Bit, b: Bit) -> Event { if a { c.rise() } else if b { c.fall() } else { c.changed() } }\n";
-    assert_eq!(Head::reaction(chain, "tier(clk, en, en)"), Head::reaction("", "(clk.rise() && en) || ((clk.fall() && en) && !en) || (clk.changed() && !en && !en)"), "an `else if` nests the choice");
+    let guards = ["((en && (!clk.prev())) && clk)", "((((!en) && en) && clk.prev()) && (!clk))", "((!en) && (!en))"];
+    let nested = Head::guarded_by("(clk.rise() && en) || ((clk.fall() && en) && !en) || (clk.changed() && !en && !en)", &guards);
+    assert_eq!(Head::reaction(chain, "tier(clk, en, en)"), nested, "an `else if` nests the choice");
     let counted = "fn counted(c: Bit, s: Bit) -> Event { let n = 0; for i in 0..3 { n += 1; } if s && n == 3 { c.rise() } else { c.fall() } }\n";
     let found = SourceElaboration::ir(&Head::source(counted, "counted(clk, en)"), "M");
     assert_eq!(Read { ir: &found }.body("M").events().len(), 2, "a `let` built by a `for` and read by the choice: both branches are events");

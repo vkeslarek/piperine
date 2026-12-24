@@ -373,10 +373,11 @@ impl StructureLowering<'_, '_, '_> {
         frame.parent = Some(scope.values.frame);
         frame.prefix = format!("{}{name}.", self.state.structure.frames[scope.values.frame].prefix);
         frame.child = child;
+        frame.connection = Some(call);
         if child.is_none() {
             frame.placement = Some((binding, key.iteration.clone()));
         }
-        // a host's run param reaches the read where the reader is the top, whose paths are known (`frozen_params.rs`)
+        // a host's run param reaches the read where the path of the reader is known (`frozen_params.rs`)
         let host = self.host_path(&frame.prefix);
         // an instance of a generic module reads its names under its own arguments
         if self.is_generic_module(module) {
@@ -459,7 +460,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The nodes of the array of nodes `decl` of the reach frame `frame`, made the first time: one node of the body for each
     /// element, named by the child's path, each bound to the child's own once it is placed. `false` when `decl` is no array
-    /// of nodes of a child (a diagnostic was reported when its length does not fold).
+    /// of nodes of a child (a diagnostic was reported when its length does not fold). An array port is the terminals its placement connects.
     pub(in crate::elaboration) fn reach_node_array(&mut self, frame: usize, decl: DeclarationId) -> bool {
         if self.state.structure.frames[frame].node_shapes.contains_key(&decl) {
             return true;
@@ -471,6 +472,12 @@ impl StructureLowering<'_, '_, '_> {
         let Some((Some(shape), array)) = found else { return false };
         let crate::types::CheckedType::Node(nature) = array.innermost().clone() else { return false };
         let Some(nature) = self.analog().nature(nature) else { return false };
+        if let Some(connected) = self.connected_terminals(frame, decl) {
+            let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+            let held = connected.and_then(|terminals| self.connect_array_port(frame, decl, terminals));
+            self.state.constants.set_substitution(outer);
+            return held.is_some();
+        }
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let prefix = self.state.structure.frames[frame].prefix.clone();
         let first = self.state.digital.structure.nodes.len() as u32;
@@ -547,7 +554,8 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The terminal of the body that the node `decl` of the frame `frame` is: the frame's own, or,
-    /// in a reach frame, the node of the body that stands for the child's (made the first time).
+    /// in a reach frame, what the placement connects to a port, and the node of the body that stands for the child's signal (made the
+    /// first time).
     pub(in crate::elaboration) fn frame_node(&mut self, frame: usize, decl: DeclarationId) -> Option<Terminal> {
         if let Some(terminal) = self.state.structure.frames.get(frame)?.nodes.get(&decl) {
             return Some(*terminal);
@@ -562,6 +570,11 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let nature = self.nature_declaration_of(ty).and_then(|n| self.analog().nature(n))?;
+        if let Some(connected) = self.connected_terminals(frame, decl) {
+            let terminal = connected?.first().copied()?;
+            self.state.structure.frames[frame].nodes.insert(decl, terminal);
+            return Some(terminal);
+        }
         let (child, below) = self.place_in_child(frame)?;
         self.ask_for_item(frame, decl);
         let declared = data.name.as_ref().map_or("", |n| n.text.as_str());

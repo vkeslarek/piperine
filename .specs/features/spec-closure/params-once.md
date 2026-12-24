@@ -77,6 +77,11 @@ a device that prepares a value under `analysis(Analysis::Ac)` against one that r
 commits what the host changed (`continue_point`). `is_operating_point()` is `is_static()` and not a sweep: `is_static()`
 does change inside a run, so it is not constant and stays in the function with what reads it.
 
+**Before the first solve.** No device is evaluated before the discrete side starts. A DC and a transient solver learn the
+pattern of their matrix from the positions the devices declare (`NonLinearSystem::positions`, ABI Annex D), not from an
+evaluation at zero, which read the pin while it was still zero bytes. Every small-signal solver evaluates at an operating
+point that is already solved.
+
 The values are per instance: two instances of one body have other params. The function runs twice at a start (ABI
 Annex D: the check on the copy, then the instant), never per iteration.
 
@@ -123,7 +128,7 @@ What a site is given is evaluated so, a `let` it reads being code of the block w
 | `ac_stim`: magnitude, phase | `stim:<k>` | a small-signal sweep |
 | `bound_step`: the step | `cap:<k>` | an accepted solution |
 | `limit`: input, limiter, seed | `limit:<site>` | an iteration, where the `limit` stands enabled; the seed where it has no past |
-| a noise source: density, exponent | `noise:<k>` | a noise sweep |
+| the noise sources: density, exponent | `noise`, one for every source | a noise sweep |
 | `convolve`: kernel, steady gain, response | `convolution<k>.*` | a transient, an operating point, a small-signal sweep |
 | `ddt`, `delay`, `last_accepted`: input, time | `terms` | where the block ends |
 | an observable | the operating-point function | an accepted solution |

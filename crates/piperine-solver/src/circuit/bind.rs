@@ -442,9 +442,7 @@ impl BindBound {
     /// earlier one of the same net. The analog copy holds it at once, and the idle engine too when the net is a param's,
     /// so the next write's `where` reads it.
     pub(crate) fn take_write(&mut self, net: DigitalNetId, bytes: Vec<u8>) {
-        if !self.host_changes.iter().any(|(n, _)| *n == net) {
-            self.host_changes.push((net, self.digital.read(net).to_vec()));
-        }
+        self.note_change(net);
         self.host_writes.retain(|(n, _)| *n != net);
         if let Some(slot) = self.names.slots.get(&net) {
             self.analog.set_discrete(*slot, &bytes);
@@ -453,6 +451,13 @@ impl BindBound {
             self.digital.seed_param(net, &bytes);
         }
         self.host_writes.push((net, bytes));
+    }
+
+    /// Notes that the host writes `net`, with the value it held before the first write since the last operating point.
+    fn note_change(&mut self, net: DigitalNetId) {
+        if !self.host_changes.iter().any(|(n, _)| *n == net) {
+            self.host_changes.push((net, self.digital.read(net).to_vec()));
+        }
     }
 
     /// Takes the host's writes of `earlier`, the binding this one replaces: each to the net of the same name, whose id
@@ -598,7 +603,8 @@ impl BindBound {
     }
 
     /// Writes the global net named `key` with the bytes `encoded` gives for its layout, and records the write
-    /// in `temperature` when the net is not at its seed or an earlier write is already recorded.
+    /// in `temperature` when the net is not at its seed or an earlier write is already recorded, and as a change the next
+    /// point of a sweep commits (§16.1 rule 1).
     fn write_temperature_global(&mut self, key: &str, encoded: impl FnOnce(&ShapeLayout) -> std::result::Result<Vec<u8>, String>) {
         let Some(net) = self.names.nets.get(key).copied() else { return };
         let Some(layout) = self.digital.plan().net_layout(net) else { return };
@@ -612,14 +618,17 @@ impl BindBound {
             self.temperature.remove(at);
         }
         if !seeded || earlier.is_some() {
+            self.note_change(net);
             self.temperature.push((net, bytes));
         }
     }
 
     /// Tightens `tol` with the per-node tolerances of the pins: a node keeps
     /// the smaller of its present override and the pins' (design AC 4). A branch
-    /// unknown takes the flow `abstol` of its pins (§17.1 rules 1 and 2).
+    /// unknown takes the flow `abstol` of its pins (§17.1 rules 1 and 2). The rates of
+    /// the circuit's `ddt` states are named, so that the update test leaves them out.
     pub fn tighten(&self, tol: &mut Tolerances) {
+        tol.rates = self.analog.plan().rates();
         if !self.vntol.is_empty() {
             let mut map = (*tol.node_vntol_overrides).clone();
             for (id, v) in &self.vntol {
