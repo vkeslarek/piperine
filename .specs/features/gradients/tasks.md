@@ -1031,6 +1031,8 @@ T40 -> T41
 
 **What**: In the host chapter: the gradient of the Comparator's edge, the table it prints, one missing gradient, and `method = "gradient"` in the sizing section. One paragraph on why an event moves; the details go to the in-depth chapter.
 
+**Note**: The in-depth chapter says the known limit in one line, as §23.3 has it: a wave that turns and turns back between two stages of one step leaves no trace in the values of the run, nor in its derivatives.
+
 **Where**: `docs/book/content.html`
 **Also touches**: `tests/book/{host.rs,inventory.tsv}`
 **Depends on**: T36
