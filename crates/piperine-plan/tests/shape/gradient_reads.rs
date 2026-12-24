@@ -267,3 +267,76 @@ fn a_param_that_becomes_an_integer_or_a_choice_declares_nothing() {
     let plan = design.against("r").expect("a derivative of 0 is no refusal");
     assert!(ModulePlan::function(&plan, PlanMode::Terms).read_partials.is_empty());
 }
+
+/// The forms a cast hides in: behind a function value.
+struct HiddenCast;
+
+impl HiddenCast {
+    /// The items the forms name: a function that casts, one that does not, one that calls what it is given, and a struct with a function
+    /// value in it.
+    const ITEMS: &'static str = "fn narrow(x: f64) -> f64 { (x as f32) as f64 }
+fn whole(x: f64) -> f64 { x * 2.0 }
+fn applied(f: fn(f64) -> f64, x: f64) -> f64 { f(x) }
+struct Law { scale: fn(f64) -> f64, bias: f64 }
+";
+
+    /// Forms whose value follows `x` through a cast to `f32`: the statements before it, and the value.
+    fn casts(x: &str) -> [(&'static str, String); 8] {
+        [
+            ("let f = |x: f64| (x as f32) as f64;", format!("f({x})")),
+            ("let f = narrow;", format!("f({x})")),
+            ("", format!("applied(narrow, {x})")),
+            ("", format!("applied(|x| (x as f32) as f64, {x})")),
+            ("let law = Law { scale: narrow, bias: 1.0 }; let f = law.scale;", format!("f({x})")),
+            ("let laws = [whole, narrow]; let f = laws[1];", format!("f({x})")),
+            ("let inner = |x: f64| (x as f32) as f64; let f = |x: f64| inner(x) + 1.0;", format!("f({x})")),
+            ("let f = if now() > 1.0 { whole } else { narrow };", format!("f({x})")),
+        ]
+    }
+
+    /// Forms that cast to `f32` only what does not move, or cast nothing that `x` reaches.
+    fn casts_nothing(x: &str) -> [(&'static str, String); 4] {
+        [
+            ("let f = |x: f64| x * 2.0;", format!("f({x})")),
+            ("let f = narrow; let g = whole;", format!("f(2.0) * g({x})")),
+            ("let f = |x: f64| (x as f32) as f64;", format!("f(2.0) * {x}")),
+            ("let law = Law { scale: narrow, bias: 1.0 };", format!("law.bias * {x}")),
+        ]
+    }
+
+    /// The module `M`, its code after its param being `source`, with the items of the forms.
+    fn module(source: &str) -> ModulePlan {
+        ModulePlan::of(&format!("{}pub module M(p: Electrical) {{ r: f64 = 2.0; {source}", Self::ITEMS))
+    }
+
+    /// The refusal of the commit of `value`, after `before`, in a run by `r`.
+    fn commit_refusal(before: &str, value: &str) -> Option<String> {
+        let source = format!("signal held: Bit<f64> = 0.0; }}\nanalog for M {{ i(p) +> v(p) / r; }}\ndigital for M {{ on at(1u) {{ {before} held <- {value}; }} }}");
+        let design = Self::module(&source);
+        let instance = design.ir.instance_at("Top.m").expect("the instance of M").id();
+        GradientReads::of(&design.ir, &[(instance, 0)]).refuse_rounding(design.body()).err().map(|refused| refused.to_string())
+    }
+}
+
+#[test]
+fn a_cast_behind_a_function_value_is_refused_in_a_contribution_and_in_a_commit() {
+    for (before, value) in HiddenCast::casts("r") {
+        let design = HiddenCast::module(&format!("}}\nanalog for M {{ {before} i(p) +> v(p) * {value}; }}"));
+        let refused = design.against("r").expect_err(&value).to_string();
+        assert!(refused.starts_with("body M: no gradient: param `r` reaches the contributions of branch 0"), "{before} {value}: {refused}");
+        let refused = HiddenCast::commit_refusal(before, &value).unwrap_or_else(|| panic!("a refusal of {before} {value}"));
+        assert!(refused.contains("param `r`") && refused.contains("the commit to `held`"), "{before} {value}: {refused}");
+    }
+}
+
+#[test]
+fn a_function_value_that_casts_nothing_of_a_param_keeps_its_partial() {
+    for (before, value) in HiddenCast::casts_nothing("r") {
+        let design = HiddenCast::module(&format!("}}\nanalog for M {{ {before} i(p) +> v(p) * {value}; }}"));
+        let plan = design.against("r").unwrap_or_else(|refused| panic!("{before} {value}: {refused}"));
+        let terms = ModulePlan::function(&plan, PlanMode::Terms);
+        let against: Vec<PlanSource> = terms.read_partials.iter().map(|partial| terms.reads[partial.read]).collect();
+        assert_eq!(against, [PlanSource::Param(0)], "{before} {value}");
+        assert_eq!(HiddenCast::commit_refusal(before, &value), None, "{before} {value}");
+    }
+}

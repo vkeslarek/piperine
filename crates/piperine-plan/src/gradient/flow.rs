@@ -82,6 +82,8 @@ pub(super) struct ReadFlow {
     pub(super) discrete: SourceBits,
     /// The reads that only choose it: a condition, an index, the count of a loop.
     pub(super) selecting: SourceBits,
+    /// The function values the value may be or hold, by their number in [`super::callables::CallableTable`]: no reads.
+    pub(super) callables: SourceBits,
 }
 
 impl ReadFlow {
@@ -95,9 +97,14 @@ impl ReadFlow {
         ReadFlow { selecting: chosen, ..ReadFlow::default() }
     }
 
+    /// The function value `number`, which follows nothing until it is called.
+    pub(super) fn function_value(number: usize) -> ReadFlow {
+        ReadFlow { callables: SourceBits::one(number), ..ReadFlow::default() }
+    }
+
     /// Adds what `other` follows; whether that added anything.
     pub(super) fn join(&mut self, other: &ReadFlow) -> bool {
-        let grew = [self.carried.join(&other.carried), self.lost.join(&other.lost), self.rounded.join(&other.rounded), self.discrete.join(&other.discrete), self.selecting.join(&other.selecting)];
+        let grew = [self.carried.join(&other.carried), self.lost.join(&other.lost), self.rounded.join(&other.rounded), self.discrete.join(&other.discrete), self.selecting.join(&other.selecting), self.callables.join(&other.callables)];
         grew.contains(&true)
     }
 

@@ -19,6 +19,7 @@ use crate::derive::Derivation;
 use crate::error::PlanError;
 
 mod body;
+mod callables;
 mod flow;
 mod kinds;
 mod partials;
