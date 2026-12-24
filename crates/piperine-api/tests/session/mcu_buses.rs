@@ -1,9 +1,8 @@
 //! I2C, SPI and CAN through `Session`, on their two sides.
 
-use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
-use piperine_parity::sinks::Ignore;
 
 /// A design around chips of 32 pads running a fixture firmware, written to a directory of its own.
 struct BusDesign {
@@ -48,8 +47,8 @@ analog for Supply { v(p) +> volts; }
         format!("    let {name}_strap{pin} = Resistor({name}_pad[{pin}], {rail}) {{ r: 1k }};\n")
     }
 
-    /// A transient to `stop` printing `print`, run to its table.
-    fn run(&self, stop: f64, print: &[String]) -> BusTable {
+    /// A transient to `stop` printing `print`, run to its table and the lines its firmwares printed.
+    fn run(&self, stop: f64, print: &[String]) -> (BusTable, PrintedLines) {
         let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
@@ -60,7 +59,23 @@ analog for Supply { v(p) +> volts; }
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
-        BusTable(session.run(&mut Ignore).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())))
+        let mut lines = PrintedLines::default();
+        let table = session.run(&mut lines).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        (BusTable(table), lines)
+    }
+}
+
+/// The lines the firmwares of a run printed, each with the path of its core.
+#[derive(Default)]
+struct PrintedLines(Vec<(String, String)>);
+
+impl RunSink for PrintedLines {
+    fn record(&mut self, record: &Record) {
+        if record.stream == "serial"
+            && let [(_, RecordField::Text(text))] = record.fields.as_slice()
+        {
+            self.0.push((record.instance.clone(), text.clone()));
+        }
     }
 }
 
@@ -100,7 +115,7 @@ impl SharedRun {
         );
         let design = BusDesign::of(McuFixtureLibrary::SHARED_BUS, "", &circuit);
         let columns: Vec<String> = SHARED_PADS.iter().map(|pad| format!("Top.mcu.io.drive[{pad}]")).collect();
-        let table = design.run(500e-6, &columns);
+        let (table, _) = design.run(500e-6, &columns);
         columns.iter().map(|column| table.changes(column)).collect()
     }
 }
@@ -118,4 +133,19 @@ fn the_wrappers_of_embedded_hal_bus_move_the_same_pads() {
         }
         assert_eq!(wrapped, kit, "two devices: {many}");
     }
+}
+
+#[test]
+fn a_sensor_that_is_a_firmware_answers_over_both_buses() {
+    // Two chips of the same library, pad 7 telling the sensor from the reader, wired pad to pad; the sensor holds 5A C3.
+    let mut circuit = format!("{}{}{}{}", BusDesign::chip("sensor"), BusDesign::chip("reader"), BusDesign::strap("sensor", 7, true), BusDesign::strap("reader", 7, false));
+    for pad in [0, 1, 2, 3, 5, 6] {
+        circuit.push_str(&format!("    let wire{pad} = Short(sensor_pad[{pad}], reader_pad[{pad}]);\n"));
+    }
+    circuit.push_str("    let miso = Resistor(reader_pad[2], gnd) { r: 10k };\n    let select = Resistor(vdd, reader_pad[3]) { r: 10k };\n");
+    circuit.push_str("    let up_data = Resistor(vdd, reader_pad[5]) { r: 4.7k };\n    let up_clock = Resistor(vdd, reader_pad[6]) { r: 4.7k };\n");
+    let design = BusDesign::of(McuFixtureLibrary::SENSOR, "", &circuit);
+    let (_, lines) = design.run(800e-6, &[]);
+    let read: Vec<(&str, &str)> = lines.0.iter().map(|(core, text)| (core.as_str(), text.as_str())).collect();
+    assert_eq!(read, [("Top.reader.core", "i2c Ok(()) [5a, c3]"), ("Top.reader.core", "spi Ok(()) [5a, c3]")]);
 }
