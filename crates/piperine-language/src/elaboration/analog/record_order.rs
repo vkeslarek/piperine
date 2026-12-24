@@ -45,7 +45,7 @@ impl Holding {
 }
 
 /// The statements the records of one statement need run again beside them, and the locals those read.
-struct RecordNeeds<'a> {
+pub(super) struct RecordNeeds<'a> {
     /// The builder that holds the lowered code.
     builder: &'a IrBuilder,
     /// The locals that are flow sums: the records read them, and never add to them.
@@ -137,7 +137,7 @@ impl<'a> RecordNeeds<'a> {
     }
 
     /// The locals the statement `id` binds, itself or inside it.
-    fn bound_in(builder: &IrBuilder, id: LoweredStmt) -> BTreeSet<u32> {
+    pub(super) fn bound_in(builder: &IrBuilder, id: LoweredStmt) -> BTreeSet<u32> {
         let mut bound = BTreeSet::new();
         let Some(statement) = builder.statement_kind(id) else { return bound };
         let inside: Vec<&Expression> = statement.operands().into_iter().flat_map(|operand| SiteUses::expressions_in(builder, operand)).filter_map(|at| builder.expression_kind(at)).collect();

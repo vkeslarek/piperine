@@ -338,9 +338,8 @@ impl<'a> AnalogPrinter<'a> {
         let statements = slice.statements.iter().map(|id| self.values_in(mode).statement(*id)).collect::<Result<Vec<_>, _>>()?;
         let declarations = self.sums.as_ref().map(ContributionSums::declarations).unwrap_or_default();
         let mut lines: Vec<String> = declarations.into_iter().filter(|line| Text::declares_one_of(line, &statements)).collect();
-        let traces = self.body.traces().len();
-        if traces > 0 && statements.iter().any(|line| Text::names(line, RecordPrinter::TRACES)) {
-            lines.push(format!("let mut {}: [Option<Vec<u8>>; {traces}] = Default::default();", RecordPrinter::TRACES));
+        if !self.body.traces().is_empty() && statements.iter().any(|line| Text::names(line, RecordPrinter::TRACES)) {
+            lines.push(TracePrinter::declaration(self.body));
         }
         lines.extend(statements);
         Ok(lines)
@@ -757,9 +756,9 @@ impl<'a> AnalogPrinter<'a> {
         if self.block_faults() {
             params.push(format!("{}: bool", Self::exclusive()));
         }
-        // the records of the trace sites, one slot each
+        // the records of the trace sites
         if !self.body.traces().is_empty() {
-            params.push(TracePrinter::parameter(self.body.traces().len()));
+            params.push(TracePrinter::parameter(self.body));
         }
         t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
@@ -1050,7 +1049,7 @@ impl<'a> AnalogPrinter<'a> {
                 // the trace buffer: the evaluation at the iterate fills it, the one at 0 only
                 // gives the slopes and its records are dropped
                 if !self.body.traces().is_empty() {
-                    args.push(if zero { "&mut Default::default()".to_string() } else { format!("&mut {}", RecordPrinter::TRACES) });
+                    args.push(if zero { format!("&mut {}", TracePrinter::empty(self.body)) } else { format!("&mut {}", RecordPrinter::TRACES) });
                 }
                 let call = if named {
                     // no argument carries the block's number type: name it
@@ -1061,7 +1060,7 @@ impl<'a> AnalogPrinter<'a> {
                 if fallible { format!("{call}?") } else { call }
             };
             if !self.body.traces().is_empty() {
-                t.line(&format!("let mut {}: [Option<Vec<u8>>; {}] = Default::default();", RecordPrinter::TRACES, self.body.traces().len()));
+                t.line(&TracePrinter::declaration(self.body));
             }
             if at_iterate {
                 t.line("// the evaluation at the iterate");
@@ -1090,9 +1089,7 @@ impl<'a> AnalogPrinter<'a> {
                 } else {
                     t.line(&format!("// term {w} `{name}`: its value at the iterate"));
                     if let PlanTarget::Trace(k) = f.writes[w] {
-                        // a record the block wrote is the watch's bytes; none is the empty record, all zero
-                        let record = format!("match &{}[{k}] {{ Some(record_) => out_.copy_from_slice(record_), None => out_.fill(0) }}", RecordPrinter::TRACES);
-                        t.line(&FrameAccess::write_bytes(w, &record));
+                        t.line(&FrameAccess::write_bytes(w, &TracePrinter::write(self.body, k)));
                     } else {
                         t.line(&FrameAccess::write(w, &format!("at_iterate_[{w}].value")));
                     }

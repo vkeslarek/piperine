@@ -64,10 +64,12 @@ mod carriers;
 mod events;
 mod reactions;
 mod records;
+mod trace_log;
 
 pub use carriers::CarrierLayout;
 pub use reactions::{ReactionMode, ReactionPlan, StatementPlan};
 pub use records::RecordLayout;
+pub use trace_log::{TraceColumn, TraceLog};
 
 /// The discrete entries of a body's shape.
 pub(crate) struct PlanDigital;

@@ -282,4 +282,14 @@ impl Operators {
     pub fn tracing() -> Ir {
         Self::ir(|b| OperatorWrites { analog: vec![Self::trace_the_probe(b, 0)], streams: vec![Self::newton()], traces: vec![Self::trace_site()], ..OperatorWrites::default() })
     }
+
+    /// The same trace in a `loop` that a `break` leaves: one site whose record one evaluation may write several times.
+    pub fn tracing_in_a_loop() -> Ir {
+        Self::ir(|b| {
+            let leave = b.expression(Expression::Break(None), ValueType::Unit, Self::at());
+            let body = vec![Self::trace_the_probe(b, 0), b.statement(Statement::Expression(leave))];
+            let looped = b.expression(Expression::Loop { body }, ValueType::Unit, Self::at());
+            OperatorWrites { analog: vec![b.statement(Statement::Expression(looped))], streams: vec![Self::newton()], traces: vec![Self::trace_site()], ..OperatorWrites::default() }
+        })
+    }
 }

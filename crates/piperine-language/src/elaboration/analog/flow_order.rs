@@ -3,7 +3,8 @@
 //! Each block of statements, the block of the analog code and the arms of an `if` or a `match` inside it, is put in the
 //! order its dependences ask for: a statement that adds to a flow runs before every statement that reads it, and each
 //! statement is kept once. Where the order of the records closes a cycle with it, each statement that writes records is taken apart from
-//! them (`record_order.rs`). Only a true cycle of dependences is `E0353`.
+//! them (`record_order.rs`), and where the values of a local assigned twice do, each takes a local of its own (`local_versions.rs`).
+//! Only a true cycle of dependences is `E0353`.
 
 use std::collections::BTreeSet;
 
@@ -205,11 +206,18 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(order.into_iter().map(|k| inside[k]).collect());
         }
         // a record that follows an add of a statement with a later record: the records leave their statements
+        let (mut apart, mut facts) = (inside, facts);
         if facts.iter().any(|fact| fact.effects) {
-            let apart = self.take_records_apart(scope, flows, &inside, &facts);
-            if let Some(order) = BlockEdges::of(&self.facts_of(flows, &apart)).order() {
+            apart = self.take_records_apart(scope, flows, &apart, &facts);
+            facts = self.facts_of(flows, &apart);
+            if let Some(order) = BlockEdges::of(&facts).order() {
                 return Some(order.into_iter().map(|k| apart[k]).collect());
             }
+        }
+        // a statement that reads a local assigned again before a contribution to the flow it reads: each value takes its own local
+        let versions = self.version_locals(scope, &apart, &facts);
+        if let Some(order) = BlockEdges::of(&self.facts_of(flows, &versions)).order() {
+            return Some(order.into_iter().map(|k| versions[k]).collect());
         }
         self.report_flow_cycle(scope, span);
         None
