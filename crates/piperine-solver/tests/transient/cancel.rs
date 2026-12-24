@@ -1,4 +1,4 @@
-//! The cancel flag of a transient (SMO-19): a flag set while the run goes ends it after the step accepted
+//! The cancel flag of a transient: a flag set while the run goes ends it after the step accepted
 //! last with `AnalogError::Cancelled`, and a flag never set changes no step.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;

@@ -322,7 +322,7 @@ impl ControlBlock<'_> {
 
 /// A noise quantity `onoise_sum(<vector> ...)`: the root of the sum of the squares of ngspice's per-source output spectra,
 /// the vectors `onoise_<instance><source>` of the plot `noise1` (written when the `.noise` card gives its points per
-/// summary). A device whose ngspice total leaves out sources it computes (`deviations.md` VBIC-1) is held to this closed
+/// summary). A device whose ngspice total leaves out sources it computes (a row of `deviations.md`) is held to this closed
 /// form: its own output density, every source in, against the sum of the sources ngspice prints one by one.
 pub struct NoiseSum;
 

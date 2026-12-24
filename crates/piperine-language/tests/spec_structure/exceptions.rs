@@ -1,5 +1,5 @@
 //! Scope: the exceptions of the language are the ones the design lists, each stated as an exception in the section that owns
-//! it (EXC-01 AC 1), and the forms that left the list are calls of `std` traits or type rules (EXC-01 AC 2).
+//! it, and the forms that left the list are calls of `std` traits or type rules.
 
 use std::path::Path;
 

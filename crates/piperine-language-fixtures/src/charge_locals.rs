@@ -1,5 +1,5 @@
 //! A hand-built golden of a device with its charge named: the golden writes the charge inside the `ddt` addend, and the elaborated
-//! body holds it in the local of its signal, bound once ahead of the contribution (T777 of `spec-closure`).
+//! body holds it in the local of its signal, bound once ahead of the contribution.
 
 /// The charge of a device body, held by the local `q`.
 pub struct ChargeLocals;

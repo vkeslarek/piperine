@@ -1,4 +1,4 @@
-//! Force and release of a carrier and of a node, and every refusal of them (T19).
+//! Force and release of a carrier and of a node, and every refusal of them.
 #![cfg(unix)]
 
 use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, Session, SessionState, Table, TableCell, Wait};

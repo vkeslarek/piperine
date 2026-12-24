@@ -201,8 +201,8 @@ impl ToleranceContract {
                     2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
-    /// Agreement bound of an optimum a derivative-free search finds with its closed form (SMO-14; the class is the recommended
-    /// option of U3).
+    /// Agreement bound of an optimum a derivative-free search finds with its closed form (the class is the recommended
+    /// option of the three considered).
     pub const OPTIMUM: Self = Self {
         reltol: 1e-2,
         abstol: 0.0,
@@ -220,7 +220,7 @@ impl ToleranceContract {
     };
 
     /// The stated accuracy of `CoupledTransmissionLines` whose loss couples its modes, for a drive of 1 V: the largest
-    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl, deviation CPL-5). The
+    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl, a recorded deviation). The
     /// setup measures its own error and refuses a line above it, so the bound is the model's, not a test's.
     pub const COUPLED_LINE_FIT: Self = Self {
         reltol: 0.0,
