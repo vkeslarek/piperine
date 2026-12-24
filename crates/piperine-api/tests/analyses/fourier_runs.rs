@@ -145,3 +145,20 @@ fn the_pss_rc_orbit_has_the_harmonics_of_its_analytic_orbit() {
     }
     FourierRun::magnitude("hd3", 12.893199735561177, tables[0].hd3);
 }
+
+/// 1 V behind 75 ohms into `a`, and from `a` to `gnd` 1 nF and a load that is 25 ohms where
+/// `analysis(Analysis::Transient)` holds and 100 ohms elsewhere.
+const TRANSIENT_LOAD: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\npub module Source(p: Electrical) {}\nanalog for Source { v(p) +> 1.0; }\npub module Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> if analysis(Analysis::Transient) { v(p) / 25.0 } else { v(p) / 100.0 }; }\nmodule Top() {\n    signal s: Electrical;\n    signal a: Electrical;\n    let v1 = Source(s);\n    let r1 = Resistor { r: 75.0 }(s, a);\n    let c1 = Capacitor { c: 1n }(a, gnd);\n    let d = Load(a);\n}\n";
+
+#[test]
+fn a_model_sees_transient_in_the_transient_of_a_distortion_and_in_a_pss_run() {
+    // Part V §16.3: distortion is a transient and a Fourier analysis, a periodic steady state is transients; the model sees
+    // `Transient` in both, so the load is 25 ohms and `a` holds 25 / (75 + 25) V, not the 4/7 V of 100 ohms
+    let distortion = RequestOverrides { analysis: Some("transient".into()), stop: Some(12e-6), max_step: Some(1e-8), fourier: Some(250e3), print: vec!["a".into()], ..RequestOverrides::default() };
+    let periodic = RequestOverrides { analysis: Some("pss".into()), period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-8), fourier: Some(250e3), print: vec!["a".into()], ..RequestOverrides::default() };
+    for overrides in [distortion, periodic] {
+        let tables = FourierRun::tables(TRANSIENT_LOAD, RequestOverrides { top: Some("Top".into()), ..overrides });
+        assert_eq!(tables.len(), 1);
+        FourierRun::magnitude("mean", 0.25, tables[0].harmonics[0].magnitude);
+    }
+}
