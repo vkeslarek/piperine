@@ -27,6 +27,15 @@ struct PlannedLeaf {
     data: DeclarationData,
     path: String,
     nested: bool,
+    arguments: Vec<(DeclarationId, GenericArgumentNode)>,
+}
+
+/// The generic arguments of a bundle, as its fields read them.
+struct GivenArguments {
+    /// Those of the bundle itself.
+    own: ParameterArguments,
+    /// Those of the bundles around it and then its own, a const one as an expression: what an initial value reads.
+    read: Vec<(DeclarationId, GenericArgumentNode)>,
 }
 
 /// The owner whose leaves are being planned, and the lengths of its element levels (none for a single bundle).
@@ -53,7 +62,7 @@ impl<'design> LeafResolution<'design> {
             let mut leaves = Vec::new();
             for leaf in planned {
                 let decl = self.design.push_declaration(leaf.data);
-                leaves.push(BundleLeaf { declaration: decl, path: leaf.path, nested: leaf.nested });
+                leaves.push(BundleLeaf { declaration: decl, path: leaf.path, nested: leaf.nested, arguments: leaf.arguments });
             }
             self.design.add_bundle_leaves(owner, leaves, levels);
         }
@@ -79,7 +88,7 @@ impl<'design> LeafResolution<'design> {
                 continue;
             }
             let element_view = if matches!(self.design.type_node(element).kind, BodyTypeKind::Flip(_)) && !lengths.is_empty() { view.flipped() } else { view };
-            let arguments = self.arguments_of(element, bundle);
+            let arguments = self.given_arguments(element, bundle, &[]);
             let mut leaves = Vec::new();
             let site = LeafSite { owner, lengths: &lengths };
             self.expand(&site, bundle, element_view, "", &arguments, &mut leaves, 0);
@@ -165,10 +174,31 @@ impl<'design> LeafResolution<'design> {
         arguments
     }
 
+    /// The arguments of the bundle type `ty` of the struct `bundle`, a field of bundles whose initial values read `around`. A const
+    /// parameter given by a lone name, which the parser reads as a type (`P<n>`), is given the expression of that name.
+    fn given_arguments(&mut self, ty: BodyTypeId, bundle: DeclarationId, around: &[(DeclarationId, GenericArgumentNode)]) -> GivenArguments {
+        let own = self.arguments_of(ty, bundle);
+        let mut read = around.to_vec();
+        for (parameter, given) in &own {
+            let named = match given {
+                GenericArgumentNode::Type(named) if matches!(self.design.declaration_data(*parameter).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. })) => self.design.type_node(*named).clone(),
+                _ => {
+                    read.push((*parameter, given.clone()));
+                    continue;
+                }
+            };
+            if let BodyTypeKind::Path(path) = named.kind {
+                let expression = self.design.push_expression(ExpressionNode { kind: BodyExpressionKind::Path(path), span: named.span, owner: named.owner });
+                read.push((*parameter, GenericArgumentNode::Const(expression)));
+            }
+        }
+        GivenArguments { own, read }
+    }
+
     /// Appends the leaves of `bundle` seen with `view` under the prefix `prefix` of the owner's name, its generic parameters given
     /// by `arguments`; a nested bundle is a leaf of its own followed by its fields (a bundle that contains itself stops at a
     /// fixed depth: the checker reports it).
-    fn expand(&mut self, site: &LeafSite, bundle: DeclarationId, view: BundleView, prefix: &str, arguments: &ParameterArguments, out: &mut Vec<PlannedLeaf>, depth: usize) {
+    fn expand(&mut self, site: &LeafSite, bundle: DeclarationId, view: BundleView, prefix: &str, arguments: &GivenArguments, out: &mut Vec<PlannedLeaf>, depth: usize) {
         if depth > 8 {
             return;
         }
@@ -179,7 +209,7 @@ impl<'design> LeafResolution<'design> {
             let DeclarationKind::Field(written) = &field_data.kind else { continue };
             let Some(name) = field_data.name.as_ref() else { continue };
             let path = if prefix.is_empty() { name.text.clone() } else { format!("{prefix}.{}", name.text) };
-            let field_ty = TypeSubstitution::new(self.design, arguments).of_type(written.value_type);
+            let field_ty = TypeSubstitution::new(self.design, &arguments.own).of_type(written.value_type);
             let nested = self.bundle_of(field_ty);
             let ty = self.leaf_type(field_ty, site.lengths);
             let direction = if nested.is_some() { None } else { view.field_direction(written.direction) };
@@ -208,10 +238,11 @@ impl<'design> LeafResolution<'design> {
                 public: owner_data.public,
                 meta: PomMetadata::default(),
             };
-            out.push(PlannedLeaf { data, path: path.clone(), nested: nested.is_some() });
+            let read = if initial.is_some() { arguments.read.clone() } else { Vec::new() };
+            out.push(PlannedLeaf { data, path: path.clone(), nested: nested.is_some(), arguments: read });
             if let Some(inner) = nested {
                 let inner_view = if matches!(self.design.type_node(written.value_type).kind, BodyTypeKind::Flip(_)) { view.flipped() } else { view };
-                let inner_arguments = self.arguments_of(field_ty, inner);
+                let inner_arguments = self.given_arguments(field_ty, inner, &arguments.read);
                 self.expand(site, inner, inner_view, &path, &inner_arguments, out, depth + 1);
             }
         }
@@ -303,6 +334,12 @@ impl<'design> TypeSubstitution<'design> {
                 }
                 BodyExpressionKind::Binary { op: *op, left: left, right: right }
             }
+            // `{ N + 1 }`, a const argument (§3.8.5): the value of the block
+            BodyExpressionKind::Block(_) => {
+                let value = self.design.same_value(expr);
+                let replaced = if value == expr { expr } else { self.of_length(value) };
+                return if replaced == value { expr } else { replaced };
+            }
             _ => return expr,
         };
         self.design.push_expression(ExpressionNode { kind, span: node.span, owner: node.owner })
@@ -355,7 +392,7 @@ impl<'design> TypeSubstitution<'design> {
             GenericArgumentNode::Type(ty) => self.parameter_named_by_type(*ty).unwrap_or_else(|| GenericArgumentNode::Type(self.of_type(*ty))),
             GenericArgumentNode::Const(expr) => match &self.design.expression_node(*expr).kind {
                 BodyExpressionKind::Path(path) => self.parameter_named_by_path(self.design.path_node(*path)).unwrap_or_else(|| argument.clone()),
-                _ => argument.clone(),
+                _ => GenericArgumentNode::Const(self.of_length(*expr)),
             },
         }
     }

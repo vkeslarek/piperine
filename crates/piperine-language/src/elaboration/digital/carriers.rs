@@ -379,8 +379,22 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Lowers a port or signal in its frame to a carrier, including its initial value and shape.
+    /// The initial value of a field of a bundle reads the parameters of its `struct` as the type of the bundle gives them (§7 rule 10).
     /// Returns `None` when the declaration cannot be lowered.
     fn lower_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<Carrier> {
+        let arguments = self.state.design.leaf_arguments(decl).to_vec();
+        if arguments.is_empty() {
+            return self.lower_declared_carrier(frame, decl);
+        }
+        let params = self.frame_bindings(frame);
+        let outer = self.state.constants.read_arguments(&arguments, &params);
+        let lowered = self.lower_declared_carrier(frame, decl);
+        self.state.constants.set_substitution(outer);
+        lowered
+    }
+
+    /// [`Self::lower_carrier`] under the generic arguments in force.
+    fn lower_declared_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<Carrier> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (role, init) = match &data.kind {

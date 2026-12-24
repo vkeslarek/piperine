@@ -3,7 +3,7 @@
 use crate::msl::Span;
 use crate::msl::ast::Literal;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, LanguageItem, PortKind};
+use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, LanguageItem, PortKind};
 use crate::types::analog::nature_rules::NatureRules;
 
 use super::ModuleTyping;
@@ -44,6 +44,9 @@ impl ModuleTyping<'_, '_> {
             {
                 self.carriers().where_on_another_signal(condition, "a `where` stands on a signal of one carrier, not on a bundle (§5.1.11)");
             }
+            if phase == ItemPhase::Declarations {
+                self.arguments_of_initial_values(child);
+            }
             return;
         }
         match (&item.kind, phase) {
@@ -60,6 +63,21 @@ impl ModuleTyping<'_, '_> {
             (DeclarationKind::Generation(_), _) => self.modules().generation(child, phase == ItemPhase::Declarations, |this, inner| this.module_item(inner, phase)),
             (other, ItemPhase::Declarations) => self.broken_invariant(item.file, item.span, &format!("a {} inside a module passed the parser", other.label().to_lowercase())),
             (_, _) => {}
+        }
+    }
+
+    /// The const arguments of the bundle port or signal `bundle` that the initial values of its fields read (§7 rule 10): each is a
+    /// const generic argument where it is written, so a param it reads fixes structure (§8.1.2).
+    fn arguments_of_initial_values(&mut self, bundle: DeclarationId) {
+        let mut typed = Vec::new();
+        for (_, argument) in self.state.design.bundle_leaves(bundle).iter().flat_map(|leaf| leaf.arguments.iter()) {
+            let GenericArgumentNode::Const(expression) = argument else { continue };
+            if !typed.contains(expression) {
+                typed.push(*expression);
+                let file = self.state.design.declaration_data(self.state.design.expression_node(*expression).owner).file;
+                // a refusal is reported where the argument is written
+                let _ = self.generics().const_term(*expression, file);
+            }
         }
     }
 

@@ -113,7 +113,7 @@ pub struct ConstEval<'d, 't> {
 
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclarationKind, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
+use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
 use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
@@ -171,6 +171,26 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// Reads the generic parameters as `substitution` replaces them from here on; the previous one comes back.
     pub(crate) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
         std::mem::replace(&mut self.substitution, substitution)
+    }
+
+    /// Reads, from here on, each parameter of `arguments` as what it is given too, a const one folded over `params` and the ones before
+    /// it; the substitution before comes back. One that does not fold gives nothing: what reads it says so.
+    pub(in crate::elaboration) fn read_arguments(&mut self, arguments: &[(DeclarationId, GenericArgumentNode)], params: &Bindings) -> crate::types::Substitution {
+        let outer = self.substitution.clone();
+        for (parameter, argument) in arguments {
+            let given = match argument {
+                GenericArgumentNode::Type(ty) => self.typed_written(*ty).map(GenericValue::Type),
+                GenericArgumentNode::Const(expression) => match self.value(*expression, params) {
+                    Ok(TypeConstant::Integer(number)) => Some(GenericValue::Const(ConstTerm::Value(number))),
+                    Ok(TypeConstant::Bool(flag)) => Some(GenericValue::Const(ConstTerm::Bool(flag))),
+                    _ => None,
+                },
+            };
+            if let Some(given) = given {
+                self.substitution.bind(*parameter, given);
+            }
+        }
+        outer
     }
 
     /// `ty` under the substitution of the instance being lowered, an array length written as an expression over the

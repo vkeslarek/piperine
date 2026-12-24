@@ -360,3 +360,33 @@ fn a_bundle_bound_by_a_name_connects_as_the_bundle() {
         assert_eq!(elaborated(bound, given), direct, "{bound} {given}");
     }
 }
+
+#[test]
+fn the_initial_value_of_a_field_reads_the_parameters_of_its_bundle() {
+    // §7 rule 10 with §3.8.5: the arguments the type of the bundle is written with, whichever form gives them
+    let ir = |items: &str, body: &str| SourceElaboration::ir(&format!("{items}\nmodule Top() {{ n: usize = 2; signal used: Bit<bool> = n == 2; {body} }}"), "Top").print_structural();
+    let plain = ir("struct P { in a: [Bit<u8>; 2] = [1; 2] }", "signal p: P;");
+    let open = "struct P<const N: usize> { in a: [Bit<u8>; N] = [1; N] }";
+    for given in ["2", "TWO", "n", "{ n }", "{ n * 1 }"] {
+        assert_eq!(ir(&format!("const TWO: usize = 2;\n{open}"), &format!("signal p: P<{given}>;")), plain, "{given}");
+    }
+    let omitted = "struct P<const N: usize = 2> { in a: [Bit<u8>; N] = [1; N] }";
+    assert_eq!(ir(omitted, "signal p: P;"), plain, "a default");
+    // a value, not only a length, and a `bool`
+    let value = ir("struct P { in a: Bit<usize> = 3, in b: Bit = true }", "signal p: P;");
+    assert_eq!(ir("struct P<const N: usize, const B: bool> { in a: Bit<usize> = N + 1, in b: Bit = B }", "signal p: P<n, true>;"), value);
+    // a nested bundle, given an expression over the parameter of the one around it
+    let nested = ir("struct I { in a: [Bit<u8>; 3] = [1; 3] }\nstruct P { i: I }", "signal p: P;");
+    let inner = "struct I<const N: usize> { in a: [Bit<u8>; N] = [1; N] }\nstruct P<const N: usize> { i: I<{ N + 1 }> }";
+    assert_eq!(ir(inner, "signal p: P<2>;"), nested);
+    assert_eq!(ir(inner, "signal p: P<n>;"), nested);
+}
+
+#[test]
+fn an_out_field_of_a_bundle_port_of_a_generic_module_starts_at_the_value_of_its_instance() {
+    let open = "struct P<const N: usize> { out a: [Bit<u8>; N] = [1; N] }\nmodule M<const K: usize>(p: P<K>) { }\nmodule Top() { signal p: P<2>; let m = M(p); }";
+    SourceElaboration::ir(open, "Top");
+    // each instance reads its own
+    let two = open.replace("let m = M(p);", "signal q: P<3>; let m = M(p); let k = M(q);");
+    SourceElaboration::ir(&two, "Top");
+}

@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BodyExpressionKind, BodyTypeKind};
+use super::body::{BodyExpressionKind, BodyTypeKind, GenericArgumentNode};
 use super::declaration::{DeclarationKind, Direction};
 use super::Design;
 use super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
@@ -74,6 +74,9 @@ pub(crate) struct BundleLeaf {
     pub(crate) path: String,
     /// Whether the field is a nested bundle (a group of leaves) and not a carrier or a node itself.
     pub(crate) nested: bool,
+    /// What each generic parameter the initial value of the field may read is given: those of the `struct` that declares the field,
+    /// after those of the ones around it, whose arguments it may be written over. Empty for a field with no initial value.
+    pub(crate) arguments: Vec<(DeclarationId, GenericArgumentNode)>,
 }
 
 /// The leaves of every bundle port and signal of a design, in declaration order of the owners.
@@ -171,6 +174,13 @@ impl Design {
     /// The bundle port or signal `leaf` is a field of, when it is a leaf.
     pub(crate) fn leaf_owner(&self, leaf: DeclarationId) -> Option<DeclarationId> {
         self.bundle_leaves.owner_of.get(&leaf).copied()
+    }
+
+    /// What the initial value of `leaf` reads each generic parameter of its bundle as ([`BundleLeaf::arguments`]); empty for any other
+    /// declaration.
+    pub(crate) fn leaf_arguments(&self, leaf: DeclarationId) -> &[(DeclarationId, GenericArgumentNode)] {
+        let leaves = self.leaf_owner(leaf).map_or(&[][..], |owner| self.bundle_leaves(owner));
+        leaves.iter().find(|held| held.declaration == leaf).map_or(&[], |held| held.arguments.as_slice())
     }
 
     /// The number of element levels of the bundle port or signal `decl` is, or is a leaf of: 0 for a single bundle and for any
