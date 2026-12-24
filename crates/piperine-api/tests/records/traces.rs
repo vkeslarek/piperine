@@ -219,4 +219,23 @@ fn a_design_with_no_unknown_writes_its_traces() {
     // §19 rule 3 and Part II §6 rule 19: `a` is explicit and the solver holds nothing for it; the block is evaluated all the same
     let values = Bench::values_of("module Top() { signal a: VSignal; }\nanalog for Top { v(a) +> 3.0; emit(\"t\", v: 2.0 * v(a)); }\n", &["t"]);
     assert!(!values.is_empty() && values.iter().all(|(_, value)| *value == 6.0), "{values:?}");
+
+fn no_record_is_of_an_evaluation_before_the_params_are_known() {
+    // §19 rule 3: a record is written at each evaluation of the block, and none has another value of `(k + 1.0).sqrt()`: it is the root of 3
+    // in every record, one for each iteration, and the message of the arm not taken is never written
+    let source = |k: &str| {
+        format!(
+            "module M(a: Electrical) {{ k: f64 = {k}; }}\nanalog for M {{\n    let n = (k + 1.0).sqrt();\n    if n > 1.0 {{ }} else {{ log(Severity::Warning, \"n is small\"); }}\n\
+             emit(\"t\", v: (k + 1.0).sqrt());\n    i(a, gnd) +> v(a) - 1.0;\n}}\nmodule Top() {{ signal a: Electrical; let m = M(a); }}\n"
+        )
+    };
+    let records = Bench::records_of(&source("2.0"), &["t", "log"]);
+    assert!(!records.is_empty(), "no record");
+    for record in &records {
+        assert_eq!(record.stream, "t", "{records:?}");
+        assert!(matches!(record.fields.as_slice(), [(_, RecordField::Real(value))] if *value == 3.0_f64.sqrt()), "{records:?}");
+    }
+    assert!(records.windows(2).all(|pair| pair[0].iteration < pair[1].iteration), "one record for each iteration: {records:?}");
+    // the root of 0.5 is under 1: the message is written, so its stream is one the run delivers
+    assert!(Bench::records_of(&source("-0.5"), &["t", "log"]).iter().any(|record| record.stream == "log"));
 }
