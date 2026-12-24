@@ -62,6 +62,16 @@ impl CheckedType {
         found.into_inner()
     }
 
+    /// The params of modules the lengths, the widths and the const arguments of the type read.
+    pub(crate) fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
+        let found = std::cell::RefCell::new(Vec::new());
+        self.replacing_terms(&|term| {
+            found.borrow_mut().extend(term.module_params(design));
+            None
+        });
+        found.into_inner()
+    }
+
     /// The first constant the type is written over, an array length or a const argument, that is an expression with no value yet.
     pub(crate) fn constant_left_open(&self) -> Option<BodyExpressionId> {
         match self {
