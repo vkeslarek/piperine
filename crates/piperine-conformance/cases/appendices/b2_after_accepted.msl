@@ -1,0 +1,13 @@
+//! items: B.2.3/4
+//! expect: accept
+
+module Source(out q: Bit = false, out r: Bit = false) {
+    signal s: Bit = false;
+    q = s after 1.0e-9;
+}
+digital for Source {
+    on init() {
+        r <- true after 1.0e-9;
+    }
+}
+module Top() { }

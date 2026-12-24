@@ -1,0 +1,7 @@
+//! items: B.3.7/11
+//! expect: refuse E0404 at 6:5
+
+module Top() { }
+analog for Top {
+    signal x: Bit;
+}

@@ -1,0 +1,13 @@
+//! items: note B.3.5/5
+//! expect: accept
+
+const NAME: str = "out";
+module Top() {
+    signal s: Bit = false;
+}
+digital for Top {
+    on init() {
+        let v = s;
+        emit(NAME, value: v);
+    }
+}

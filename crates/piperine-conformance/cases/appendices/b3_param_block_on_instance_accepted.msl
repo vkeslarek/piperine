@@ -1,0 +1,10 @@
+//! items: B.3.3/9
+//! expect: accept
+
+module Leaf(a: Electrical) {
+    k: u8 = 1;
+}
+module Top() {
+    signal a: Electrical;
+    let l = Leaf(a) { k: 2 };
+}

@@ -1,0 +1,6 @@
+//! items: B.3.3/2
+//! expect: accept
+
+struct Stream<T: Repr> { out valid: Bit = false, out data: Bit<T> }
+module Child(rx: flip Stream<u8>, ry: [flip Stream<u8>; 2]) {}
+module Top() {}

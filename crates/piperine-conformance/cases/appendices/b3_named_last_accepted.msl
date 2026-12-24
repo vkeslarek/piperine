@@ -1,0 +1,6 @@
+//! items: B.3.3/8
+//! expect: accept
+
+fn f(a: u8, b: u8?) -> u8 { a }
+const C: u8 = f(1, b: 2);
+module Top() { }

@@ -1,0 +1,5 @@
+//! items: B.3.7/10
+//! expect: accept
+
+fn f() -> u8 { let s = 0u8; for i in 0..=3 { s += 1; } s }
+module Top() { }

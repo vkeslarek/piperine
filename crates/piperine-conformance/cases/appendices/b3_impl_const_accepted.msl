@@ -1,0 +1,7 @@
+//! items: note B.3.5/3
+//! expect: accept
+
+struct S { a: u8 }
+impl S { const Z: u8 = 1; }
+const C: u8 = S::Z;
+module Top() { }
