@@ -65,7 +65,8 @@ fn ref05_ac1_row_analog_family_names_form_spec_makes() {
     // and what it forbids has the code of its rule
     for (src, code) in [
         // node and probe arguments
-        (AnalogRows::analog("let z = v(1.0);"), "E0180"),
+        // re-pinned (§5.3.12, finding 5 of the carriers lane): a value in the place of the carrier is an unsatisfied bound
+        (AnalogRows::analog("let z = v(1.0);"), "E0187"),
         (AnalogRows::analog("let z = v(a, b, a);"), "E0141"),
         (AnalogRows::analog("1.0 +> 2.0;"), "E0410"),
         // a node is named where it is bound, and one a loop of the run chooses is chosen by the run (§1.4.7, §3.1.5)
