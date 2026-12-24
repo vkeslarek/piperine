@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L107, L113, L116, L117, L118; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | QC3 |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33 |
-| §7 Host surface | H8, H10, H15, H21 |
+| §7 Host surface | H10, H15, H22, H23 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -306,15 +306,14 @@ step only (60 001 rows peak at about 11 MiB).
 
 ## 7. Host surface (Part VIII, §21)
 
-The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `pss`, `noise` and `sp`. Of what
-`piperine-solver` computes, the adjoint sensitivity is not reached.
+The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `pss`, `noise` and `sp`.
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |
-| H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL. A param bound by an `alias` is an ordinary param of its instance (§21 rule 11): `gradients` proves `∂(record)/∂p` on it with the others (`spice-models`, T7). Owner: `gradients` | §21 rule 7, §23.3 | L |
 | H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot. Owner: `cli-packages` | — | S each |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
-| H21 | `method = "gradient"` of an optimization: the search along the gradient of the margins. The derivative-free search (`nelder-mead`) is what runs; the key or the field that asks for the gradient method is refused with `P0010`, naming `gradients`, before the batch starts. Owner: `gradients` | §23.2 | M |
+| H22 | A gradient through a reaction is a difference of the reaction along the motion of its reads (§23.3.4a), exact to about 1e-10, and no derivative the device states: ABI 1.0 carries no sensitivity lane of a commit. A reaction that carries `IRREVERSIBLE` cannot be called again, so one that writes a real carrier has no gradient (`P0010`). Owner: ABI 1.1 | §23.3.4 | M |
+| H23 | No gradient through an `extern "osdi"` instance: a run that asks for one is refused with `E0809` naming the instance (and the model itself does not run yet, L33). Owner: `foreign-models` | §23.3.6, §8.5 | M |
 
 ---
 
@@ -347,7 +346,7 @@ does not count.
 | V §15–§18 execution | 60 % | digital-only runs, error naming |
 | VI §19–§21 output, input, metadata | 45 % | files, host metadata |
 | VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value run (`reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than`); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |
-| VIII §23 host | 15 % | host actions, options, Monte Carlo, optimization, gradients |
+| VIII §23 host | 15 % | host actions, options, Monte Carlo, optimization |
 | A lexical, B grammar | 100 % parsed | the placement matrix B.2 is enforced for the subset only |
 | C reference implementation | defaults in place | nothing named here |
 | D, E, F galleries | 100 % run, each value by hand (`std::galleries`) | none |
@@ -357,12 +356,11 @@ does not count.
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (5 of 188).** A code counts as mentioned when it is spelled
+**Error codes of the spec that no source file mentions (2 of 188).** A code counts as mentioned when it is spelled
 outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it, and `E0371`, `E0372`, `E0373` and `E0374` when `mcu-cosim` raised them (the ABI string, the `#[link]` and its library, the match with the descriptor and the ports of an extern module). `E0440` is retired (T182, amendment A1) and has no row in the specification's tables: `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 17) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.
-`E0123 E0124
-E0807 E0808 E0809`
+`E0123 E0124`
 
 **Entries of the previous file that changed.**
 
