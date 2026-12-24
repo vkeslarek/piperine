@@ -71,11 +71,11 @@ D.5/w5	value	0f82bf6c0dd77aad	test:piperine-parity/source_values::explicit::a_ca
 D.5/w6	value	6dd471f0364524b2	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	value	
 D.5/w7	value	c069d6da5ad91a32	test:piperine-conformance/conformance::gallery_d::d5_the_rising_edge_is_a_time_point_and_its_change_is_read_after_it	value	
 D.5/w8	value	3922a11be7035703	test:piperine-conformance/conformance::gallery_d::d5_the_rising_edge_is_a_time_point_and_its_change_is_read_after_it	value	
-D.5/w9	value	fb0ad8da3313963e	test:piperine-solver/protocol::protocol_real::a_boundary_change_is_delivered_after_the_landing_and_restarts_the_next	value	the estimate and the integrator's restart are the solver's, held on its own devices
-D.5/w10	value	16ceebb0b3ef192d	test:piperine-digital-solver/engine::instant::a_commit_equal_to_the_value_fires_no_change	value	
+D.5/w9	value	fb0ad8da3313963e	test:piperine-solver/protocol::protocol_real::a_boundary_change_is_delivered_after_the_landing_and_restarts_the_next; test:piperine-conformance/conformance::gallery_d::d5_the_rising_edge_is_a_time_point_and_its_change_is_read_after_it	value	a step after the jump that kept the old flow would miss the new ramp; the truncation test is the solver's
+D.5/w10	value	16ceebb0b3ef192d	test:piperine-digital-solver/engine::instant::a_commit_equal_to_the_value_fires_no_change; test:piperine-conformance/conformance::gallery_d::d5_a_commit_of_the_bit_already_held_makes_no_jump_and_stays_a_time_point	value	
 D.5/w11	value	a73e888c533d15a4	test:piperine-conformance/conformance::gallery_d::d5_a_falling_edge_is_no_time_point	value	
 D.5/w12	refusable	eb228bd01e56ac4e	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	test:piperine-conformance/conformance::gallery_d::d5_dc_ac_and_noise_are_singular_and_name_x	
-D.5/w13	refusable	206432ce268f9fdb	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump	test:piperine-conformance/conformance::gallery_d::d5_dc_ac_and_noise_are_singular_and_name_x	the row's `also at a transient's last instant` (section 16.4.2) is not run here
+D.5/w13	refusable	206432ce268f9fdb	test:piperine-conformance/conformance::gallery_d::d5_transient_starts_held_and_releases_with_no_jump; test:piperine-conformance/conformance::gallery_d::d5_ac_and_noise_at_a_transients_last_instant_are_singular	test:piperine-conformance/conformance::gallery_d::d5_dc_ac_and_noise_are_singular_and_name_x	
 D.5/w14	value	d280f13ccff4f933	gap:H8	value	`bit` carries no sensitivity: gradients are owned by the gradients feature
 D.6/w1	structure	39e4651b78814f12	-	-	each `out` port has one drive, a delayed definition
 D.6/w2	value	c9470d029b4a2970	test:piperine-conformance/conformance::gallery_d::d6_the_phases_follow_the_clock_and_never_overlap	value	

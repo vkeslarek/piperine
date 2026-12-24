@@ -66,6 +66,20 @@ fn e1_the_edge_reads_what_its_microstep_settled() {
     assert_eq!(run.cell(run.row_at(22e-9, 1e-15), 2), &TableCell::Integer(41));
 }
 
+#[test]
+fn e2_a_change_of_d_reaches_q_one_microstep_later() {
+    // at 3 ns `d` and `mark` are committed together and apply at microstep n + 1, where the latch commits `q <- d`: a reaction
+    // of that microstep still reads the old `q`, one of the next reads the new
+    let root = "module Stimulus(out en: Bit = true, out d: Bit<Option<u8>>, out mark: Bit = false) {}\n\
+                digital for Stimulus { on at(1n) { d <- Some(1); } on at(3n) { d <- Some(2); mark <- true; } }\n\
+                module Probe(in mark: Bit, in held: Bit<Option<u8>>, out first: Bit<u8> = 0, out second: Bit<u8> = 0) { signal again: Bit = false; }\n\
+                digital for Probe { on mark.rise() { first <- held.unwrap_or(255); again <- true; } on again.rise() { second <- held.unwrap_or(255); } }\n\
+                module Gallery() {\n    signal en: Bit;\n    signal d: Bit<Option<u8>>;\n    signal mark: Bit;\n    signal held: Bit<Option<u8>>;\n    signal first: Bit<u8>;\n    signal second: Bit<u8>;\n    let stimulus = Stimulus(en, d, mark);\n    let latch = DLatch::<Option<u8>>(en, d, held);\n    let probe = Probe(mark, held, first, second);\n}\n";
+    let run = GalleryBench::placed("E.2", root).transient(4e-9, Some(1e-9), &["first", "second"]);
+    let row = run.row_at(4e-9, 1e-15);
+    assert_eq!((run.cell(row, 1), run.cell(row, 2)), (&TableCell::Integer(1), &TableCell::Integer(2)));
+}
+
 /// E.2: the latch and the set-reset latch.
 struct Latches;
 
@@ -163,6 +177,19 @@ fn e3_the_accumulator_wraps_at_forty_levels() {
 }
 
 #[test]
+fn e3_the_delay_line_settles_before_the_reactions_of_its_microstep() {
+    // `tick` is committed by the edge that commits `r`: the reaction it wakes reads the `q` of the new `r[2]`, `None` (255)
+    // after two edges and the first `d` after the third
+    let root = "module Clock(out clk: Bit = false) {}\ndigital for Clock { on clk.changed() { clk <- !clk after 5n; } }\n\
+                module Probe(in clk: Bit, in q: Bit<Option<u8>>, out seen: Bit<u8> = 0) { signal tick: Bit = false; }\n\
+                digital for Probe { on clk.rise() { tick <- !tick; } on tick.changed() { seen <- q.unwrap_or(255); } }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal d: Bit<Option<u8>> = Some(1);\n    signal q: Bit<Option<u8>>;\n    signal seen: Bit<u8>;\n    let clock = Clock(clk);\n    let delay = Delay::<Option<u8>, 3>(clk, d, q);\n    let probe = Probe(clk, q, seen);\n}\n";
+    let run = GalleryBench::placed("E.3", root).transient(30e-9, Some(10e-9), &["seen"]);
+    assert_eq!(run.cell(run.row_at(20e-9, 1e-15), 1), &TableCell::Integer(255));
+    assert_eq!(run.cell(run.row_at(30e-9, 1e-15), 1), &TableCell::Integer(1));
+}
+
+#[test]
 fn e3_a_u8_has_no_default_for_the_delay_line() {
     let root = "module Gallery() {\n    signal clk: Bit = false;\n    signal d: Bit<u8> = 0;\n    signal q: Bit<u8>;\n    let delay = Delay::<u8, 3>(clk, d, q);\n}\n";
     let (code, message) = GalleryBench::placed("E.3", root).failure_of(GalleryBench::request("op", &["q"]));
@@ -189,6 +216,18 @@ fn e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit() {
     for (time, busy) in [(10e-9, true), (410e-9, false), (420e-9, true)] {
         assert_eq!(run.cell(run.row_at(time, 1e-15), 2), &TableCell::Bool(busy), "`busy` at {time:e} s");
     }
+}
+
+#[test]
+fn e4_busy_rises_in_the_microstep_where_the_state_applies() {
+    // `tick` is committed by the edge that commits `st`: the reaction it wakes reads `busy` already high
+    let root = "module Stimulus(out clk: Bit = false, out tick: Bit = false, out start: Bit = true, out byte: Bit<u8> = 0x53) {}\n\
+                digital for Stimulus { on at(5n) { clk <- true; } }\n\
+                module Probe(in clk: Bit, in busy: Bit, out seen: Bit = false) { signal tick: Bit = false; }\n\
+                digital for Probe { on clk.rise() { tick <- true; } on tick.rise() { seen <- busy; } }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal tick: Bit;\n    signal start: Bit;\n    signal byte: Bit<u8>;\n    signal txd: Bit;\n    signal busy: Bit;\n    signal seen: Bit;\n    let stimulus = Stimulus(clk, tick, start, byte);\n    let tx = UartTx(clk, tick, start, byte, txd, busy);\n    let probe = Probe(clk, busy, seen);\n}\n";
+    let run = GalleryBench::placed("E.4", root).transient(10e-9, Some(5e-9), &["seen"]);
+    assert_eq!(run.cell(run.row_at(10e-9, 1e-15), 1), &TableCell::Bool(true));
 }
 
 #[test]
@@ -268,6 +307,30 @@ fn e7_a_second_request_changes_nothing() {
 fn e7_a_third_source_pulls_the_line_like_any_other() {
     let root = "module Gallery() {\n    signal quiet: Bit = false;\n    signal third: Bit = true;\n    signal irq_n: IrqLine;\n    let pu = Pullup(irq_n);\n    let s0 = IrqSource(quiet, irq_n);\n    let s1 = IrqSource(quiet, irq_n);\n    let s2 = IrqSource(third, irq_n);\n}\n";
     DrivenCell::assert(GalleryBench::placed("E.7", root).operating_point(&["irq_n"]).value(0), "0", "Strong");
+}
+
+#[test]
+fn e7_the_controller_samples_the_line_as_settled_in_the_microstep_of_the_edge() {
+    // the request and the clock edge are committed together: the line is low in the microstep where the controller reads it
+    let root = "module Stimulus(out clk: Bit = false, out req0: Bit = false) {}\ndigital for Stimulus { on at(10n) { clk <- true; req0 <- true; } }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal req0: Bit;\n    signal req1: Bit = false;\n    signal pending: Bit;\n    let stimulus = Stimulus(clk, req0);\n    let board = Board(clk, req0, req1, pending);\n}\n";
+    let run = GalleryBench::placed("E.7", root).transient(20e-9, Some(5e-9), &["pending"]);
+    assert_eq!(run.cell(run.row_at(15e-9, 1e-15), 1), &TableCell::Bool(true));
+}
+
+#[test]
+fn e7_the_order_of_the_drives_changes_nothing() {
+    // the same three drives (pull 1, strong 0, Z) with their instance paths, and their declarations, in both orders
+    let line = |instances: &str| {
+        let root = format!(
+            "module Gallery() {{\n    signal low: Bit = true;\n    signal quiet: Bit = false;\n    signal irq_n: IrqLine;\n    {instances}\n}}\n"
+        );
+        GalleryBench::placed("E.7", &root).operating_point(&["irq_n"]).value(0).clone()
+    };
+    let forward = line("let a = Pullup(irq_n);\n    let b = IrqSource(low, irq_n);\n    let c = IrqSource(quiet, irq_n);");
+    let backward = line("let a = IrqSource(quiet, irq_n);\n    let b = IrqSource(low, irq_n);\n    let c = Pullup(irq_n);");
+    assert_eq!(forward, backward);
+    DrivenCell::assert(&forward, "0", "Strong");
 }
 
 #[test]

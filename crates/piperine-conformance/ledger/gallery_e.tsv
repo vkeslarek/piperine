@@ -10,7 +10,7 @@ E.1/w7	value	c70b256066e363b6	test:piperine-api/session::galleries::every_fence_
 E.1/w8	value	72ec324b7a754023	test:piperine-api/session::galleries::every_fence_of_e_runs	value	
 E.1/w9	explanation	d188676246d89fb7	-	-	`rst_n` is a `bool`, so exactly one arm of an `if` is taken; the X and Z form is another model's
 E.2/w1	value	2bfd57418b83a28c	test:piperine-conformance/conformance::gallery_e::e2_the_latch_is_transparent_from_the_start; test:piperine-conformance/conformance::gallery_e::the_operating_points_and_sweeps_of_gallery_e	value	
-E.2/w2	value	1f061fa2813df3b9	test:piperine-api/session::galleries::every_fence_of_e_runs	value	see findings/galleries.md 1: the closure's harness does not hold on this base
+E.2/w2	value	1f061fa2813df3b9	test:piperine-api/session::galleries::every_fence_of_e_runs; test:piperine-conformance/conformance::gallery_e::e2_a_change_of_d_reaches_q_one_microstep_later	value	see findings/galleries.md 1: the closure's harness does not hold on this base
 E.2/w3	value	c563f0ec352b99d2	test:piperine-conformance/conformance::gallery_e::e2_the_latch_follows_while_open_and_keeps_when_it_closes_as_d_changes	value	
 E.2/w4	value	a9e3cfe4febc46de	test:piperine-conformance/conformance::gallery_e::e2_the_latch_follows_while_open_and_keeps_when_it_closes_as_d_changes	value	
 E.2/w5	refusable	dc4021e3e9158532	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-conformance/conformance::gallery_e::e2_a_u8_has_no_default_for_the_latch	
@@ -28,20 +28,20 @@ E.3/w4	value	29d7445c3235de43	test:piperine-api/session::galleries::every_fence_
 E.3/w5	value	0215d6e35afea96b	test:piperine-conformance/conformance::gallery_e::e3_the_accumulator_wraps_at_forty_levels	value	
 E.3/w6	structure	14ad85139a81489a	-	-	`r` is written element by element by one reaction and `q` is a definition over its last element
 E.3/w7	value	9553844546f850e3	test:piperine-api/session::galleries::every_fence_of_e_runs	value	see findings/galleries.md 1
-E.3/w8	value	fc27f35330f0d054	test:piperine-parity/source_carriers::carrier_arrays::a_definition_reading_an_element_a_definition_drives_follows_it; test:piperine-api/session::galleries::every_fence_of_e_runs	value	
+E.3/w8	value	fc27f35330f0d054	test:piperine-parity/source_carriers::carrier_arrays::a_definition_reading_an_element_a_definition_drives_follows_it; test:piperine-api/session::galleries::every_fence_of_e_runs; test:piperine-conformance/conformance::gallery_e::e3_the_delay_line_settles_before_the_reactions_of_its_microstep	value	
 E.3/w9	value	3f8018a3945d6530	test:piperine-api/session::galleries::every_fence_of_e_runs	value	
 E.3/w10	refusable	dc4021e3e9158532	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-conformance/conformance::gallery_e::e3_a_u8_has_no_default_for_the_delay_line	
 E.4/w1	value	45f398eb5052e2e6	test:piperine-conformance/conformance::gallery_e::e4_at_the_start_the_line_is_idle_high_and_not_busy	value	`busy` has no initial value and reads its first evaluation
 E.4/w2	value	b45aababea19f044	test:piperine-conformance/conformance::gallery_e::e4_at_the_start_the_line_is_idle_high_and_not_busy	value	the `changed()` of `busy` has no listener in the model
-E.4/w3	value	4b75484c3a2956b2	test:piperine-conformance/conformance::gallery_e::e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit; test:piperine-api/session::galleries::every_fence_of_e_runs	value	
+E.4/w3	value	4b75484c3a2956b2	test:piperine-conformance/conformance::gallery_e::e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit; test:piperine-api/session::galleries::every_fence_of_e_runs; test:piperine-conformance/conformance::gallery_e::e4_busy_rises_in_the_microstep_where_the_state_applies	value	
 E.4/w4	value	c589e983f2d574e8	test:piperine-conformance/conformance::gallery_e::e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit	value	
 E.4/w5	value	856d46d8b2abeffc	test:piperine-conformance/conformance::gallery_e::e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit; test:piperine-api/session::galleries::every_fence_of_e_runs	value	
 E.4/w6	value	277948af74efd310	test:piperine-conformance/conformance::gallery_e::e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit	value	
 E.4/w7	value	2909d1bc0259d748	test:piperine-conformance/conformance::gallery_e::e4_edges_without_the_baud_tick_hold_and_the_stop_bit_lasts_a_full_bit	value	
 E.4/w8	explanation	02768bb4a936bfcd	-	-	behavior does not depend on the tag encoding, which a program cannot choose here
-E.5/w1	value	38d2bc21fc7e8ebf	test:piperine-api/session::galleries::every_fence_of_e_runs	value	a commit to one element leaves the others; the levels themselves are not read by a program
+E.5/w1	value	38d2bc21fc7e8ebf	test:piperine-api/session::closure_params::a_commit_through_a_run_time_index_writes_the_chosen_element	value	a commit to one element leaves its neighbour; the levels themselves are not read by a program
 E.5/w2	value	8b4cd50e0058f29b	test:piperine-api/session::galleries::every_fence_of_e_runs	value	
-E.5/w3	value	0a1fb2a4a3b48a52	test:piperine-api/session::galleries::every_fence_of_e_runs	value	that an unwritten word costs no storage is not observable from a program
+E.5/w3	value	0a1fb2a4a3b48a52	test:piperine-api/session::galleries::every_fence_of_e_runs; test:piperine-conformance/conformance::gallery_e::e5_a_read_port_without_a_clock_follows_the_address	value	that an unwritten word costs no storage is not observable from a program
 E.5/w4	value	9bae0451bd69f887	test:piperine-api/session::closure_params::a_commit_through_a_run_time_index_writes_the_chosen_element	value	
 E.5/w5	value	e6ceab640a1d6ff7	test:piperine-conformance/conformance::gallery_e::e5_a_read_port_without_a_clock_follows_the_address	value	
 E.6/w1	structure	cab86f91aea29b29	-	-	which bundle fields `Slice` drives and reads in each view
@@ -56,10 +56,10 @@ E.6/w9	explanation	c9cec9d152353396	-	-	the two guards exclude each other by con
 E.6/w10	value	2af059a6996104a1	test:piperine-conformance/conformance::gallery_e::e6_ready_runs_up_a_chain_of_slices_as_it_changes	value	
 E.6/w11	refusable	dc4021e3e9158532	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-conformance/conformance::gallery_e::e6_a_u8_has_no_default_for_the_slice	
 E.7/w1	structure	2e75eb5acab10011	-	-	three drives of `irq_n`, none in `IrqController`
-E.7/w2	value	39fef99a38b6364b	test:piperine-conformance/conformance::gallery_e::e7_a_second_request_changes_nothing; test:piperine-conformance/conformance::gallery_e::e7_a_third_source_pulls_the_line_like_any_other	value	one order of instance paths per design: independence of the order is the property of `strongest`
+E.7/w2	value	39fef99a38b6364b	test:piperine-conformance/conformance::gallery_e::e7_the_order_of_the_drives_changes_nothing; test:piperine-conformance/conformance::gallery_e::e7_a_second_request_changes_nothing; test:piperine-conformance/conformance::gallery_e::e7_a_third_source_pulls_the_line_like_any_other	value	
 E.7/w3	value	f3144f1cce022141	test:piperine-conformance/conformance::gallery_e::e7_released_sources_leave_the_pull_up_to_hold_the_line	value	
 E.7/w4	value	265a70e543b13abf	test:piperine-conformance/conformance::gallery_e::e7_released_sources_leave_the_pull_up_to_hold_the_line	value	
 E.7/w5	value	1eb17d2c65386e6c	test:piperine-conformance/conformance::gallery_e::e7_a_second_request_changes_nothing	value	
-E.7/w6	value	ad9fac389acf76a3	test:piperine-api/session::galleries::every_fence_of_e_runs	value	
+E.7/w6	value	ad9fac389acf76a3	test:piperine-api/session::galleries::every_fence_of_e_runs; test:piperine-conformance/conformance::gallery_e::e7_the_controller_samples_the_line_as_settled_in_the_microstep_of_the_edge	value	
 E.7/w7	value	b27a66be5a6f793a	test:piperine-conformance/conformance::gallery_e::e7_a_third_source_pulls_the_line_like_any_other	value	
 E.7/w8	value	70d9c87519129510	test:piperine-conformance/conformance::gallery_e::e7_with_no_pull_up_an_undriven_line_raises_no_interrupt	value	

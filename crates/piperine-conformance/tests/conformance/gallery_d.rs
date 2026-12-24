@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table, TableCell};
 use piperine_language_fixtures::gallery::GalleryText;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::ToleranceContract;
@@ -245,18 +245,30 @@ fn d1_noise_has_no_source() {
     }
 }
 
+/// D.1's points are (0, 0), (1 us, 2 V), (3 us, 1 V); the host moves the time of the last one at 1.5 us, when `seg` is 1.
+///
+/// Segment 1 is y = 2 + (1 - 2) clamp((t - 1 us) / (t2 - 1 us), 0, 1). As written (t2 = 3 us) it holds 2 - 0.5 / 2 = 1.75 V at
+/// 1.5 us.
+///
+/// - t2 = 2.5 us is still to come: y = 2 - (t - 1 us) / 1.5 us, so 2 - 0.75 / 1.5 = 1.5 V at 1.75 us and
+///   2 - 1.25 / 1.5 = 1.1667 V at 2.25 us. The corner fires at 2.5 us (`seg` 2) and the source holds 1 V.
+/// - t2 = 1.2 us is past: `at` does not fire and `seg` stays 1. (t - 1 us) / 0.2 us is above 1 after 1.5 us, so the clamp
+///   gives y = 2 - 1 = 1 V.
 #[test]
 fn d1_host_set_re_arms_at_and_a_corner_moved_into_the_past_does_not_fire() {
-    // at 1.5 us the last corner is moved: to 2.5 us it fires there; to 1.2 us, already past, it never fires
-    for (moved, segment_at_end) in [(2.5e-6, 2), (1.2e-6, 1)] {
-        let overrides = RequestOverrides { stop: Some(4e-6), ..GalleryBench::request("transient", &["sink", "source.seg"]) };
+    let cases: [(f64, i128, [(f64, f64); 3]); 2] = [
+        (2.5e-6, 2, [(1.75e-6, 1.5), (2.25e-6, 2.0 - 1.25 / 1.5), (3e-6, 1.0)]),
+        (1.2e-6, 1, [(1.75e-6, 1.0), (2.25e-6, 1.0), (3e-6, 1.0)]),
+    ];
+    for (moved, segment_at_end, samples) in cases {
+        let overrides = RequestOverrides { stop: Some(4e-6), print_step: Some(0.25e-6), ..GalleryBench::request("transient", &["sink", "source.seg"]) };
         let mut session = GalleryBench::harnessed("D.1", "d1").open(overrides).unwrap_or_else(|failure| panic!("{failure}"));
         session.run_until(&[], Some(1.5e-6), &mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
         session.set("source.points[2].0", HostValue::Real(moved), At::Now).unwrap_or_else(|failure| panic!("{failure}"));
         let run = GalleryReading { table: session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}")) };
         assert_eq!(run.cell(run.len() - 1, 2), &TableCell::Integer(segment_at_end), "`seg` at the stop, the corner at {moved:e} s");
-        if segment_at_end == 2 {
-            GalleryReading::assert_voltage(run.number(run.row_at(moved, TICK), 1), 1.0, "`sink` at the moved corner");
+        for (time, level) in samples {
+            GalleryReading::assert_voltage(run.number(run.row_at(time, TICK), 1), level, "`sink` after the write");
         }
     }
 }
@@ -513,6 +525,41 @@ fn d5_the_rising_edge_is_a_time_point_and_its_change_is_read_after_it() {
 #[test]
 fn d5_a_falling_edge_is_no_time_point() {
     assert!(Modulator::run().skips(10e-9, TTOL), "a row at the falling edge");
+}
+
+#[test]
+fn d5_a_commit_of_the_bit_already_held_makes_no_jump_and_stays_a_time_point() {
+    // v(vin) = 2 V is above vref: x ramps up at (2 + 1) V / (r c) = 3e7 V/s to 0.15 V at 5 ns, where `bit` becomes true, then
+    // at (2 - 1) V / (r c) = 1e7 V/s. The edge of 15 ns commits true again: x = 0.25 V there and keeps its slope
+    let root = "module Oscillator(out clk: Bit = false) {}\ndigital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }\n\
+                module Level(p: Electrical) {}\nanalog for Level { v(p) +> 2.0; }\n\
+                module Gallery() {\n    signal clk: Bit;\n    signal q: Bit;\n    signal vin: Electrical;\n    let oscillator = Oscillator(clk);\n    let level = Level(vin);\n    let modulator = DeltaSigma1(vin, clk, q);\n}\n";
+    let run = GalleryBench::placed("D.5", root).transient(2e-8, None, &["q", "modulator.x"]);
+    let edge = run.row_at(15e-9, TICK);
+    assert_eq!(run.cell(edge, 1), &TableCell::Bool(true));
+    for row in [edge, edge + 1] {
+        let expected = 0.15 + 1e7 * (run.number(row, 0) - 5e-9);
+        GalleryReading::assert_voltage(run.number(row, 2), expected, "`x` across the edge");
+    }
+}
+
+#[test]
+fn d5_ac_and_noise_at_a_transients_last_instant_are_singular() {
+    // §16.4.2: their operating point there is an equilibrium solve with nothing held, as when run alone
+    let overrides = RequestOverrides { stop: Some(8e-9), ..GalleryBench::request("transient", &["modulator.x"]) };
+    let mut session = GalleryBench::harnessed("D.5", "d5").open(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
+    let ac = RequestAnalysis::Ac { from: 1e6, to: 1e6, grid: RequestGrid::Points(1) };
+    let noise = RequestAnalysis::Noise { output: "modulator.x".into(), input: None, from: 1e6, to: 1e6, grid: RequestGrid::Points(1) };
+    for analysis in [ac, noise] {
+        match session.analyze_here(analysis, &[], &mut Ignore) {
+            Ok(table) => panic!("a singular solve, found {table:?}"),
+            Err(failure) => {
+                assert_eq!(failure.code().map(|code| code.as_str().to_string()), Some("E0503".to_string()), "{failure}");
+                assert!(failure.to_string().contains("modulator.x"), "{failure}");
+            }
+        }
+    }
 }
 
 #[test]
