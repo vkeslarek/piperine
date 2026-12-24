@@ -92,8 +92,20 @@ fn info_prints_the_opvars_table_after_aliases() {
 }
 
 #[test]
+fn info_lists_a_signal_whether_it_has_an_unknown_or_not() {
+    // §21: `own` reads itself, so the solver holds an unknown for it, and `held` is its expression; a `print` reads both
+    let cache = tempfile::tempdir().expect("tmp");
+    let dir = tempfile::tempdir().expect("tmp");
+    let source = "module Top() { k: f64 = 1.0; signal held: Tracked; signal own: Tracked; }\nanalog for Top { potential(held) +> 2.0 * k; potential(own) +> 0.5 * potential(own) + k; }\n";
+    std::fs::write(dir.path().join("signals.msl"), source).expect("bench");
+    let out = PiperineProcess::piperine_cached(dir.path(), cache.path(), &["info", "signals.msl"]);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert_eq!(VariableTable::of(&stdout), [["path", "type"], ["Top.held", "f64"], ["Top.own", "f64"]], "{stdout}");
+}
+
+#[test]
 fn info_prints_an_empty_opvars_table() {
-    // HAN-10 AC 5: a design with no `let` and no explicit signal has no operating-point variable: the heading and the
+    // HAN-10 AC 5: a design with no `let` and no signal `analog` defines has no operating-point variable: the heading and the
     // header, no row
     let cache = tempfile::tempdir().expect("tmp");
     let dir = tempfile::tempdir().expect("tmp");

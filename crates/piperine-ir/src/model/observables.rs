@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{BodyId, ExpressionId};
+use crate::ids::{BodyId, ExpressionId, NatureId};
 use crate::model::observed_mirrors::ObservedMirrors;
 use crate::model::body::BodyData;
 use crate::model::{Ir, IrOrigin};
@@ -18,8 +18,9 @@ pub enum ObservableScope {
     Body,
     /// At the top level of an `analog` block of the module.
     Analog,
-    /// No `let`: an explicit node of the module (Part II §6 rule 19), a `signal` whose value is the expression contributed to it.
-    Signal,
+    /// No `let`: an explicit node of the module (Part II §6 rule 19), a `signal` of this nature whose value is the expression contributed
+    /// to it.
+    Signal(NatureId),
 }
 
 /// A named `let` of a body, at the top level of the body or of its `analog` block, of a type with `Repr`, or an explicit node.
@@ -46,6 +47,14 @@ pub struct Observable {
 impl Observable {
     /// The component `analog` of the path of an `analog` `let` (§21 rule 5): a keyword, so it never names an item.
     pub const ANALOG_COMPONENT: &'static str = "analog";
+
+    /// The nature of the signal this is, when it is an explicit node; `None` for a `let`.
+    pub fn signal_nature(&self) -> Option<NatureId> {
+        match self.scope {
+            ObservableScope::Signal(nature) => Some(nature),
+            ObservableScope::Body | ObservableScope::Analog => None,
+        }
+    }
 
     /// The name the host reads the `let` under below its instance, which is also the name of its operating-point variable: its
     /// own name, or `analog.<name>` for a shadowed `analog` `let` (§21 rule 5).
@@ -113,7 +122,7 @@ impl ObservableIndex {
     pub(crate) fn list(&mut self, listed: &mut Vec<Observable>, mut observable: Observable) -> bool {
         match observable.scope {
             ObservableScope::Analog => observable.shadowed = self.reserved.contains(&observable.name) || self.body.contains(&observable.name),
-            ObservableScope::Body | ObservableScope::Signal => {
+            ObservableScope::Body | ObservableScope::Signal(_) => {
                 for place in self.analog.get(&observable.name).into_iter().flatten().copied() {
                     let entry = &mut listed[place];
                     self.entries_read += 1;
@@ -142,7 +151,7 @@ impl ObservableIndex {
             ObservableScope::Analog => {
                 self.analog.entry(observable.name.clone()).or_default().insert(place);
             }
-            ObservableScope::Body | ObservableScope::Signal => {
+            ObservableScope::Body | ObservableScope::Signal(_) => {
                 self.body.insert(observable.name.clone());
             }
         }

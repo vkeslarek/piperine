@@ -243,7 +243,7 @@ fn the_requests_the_chapter_says_are_refused_are_refused() {
     for (name, code, said) in [
         ("swept", "P0010", "`optimize` does not go with `sweeps`"),
         ("twice", "P0010", "`vary` names `Stage.vg` twice"),
-        ("unknown", "E0801", "`objectives` names `swing`, which is no target of the run"),
+        ("unknown", "E0801", "`objectives` names `swing`, which is no target of the design"),
         ("derived", "E0802", "`Stage.load.r` is derived from `rd` of `Stage` by its placement: set that param instead"),
     ] {
         let (found, message) = SizingProject::refused(&stage, name);
