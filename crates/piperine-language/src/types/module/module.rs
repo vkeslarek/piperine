@@ -318,6 +318,7 @@ impl ModuleTyping<'_, '_> {
             && !self.state.modules.lets_open.contains_key(&binding)
             && let Some(item) = self.untyped_module_let(binding)
         {
+            self.type_headers_around(item);
             self.type_module_let(item);
         }
     }

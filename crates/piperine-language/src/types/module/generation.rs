@@ -126,9 +126,9 @@ impl ModuleTyping<'_, '_> {
     /// The generation `decl` of a module body in `phase`: its header in the declarations, then its items as the module's own.
     pub(in crate::types) fn generation(&mut self, decl: DeclarationId, declarations: bool, mut item: impl FnMut(&mut Self, DeclarationId)) {
         let data = self.state.design.declaration_data(decl).clone();
-        let DeclarationKind::Generation(generation) = &data.kind else { return };
+        let DeclarationKind::Generation(_) = &data.kind else { return };
         if declarations {
-            self.generation_header(decl, generation);
+            self.generation_header(decl);
         }
         // a bundle signal is followed by the fields it stands for, as in the body itself
         for child in self.state.design.module_items(&data.children) {
@@ -147,9 +147,14 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The range of a generation `for`, or the condition of a generation `if`, as a const expression, and the pattern of the
-    /// `for` bound to the element of the range.
-    fn generation_header(&mut self, decl: DeclarationId, generation: &GenerationData) {
-        let file = self.state.design.declaration_data(decl).file;
+    /// `for` bound to the element of the range: once, whether the body reaches the generation or a read of a `let` inside it does first.
+    fn generation_header(&mut self, decl: DeclarationId) {
+        let design = self.state.design;
+        let DeclarationKind::Generation(generation) = &design.declaration_data(decl).kind else { return };
+        if !self.state.modules.headers_typed.insert(decl) {
+            return;
+        }
+        let file = design.declaration_data(decl).file;
         match generation {
             GenerationData::For { pattern: pat, iter, .. } => {
                 self.state.positions.note(*iter, 3, "the range of a generation `for`");
@@ -167,6 +172,21 @@ impl ModuleTyping<'_, '_> {
                     self.within(TypeCheckContext::Const, |this| this.expressions().check(*cond, &CheckedType::Bool));
                 }
             }
+        }
+    }
+
+    /// Types the header of each generation around the item `item`, outermost first: the names its patterns bind have their types where `item`
+    /// is typed before the body reaches it.
+    pub(super) fn type_headers_around(&mut self, item: DeclarationId) {
+        let design = self.state.design;
+        let mut around = Vec::new();
+        let mut at = design.declaration_data(item).parent;
+        while let Some(owner) = at.filter(|owner| matches!(design.declaration_data(*owner).kind, DeclarationKind::Generation(_))) {
+            around.push(owner);
+            at = design.declaration_data(owner).parent;
+        }
+        for generation in around.into_iter().rev() {
+            self.generation_header(generation);
         }
     }
 

@@ -98,6 +98,21 @@ fn a_signal_whose_type_reads_the_index_of_its_loop_is_refused_naming_why() {
 }
 
 #[test]
+fn a_let_of_a_loop_is_read_before_the_loop_in_the_source() {
+    // §8.2: the items of a body appear in any order, a `let` inside a generation among them, which is an array outside its loop (§8.2.23)
+    for clean in [
+        "signal s: Bit<UInt<{ w[1] }>> = 0; for i in 0..2 { let w = i + 2; }",
+        "let t = w[1]; for i in 0..2 { let w = i + 2; }",
+        "signal s: Bit<UInt<{ w[1][0] }>> = 0; for i in 0..2 { for j in 0..2 { let w = i + j + 1; } }",
+    ] {
+        assert_eq!(GeneratedTypes::pairs(&format!("module Top() {{ {clean} }}\n")), vec![], "{clean}");
+    }
+    // a range that is refused is refused once, whoever reads it first
+    let found = GeneratedTypes::pairs("module Top() { signal count: Bit<u8> = 2; let t = w[1]; for i in 0..count { let w = i; } }\n");
+    assert_eq!(found.iter().filter(|(code, _)| code == "E0340").count(), 1, "{found:?}");
+}
+
+#[test]
 fn a_param_inside_generation_is_e0322() {
     // §8.1.20: params are declared at the top level of the body
     let src = format!("{PARTS}module Top() {{\n  signal a: E;\n  for k in 0..2 {{ extra: f64 = 1.0; let rk = Resistor(a, gnd) {{ r: 1k }}; }}\n}}\n");
