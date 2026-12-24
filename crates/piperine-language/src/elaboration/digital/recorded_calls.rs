@@ -293,7 +293,7 @@ impl DigitalLowering<'_, '_, '_> {
                 return None;
             }
             if let Some(under) = &member.under {
-                self.functions().admit_arguments(member.function, under)?;
+                self.functions().admit_types(member.function, under)?;
             }
             crate::stack::Stack::wide(|| self.recorded_body(&member))?;
         }

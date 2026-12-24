@@ -128,7 +128,7 @@ impl FunctionLowering<'_, '_, '_> {
             self.report(file, Diagnostic::new("E0106", message, span, "a specialisation chain that does not end"));
             return None;
         }
-        self.admit_arguments(function, &self.instance_substitution(function, &arguments))?;
+        self.admit_types(function, &self.instance_substitution(function, &arguments))?;
         let id = FunctionId(self.state.functions.variants.results.len() as u32);
         let generic = (!arguments.is_empty() && leaves.is_empty()).then(|| {
             let instance = FunctionInstance { item: function, arguments: arguments.clone() };
@@ -156,16 +156,16 @@ impl FunctionLowering<'_, '_, '_> {
         Some((id, ret))
     }
 
-    /// Whether every generic argument `under` gives `item` is within the limit of its parts (Appendix C.2). `None` after the `E0106` that
-    /// names `item`: a recursion whose type arguments double at each level ends there, long before its specialisations are counted out.
-    pub(in crate::elaboration) fn admit_arguments(&mut self, item: DeclarationId, under: &Substitution) -> Option<()> {
+    /// Whether every type of the instance `under` makes of `item`, its arguments and what its code computes, is within the limit of its
+    /// parts (Appendix C.2). `None` after the `E0106` that names `item`: a recursion whose type argument doubles at each level ends there.
+    pub(in crate::elaboration) fn admit_types(&mut self, item: DeclarationId, under: &Substitution) -> Option<()> {
         let limits = self.state.constants.limits();
-        if !limits.passed_by_arguments(under) {
+        if !self.state.types.instance_has_more_parts_than(limits.type_parts, item, under) {
             return Some(());
         }
         let data = self.state.design.declaration_data(item);
-        let message = limits.argument_message(&self.impl_qualified_name(item));
-        self.report(data.file, Diagnostic::new("E0106", message, data.span, "a generic argument past the limit"));
+        let message = limits.instance_type_message(&self.impl_qualified_name(item));
+        self.report(data.file, Diagnostic::new("E0106", message, data.span, "an instance with a type past the limit"));
         None
     }
 

@@ -108,7 +108,8 @@ impl ExpressionTyping<'_, '_> {
         let expected = found.as_ref().map_or(expected.clone(), |found| expected.with_the_lengths_of(found));
         let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, &expected));
         let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(&expected));
-        self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or(expected));
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.state.result.expressions[expr.index()] = self.within_parts(file, span, recorded.unwrap_or(expected));
     }
 
     /// Where the expected type flows into the parts of `expr`, which is `node`: the value of a block or of the arms of an
@@ -365,6 +366,8 @@ impl ExpressionTyping<'_, '_> {
             if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            ty = ty.and_then(|ty| self.within_parts(file, span, ty));
             self.modules().record_node_choice(expr, ty.as_ref());
             self.state.result.expressions[expr.index()] = ty.clone();
             ty

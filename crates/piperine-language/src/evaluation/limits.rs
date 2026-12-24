@@ -2,8 +2,6 @@
 //! end is cut at a limit and reported, never left to hang: the step, specialisation and type size limits are `E0106`, the instance depth
 //! `E0341`. The numbers are the defaults of C.2.1.
 
-use crate::types::Substitution;
-
 /// The bounds that make an evaluation end: held in one value so a test or a host may move them together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EvaluationLimits {
@@ -11,18 +9,17 @@ pub struct EvaluationLimits {
     pub steps: u64,
     /// The specialisations of one function. The next is `E0106`.
     pub specialisations: usize,
-    /// The parts of one generic argument: a type is one part, and so is each type and each const it is made of. An argument with
-    /// more is `E0106`: one that doubles at each level of a recursion outgrows memory long before the specialisations are counted out.
-    pub argument_parts: usize,
+    /// The parts of one type: the type itself, each of its type and const arguments and the types of its fields, an array counting its
+    /// element once. A type with more is `E0106`.
+    pub type_parts: usize,
     /// The nesting of instances. The next nesting is `E0341`.
     pub instance_depth: usize,
 }
 
 impl Default for EvaluationLimits {
-    /// The defaults of C.2.1: 2^24 steps, 1 024 specialisations of one function, 1 024 parts of one generic argument, an instance depth
-    /// of 1 024.
+    /// The defaults of C.2.1: 2^24 steps, 1 024 specialisations of one function, 65 536 parts of one type, an instance depth of 1 024.
     fn default() -> Self {
-        EvaluationLimits { steps: 1 << 24, specialisations: 1024, argument_parts: 1024, instance_depth: 1024 }
+        EvaluationLimits { steps: 1 << 24, specialisations: 1024, type_parts: 1 << 16, instance_depth: 1024 }
     }
 }
 
@@ -37,14 +34,14 @@ impl EvaluationLimits {
         count > self.specialisations
     }
 
-    /// Whether a generic argument `substitution` gives passes the limit of its parts.
-    pub fn passed_by_arguments(&self, substitution: &Substitution) -> bool {
-        substitution.entries().any(|(_, argument)| argument.has_more_parts_than(self.argument_parts))
+    /// What `E0106` says of a type with more parts than one may have.
+    pub fn type_message(&self) -> String {
+        format!("this type has more than {} parts (Appendix C.2)", self.type_parts)
     }
 
-    /// What `E0106` says of the specialisation of the item `name` with such an argument.
-    pub fn argument_message(&self, name: &str) -> String {
-        format!("specialising `{name}` passes the limit on the size of a generic argument: one has more than {} parts (Appendix C.2)", self.argument_parts)
+    /// What `E0106` says of an instance of the item `name` whose arguments make such a type.
+    pub fn instance_type_message(&self, name: &str) -> String {
+        format!("specialising `{name}` makes a type of more than {} parts (Appendix C.2)", self.type_parts)
     }
 
     /// Whether an instance nested `depth` levels deep passes the instance depth.

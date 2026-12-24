@@ -94,7 +94,6 @@ impl FunctionLowering<'_, '_, '_> {
             arguments.push(self.fold_argument(value, file, span)?);
         }
         let instance = FunctionInstance { item: recorded.item, arguments };
-        self.admit_arguments(instance.item, &self.instance_substitution(instance.item, &instance.arguments))?;
         let bindings = self.instance_bindings(&instance);
         self.discharge(&instance, &bindings)?;
         Some(instance)

@@ -11,7 +11,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::FunctionLowering;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::elaborator::{ElaboratorScope, IntrinsicReach};
-use crate::evaluation::EvaluationLimits;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
 use crate::types::{Callee, Substitution};
 
@@ -80,14 +79,14 @@ impl CallGraph {
     }
 
     /// The number of `function` at the arguments `under`, added when it is new. A function at more lists of arguments than a run may
-    /// specialise it for, or at an argument with more parts than one may have, calls itself with other arguments without end
+    /// specialise it for, or at one that makes a type with more parts than one may have (`is_endless`), calls itself with other arguments without end
     /// (Appendix C.2): it stands for the first of them, so the chain is the cycle it is, and lowering it reports the limit.
-    fn added(&mut self, function: DeclarationId, under: Substitution, limits: EvaluationLimits) -> usize {
+    fn added(&mut self, function: DeclarationId, under: Substitution, is_endless: impl Fn(usize) -> bool) -> usize {
         if let Some(known) = self.number(function, &under) {
             return known;
         }
         let numbers = self.numbers.entry(function).or_default();
-        if let Some(first) = numbers.first().copied().filter(|_| limits.passed_by_specialisations(numbers.len() + 1) || limits.passed_by_arguments(&under)) {
+        if let Some(first) = numbers.first().copied().filter(|_| is_endless(numbers.len() + 1)) {
             return first;
         }
         let number = self.functions.len();
@@ -216,8 +215,8 @@ impl FunctionLowering<'_, '_, '_> {
         let outer = self.state.constants.substitution().clone();
         let mut next = first;
         while let Some(read) = self.state.functions.calls.functions.get(next) {
-            // one first met at an argument past the limit is refused where it is lowered: what it calls is not followed
-            if self.state.constants.limits().passed_by_arguments(&read.under) {
+            // one first met at arguments that make a type past the limit is refused where it is lowered: what it calls is not followed
+            if self.state.types.instance_has_more_parts_than(self.state.constants.limits().type_parts, read.function, &read.under) {
                 next += 1;
                 continue;
             }
@@ -240,7 +239,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// The number of `function` at its own arguments `under`, added when it is new.
     fn added(&mut self, function: DeclarationId, under: Substitution) -> usize {
         let limits = self.state.constants.limits();
-        self.state.functions.calls.added(function, under, limits)
+        let is_too_large = self.state.types.instance_has_more_parts_than(limits.type_parts, function, &under);
+        self.state.functions.calls.added(function, under, |count| is_too_large || limits.passed_by_specialisations(count))
     }
 
     /// Of `under`, what the body of `function` reads: its own parameters and those of the `impl` or the trait it is written in, `Self`

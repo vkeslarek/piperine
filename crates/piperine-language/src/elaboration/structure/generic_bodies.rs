@@ -50,15 +50,15 @@ impl StructureLowering<'_, '_, '_> {
         let Some(template) = through else { return self.module_instance(call, module) };
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         let instance = FunctionInstance { item: module, arguments: template.arguments };
-        let under = self.instance_substitution(module, &instance.arguments);
-        self.functions().admit_arguments(module, &under)?;
         let bindings = self.functions().instance_bindings(&instance);
         self.functions().discharge(&instance, &bindings)?;
         self.admit_module_instance(module, instance, file, span)
     }
 
-    /// `instance` of `module` with its `where` discharged and its params planned.
+    /// `instance` of `module` with its types held to the limit of their parts, its `where` discharged and its params planned.
     fn admit_module_instance(&mut self, module: DeclarationId, instance: FunctionInstance, file: FileId, span: Span) -> Option<FunctionInstance> {
+        let under = self.instance_substitution(module, &instance.arguments);
+        self.functions().admit_types(module, &under)?;
         self.discharge_module_where(module, &instance, file, span)?;
         self.plan_instance_params(module, &instance);
         Some(instance)

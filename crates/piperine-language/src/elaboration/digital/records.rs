@@ -540,7 +540,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's. `None` after a diagnostic.
     pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(under) = &inlined.under {
-            self.functions().admit_arguments(inlined.function, under)?;
+            self.functions().admit_types(inlined.function, under)?;
         }
         // `f(a, b?)` of a node left out: the function around the call leaves before it
         let written: Vec<BodyExpressionId> = inlined.slots.iter().copied().flatten().collect();

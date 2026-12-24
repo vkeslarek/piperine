@@ -67,7 +67,7 @@ fn a_chain_of_growing_module_arguments_is_e0341() {
 
 #[test]
 fn a_chain_of_module_arguments_that_double_is_e0106() {
-    // Appendix C.2: the type argument has 2^k values at the k-th level, so the limit on its parts comes before the instance depth
+    // Appendix C.2: the type argument has 2^k values at the k-th level, so the limit on the parts of a type comes before the instance depth
     let src = "module Grow<T>(a: Electrical) { let next = Grow::<(T, T)>(a); }\n\
                module Top() { signal x: Electrical; let g = Grow::<f64>(x); }\n";
     let found = ModuleElaboration::refused(src, "Top");
