@@ -513,7 +513,7 @@ not executed.
 | `delay(x, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
 | `convolve(x, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
 | `limit(x, f)` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
-| `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | its value at the operating point |
+| `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | the response of that value: the derivative of the partial derivative, times the response of what it reads (rule 5) *(PARA REVISÃO)* |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
 | `ac_stim(mag, phase)` | 0 | 0 | 0 | the phasor in `Ac`; 0 in `Noise` |
 | `bound_step(dt)` | nothing | caps the next step | nothing | nothing |
@@ -534,6 +534,9 @@ not executed.
 3. In an analysis run at a transient's last instant (§16.4), `now()` is that instant in every
    column.
 4. `analog` computes with reals in every column (§3.3.6).
+5. A `ddx` is part of the equations a sweep linearizes (§11.1.4), so its value responds as any
+   other does. A charge written `ddx(energy, v)` has its capacitance in `Ac`, as it has in
+   `Transient`. *(PARA REVISÃO)*
 
 The second table is what happens at instants. A sweep over frequency has none.
 

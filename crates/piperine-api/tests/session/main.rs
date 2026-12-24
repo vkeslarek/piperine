@@ -6,6 +6,7 @@ mod analog_reach;
 mod bindings;
 mod bound_dispatch;
 mod complex_numbers;
+mod ddx_in_a_sweep;
 mod deferred_where;
 mod event_arguments;
 mod fusion;
