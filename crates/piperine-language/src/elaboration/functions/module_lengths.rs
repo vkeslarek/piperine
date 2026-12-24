@@ -116,9 +116,10 @@ impl FunctionLowering<'_, '_, '_> {
         })
     }
 
-    /// Whether `length` is read through instances of a generation that have different ones there.
+    /// Whether `length` is read through instances of a generation that have different ones there, or over the index of a generation,
+    /// which gives each iteration its own.
     fn is_read_through_different_instances(&self, length: &Length) -> bool {
-        length.term().is_some_and(|term| term.placed_terms().iter().any(|placed| self.state.constants.frame_params().placed(placed) == Some(PlacedLength::Several)))
+        length.term().is_some_and(|term| term.reads_a_generation_index(self.state.design) || term.placed_terms().iter().any(|placed| self.state.constants.frame_params().placed(placed) == Some(PlacedLength::Several)))
     }
 
     /// What the parameters of the body being lowered stand for: its generic arguments and its key values.

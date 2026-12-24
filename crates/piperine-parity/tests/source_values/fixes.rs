@@ -1416,8 +1416,9 @@ fn a_length_is_any_const_expression_and_its_whole_meaning() {
     // arguments of a function and as the fields of a struct; an `if` gives 2 and 5; `T::COUNT + N` and `T::COUNT + 1` are 4; a call that
     // names a type gives 8 and 16; a block with a `let` 8; a function called through `Self` 2 * 2 + 1
     FixesReadings::assert_rows(&["const_lengths.msl"], &[32_013.0, 9_017.0, 9_017.0, 25.0, 44.0, 816.0, 8.0, 5.0]);
-    // over the param of a module, the braces and the call of a plain function: 4 and 6 elements at 3, 6 and 10 at 5
-    for (node, value) in [("a1", 406.0), ("a2", 610.0)] {
+    // over the param of a module, the braces and the call of a plain function: 4 and 6 elements at 3, 6 and 10 at 5; over a `let` of the
+    // module, by its name alone or inside an expression: 2, 4 and 7 elements, then 2, 6 and 11
+    for (node, value) in [("a1", 406.0), ("a2", 610.0), ("a3", 20_407.0), ("a4", 20_611.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_lengths.msl", "Bench", node));
     }
 }

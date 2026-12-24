@@ -828,3 +828,19 @@ fn a_length_that_reads_a_value_of_the_body_is_refused_where_it_is_written() {
         assert_eq!(GenericSources::standard_codes(&source), ["E0180"], "{length}");
     }
 }
+
+#[test]
+fn a_length_over_a_let_that_reads_a_value_of_the_run_is_refused() {
+    // Appendix B.2.1, row 1: `m` reads the carrier `b`, by its name alone and inside an expression; a `let` of params is no such value
+    let module = |value: &str, length: &str| format!("module D() {{ k: usize = 3; signal b: Bit<usize> = 2; let m = {value}; let a = [1.0; {length}]; }}\n");
+    for length in ["m", "m + k"] {
+        let found = GenericSources::standard_found(&module("b + 1", length));
+        assert_eq!(GenericSources::codes_of(&found), ["E0188"], "{length}: {found:?}");
+        assert!(found[0].diagnostic.message.contains("it reads `b` through `m`"), "{length}: {}", found[0].diagnostic.message);
+        assert_eq!(GenericSources::standard_codes(&module("k + 1", length)), Vec::<String>::new(), "{length}");
+    }
+    // two elements where three are wanted, the length a `let` of a constant alone
+    let top = "fn first(x: [f64; 3]) -> f64 { x[0] }\nmodule Top() { let m = 2; let y = first([1.0; m]); }\n";
+    let found = SourceElaboration::run(top, "Top").expect_err("two elements for three");
+    assert!(SourceElaboration::codes(&found).contains(&"E0180".to_string()), "{found:?}");
+}

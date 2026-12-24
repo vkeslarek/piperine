@@ -3,6 +3,7 @@
 //! body, which no constant is. Every path of the expression is read, whatever form it stands in, so no form is left out.
 
 use super::associated_length::AssociatedConstants;
+use crate::elaboration::ConstEval;
 use crate::pom::{BindingOrigin, BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design, PathId, PomResolution};
 
 /// The declarations the paths of one const expression name.
@@ -55,9 +56,40 @@ impl<'d> ConstantReads<'d> {
         !self.generic_parameters().is_empty()
     }
 
-    /// The params of modules it reads.
+    /// Every declaration it names, and every one the value of a `let` of the module it names is computed from, through every such `let`.
+    fn reached(&self) -> Vec<DeclarationId> {
+        let mut reached: Vec<DeclarationId> = self.declarations().collect();
+        let mut at = 0;
+        while let Some(declaration) = reached.get(at).copied() {
+            at += 1;
+            let Some(value) = ConstEval::body_let_source(self.design, declaration) else { continue };
+            for read in ConstantReads::of(self.design, value).declarations() {
+                if !reached.contains(&read) {
+                    reached.push(read);
+                }
+            }
+        }
+        reached
+    }
+
+    /// The params of modules it reads, by their names or through a `let` of the module.
     pub(in crate::types) fn module_params(&self) -> Vec<DeclarationId> {
-        self.declarations().filter(|declaration| matches!(self.design.declaration_data(*declaration).kind, DeclarationKind::Param(_))).collect()
+        self.reached().into_iter().filter(|declaration| matches!(self.design.declaration_data(*declaration).kind, DeclarationKind::Param(_))).collect()
+    }
+
+    /// Whether its value is known only where a body of the module is lowered: it names a param or a `let` of the module, or the index
+    /// of a generation.
+    pub(in crate::types) fn is_known_in_a_body(&self) -> bool {
+        self.declarations().any(|declaration| match &self.design.declaration_data(declaration).kind {
+            DeclarationKind::Param(_) => true,
+            DeclarationKind::Binding(binding) => matches!(binding.origin, BindingOrigin::BodyLet | BindingOrigin::GenerationFor),
+            _ => false,
+        })
+    }
+
+    /// Whether it reads the index of a generation, by its name or through a `let` of the module: each iteration gives it a value.
+    pub(in crate::types) fn reads_a_generation_index(&self) -> bool {
+        self.reached().into_iter().any(|declaration| matches!(&self.design.declaration_data(declaration).kind, DeclarationKind::Binding(binding) if binding.origin == BindingOrigin::GenerationFor))
     }
 
     /// Whether it names a port, a signal, a parameter of a function or a binding it does not declare.
@@ -65,14 +97,15 @@ impl<'d> ConstantReads<'d> {
         self.declarations().any(|declaration| matches!(self.design.declaration_data(declaration).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::FnParam(_) | DeclarationKind::Binding(_)))
     }
 
-    /// Whether the elaborator gives its value, for each instantiation or for each body: it reads a generic parameter or a param of a
-    /// module, and no value the code computes. A `let` of a module and the index of a generation are known where a body is lowered.
+    /// Whether the elaborator gives its value, for each instantiation or for each body: it reads a generic parameter, or a
+    /// name whose value is known where a body is lowered, and no value the code computes. A `let` of the module that reads a value of
+    /// the run is refused by the stage of its position (Appendix B.2.1).
     pub(in crate::types) fn waits_for_the_elaborator(&self) -> bool {
         let is_computed = |declaration| match &self.design.declaration_data(declaration).kind {
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::FnParam(_) => true,
             DeclarationKind::Binding(binding) => !matches!(binding.origin, BindingOrigin::BodyLet | BindingOrigin::GenerationFor),
             _ => false,
         };
-        (self.reads_a_generic_parameter() || !self.module_params().is_empty()) && !self.declarations().any(is_computed)
+        (self.reads_a_generic_parameter() || self.is_known_in_a_body()) && !self.declarations().any(is_computed)
     }
 }

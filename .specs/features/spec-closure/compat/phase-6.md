@@ -320,5 +320,5 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   where it is written, instantiated or not; it was `E0104` at each instantiation, `E0112` in a module, and accepted where nothing
   instantiated it.
 - Accepted-after: a length of any form over a generic parameter or a param of a module (`{k + 1}`, `twice(k)`, an `if`, a block with a
-  `let`, `width_of::<T>()`, `Self::doubled()`), §3.8.5 and §3.9.2; it was `E0180` or `E0188`.
+  `let`, `width_of::<T>()`, `Self::doubled()`, a `let` of the module by its name alone), §3.8.5 and §3.9.2; it was `E0180` or `E0188`.
 - Behaves-otherwise: an event function says the fault of an outer condition whatever the inner conditions are (`E0105`, §1.8.3).
