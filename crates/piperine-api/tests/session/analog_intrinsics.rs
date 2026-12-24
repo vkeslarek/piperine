@@ -276,6 +276,26 @@ fn sm23_bound_step_caps_the_step_from_a_function_a_method_and_a_closure() {
 }
 
 #[test]
+fn a_step_bound_reads_every_value_of_the_environment_and_of_the_sources() {
+    // §14.10: the step and the condition it stands under are computed by a function of their own, so each read stands in a site by itself.
+    // Each step is 100 ns or less over the run of the test above; a noise source and a stimulus are 0 in a transient (§14.8, §14.3.1)
+    let hiss = "let hiss = noise(1.0e-18);";
+    for block in [
+        "bound_step(1.0e-7 * (1.0 + hiss));",
+        "bound_step(1.0e-7 * (1.0 + ac_stim(1.0)));",
+        "bound_step(1.0e-7 * (1.0 + 0.0 * (now() + freq() + gmin())));",
+        "bound_step(1.0e-7 * source_scale());",
+        "bound_step(1.0e-7 * multiplicity().unwrap_or(1.0));",
+        "if hiss < 1.0 { bound_step(1.0e-7); }",
+        "if hiss + temperature().unwrap_or(300.0) > 1.0 { bound_step(1.0e-7); }",
+        "if simparam(\"tuning\").is_none() { bound_step(1.0e-7); }",
+    ] {
+        let capped = CalleeRun::steps("", &format!("{hiss} {block}"));
+        assert!(capped >= 1000, "{block}: {capped}");
+    }
+}
+
+#[test]
 fn sm23_a_function_that_holds_a_site_is_a_value() {
     // §14.2.1: a stimulus of magnitude 2 kept in a tuple and in an array, chosen by an `if` of the run, assigned, returned by a function
     // and handed to one that chooses it. The value chosen is 3 for the arm not taken, and `gain` captures 5 before it is assigned
