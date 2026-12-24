@@ -1260,6 +1260,7 @@ filtered
 final
 find
 findable
+finding
 findings
 finds
 fine
@@ -1866,6 +1867,7 @@ listings
 lists
 literal
 literals
+little
 live
 lives
 load
@@ -2213,6 +2215,7 @@ operation
 operations
 operator
 operators
+opinion
 opposite
 optimal
 optimization
