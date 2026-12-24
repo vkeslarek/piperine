@@ -544,6 +544,8 @@ impl ValueLowering<'_, '_, '_> {
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, &origin);
+        // the test is a decision of the run, as the condition of an `if` is
+        scope.values.decisions += 1;
         let arm = AnalogLowering::enter_arm(scope, Some(test), true);
         scope.analog.guards.push(ArmCondition::IfLet);
         let span = self.state.design.pattern_node(pat).span;
@@ -562,6 +564,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
+        scope.values.decisions -= 1;
         let (taken, otherwise) = (taken?, otherwise?);
         let (taken, otherwise) = (self.fit_to(taken, &base), self.fit_to(otherwise, &base));
         let ty = base;
@@ -616,7 +619,15 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(test) = matched.test {
             let origin = self.state.locator.origin(file, otherwise.span);
             let failed = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ValueType::Bool, origin.clone());
-            let Some(leave) = self.lower_block(scope, file, &otherwise.statements, otherwise.span) else { return false };
+            // the `else` block is an arm decided in the run, as that of an `if let` is
+            scope.values.decisions += 1;
+            let arm = AnalogLowering::enter_arm(scope, Some(failed), true);
+            scope.analog.guards.push(ArmCondition::IfLet);
+            let leave = self.lower_block(scope, file, &otherwise.statements, otherwise.span);
+            scope.analog.guards.pop();
+            AnalogLowering::leave_arm(scope, arm);
+            scope.values.decisions -= 1;
+            let Some(leave) = leave else { return false };
             let leave = self.fit_to(leave, &ValueType::Unit);
             let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
             let guard = self.emit(Expression::If { condition: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);

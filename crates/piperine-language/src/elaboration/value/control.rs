@@ -9,7 +9,7 @@ use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::analog::AnalogLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
@@ -109,6 +109,10 @@ impl ValueLowering<'_, '_, '_> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
+        // an exit in the condition leaves the loop around this one, which the printed Rust cannot name
+        if let Some(exit) = crate::pom::BodyWalk::new(self.state.design).exits_in(cond).first() {
+            return self.refuse_exit_in_operand(scope, *exit);
+        }
         let cond = self.lower_expression(scope, cond)?;
         let body = self.lower_loop_body(scope, body)?;
         Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
@@ -182,11 +186,12 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `break` or `break value`: leaves the innermost loop.
-    pub(super) fn lower_break(&mut self, scope: &mut ElaboratorScope, value: Option<BodyExpressionId>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_break(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, value: Option<BodyExpressionId>, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.innermost_loop_is_unrolled(scope) {
-            return self.lower_unrolled_exit(scope, UnrolledExit::Break, span, origin);
+            return self.lower_unrolled_exit(scope, UnrolledExit::Break, expr, origin);
         }
         if scope.values.loops.is_empty() {
+            let span = self.state.design.expression_node(expr).span;
             self.refuse(scope.values.file, span, ValueForm::BreakOutsideLoop);
             return None;
         }
@@ -198,9 +203,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `continue`: starts the innermost loop's next iteration.
-    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.innermost_loop_is_unrolled(scope) {
-            return self.lower_unrolled_exit(scope, UnrolledExit::Continue, span, origin);
+            return self.lower_unrolled_exit(scope, UnrolledExit::Continue, expr, origin);
         }
         Some(self.emit_exit(Expression::Continue, origin))
     }
@@ -213,23 +218,74 @@ impl ValueLowering<'_, '_, '_> {
     /// An exit of an unrolled loop (`unroll.rs`). Under conditions that folded, the iteration ends here and a `break` ends the
     /// unrolling. Under one decided in the run it is recorded with the condition under which it taken: the code after it is lowered
     /// in the arm where it did not (`enter_after_exits`), for a `break` in every later iteration too.
-    fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let unrolled = scope.values.unrolled_loops.last()?.clone();
-        if scope.values.decisions == unrolled.decisions {
+        if unrolled.in_operands.contains(&expr) {
+            return self.refuse_exit_in_operand(scope, expr);
+        }
+        let span = self.state.design.expression_node(expr).span;
+        // a `break` after a `continue` decided in the run is decided in the run too: the iterations that continued go on
+        let continued = exit == UnrolledExit::Break && unrolled.exits.iter().any(|earlier| earlier.exit == UnrolledExit::Continue);
+        if scope.values.decisions == unrolled.decisions && !continued {
             scope.values.unrolled_exit = Some(exit);
             return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
         }
         let what = if exit == UnrolledExit::Break { "a `break`" } else { "a `continue`" };
-        for guard in &scope.analog.guards[unrolled.guards..] {
-            match guard {
-                ArmCondition::IfLet => return self.refuse_under(scope, span, ValueForm::UnderIfLet, what),
-                ArmCondition::Guarded => return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what),
-                _ => {}
-            }
+        if scope.analog.guards[unrolled.guards..].iter().any(|guard| matches!(guard, ArmCondition::Guarded)) {
+            return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what);
         }
-        let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
-        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, exit, origin: origin.clone() });
-        Some(self.emit(Expression::Unit, ValueType::Unit, origin))
+        // the conditions are read again after the arm: where one reads a local that has changed or is out of reach by then, the
+        // exit holds that it was taken in a flag of its own
+        let (taken, standalone, lowered) = if self.reads_changing_local(scope, &scope.analog.conditions[unrolled.conditions..], unrolled.locals) {
+            let standalone = self.analog().standalone_exit_test(scope, &scope.analog.guards[unrolled.guards..], span);
+            let (taken, lowered) = self.flag_exit(scope, origin.clone())?;
+            (taken, standalone, lowered)
+        } else {
+            let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
+            (taken, Some(taken), self.emit(Expression::Unit, ValueType::Unit, origin.clone()))
+        };
+        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, standalone, exit, origin });
+        Some(lowered)
+    }
+
+    /// Whether one of `conditions` reads a local that may hold another value, or none, where the test of an exit is read again: one
+    /// the body assigns, or one declared since the loop began (from the `declared`-th on), which an arm may enclose.
+    fn reads_changing_local(&self, scope: &ElaboratorScope, conditions: &[piperine_ir::Condition], declared: usize) -> bool {
+        let mut pending: Vec<LoweredExpr> = conditions.iter().map(|condition| condition.expression).collect();
+        while let Some(next) = pending.pop() {
+            let Some(kind) = self.state.builder.expression_kind(next) else { continue };
+            if let Expression::Local(local) = kind
+                && (*local as usize >= declared || scope.values.locals[*local as usize].mutable)
+            {
+                return true;
+            }
+            pending.extend(kind.operands());
+            pending.extend(kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(Statement::operands));
+        }
+        false
+    }
+
+    /// The flag of an exit: a `bool` local declared unset before the iteration and set where the exit stands. Gives the read
+    /// of the flag and the expression that sets it.
+    fn flag_exit(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin) -> Option<(LoweredExpr, LoweredExpr)> {
+        scope.values.locals.push(Local { name: format!("exit${}", scope.values.locals.len()), value_type: ValueType::Bool, mutable: true });
+        let local = scope.values.locals.len() as u32 - 1;
+        let unset = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
+        let declaration = self.statement(Statement::Let { local, initial_value: unset });
+        scope.values.unrolled_loops.last_mut()?.flags.push(declaration);
+        let set = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
+        let assignment = self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value: set });
+        let lowered = self.emit(Expression::Block { statements: vec![assignment], value: None }, ValueType::Unit, origin.clone());
+        let taken = self.emit(Expression::Local(local), ValueType::Bool, origin);
+        Some((taken, lowered))
+    }
+
+    /// The refusal of the `break` or `continue` `expr` that stands in an operand, `None`.
+    fn refuse_exit_in_operand(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let node = self.state.design.expression_node(expr);
+        let what = if matches!(node.kind, BodyExpressionKind::Continue) { "a `continue` in an expression" } else { "a `break` in an expression" };
+        self.refuse_with(scope.values.file, node.span, ValueForm::UsedAsValue, [what.to_string()]);
+        None
     }
 
     /// The refusal of `form` for `what`, `None`.
@@ -253,7 +309,7 @@ impl ValueLowering<'_, '_, '_> {
         let exits: Vec<RuntimeExit> = unrolled.exits.get(from..).unwrap_or_default().iter().filter(|exit| !breaks_only || exit.exit == UnrolledExit::Break).cloned().collect();
         for exit in &exits {
             AnalogLowering::enter_arm(scope, Some(exit.taken), false);
-            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.taken, holds: false, origin: exit.origin.clone() });
+            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.standalone, holds: false, origin: exit.origin.clone() });
         }
         exits
     }

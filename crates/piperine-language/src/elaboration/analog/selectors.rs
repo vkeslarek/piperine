@@ -62,7 +62,8 @@ pub(in crate::elaboration) enum ArmCondition {
     MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId>, environment: Rc<BoundEnvironment> },
     /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
     /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
-    Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
+    /// `condition` is `None` where code standing alone cannot read the test.
+    Lowered { condition: Option<piperine_ir::ExpressionId>, holds: bool, origin: piperine_ir::IrOrigin },
     /// An arm of `if let`, whose test is the pair of an `Option` read once.
     IfLet,
     /// An arm of a `match` with a guard: its test reads the names the pattern binds.
@@ -217,12 +218,26 @@ impl AnalogLowering<'_, '_, '_> {
     /// in reach, §14 rule 9); `Some(None)` when nothing encloses the code, `None` after a diagnostic
     /// (`P0001` for an `if let` arm).
     pub(in crate::elaboration) fn standalone_guard(&mut self, scope: &ElaboratorScope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
-        if scope.analog.guards.is_empty() {
+        self.standalone_test_of_arms(scope, &scope.analog.guards, span, what)
+    }
+
+    /// The test of an exit of an unrolled loop that stands under `arms`, as code standing alone reads it: each condition is read
+    /// in what the `let`s held where it was tested. `None`, with no diagnostic, where it cannot be read; its reader is refused.
+    pub(in crate::elaboration) fn standalone_exit_test(&mut self, scope: &ElaboratorScope, arms: &[ArmCondition], span: Span) -> Option<LoweredExpr> {
+        let reported = self.state.diagnostics.len();
+        let read = self.standalone_test_of_arms(scope, arms, span, "an assignment");
+        self.state.diagnostics.truncate(reported);
+        read.flatten()
+    }
+
+    /// The conjunction of the conditions of `arms`, as `standalone_guard` gives it.
+    fn standalone_test_of_arms(&mut self, scope: &ElaboratorScope, arms: &[ArmCondition], span: Span, what: &str) -> Option<Option<LoweredExpr>> {
+        if arms.is_empty() {
             return Some(None);
         }
         let mut standalone = Self::standalone_scope(scope);
         let mut tests: Vec<LoweredExpr> = Vec::new();
-        for guard in &scope.analog.guards.clone() {
+        for guard in arms {
             match guard {
                 ArmCondition::If { condition, holds, environment } => {
                     let entered = standalone.enter_environment(environment);
@@ -232,7 +247,11 @@ impl AnalogLowering<'_, '_, '_> {
                     let origin = self.expression_origin(*condition);
                     tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
                 }
-                ArmCondition::Lowered { condition, holds, origin } => {
+                ArmCondition::Lowered { condition: None, .. } => {
+                    self.refuse_with(scope.values.file, span, ValueForm::UnderConditionThatBindsLocal, [what.to_string()]);
+                    return None;
+                }
+                ArmCondition::Lowered { condition: Some(condition), holds, origin } => {
                     tests.push(if *holds { *condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: *condition }, piperine_ir::ValueType::Bool, origin.clone()) });
                 }
                 ArmCondition::MatchArm { scrutinee, earlier, pattern: pat, environment } => {

@@ -230,8 +230,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
                 lowered
             }
-            BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
-            BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
+            BodyExpressionKind::Break(value) => self.lower_break(scope, expr, *value, origin),
+            BodyExpressionKind::Continue => self.lower_continue(scope, expr, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
             // `?` the checker resolved to the `impl` function of `Try` for a model's own type is the call of it
             BodyExpressionKind::Try(inner) if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_try_impl(scope, expr, function, *inner, node.span, origin),
@@ -859,11 +859,23 @@ impl ValueLowering<'_, '_, '_> {
             if scope.values.unrolled_exit.is_some() {
                 break;
             }
+            // nothing follows the tail: its own exits guard no statement of this block
+            if value.is_some() {
+                continue;
+            }
             // one decided in the run was met: the statements after it are lowered in the arm where it did not happen
             let entered = self.enter_after_exits(scope, exits_before, false);
             if !entered.is_empty() {
                 after_exits.push((out.len(), entered));
             }
+        }
+        // a block's tail that gives no value is its last statement: it runs only where no exit before it did
+        if !after_exits.is_empty()
+            && let Some(tail) = value
+            && self.type_of(tail) == ValueType::Unit
+        {
+            out.push(self.statement(Statement::Expression(tail)));
+            value = None;
         }
         self.guard_statements_after_exits(scope, &mut out, after_exits);
         scope.values.named.leave();
