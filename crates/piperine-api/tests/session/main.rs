@@ -8,6 +8,7 @@ mod array_ports;
 mod bindings;
 mod bound_dispatch;
 mod cancel;
+mod child_ports;
 mod child_events;
 mod child_operators;
 mod closure_params;
