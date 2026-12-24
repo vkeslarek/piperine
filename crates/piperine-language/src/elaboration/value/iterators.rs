@@ -20,7 +20,6 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Span;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
 use crate::types::{CalleeMethod, CheckedType};
 use crate::elaboration::constants::ConstFault;
@@ -687,7 +686,7 @@ impl ValueLowering<'_, '_, '_> {
                     _ => self.typed(args[0])?,
                 };
                 let sought = SearchedElement { local, call: expr, element };
-                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought), ty, origin, span)
+                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought), ty, origin)
             }
             CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let consumer = match (method, args) {
@@ -706,9 +705,9 @@ impl ValueLowering<'_, '_, '_> {
                 if let Consumer::Fold(_) = consumer {
                     let init = self.lower_expression(scope, args[0])?;
                     let local = self.hold_mutable(scope, &mut stmts, "acc", init);
-                    return self.lower_consumer_with(scope, stmts, sequence, consumer, Some(local), ty, origin, span);
+                    return self.lower_consumer_with(scope, stmts, sequence, consumer, Some(local), ty, origin);
                 }
-                self.lower_consumer(scope, stmts, sequence, consumer, ty, origin, span)
+                self.lower_consumer(scope, stmts, sequence, consumer, ty, origin)
             }
             // an adaptor gives an iterator, which has no value type: refused before its row is looked at
             other => {
@@ -719,13 +718,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A consumer with no accumulator of its own to start from.
-    fn lower_consumer(&mut self, scope: &mut ElaboratorScope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
-        self.lower_consumer_with(scope, prelude, sequence, consumer, None, ty, origin, span)
+    fn lower_consumer(&mut self, scope: &mut ElaboratorScope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.lower_consumer_with(scope, prelude, sequence, consumer, None, ty, origin)
     }
 
     /// The loop of a consumer: the accumulator (`started` when the row gave its first value) is the
     /// block's value. `prelude` holds what was evaluated before the sequence.
-    fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
+    fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
         // a type that is no number is summed by its written `impl Add`, from the `ZERO` of its written `impl Zero`
         let written = match consumer {

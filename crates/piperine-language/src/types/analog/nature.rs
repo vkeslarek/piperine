@@ -283,7 +283,8 @@ impl AnalogTyping<'_, '_> {
         }
         let Some(implementation) = self.state.result.carrier_drive_impls.get(&carrier).and_then(|picked| picked.first().copied()) else { return };
         let Some(CheckedType::Carrier { nature, value }) = self.state.result.carriers.get(&carrier).map(|ty| ty.innermost().clone()) else { return };
-        let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).and_then(|candidate| candidate.at(self.state.design, &value)).map(|candidate| candidate.driven) else { return };
+        let impls = self.state.result.impl_table();
+        let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).and_then(|candidate| candidate.at(&impls, &value)).map(|candidate| candidate.driven) else { return };
         // a hand-written `Default` is a function the elaborator folds
         self.modules().reach_written_defaults(&driven);
         if self.trait_typing().implements(&driven, crate::types::traits::derives::DerivedTrait::Default) {
