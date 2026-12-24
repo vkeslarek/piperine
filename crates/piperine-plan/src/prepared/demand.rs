@@ -506,7 +506,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         let kind = ir.expression(e);
         let own = match kind {
             Expression::Local(local) => return self.local_effort(*local),
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Default(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. } => 0,
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. } => 0,
             Expression::Field { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Length(_) | Expression::Cast { .. } => 0,
             Expression::Block { statements, .. } if statements.is_empty() => 0,
             Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::LevelCast { .. } | Expression::If { .. } | Expression::Index { .. } | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => 1,

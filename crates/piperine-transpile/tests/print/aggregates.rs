@@ -239,9 +239,7 @@ impl Library {
         let body = DigitalExpressionBuilder::new(&mut b, FILE, 51, 5).bin(BinaryOp::Eq, l, r, boolean.clone());
         Library::define(&mut b, "same", 51, vec![Library::local("a", tuple.clone(), false), Library::local("b", tuple.clone(), false)], 2, boolean.clone(), body);
 
-        // aggregates.msl:60  fn zero() -> Pair { Pair::default() }  fn make(a: f64) -> Pair { Pair { a, b: true } }
-        let body = Library::expression(&mut b, Expression::Default(pair_t.clone()), pair_t.clone(), 60);
-        Library::define(&mut b, "zero", 60, vec![], 0, pair_t.clone(), body);
+        // aggregates.msl:61  fn make(a: f64) -> Pair { Pair { a, b: true } }
         let (a, yes) = (DigitalExpressionBuilder::new(&mut b, FILE, 61, 5).local(0, ValueType::F64), DigitalExpressionBuilder::new(&mut b, FILE, 61, 5).boolean(true));
         let body = Library::expression(&mut b, Expression::StructOf { value_type: pair, fields: vec![a, yes] }, pair_t.clone(), 61);
         Library::define(&mut b, "make", 61, vec![Library::local("a", ValueType::F64, false)], 1, pair_t.clone(), body);
@@ -271,8 +269,8 @@ impl RustReference {
 #[test]
 fn aggregate_expressions_compile_and_run() {
     // CV-13, CV-20: construction, field and element reads and writes, an array's length, a variant
-    // test and field, an option built and read as the enum it is, `default`, comparison of aggregates the
-    // derives allow; each is compared with the same Rust.
+    // test and field, an option built and read as the enum it is, comparison of aggregates the derives
+    // allow; each is compared with the same Rust.
     let ir = Library::ir();
     let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
@@ -302,9 +300,8 @@ fn main() {{
     println!(\"payload {{}} {{}}\", payload(Tx::Data {{ n: runtime::UnsignedInteger::<3>::new(6) }}).get(), payload(Tx::Idle).get());
     println!(\"option {{}} {{}} {{}} {{}}\", has(maybe(2.5, true)), has(maybe(2.5, false)), got(maybe(2.5, true)), got(maybe(2.5, false)));
     println!(\"compare {{}} {{}} {{}} {{}}\", below(Level::Low, Level::High), below(Level::High, Level::High), same(({u1}, true), ({u1}, true)), same(({u1}, true), ({u2}, true)));
-    let z = zero::<f64>();
     let m = make(4.0);
-    println!(\"build {{}} {{}} {{}} {{}} {{}} {{}}\", z.a, z.b, m.a, m.b, first(pairup({u9})).get(), pairup({u9}).1);
+    println!(\"build {{}} {{}} {{}} {{}}\", m.a, m.b, first(pairup({u9})).get(), pairup({u9}).1);
     let caught = std::panic::catch_unwind(|| pick(a, {u3}));
     println!(\"{{}}\", caught.err().expect(\"the index panics\").downcast_ref::<String>().expect(\"text\"));
 }}
@@ -329,7 +326,7 @@ fn main() {{
         "payload 6 255".to_string(),
         format!("option {} {} {} {}", true, false, 2.5f64, 0.0f64),
         format!("compare {} {} {} {}", 0 < 1, 1 < 1, (1u8, true) == (1u8, true), (1u8, true) == (2u8, true)),
-        format!("build {} {} {} {} {} {}", 0.0f64, false, 4.0f64, true, 9, true),
+        format!("build {} {} {} {}", 4.0f64, true, 9, true),
         "aggregates.msl:10:1: the index 3 is out of range for a length of 3".to_string(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected);

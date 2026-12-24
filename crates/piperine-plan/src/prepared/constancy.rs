@@ -270,7 +270,7 @@ impl<'ir> Constancy<'ir> {
             }
             Expression::Break(_) | Expression::Continue => reach.exits = true,
             Expression::Return(_) => reach.returns = true,
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Default(_) => {}
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => {}
             Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Math { .. } | Expression::Method { .. } => {}
             Expression::If { .. } | Expression::Block { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Closure { .. } | Expression::CallValue { .. } => {}
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => {}

@@ -339,8 +339,6 @@ pub enum Expression {
         /// The field index within the variant.
         field: u32
     },
-    /// `T::default()` (H.8 rule 4): the type is the one written.
-    Default(ValueType),
     /// `table_model(x, table, control)` (§22.2.15): the interpolant of the `table` of `(abscissa,
     /// value)` samples, strictly increasing in the abscissa, read at `x`, an `f64`. The table and the
     /// control are elaboration constants, so the form holds them and the run only evaluates it.
@@ -503,7 +501,6 @@ impl Expression {
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
             Expression::Panic { message, shown } => std::iter::once(*message).chain(*shown).collect(),
             Expression::Ddx { value, .. } => vec![*value],
-            Expression::Default(_) => Vec::new(),
             Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => vec![*index],
