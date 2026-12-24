@@ -239,6 +239,7 @@ because
 become
 becomes
 before
+began
 begin
 behave
 behavior
@@ -880,6 +881,7 @@ dispatches
 display
 displays
 disputed
+distance
 distinct
 distribution
 dithered
@@ -2807,6 +2809,7 @@ slew
 slice
 slices
 slope
+slopes
 slot
 slots
 small
@@ -3132,6 +3135,7 @@ tracked
 tracker
 tracks
 trailing
+train
 trait
 traits
 trampoline
