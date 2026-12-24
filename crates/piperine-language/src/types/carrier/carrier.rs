@@ -11,7 +11,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::{Builtin, CheckedType};
+use crate::types::{Builtin, CheckedType, GenericBound};
 
 impl CarrierTyping<'_, '_> {
     /// A discrete nature written at `path`, the stdlib's `Bit<T>` or a project's (§4 rule 12): a
@@ -189,6 +189,32 @@ impl CarrierTyping<'_, '_> {
         Some(ty.with_element(ty.array_levels(), &carrier))
     }
 
+    /// The `V` of the bound `Changes<V>` of the type parameter `ty` is (`a: N`, `N: Changes<u8>`): what `prev()` of a reference of it
+    /// gives (§5.3). `None` for any other type.
+    pub(in crate::types) fn history_of_parameter(&mut self, ty: &CheckedType) -> Option<CheckedType> {
+        let CheckedType::Param(parameter) = ty else { return None };
+        let changed = self.state.design.language_items().declaration(LanguageItem::ChangesChanged)?;
+        let changes = self.state.design.declaration_data(changed).parent?;
+        let value = self.generics().bounds_of(*parameter).into_iter().find_map(|bound| match bound {
+            GenericBound::Trait { declaration, arguments } if declaration == changes => match arguments.first() {
+                Some(GenericArgumentNode::Type(value)) => Some(*value),
+                _ => None,
+            },
+            _ => None,
+        })?;
+        self.expressions().lower_type(value)
+    }
+
+    /// What the carrier `recv` names holds, for a method of its history (§5.3): the value of a discrete carrier, or the `V` of a
+    /// parameter bounded by `Changes<V>`. The type `recv` has when it has no history.
+    pub(in crate::types) fn history_value(&mut self, recv: BodyExpressionId) -> Result<CheckedType, Option<CheckedType>> {
+        match self.modules().carrier_named(recv) {
+            Some(CheckedType::Carrier { value, .. }) => Ok(*value),
+            Some(other) => self.history_of_parameter(&other).ok_or(Some(other)),
+            None => Err(None),
+        }
+    }
+
     /// Reports `E0324` and returns `true` when `ty` is the type of a port in the port list of a module with no result, which lists
     /// carriers only (§8.1.4), whatever the placement that reached the port: the list is judged in the definition.
     fn refused_in_device_list(&mut self, ty: BodyTypeId, found: &CheckedType) -> bool {
@@ -351,18 +377,18 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn prev_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.modules().carrier_named(recv) {
-            Some(CheckedType::Carrier { value, .. }) => {
+        match self.history_value(recv) {
+            Ok(value) => {
                 self.expressions().apply(expr, &[], args)?;
                 self.state.result.builtins.insert(expr, Builtin::Prev);
                 self.expressions().receiver_once(recv);
-                Some(*value)
+                Some(value)
             }
-            Some(CheckedType::Node(_)) => {
+            Err(Some(CheckedType::Node(_))) => {
                 self.coded(file, "E0230", span, "`prev()` applies to a discrete carrier: a node has no past (§5.3.2)".to_string(), "`prev()` on a node");
                 None
             }
-            other => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other),
+            Err(other) => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other),
         }
     }
 

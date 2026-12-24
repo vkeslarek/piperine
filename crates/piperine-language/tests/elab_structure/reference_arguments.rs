@@ -1,6 +1,7 @@
 //! Scope: arguments of a parameter whose written type names a reference over an open type (§3.1.6, §3.8.7): `Bit<T>` takes the reference the
 //! argument names and `T` from what it holds; a plain `T` takes the value.
 
+use piperine_ir::ValueType;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 
@@ -150,4 +151,85 @@ fn a_value_is_no_carrier_of_an_open_type() {
     ReferenceArguments::refused("fn f<N: Discrete<u8>>(a: N) -> u8 { a }", "f(b + 1)", "E0180");
     // two carriers that hold different types give one `T`
     ReferenceArguments::refused("fn f<T: Repr>(a: Bit<T>, d: Bit<T>) -> T { a }", "f(b, w)", "E0180");
+}
+
+#[test]
+fn an_expression_at_a_generic_port_is_a_carrier_of_the_type_the_placement_gives() {
+    // §8.2.9 under §3.8.7: the carrier the parent makes for the expression has the port's type at the arguments of the placement,
+    // and not at those of the module that places it
+    for (items, placed, held, count) in [
+        ("module M<T: Repr>(in a: Bit<T>) { }", "M(b + 1)", ValueType::UnsignedInteger(8), None),
+        ("module M<T: Repr>(in a: Bit<T>) { }", "M::<u16>(w + 1)", ValueType::UnsignedInteger(16), None),
+        ("module M<T: Repr>(in a: [Bit<T>; 2]) { }", "M([b, c])", ValueType::UnsignedInteger(8), Some(2)),
+        ("module M<T: Repr, const N: usize>(in a: [Bit<T>; N]) { }", "M([b, c, b])", ValueType::UnsignedInteger(8), Some(3)),
+    ] {
+        let source = format!("{items}\nmodule Top() {{ {} let k = {placed}; }}\n", ReferenceArguments::SIGNALS);
+        let design = Design::builder().source("top.msl", &source).build();
+        assert!(design.diagnostics().is_empty(), "{items} {placed}: {:?}", design.diagnostics());
+        let ir = Elaborator::new(&design).run("Top").unwrap_or_else(|found| panic!("{items} {placed}: {found:?}"));
+        assert!(ir.check().is_empty(), "{items} {placed}: {:?}", ir.check());
+        let top = ir.bodies().find(|body| body.name() == "Top").expect("the top");
+        let given = top.carriers().iter().find(|carrier| carrier.name.starts_with("k.")).unwrap_or_else(|| panic!("{items} {placed}: no carrier for the expression"));
+        assert_eq!((&given.value_type, given.count), (&held, count), "{items} {placed}");
+    }
+}
+
+#[test]
+fn a_port_of_a_module_that_places_itself_is_read_under_the_arguments_of_the_inner_placement() {
+    let items = "module M<const N: usize>(in a: [Bit<u8>; N]) { if N > 1 { let k = M::<1>([a[0]]); } }";
+    assert_eq!(ReferenceArguments::found(items, "let k = M::<2>([b, c]);"), []);
+}
+
+#[test]
+fn a_function_value_that_takes_a_carrier_is_called_where_a_call_names_one() {
+    for (items, call, held) in [
+        ("fn f(a: Bit<u8>) -> bool { a == 3 }\nfn g<F: Fn(Bit<u8>) -> bool>(h: F, a: Bit<u8>) -> bool { h(a) }", "g(f, b)", "bool"),
+        ("fn g<F: Fn(Bit<u8>) -> bool>(h: F, a: Bit<u8>) -> bool { h(a) }", "g(|x| x == 3, b)", "bool"),
+        ("fn f(a: Bit<u8>) -> bool { a == 3 }\nfn g(h: fn(Bit<u8>) -> bool, a: Bit<u8>) -> bool { h(a) }", "g(f, b)", "bool"),
+        // one never called
+        ("fn f(a: Bit<u8>) -> bool { true }\nfn g<F: Fn(Bit<u8>) -> bool>(h: F) -> bool { true }", "g(f)", "bool"),
+    ] {
+        ReferenceArguments::gives(items, call, held);
+    }
+    // a function of the carrier is no function of its value
+    ReferenceArguments::refused("fn f(a: Bit<u8>) -> bool { a == 3 }\nfn g<F: Fn(u8) -> bool>(h: F) -> bool { h(4) }", "g(f)", "E0187");
+}
+
+#[test]
+fn a_parameter_bounded_by_changes_alone_has_the_history_and_no_value() {
+    // §5.3, §3 rule 9: the bound gives `prev` and `changed`, by the dot and by the path; a value is what `Discrete<V>` gives
+    let within = |items: &str, call: &str| {
+        let source = format!("{items}\nmodule Top() {{ {} signal q: Bit<u8> = 0; }}\ndigital for Top {{ on clk.rise() {{ q <- {call}; }} }}\n", ReferenceArguments::SIGNALS);
+        let design = Design::builder().source("top.msl", &source).build();
+        let mut found: Vec<(String, String)> = design.diagnostics().iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.to_string())).collect();
+        if found.is_empty() {
+            found.extend(Elaborator::new(&design).run("Top").err().into_iter().flatten().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.to_string())));
+        }
+        found
+    };
+    for items in [
+        "fn f<N: Changes<u8>>(a: N) -> u8 { a.prev() }",
+        "fn f<N: Changes<u8>>(a: N) -> u8 { Changes::prev(a) }",
+        "fn f<T: Repr, N: Changes<T>>(a: N) -> T { a.prev() }",
+        "fn g<T: Repr, M: Changes<T>>(a: M) -> T { a.prev() }\nfn f<T: Repr, N: Changes<T>>(a: N) -> T { g(a) }",
+        "fn f<T: Repr, N: Discrete<T>>(a: N) -> T { a.prev() }",
+    ] {
+        assert_eq!(within(items, "f(b)"), [], "{items}");
+    }
+    ReferenceArguments::refused("fn f<N: Changes<u8>>(a: N) -> u8 { a }", "f(b)", "E0112");
+    // such a parameter is no nature, so it is the type of no carrier port (§8.1.4)
+    ReferenceArguments::refused("module M<T: Repr, N: Changes<T>>(in a: N) { }", "M(b)", "E0324");
+}
+
+#[test]
+fn the_receiver_of_an_impl_for_a_discrete_nature_parameter_is_its_carrier() {
+    let items = "trait Read<T> { fn take(self) -> T; }\nimpl<T: Repr, N: Discrete<T>> Read<T> for N { fn take(self) -> T { self } }";
+    for (call, held) in [("b.take()", "u8"), ("w.take()", "u16"), ("Read::take(b)", "u8")] {
+        ReferenceArguments::gives(items, call, held);
+    }
+    // a function generic over the nature hands its own reference to the method
+    ReferenceArguments::gives(&format!("{items}\nfn f<T: Repr, N: Discrete<T>>(a: N) -> T {{ a.take() }}"), "f(b)", "u8");
+    // `Self` and the parameter are one carrier in the signature the trait gives
+    let same = "trait Same<T> { fn first(self, other: Self) -> T; }\nimpl<T: Repr, N: Discrete<T>> Same<T> for N { fn first(self, other: N) -> T { other } }";
+    ReferenceArguments::gives(same, "b.first(c)", "u8");
 }

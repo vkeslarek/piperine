@@ -16,7 +16,7 @@ use crate::types::generics::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{TraitArguments, GenericSignature};
-use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
+use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericBound, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
 
 /// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
 /// (`the method \`f\` is given to`, `the trait function \`eq\` is given`) and the label at the call.
@@ -99,6 +99,8 @@ impl ExpressionTyping<'_, '_> {
         inference.unify(own, recv_ty);
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
         self.generics().open_argument_types(&mut inference, &aligned, &given);
+        // and one a bound writes by what the receiver holds (`T` of `impl<T: Repr, N: Discrete<T>> Read<T> for N`)
+        self.generics().learn_through_bounds(&mut inference, &signature);
         // an argument no type of its parameter holds (`7` for a `Float<M>`) is refused at the argument, before a parameter it
         // leaves open is (§1.4.9)
         let (owned, owned_arguments): (Vec<CheckedType>, Vec<BodyArgument>) = aligned.iter().zip(&given).filter(|(declared, _)| inference.owns_every_parameter_of(declared)).map(|(declared, argument)| (declared.clone(), argument.clone())).unzip();
@@ -473,6 +475,9 @@ impl ExpressionTyping<'_, '_> {
     fn carrier_implements(&mut self, receiver: BodyExpressionId, function: DeclarationId) -> bool {
         let Some(trait_declaration) = self.trait_of_function(function) else { return true };
         let Some(carrier) = self.modules().carrier_named(receiver) else { return true };
+        if matches!(carrier.innermost(), CheckedType::Param(parameter) if self.generics().bounds_of(*parameter).iter().any(|bound| matches!(bound, GenericBound::Trait { declaration, .. } if *declaration == trait_declaration))) {
+            return true;
+        }
         let table = std::rc::Rc::clone(&self.state.traits);
         table.implements(carrier.innermost(), trait_declaration, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound))
     }

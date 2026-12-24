@@ -627,7 +627,12 @@ impl ExpressionTyping<'_, '_> {
             self.array_of_carriers_method(expr, method);
             return ControlFlow::Break(());
         }
-        ControlFlow::Continue(missed.map_or(CarrierCall::NoCarrier, CarrierCall::Missed))
+        // a parameter bounded by `Changes<V>` alone has the two methods of its history (§3 rule 9)
+        ControlFlow::Continue(match missed {
+            Some(builtin @ (Builtin::Changed | Builtin::Prev)) if self.carriers().history_of_parameter(&carrier).is_some() => CarrierCall::Found(builtin),
+            Some(builtin) => CarrierCall::Missed(builtin),
+            None => CarrierCall::NoCarrier,
+        })
     }
 
     /// The engine of the carrier trait that declares `name` among the traits the code of the call `expr` sees: on a miss of

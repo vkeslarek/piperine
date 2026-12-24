@@ -1024,6 +1024,7 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn learn_through_bounds(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature) {
         for parameter in signature.parameters() {
             let Some(GenericValue::Type(found)) = inference.found().get(parameter.declaration).cloned() else { continue };
+            self.learn_from_a_carrier(inference, parameter.declaration, &found);
             if found.has_param() {
                 continue;
             }
@@ -1036,6 +1037,23 @@ impl GenericsSolver<'_, '_> {
                     self.learn_from_only_implementation(inference, declaration, &found, &wanted);
                 }
             }
+        }
+    }
+
+    /// The `V` of a bound `Discrete<V>` or `Changes<V>` of the parameter `parameter`, met by the carrier `found`, is what the carrier holds
+    /// (§4 rule 11, §5.3).
+    fn learn_from_a_carrier(&mut self, inference: &mut Inference<'_>, parameter: DeclarationId, found: &CheckedType) {
+        let held = match found {
+            CheckedType::Carrier { value, .. } => Some((**value).clone()),
+            other => self.carriers().history_of_parameter(other),
+        };
+        let Some(held) = held else { return };
+        let declared = match self.carriers().carrier_of_parameter(CheckedType::Param(parameter)) {
+            Some(CheckedType::Carrier { value, .. }) => Some(*value),
+            _ => self.carriers().history_of_parameter(&CheckedType::Param(parameter)),
+        };
+        if let Some(declared) = declared {
+            inference.unify(&declared, &held);
         }
     }
 

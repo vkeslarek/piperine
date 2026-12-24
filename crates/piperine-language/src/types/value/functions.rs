@@ -150,7 +150,9 @@ impl ExpressionTyping<'_, '_> {
             self.state.values.set_fn_where(false);
         }
         for (param, ty) in parts.params {
-            match ty {
+            // the `self` of an `impl` for `N: Discrete<T>` is the carrier a parameter of that bound is; its signature keeps the type the
+            // `impl` is written for, which the receiver is matched with
+            match ty.and_then(|ty| if f.body.is_some() { self.carriers().carrier_of_parameter(ty) } else { Some(ty) }) {
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
                     let ty = self.read_in_the_body(ty);
