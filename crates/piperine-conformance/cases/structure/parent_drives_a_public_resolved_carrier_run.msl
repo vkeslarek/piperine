@@ -1,0 +1,27 @@
+//! items: 8.2.10, 8.2.8, note 8.2/3
+//! expect: run op
+//! checks: 8.2.10, 8.2.8, note 8.2/3
+
+nature AndWire; impl Discrete<bool> for AndWire {}
+impl Resolve<bool> for AndWire {
+    fn resolve<const N: usize>(d: [bool; N]) -> bool {
+        d.iter().fold(true, |acc, x| acc && x)
+    }
+}
+module Cell(in a: Bit) {
+    pub signal w: AndWire;
+    w = true;
+}
+module Top() {
+    signal n: Bit = false;
+    let c = Cell(n);
+    c.w = false;
+}
+digital for Top {
+    on settle() {
+        // the wired AND of the child's true and the parent's false
+        require("8.2.10", c.w == false);
+        require("8.2.8", c.w == false);
+        require("note 8.2/3", c.w == false);
+    }
+}

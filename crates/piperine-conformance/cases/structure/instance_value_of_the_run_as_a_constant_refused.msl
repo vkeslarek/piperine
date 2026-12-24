@@ -1,0 +1,12 @@
+//! items: 8.2.8
+//! expect: refuse E0188 at 11:20
+
+module Cell(p: Electrical) {
+    signal s: Bit<usize> = 2;
+    pub let width = s;
+}
+module Line<const N: usize>(p: Electrical) { }
+module Top() {
+    signal n: Electrical; let c = Cell(n);
+    let d = Line::<{ c.width }>(n);
+}

@@ -47,7 +47,7 @@ module Top() {
     signal s: Bit = true;
     signal t: Bit = true;
     signal anonymous: Bit;
-    let buf = Buf(s & !t, anonymous);
+    let buf = Buf(s | !t, anonymous);
 
     signal default_scaled: Bit<u32>;
     signal bound_scaled: Bit<u32>;
@@ -74,8 +74,8 @@ digital for Top {
         require("8.1.7", q == 9);
         require("8.1.8", offset == 3.0);
         require("8.1.9", mix == 201.0);
-        require("8.1.12", anonymous == false);
-        require("8.2.9", anonymous == false);
+        require("8.1.12", anonymous == true);
+        require("8.2.9", anonymous == true);
         require("8.1.16", default_scaled == 20);
         require("8.1.19", bound_scaled == 50);
         require("8.1.17 default", p1 == 1);

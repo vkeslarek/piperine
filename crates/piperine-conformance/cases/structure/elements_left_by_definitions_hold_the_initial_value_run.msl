@@ -1,0 +1,17 @@
+//! items: 8.2.20, 8.2.21, note 8.2/5
+//! expect: run op
+//! checks: 8.2.20, 8.2.21, note 8.2/5
+
+module Top() {
+    signal q: [Bit<u8>; 2] = [4, 5];
+    signal p: [Bit<u8>; 2] = [6, 7];
+    q[0] = 1;
+    p[1] = 2;
+}
+digital for Top {
+    on settle() {
+        require("8.2.20", q[0] == 1 && q[1] == 5);
+        require("8.2.21", p[0] == 6 && p[1] == 2);
+        require("note 8.2/5", q[1] == 5);
+    }
+}

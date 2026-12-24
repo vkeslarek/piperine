@@ -1,0 +1,12 @@
+//! items: 8.3.14
+//! expect: run op
+//! checks: 8.3.14
+
+const CHOSEN: Option<u32> = Some(7);
+module Tag(x: u32) -> u32 { x }
+module Top() {
+    let y = match CHOSEN { Some(v) => Tag(v), None => Tag(0) };
+}
+digital for Top {
+    on settle() { require("8.3.14", y == 7); }
+}
