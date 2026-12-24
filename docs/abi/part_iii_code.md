@@ -113,6 +113,15 @@ the device costs nothing.
 | Statuses | `OK`, `FAULT` | `OK`, `FAULT`, and `RESHAPE` under 9.3 |
 | A fault is reported with | the instance path, the function's name and origin | the tick and the instance path |
 
+**Partials of a sensitivity along a trajectory.** A build that computes gradients (MSL §23.3) declares,
+beside the partials against continuous pins, limits and small-signal sources, those against the discrete
+pins through which a function reads a gradient param the run asks for, or a param derived from one; against
+those through which it reads a real carrier; and against `TIME` where it reads it. Every function of such a
+build declares them for what it reads of these, a function no asked param reaches too: an event moves the
+time and what it commits for the whole circuit. A read that moves and has no declared partial is differenced
+by the solver at the accepted values, or the run fails naming it; it is never taken as 0. A build for no
+gradient declares none of these, and its code, its values and its cache key are those without them.
+
 **7.3 Who may use an aspect.** A read, a write or a commit target outside this table is refused (rule
 V8).
 
@@ -297,7 +306,11 @@ reads: it carries nothing from one call to the next, except through discrete pin
 commits to.
 
 *Repetition.* The solver MAY call a reaction more than once in one microstep, with a smaller `HORIZON`
-each time. Only the commits of the last call stand.
+each time. Only the commits of the last call stand. A solver that differentiates a trajectory (MSL
+§23.3) MAY also call it again with reads moved along the motion of the instant and a commit queue of its
+own, whose commits never apply, are never observed and reach no log: the reaction, a function of its
+reads, gives from them the sensitivity of what it committed. It does not do so to a reaction that carries
+`IRREVERSIBLE`.
 
 *Statuses.* `OK`; `FAULT`; `FINISH`, which ends the analysis after the present instant.
 

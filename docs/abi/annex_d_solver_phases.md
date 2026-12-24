@@ -36,6 +36,12 @@ writes one is called, and never causes a call. The same evaluation serves the an
 the linearized operating point: transfer function, pole-zero, S-parameters, adjoint sensitivity and
 periodic steady state.
 
+**Gradients.** With gradients asked (MSL §23.3), the solver converges, tests and accepts each step as
+without them, and only then assembles each stage at its solution, asks every partial, factors the matrix
+and solves one right-hand side for each param. It writes only its own state, so no value, step size or
+iteration count of the run moves. The sensitivities of a point are kept and restored with its checkpoint,
+and only the live ones are kept.
+
 **The mixed operating point.** The digital solver starts: it writes every initial value, fires `START`
 and runs the digital functions once. The analog solver solves the equilibrium; while it does, every
 continuous pin that has a hold is tied to its hold potential. Crossings that fired are committed

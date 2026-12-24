@@ -1409,6 +1409,9 @@ analog for Lowpass { v(b) +> y; }
   and is the last solution of that point: it replaces the point's recorded solution and is accepted, so it stores the
   value the potential had in it, and the next step reads that value (§14.15.6). The jump solve itself reads what the step of that
   point read.
+- **§14.15.10** Along a trajectory the sensitivity of `last_accepted(a)` (§23.3) is that of the potential at the point whose
+  value it reads, the motion of that point's time included where it was an event. This is not the tangent of §14.15.4, which
+  is taken within one solve.
 
 ```rust,complete
 /// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.

@@ -251,6 +251,11 @@ where no solution has been accepted, which the call environment tells (rule 2). 
 4. *Who writes it.* The function that writes `TERM_VALUE` of a `LAST_ACCEPTED` term is an analog function
    (7.2) like any, and reads the same aspects (7.3); its value goes to `TERM_VALUE` and has one writer
    (V8, bind). A term of another operator is unchanged.
+5. *Along a trajectory.* A solver that differentiates a transient against a param (MSL §23.3) gives the
+   term of a `LAST_ACCEPTED` the sensitivity of the value it keeps: that of the term's function at the
+   previous accepted solution, taken with the motion of that solution's time where it was an event. It
+   keeps one real per instance of the term and per param, stored and restored with the value (rule 1).
+   Rule 3 is unchanged: within one solve the term has no partial.
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the
