@@ -121,6 +121,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value `lower` lowers outside every `analog` block, with every `ddx` in it replaced by the derivative it is; `None` after a
     /// diagnostic.
     pub(in crate::elaboration) fn lower_differentiated(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        self.lower_each_differentiated(scope, |values, scope| lower(values, scope).map(|value| vec![value]))?.pop()
+    }
+
+    /// The values `lower` lowers outside every `analog` block, each with every `ddx` in it replaced by the derivative it is; `None`
+    /// after a diagnostic. The guard of an event is such code: it reaches a `ddx` through the definition of a node it probes.
+    pub(in crate::elaboration) fn lower_each_differentiated(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<Vec<LoweredExpr>>) -> Option<Vec<LoweredExpr>> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
         let lowered = lower(&mut self.values(), scope);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
@@ -128,7 +134,7 @@ impl AnalogLowering<'_, '_, '_> {
         if calls.is_empty() {
             return Some(lowered);
         }
-        self.differentiate_value(scope, lowered, &calls)
+        lowered.into_iter().map(|value| self.differentiate_value(scope, value, &calls)).collect()
     }
 
     /// The body of a closure of the IR, whose parameters are `parameters`, as a root of its own. A `ddx` in it is differentiated in it

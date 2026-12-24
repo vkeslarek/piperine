@@ -118,7 +118,35 @@ impl DigitalLowering<'_, '_, '_> {
             self.internal_error("a part of an aggregate that holds an event is none of its type");
             return None;
         };
+        if let Some(value) = self.part_written(&form) {
+            return Some(TypedPart { value, checked });
+        }
         let value_type = self.computed_value_type(&checked)?;
         Some(TypedPart { value: self.emit(form, value_type, origin), checked })
+    }
+
+    /// The part the read `form` takes out of an aggregate written in place, itself: a part that was replaced is read by nothing then,
+    /// and neither is the event it held. `None` when the aggregate is no such one, or when a part beside the one read may fault, since
+    /// the whole is evaluated where it was bound.
+    fn part_written(&mut self, form: &Expression) -> Option<LoweredExpr> {
+        let (Expression::Field { expression: whole, .. } | Expression::Index { expression: whole, .. } | Expression::VariantField { expression: whole, .. }) = form else { return None };
+        let position = match form {
+            Expression::Field { index, .. } | Expression::VariantField { field: index, .. } => *index as usize,
+            Expression::Index { index, .. } => match self.state.builder.expression_kind(*index)? {
+                Expression::Integer(place) => usize::try_from(*place).ok()?,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let parts = match (self.state.builder.expression_kind(*whole)?, form) {
+            (Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. }, Expression::Field { .. }) | (Expression::Array(parts), Expression::Index { .. }) => parts.clone(),
+            (Expression::VariantOf { variant: written, fields, .. }, Expression::VariantField { variant, .. }) if written == variant => fields.clone(),
+            _ => return None,
+        };
+        let part = *parts.get(position)?;
+        if parts.iter().enumerate().any(|(place, beside)| place != position && self.can_fault(*beside)) {
+            return None;
+        }
+        Some(self.own_copy(part))
     }
 }

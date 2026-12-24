@@ -387,7 +387,7 @@ impl DigitalLowering<'_, '_, '_> {
             // a `return` in it leaves the closure the right operand of `&&` is (H.10) with the value of the whole of it
             _ if BodyWalk::new(self.state.design).leaves(expr) => {
                 let (before, origin) = (scope.values.locals.len(), self.expression_origin(expr));
-                let lowered = self.values().lower_operand_call(scope, expr, origin)?;
+                let lowered = self.analog().lower_differentiated(scope, |values, scope| values.lower_operand_call(scope, expr, origin))?;
                 let conjunct = self.conjunct(scope, lowered, before);
                 d.conjuncts.push(conjunct);
                 Some(())
@@ -399,7 +399,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             _ => {
                 let before = scope.values.locals.len();
-                let lowered = self.values().lower_expression(scope, expr)?;
+                let lowered = self.analog().lower_differentiated(scope, |values, scope| values.lower_expression(scope, expr))?;
                 let conjunct = self.conjunct(scope, lowered, before);
                 d.conjuncts.push(conjunct);
                 Some(())
@@ -420,7 +420,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Whether evaluating the lowered `expression` may fail.
-    fn can_fault(&mut self, expression: LoweredExpr) -> bool {
+    pub(super) fn can_fault(&mut self, expression: LoweredExpr) -> bool {
         let state = &mut self.elaboration.state;
         state.builder.expression_can_fault(&mut state.values.fault_free, expression)
     }
