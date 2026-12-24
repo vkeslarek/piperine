@@ -15,7 +15,7 @@ struct PipedShell;
 
 impl PipedShell {
     /// `piperine <args>` in `dir`, `input` piped into its standard input.
-    fn piped(dir: &Path, args: &[&str], input: &str) -> Output {
+    fn piped(dir: &Path, args: &[&str], input: impl AsRef<[u8]>) -> Output {
         let mut child = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
             .args(args)
             .current_dir(dir)
@@ -26,7 +26,7 @@ impl PipedShell {
             .spawn()
             .expect("piperine starts");
         // a shell that ended before it read closes the pipe: what it printed and its exit code say why
-        let _ = child.stdin.take().expect("a pipe").write_all(input.as_bytes());
+        let _ = child.stdin.take().expect("a pipe").write_all(input.as_ref());
         child.wait_with_output().expect("piperine ends")
     }
 
@@ -34,6 +34,54 @@ impl PipedShell {
     fn on_rc(input: &str) -> Output {
         let dir = ProjectDirectory::rc_copy();
         PipedShell::piped(dir.path(), &["repl"], input)
+    }
+}
+
+/// The params of every kind a `set` reads, on one instance of a design whose run `op` prints them.
+struct ParamsOfEveryKind;
+
+impl ParamsOfEveryKind {
+    /// The design: number widths, an integer wider than `i128`, a real, a flag, a `str` and a composite param.
+    const BENCH: &str = "struct Gain { num: f64, en: bool, wide: UInt<200> }\n\
+module Holder(a: Electrical) { h: f16 = 0.5; s: f32 = 0.5; q: f128 = 0.5; u: UInt<256> = 7; x: f64 = 1.0; flag: bool = false; label: str = \"a\"; g: Gain = Gain { num: 1.0, en: false, wide: 1 }; }\n\
+analog for Holder { i(a, gnd) +> v(a) / 1k; }\n\
+module Source(p: Electrical) {}\n\
+analog for Source { v(p, gnd) +> 1.0; }\n\
+module Top() {\n    signal a: Electrical;\n    let v1 = Source(a);\n    let k = Holder(a);\n}\n";
+
+    /// The package.
+    const MANIFEST: &str = "[package]\nname = \"widths\"\nversion = \"0.1.0\"\n\n[run.op]\nbench = \"benches/w.msl\"\nanalysis = \"op\"\nprint = [\"k.h\", \"k.s\", \"k.q\", \"k.u\", \"k.x\", \"k.flag\", \"k.g.num\", \"k.g.en\", \"k.g.wide\"]\n";
+
+    /// The package written in a temporary directory.
+    fn written() -> tempfile::TempDir {
+        ProjectDirectory::written(&[("Piperine.toml", ParamsOfEveryKind::MANIFEST), ("src/lib.msl", ""), ("benches/w.msl", ParamsOfEveryKind::BENCH)])
+    }
+
+    /// The result table of a standard output: from its line of column names on.
+    fn table(out: &str) -> Vec<&str> {
+        out.lines().skip_while(|line| PiperineProcess::cells(line) != ["signal", "value"]).collect()
+    }
+
+    /// The table `piperine run op --param ..` prints and the one the shell prints after `set`ting the same values.
+    fn given_both_ways(values: &[(&str, &str)]) -> (String, String) {
+        let dir = ParamsOfEveryKind::written();
+        let mut args = vec!["run".to_string(), "op".to_string()];
+        let mut input = "open op\n".to_string();
+        for (path, value) in values {
+            args.extend(["--param".to_string(), format!("{path}={value}")]);
+            input.push_str(&format!("set {path}={value}\n"));
+        }
+        input.push_str("run\n");
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let run = PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(dir.path(), &args));
+        let shell = PiperineProcess::stdout_of(&PipedShell::piped(dir.path(), &["repl"], input));
+        (ParamsOfEveryKind::table(&run).join("\n"), ParamsOfEveryKind::table(&shell).join("\n"))
+    }
+
+    /// The value cell of the row of `signal`.
+    fn cell<'t>(table: &'t str, signal: &str) -> &'t str {
+        let row = table.lines().map(PiperineProcess::cells).find(|cells| cells.first() == Some(&signal));
+        row.unwrap_or_else(|| panic!("no row `{signal}` in\n{table}"))[1]
     }
 }
 
@@ -188,4 +236,81 @@ fn a_project_that_does_not_load_fails_before_the_input_is_read() {
     assert!(err.contains("E0170"), "{err}");
     assert!(!err.contains("bogus"), "the line was read: {err}");
     assert!(out.stdout.is_empty(), "{}", PiperineProcess::text(&out.stdout));
+}
+
+#[test]
+fn set_gives_the_value_param_gives_for_every_type() {
+    // CLP-10 AC 3. 2^128 + 1 is past `i128`; 0.1 in an `f128` through an `f64` would print its further digits
+    let long = "340282366920938463463374607431768211457";
+    let values = [("k.h", "0.1"), ("k.s", "0.1"), ("k.q", "0.1"), ("k.u", long), ("k.x", "inf"), ("k.flag", "true"), ("k.g.num", "0.1"), ("k.g.en", "true"), ("k.g.wide", long)];
+    let (run, shell) = ParamsOfEveryKind::given_both_ways(&values);
+    assert_eq!(shell, run);
+    let expected = [("Top.k.h", "0.1"), ("Top.k.s", "0.1"), ("Top.k.q", "0.1"), ("Top.k.u", long), ("Top.k.x", "inf"), ("Top.k.flag", "true"), ("Top.k.g.num", "1.000000e-1"), ("Top.k.g.en", "true"), ("Top.k.g.wide", long)];
+    for (signal, value) in expected {
+        assert_eq!(ParamsOfEveryKind::cell(&shell, signal), value, "{signal}:\n{shell}");
+    }
+}
+
+#[test]
+fn set_reads_a_nan_and_a_radix_literal_as_param_does() {
+    let (run, shell) = ParamsOfEveryKind::given_both_ways(&[("k.x", "nan"), ("k.u", "0x1_0000_0000_0000_0000")]);
+    assert_eq!(shell, run);
+    assert_eq!(ParamsOfEveryKind::cell(&shell, "Top.k.x"), "NaN");
+    assert_eq!(ParamsOfEveryKind::cell(&shell, "Top.k.u"), "18446744073709551616");
+}
+
+#[test]
+fn a_str_param_is_refused_by_set_as_by_param() {
+    let dir = ParamsOfEveryKind::written();
+    let run = PiperineProcess::piperine_shared(dir.path(), &["run", "op", "--param", "k.label=b"]);
+    let shell = PipedShell::piped(dir.path(), &["repl"], "open op\nset k.label=b\n");
+    // one code; `set` comes after the elaboration, which a `str` param selects, and says that
+    for (out, said) in [(&run, "`Top.k.label` is a `str` param"), (&shell, "`Top.k.label` is a structural param")] {
+        let err = PiperineProcess::text(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{err}");
+        assert!(err.contains("E0803") && err.contains(said), "{err}");
+    }
+}
+
+#[test]
+fn a_fatal_during_run_fails_the_line_and_the_shell_goes_on() {
+    let out = PipedShell::piped(&ProjectDirectory::fixture("fatal_run"), &["repl"], "open fatal\nrun\nprint a\n");
+    let err = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(err.lines().any(|line| line == "fatal at 2.000000e-6: boom"), "{err}");
+    let stdout = PiperineProcess::text(&out.stdout);
+    assert!(stdout.lines().any(|line| PiperineProcess::cells(line) == ["2.000000e-6", "1.000000e0"]), "the rows up to the fatal: {stdout}");
+    assert_eq!(ShellOutput::value(&stdout, "a"), 1.0, "{stdout}");
+}
+
+#[test]
+fn a_line_that_is_not_utf8_fails_and_the_shell_goes_on() {
+    let dir = ProjectDirectory::rc_copy();
+    let out = PipedShell::piped(dir.path(), &["repl"], b"print \xff\nopen step\n");
+    let err = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(err.contains("error: the line is not UTF-8"), "{err}");
+    assert_eq!(PiperineProcess::text(&out.stdout), "run step: transient, top Step\n");
+}
+
+#[test]
+fn set_on_a_finished_transient_holds_from_the_next_continue() {
+    // 5 kOhm from 5 us on: what is left of the step, e^-5, then decays with tau = 5 us
+    let out = PiperineProcess::stdout_of(&PipedShell::on_rc("open step\nrun\nset r1.r=5000\ncontinue 7e-6\nprint r1.r\n"));
+    let tables = ShellOutput::tables(&out);
+    assert_eq!(tables.len(), 2, "{out}");
+    assert_eq!(tables[1].len(), 2, "{out}");
+    for ((_, vout), after) in tables[1].iter().zip([1e-6_f64, 2e-6]) {
+        let expected = 1.0 - (-5.0 - after / 5e-6).exp();
+        assert!((vout - expected).abs() <= 1e-3, "{after} after the set: {vout} against {expected}");
+    }
+    assert_eq!(ShellOutput::value(&out, "r1.r"), 5000.0, "{out}");
+}
+
+#[test]
+fn set_on_a_finished_operating_point_is_refused() {
+    let out = PipedShell::on_rc("open op\nrun\nset r1.r=2000\n");
+    let err = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(err.contains("P0012") && err.contains("its analysis is no transient"), "{err}");
 }

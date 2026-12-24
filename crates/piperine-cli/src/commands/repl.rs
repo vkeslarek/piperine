@@ -203,27 +203,10 @@ impl ReplShell {
         Ok(())
     }
 
-    /// The value a `set` gives for `text`: a flag, an integer, a real, else the text the param's type reads. An integer
-    /// literal too long for `i128` stays text, so no digit is lost to an `f64`; a word `f64` reads with no digit in it
-    /// (`inf`, `nan`) stays text too, as it may name a variant.
-    fn value(text: &str) -> HostValue {
-        let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
-        let is_integer_literal = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
-        let is_numeral = !is_integer_literal && text.bytes().any(|byte| byte.is_ascii_digit());
-        match text {
-            "true" => HostValue::Bool(true),
-            "false" => HostValue::Bool(false),
-            _ => match (text.parse::<i128>(), text.parse::<f64>()) {
-                (Ok(integer), _) => HostValue::Integer(integer),
-                (Err(_), Ok(real)) if is_numeral => HostValue::Real(real),
-                _ => HostValue::Text(text.to_string()),
-            },
-        }
-    }
-
-    /// `set <path>=<value>`, where the session is.
+    /// `set <path>=<value>`, where the session is. The value goes as text, which `Session::set` reads by the param's type
+    /// with the reading `--param` has: the shell reads no value of its own.
     fn set(&mut self, path: &str, value: &str) -> Result<(), CommandRunStop> {
-        Self::current(&mut self.open)?.session.set(path, Self::value(value), At::Now)?;
+        Self::current(&mut self.open)?.session.set(path, HostValue::Text(value.to_string()), At::Now)?;
         Ok(())
     }
 
@@ -347,19 +330,5 @@ mod tests {
         // the read that finds the end of the input has its prompt too
         let (_, out, _) = ShellOnCopy::new().feed("", true);
         assert_eq!(out, "piperine> ");
-    }
-
-    #[test]
-    fn a_set_value_is_a_flag_an_integer_a_real_or_a_text() {
-        assert_eq!(ReplShell::value("true"), HostValue::Bool(true));
-        assert_eq!(ReplShell::value("-3"), HostValue::Integer(-3));
-        assert_eq!(ReplShell::value("2e3"), HostValue::Real(2000.0));
-        assert_eq!(ReplShell::value("2.5"), HostValue::Real(2.5));
-        assert_eq!(ReplShell::value("0x10"), HostValue::Text("0x10".into()));
-        assert_eq!(ReplShell::value("Fast"), HostValue::Text("Fast".into()));
-        assert_eq!(ReplShell::value("Inf"), HostValue::Text("Inf".into()));
-        // 2^127, one past `i128`
-        let long = "170141183460469231731687303715884105728";
-        assert_eq!(ReplShell::value(long), HostValue::Text(long.into()));
     }
 }
