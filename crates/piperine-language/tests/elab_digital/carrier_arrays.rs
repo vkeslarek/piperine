@@ -109,6 +109,25 @@ fn an_array_of_length_zero_is_an_empty_array() {
 }
 
 #[test]
+fn a_field_with_an_initial_value_starts_every_element_of_an_array_of_bundles() {
+    // §7 rules 10 and 11: the value is the field declaration's, so each leaf of `[Strobe; K]` is one carrier of `K` elements that
+    // starts every one at it, with no storage proportional to `K` (§5.1.8)
+    let src = "struct Strobe { out valid: Bit = false, out code: Bit<u8> = 7 }\nmodule Top() { signal lanes: [Strobe; 2]; signal many: [Strobe; 1048576]; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let carriers = Read { ir: &ir }.carriers("Top");
+    let started: Vec<(&str, Option<u64>, Option<TypeConstant>)> = carriers.iter().map(|c| (c.0.as_str(), c.1, c.3)).collect();
+    assert_eq!(
+        started,
+        [
+            ("lanes.valid", Some(2), Some(TypeConstant::Bool(false))),
+            ("lanes.code", Some(2), Some(TypeConstant::Integer(7))),
+            ("many.valid", Some(1 << 20), Some(TypeConstant::Bool(false))),
+            ("many.code", Some(1 << 20), Some(TypeConstant::Integer(7))),
+        ]
+    );
+}
+
+#[test]
 fn a_logic_literal_is_a_carriers_initial_value() {
     // §22.1.4 rule 2, §5.1.5: `signal bus: Bit<Logic<4>> = logic("10xx")` starts at the two planes the pattern names, the
     // way `logic` reads in a reaction; an array of them starts every element at it

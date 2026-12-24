@@ -169,6 +169,13 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
         let file = self.state.design.declaration_data(decl).file;
         let node = self.state.design.expression_node(init).clone();
+        // a field of an array of bundles: the value is the field declaration's, so every element starts at it (§7 rules 10
+        // and 11), with no storage proportional to the length (§5.1.8)
+        let levels = self.state.design.element_levels(decl);
+        if levels > 0 && levels == shape.dims.len() {
+            let value = self.carrier_initial_value(init, frame)?;
+            return Some(self.values().ir_constant(value, element));
+        }
         // `[x; K]` of the innermost level: every element starts at `x`
         let mut repeated = init;
         while let BodyExpressionKind::ArrayRepeat { element: elem, .. } = self.state.design.expression_node(repeated).kind.clone() {
