@@ -32,6 +32,9 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     pub(in crate::elaboration) impls: std::rc::Rc<crate::types::ImplTable<'d>>,
     /// What the run has reported so far, in report order.
     pub(in crate::elaboration) diagnostics: Vec<DesignDiagnostic>,
+    /// The comparisons of lengths and widths that could not be made, a side of each having no value: they refuse a run nothing else
+    /// refuses (`Elaboration::hold_what_was_deferred`).
+    pub(in crate::elaboration) open_comparisons: Vec<DesignDiagnostic>,
     /// The state of value code (§1.5, §3): the type, continuity and origin of every IR expression, the divergences, the
     /// type arena.
     pub(in crate::elaboration) values: ExpressionTables,
@@ -65,6 +68,7 @@ impl<'d, 't> ElaborationState<'d, 't> {
             overrides,
             impls: types.impl_table(),
             diagnostics: Vec::new(),
+            open_comparisons: Vec::new(),
             values: ExpressionTables::default(),
             functions: FunctionTables::default(),
             analog: AnalogSites::default(),

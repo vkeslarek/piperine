@@ -22,9 +22,11 @@ mod checked_type;
 mod value;
 pub(crate) mod stream_names;
 mod crate_check;
+mod evaluated_instances;
 mod folded_lengths;
 
 pub(crate) use self::carrier::coverage::ElementCoverage;
+pub(crate) use self::evaluated_instances::EvaluatedInstance;
 pub(crate) use self::value::lengths::WrittenNumber;
 pub(crate) use self::module::streams::StreamFieldConflict;
 pub use self::pattern::logic_pattern::{LogicPattern, PatternFault};
