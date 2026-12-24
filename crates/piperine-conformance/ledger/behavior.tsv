@@ -1,4 +1,4 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
 10/1	refusable	fc4a911c029f9405	case:behavior/section_10.msl;case:behavior/10_01_generic_names_accepted.msl	case:behavior/10_01_bound_in_block.msl	
 10/2	refusable	3e01115d99ec358e	case:behavior/section_10.msl	case:behavior/10_02_private_item_of_instance.msl	
@@ -139,54 +139,54 @@ note 14.3/1	definition	81f8b6b3dfa42842	-	-	see 14.3.1, 14.3.3
 14.5.3	value	a708ffb2bbb1c120	case:behavior/section_14.msl	value	
 14.5.4	value	782d11f53bd5202d	test:piperine-parity/source_behavior::derivative::an_event_reads_the_derivative_of_the_step	value	
 14.5.5	value	912306bdccbab281	test:piperine-parity/source_io::noise::noise_through_ddt_and_delay_takes_their_response	value	
-14.6.1		0e71603a261e3243			proposed: test:piperine-language/elab_analog::operators::a_delay_input_that_needs_a_local_binds_it_in_the_block;test:piperine-parity/source_behavior::delay::a_block_a_closure_or_an_option_binding_in_a_delay_input_gives_what_the_inline_form_gives;test:piperine-parity/source_behavior::delay::an_option_comparison_an_array_sum_or_an_option_map_in_a_delay_input_gives_what_the_inline_form_gives
-14.6.2		faa2781630e2685f			proposed: test:piperine-api/session::site_inputs::a_delay_in_an_arm_keeps_the_time_it_was_given;test:piperine-language/types_analog::a_delay_bound_through_a_value_input_is_e0452_at_the_argument;test:piperine-language/types_analog::a_delay_td_through_a_value_input_depends_on_the_max_the_caller_gives;test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452
-14.6.2a		30e1f6833db9b076			
-14.6.3		070fb5e7f02c509b			
-14.6.4		96a6de9be9a126f3			proposed: test:piperine-transpile/analog::operators::the_delay_terms_clamp_delay_to_max;test:piperine-transpile/analog::operators::the_delay_function_faults_453
-14.6.5		a070764380921133			
-note 14.6/1		6acf9d11ef796a0b			
-14.7.1		547917f7c1781c89			proposed: test:piperine-api/session::guarded_limits::a_named_function_limits_as_the_closure_that_calls_it;test:piperine-language/types_analog::analog::limit_checks_its_input_function_and_seed
-14.7.2		55597f4478713cae			
-14.7.2a		05542fd1969408d6			proposed: test:piperine-language/elab_analog::analog::a_guarded_limit_reading_a_limit_let_makes_one_site_per_call
-14.7.6		af4791b2ac490a57			proposed: test:piperine-language/elab_structure::structure::a_limit_in_a_closure_is_a_site_of_the_body;test:piperine-language/types_modules::modules::a_core_primitive_is_checked_where_it_is_written
-14.7.3		1735f0015839b06e			
-14.7.4		4257a50c53935707			proposed: test:piperine-language/elab_analog::named_results::a_noise_density_reads_a_limit_result_as_its_argument;test:piperine-transpile/analog::operators::a_density_reads_a_limited_local_as_its_input;test:piperine-parity/source_behavior::switch::a_limit_under_an_untaken_branch_neither_vetoes_nor_moves;test:piperine-parity/source_io::noise::a_let_reading_a_limit_is_a_density_input
-14.7.5		e33d81ffc5335313			proposed: test:piperine-api/session::elaboration_values::a_reaction_reads_the_value_a_limit_holds_at_the_solution;test:piperine-language/elab_digital::results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
-14.7.5a		febc95697df9e048			proposed: test:piperine-language/elab_analog::operators::a_limit_read_by_a_condition_is_one_site;test:piperine-language/elab_values::control::a_for_with_a_constant_trip_count_that_holds_only_a_limit_unrolls_to_a_site_each;test:piperine-language/elab_values::control::a_limit_in_a_loop_that_is_not_unrolled_is_e0416_and_in_an_unrolled_loop_is_a_site_each
-note 14.7/1		dcad5433e0449666			
-14.8.1		9348e2581a6ea8a8			
-14.8.2		87f16c7b6c69ea5b			proposed: test:piperine-parity/source_behavior::noise_density::each_copy_of_a_noise_in_an_unrolled_for_is_a_source_of_its_own;test:piperine-language/elab_values::control::each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_variable
-14.8.3		91941a527cd38297			
-14.8.4		340706dbb205fc16			
-14.8.5		663edede6d2454e1			proposed: test:piperine-transpile/analog::operators::a_reaction_reads_noise_as_zero
-14.9.1		c40b9944f54e2123			
-14.9.2		25f1d1e55d2a15fd			
-14.9.3		344b6c34c5109a5e			proposed: test:piperine-solver/transient::crossing_rules::diag03_ac4_expression_cross_not_finite_raise_w0501_crossing
-14.10.1		fc8cfe1a171b0cc3			
-14.10.2		fc22586035e98d1b			proposed: test:piperine-language/elab_analog::analog::bound_step_under_an_if_is_p0001;test:piperine-transpile/analog::structure::a_disabled_cap_writes_infinity;test:piperine-parity/source_behavior::switch::a_bound_step_under_an_if_caps_only_the_steps_that_executed_it;test:piperine-transpile/analog::structure::an_executed_cap_that_is_not_finite_and_positive_is_e0509
-14.10.3		290947fe87e3614f			
-note 14.10/1		0e010c5c71ad93f3			
-14.14.1		84770de321467dff			proposed: test:piperine-language/types_analog::convolve::convolve_of_an_f64_is_e0187_and_a_fn_that_receives_a_carrier_calls_it;test:piperine-language/types_analog::convolve::elab05_ac3_lag_k_v_given_second_integral_convolve;test:piperine-language/elab_analog::convolve::a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458;test:piperine-language/types_analog::convolve::sm08_ac2_second_integral_steady_response_convolve_has_content
-14.14.2		887aa749ecfbbfd9			proposed: test:piperine-language/elab_analog::convolve::a_tolerance_that_is_not_a_constant_or_a_param_is_p0001;test:piperine-language/elab_analog::convolve::a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458;test:piperine-language/types_analog::convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis;test:piperine-language/types_analog::convolve::sm08_ac2_second_integral_steady_response_convolve_has_content
-14.14.3		0c16f0485665d393			
-14.14.4		0c5958dc8923bc2c			proposed: test:piperine-language/elab_analog::convolve::ddx_through_a_convolve_holds_its_result_constant
-14.14.5		5ccc52fbfabb2b16			
-14.14.6		acf134e39c0dd249			proposed: test:piperine-parity/source_behavior::convolve::a_convolve_low_pass_equals_its_rc_network_in_a_transient
-14.14.7		062fedffd11e76d7			
-14.14.8		cabc799f868d02b3			proposed: test:piperine-parity/source_behavior::convolve::a_convolve_low_pass_equals_its_rc_network_in_a_sweep
-14.14.9		523178653e6e69a0			
-14.14.10		79e81df1bfa547fc			proposed: test:piperine-parity/source_behavior::convolve::a_kernel_zero_before_a_lag_is_a_delay
-14.14.11		1cf08f3b4241de71			
-14.14.12		b69b381d1a31a1bd			proposed: test:piperine-parity/source_behavior::convolve::an_option_comparison_an_array_sum_or_an_option_map_in_a_convolve_input_gives_what_the_inline_form_gives;test:piperine-parity/source_behavior::convolve::sm08_ac1_a_closure_or_an_option_in_the_input_and_the_steady_gain_runs_as_the_inline_twin
-note 14.14/1		af3f26d6e075de04			
-14.15.1		c62fa168dd599b54			proposed: test:piperine-language/types_analog::analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier;test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353
-14.15.2		9ebf96e33f023b43			proposed: test:piperine-language/types_analog::analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
-14.15.3		c23927cc9bf3c740			proposed: test:piperine-api/session::site_inputs::a_signal_that_reads_itself_through_last_accepted_is_read_in_both_arms;test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353
-14.15.4		a3db8ccd036fabd4			proposed: test:piperine-parity/source_behavior::local_values::ddx_of_a_last_accepted_product_moves_with_the_other_factor_only
-14.15.5		92c81c3dc8086660			
-14.15.6		c877ac1ad6e2d83b			proposed: test:piperine-language/elab_analog::last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x
-14.15.7		08155c65265275da			
-14.15.8		a29840fa21b4ae9f			proposed: test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant
-14.15.9		c5e12a4a4d9fca85			proposed: test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_jump_solve_is_accepted_and_the_next_point_reads_its_value
-note 14.15/1		4128698683342ca2			
+14.6.1	refusable	0e71603a261e3243	test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452	case:behavior/14_6_1_delay_of_a_value.msl	
+14.6.2	refusable	faa2781630e2685f	test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452;test:piperine-language/types_analog::a_delay_td_through_a_value_input_depends_on_the_max_the_caller_gives	test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452;test:piperine-language/types_analog::a_delay_bound_through_a_value_input_is_e0452_at_the_argument	
+14.6.2a	refusable	30e1f6833db9b076	case:behavior/14_6_2a_order_over_a_param.msl	case:behavior/14_6_2a_order_over_a_probe.msl	
+14.6.3	value	070fb5e7f02c509b	case:behavior/section_14_6.msl;test:piperine-analog-solver/boundary::delay::sm25_ac2_quadratic_order_reads_a_quadratic_back;test:piperine-analog-solver/boundary::delay::sm25_ac3_mixed_order_is_linear_where_the_quadratic_leaves_the_range	value	
+14.6.4	refusable	96a6de9be9a126f3	test:piperine-transpile/analog::operators::the_delay_terms_clamp_delay_to_max;test:piperine-parity/source_behavior::delay::an_operating_point_and_a_zero_delay_give_the_input	test:piperine-transpile/analog::operators::the_delay_function_faults_453	
+14.6.5	value	a070764380921133	case:behavior/section_14_6.msl	value	
+note 14.6/1	definition	6acf9d11ef796a0b	-	-	see 14.6.2, 14.6.4
+14.7.1	refusable	547917f7c1781c89	test:piperine-language/types_analog::analog::limit_checks_its_input_function_and_seed;test:piperine-api/session::guarded_limits::a_named_function_limits_as_the_closure_that_calls_it	test:piperine-language/types_analog::analog::limit_checks_its_input_function_and_seed	that f keeps no state is rule 3, not judged here
+14.7.2	value	55597f4478713cae	test:piperine-parity/source_behavior::partial::ddx_differentiates_through_limit	value	
+14.7.2a	value	05542fd1969408d6	test:piperine-language/elab_analog::operators::a_limit_read_by_a_condition_is_one_site;test:piperine-language/elab_analog::analog::a_guarded_limit_reading_a_limit_let_makes_one_site_per_call;test:piperine-language/elab_structure::structure::a_limit_in_a_closure_is_a_site_of_the_body	value	
+14.7.6	value	af4791b2ac490a57	case:behavior/section_14_6.msl	value	that f is given the last result of the site is not separable from the iterate at a converged solution
+14.7.3	value	1735f0015839b06e	case:behavior/section_14_6.msl	value	partial: the state being kept across a jump is not observable at a converged solution
+14.7.4	value	4257a50c53935707	test:piperine-parity/source_behavior::switch::a_limit_under_an_untaken_branch_neither_vetoes_nor_moves	value	
+14.7.5	value	e33d81ffc5335313	test:piperine-api/session::elaboration_values::a_reaction_reads_the_value_a_limit_holds_at_the_solution;test:piperine-language/elab_digital::results::eval05_ac6_result_limit_read_reaction_give_x_unlimited	value	a read in an event argument is run by no test
+14.7.5a	refusable	febc95697df9e048	test:piperine-language/elab_values::control::a_limit_in_a_loop_that_is_not_unrolled_is_e0416_and_in_an_unrolled_loop_is_a_site_each	test:piperine-language/elab_values::control::a_limit_in_a_loop_that_is_not_unrolled_is_e0416_and_in_an_unrolled_loop_is_a_site_each	
+note 14.7/1	definition	dcad5433e0449666	-	-	see 14.7.4
+14.8.1	refusable	9348e2581a6ea8a8	test:piperine-parity/source_behavior::noise_density::sm01_ac1_psd_noise_calls_fn_reads_let_calls;test:piperine-parity/source_io::noise::a_density_reading_frequency_is_evaluated_at_each_sweep_frequency	case:behavior/14_8_1_name_over_a_probe.msl	
+14.8.2	definition	87f16c7b6c69ea5b	-	-	see 11.1.8
+14.8.3	value	91941a527cd38297	test:piperine-parity/source_io::noise::a_density_reading_frequency_is_evaluated_at_each_sweep_frequency;test:piperine-parity/source_io::noise::a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density	value	
+14.8.4	value	340706dbb205fc16	test:piperine-parity/source_behavior::multiplicity::inst01_ac4_count_m_against_m_instances_agree;test:piperine-parity/source_io::noise::white_noise_is_a_source_of_its_density	value	
+14.8.5	value	663edede6d2454e1	test:piperine-parity/source_io::noise::a_reaction_or_an_event_reads_noise_as_zero;test:piperine-transpile/analog::operators::a_reaction_reads_noise_as_zero	value	
+14.9.1	value	c40b9944f54e2123	case:behavior/section_14_6.msl;test:piperine-solver/transient::crossing_rules::diag03_ac4_expression_cross_not_finite_raise_w0501_crossing	value	that it makes a jump only if what analog reads changes is left to 17.2
+14.9.2	value	25f1d1e55d2a15fd	case:behavior/section_14_6.msl	value	
+14.9.3	value	344b6c34c5109a5e	test:piperine-solver/transient::crossing_rules::diag03_ac4_expression_cross_not_finite_raise_w0501_crossing	value	
+14.10.1	refusable	fc8cfe1a171b0cc3	test:piperine-api/session::analog_intrinsics::sm23_bound_step_caps_the_step_from_a_function_a_method_and_a_closure	case:behavior/14_10_1_bound_step_in_a_reaction.msl	
+14.10.2	value	fc22586035e98d1b	test:piperine-parity/source_behavior::switch::a_bound_step_under_an_if_caps_only_the_steps_that_executed_it;test:piperine-api/session::analog_intrinsics::sm23_bound_step_caps_the_step_from_a_function_a_method_and_a_closure	value	the smallest of two executed calls is taken by no test
+14.10.3	value	290947fe87e3614f	test:piperine-parity/source_behavior::switch::a_bound_step_under_an_if_caps_only_the_steps_that_executed_it	value	partial: no test separates a cap from an added time point or observes the absence of a jump
+note 14.10/1	definition	0e010c5c71ad93f3	-	-	see 14.10.2
+14.14.1	refusable	84770de321467dff	test:piperine-language/types_analog::convolve::sm08_ac2_second_integral_steady_response_convolve_has_content;test:piperine-language/types_analog::convolve::elab05_ac3_lag_k_v_given_second_integral_convolve	test:piperine-language/types_analog::convolve::sm08_ac2_second_integral_steady_response_convolve_has_content;test:piperine-language/types_analog::convolve::elab05_ac3_lag_k_v_given_second_integral_convolve	
+14.14.2	refusable	887aa749ecfbbfd9	test:piperine-language/types_analog::convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis	test:piperine-language/types_analog::convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis	
+14.14.3	value	0c16f0485665d393	test:piperine-language/types_analog::convolve::convolve_of_an_f64_is_e0187_and_a_fn_that_receives_a_carrier_calls_it	value	the direct dependence on x is 8.3.6
+14.14.4	value	0c5958dc8923bc2c	test:piperine-language/elab_analog::convolve::ddx_through_a_convolve_holds_its_result_constant	value	
+14.14.5	value	5ccc52fbfabb2b16	test:piperine-parity/source_behavior::convolve::a_kernel_zero_before_a_lag_is_a_delay;test:piperine-analog-solver/boundary::convolution::an_exponential_kernel_is_its_steady_gain_in_an_equilibrium	value	that a jump leaves the history is 15.2.5
+14.14.6	value	acf134e39c0dd249	test:piperine-analog-solver/boundary::convolution::an_exponential_kernel_equals_the_rc_filter_it_is_in_a_transient;test:piperine-parity/source_behavior::convolve::a_convolve_low_pass_equals_its_rc_network_in_a_transient	value	
+14.14.7	value	062fedffd11e76d7	test:piperine-analog-solver/boundary::convolution::compaction_moves_a_result_by_less_than_its_tolerance;test:piperine-analog-solver/boundary::convolution::compaction_keeps_a_constant_signal_to_two_samples	value	
+14.14.8	value	cabc799f868d02b3	test:piperine-parity/source_behavior::convolve::a_convolve_low_pass_equals_its_rc_network_in_a_sweep	value	a convolution of a noise result is run by no test
+14.14.9	value	523178653e6e69a0	case:behavior/section_14_6.msl	value	
+14.14.10	value	79e81df1bfa547fc	case:behavior/section_14_6.msl;test:piperine-parity/source_behavior::convolve::a_kernel_zero_before_a_lag_is_a_delay	value	
+14.14.11	refusable	1cf08f3b4241de71	test:piperine-analog-solver/boundary::convolution::an_exponential_kernel_equals_the_rc_filter_it_is_in_a_transient	test:piperine-analog-solver/boundary::convolution::a_kernel_value_that_is_not_finite_fails_the_solve_naming_the_term;case:behavior/14_14_11_infinite_steady_gain.msl	a response that is not finite is run by no test
+14.14.12	value	b69b381d1a31a1bd	test:piperine-parity/source_behavior::convolve::sm08_ac1_a_closure_or_an_option_in_the_input_and_the_steady_gain_runs_as_the_inline_twin;gap:H8	value	the param derivative is not reached from MSL (H8)
+note 14.14/1	definition	af3f26d6e075de04	-	-	see 14.14.6
+14.15.1	refusable	c62fa168dd599b54	test:piperine-language/types_analog::analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier	test:piperine-language/types_analog::analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier;case:behavior/14_15_1_in_a_definition.msl	the argument of at (E0442) is judged with 13/11
+14.15.2	value	9ebf96e33f023b43	test:piperine-language/types_analog::analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier;test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant	value	
+14.15.3	refusable	c23927cc9bf3c740	test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353;test:piperine-api/session::site_inputs::a_signal_that_reads_itself_through_last_accepted_is_read_in_both_arms	test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353	
+14.15.4	value	a3db8ccd036fabd4	test:piperine-language/elab_analog::last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x;test:piperine-parity/source_behavior::local_values::ddx_of_a_last_accepted_product_moves_with_the_other_factor_only	value	
+14.15.5	value	92c81c3dc8086660	case:behavior/section_14_6.msl;test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_jump_solve_is_accepted_and_the_next_point_reads_its_value	value	only op of a transient is run; dc, ac, noise and sens are not
+14.15.6	value	c877ac1ad6e2d83b	test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_jump_solve_is_accepted_and_the_next_point_reads_its_value	value	
+14.15.7	value	08155c65265275da	test:piperine-solver/transient::last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr	value	
+14.15.8	value	a29840fa21b4ae9f	test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant	value	
+14.15.9	value	c5e12a4a4d9fca85	test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_jump_solve_is_accepted_and_the_next_point_reads_its_value	value	
+note 14.15/1	definition	4128698683342ca2	-	-	see 14.15.1, 14.15.3
