@@ -1,6 +1,7 @@
 //! DC sensitivity analysis (`.sens`) — options, result types, and the
 //! driver: DC sensitivities by central finite difference over the restamp
-//! path. For each `(label, param)`, perturb the parameter `±dp`, re-solve
+//! path, one-sided for a param whose `where` refuses one of the two neighbours.
+//! For each `(label, param)`, perturb the parameter `±dp`, re-solve
 //! the operating point (same compiled circuit, symbolic LU reused for the
 //! run), and difference the requested outputs.
 //!
@@ -128,6 +129,22 @@ impl<'a> SensitivitySolver<'a> {
         self.circuit.set(label, param, crate::circuit::bind::ParamValue::Real(value))
     }
 
+    /// The two values the difference for `label.param` at `value` is taken between, `step` to each side, and their distance.
+    /// A side its `where` refuses is left at `value`; with both refused there is no difference to take.
+    fn neighbours(&self, label: &str, param: &str, value: f64, step: f64) -> crate::circuit::result::Result<(f64, f64, f64)> {
+        let admits = |at: f64| self.circuit.where_admits(label, param, &crate::circuit::bind::ParamValue::Real(at));
+        let (above, below) = (admits(value + step)?, admits(value - step)?);
+        match (above, below) {
+            (true, true) => Ok((value + step, value - step, 2.0 * step)),
+            (true, false) => Ok((value + step, value, step)),
+            (false, true) => Ok((value, value - step, step)),
+            (false, false) => Err(AnalogError::simple(
+                SolverDomain::Sensitivity,
+                format!("`{label}.{param}` = {value}: its `where` refuses {} and {}, so no difference can be taken", value - step, value + step),
+            )),
+        }
+    }
+
     /// Solves an operating point using the sensitivity analysis policy.
     fn solve_op(&mut self) -> crate::circuit::result::Result<crate::circuit::result::DcAnalysisResult> {
         let mut dc = DcSolver::new(self.circuit, self.context.clone())?;
@@ -135,7 +152,7 @@ impl<'a> SensitivitySolver<'a> {
         dc.solve()
     }
 
-    /// Perturbs each selected parameter and returns central-difference derivatives.
+    /// Perturbs each selected parameter and returns the difference quotients: central, or of one side at a bound.
     pub fn solve(mut self) -> crate::circuit::result::Result<SensitivityResult> {
         // Validate everything up front — no partial writes on a bad request.
         let mut currents = Vec::with_capacity(self.options.params.len());
@@ -157,9 +174,10 @@ impl<'a> SensitivitySolver<'a> {
         for ((label, param), p0) in params.iter().zip(currents) {
             let dp = if p0 == 0.0 { self.options.parameter_step_relative } else { self.options.parameter_step_relative * p0.abs() };
 
-            self.write_param(label, param, p0 + dp)?;
+            let (high, low, span) = self.neighbours(label, param, p0, dp)?;
+            self.write_param(label, param, high)?;
             let plus = self.solve_op()?;
-            self.write_param(label, param, p0 - dp)?;
+            self.write_param(label, param, low)?;
             let minus = self.solve_op()?;
             self.write_param(label, param, p0)?;
 
@@ -173,7 +191,7 @@ impl<'a> SensitivitySolver<'a> {
                 let b = minus.get_net(out).unwrap_or(a);
                 result
                     .derivatives
-                    .insert((out.label().to_string(), format!("{label}.{param}")), (a - b) / (2.0 * dp));
+                    .insert((out.label().to_string(), format!("{label}.{param}")), (a - b) / span);
             }
         }
         Ok(result)
