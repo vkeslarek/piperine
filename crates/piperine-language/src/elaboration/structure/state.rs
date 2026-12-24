@@ -74,6 +74,8 @@ pub(in crate::elaboration) struct StructureTables {
     pub(super) placed_conditions: Vec<super::deferred_where::PlacedCondition>,
     /// The explicit nodes of each module asked about, found once (`explicit_nodes.rs`).
     pub(in crate::elaboration) explicit_signals: BTreeMap<DeclarationId, std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
+    /// How many expressions the searches for them read.
+    pub(in crate::elaboration) explicit_steps: usize,
     /// The signals each module asked about contributes, found once (`contributed_signals.rs`).
     pub(in crate::elaboration) contributed_signals: BTreeMap<DeclarationId, std::rc::Rc<crate::elaboration::analog::contributed_signals::ContributedSignals>>,
     /// What the field reads of the design name, gathered once (`explicit_nodes.rs`).
@@ -114,6 +116,7 @@ impl StructureTables {
             deferred_conditions: Vec::new(),
             placed_conditions: Vec::new(),
             explicit_signals: BTreeMap::new(),
+            explicit_steps: 0,
             contributed_signals: BTreeMap::new(),
             reached_items: None,
             blocks: BlockTables::default(),

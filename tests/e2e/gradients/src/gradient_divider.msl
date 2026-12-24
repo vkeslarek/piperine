@@ -1,0 +1,26 @@
+//! `gradient_divider`: a resistive divider at an operating point, `v(mid) = dc r2 / (r1 + r2)`.
+//!
+//! ```text
+//! dv/dr1 = -dc r2 / (r1 + r2)^2 = -1.875e-4 V/ohm
+//! dv/dr2 =  dc r1 / (r1 + r2)^2 =  6.25e-5 V/ohm
+//! dv/ddc =  r2 / (r1 + r2)      =  0.75
+//! ```
+//!
+//! at `dc = 1 V`, `r1 = 1k`, `r2 = 3k`. The record `ratio` holds the same voltage.
+
+use crate::{Resistor, Vdc};
+
+/// The divider and the record of its output.
+pub module GradientDivider() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    pub let source = Vdc(top) { dc: 1.0 };
+    pub let r1 = Resistor(top, mid) { r: 1k };
+    pub let r2 = Resistor(mid, gnd) { r: 3k };
+}
+
+digital for GradientDivider {
+    on settle() {
+        emit("ratio", value: v(mid));
+    }
+}

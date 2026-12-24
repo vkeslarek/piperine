@@ -240,9 +240,23 @@ impl CellShape {
     }
 
     /// The subscript `path` starts with, and what follows it: `[3].x` is 3 and `.x`.
-    fn subscript(path: &str) -> Option<(usize, &str)> {
+    pub(crate) fn subscript(path: &str) -> Option<(usize, &str)> {
         let (index, rest) = path.strip_prefix('[')?.split_once(']')?;
         Some((index.parse().ok()?, rest))
+    }
+
+    /// Whether a value of this shape can hold a float of any width.
+    pub(crate) fn holds_float(&self) -> bool {
+        let any = |fields: &[(String, CellShape)]| fields.iter().any(|(_, shape)| shape.holds_float());
+        match self {
+            CellShape::Scalar(ty) => matches!(ty, ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128),
+            CellShape::Text(_) | CellShape::Levels(_) => false,
+            CellShape::Struct { fields, .. } => any(fields),
+            CellShape::Tuple(parts) => parts.iter().any(CellShape::holds_float),
+            CellShape::Array(element, length) => *length > 0 && element.holds_float(),
+            CellShape::Enum { variants, .. } => variants.iter().any(|variant| any(&variant.fields)),
+            CellShape::Option(inner) => inner.holds_float(),
+        }
     }
 
     /// The bytes of the fields of a variant.

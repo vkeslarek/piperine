@@ -132,7 +132,7 @@ fn transient_gives_every_signal_of_the_top() {
 
 #[test]
 fn ac_gives_the_phasors_of_the_nodes_and_no_carrier() {
-    // the divider halves the stimulus and `e` doubles it back: a signal the run prints is a node, explicit or not (§6 rule 19)
+    // the divider halves the stimulus and `e` doubles it back: a printed signal has a phasor, with an unknown or without (§6 rule 19)
     let table = DefaultSignals::run("ac", DefaultSignals::low_frequencies());
     assert_eq!(table.columns, ["freq", "mag(Top.s)", "phase(Top.s)", "mag(Top.a)", "phase(Top.a)", "mag(Top.e)", "phase(Top.e)"]);
     assert_eq!(table.rows.len(), 2);

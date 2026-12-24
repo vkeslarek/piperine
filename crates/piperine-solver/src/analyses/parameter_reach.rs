@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use piperine_abi::raw::RawShape;
 use piperine_abi::shape::index::DiscretePinIndex;
-use piperine_abi::shape::specification::{Aspect, FunctionSpecification};
+use piperine_abi::shape::specification::{Aspect, FunctionSpecification, TermEnd};
 use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_digital_solver::net::DigitalNetId;
@@ -67,13 +67,15 @@ impl ParameterReach {
     /// Whether the declared partials say all of the derivative of every term by the param: no function that writes a term, or
     /// the unlimited input of a limit a term reads, takes a net of the reach that a silent function computed, or takes one without
     /// a partial by it; and no steady gain of a convolution, whose function never declares one (ABI §7.3, condition 4) and is
-    /// differenced along the nets whose derivative is known, takes a net that a silent function computed.
+    /// differenced along the nets whose derivative is known, takes a net that a silent function computed. A term with no end is in
+    /// no equation, so a function that writes such terms alone is not asked.
     pub(super) fn is_declared(&self, bound: &BindBound) -> Result<bool> {
         for (instance, sites) in bound.names.pins.iter().enumerate() {
             let view = Self::view(bound.analog.plan().shape(instance), &bound.names.instances[instance])?;
             let silent = view
                 .functions()
                 .map(|(_, function)| function)
+                .filter(|function| !Self::is_of_unlinked_terms(&view, function))
                 .any(|function| {
                     let differentiated = Self::writes(function, &[Aspect::TermValue, Aspect::LimitProposed]);
                     let differenced = Self::writes(function, &[Aspect::TermSteadyGain]);
@@ -87,6 +89,12 @@ impl ParameterReach {
             }
         }
         Ok(true)
+    }
+
+    /// Whether every write of `function` is the value of a term with no end.
+    fn is_of_unlinked_terms(view: &ShapeView<'_>, function: &FunctionSpecification<'_>) -> bool {
+        let has_no_end = |index: u32| view.terms().nth(index as usize).is_some_and(|(_, term)| term.positive == TermEnd::Ground && term.negative == TermEnd::Ground);
+        !function.writes.is_empty() && function.writes.iter().all(|typed| typed.write.aspect() == Aspect::TermValue && has_no_end(typed.write.index()))
     }
 
     /// The view of `shape`, the shape of the instance at `path`.

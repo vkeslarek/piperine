@@ -42,9 +42,10 @@ impl TwinSession {
 fn a_session_gives_one_outcome_with_its_five_sections() {
     let mut session = TwinSession::transient();
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    // every section by name: a sixth, or one gone, does not compile
-    let RunOutcome { noise, fourier, statistics, timing, fusion } = session.outcome().clone();
+    // every section by name, the five and `gradients`: another, or one gone, does not compile
+    let RunOutcome { noise, fourier, statistics, timing, fusion, gradients } = session.outcome().clone();
     assert!(noise.is_none() && fourier.is_empty(), "a transient without `fourier` has neither");
+    assert!(gradients.is_none(), "a run without `gradients` has none");
     assert!(statistics.is_some() && timing.is_some());
     assert_eq!(fusion, session.outcome().fusion);
     assert!(session.outcome().fourier_of("TranRc.out").is_none());

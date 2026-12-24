@@ -313,7 +313,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
    once, with the value of its last binding. A parent module reads the same `analog` `let` at
    `inst.analog.name`, the one path it shares with the host (§8.2.8; PARA REVISÃO, SM-29). The `///` text of a quantity of a nature, a reaction, a definition and a generation
    is metadata, read in comment order; the docs of a statement are kept in the tree and have no
-   other effect (A.4).
+   other effect (A.4). A named `let` is an item and no statement here: its `///` text is metadata, listed under the name it
+   binds, one at the top level of an `analog` block included *(PARA REVISÃO: the coordinator's ruling of 2026-12-24)*.
 
 | Item | From | Host operations |
 | --- | --- | --- |
@@ -322,7 +323,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | ports | the port list | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
-| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); an OSDI model's opvars (§8.5) | `get` after an analysis |
+| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); every signal the `analog` block defines, since a `print` reads it *(PARA REVISÃO: the coordinator's ruling of 2026-12-24)*; an OSDI model's opvars (§8.5) | `get` after an analysis |
 | streams and checks | every `emit` site, with field names and types (§19); a stream is one for the design | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 
@@ -337,8 +338,11 @@ A **path** is the hierarchical name of an item of the elaborated design:
    lists `m` as any other param.
 9. An `extern "osdi"` module's params, operating-point variables, noise sources and internal
    nodes appear under the descriptor's names (§8.5).
-10. A param that only selects, or only feeds discrete values that are not real, is listed as
-    having no gradient (§23.3.6).
+10. A param with no gradient is listed as having none, with the reason: it only selects, it
+    feeds only discrete values that are not real, it is structural, it is no `f64`, it belongs to
+    an `extern "osdi"` instance, or the session excludes it (`exclude_gradients`, §23.3.6). Every
+    other `f64` param is a gradient param. The metadata gives `yes` for a gradient param and
+    else the reason: `selects`, `discrete only`, `structural`, `not f64`, `excluded` or `foreign`.
 11. Each param of an instance has an **origin**, the last of these that bound it: `default`,
     the module's default; `alias <path>`, the alias whose block gave the value, which of the
     aliases of the chain that bind the param is the one nearest the placement (§8.6.5); `placement`, the instance's param block; `host`, a `set`

@@ -869,7 +869,7 @@ fn a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
         let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(drop));
         let Err(failure) = refused else { panic!("{named}: the design elaborated") };
-        assert!(failure.to_string().contains("E0188"), "{named}: {failure}");
+        assert!(failure.report().contains("E0188"), "{named}: {}", failure.report());
     }
 }
 

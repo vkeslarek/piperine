@@ -192,7 +192,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// is a broken invariant, `P0004`; a lowering that gives no value is explained by a diagnostic of the run, here or at an
     /// earlier read of the same value, and one that is not is `P0004` too.
     fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, checked: &CheckedType, lower: impl FnOnce(&mut ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
-        if self.value_type(checked).is_none() {
+        if self.values().held_value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
         }

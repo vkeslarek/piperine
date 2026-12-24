@@ -7,9 +7,13 @@
 //! reads is its mirror, which `Ir::with_observed` makes with the mark. A `let` no host reads is not carried:
 //! a design pays for a variable only when a host reads it, so its functions, its fusion and its code are those of the
 //! design with no named `let`.
+//!
+//! An explicit node the host reads (Part II §6 rule 19) is one of them, and has a readout too: a term with no end (`GROUND` on both
+//! sides) of the same value, written with its partials by a function of its own, `signals`. It adds to no row, so no solve calls the
+//! function; a small-signal analysis asked for the node reads its phasor, or its noise, from the partials and the solution.
 
-use piperine_abi::shape::specification::OperatingPointVariableSpecification;
-use piperine_ir::{Body, DependencyTarget as Query};
+use piperine_abi::shape::specification::{OperatingPointVariableSpecification, TermEnd, TermOperator, TermSpecification};
+use piperine_ir::{Body, DependencyTarget as Query, ObservableScope};
 
 use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanTarget, PlanTerm, ReadSet};
 use crate::pin::PinLayout;
@@ -58,6 +62,47 @@ impl BodyPlan {
         let writes = carried.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
         let plan = Self::function(PlanMode::OperatingPoint, &prepared.read_by(PlanMode::OperatingPoint, all), writes);
         Self::declare(s, pins, terms, body, "operating_point", &Self::origin_text(body.origin()), &plan);
+        functions.push(plan);
+    }
+
+    /// The name of the readout of the explicit node the host reads as `host_name` (`Observable::host_name`): no other term ends in
+    /// `.signal`.
+    pub fn signal_term(host_name: &str) -> String {
+        format!("{host_name}.signal")
+    }
+
+    /// One readout per explicit node the shape carries: a term that adds to no row.
+    pub(crate) fn signal_terms(s: &mut PlanShape, body: Body<'_>, terms: &mut Vec<PlanTerm>) {
+        for k in Self::carried_observables(body) {
+            let observable = &body.observables()[k as usize];
+            if observable.scope != ObservableScope::Signal {
+                continue;
+            }
+            let (name, at) = (Self::signal_term(&observable.host_name()), Self::origin_text(&observable.origin));
+            s.term(TermSpecification::new(&name, TermOperator::Direct, TermEnd::Ground, TermEnd::Ground).origin(&at));
+            terms.push(PlanTerm::Signal(k));
+        }
+    }
+
+    /// The function `signals`, when the body has a readout: it writes them all, each with its partials.
+    pub(crate) fn signals_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+        let read: Vec<(PlanTerm, ReadSet)> = terms
+            .iter()
+            .filter_map(|term| match term {
+                PlanTerm::Signal(k) => Some((*term, ReadSet::partials(body, Query::Observable(*k)))),
+                _ => None,
+            })
+            .collect();
+        if read.is_empty() {
+            return;
+        }
+        let mut all = ReadSet::default();
+        for (term, _) in &read {
+            all.union(&Self::term_set(body, *term, ReadSet::target));
+        }
+        let writes = read.iter().map(|(term, flowing)| (PlanTarget::Term(*term), Some(flowing))).collect();
+        let plan = Self::function(PlanMode::Signals, &prepared.read_by(PlanMode::Signals, all), writes);
+        Self::declare(s, pins, terms, body, "signals", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
     }
 }

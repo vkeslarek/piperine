@@ -6,8 +6,10 @@
 mod advance;
 mod call_plan;
 mod checkpoint;
+mod definition_tangents;
 mod devices;
 mod dirty_order;
+mod doubt_tangents;
 mod engine_binding;
 mod fused_passes;
 mod fused_sites;
@@ -25,5 +27,6 @@ mod queue_slots;
 mod reaction_call;
 mod reactions;
 mod relax;
+mod tangents;
 mod round1;
 mod watch;

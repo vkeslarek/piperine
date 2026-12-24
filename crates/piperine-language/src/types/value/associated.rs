@@ -137,9 +137,10 @@ impl ExpressionTyping<'_, '_> {
         let Some(owner) = segments.len().checked_sub(2).map(|index| &segments[index]) else { return Vec::new() };
         if let Some(GenericArgumentsNode::Angle { arguments, .. }) = owner.arguments.clone() {
             let file = self.file_of_expression(callee);
-            return arguments.into_iter().map(|written| match written {
-                GenericArgumentNode::Type(written) => self.lower_type_quietly(written).map(GenericValue::Type),
-                GenericArgumentNode::Const(written) => self.generics().const_term(written, file).map(GenericValue::Const),
+            return arguments.into_iter().map(|written| match (design.constant_argument(&written), written) {
+                (Some(constant), _) => self.generics().const_term(constant, file).map(GenericValue::Const),
+                (None, GenericArgumentNode::Type(written)) => self.lower_type_quietly(written).map(GenericValue::Type),
+                (None, GenericArgumentNode::Const(_)) => None,
             }).collect();
         }
         if segments.len() != 2 || owner.name.text != PathWord::SELF_TYPE {

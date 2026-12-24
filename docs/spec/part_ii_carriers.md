@@ -604,7 +604,8 @@ the flow of a branch.
   is the one `E0353` uses. An element of an array of nodes is a node, judged apart from the other elements: one may be explicit and
   the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
-  solution ([§21](part_vi_io.md#21-metadata)).
+  solution ([§21](part_vi_io.md#21-metadata)). What the host prints of it is worked out from that solution, its small-signal
+  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records (PARA REVISAO).
 
 **Errors**
 

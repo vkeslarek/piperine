@@ -1,6 +1,7 @@
 //! `CompiledDesign`: a design elaborated, compiled and loaded once, which opens as many sessions as a host asks, on any thread.
-//! What a request fixes at the build is its `DesignStructure`: the bench, the top, the printed signals and the structural
-//! params. Everything else of a request (the analysis, the options, the other params) is a session's own.
+//! What a request fixes at the build is its `DesignStructure`: the bench, the top, the printed signals, the params it
+//! differentiates by and the structural params. Everything else of a request (the analysis, the options, the other params) is a
+//! session's own.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -8,10 +9,12 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use piperine_ir::{ExternalAbi, Ir};
+use piperine_plan::GradientReads;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
 use crate::failure::Failure;
+use crate::gradients::DesignCasts;
 use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
 use crate::project::Project;
@@ -41,6 +44,10 @@ struct DesignParts {
     timing: CompileTiming,
     /// What the request fixed at the build.
     structure: DesignStructure,
+    /// The reads the build differentiated against: none for a request with no gradient.
+    gradient_reads: GradientReads,
+    /// Where the code of the design takes a derivative by a cast: none for a request with no gradient.
+    casts: DesignCasts,
     /// What another build of the project starts from.
     origin: Arc<DesignOrigin>,
 }
@@ -62,6 +69,8 @@ pub(crate) struct DesignStructure {
     top: Option<String>,
     /// The printed signals, which the build marks observed.
     print: Vec<String>,
+    /// The params the request differentiates by, in order: another set is another build.
+    gradients: Vec<String>,
     /// Each structural param the request binds, by full path, with its value as text; sorted by path.
     structural: Vec<(String, String)>,
 }
@@ -87,7 +96,7 @@ impl CompiledDesign {
     }
 
     /// A session of `spec` bound to its own circuit: no elaboration, no print, no `rustc`. `P0010` naming the key when `spec`
-    /// has another structure than this design (`bench`, `top`, `print` or a structural param of `params`) or names, as its `output`, one of
+    /// has another structure than this design (`bench`, `top`, `print`, `gradients` or a structural param of `params`) or names, as its `output`, one of
     /// its `ports` or a node of its `nodeset`, a signal the request of this design did not name and the solver holds no unknown for:
     /// [`CompiledDesign::variant`] gives the design of such a request.
     pub fn session(&self, spec: &RunSpec) -> Result<Session, Failure> {
@@ -160,6 +169,16 @@ impl CompiledDesign {
         &self.parts.structure
     }
 
+    /// The reads the build differentiated against.
+    pub(crate) fn gradient_reads(&self) -> &GradientReads {
+        &self.parts.gradient_reads
+    }
+
+    /// Where the code of the design takes a derivative by a cast.
+    pub(crate) fn casts(&self) -> &DesignCasts {
+        &self.parts.casts
+    }
+
     /// What the source of the design declares.
     pub(crate) fn declared(&self) -> &DeclaredItems {
         &self.parts.declared
@@ -192,26 +211,28 @@ impl CompiledDesign {
         let ir = Session::with_observed(ir, &probes);
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;
-        let compiled = CompiledDesign::compile(&ir, &origin, spec, &mut || compiling(&top))?;
+        let gradient_reads = request.gradients.reads(&ir);
+        let (compiled, casts) = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut || compiling(&top))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, origin }) }, request))
+        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, casts, origin }) }, request))
     }
 
-    /// `ir`, the design of `spec`, compiled or found in the cache; `compiling` is called once before `rustc` runs. The compiled
-    /// design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
+    /// `ir`, the design of `spec`, compiled or found in the cache, with the partials of `reads`, and the casts of its code; `compiling` is called once
+    /// before `rustc` runs. The compiled design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
     /// library of an extern module that cannot be opened or matched is a coded diagnostic at the module.
-    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, compiling: &mut dyn FnMut()) -> Result<Compiled, Failure> {
+    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, reads: GradientReads, compiling: &mut dyn FnMut()) -> Result<(Compiled, DesignCasts), Failure> {
         let failures = LinkFailure { project: &origin.project, spec };
-        let transpiler = Transpiler::new(ir.clone()).map_err(|e| failures.of(e))?;
-        transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))
+        let transpiler = Transpiler::differentiated(ir.clone(), reads).map_err(|e| failures.of(e))?;
+        let compiled = transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))?;
+        Ok((compiled, DesignCasts::of(&transpiler)))
     }
 
     /// The first key of `spec` that names a signal this design holds no unknown for, since the request it was built for did not name it
-    /// (Part II §6 rule 19). `print` is not read: it is the one the design was built with (`DesignStructure::differs`).
+    /// (Part II §6 rule 19).
     fn key_of_an_explicit_node(&self, spec: &RunSpec) -> Option<&'static str> {
         let (ir, top) = (self.ir(), self.ir().top().path());
         let names_one = |entry: &str| entry.trim_start_matches("v(").trim_end_matches(')').split(',').any(|path| ObservablePath::names_explicit_node(ir, top, path.trim()));
-        spec.named_nodes().find(|(key, entry)| *key != "print" && names_one(entry)).map(|(key, _)| key)
+        spec.named_nodes().find(|(_, entry)| names_one(entry)).map(|(key, _)| key)
     }
 
     /// The first key of `spec` that asks another design than this one, `None` when this is its design. The params are read
@@ -256,20 +277,21 @@ impl DesignStructure {
         Ok(DesignStructure { structural: bound.into_iter().collect(), ..DesignStructure::named(spec) })
     }
 
-    /// The first key that differs: `bench`, `top`, `print` or `params`.
+    /// The first key that differs: `bench`, `top`, `print`, `gradients` or `params`.
     pub(crate) fn differs(&self, other: &DesignStructure) -> Option<&'static str> {
         [
             ("bench", self.bench != other.bench),
             ("top", self.top != other.top),
             ("print", self.print != other.print),
+            ("gradients", self.gradients != other.gradients),
             ("params", self.structural != other.structural),
         ]
         .into_iter()
         .find_map(|(key, differs)| differs.then_some(key))
     }
 
-    /// The three keys of `spec` that need no design to be read, and no structural param.
+    /// The four keys of `spec` that need no design to be read, and no structural param.
     fn named(spec: &RunSpec) -> DesignStructure {
-        DesignStructure { bench: spec.bench.clone(), top: spec.top.clone(), print: spec.print.clone(), structural: Vec::new() }
+        DesignStructure { bench: spec.bench.clone(), top: spec.top.clone(), print: spec.print.clone(), gradients: spec.gradients.clone(), structural: Vec::new() }
     }
 }

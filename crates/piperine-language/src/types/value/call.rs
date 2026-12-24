@@ -699,6 +699,10 @@ impl ExpressionTyping<'_, '_> {
         let name = method.text.as_str();
         // §3 rule 9: a value of a type parameter has the methods its bounds give
         if let CheckedType::Param(param) = recv_ty {
+            // the ranks of the reference that reads it come first (§3.7.8)
+            if declared != recv_ty && let Some(function) = self.method_on(expr, &declared, name) {
+                return self.found_method_call(expr, (*recv, &declared), function, args);
+            }
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an

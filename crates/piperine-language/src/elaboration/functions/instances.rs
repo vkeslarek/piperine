@@ -42,6 +42,17 @@ impl ConcreteValue {
             GenericValue::Closure(closure) => Some(ConcreteValue::Closure(*closure)),
         }
     }
+
+    /// The argument as the generic argument it is.
+    pub(in crate::elaboration) fn generic_value(&self) -> GenericValue {
+        match self {
+            ConcreteValue::Type(ty) => GenericValue::Type(ty.clone()),
+            ConcreteValue::Const(value) => GenericValue::Const(ConstTerm::Value(*value)),
+            ConcreteValue::Bool(value) => GenericValue::Const(ConstTerm::Bool(*value)),
+            ConcreteValue::Function(function) => GenericValue::Function(*function),
+            ConcreteValue::Closure(closure) => GenericValue::Closure(*closure),
+        }
+    }
 }
 
 /// A generic function and the concrete argument of each of its parameters: what one IR function is
@@ -92,6 +103,12 @@ impl FunctionLowering<'_, '_, '_> {
         let mut arguments = Vec::new();
         for value in &recorded.arguments {
             arguments.push(self.fold_argument(value, file, span)?);
+        }
+        // an item read through a template has its type here, not where the call is checked (§8.4.8)
+        let given: Vec<GenericValue> = arguments.iter().map(ConcreteValue::generic_value).collect();
+        if let Some((_, message)) = GenericSignature::of(self.state.design, recorded.item).refused_constant(&given) {
+            self.report(file, Diagnostic::new("E0180", message, span, "a const argument of another type"));
+            return None;
         }
         let instance = FunctionInstance { item: recorded.item, arguments };
         let bindings = self.instance_bindings(&instance);
@@ -417,6 +434,14 @@ impl FunctionLowering<'_, '_, '_> {
     pub(super) fn lengths_differ_in((meeting, measure): (LengthMeeting, LengthMeasure), name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
         match meeting {
             LengthMeeting::Value => Self::lengths_differ(measure, name, (wanted, given), span),
+            LengthMeeting::Connection => {
+                let counted = match measure {
+                    LengthMeasure::Elements => "a length or a const argument",
+                    LengthMeasure::Bits => "a width",
+                };
+                let message = format!("a carrier of another type is connected to a port in `{name}`: the port has {counted} of {wanted} where the carrier has {given} (§6.1.3, §8.1.10)");
+                Diagnostic::new("E0251", message, span, "carrier of another type")
+            }
             LengthMeeting::InitialValue if measure == LengthMeasure::Bits => Diagnostic::new("E0210", format!("an initial value of {given} bits for a carrier of {wanted} bits: the widths differ (§5.1.5)"), span, "another width"),
             LengthMeeting::InitialValue => Diagnostic::new("E0210", format!("an initial value of [{given}] for an array of [{wanted}]: the lengths differ (§5.1.5)"), span, "another length"),
         }
@@ -438,11 +463,12 @@ impl FunctionLowering<'_, '_, '_> {
         self.number_of(term, values).is_none() && !given.reads_module_param(self.state.design)
     }
 
-    /// The number of elements `length` stands for when the const parameters have `values`, a type parameter its level count (§2);
-    /// `None` when it does not fold.
+    /// The number of elements `length` stands for when the const parameters have `values`, a type parameter its level count (§2) and a
+    /// `bool` 0 or 1; `None` when it does not fold.
     pub(super) fn length_value(&self, length: &Length, values: &FoldValues) -> Option<i128> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
+            Length::Generic(ConstTerm::Bool(flag)) => Some(i128::from(*flag)),
             Length::Generic(term) => self.number_of(term, values),
         }
     }

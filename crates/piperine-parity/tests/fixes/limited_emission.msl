@@ -1,0 +1,47 @@
+//! A junction with a param of its limited exponent beside one of its current: a seed far from the solution, 1 kOhm and 1 uF.
+module Source(p: Electrical) {
+    dc: f64 = 5.0;
+}
+
+analog for Source {
+    v(p) +> dc;
+}
+
+module Resistance(a: Electrical, b: Electrical) {
+    r: f64 = 1e3;
+}
+
+analog for Resistance {
+    i(a, b) +> v(a, b) / r;
+}
+
+module Capacitance(a: Electrical) {
+    c: f64 = 1e-6;
+    signal charge: Tracked;
+}
+
+analog for Capacitance {
+    potential(charge) +> c * v(a);
+    i(a) +> ddt(charge);
+}
+
+module Junction(a: Electrical) {
+    saturation: f64 = 1e-14;
+    emission: f64 = 1.0;
+    signal ratio: Tracked;
+}
+
+analog for Junction {
+    potential(ratio) +> v(a) / (emission * 0.02585);
+    let exponent = limit(ratio, |new, old| deltalim(new, old, 2.0), 23.0);
+    i(a) +> saturation * (exponent.exp() - 1.0);
+}
+
+pub module LimitedJunctionBench() {
+    signal a: Electrical;
+    signal k: Electrical;
+    let v1 = Source(a);
+    let r1 = Resistance(a, k);
+    let c1 = Capacitance(k);
+    let d1 = Junction(k);
+}

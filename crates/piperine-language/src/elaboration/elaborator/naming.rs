@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, GenericArgumentNode, Reflect};
-use crate::types::{GenericSignature, TypeSpelling};
+use crate::types::TypeSpelling;
 use piperine_ir::FunctionName;
 use super::Elaboration;
 
@@ -175,7 +175,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         // a constant is named by its value (`impl A<2, u8>` and `impl A<3, u8>` give `::<2, u8>` and `::<3, u8>`), a type as written
         let header = self.state.constants.impl_header(owner);
         let written: Vec<String> = arguments.iter().enumerate().filter_map(|(position, argument)| match argument {
-            GenericArgumentNode::Type(ty) if GenericSignature::constant_named_by(self.state.design, *ty).is_none() => self.state.constants.written_as_declared(*ty).map(|ty| ty.path_name(self.state.design)),
+            GenericArgumentNode::Type(ty) if self.state.design.constant_argument(argument).is_none() => self.state.constants.written_as_declared(*ty).map(|ty| ty.path_name(self.state.design)),
             _ => header.and_then(|header| header.trait_arguments.get(position)).map(|value| value.name(self.state.design)),
         }).collect();
         if written.is_empty() { String::new() } else { format!("::<{}>", written.join(", ")) }

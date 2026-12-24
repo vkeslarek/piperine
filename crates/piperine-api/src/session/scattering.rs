@@ -78,7 +78,7 @@ impl<'s> ScatteringRunner<'s> {
         let ir = &self.run.design;
         for entry in &self.run.session.spec.print {
             let probes = Probe::resolve_all(ir, ir.top().path(), entry)?;
-            if probes.iter().any(|probe| !matches!(probe, Probe::OperatingPointVariable { .. })) {
+            if probes.iter().any(|probe| !probe.is_held_variable()) {
                 let message = format!("`{entry}` is named by `print`, but an `sp` run prints the S-matrix and operating-point variables only");
                 return Err(Failure::Host { code: "E0801", message });
             }

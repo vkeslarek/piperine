@@ -1193,8 +1193,6 @@ pub struct StructuralOverrides {
     observed: Vec<String>,
     /// The names of the signals the host reads as nodes, each the last of its path with no index (`with_read_nodes`).
     read_nodes: Vec<String>,
-    /// Whether the host reads the top's own signals.
-    reads_top: bool,
     /// The param a `dc` run sweeps and its value at the first point (`with_first_point`).
     first_point: Option<(String, f64)>,
 }
@@ -1258,22 +1256,19 @@ impl StructuralOverrides {
         self
     }
 
-    /// These bindings of a host whose run prints or names the nodes of `entries`, each a path or a quantity of paths (`v(a, b)`), and
-    /// the top's own signals when `reads_top`. The host reads them outside the solve, as another module does, and a run may linearize
-    /// the circuit about its solution: a signal it names is no explicit node (Part II §6 rule 19), so what any analysis gives of it
-    /// is what it gives of a node.
-    pub fn with_read_nodes<'e>(mut self, entries: impl IntoIterator<Item = &'e str>, reads_top: bool) -> StructuralOverrides {
+    /// These bindings of a host whose run works on the nodes of `entries`, each a path or a quantity of paths (`v(a, b)`): the output
+    /// it measures, a port it drives, a node it gives a first value. A signal it names there is no explicit node (Part II §6 rule 19).
+    /// One it only prints is no such entry: its value is read from the solution, and the design is the one of a run that does not.
+    pub fn with_read_nodes<'e>(mut self, entries: impl IntoIterator<Item = &'e str>) -> StructuralOverrides {
         let paths = entries.into_iter().flat_map(|entry| entry.split(['(', ')', ',', ' ']));
         let last = |path: &str| path.rsplit('.').next().and_then(|name| name.split('[').next()).unwrap_or_default().to_string();
         self.read_nodes = paths.map(last).filter(|name| !name.is_empty()).collect();
-        self.reads_top = reads_top;
         self
     }
 
-    /// Whether the host may read the signal `name` of a module, the top when `of_top`: a name is one signal of every module that
-    /// declares it, since the choice of the explicit nodes is one for a module, whatever the instance.
-    pub(in crate::elaboration) fn reads_node(&self, name: &str, of_top: bool) -> bool {
-        (of_top && self.reads_top) || self.read_nodes.iter().any(|read| read == name)
+    /// Whether the host may work on the signal `name` of a module as a node: a name is one signal of every module that declares it, since the choice of the explicit nodes is one for a module, whatever the instance.
+    pub(in crate::elaboration) fn reads_node(&self, name: &str) -> bool {
+        self.read_nodes.iter().any(|read| read == name)
     }
 
     /// Whether the host may have asked for the variable `name` of a body, `name` its path below an instance: some instance of the body

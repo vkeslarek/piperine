@@ -7,6 +7,7 @@ mod carrier_ports;
 mod check_label;
 mod composite_shape;
 mod digital_shape;
+mod gradient_reads;
 mod interface;
 mod nan_param;
 mod number_widths;
