@@ -537,6 +537,7 @@ impl Structural {
 
 /// A design whose structure a leaf of a composite param selects: 1 V, 1 S to `b`, and from `b` to ground one conductance `2 * p.0` for each
 /// of `p.1` and 1 S for each of `n[1]`: `b` rests at `1 / (1 + 2 * p.0 * p.1 + n[1])`.
+/// `Own` has an `analog` block too, so its params have pins: `c` rests at `1 / (1 + p.0 + p.1)`.
 struct StructuralLeaves;
 
 impl StructuralLeaves {
@@ -544,25 +545,28 @@ impl StructuralLeaves {
         module Conductance(a: Electrical, b: Electrical) { g: f64 = 1.0; }\nanalog for Conductance { i(a, b) +> v(a, b) * g; }\n\
         module Mid(a: Electrical, b: Electrical) {\n    p: (f64, i8) = (1.0, 1);\n    n: [i8; 2] = [5, 0];\n    g: f64 = 2.0 * p.0;\n    \
         for k in 0..(p.1 as usize) { let branch = Conductance(a, b) { g: g }; }\n    for k in 0..(n[1] as usize) { let more = Conductance(a, b); }\n}\n\
-        module Top() { signal a: Electrical; signal b: Electrical; let source = Source(a); let series = Conductance(a, b); let m = Mid(b, gnd); }\n";
+        module Own(a: Electrical, b: Electrical) { p: (f64, i8) = (1.0, 1); for k in 0..(p.1 as usize) { let branch = Conductance(a, b); } }\n\
+        analog for Own { i(a, b) +> v(a, b) * p.0; }\n\
+        module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal c: Electrical;\n    let source = Source(a);\n    \
+        let series = Conductance(a, b);\n    let m = Mid(b, gnd);\n    let other = Conductance(a, c);\n    let own = Own(c, gnd);\n}\n";
 
-    /// The session of the operating point with the `--param` numbers `numbers` and texts `texts`.
+    /// The session of the operating point, `b` and `c` printed, with the `--param` numbers `numbers` and texts `texts`.
     fn open(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<Session, Failure> {
         let params = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = RequestOverrides { params, param_texts, print: vec!["b".to_string()], ..SessionOpening::flags("op", Some("Top")) };
+        let overrides = RequestOverrides { params, param_texts, print: vec!["b".to_string(), "c".to_string()], ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(StructuralLeaves::SOURCE, &overrides, &CompileCache::shared().settings())
     }
 
-    /// The voltage of `b` with those params.
-    fn volts(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<f64, Failure> {
+    /// The voltages of `b` and `c` with those params.
+    fn volts(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<[f64; 2], Failure> {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut session = StructuralLeaves::open(numbers, texts)?;
         let table = session.run(Rc::new(RefCell::new(Ignore)))?;
-        match &table.rows[0][1] {
-            TableCell::Real(value) => Ok(*value),
+        Ok([0, 1].map(|row| match &table.rows[row][1] {
+            TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
-        }
+        }))
     }
 }
 
@@ -570,16 +574,20 @@ impl StructuralLeaves {
 fn a_leaf_of_a_structural_param_selects_the_structure() {
     // §23.1 rules 2 and 3: a `--param` of one leaf of a param that selects the structure reaches elaboration as the whole param does,
     // and what reads the other leaf, the default of `g`, follows it
-    let near = |wanted: f64, got: Result<f64, Failure>| {
+    let near = |wanted: [f64; 2], got: Result<[f64; 2], Failure>| {
         let got = got.unwrap_or_else(|f| panic!("{f}"));
-        assert!((got - wanted).abs() < 1e-9, "wanted {wanted}, got {got}");
+        assert!(wanted.iter().zip(got).all(|(wanted, got)| (got - wanted).abs() < 1e-9), "wanted {wanted:?}, got {got:?}");
     };
-    near(1.0 / 3.0, StructuralLeaves::volts(&[], &[]));
-    near(1.0 / 7.0, StructuralLeaves::volts(&[("Top.m.p.1", 3.0)], &[]));
-    near(1.0 / 7.0, StructuralLeaves::volts(&[], &[("m.p.1", "3")]));
-    near(1.0 / 9.0, StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[]));
-    near(1.0 / 25.0, StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[("Top.m.p.1", "3")]));
-    near(1.0 / 5.0, StructuralLeaves::volts(&[("Top.m.n[1]", 2.0)], &[]));
+    let written = 1.0 / 3.0;
+    near([written, written], StructuralLeaves::volts(&[], &[]));
+    near([1.0 / 7.0, written], StructuralLeaves::volts(&[("Top.m.p.1", 3.0)], &[]));
+    near([1.0 / 7.0, written], StructuralLeaves::volts(&[], &[("Top.m.p.1", "3")]));
+    near([1.0 / 9.0, written], StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[]));
+    near([1.0 / 25.0, written], StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[("Top.m.p.1", "3")]));
+    near([1.0 / 5.0, written], StructuralLeaves::volts(&[("Top.m.n[1]", 2.0)], &[]));
+    // three branches of 1 S and the 1 S of the `analog` block below 1 S: 0.2 V, and the other leaf alone, 3 S and 1 S: 0.2 V
+    near([written, 0.2], StructuralLeaves::volts(&[("Top.own.p.1", 3.0)], &[]));
+    near([written, 0.2], StructuralLeaves::volts(&[], &[("Top.own.p.0", "3")]));
 }
 
 #[test]
