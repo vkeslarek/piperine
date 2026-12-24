@@ -34,6 +34,9 @@ pub(in crate::elaboration) struct Structure {
     /// The hoisted frames that add a node or an `analog` statement to the body (`BodyData::hoisted`).
     pub(in crate::elaboration) hoisted: Vec<Hoisted>,
     pub(in crate::elaboration) carriers: Vec<Carrier>,
+    /// The carriers that start at the `Default` of their type, for no declaration writes a value: the value of whoever holds
+    /// the drive comes before it (`element_coverage.rs`).
+    pub(in crate::elaboration) defaulted: BTreeSet<u32>,
     /// How many of the leading `carriers` are ports of the body's own module (they come first): a resolved
     /// port binds the parent's net like an `in` or `out` one, a resolved signal makes its own.
     pub(in crate::elaboration) port_carriers: usize,
@@ -219,6 +222,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.record_empty_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
                 let index = self.add_carrier(carrier);
+                self.note_default(decl, index);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
@@ -235,13 +239,37 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The initial value the `out` port `decl` of a hoisted frame gives the caller's carrier `held` it is bound to (§5.2.6: the
-    /// `out` port, not the declaring module, gives it). A carrier that already starts somewhere keeps its value.
+    /// `out` port, not the declaring module, gives it). A carrier that already starts at a written value keeps it, and one that
+    /// starts at the `Default` of its type keeps it unless the port writes a value.
     fn give_initial_value(&mut self, frame: usize, decl: DeclarationId, held: u32) {
-        if self.state.digital.structure.carriers[held as usize].initial_value.is_some() {
+        let structure = &self.state.digital.structure;
+        let replaced = structure.defaulted.contains(&held) && self.writes_initial_value(decl);
+        if structure.carriers[held as usize].initial_value.is_some() && !replaced {
             return;
         }
         if let Some(carrier) = self.lower_carrier(frame, decl) {
             self.state.digital.structure.carriers[held as usize].initial_value = carrier.initial_value;
+            self.note_default(decl, held);
+        }
+    }
+
+    /// Whether the port or signal `decl` writes an initial value: `= value`, or the default of the bundle field it stands for.
+    fn writes_initial_value(&self, decl: DeclarationId) -> bool {
+        match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(port) => port.default.is_some(),
+            DeclarationKind::Signal(signal) => signal.initial_value.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Notes whether the value carrier `index` starts at, given by `decl`, is the `Default` of its type and not a written one.
+    fn note_default(&mut self, decl: DeclarationId, index: u32) {
+        let written = self.writes_initial_value(decl);
+        let structure = &mut self.state.digital.structure;
+        if structure.carriers[index as usize].initial_value.is_some() && !written {
+            structure.defaulted.insert(index);
+        } else {
+            structure.defaulted.remove(&index);
         }
     }
 

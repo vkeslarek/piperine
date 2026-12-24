@@ -115,16 +115,16 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// Takes the initial value from each carrier whose every element children hold at `out` ports: the holder of the drive
-    /// gives the first commit (§5.2.3, §5.2.6). A written one is `E0223`, judged before; what is left is the `Default` of the
-    /// carrier's type, which stands only where this module holds the drive.
-    pub(in crate::elaboration) fn release_handed_initial_values(&mut self) {
+    /// Takes the `Default` of its type from each carrier whose every element children hold at `out` ports: the holder of the
+    /// drive gives the first commit (§5.2.3, §5.2.6). A written value stays: one of the declaration is `E0223`, judged
+    /// before, and one of a bundle's field is the signal's whoever drives it (§7 rule 10).
+    pub(in crate::elaboration) fn release_handed_defaults(&mut self) {
         let structure = &mut self.state.digital.structure;
         let mut held: BTreeMap<u32, ElementCoverage> = BTreeMap::new();
         for (carrier, window) in &structure.handed {
             let Some(handed) = structure.carriers.get(*carrier as usize) else { continue };
             // a resolved carrier has a drive per module, each with a first commit of its own (§5.2.12)
-            if handed.initial_value.is_none() || matches!(handed.role, CarrierRole::Resolved { .. }) {
+            if !structure.defaulted.contains(carrier) || matches!(handed.role, CarrierRole::Resolved { .. }) {
                 continue;
             }
             let coverage = held.entry(*carrier).or_insert_with(|| ElementCoverage::counted(handed.count.unwrap_or(1)));
