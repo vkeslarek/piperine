@@ -1,11 +1,10 @@
-//! The difference of a reaction (LRM §23.3 rule 4a): it is called twice more, its real reads moved forth and back along their
+//! The difference of a reaction (LRM §23.3 rule 4a): it is called again, its real reads moved ahead and behind along their
 //! tangents, and half the difference of the two lists of commits over the step is the derivative of what it committed and
 //! of when it is due. ABI §8.5 makes a reaction a function of its reads, so the calls are free of effect; their lists reach
 //! no queue, no observer and no log.
 
 use crate::engine::EngineDigital;
 use crate::error::DigitalError;
-use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
 use crate::queue::Instant;
 use crate::run::{InstantEnvironment, Job, MicrostepScratch, Planned};
@@ -15,29 +14,8 @@ use crate::tick::DigitalTick;
 use super::commit::CommitTangents;
 use super::difference::{CallDifference, CallOutput, CallPoint, CallTangents, MovedSource, OutputTangent, ReadScope};
 use super::lost::LostReach;
+use super::rounding::RoundedCall;
 use super::{CarrierTangents, RecordPlace, RecordTangent, Tangent, TangentCause};
-
-/// The difference of one reaction at one instant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReactionDifference {
-    /// Whether the two lists of the first step differed and this is the second, finer one.
-    pub finer: bool,
-}
-
-impl ReactionDifference {
-    /// The step of the difference, relative to the scale of the param. A step, not a tolerance: the truncation is of its square and the
-    /// rounding of the unit in the last place over it.
-    pub const STEP: f64 = 1e-6;
-
-    /// How many times smaller the finer step is.
-    pub const FINER: f64 = 100.0;
-
-    /// How far a param of scale `scale` moves ([`SampleTangents::scales`](super::SampleTangents)).
-    pub fn change(&self, scale: f64) -> f64 {
-        let step = if self.finer { ReactionDifference::STEP / ReactionDifference::FINER } else { ReactionDifference::STEP };
-        step * scale
-    }
-}
 
 /// What the reactions of one microstep read beside the nets.
 #[derive(Clone, Copy)]
@@ -87,10 +65,6 @@ impl CallPoint for ReactionPoint<'_> {
         self.engine.store.release(mark);
         made.map(|made| made.iter().map(CallOutput::of_commit).collect())
     }
-
-    fn net_name(&self, net: DigitalNetId) -> String {
-        self.engine.net_name(net)
-    }
 }
 
 impl CarrierTangents {
@@ -123,14 +97,9 @@ impl CarrierTangents {
     }
 
     /// The derivatives with respect to param `param` of the commits `base` the reaction of `point` made. A reaction that may be called
-    /// once only and reads what moves has none (`carry_tangents` refused it if it writes a real).
+    /// once only (`IRREVERSIBLE`) and reads what moves has none.
     fn of_reaction(&self, param: usize, base: &[CallOutput], mut point: ReactionPoint<'_>) -> Result<CallTangents, DigitalError> {
         let (job, plan, store) = (point.job, &point.engine.plan, &point.engine.store);
-        let cause = TangentCause::CommitsChange { instance: job.instance as u32, reaction: job.reaction as u32 };
-        let difference = CallDifference { reals: &self.state.reals, base, scale: self.state.samples.scales[param], cause };
-        if let Some(cause) = self.trigger_doubt(param, plan, store, job) {
-            return Ok(difference.doubted(cause));
-        }
         let scope = ReadScope {
             plan,
             store,
@@ -140,8 +109,14 @@ impl CarrierTangents {
             time: self.state.instant[param],
         };
         let reads = scope.of(job.instance, &plan.readings[job.instance].reactions[job.reaction].reads)?;
-        if job.irreversible && !reads.is_still() {
+        let call = (job.instance, RoundedCall::Reaction(job.reaction as u32));
+        let rounded = self.rounded_writes(call, base, &reads);
+        let difference = CallDifference { reals: &self.state.reals, base, scale: self.state.samples.scales[param], call, rounded: &rounded };
+        if let Some(cause) = self.trigger_doubt(param, plan, store, job) {
             return Ok(difference.doubted(cause));
+        }
+        if job.irreversible && !reads.is_still() {
+            return Ok(difference.doubted(TangentCause::CalledOnce { instance: job.instance as u32, reaction: job.reaction as u32 }));
         }
         difference.take(&reads, &mut point)
     }
@@ -176,7 +151,10 @@ impl CarrierTangents {
             match output.doubt {
                 Some(cause) => tangents.doubt(param, cause),
                 // held for the next time point as long as its delay is 0: any move of the delay makes it another commit
-                None if planned.settle && !output.after.is_zero() => tangents.doubt(param, CarrierTangents::order_changes(job)),
+                None if planned.settle && !output.after.is_zero() => match output.after {
+                    Tangent::Missing(cause) => tangents.doubt(param, cause),
+                    Tangent::Known(_) => tangents.doubt(param, CarrierTangents::order_changes(job)),
+                },
                 None if planned.record.is_none() => output.leaves.iter().for_each(|(leaf, tangent)| tangents.carry(param, *leaf, *tangent)),
                 None => {}
             }
