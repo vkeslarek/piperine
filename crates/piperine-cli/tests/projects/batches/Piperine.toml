@@ -123,3 +123,10 @@ top = "Stall"
 analysis = "transient"
 stop = 2e-6
 params = { gain = 1.0 }
+
+[run.flat]
+bench = "benches/size_rc.msl"
+top = "SizeRc"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["r"], objectives = ["spare_margin"] }

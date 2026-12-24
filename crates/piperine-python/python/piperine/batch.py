@@ -187,7 +187,7 @@ class SweptReport:
 class OptimizeReport:
     """What an optimization gives: the best candidate and its margins, the params it leaves on a bound of their ``where``,
     the candidates simulated, those of them that failed, those a ``where`` refused, the iterations of the search and why it
-    ended."""
+    ended: ``converged``, ``flat`` (no feasible candidate changed the objective) or ``max_iterations``."""
 
     best: dict[str, float]
     margins: dict[str, float]

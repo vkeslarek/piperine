@@ -319,6 +319,10 @@ pub enum OptimizeStop {
     /// The candidates came together, and neither a poll around the best nor a new start from it found anything better. A local
     /// optimum ends a search too.
     Converged,
+    /// The candidates came together on a plateau: every feasible candidate the search tried, two or more, has the combined
+    /// objective of the best one, as a margin is written (`RenderNumber`). The search saw nothing that moves the objective, so
+    /// its end says nothing of an optimum.
+    Flat,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,
 }

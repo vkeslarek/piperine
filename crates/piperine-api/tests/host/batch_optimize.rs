@@ -241,6 +241,16 @@ fn a_target_two_instances_write_is_met_when_both_are() {
     let [(objective, met), (constraint, worst)] = report.margins.as_slice() else { panic!("two margins: {report:?}") };
     assert_eq!((objective.as_str(), *met, constraint.as_str()), ("second.slack", 1.0, "slack"));
     assert_eq!(*worst, report.best[0].1.min(1.0));
+    // the objective is 1 wherever the constraint is met
+    assert_eq!(report.stopped, OptimizeStop::Flat);
+}
+
+#[test]
+fn a_search_no_candidate_of_which_moves_the_objective_is_flat() {
+    // `spare_margin` is -1 whatever `r` is: an unmet wish, which the search cannot have converged on
+    let (report, seen) = Sizing::rc().report(&Sizing::asked(&["r"], &["spare_margin"], &[]));
+    assert_eq!((report.stopped, report.margins.as_slice()), (OptimizeStop::Flat, [("spare_margin".to_string(), -1.0)].as_slice()));
+    assert_eq!((report.candidates, seen.0.len()), (110, 110));
 }
 
 #[test]

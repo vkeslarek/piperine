@@ -117,6 +117,7 @@ impl BatchLines {
     pub fn stopped(report: &OptimizeReport) -> String {
         let why = match report.stopped {
             OptimizeStop::Converged => "converged".to_string(),
+            OptimizeStop::Flat => "flat (no feasible candidate changed the objective)".to_string(),
             OptimizeStop::MaxIterations => {
                 let plural = if report.iterations == 1 { "" } else { "s" };
                 format!("max_iterations ({} iteration{plural})", report.iterations)
@@ -278,6 +279,10 @@ mod tests {
         assert_eq!(
             BatchLines::stopped(&Ended::report(OptimizeStop::MaxIterations, [400, 0, 0])),
             "stopped: max_iterations (8 iterations) after 400 candidates"
+        );
+        assert_eq!(
+            BatchLines::stopped(&Ended::report(OptimizeStop::Flat, [110, 0, 0])),
+            "stopped: flat (no feasible candidate changed the objective) after 110 candidates"
         );
         // every candidate tried is counted, then those with no run
         assert_eq!(

@@ -11,12 +11,14 @@ use super::design_cache::DesignCache;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
-use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, PointResult, Unwatched};
+use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Unwatched};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::render_number::RenderNumber;
 use crate::request::RunSpec;
 use crate::session::{ParamPath, ParamTrial};
+use crate::table::TableCell;
 use crate::verdict::{TargetMargin, Verdict};
 
 impl Optimize {
@@ -435,6 +437,14 @@ impl<'a> Candidates<'a> {
         self.judged[first..].iter().map(|candidate| candidate.rank).collect()
     }
 
+    /// Whether no feasible candidate moved the objective: two or more are feasible, and each is written with one score.
+    fn is_flat(&self) -> bool {
+        let mut scores = self.judged.iter().filter(|candidate| candidate.rank.class == CandidateRank::FEASIBLE).map(|candidate| RenderNumber::text(&TableCell::Real(candidate.rank.score)));
+        let Some(first) = scores.next() else { return false };
+        let mut others = scores.peekable();
+        others.peek().is_some() && others.all(|score| score == first)
+    }
+
     /// The report of a search that ended at `end`. `Failure::Infeasible` when its candidate misses a constraint, and the failure of
     /// the first candidate when none ran.
     fn report(self, end: &SearchEnd) -> Result<OptimizeReport, Failure> {
@@ -443,6 +453,7 @@ impl<'a> Candidates<'a> {
         // every candidate of the search has one place in `judged`
         let candidates = self.judged.len() as u32 - self.not_simulated;
         let failed = candidates - self.ran;
+        let stopped = if end.stopped == OptimizeStop::Converged && self.is_flat() { OptimizeStop::Flat } else { end.stopped };
         let best = self.judged.into_iter().find(|candidate| candidate.values == values && candidate.rank == end.rank);
         let unjudged = || Failure::Backend("the search ended at a candidate that was not judged".into());
         let best = best.ok_or_else(unjudged)?;
@@ -460,7 +471,7 @@ impl<'a> Candidates<'a> {
             failed,
             not_simulated: self.not_simulated,
             iterations: end.iterations,
-            stopped: end.stopped,
+            stopped,
         })
     }
 }

@@ -258,7 +258,7 @@ impl Optimize {
     /// The candidate with the largest yield of `monte_carlo`; a Monte Carlo run for each candidate, all with its seed.
     pub fn run_yield(&self, monte_carlo: &MonteCarlo, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure>;
 }
-pub enum OptimizeStop { Converged, MaxIterations }
+pub enum OptimizeStop { Converged, Flat, MaxIterations }
 
 pub enum Batch {
     Sweep(Sweep),
@@ -534,6 +534,7 @@ stopped: converged after 306 candidates
 - A point that did not run prints one line where its rows would be: `point 2 (Top.r1.r = 4000): E0802: ...`.
 - A candidate whose run failed says the first line of the error the run alone gives, its code with it: `failed: the transient analysis failed: Newton: E0505: ...`.
 - The last line counts every candidate tried, then those with no run: `stopped: max_iterations (8 iterations) after 18 candidates, 5 failed`, with `, <n> not simulated` for those a `where` refused. A search its iterations ended names them, since one iteration asks one candidate or more (**PARA REVISAO**).
+- A search that would be `converged` is `flat` when every feasible candidate it tried, two or more, has the combined objective of the best as a margin is written: `stopped: flat (no feasible candidate changed the objective) after 110 candidates`. Margins a solver computed differ in their last bits where nothing changed, so they are compared as written (**PARA REVISAO**).
 - Exit codes: 0 done; 1 when a point of a sweep failed in its analysis, when a Monte Carlo `test` has a draw with a failing `require`, a `fatal` or a failure, or when the batch returned a failure (`Infeasible`, `Cancelled`); 2 for a wrong command line. A point skipped by a `where` does not fail a sweep (SMO-02 AC 8).
 - `piperine test` prints `PASS` or `FAIL` and the yield line for a Monte Carlo run; for a sweep it judges every point's verdict; for an optimization it judges the best candidate's.
 - Ctrl-C is not handled here: the process ends as today. `CancelToken` is for a library host and for Python.

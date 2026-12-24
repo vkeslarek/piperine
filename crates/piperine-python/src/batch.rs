@@ -696,11 +696,12 @@ impl NativeOptimizeReport {
         self.report.iterations
     }
 
-    /// Why the search ended: `converged` or `max_iterations`.
+    /// Why the search ended: `converged`, `flat` or `max_iterations`.
     #[getter]
     fn stopped(&self) -> &'static str {
         match self.report.stopped {
             OptimizeStop::Converged => "converged",
+            OptimizeStop::Flat => "flat",
             OptimizeStop::MaxIterations => "max_iterations",
         }
     }

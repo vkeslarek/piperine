@@ -104,6 +104,12 @@ fn a_failed_candidate_says_the_error_the_run_alone_gives() {
 }
 
 #[test]
+fn a_search_on_a_flat_plateau_does_not_say_converged() {
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "flat"]));
+    assert_eq!(out.lines().last(), Some("stopped: flat (no feasible candidate changed the objective) after 110 candidates"), "{out}");
+}
+
+#[test]
 fn the_records_of_a_point_stand_under_its_header() {
     // the divider at r1 = 1 kOhm and 2 kOhm writes a `target` and a `require` at 1 us: at 2 kOhm `out` is 1/3 V, so the
     // check fails and shows; `run` does not fail for it, as a run alone does not
