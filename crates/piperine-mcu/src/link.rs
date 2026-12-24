@@ -20,11 +20,13 @@ use std::cell::Cell;
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use piperine_embedded::interrupt::InterruptSource;
 
 use crate::peripheral::PadMask;
 use crate::tick::Tick;
@@ -192,6 +194,8 @@ pub enum LinkFault {
         watchdog: Duration,
         /// The firmware time of its last call.
         at: Tick,
+        /// The interrupt whose handler ran, if one did.
+        interrupt: Option<InterruptSource>,
         /// The firmware threads this library has detached so far, this one included.
         detached: usize,
     },
@@ -220,16 +224,24 @@ impl DetachedThreads {
     }
 }
 
+impl LinkFault {
+    /// Where in the firmware a hang was: nothing in its main program, the source when a handler ran.
+    pub fn inside(interrupt: Option<InterruptSource>) -> String {
+        interrupt.map(|source| format!(", inside the handler of the interrupt {source:?}")).unwrap_or_default()
+    }
+}
+
 impl fmt::Display for LinkFault {
     /// Says what happened and at which firmware tick.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LinkFault::Panicked { message, at } => write!(formatter, "the firmware panicked at tick {}: {message}", at.0),
-            LinkFault::Hang { watchdog, at, detached } => write!(
+            LinkFault::Hang { watchdog, at, interrupt, detached } => write!(
                 formatter,
-                "the firmware made no HAL call for {} s of real time after tick {} (a loop with no HAL call?); {}",
+                "the firmware made no HAL call for {} s of real time after tick {}{} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
                 at.0,
+                LinkFault::inside(*interrupt),
                 DetachedThreads::sentence(*detached)
             ),
             LinkFault::Ended => write!(formatter, "the firmware already failed and runs no more"),
@@ -264,6 +276,8 @@ pub struct FirmwareLink {
     thread: Option<JoinHandle<()>>,
     /// The firmware time of the last call, written by the thread.
     time: Arc<AtomicU64>,
+    /// The interrupt whose handler runs, written by the thread.
+    interrupt: Arc<Mutex<Option<InterruptSource>>>,
     /// How long a resume waits for an answer.
     watchdog: Duration,
     /// Where the thread is.
@@ -280,12 +294,20 @@ impl FirmwareLink {
         let (commands, command_receiver) = mpsc::channel();
         let (answer_sender, answers) = mpsc::channel();
         let time = Arc::new(AtomicU64::new(0));
-        let thread_time = Arc::clone(&time);
+        let interrupt = Arc::new(Mutex::new(None));
+        let port = FirmwarePort {
+            commands: command_receiver,
+            answers: answer_sender,
+            time: Arc::clone(&time),
+            interrupt: Arc::clone(&interrupt),
+            stopped: Cell::new(false),
+            panicked_at: Cell::new(None),
+        };
         let thread = thread::Builder::new()
             .name(format!("mcu:{instance}"))
             .stack_size(FIRMWARE_STACK_BYTES)
-            .spawn(move || FirmwareThread::run(FirmwarePort { commands: command_receiver, answers: answer_sender, time: thread_time, stopped: Cell::new(false), panicked_at: Cell::new(None) }, body))?;
-        Ok(FirmwareLink { instance: instance.to_string(), commands: Some(commands), answers, thread: Some(thread), time, watchdog, state: ThreadState::Parked })
+            .spawn(move || FirmwareThread::run(port, body))?;
+        Ok(FirmwareLink { instance: instance.to_string(), commands: Some(commands), answers, thread: Some(thread), time, interrupt, watchdog, state: ThreadState::Parked })
     }
 
     /// Lets the firmware run from `resume` to its next yield and returns the yield. The thread runs only inside
@@ -308,7 +330,12 @@ impl FirmwareLink {
             Err(RecvTimeoutError::Timeout) => {
                 // a spinning thread is never joined: it is detached from here on
                 self.state = ThreadState::Spinning;
-                Err(LinkFault::Hang { watchdog: self.watchdog, at: Tick(self.time.load(Ordering::Acquire)), detached: DetachedThreads::detach() })
+                Err(LinkFault::Hang {
+                    watchdog: self.watchdog,
+                    at: Tick(self.time.load(Ordering::Acquire)),
+                    interrupt: *self.interrupt.lock().unwrap_or_else(PoisonError::into_inner),
+                    detached: DetachedThreads::detach(),
+                })
             }
             Err(RecvTimeoutError::Disconnected) => {
                 self.state = ThreadState::Ended;
@@ -375,6 +402,8 @@ pub struct FirmwarePort {
     answers: Sender<ThreadAnswer>,
     /// The firmware time of the last call, read by the device for a hang's message.
     time: Arc<AtomicU64>,
+    /// The interrupt whose handler runs, read by the device for a hang's message.
+    interrupt: Arc<Mutex<Option<InterruptSource>>>,
     /// Whether the stop has reached the thread: from then on no call yields or unwinds again.
     stopped: Cell<bool>,
     /// The firmware time at which the panic unwinding the thread began: the time of the first call made while
@@ -397,6 +426,11 @@ impl FirmwarePort {
             self.panicked_at.set(Some(self.now()));
         }
         self.time.store(now.0, Ordering::Release);
+    }
+
+    /// Records the interrupt whose handler runs from here on; `None` when it returned.
+    pub fn set_interrupt(&self, interrupt: Option<InterruptSource>) {
+        *self.interrupt.lock().unwrap_or_else(PoisonError::into_inner) = interrupt;
     }
 
     /// The firmware time of the panic that ends the thread: the time when it began to unwind, before any call a
@@ -488,9 +522,12 @@ impl FirmwareThread {
 
 #[cfg(test)]
 mod tests {
-    use super::{ADC_CHANNELS, Cause, FirmwareLink, FirmwarePort, LinkFault, PAD_COUNT, Resume, Wake, Yield};
-    use crate::peripheral::PadMask;
+    use super::{ADC_CHANNELS, Cause, Commit, FirmwareLink, FirmwarePort, LinkFault, PAD_COUNT, Resume, Site, SiteBytes, Wake, Yield};
+    use crate::peripheral::{PadIndex, PadMask};
     use crate::tick::Tick;
+    use piperine_embedded::configuration::Edge;
+    use piperine_embedded::description::PinId;
+    use piperine_embedded::interrupt::InterruptSource;
     use std::rc::Rc;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -709,12 +746,14 @@ mod tests {
         let started = Instant::now();
         // the count is this library's, shared by the tests that run at once: at least this one
         match link.resume(Script::resume_at(0)) {
-            Err(LinkFault::Hang { watchdog: waited, at, detached }) => assert!(waited == watchdog && at == Tick(9) && detached >= 1, "{waited:?} {at:?} {detached}"),
+            Err(LinkFault::Hang { watchdog: waited, at, interrupt, detached }) => {
+                assert!(waited == watchdog && at == Tick(9) && interrupt.is_none() && detached >= 1, "{waited:?} {at:?} {interrupt:?} {detached}");
+            }
             other => panic!("a hang, not {other:?}"),
         }
         assert!(started.elapsed() >= watchdog, "the hang was reported before the watchdog ran out");
         assert_eq!(link.resume(Script::resume_at(0)), Err(LinkFault::Ended), "a hung firmware is not resumed");
-        let text = LinkFault::Hang { watchdog: Duration::from_secs(10), at: Tick(9), detached: 2 }.to_string();
+        let text = LinkFault::Hang { watchdog: Duration::from_secs(10), at: Tick(9), interrupt: None, detached: 2 }.to_string();
         assert_eq!(
             text,
             "the firmware made no HAL call for 10 s of real time after tick 9 (a loop with no HAL call?); its thread is detached and holds one core until the process exits (2 detached in this firmware library)"
@@ -729,5 +768,48 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(unwound.load(Ordering::SeqCst), "the detached firmware did not end at its next HAL call");
+    }
+
+    #[test]
+    fn a_hang_inside_a_handler_names_the_interrupt() {
+        let (release, released) = mpsc::channel::<()>();
+        let body = move |port: Rc<FirmwarePort>, _first: Resume| {
+            // One handler returned before; the second never does.
+            port.set_interrupt(Some(InterruptSource::Alarm));
+            port.set_interrupt(None);
+            port.yield_until_resumed(Script::wait_until(4));
+            port.set_now(Tick(4));
+            port.set_interrupt(Some(InterruptSource::Pin(PinId(3), Edge::Falling)));
+            let _ = released.recv();
+        };
+        let mut link = FirmwareLink::spawn("top.mcu", Duration::from_millis(50), body).expect("the thread starts");
+        assert_eq!(link.resume(Script::resume_at(0)), Ok(Script::wait_until(4)));
+        let fault = link.resume(Script::resume_at(4)).expect_err("the handler hangs");
+        assert!(matches!(fault, LinkFault::Hang { at: Tick(4), interrupt: Some(InterruptSource::Pin(PinId(3), Edge::Falling)), .. }), "{fault:?}");
+        let text = fault.to_string();
+        assert!(text.contains("after tick 4, inside the handler of the interrupt Pin(PinId(3), Falling) (a loop with no HAL call?)"), "{text}");
+        release.send(()).expect("the detached thread still waits");
+    }
+
+    #[test]
+    fn a_yield_carries_its_commits_in_order_and_one_wake() {
+        let drive = |element: u16, code: u8, at: u64| Commit { site: Site::Drive, element, bytes: SiteBytes::Byte(code), at: Tick(at) };
+        let wake = Wake { at: Some(Tick(90)), pads: PadMask::of(PadIndex::of(PinId(7))), conversions: true };
+        let given = Yield { commits: vec![drive(1, 1, 20), drive(0, 0, 5), drive(1, 0, 20)], wake };
+        let sent = given.clone();
+        // The resume reaches the firmware whole: the levels, the counts, the codes, the cause and the horizon.
+        let mut resume = Script::resume_at(3);
+        resume.levels[63] = 2;
+        resume.edges[62] = 0x0102_0304;
+        resume.done[15] = 9;
+        resume.codes[15] = 4095;
+        resume.horizon = Tick(103);
+        let expected = resume.clone();
+        let mut link = FirmwareLink::spawn("top.mcu", PATIENT, move |port: Rc<FirmwarePort>, first: Resume| {
+            assert_eq!(first, expected);
+            port.yield_until_resumed(sent);
+        })
+        .expect("the thread starts");
+        assert_eq!(link.resume(resume), Ok(given), "the commits in the order they were made, and the wake");
     }
 }
