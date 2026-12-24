@@ -1,0 +1,11 @@
+//! items: 10/1
+//! expect: accept
+
+module Scaled<const K: usize>(o: Electrical) {}
+analog<K> for Scaled<K> {
+    v(o) +> K as f64;
+}
+module Top() {
+    signal a: Electrical;
+    let s = Scaled::<4>(a);
+}

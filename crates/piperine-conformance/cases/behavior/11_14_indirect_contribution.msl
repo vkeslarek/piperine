@@ -1,0 +1,10 @@
+//! items: 11/14
+//! expect: refuse E0900 at 9:10
+
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+}
+analog for Top {
+    v(a) : v(b) == 0.0;
+}
