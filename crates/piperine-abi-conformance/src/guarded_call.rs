@@ -5,7 +5,7 @@
 
 use piperine_abi::caller::{CallError, CallStatus, DeviceHandle, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
-use piperine_abi::raw::status;
+use piperine_abi::raw::{RawFailureMessage, status};
 use piperine_abi::shape::specification::{TypedRead, TypedWrite};
 
 use crate::operands::OperandPoint;
@@ -209,12 +209,13 @@ impl PartialDemand {
     }
 }
 
-/// The buffers of one frame: one per read, one per write, and the partials between guards of their own.
+/// The buffers of one frame: one per read, one per write, the partials between guards of their own, and the failure message the last call left.
 #[derive(Debug)]
 pub struct EntryBuffers {
     reads: Vec<GuardedBuffer>,
     writes: Vec<GuardedBuffer>,
     partials: Vec<f64>,
+    message: RawFailureMessage,
 }
 
 impl EntryBuffers {
@@ -229,7 +230,13 @@ impl EntryBuffers {
             reads: reads.iter().map(|typed| GuardedBuffer::new(typed.byte_length as usize, offset)).collect(),
             writes: writes.iter().map(|typed| GuardedBuffer::new(typed.byte_length as usize, offset)).collect(),
             partials: vec![Self::PARTIAL_GUARD; partials + 2 * Self::PARTIAL_GUARDS],
+            message: RawFailureMessage::EMPTY,
         }
+    }
+
+    /// The failure message the last call left, as the device wrote it.
+    pub fn message(&self) -> &RawFailureMessage {
+        &self.message
     }
 
     /// Evaluates the function at `position` with `reads`, zeroed writes and the partials `demand` asks for.
@@ -240,9 +247,17 @@ impl EntryBuffers {
         let partials = &mut self.partials[Self::PARTIAL_GUARDS..end];
         partials.fill(0.0);
         let wanted: Vec<u8> = (0..partials.len()).map(|at| u8::from(demand.wants(at))).collect();
-        let lent: Vec<&[u8]> = self.reads.iter().map(GuardedBuffer::bytes).collect();
-        let mut written: Vec<&mut [u8]> = self.writes.iter_mut().map(GuardedBuffer::bytes_mut).collect();
-        match handle.evaluate(position, &lent, &mut written, &wanted, partials) {
+        let mut held = handle.hold();
+        let (returned, message) = match held.function_call(position) {
+            Ok(mut call) => {
+                self.reads.iter().enumerate().for_each(|(at, buffer)| call.read(at, buffer.bytes()));
+                self.writes.iter_mut().enumerate().for_each(|(at, buffer)| call.write(at, buffer.bytes_mut()));
+                call.run_with_message(&wanted, partials)
+            }
+            Err(refusal) => (Err(refusal), RawFailureMessage::EMPTY),
+        };
+        self.message = message;
+        match returned {
             Ok(()) => EntryAnswer::Evaluated { writes: self.writes.iter().map(|buffer| buffer.bytes().to_vec()).collect(), partials: self.partials[Self::PARTIAL_GUARDS..end].to_vec() },
             Err(error) => EntryAnswer::of_error(handle, error),
         }
@@ -251,13 +266,20 @@ impl EntryBuffers {
     /// Runs the reaction at `position` with `reads`; every commit is taken.
     pub fn react(&mut self, handle: &mut DeviceHandle, position: u32, reads: &[Vec<u8>]) -> EntryAnswer {
         self.fill(reads);
-        let lent: Vec<&[u8]> = self.reads.iter().map(GuardedBuffer::bytes).collect();
         let mut commits = Vec::new();
         let mut take = |commit: RequestedCommit<'_>| {
             commits.push(RecordedCommit::of(&commit));
             status::OK
         };
-        match handle.react(position, &lent, &mut take) {
+        let (returned, message) = match handle.reaction_call(position) {
+            Ok(mut call) => {
+                self.reads.iter().enumerate().for_each(|(at, buffer)| call.read(at, buffer.bytes()));
+                call.run_with_message(&mut take)
+            }
+            Err(refusal) => (Err(refusal), RawFailureMessage::EMPTY),
+        };
+        self.message = message;
+        match returned {
             Ok(outcome) => EntryAnswer::Committed { finish: outcome == ReactionOutcome::Finish, commits },
             Err(error) => EntryAnswer::of_error(handle, error),
         }
@@ -334,7 +356,7 @@ mod tests {
     #[test]
     fn a_byte_written_beside_a_buffer_is_seen_on_both_sides() {
         let writes = vec![GuardedBuffer::new(8, 1)];
-        let mut buffers = EntryBuffers { reads: vec![GuardedBuffer::new(1, 0)], writes, partials: vec![EntryBuffers::PARTIAL_GUARD; 2 * EntryBuffers::PARTIAL_GUARDS + 1] };
+        let mut buffers = EntryBuffers { reads: vec![GuardedBuffer::new(1, 0)], writes, partials: vec![EntryBuffers::PARTIAL_GUARD; 2 * EntryBuffers::PARTIAL_GUARDS + 1], message: RawFailureMessage::EMPTY };
         let reads = [vec![0]];
         assert_eq!(buffers.written_outside(&reads), None);
         let (start, end) = (buffers.writes[0].start, buffers.writes[0].start + 8);

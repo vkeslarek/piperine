@@ -15,6 +15,9 @@
  *   BREAK_CREATE     8.2    `create` answers OK with a null instance
  *   BREAK_VALUES     8.2    `create` keeps a pointer into the values it was given, and `current` reads the conductance there
  *   BREAK_MESSAGE    8.1.4  the text `current` leaves with a FAULT is not UTF-8
+ *   BREAK_LENGTH     8.1.4  the `length` `current` leaves with a FAULT is 249, one more than `text` holds
+ *   BREAK_SUCCESS    8.1.4  `current` leaves a message with OK
+ *   BREAK_CREATED    8.1.4  `create` leaves a message with OK
  *   BREAK_PURITY     8.4    `current` uses the voltage the last call of `margins` left in the instance
  *   BREAK_PARTIAL    8.4    the partial of the current against `n` has the wrong sign
  *   BREAK_BUFFER     8.1.3  `current` changes the byte after its write buffer
@@ -415,6 +418,9 @@ static struct Created create(const struct DeviceType *device_type, struct List v
 #ifdef BREAK_SHAPE
     CREATED_SHAPE = DEFAULT_SHAPE;
 #endif
+#ifdef BREAK_CREATED
+    fault(message, FAILURE_VALUE, "the instance is made");
+#endif
     return (struct Created){ STATUS_OK, instance, &CREATED_SHAPE };
 }
 
@@ -449,7 +455,13 @@ static uint32_t current(const struct Instance *instance, const struct FunctionFr
 #else
     (void)instance;
 #endif
-    if (fabs(voltage) > HIGHEST_VOLTAGE) return fault(frame->message, FAILURE_RANGE, OUT_OF_RANGE);
+    if (fabs(voltage) > HIGHEST_VOLTAGE) {
+        const uint32_t status = fault(frame->message, FAILURE_RANGE, OUT_OF_RANGE);
+#ifdef BREAK_LENGTH
+        frame->message->length = sizeof frame->message->text + 1;
+#endif
+        return status;
+    }
     const double value = conductance * voltage;
     if (!isfinite(value)) return fault(frame->message, FAILURE_NOT_FINITE, "the current is not finite");
     write_real(frame->writes[0], value);
@@ -464,6 +476,9 @@ static uint32_t current(const struct Instance *instance, const struct FunctionFr
     if (frame->wanted[0]) frame->partials[0] = conductance;
     if (frame->wanted[1]) frame->partials[1] = against_n;
     if (frame->wanted[2]) frame->partials[2] = voltage;
+#ifdef BREAK_SUCCESS
+    fault(frame->message, FAILURE_RANGE, "the voltage is in range");
+#endif
     return STATUS_OK;
 }
 

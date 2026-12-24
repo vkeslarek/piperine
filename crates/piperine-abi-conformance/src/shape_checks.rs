@@ -3,12 +3,13 @@
 //! What a loader has already checked is not checked again: the symbol, the size, the minor and the revision (ABI §2.1, §11.1, §11.3, §11.5) are refused
 //! before there is a device type to hand to the kit.
 
-use piperine_abi::raw::{RawDeviceType, RawShape};
+use piperine_abi::raw::{RawDeviceType, RawFailureMessage, RawShape};
 use piperine_abi::shape::specification::{DiscretePinSpecification, LinkageKind};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
 use crate::entry_trial::InstanceTrial;
+use crate::frame_rules::FrameRules;
 use crate::instance::{CreationFailure, DescriptorFields, InstanceRecipe};
 use crate::parameter_cone::PointSource;
 use crate::{CheckOutcome, ConformanceCheck};
@@ -20,8 +21,27 @@ pub const CHECKS: &[ConformanceCheck] = &[
     ConformanceCheck { section: "2.5", entries: ShapeRules::parameters, judge: ShapeRules::parameter_value },
     ConformanceCheck { section: "3.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::shape_in_use(device_type) },
     ConformanceCheck { section: "3.3", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::created_parameters(device_type) },
+    ConformanceCheck { section: "8.1.4", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::creation_messages(device_type) },
     ConformanceCheck { section: "8.2", entries: ConformanceCheck::whole, judge: |device_type, _| ShapeRules::creation(device_type) },
 ];
+
+/// One call of `create`.
+struct Creation {
+    /// The value it was given, in words.
+    given: String,
+    /// Why it gave no instance; `None` when it did.
+    failure: Option<CreationFailure>,
+    /// The failure message it left.
+    message: RawFailureMessage,
+}
+
+impl Creation {
+    /// The call `recipe` makes, `given` the words for its values.
+    fn by(recipe: &InstanceRecipe, given: String) -> Creation {
+        let (created, message) = recipe.create_with_message();
+        Creation { given, failure: created.err(), message }
+    }
+}
 
 /// How the sections on shapes and on `create` are judged.
 struct ShapeRules;
@@ -144,6 +164,20 @@ impl ShapeRules {
         }
     }
 
+    /// ABI §8.1.4 for `create`: it writes its message only with a `FAULT`, at most 248 bytes of it, and they are UTF-8.
+    fn creation_messages(device_type: &'static RawDeviceType) -> CheckOutcome {
+        let creations = match Self::created_instances(device_type) {
+            Ok(creations) => creations,
+            Err(outcome) => return outcome,
+        };
+        let defect = |creation: &Creation| Some(format!("created with {}: {}", creation.given, FrameRules::message_defect(creation.failure.is_none(), &creation.message)?));
+        match creations.iter().find_map(defect) {
+            Some(cause) => CheckOutcome::Failed(cause),
+            None if creations.iter().any(|creation| matches!(creation.failure, Some(CreationFailure::Faulted(_)))) => CheckOutcome::Passed,
+            None => CheckOutcome::NotExercised(format!("none of the {} creations tried faults, and none left a message", creations.len())),
+        }
+    }
+
     /// ABI §8.2: `create` answers `OK` or `FAULT`, on `OK` gives an instance and a valid shape, and keeps no pointer into the values.
     fn creation(device_type: &'static RawDeviceType) -> CheckOutcome {
         let answered = match Self::created_instances(device_type) {
@@ -175,20 +209,19 @@ impl ShapeRules {
     }
 
     /// The outcome of `creations`: the first cause `breaks` finds; a pass when some creation gave an instance.
-    fn judge(creations: &[(String, Option<CreationFailure>)], breaks: impl Fn(&CreationFailure) -> Option<String>) -> CheckOutcome {
-        let broken = creations.iter().find_map(|(given, failure)| Some(format!("created with {given}: {}", breaks(failure.as_ref()?)?)));
-        match (broken, creations.iter().find_map(|(_, failure)| failure.as_ref())) {
+    fn judge(creations: &[Creation], breaks: impl Fn(&CreationFailure) -> Option<String>) -> CheckOutcome {
+        let broken = creations.iter().find_map(|creation| Some(format!("created with {}: {}", creation.given, breaks(creation.failure.as_ref()?)?)));
+        match (broken, creations.iter().find_map(|creation| creation.failure.as_ref())) {
             (Some(cause), _) => CheckOutcome::Failed(cause),
-            (None, Some(failure)) if creations.iter().all(|(_, failure)| failure.is_some()) => CheckOutcome::NotExercised(failure.reason()),
+            (None, Some(failure)) if creations.iter().all(|creation| creation.failure.is_some()) => CheckOutcome::NotExercised(failure.reason()),
             _ => CheckOutcome::Passed,
         }
     }
 
     /// What `create` answered with no value, and with another value for each parameter in turn, as far as the where conditions admit one.
-    fn created_instances(device_type: &'static RawDeviceType) -> Result<Vec<(String, Option<CreationFailure>)>, CheckOutcome> {
+    fn created_instances(device_type: &'static RawDeviceType) -> Result<Vec<Creation>, CheckOutcome> {
         DescriptorFields::check(device_type)?;
-        let plain = InstanceRecipe::plain(device_type).create();
-        let mut creations = vec![("no value".to_string(), plain.err())];
+        let mut creations = vec![Creation::by(&InstanceRecipe::plain(device_type), "no value".to_string())];
         let Ok(recipe) = InstanceRecipe::working(device_type) else { return Ok(creations) };
         let handle = recipe.create().map_err(|failure| CheckOutcome::NotExercised(failure.reason()))?;
         let Ok(view) = ShapeView::of(handle.shape()) else { return Ok(creations) };
@@ -198,7 +231,8 @@ impl ShapeRules {
             let created = view.discrete_pins().find(|(_, held)| held.linkage.kind() == LinkageKind::Parameter && held.name == pin.name);
             let another = created.and_then(|(index, _)| source.another_parameter_value(index.position(), &given));
             if let Some(bytes) = another {
-                creations.push((format!("`{}` = {bytes:02x?}", pin.name), recipe.with(position, bytes).create().err()));
+                let given = format!("`{}` = {bytes:02x?}", pin.name);
+                creations.push(Creation::by(&recipe.with(position, bytes), given));
             }
         }
         Ok(creations)
@@ -275,12 +309,20 @@ mod tests {
 
     #[test]
     fn a_bad_answer_of_create_is_told_from_other_parameters_and_from_a_fault() {
-        let creations = [("no value".to_string(), Some(CreationFailure::BadAnswer("a null instance".to_string()))), ("`r` = [01]".to_string(), None)];
+        let creation = |given: &str, failure| Creation { given: given.to_string(), failure, message: RawFailureMessage::EMPTY };
+        let creations = [creation("no value", Some(CreationFailure::BadAnswer("a null instance".to_string()))), creation("`r` = [01]", None)];
         let bad = |failure: &CreationFailure| matches!(failure, CreationFailure::BadAnswer(_)).then(|| failure.reason());
         assert!(matches!(ShapeRules::judge(&creations, bad), CheckOutcome::Failed(cause) if cause.starts_with("created with no value: ")));
-        let never = [("no value".to_string(), Some(CreationFailure::Faulted("no".to_string())))];
+        let never = [creation("no value", Some(CreationFailure::Faulted("no".to_string())))];
         assert!(matches!(ShapeRules::judge(&never, bad), CheckOutcome::NotExercised(_)));
         assert_eq!(ShapeRules::creation(SampleDevice::device_type(SampleDefect::NeedsResistance)), CheckOutcome::Passed);
+    }
+
+    #[test]
+    fn the_message_of_create_is_judged_where_it_faults() {
+        assert_eq!(ShapeRules::creation_messages(SampleDevice::device_type(SampleDefect::NeverCreates)), CheckOutcome::Passed);
+        let sound = ShapeRules::creation_messages(SampleDevice::device_type(SampleDefect::None));
+        assert!(matches!(sound, CheckOutcome::NotExercised(_)), "{sound:?}");
     }
 
     #[test]

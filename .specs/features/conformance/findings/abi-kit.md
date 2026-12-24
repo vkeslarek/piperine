@@ -15,11 +15,13 @@ One section per finding: the item, the smallest program, what the rule says, wha
 - The kit therefore never gives a value of another size: a device cannot be blamed for it under §8.2.
 - Wants: one sentence in the text. If the device must refuse, §8.2 loses the precondition and the kit gains a check.
 
-## 3. What the caller hides of a failure message (§8.1.4) — low
+## 3. What the caller hid of a failure message (§8.1.4) — closed
 
 - Rule: `length` is at most 248, the text is UTF-8, and the message is written only with `FAULT` or `RESHAPE`.
-- Seen: `RawFailureMessage::text` cuts `length` at 248 and replaces what is no UTF-8, and `DeviceHandle` drops the message of an `OK`. Through `DeviceHandle` the kit sees a bad text and neither of the other two.
-- Wants: nothing of the device. To judge the whole rule the caller would have to hand out the raw message.
+- Was: `RawFailureMessage::text` cut `length` at 248 and replaced what is no UTF-8, and `DeviceHandle` dropped the message of an `OK`. The kit saw a bad text and neither of the other two.
+- Now the caller hands out the message as the device wrote it: `FunctionCall::run_with_message`, `ReactionCall::run_with_message`, `DeviceHandle::create_with_message`. A run goes on as before with a bad device, and its error text says that the message was cut or is not UTF-8. A message left with `OK` changes nothing of a run and is not told there.
+- The kit judges the three parts for each function, each reaction and `create`. Four switches of `fixtures/device.c` break them: `BREAK_MESSAGE`, `BREAK_LENGTH`, `BREAK_SUCCESS`, `BREAK_CREATED`.
+- Not seen by the kit: bytes a device writes into `text` while it leaves `code` and `length` at 0, which the rule leaves undefined for a reader; and the message of an irreversible reaction, which is called once, by the check of §8.5.
 
 ## 4. A write the function leaves as it was (§8.4) — text
 
@@ -44,6 +46,7 @@ None was known to be wrong. Each part has its test now, and the row of the ledge
 | 6.3 | a strength that no function writes | `assembly_small_signal::a_strength_no_function_writes_is_zero` |
 | 8.6 | a refused commit whose status the device ignores | `piperine-digital-solver`, `reactions::a_refused_commit_fails_the_reaction_that_ignores_it` |
 | 9.4 | every where condition of every instance | `host::a_write_is_judged_by_every_where_condition_of_every_instance` |
+| 9.5 | a proposed value that is not finite | `assembly_eval::a_proposed_value_that_is_not_finite_names_instance_entry_and_origin` |
 | 9.5 | a delay and a limit that are not finite | `assembly_eval::a_delay_and_a_limit_that_are_not_finite_name_instance_entry_and_origin` |
 | V7(b) | the two other bounds of a term, the two tolerances of a crossing | `piperine-abi`, `validate::each_bound_that_names_a_pin_without_a_real_is_refused_by_its_field` |
 

@@ -1,5 +1,5 @@
 //! The C device library, built with `cc` and opened as a file. `fixtures/device.c` is written from `docs/abi/` alone: built with no switch it conforms, and
-//! each of its fourteen switches breaks one section, which the loader or one check reports and no other check does.
+//! each of its seventeen switches breaks one section, which the loader or one check reports and no other check does.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -188,6 +188,24 @@ fn a_pointer_kept_into_the_values_of_create_fails() {
 fn a_message_that_is_no_text_fails() {
     // ABI §8.1.4
     BrokenSection { switch: "BREAK_MESSAGE", section: "8.1.4", entry: Some("current") }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_length_past_the_text_fails() {
+    // ABI §8.1.4
+    BrokenSection { switch: "BREAK_LENGTH", section: "8.1.4", entry: Some("current") }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_message_left_with_ok_fails() {
+    // ABI §8.1.4
+    BrokenSection { switch: "BREAK_SUCCESS", section: "8.1.4", entry: Some("current") }.is_the_only_one_reported();
+}
+
+#[test]
+fn a_message_create_leaves_with_ok_fails() {
+    // ABI §8.1.4
+    BrokenSection { switch: "BREAK_CREATED", section: "8.1.4", entry: None }.is_the_only_one_reported();
 }
 
 #[test]
