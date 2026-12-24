@@ -344,6 +344,9 @@ impl ModuleTyping<'_, '_> {
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
         self.param_block(&fields, substitution.as_ref(), true);
+        if let Some(substitution) = &substitution {
+            self.note_instance(module, substitution.clone());
+        }
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
     }

@@ -23,6 +23,7 @@ impl ModuleTyping<'_, '_> {
                 _ => None,
             };
             let substitution = self.generics().template_instantiation(expr, module, fields, expected)?;
+            self.note_instance(module, substitution.clone());
             self.generics().generic_signature(module).parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect()
         } else {
             Vec::new()
