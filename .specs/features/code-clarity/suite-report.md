@@ -95,7 +95,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +90 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +948 | -39 |
+| `piperine-language` | -64 | +964 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-mcu` | +1 | +21 | +0 |
 | `piperine-mcu-fixtures` | +0 | +0 | +0 |
@@ -108,7 +108,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | +97 | -2 |
 | `piperine-transpile` | -23 | +126 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+3165** | **-825** |
+| **total** | **-290** | **+3181** | **-825** |
 
 The suite is 84 targets, not 374, with 6 752 integration tests, not 4 059, the unit tests rising from 306 to 861 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

@@ -217,7 +217,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
         if let Some(parameter) = self.generics().width_parameter_of(len) {
-            return Some(Some(Length::Generic(ConstTerm::Width(parameter))));
+            return Some(Some(Length::Generic(ConstTerm::Width(Box::new(CheckedType::Param(parameter))))));
         }
         if ConstantReads::of(self.state.design, len).waits_for_the_elaborator() {
             return self.deferred_length(len);

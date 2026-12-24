@@ -274,7 +274,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 PlacedLength::One(number) => Some(number),
                 PlacedLength::Several => None,
             },
-            ConstTerm::Width(parameter) => self.parameter_width(*parameter).map(i128::from),
+            ConstTerm::Width(ty) => self.levels_here(ty).map(i128::from),
             ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
         }
     }
@@ -537,8 +537,12 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// The level count of `T::WIDTH` inside an instance: `T` is a type parameter the substitution replaces by a
-    /// type with a `Repr` (§2). `None` when `expr` is no such path or `T` has no argument here.
+    /// type with a `Repr` (§2), alone or in the type the path names (`Option::<T>::WIDTH`). `None` when `expr` is no such path or
+    /// `T` has no argument here.
     pub(in crate::elaboration) fn parameter_levels(&self, expr: BodyExpressionId) -> Option<u32> {
+        if let Some(open) = self.types.open_width(expr) {
+            return self.levels_here(open);
+        }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
         let segments = &self.design.path_node(*path).segments;
         let [owner, member] = segments.as_slice() else { return None };
@@ -547,6 +551,15 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         self.parameter_width(parameter)
+    }
+
+    /// The level count of `ty` in the instance being lowered; `None` while it reads a parameter nothing gives.
+    fn levels_here(&self, ty: &CheckedType) -> Option<u32> {
+        if let CheckedType::Param(parameter) = ty {
+            return self.parameter_width(*parameter);
+        }
+        let given = self.substitution.instantiate(self.types, ty);
+        if given.has_param() { None } else { self.types.repr_levels(&given) }
     }
 
     /// The level count of the type the substitution gives the type parameter `parameter`.

@@ -100,7 +100,7 @@ impl ExpressionTyping<'_, '_> {
         for child in data.children.iter().copied() {
             let DeclarationKind::FnParam(p) = &self.state.design.declaration_data(child).kind else { continue };
             let ty = match p {
-                FnParamData::Named { value_type: ty } => self.lower_reference_type(*ty),
+                FnParamData::Named { value_type: ty } => self.lower_signature_type(*ty),
                 FnParamData::SelfValue => self.self_parameter(decl, child),
                 FnParamData::Variadic { value_type: ty } => {
                     let written = self.lower_type(*ty);
@@ -113,7 +113,7 @@ impl ExpressionTyping<'_, '_> {
             params.push((child, ty));
         }
         let ret = match f.return_type {
-            Some(r) => self.lower_reference_type(r),
+            Some(r) => self.lower_signature_type(r),
             None => Some(CheckedType::Unit),
         };
         ok &= ret.is_some();

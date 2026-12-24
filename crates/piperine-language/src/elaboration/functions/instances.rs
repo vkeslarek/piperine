@@ -144,7 +144,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
-            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_)) => {
+            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => {
                 let folded = self.number_of(&given, &self.enclosing_values());
                 if folded.is_none() {
                     self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it is negative, divides by zero or panics for these arguments".to_string(), span, "panics"));
@@ -152,7 +152,7 @@ impl FunctionLowering<'_, '_, '_> {
                 folded.map(ConcreteValue::Const)
             }
             // a float literal's width is settled by the check, so one left open is a term no instance gives
-            ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => {
+            ConstTerm::Param(_) | ConstTerm::Inferred(_) => {
                 self.internal_error("a const argument that the substitution of the instance leaves a parameter");
                 None
             }
@@ -328,7 +328,15 @@ impl FunctionLowering<'_, '_, '_> {
     fn number_of(&self, term: &ConstTerm, values: &FoldValues) -> Option<i128> {
         match term {
             ConstTerm::Value(number) => Some(*number),
-            ConstTerm::Param(parameter) | ConstTerm::Width(parameter) => values.number(*parameter).and_then(|number| i128::try_from(number).ok()),
+            ConstTerm::Param(parameter) => values.number(*parameter).and_then(|number| i128::try_from(number).ok()),
+            ConstTerm::Width(ty) => match &**ty {
+                CheckedType::Param(parameter) if let Some(levels) = values.number(*parameter) => i128::try_from(levels).ok(),
+                open => {
+                    let given = values.substitution().instantiate(&self.state.types, open);
+                    let closed = self.state.constants.substitution().instantiate(&self.state.types, &given);
+                    if closed.has_param() { None } else { self.level_count(&closed).map(i128::from) }
+                }
+            },
             ConstTerm::Expression(expression) => self.state.types.fold_with(*expression, values.clone()).and_then(|number| i128::try_from(number).ok()),
             ConstTerm::Given(given) => {
                 let given_type = |ty: &CheckedType| {
