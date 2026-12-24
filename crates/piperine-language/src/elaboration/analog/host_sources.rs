@@ -184,12 +184,13 @@ impl<'a> HostSources<'a> {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// `E0811` for each value input of `top`, and `true` when there is one (§8.1.14, §23.1 rule
-    /// 1): the host drives a top's node ports and discrete `in` ports, and a value input has no
-    /// source to hold it.
-    pub(in crate::elaboration) fn refuse_value_inputs(&mut self, top: DeclarationId) -> bool {
+    /// `E0811` for a `top` that is a module with a result, and `true` when it is one (§8.1.14, §23.1 rule 1): at each value
+    /// input, which the host has no source to hold, or at the module's name when it has none.
+    pub(in crate::elaboration) fn refuse_top_with_result(&mut self, top: DeclarationId) -> bool {
         let data = self.state.design.declaration_data(top);
         let module = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let (top_file, top_span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
+        let has_result = matches!(&data.kind, DeclarationKind::Module(declared) if declared.return_type.is_some());
         let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_operand(*c)).collect();
         for input in &inputs {
             let port = self.state.design.declaration_data(*input);
@@ -198,6 +199,10 @@ impl AnalogLowering<'_, '_, '_> {
             let message = format!("top module `{module}` has the value input `{name}`, which the host cannot drive");
             self.report(file, Diagnostic::new("E0811", message, span, "the host drives a top's node ports and discrete `in` ports (§23.1 rule 1)"));
         }
-        !inputs.is_empty()
+        if has_result && inputs.is_empty() {
+            let message = format!("top module `{module}` has a result, which only the module that places it reads");
+            self.report(top_file, Diagnostic::new("E0811", message, top_span, "a top has no result (§23.1 rule 1)"));
+        }
+        has_result || !inputs.is_empty()
     }
 }

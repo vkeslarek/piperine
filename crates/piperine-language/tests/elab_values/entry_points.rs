@@ -233,6 +233,12 @@ fn a_top_value_input_is_e0811() {
     assert!(err[0].diagnostic.message.contains("`x`"), "{}", err[0].diagnostic.message);
     let span = err[0].diagnostic.span();
     assert_eq!(&src[span.start..span.end], "x");
+    // with no operand to name, the refusal stands at the module's name
+    let src = "module ramp() -> f64 { 1.0 }";
+    let err = SourceElaboration::run(src, "ramp").expect_err("a top with a result");
+    assert_eq!(SourceElaboration::codes(&err), ["E0811"]);
+    let span = err[0].diagnostic.span();
+    assert_eq!(&src[span.start..span.end], "ramp");
     let src = "module Top(x: f64) { }";
     let err = SourceElaboration::run(src, "Top").expect_err("a value type in the list of a top with no result");
     assert_eq!(SourceElaboration::codes(&err), ["E0324"]);

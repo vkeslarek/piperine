@@ -80,7 +80,7 @@ impl Bench {
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
         }
-        let tops: Vec<String> = design.modules().into_iter().filter(|m| m.ports().is_empty()).filter_map(|m| m.name().map(str::to_string)).collect();
+        let tops: Vec<String> = design.modules().into_iter().filter(|m| m.stands_alone()).filter_map(|m| m.name().map(str::to_string)).collect();
         let [top] = tops.as_slice() else {
             panic!("{fixture}: stage `parse`: expected one module without a port, found {tops:?}");
         };

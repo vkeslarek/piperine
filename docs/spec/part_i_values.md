@@ -1155,9 +1155,12 @@ that position.
 
 **Examples**
 
-```rust
+```rust,complete
 pub fn diode_current(vd: f64, is: f64, nvt: f64) -> f64 { is * ((vd / nvt).exp() - 1.0) }
 pub fn handshake(req: Bit, ack: Bit) -> Event { req.rise() && ack }
+```
+
+```rust
 #[derivative(erfcx_dx)] extern "C" fn erfcx(x: f64) -> f64;
 ```
 

@@ -1065,9 +1065,12 @@ extern "osdi" module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Elect
     w: f64 = 1u;
     vth0: f64 = 0.4;
 }
+```
 
+```rust,complete
+/// Each `out` port has its initial value, as any carrier has (§3.3.4).
 #[link("libuart_rx.so")]
-extern "cosim" module UartRxRtl(in clk: Bit, in rx: Bit, out byte: Bit<u8>, out dv: Bit) {}
+extern "cosim" module UartRxRtl(in clk: Bit, in rx: Bit, out byte: Bit<u8> = 0, out dv: Bit = false) {}
 ```
 
 ### 8.6 Aliases

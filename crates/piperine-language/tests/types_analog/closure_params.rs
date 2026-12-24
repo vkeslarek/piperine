@@ -53,3 +53,22 @@ fn elab12_ac4_bound_closure_probes_captured_node_reads_now() {
     assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| v(b)")), ["E0321"]);
     assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| temperature().unwrap_or(1.0)")), ["E0323"]);
 }
+
+#[test]
+fn an_untyped_closure_bound_to_a_param_takes_its_parameters_from_the_bound() {
+    // §1.4.4, §8.4.5: `{ law: |x, y| 2.0 * v(x, y) }`, as Part III writes it; a node it captured is content all the same
+    for (closure, codes) in [
+        ("|p, n| k * v(p, n)", Vec::new()),
+        ("(|p, n| k * v(p, n))", Vec::new()),
+        ("|p, n: Electrical| v(p, n)", Vec::new()),
+        ("|p, n| v(a, n)", vec!["E0321"]),
+        ("|p, n| 1.0", Vec::new()),
+        ("|p| v(p)", vec!["E0180"]),
+    ] {
+        assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes(closure)), codes, "{closure}");
+    }
+    // the bound's own type parameter is closed by the connections before the closure is typed
+    let held = "module Held<T: Repr, F: Fn(T) -> f64>(in x: Bit<T>, o: Electrical) { f: F; }\nanalog<T, F> for Held<T, F> { v(o) +> 1.0; }\n\
+                module Top() { signal x: Bit<u8> = 0; signal o: Electrical; let d = Held(x, o) { f: |level| if level > 2 { 1.0 } else { 0.0 } }; }\n";
+    assert_eq!(ClosureDevice::codes(held), Vec::<String>::new());
+}

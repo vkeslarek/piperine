@@ -53,7 +53,7 @@ impl<'d> Elaborator<'d> {
     /// Elaborate `top`, a module of the root crate.
     ///
     /// The front-end and type-check diagnostics come back unchanged; an unknown top is one
-    /// diagnostic naming it, and so is a top with a value input (`E0811`). A discrete port of the
+    /// diagnostic naming it, and so is a top with a result (`E0811`). A discrete port of the
     /// top is a net the host drives (§5.2.3), and a node port is driven by the host source the IR
     /// gains for it (§8.1.14, `host_sources.rs`).
     pub fn run(self, top: &str) -> Result<Ir, Vec<DesignDiagnostic>> {
@@ -169,7 +169,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The passes of one run.
     fn elaborate(&mut self, top: DeclarationId) -> Result<Ir, Vec<DesignDiagnostic>> {
-        if self.analog().refuse_value_inputs(top) {
+        if self.analog().refuse_top_with_result(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
         self.state.structure.top = Some(top);
