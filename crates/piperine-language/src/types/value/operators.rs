@@ -12,7 +12,7 @@ use super::expression::OperandType;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
-use super::literal_variables::WidthChoice;
+use super::literal_variables::{LiteralVariables, WidthChoice};
 use super::methods::ImplCandidate;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
@@ -183,8 +183,15 @@ impl ExpressionTyping<'_, '_> {
             self.infer(second);
             return Some(first_type);
         }
-        let (left, other) = if first == lhs || self.engine_runs(operator, &first_type) { (first_type, second) } else { (self.left_beside(lhs, first_type)?, rhs) };
-        if !self.engine_takes(operator, &left, (first == lhs).then_some(rhs)) {
+        // the right operand chooses between the engine and an `impl`, unless the engine runs its type and the left one takes that type
+        let (left, other, chooses) = if first == lhs {
+            (first_type, rhs, Some(rhs))
+        } else if self.engine_runs(operator, &first_type) {
+            (first_type, lhs, None)
+        } else {
+            (self.left_beside(lhs, first_type)?, rhs, Some(rhs))
+        };
+        if !self.engine_takes(operator, &left, chooses) {
             return self.operator_call(whole, operator, lhs, &left, Some(rhs));
         }
         if shift {
@@ -265,8 +272,19 @@ impl ExpressionTyping<'_, '_> {
         if found.fits(ty) && self.state.literals.admits(&found, ty) {
             return false;
         }
-        let receiving = self.receiving_impls(written, ty);
-        !self.accepting_arguments(&receiving, &[rhs]).is_empty()
+        !self.impls_taking_operands(written, ty, rhs).is_empty()
+    }
+
+    /// Of the `impl` functions `functions` of an operator, those that take a left operand of the type `lhs_ty` and `rhs` on its right. An
+    /// integer literal on the left is weighed as an argument is (§1.4.9): by the `impl`s whose integer type holds its values, by its type
+    /// alone when none that takes `rhs` does, and by the default `i32` when several take both.
+    fn impls_taking_operands(&mut self, functions: &[DeclarationId], lhs_ty: &CheckedType, rhs: BodyExpressionId) -> Vec<ImplCandidate> {
+        let found = std::slice::from_ref(lhs_ty);
+        let taking = LiteralVariables::weighed_by_type_when_untaken(self, found, |this| {
+            let receiving = this.receiving_impls(functions, lhs_ty);
+            this.accepting_arguments(&receiving, &[rhs])
+        }, |taking| !taking.is_empty());
+        LiteralVariables::by_the_integer_default(self, found, taking, |this, defaulted, candidate| this.state.literals.takes_as(&defaulted[0], &candidate.own))
     }
 
     /// Of the `impl` functions `functions` of an operator, those that take a left operand of the type `lhs_ty`, each with the self type it
@@ -461,7 +479,10 @@ impl ExpressionTyping<'_, '_> {
             return self.bound_operator_call(whole, operator, lhs, *param, rhs);
         }
         let candidates = self.operator_functions(operator, lhs_ty);
-        let receiving = self.receiving_impls(&candidates, lhs_ty);
+        let receiving = match rhs {
+            Some(rhs) if lhs_ty.is_open_integer() => self.impls_taking_operands(&candidates, lhs_ty, rhs),
+            _ => self.receiving_impls(&candidates, lhs_ty),
+        };
         let chosen = match (receiving.as_slice(), rhs) {
             ([only], _) => Some(only.clone()),
             ([], _) => None,
@@ -528,9 +549,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// The self type the `impl` whose function is `function` reads the receiver type `lhs_ty` as, when it takes it
     /// (`BoundCheck::impl_takes`): a struct or an enum whose arguments hold an open float literal is taken by the impl for each
-    /// float width. `lhs_ty` itself for any other receiver (a carrier, a node), whose impl the trait table already chose.
+    /// float width, and an integer literal by the impl for each integer type that holds its values. `lhs_ty` itself for any other receiver
+    /// (a carrier, a node), whose impl the trait table already chose.
     pub(super) fn receiver_taken_by(&mut self, function: DeclarationId, lhs_ty: &CheckedType) -> Option<CheckedType> {
-        if !matches!(lhs_ty, CheckedType::Struct(_) | CheckedType::Enum(_)) {
+        if !matches!(lhs_ty, CheckedType::Struct(_) | CheckedType::Enum(_)) && !lhs_ty.is_open_integer() {
             return Some(lhs_ty.clone());
         }
         let owner = self.state.design.declaration_data(function).parent?;
@@ -595,6 +617,8 @@ impl ExpressionTyping<'_, '_> {
             // named by the self type the impls are written for, never the receiver's default reading (`G<f64>` for an open `G`)
             let own = accepting.first().map_or_else(|| lhs_ty.clone(), |candidate| candidate.own.clone());
             format!("the impls {} of `{}` each take the right operand of `{}`, whose type nothing fixes: the operator is ambiguous (§1.4.4)", named.join(" and "), own.source_name(design), operator.symbol())
+        } else if lhs_ty.is_open_integer() {
+            format!("the impls {} each take the operands of `{}`, whose integer type nothing fixes: the operator is ambiguous (§1.4.9)", named.join(" and "), operator.symbol())
         } else {
             format!("the impls {} each take the operands of `{}`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)", named.join(" and "), operator.symbol())
         };
