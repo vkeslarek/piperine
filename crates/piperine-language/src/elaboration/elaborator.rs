@@ -96,7 +96,7 @@ impl<'d> Elaborator<'d> {
 pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
     /// lacked (a hop through a type-parameter template, `reach/demands.rs`) or a `let` a reader cannot compute
-    /// (`reach/published_lets.rs`); zero when the type check refused the design.
+    /// (`reach/published_lets.rs`), or an explicit node of an operator that a reader of a child's value reaches; zero when the type check refused the design.
     pub passes: usize,
     /// How many statements the inputs of the sites of the `analog` blocks added, written again ahead of the arm or the inlined call
     /// their site stands in (§14 rule 9): at most one for each statement of the source.
