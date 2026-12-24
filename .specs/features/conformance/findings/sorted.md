@@ -100,7 +100,7 @@ Each has an owner and none is repaired in the join. T61 to T63 hold these; no ta
 | 91 | §3.8, §7 | the arguments of a named bundle are not compared through an `Fn` bound | types | T61 | given to `sc-bundle-literals-2` |
 | 92 | §3.8 | a width over a generation index at a connection is `E0251` | types | T61 | given to `sc-bundle-literals-2` |
 | 93 | §7 rule 8 | `Via(Pipe { q: row[0] })` is `E0188` | types | T61 | given to `sc-bundle-literals-2`, perhaps closed there |
-| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it is 3 when another statement of the block has a `ddx` through an explicit node (`v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`). It is the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration (`analog/signal_values.rs`) | T62 | the coordinator, to be given |
+| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it is 3 when the block has `v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`, with `e` an explicit signal, and the run prints `e` (an `op` run with no `--print` prints it): what is printed changes the value. It is the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration (perhaps `analog/signal_values.rs`, not traced) | T62 | given to a0a1343f41db067b5 |
 
 ## 4. Forms a later feature owns
 
