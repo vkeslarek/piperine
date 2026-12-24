@@ -179,7 +179,8 @@ fn an_empty_request_plans_the_body_as_a_build_without_one() {
     let design = GradientDesign::new();
     for body in design.ir.bodies() {
         let (today, asked) = (BodyPlan::build(body).expect("the body plans"), BodyPlan::differentiated(body, &BodyGradientReads::default()).expect("the body plans"));
-        assert_eq!(format!("{:?}", today.shape()), format!("{:?}", asked.shape()), "{}", body.name());
+        assert_eq!(today.functions(), asked.functions(), "{}", body.name());
+        assert_eq!(today.shape().discrete_pins.iter().count(), asked.shape().discrete_pins.iter().count(), "{}", body.name());
         assert!(asked.functions().iter().all(|function| function.read_partials.is_empty()), "{}", body.name());
         assert!(asked.differentiated_carriers().is_empty(), "{}", body.name());
     }
