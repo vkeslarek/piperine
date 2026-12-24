@@ -442,7 +442,7 @@ vout ends at 0.9933 V</pre>
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source the same way: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: an <code>extern</code> module, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
+  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source the same way: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: an <code>extern "osdi"</code> module, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
 </div>
 
 <div class="callout mistake">
@@ -791,7 +791,6 @@ fn sum_below(n: u32) -> u32 {
   <p class="callout-label">Status</p>
   <p>Running today: <code>bool</code>, integers of any width, <code>f16</code>, <code>f32</code>, <code>f64</code> and <code>f128</code>, constants, functions, <code>let</code> and blocks, <code>if</code>, and <code>match</code> over literals. Everything the four files above use is in that list.</p>
   <p>The remainder <code>%</code> of two <code>f64</code> runs: it is the remainder of the division truncated toward zero, with the sign of the dividend, so <code>7.5 % 2.0</code> gives <code>1.5</code> and <code>-7.5 % 2.0</code> gives <code>-1.5</code>.</p>
-  <p>Parsed and checked, and not run yet: an item declared inside a block. A model that uses it is stopped before the run with the code P0001 and a message that names the form, so nothing is ever computed by a rule other than the ones above.</p>
 </div>
 
 <div class="callout mistake">
@@ -5742,11 +5741,19 @@ vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }
 <div class="ways">
 <pre data-lang="sh">piperine run yield --mc draws=4,seed=7 --jobs 4</pre>
 <pre data-lang="text" data-cli-output="piperine run yield --mc draws=4,seed=7 --jobs 4" data-cli-project="tune">run yield: transient, top Divider, 4 draws, seed 7, 4 at once
-draw  Divider.r1.r  Divider.r2.r  margin       window
-0     1.010344e3    4.036402e3    1.901416e-2  true
-1     1.022048e3    4.032464e3    8.974502e-3  true
-2     9.907955e2    3.964627e3    1.970844e-2  true
-3     9.867375e2    4.004563e3    8.457400e-3  true
+point 0 (Divider.r1.r = 1010.3443952659143, Divider.r2.r = 4036.4023189960344):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=1.901416e-2
+point 1 (Divider.r1.r = 1022.048225729503, Divider.r2.r = 4032.4643854105034):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=8.974502e-3
+point 2 (Divider.r1.r = 990.79550270237, Divider.r2.r = 3964.626833214483):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=1.970844e-2
+point 3 (Divider.r1.r = 986.7374849256605, Divider.r2.r = 4004.562520775312):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=8.457400e-3
+draw  Divider.r1.r  Divider.r2.r  Divider.margin  window
+0     1.010344e3    4.036402e3    1.901416e-2     true
+1     1.022048e3    4.032464e3    8.974502e-3     true
+2     9.907955e2    3.964627e3    1.970844e-2     true
+3     9.867375e2    4.004563e3    8.457400e-3     true
 yield: 100 % (4 of 4 draws)</pre>
 <pre data-lang="python" data-host-run="tolerance" data-host-project="tune">import piperine
 
@@ -5821,7 +5828,8 @@ optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area
 <pre data-lang="sh">piperine test size_rc</pre>
 <pre data-lang="text" data-cli-output="piperine test size_rc" data-cli-project="tune">PASS size_rc (306 candidates)
 best: Sizing.r = 10000.401852743214, Sizing.c = 9.99959812928259e-10 | bw_margin = 2.566371e-1, area_margin = 8.987098e-10
-stopped: converged after 306 candidates</pre>
+stopped: converged after 306 candidates
+1 runs, 1 passed, 0 failed</pre>
 <pre data-lang="python" data-host-run="sizing" data-host-project="tune">import piperine
 
 report = piperine.Project.open(".").optimize("size_rc")
@@ -8133,9 +8141,9 @@ time         Step.vout    i(Step.r1)
 0.000000e0   0.000000e0   1.000000e-3
 1.000000e-6  6.320928e-1  3.679072e-4
 2.000000e-6  8.646682e-1  1.353318e-4
-3.000000e-6  9.502193e-1  4.978070e-5
-4.000000e-6  9.816886e-1  1.831140e-5
-5.000000e-6  9.932653e-1  6.734700e-6</pre>
+3.000000e-6  9.502193e-1  4.978071e-5
+4.000000e-6  9.816886e-1  1.831144e-5
+5.000000e-6  9.932653e-1  6.734734e-6</pre>
 
 <p>Read the two columns against each other. At time 0 the capacitor is empty, all of the 1&nbsp;V stands across the 1&nbsp;kΩ resistor, and 1&nbsp;mA flows. As <code>vout</code> rises there is less left across the resistor, and the current dies away with it. A positive current goes from the first node of the branch to the second, here from <code>vin</code> to <code>vout</code>. In a capacitor it is the charging current, the part the model writes with <code>ddt</code>. The analyses that take <code>i(…)</code> of any part are <code>op</code>, <code>dc</code>, <code>transient</code>, <code>pss</code>, <code>ac</code>, where it has a magnitude and a phase, and <code>sens</code>.</p>
 
@@ -8500,15 +8508,15 @@ time         Steady.vout
 
 fourier Steady.vout
 harmonic  freq        mag          phase        norm_mag     norm_phase
-0         0.000000e0  5.000979e-1  0.000000e0   0.000000e0   0.000000e0
-1         2.500000e5  3.419099e-1  -5.753957e1  1.000000e0   0.000000e0
-2         5.000000e5  5.938205e-5  1.579017e1   1.736775e-4  7.332974e1
-3         7.500000e5  4.408145e-2  -7.808274e1  1.289271e-1  -2.054317e1
-4         1.000000e6  3.078993e-5  5.310068e0   9.005274e-5  6.284964e1
-5         1.250000e6  1.611275e-2  -8.284961e1  4.712570e-2  -2.531004e1
-thd  1.372700e1
-hd2  1.736775e-2
-hd3  1.289271e1</pre>
+0         0.000000e0  5.000875e-1  0.000000e0   0.000000e0   0.000000e0
+1         2.500000e5  3.419101e-1  -5.753713e1  1.000000e0   0.000000e0
+2         5.000000e5  5.308772e-5  1.585078e1   1.552680e-4  7.338791e1
+3         7.500000e5  4.408165e-2  -7.807542e1  1.289276e-1  -2.053829e1
+4         1.000000e6  2.752349e-5  5.431044e0   8.049920e-5  6.296817e1
+5         1.250000e6  1.611295e-2  -8.283744e1  4.712626e-2  -2.530031e1
+thd  1.372707e1
+hd2  1.552680e-2
+hd3  1.289276e1</pre>
 
 <p>The table of the run is the one you know. The Fourier table comes after it, one for each printed signal. Row 0 is the mean: the drive is high half of the time, so the mean is 0.5&nbsp;V. Row 1 is the fundamental. For the others look at <code>norm_mag</code>, the size against the fundamental: the third harmonic is about 0.129 of it and the fifth about 0.047, already small, because the RC holds back the fast ones. The even rows are nothing. The second half of this wave mirrors the first, and such a wave has no even harmonics; what is left there is the error of the time steps, and the phase of a row that small has no meaning. Phases are in degrees.</p>
 
@@ -27623,7 +27631,7 @@ optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed",
 <pre data-lang="text" data-cli-output="piperine run starved" data-cli-project="stage">run starved: transient, top Stage, optimize 2 params
 candidate 0: Stage.vg = 0.9, Stage.rd = 5000 | gain = -5.995020e-1, speed = 9.994445e-1, bias = 1.083323e0, power = 1.999875e-1 | feasible
 candidate 1: Stage.vg = 0.9600000000000002, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
-candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: solver
+candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: Transient: exceeded the 150 step budget at t = 9.786625e-7 s of 1.000000e-6 s (97.87% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 1.152e-10 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
 candidate 3: Stage.vg = 0.9600000000000002, Stage.rd = 2549.9999999999995 | gain = -7.651456e-1, speed = 1.000000e0, bias = 1.300344e0, power = -5.801380e-2 | infeasible
 candidate 4: Stage.vg = 0.9450000000000001, Stage.rd = 3774.9999999999995 | gain = -6.636488e-1, speed = 1.000005e0, bias = 1.127038e0, power = 9.862238e-3 | feasible
 candidate 5: Stage.vg = 0.8849999999999998, Stage.rd = 3775 | gain = -7.089486e-1, speed = 1.000002e0, bias = 1.283700e0, power = 2.588613e-1 | feasible
@@ -27631,15 +27639,15 @@ candidate 6: Stage.vg = 0.90375, Stage.rd = 4081.2499999999995 | gain = -6.70032
 candidate 7: Stage.vg = 0.9412499999999999, Stage.rd = 4693.75 | gain = -5.853091e-1, speed = 9.998005e-1, bias = 9.884236e-1, power = 2.648026e-2 | feasible
 candidate 8: Stage.vg = 0.96, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
 candidate 9: Stage.vg = 0.8962500000000002, Stage.rd = 5918.75 | gain = -5.303500e-1, speed = 9.964923e-1, bias = 9.755492e-1, power = 2.149178e-1 | feasible
-candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: solver
+candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: Transient: exceeded the 150 step budget at t = 9.957028e-7 s of 1.000000e-6 s (99.57% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 1.152e-10 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
 candidate 11: Stage.vg = 0.9375, Stage.rd = 5612.5 | gain = -5.083478e-1, speed = 9.977766e-1, bias = 8.547666e-1, power = 4.295762e-2 | feasible
-candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: solver
+candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: Transient: exceeded the 150 step budget at t = 9.074967e-7 s of 1.000000e-6 s (90.75% of the run) with dt = 3.848e-9 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 6.674e-11 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
 candidate 13: Stage.vg = 0.8925000000000001, Stage.rd = 6837.500000000001 | gain = -4.625762e-1, speed = 9.874087e-1, bias = 8.721875e-1, power = 2.297075e-1 | feasible
 candidate 14: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1 | feasible
 best: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1
-stopped: max_iterations after 12 candidates</pre>
+stopped: max_iterations (6 iterations) after 15 candidates, 3 failed</pre>
 
-<p>Candidates 2, 10 and 12 have no margins. Their line ends in <code>failed: solver</code>: the transient ran out of steps. A failed candidate is in the first group of the table above, below everything that ran, and the search simply turns away from it. The last line counts 12 candidates and the list has 15 lines: the count is of the runs that finished. A candidate stopped by a <code>where</code> has a line of the same shape, ending in <code>not simulated: E0802</code>.</p>
+<p>Candidates 2, 10 and 12 have no margins. Their line ends in <code>failed:</code> and what the solver said: the transient ran out of steps. A failed candidate is in the first group of the table above, below everything that ran, and the search simply turns away from it. The last line counts all 15 candidates of the list, and says that 3 of them failed. A candidate stopped by a <code>where</code> has a line of the same shape, ending in <code>not simulated: E0802</code>.</p>
 
 <p>One failed candidate costs nothing. Many are a wall. A search cannot see through a region where every run fails; it walks along the edge of it and stops there. The same search with this step budget and no limit on its moves ends at <code>rd</code>&nbsp;=&nbsp;9.8&nbsp;kΩ and says <code>converged</code>, far from the answer, because every candidate with a slower drain needed more steps than it was given. So read the list for failures before you read the result, and when you see many, run one of them alone. Chapter 11 tells you how to read what the solver says then.</p>
 
@@ -27728,7 +27736,7 @@ stopped: converged after 339 candidates
 <pre data-lang="sh">piperine test sum</pre>
 <pre data-lang="text" data-cli-output="piperine test sum" data-cli-project="stage">PASS sum (657 candidates)
 best: Stage.vg = 0.8346192448126173, Stage.rd = 16693.074374424825 | gain = 1.188154e-1, power = 4.401427e-1, speed = 2.058076e-11, bias = 1.923766e-1
-stopped: max_iterations after 657 candidates
+stopped: max_iterations (400 iterations) after 657 candidates
 1 runs, 1 passed, 0 failed</pre>
 </div>
 
@@ -27855,7 +27863,7 @@ optimize = { vary = ["vg", "rd"], objective = "yield", max_iterations = 40 }</pr
 <pre data-lang="sh">piperine test center</pre>
 <pre data-lang="text" data-cli-output="piperine test center" data-cli-project="stage">PASS center (90 candidates)
 best: Stage.vg = 0.8495808288574218, Stage.rd = 15423.073806762699 | yield = 8.000000e-1
-stopped: max_iterations after 90 candidates
+stopped: max_iterations (40 iterations) after 90 candidates
 1 runs, 1 passed, 0 failed</pre>
 
 <p>From 25&nbsp;% to 80&nbsp;%, by moving <code>rd</code> down to 15.4&nbsp;kΩ and <code>vg</code> down by 5&nbsp;mV: away from both edges. The budget of 40 moves is there on purpose. A yield is a count, so it moves in steps of one unit in a hundred. Near the top, many candidates have the same count, the search has nothing to compare, and it would spend hundreds of expensive candidates to learn nothing more. Left to converge, this search runs more than three times as long and gains one unit in a hundred.</p>
@@ -29109,7 +29117,7 @@ optimize = { vary = ["kp", "ki", "kd"], objectives = ["low.tracking"], constrain
 <pre data-lang="sh">piperine test slow</pre>
 <pre data-lang="text" data-cli-output="piperine test slow" data-cli-project="supply">PASS slow (499 candidates)
 best: Startup.kp = 0.22360450551810174, Startup.ki = 0.02263092324303978, Startup.kd = 1.2916005351227364 | low.tracking = 7.934396e-1, low.overshoot = 7.039249e-3, low.inrush = 5.763153e-6, low.settled = 8.766773e-1
-stopped: max_iterations after 499 candidates
+stopped: max_iterations (250 iterations) after 499 candidates
 1 runs, 1 passed, 0 failed</pre>
 
 <p>A candidate of this search is two converters switching for 200&nbsp;µs, a hundred periods each, so the budget matters: 250 moves instead of the 600 that three params would get. The result is a fine start-up at the weak corner, with the inductor current exactly at its limit. Now look at both corners with these gains. A run with <code>params</code> and no search prints all eight margins:</p>

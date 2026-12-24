@@ -286,7 +286,7 @@ block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#11	07afedaa203e6a9a	shown	-	-	-
 block	cli#12	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
 block	cli#13	bc9c7ce00da78747	shown	-	-	-
-block	cli#14	fb8efc70738061eb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --print vout --print i(r1)
+block	cli#14	6c723b49fb6ed033	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --print vout --print i(r1)
 block	cli#15	02c5378b29155959	run	piperine/book::cli::an_instance_with_no_name_is_printed_and_recorded_by_its_place	-	-
 block	cli#16	76bff7c7b7b28c46	fragment	cli#4	-	-
 block	cli#17	7084fe3eeadf26a4	shown	-	-	-
@@ -318,7 +318,7 @@ block	cli#42	79358a45238dae09	run	piperine/book::cli::the_square_wave_rc_closes_
 block	cli#43	1fd702085fa6cc7d	shown	-	-	-
 block	cli#44	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
 block	cli#45	615b045111a6369d	shown	-	-	-
-block	cli#46	8e761a2eb186bb36	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout
+block	cli#46	5371f7e3a7e2465a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout
 block	cli#47	6efeae12cbda8791	run	piperine/book::cli::the_sp_run_of_the_chapter_prints_its_s_matrix	-	-
 block	cli#48	cbb817f0ebdb130f	shown	-	-	-
 block	cli#49	ebf1abf63b5d07d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1
@@ -359,14 +359,14 @@ block	simulation#16	bc0a4d48a0996b98	held	piperine/book::host::the_rust_listings
 block	simulation#17	62f4bf36c72267ee	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
 block	simulation#18	219201353c57190b	shown	-	-	-
 block	simulation#19	1e7ffd6af1eeafd2	shown	-	-	-
-block	simulation#20	e317509a655375c9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run yield --mc draws=4,seed=7 --jobs 4
+block	simulation#20	59c4617394c33a37	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run yield --mc draws=4,seed=7 --jobs 4
 block	simulation#21	29fd467d2d8377f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	simulation#22	3e0c17f3dbecddb3	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#23	f66ebb948a6bed7c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#24	ef22d8de7d5ad78d	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
 block	simulation#25	f1b92de6eae306a3	shown	-	-	-
 block	simulation#26	0a699b7ff6f72b5a	shown	-	-	-
-block	simulation#27	65b0873f4f69f627	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size_rc
+block	simulation#27	e4a1bf2316f44678	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size_rc
 block	simulation#28	2b7784c6a5f3e557	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	simulation#29	d6ececc44ef3ca50	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#30	de5d492296aa687c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -422,7 +422,7 @@ claim	welcome~4623a9b2	4623a9b2d4d858a7	prose	-	-	So the terminal shows a checks
 claim	welcome~174ddaf4	174ddaf4b9e1a9cd	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The first line under the header is the record the bench wrote: one time constant after the step, vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs.
 claim	welcome~b0c40b8f	b0c40b8ffffc1d30	prose	-	-	The command printed the table of step; the two programs below run the same step and ask the table three questions: which columns it has, how many rows, and where the output ends.
 claim	welcome~c81426ac	c81426ac21b1e784	prose	-	-	project.request(Some("step"), …) selects the run by name and gives its description, a RunSpec.
-claim	welcome~63067995	6306799523dfc0d0	holds	piperine/book::welcome::the_status_paragraph_lists_what_is_still_refused_and_one_item_runs	-	Parts of the language beyond that are still refused by name with P0001: an extern module, for one.
+claim	welcome~f37e42d1	f37e42d1067fdd07	holds	piperine/book::welcome::the_status_paragraph_lists_what_is_still_refused_and_one_item_runs	-	Parts of the language beyond that are still refused by name with P0001: an extern "osdi" module, for one.
 claim	welcome~63d61a72	63d61a72a0a1af1d	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The bench has a monitor of its own this time, on a crossing again, and EULER_NUMBER is the constant e: the record is written when vout rises through 63.2 % of the step.
 claim	language~11fe9817	11fe98177f190e20	holds	piperine/book::language::the_literal_forms_have_the_values_their_comments_give	-	digital for Name { on at(1u) { … } } holds statements that run once, one microsecond into a transient.
 claim	language~b8b3f31f	b8b3f31fe386f1eb	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints it as a line that starts with @.
@@ -442,7 +442,6 @@ claim	language~c87e9922	c87e992280216c08	prose	-	-	Its header gives each paramet
 claim	language~c8fc7254	c8fc725438da40c2	holds	piperine/book::language::the_prelude_gives_its_constants	-	The prelude gives you the constants PI, EULER_NUMBER, ELEMENTARY_CHARGE, BOLTZMANN_CONSTANT, PLANCK_CONSTANT, SPEED_OF_LIGHT, ELECTRIC_CONSTANT, MAGNETIC_CONSTANT, CELSIUS_TO_KELVIN and inf.
 claim	language~b0e5f677	b0e5f6778961d6b0	holds	piperine/book::language::constants_and_functions_compute_before_and_during_the_run	-	Running today: bool, integers of any width, f16, f32, f64 and f128, constants, functions, let and blocks, if, and match over literals.
 claim	language~2c6d293e	2c6d293ea5054968	holds	piperine/book::language::the_remainder_of_two_floats_runs	-	The remainder % of two f64 runs: it is the remainder of the division truncated toward zero, with the sign of the dividend, so 7.5 % 2.0 gives 1.5 and -7.5 % 2.0 gives -1.5.
-claim	language~5a0caae4	5a0caae4bb36aa05	holds	piperine/book::language::a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it	-	A model that uses it is stopped before the run with the code P0001 and a message that names the form, so nothing is ever computed by a rule other than the ones above.
 claim	language~39ba351d	39ba351dbc1213b3	holds	piperine/book::language::nothing_converts_by_itself_and_a_condition_is_a_bool	-	E0180
 claim	language~8031841d	8031841de450ce28	holds	piperine/book::language::e0909_e0905_and_e0903_a_literal_too_large_a_character_and_a_keyword_as_a_name	-	E0909
 claim	language~8031801d	8031801de450c75c	holds	piperine/book::language::e0909_e0905_and_e0903_a_literal_too_large_a_character_and_a_keyword_as_a_name	-	E0905
@@ -1169,10 +1168,6 @@ claim	digital~5b9db6d2	5b9db6d2361d0559	prose	-	-	An instability is a different 
 claim	digital~3342854e	3342854e3d8ed4a0	prose	-	-	After its bounded passes the run stops with error E0511, naming the two drives.
 claim	digital~0566fbc2	0566fbc2d0e7d2c9	prose	-	-	Each drive of a net has one type, and the nature picks its impl by that type: two modules that drove different types into one DataBus would be error E0225, naming both.
 claim	digital~4a83a73f	4a83a73f68f84666	prose	-	-	Either way it holds what piperine test prints: whether the run passed, how many checks it wrote, passing ones included, and the records of the ones that failed.
-block	digital#22	1851cef344c21845	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
-block	digital#23	1eaedad4775b0749	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
-block	digital#24	ffdcef534e1f9f51	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
-block	digital#25	75e5cf12d7398b1d	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
 claim	welcome~4623a9b2	4623a9b2d4d858a7	prose	-	-	So the terminal shows a checks record only when it fails.
 claim	natures~91c3bffe	91c3bffedec5bb6f	holds	piperine/book::natures::the_pulldown_alarm_prints_the_exercise_answer	-	Replace Pullup(alarm_n) with Pulldown(alarm_n) and predict the stream for the same stimulus. (One record at time zero, level = 0, strength = Pull; then at 1 µs the strength becomes Strong with the level still low, and at 3 µs it returns to Pull.
 claim	natures~262000c3	262000c30eee58bb	prose	-	-	operand, after the others, of a module that returns a value (chapter 7)
@@ -1647,7 +1642,7 @@ block	sizing#18	8d6200a9044cde25	shown	-	-	-
 block	sizing#19	22135e681b838b22	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
 block	sizing#20	cf21498c62bd7918	shown	-	-	-
 block	sizing#21	59ca77ff6f4ab15b	shown	-	-	-
-block	sizing#22	f14bc8f477fbb4ac	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
+block	sizing#22	f1a76de2a41339d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
 block	sizing#23	10ed5c86a0bfbbd1	shown	-	-	-
 block	sizing#24	36d07ab370df22e0	shown	-	-	-
 block	sizing#25	aee7a8d9ee424d71	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
@@ -1660,7 +1655,7 @@ block	sizing#31	35f26fc77a74e0c0	shown	-	-	-
 block	sizing#32	2d095dae1e92485e	shown	-	-	-
 block	sizing#33	733301aa394b4917	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test both
 block	sizing#34	ca5d2e6fea249d7c	shown	-	-	-
-block	sizing#35	2e2000a5324748d5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
+block	sizing#35	aeafc9abe2d7006e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
 block	sizing#36	9cf27b5983b3058a	shown	-	-	-
 block	sizing#37	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	sizing#38	af6064a77bb739a5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -1672,7 +1667,7 @@ block	sizing#43	f8b7b4e63afce03a	shown	-	-	-
 block	sizing#44	b1b3d06374f24ae0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test spread
 block	sizing#45	9058f42a3e8912b7	shown	-	-	-
 block	sizing#46	d503a0d666a56670	shown	-	-	-
-block	sizing#47	3ec22997659006a0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test center
+block	sizing#47	7e826c12ffa06cb9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test center
 block	sizing#48	3913d76d3085da42	shown	-	-	-
 block	sizing#49	34ff9ed518a67a95	shown	-	-	-
 block	sizing#50	f86cfaffd06a75e6	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test proof
@@ -1684,7 +1679,7 @@ block	sizing#55	9359d6cd338ae1b3	shown	-	-	-
 block	sizing#56	867bc5f161fb0aa7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test start
 block	sizing#57	50ffe11bf5bebab3	shown	-	-	-
 block	sizing#58	ca9e922b4f2270ac	shown	-	-	-
-block	sizing#59	e5ce3a1c1ffe1d33	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test slow
+block	sizing#59	c287208384b72653	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test slow
 block	sizing#60	b9cdc70a6f4fe58e	shown	-	-	-
 block	sizing#61	bf5ee826e2c52783	shown	-	-	-
 block	sizing#62	8a49f612e4ad4a65	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test check
@@ -2986,7 +2981,7 @@ claim	sizing~10ff5622	10ff5622f32d9b0d	holds	piperine/book::sizing::the_margins_
 claim	sizing~7018f1a7	7018f1a7fae42b1d	holds	piperine/book::sizing::the_margins_of_the_stage_cross_zero_where_the_chapter_says	-	With vg held at 0.9 V the window is narrow and the gain in it barely passes 10.
 claim	sizing~e91c25e5	e91c25e5845707ff	prose	-	-	The supply is 3.3 V because the board says so, and the load is 1 pF because the next stage says so: they are part of the question, so they stay fixed.
 claim	sizing~150ae464	150ae464391a5572	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	Its first moves are a twentieth of each range, here 0.06 V and 2450 Ω, and it stops when its candidates agree to a millionth of each range.
-claim	sizing~e3537b2e	e3537b2e99314401	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	Naming a param of another type, or the same param twice, is refused before anything runs (P0010).
+claim	sizing~e3537b2e	e3537b2e99314401	holds	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	Naming a param of another type, or the same param twice, is refused before anything runs (P0010).
 claim	sizing~07182cac	07182cac8bc99b9f	prose	-	-	Two more lines are new. reltol = 1e-6 asks the solver for more digits; a later section shows what happens without it. streams = ["sim"] keeps the printout short: the run prints only the stream sim, which is empty here.
 claim	sizing~0b9ce9ef	0b9ce9ef4bf753a1	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command prints one line for each candidate, and the listing shows the first six.
 claim	sizing~0a3ca6ff	0a3ca6ff43c4914a	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The whole list is some hundreds of lines. piperine test prints only the end, and the two programs print the same from the report:
@@ -3004,16 +2999,16 @@ claim	sizing~0ebf628f	0ebf628fba740887	prose	-	-	The step moves the drain by 12 
 claim	sizing~21ea1ea3	21ea1ea3c16c0ff1	prose	-	-	A search that ends this way gives the best candidate it has.
 claim	sizing~eb589c65	eb589c6508e2d251	prose	-	-	Not every candidate gives margins.
 claim	sizing~79d607a7	79d607a7b2b5eb44	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	Starve the solver to see one fail: this run has a budget of 150 steps per transient, which some candidates need more than, and a search budget of six moves to keep the list short.
-claim	sizing~f228c3df	f228c3dfb59894a1	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The last line counts 12 candidates and the list has 15 lines: the count is of the runs that finished.
+claim	sizing~f006bf8e	f006bf8e53f45174	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The last line counts all 15 candidates of the list, and says that 3 of them failed.
 claim	sizing~9d1ae8f3	9d1ae8f30fb505b5	prose	-	-	A candidate stopped by a where has a line of the same shape, ending in not simulated: E0802.
 claim	sizing~50e38c28	50e38c286920f15d	prose	-	-	A search cannot see through a region where every run fails; it walks along the edge of it and stops there.
 claim	sizing~00c1a879	00c1a8791a6127cf	prose	-	-	Suppose the gain of 10 is enough, and what you want is the least current that still gives it.
-claim	sizing~1815d636	1815d63658edbb72	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command exits with status 1, and a Python or Rust host gets the failure Infeasible.
+claim	sizing~986e5e8c	986e5e8cae301a98	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command exits with status 1, and a host in Python or in Rust gets the failure Infeasible.
 claim	sizing~869ca6be	869ca6be44512fa6	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	With sum the search gives up 0.07 of gain margin and takes 0.07 of power margin: near the top the two trade almost one for one, the sum barely changes, and the search wanders along that flat ridge until its budget ends.
 claim	sizing~47ccabe6	47ccabe6b7465fa9	prose	-	-	The search starts from the values the design has, or from the ones the run or a --param gives them.
 claim	sizing~60b81ce6	60b81ce6de4a9834	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	From vg = 1.4 V and rd = 45 kΩ the search ends with a gain margin of −1: no gain at all.
 claim	sizing~3c08f329	3c08f32986afc515	prose	-	-	There the drain rests at 3.3 V, no current flows, every constraint is met, and the gain margin is −1 at every candidate around.
-claim	sizing~e5c9e368	e5c9e3680ffb0a25	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	The resistor is drawn at rd, the param of the bench, and not at load.r: a param that an instance gets from another param is set through that one, and a draw of it is refused (E0802).
+claim	sizing~e5c9e368	e5c9e3680ffb0a25	holds	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	The resistor is drawn at rd, the param of the bench, and not at load.r: a param that an instance gets from another param is set through that one, and a draw of it is refused (E0802).
 claim	sizing~0b3bf756	0b3bf75610fd0e7f	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	From 25 % to 80 %, by moving rd down to 15.4 kΩ and vg down by 5 mV: away from both edges.
 claim	sizing~a00cad6e	a00cad6eff799e83	prose	-	-	The 80 % was counted on the hundred draws the search itself tuned for, and a search will fit whatever it is shown.
 claim	sizing~1a344cf5	1a344cf5acc7aaa2	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	78.5 % on two thousand fresh units.
@@ -3029,7 +3024,7 @@ claim	sizing~6fd8ccdc	6fd8ccdc85ab2aca	prose	-	-	the current touched 6 A
 claim	sizing~74a0486b	74a0486b6c5e6683	prose	-	-	Be within 1 % of 3.3 V at the end.
 claim	sizing~f067487f	f067487fb70131a7	prose	-	-	33 mV off at 199 µs
 claim	sizing~4f8e69f1	4f8e69f1edcfa419	prose	-	-	The input may be anywhere from 9 V to 15 V, and the load anywhere from 1 A to 3 A.
-claim	sizing~1a18374c	1a18374ca1da184c	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	That is not what you want, and a run with both optimize and sweeps is refused (P0010): it would give one set of gains for each corner, and the board has one controller.
+claim	sizing~1a18374c	1a18374ca1da184c	holds	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	That is not what you want, and a run with both optimize and sweeps is refused (P0010): it would give one set of gains for each corner, and the board has one controller.
 claim	sizing~f1e1cab7	f1e1cab72264f192	prose	-	-	low is the weak corner: the least input voltage and the heaviest load, 3 A. high is the lively one: the most input voltage and the lightest load, 1 A.
 claim	sizing~c120756f	c120756fdb1bd5fb	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	With the integrator alone, neither corner is anywhere near 3.3 V after 200 µs: settled is missed by twenty and forty times its limit.
 claim	sizing~2254b9ad	2254b9ad74cc63c0	holds	piperine/book::sizing::the_supply_holds_both_corners_only_after_the_search_at_both	-	A run with params and no search prints all eight margins:
@@ -3061,6 +3056,6 @@ claim	sizing~771ae91d	771ae91ddf0bc73d	prose	-	-	E0807
 claim	sizing~771ada1d	771ada1ddf0badc0	prose	-	-	E0808
 claim	sizing~79f0c8b1	79f0c8b1635f1296	prose	-	-	P0010
 claim	sizing~ae787e5a	ae787e5aeea95b8e	prose	-	-	In a search with method = "gradient", a candidate that meets E0807 or E0808 makes the search shrink its region and try nearer; if it cannot get away from the event, the search ends with that diagnostic and not with a made-up answer.
-claim	sizing~deed43c7	deed43c713d0d8af	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	A name in objectives or constraints that no target of the design writes is refused (E0801).
+claim	sizing~deed43c7	deed43c713d0d8af	holds	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	A name in objectives or constraints that no target of the design writes is refused (E0801).
 claim	sizing~010248c8	010248c8312210c5	prose	-	-	The stage has a wish nobody wrote down: the transistor should stay a current source, which it is only while the drain rests above the overdrive, vg less 0.5 V.
 claim	sizing~53b6c6a3	53b6c6a327cc510c	prose	-	-	Then start the search from vg = 1.4 V and rd = 45 kΩ again, where the new margin is deeply negative, and read the first twenty candidates: what is the search working on?

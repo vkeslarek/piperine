@@ -192,20 +192,6 @@ fn the_remainder_of_two_floats_runs() {
 }
 
 #[test]
-fn a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it() {
-    // language~5a0caae4 "A model that uses it is stopped before the run with the code P0001 and a message that names the form, so
-    // nothing is ever computed by a rule other than the ones above": the form of the status box, on the smallest model (when it
-    // runs, this test fails and the box loses it)
-    for (items, statements, named) in [("", "const K: f64 = 4.0; emit(\"r\", y: K);", "item inside a block is not supported yet")] {
-        let faulty = ValueFile::refused("language~5a0caae4", items, statements);
-        assert!(faulty.given.iter().any(|reported| reported.code == "P0001" && reported.message == named), "{statements}: {:?}", faulty.given.iter().map(|reported| (&reported.code, &reported.message)).collect::<Vec<_>>());
-    }
-    // an assignment to a parameter is the error E0183 (§1.5.12, §3.1.10), no longer a form that waits
-    let parameter = ValueFile::refused("language~5a0caae4", "fn bump(x: u32) -> u32 { x = 6; x }", "emit(\"r\", x: bump(1));");
-    assert!(parameter.given.iter().any(|reported| reported.code == "E0183"), "{:?}", parameter.given.iter().map(|reported| (&reported.code, &reported.message)).collect::<Vec<_>>());
-}
-
-#[test]
 fn floats_of_every_width_and_wide_integers_run() {
     // language~b0e5f677 "Running today: bool, integers of any width, f16, f32, f64 and f128, ...": the two models the status
     // box used to refuse run now, each emitting the value it was given
