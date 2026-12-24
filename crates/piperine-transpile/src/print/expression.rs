@@ -1113,7 +1113,7 @@ impl<'a> ExpressionPrinter<'a> {
             return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
         }
         if self.is_plain_real_of_open_type(receiver) {
-            return Ok(ExpressionPiece::new(format!("({} as f64)", piece.at(Precedence::Atom)), Precedence::Atom));
+            return Ok(format!("({} as f64)", piece.at(Precedence::Atom)));
         }
         Ok(piece.at(Precedence::Atom))
     }
