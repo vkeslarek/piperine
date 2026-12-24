@@ -1,4 +1,4 @@
-//! items: 8.6.3
+//! items: 8.6.3, 8.6.1
 //! expect: refuse E0320 at 5:18
 
 module Cell(a: Electrical) { r: f64 = 1.0; }

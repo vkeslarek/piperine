@@ -1,0 +1,11 @@
+//! items: 8.4.8, note 8.4/3
+//! expect: refuse E0161 at 9:11
+
+module Cell(a: Electrical) { pub k: f64 = 1.0; }
+module Holder(a: Electrical) {
+    cell: Cell = Cell { };
+    let c = cell(a);
+    signal s: Bit<f64>;
+    s = c.nothing;
+}
+module Top() { signal n: Electrical; let h = Holder(n); }

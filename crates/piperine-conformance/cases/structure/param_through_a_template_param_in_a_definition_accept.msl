@@ -1,0 +1,11 @@
+//! items: 8.4.8
+//! expect: accept
+
+module Cell(a: Electrical) { pub k: f64 = 1.0; }
+module Holder<C: Fn(Electrical)>(a: Electrical) {
+    cell: C;
+    let c = cell(a);
+    signal s: Bit<f64>;
+    s = c.k;
+}
+module Top() { signal n: Electrical; let h = Holder(n) { cell: Cell { } }; }

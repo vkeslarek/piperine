@@ -1,15 +1,26 @@
 //! items: 9/3, 9/6
 //! expect: run transient stop=20n max_step=1n
-//! checks: 9/3 before, 9/3 after, 9/6
+//! checks: 9/3 before, 9/3 after, 9/6 state kept, 9/6 node unknown
 
 module Top() {
-    signal n: Electrical;
+    signal src: Electrical;
+    signal cap: Electrical;
     signal level: Bit<f64> = 1.0;
 }
-analog for Top { v(n) +> level; }
+analog for Top {
+    v(src) +> level;
+    i(src, cap) +> v(src, cap) / 1k;
+    i(cap, gnd) +> 1n * ddt(cap);
+}
 digital for Top {
     on at(5n) { level <- 3.0; }
-    on at(4n) { require("9/3 before", v(n) == 1.0); }
-    on at(6n) { require("9/3 after", v(n) == 3.0); }
-    on at(12n) { require("9/6", level == 3.0); }
+    on at(4999999f) {
+        require("9/3 before", (v(src) - 1.0).abs() < 1e-9);
+        require("9/6 node unknown", (v(cap) - 1.0).abs() < 1e-9);
+    }
+    on at(5000001f) {
+        require("9/3 after", (v(src) - 3.0).abs() < 1e-9);
+        // tau is 1 us: 1 fs after the jump the capacitor has moved by 2 nV at most
+        require("9/6 state kept", (v(cap) - 1.0).abs() < 1e-6);
+    }
 }

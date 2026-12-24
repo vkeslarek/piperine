@@ -1,4 +1,4 @@
-//! items: 8.4.8
+//! items: 8.4.8, note 8.4/3
 //! expect: accept
 
 module Cell(a: Electrical) { pub k: f64 = 1.0; }

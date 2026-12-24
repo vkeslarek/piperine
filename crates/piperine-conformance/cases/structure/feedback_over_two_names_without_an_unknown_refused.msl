@@ -1,0 +1,8 @@
+//! items: 8.3.5
+//! expect: refuse E0353 at 7:19
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+module Top() {
+    let a = Twice(b);
+    let b = Twice(a);
+}

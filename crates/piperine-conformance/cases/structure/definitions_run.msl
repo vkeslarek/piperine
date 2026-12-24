@@ -10,8 +10,19 @@ module Top() {
     signal a: Bit = false;
     signal inverse: Bit;
     inverse = !a;
-    signal seen_in_reaction: Bit = false;
+    signal seen_in_reaction: Bit = true;
+    signal chained: Bit = false;
+    signal last: Bit;
+    signal middle: Bit;
+    signal first_link: Bit;
+    last = middle;
+    middle = first_link;
+    first_link = !a;
     signal changes: Bit<u32> = 0;
+
+    signal count: Bit<u32> = 3;
+    let twice = count * 2;
+    signal seen_twice: Bit<u32> = 0;
 
     signal late: Bit = false;
     late = a after 5n;
@@ -28,8 +39,6 @@ module Top() {
     let pair = (3, 4);
     let (first, second) = pair;
 
-    let sum = a ^ inverse;
-
     n: u32 = 20;
     signal from_param: Bit<u32>;
     from_param = n + 1;
@@ -38,12 +47,18 @@ module Top() {
     let bank = Bank(unused);
 }
 digital for Top {
-    on at(10n) { a <- true; source <- true; rise <- true; }
+    on at(9n) { require("8.2.27", twice + twice == 12); }
+    on at(10n) { a <- true; source <- true; rise <- true; count <- 5; }
+    on count.changed() { seen_twice <- twice; }
     on at(11n) { wait <- 20n; }
-    on a.changed() { seen_in_reaction <- inverse; }
+    on a.changed() {
+        seen_in_reaction <- inverse;
+        chained <- last;
+    }
     on inverse.changed() { changes <- changes + 1; }
     on at(12n) {
         require("8.2.4 before the delay", late == false);
+        require("8.2.25", seen_twice == 10);
         require("8.2.22", slow == false);
     }
     on at(13500p) { require("8.2.22", slow == true); }
@@ -52,12 +67,11 @@ digital for Top {
         require("8.2.30", moved == true);
     }
     on at(30n) {
-        require("8.2.1", seen_in_reaction == false);
-        require("8.2.2", changes >= 1);
+        require("8.2.1", seen_in_reaction == false && chained == false);
+        require("8.2.2", changes == 2);
         require("8.2.13", first == 3 && second == 4);
         require("8.2.23", bank.q[0] == 20 && bank.q[2] == 40);
-        require("8.2.25", sum == true);
-        require("8.2.27", sum == sum);
+        require("8.2.27", twice + twice == 20);
         require("8.2.29", from_param == 21);
     }
 }

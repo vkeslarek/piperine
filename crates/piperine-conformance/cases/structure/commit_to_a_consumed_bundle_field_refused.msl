@@ -1,0 +1,7 @@
+//! items: 8.2.10
+//! expect: refuse E0222 at 7:36
+
+struct Link { out data: Bit<u8> = 0 }
+module Sink(in clk: Bit, link: flip Link) { }
+module Top() { }
+digital for Sink { on clk.rise() { link.data <- 1; } }
