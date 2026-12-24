@@ -154,6 +154,23 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
 }
 
 #[test]
+fn an_or_pattern_takes_an_event_from_one_part_of_the_value() {
+    // §1.6.8 with Appendix B.2.1, row 4: which event a guard waits for is structure, so alternatives that take the name from different
+    // parts are `E0188`, whether the run or a constant decides between them; alternatives that take it from one part name that event
+    let function = |choice: &str| format!("fn pick(c: Bit, s: bool) -> Event {{ let p = (s, c.rise(), c.fall()); {choice} }}\n");
+    for choice in ["match p { (true, e, _) | (_, _, e) => e }", "let ((true, e, _) | (_, _, e)) = p; e", "if let (true, e, _) | (false, _, e) = p { e } else { c.changed() }"] {
+        for head in ["pick(clk, en)", "pick(clk, true)"] {
+            let found = SourceElaboration::run(&Head::source(&function(choice), head), "M").expect_err(choice);
+            assert_eq!(SourceElaboration::codes(&found), ["E0188"], "{choice} {head}");
+            assert!(found[0].diagnostic.message.contains("different parts of the value"), "{choice}: {}", found[0].diagnostic.message);
+        }
+    }
+    let one_part = Head::reaction(&function("match p { (true, _, e) | (_, _, e) => e }"), "pick(clk, en)");
+    let fall = Head::reaction("", "clk.fall()");
+    assert_eq!(EventValueSource::events(&one_part), EventValueSource::events(&fall));
+}
+
+#[test]
 fn an_event_held_in_a_reaction_is_whether_it_fired() {
     // §13 rule 2: in a reaction body an `Event` reads as a `bool`, so one stored in a struct there is that `bool`, read once
     let source = "struct Pair { a: Event, b: Event }\n\
