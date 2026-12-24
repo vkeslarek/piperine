@@ -219,7 +219,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let params = self.frame_params.clone();
         match self.value(expr, &params) {
             Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
-            Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(expr, wide)?.ok(),
+            Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(&self.typed(expr)?, wide)?.ok(),
             _ => None,
         }
     }
