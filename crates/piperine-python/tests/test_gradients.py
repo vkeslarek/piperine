@@ -47,8 +47,10 @@ def test_the_outcome_holds_numbers_and_no_gradient(repository: Path) -> None:
         params={"GradientParabola.vth": 0.9999, "GradientParabola.ttol": 2e-6},
     )
     grazing.run()
-    (missing,) = grazing.outcome.gradients
+    # the record of the crossing, and at 90 us that of the carrier it writes
+    missing, seen = grazing.outcome.gradients
     assert (missing.stream, missing.field) == ("edge", "t")
+    assert (seen.stream, seen.field, seen.value) == ("seen", "value", missing.value)
     assert isinstance(missing.value, piperine.NoGradient)
     assert missing.value.code == "E0807"
     assert "E0807" in missing.value.message

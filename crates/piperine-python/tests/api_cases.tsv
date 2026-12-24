@@ -256,6 +256,6 @@ NoGradient	NoGradient.event	test_the_outcome_holds_numbers_and_no_gradient	the g
 NoGradient	NoGradient.time	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
 NoGradient	NoGradient.what	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
 NoGradient::code	NoGradient.code	test_the_outcome_holds_numbers_and_no_gradient	the grazing crossing's code, text and names
-ParamInfo	ParamInfo.gradient	test_metadata_says_which_params_have_a_gradient	available, or excluded
+ParamInfo	ParamInfo.gradient	test_metadata_says_which_params_have_a_gradient	yes, or excluded
 RunOutcome	Outcome.gradients	test_the_outcome_holds_numbers_and_no_gradient	the divider's derivative and its names
 GradientEntry	Gradient.point	test_a_dc_gradient_carries_its_point	the point of a sweep, and no time

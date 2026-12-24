@@ -488,7 +488,7 @@ Session::run_until	Session.run_until	bound	runs to a wait or a stop
 Session::continue_to	Session.continue_to	bound	moves the stop
 Session::analyze_here	Session.analyze_here	bound	an analysis at the last instant
 RunSink	Table.records	bound	the records an `analyze_here` hands its sink, kept on its table
-GradientAvailability	-	exception	read as its text, `ParamInfo.gradient`: `available`, or the reason
+GradientAvailability	-	exception	read as its text, `ParamInfo.gradient`: `yes`, or the reason
 NoGradientReason	-	exception	read as its text, `ParamInfo.gradient`
 GradientEntry	Gradient	bound	the derivative of one field of one record
 GradientEntry	Gradient.field	bound	a field of the entry

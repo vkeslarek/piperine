@@ -90,14 +90,16 @@ fn the_gradient_table_follows_the_run() {
 #[test]
 fn a_grazing_crossing_prints_its_code_in_place_of_a_value() {
     // GRD-10 AC 1 on `gradient_parabola`: eps = peak - vth = 1e-4 V, so sqrt(eps / a) = 1 us is within `ttol` = 2 us of the
-    // peak and the crossing at t0 - 1 us = 49 us has no defined derivative
+    // peak and the crossing at t0 - 1 us = 49 us has no defined derivative, nor has the carrier it writes, recorded at 90 us
     let stdout = GradientRun::stdout(&["parabola", "--gradients", "vth", "--param", "vth=0.9999", "--param", "ttol=2e-6"]);
     let table = GradientRun::table(&stdout);
-    assert_eq!(table.len(), 2, "the header and the field `t` of the one record: {stdout}");
-    let cells = PiperineProcess::cells(table[1]);
-    assert_eq!(&cells[1..5], ["GradientParabola", "edge", "t", "GradientParabola.vth"], "{stdout}");
-    assert_eq!(cells[5], "E0807:", "{stdout}");
-    assert!(table[1].contains("only touches its level at "), "the event is named with its time: {stdout}");
+    assert_eq!(table.len(), 3, "the header, the field `t` of `edge` and the field `value` of `seen`: {stdout}");
+    for (line, (stream, field)) in table[1..].iter().zip([("edge", "t"), ("seen", "value")]) {
+        let cells = PiperineProcess::cells(line);
+        assert_eq!(&cells[1..5], ["GradientParabola", stream, field, "GradientParabola.vth"], "{stdout}");
+        assert_eq!(cells[5], "E0807:", "{stdout}");
+        assert!(line.contains("only touches its level at "), "the event is named with its time: {stdout}");
+    }
 }
 
 #[test]
