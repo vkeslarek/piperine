@@ -10,7 +10,7 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::event_values::EventSourceBinding;
-use crate::elaboration::digital::references::BoundReference;
+use crate::elaboration::digital::references::{BoundReference, ReferenceName};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable, InlinedArgument};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
@@ -33,7 +33,7 @@ pub(in crate::elaboration) struct Environment {
     /// A handle parameter: the caller's node.
     handles: BTreeMap<DeclarationId, BodyExpressionId>,
     /// A name of a carrier the run chose: the places it chose among.
-    references: BTreeMap<DeclarationId, BoundReference>,
+    references: BTreeMap<ReferenceName, BoundReference>,
     /// A name of a bundle: the place it stands for, or the one the run chose.
     bundles: BTreeMap<BundleName, BoundBundle>,
     /// A name that folds to a constant here: a loop variable, a parameter whose argument folds.
@@ -142,7 +142,7 @@ impl ExpansionArgument {
             }
             ExpansionArgument::Handle { param, target } => {
                 scope.digital.bundles.remove(&BundleName::Declared(param));
-                scope.digital.references.remove(&param);
+                scope.digital.references.remove(&ReferenceName::Declared(param));
                 scope.digital.handles.insert(param, target);
             }
             ExpansionArgument::HeldNodes(argument) => argument.bind(scope),

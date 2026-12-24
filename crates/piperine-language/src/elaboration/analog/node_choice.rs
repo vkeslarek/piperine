@@ -248,7 +248,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let mut nodes = BTreeSet::new();
-        let mut at = self.named_place(scope, operand);
+        let mut at = self.digital().written_element(scope, operand);
         let root = loop {
             if !nodes.insert(at) {
                 return None;

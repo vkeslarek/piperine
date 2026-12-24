@@ -11,7 +11,7 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
-use crate::elaboration::digital::references::ReferenceSelection;
+use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
 use super::compound::EnumLayout;
 use super::operand_exits::ExitArms;
 use crate::elaboration::constants::Bindings;
@@ -706,11 +706,11 @@ impl ValueLowering<'_, '_, '_> {
         if !self.state.types.handle(decl) {
             return None;
         }
-        if let Some(reference) = scope.digital.references.get(&decl).cloned() {
+        if let Some(reference) = scope.digital.references.get(&ReferenceName::Declared(decl)).cloned() {
             return Some(self.digital().read_reference(scope, &reference, origin.clone()));
         }
         let bound = scope.digital.handles.get(&decl).copied()?;
-        Some(self.lower_expression(scope, bound))
+        Some(self.digital().read_written_element(scope, bound, origin))
     }
 
     /// The internal error of a function or a closure that holds a site or writes a record of its caller read as a value where no number
@@ -1091,7 +1091,7 @@ impl ValueLowering<'_, '_, '_> {
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
             // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference(scope, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference_let(scope, out, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
                 let Some(node) = self.analog().node_bound_to(scope, init) else { return false };
