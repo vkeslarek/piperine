@@ -14,7 +14,8 @@ use piperine_language::pom::Design;
 pub struct DocumentationInfo {
     /// The kind of the declaration: `Module`, `Param`, `Reaction`.
     pub kind: &'static str,
-    /// The qualified name of the declaration; one with no name of its own has that of what holds it.
+    /// The qualified name of the declaration, a `let` once under each name it binds; one with no name of its own has that of
+    /// what holds it.
     pub name: String,
     /// The file the declaration is written in.
     pub file: String,
@@ -66,7 +67,7 @@ impl DeclaredDocs {
 
     /// The doc comments of the declaration of `kind` with the qualified name `name`.
     pub(super) fn named(&self, kind: &str, name: &str) -> Vec<String> {
-        self.items.iter().find(|item| item.kind == kind && item.name == name).map_or_else(Vec::new, |item| item.docs.clone())
+        self.items.iter().find(|item| item.kind == kind && item.names.iter().any(|held| held == name)).map_or_else(Vec::new, |item| item.docs.clone())
     }
 
     /// The default the param at `origin` writes, as spelled; `None` for one with none.
@@ -79,9 +80,9 @@ impl DeclaredDocs {
         self.items
             .iter()
             .filter(|item| !item.standard)
-            .filter_map(|item| {
-                let origin = item.origins.first()?;
-                Some(DocumentationInfo { kind: item.kind, name: item.name.clone(), file: origin.file.to_string(), line: origin.line, docs: item.docs.clone() })
+            .filter_map(|item| Some((item, item.origins.first()?)))
+            .flat_map(|(item, origin)| {
+                item.names.iter().map(move |name| DocumentationInfo { kind: item.kind, name: name.clone(), file: origin.file.to_string(), line: origin.line, docs: item.docs.clone() })
             })
             .collect()
     }

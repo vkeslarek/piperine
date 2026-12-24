@@ -348,7 +348,11 @@ module Res(\n\
     /// Resistance in ohms.\n\
     r: f64 = 1.0 where r > 0.0;\n\
 }\n\
-analog for Res { i(a, b) +> v(a, b) / r; }\n\
+analog for Res {\n\
+    /// The current through it.\n\
+    let through = v(a, b) / r;\n\
+    i(a, b) +> through;\n\
+}\n\
 module Src(a: Electrical) { dc: f64 = 1.0; }\n\
 analog for Src { v(a) +> dc; }\n\
 /// A copy of the input.\n\
@@ -403,6 +407,15 @@ fn every_item_of_the_metadata_carries_its_doc_comments_as_written() {
     assert_eq!(documented("Reaction"), [" Each rise."]);
     assert_eq!(documented("Definition"), [" Follows the input."]);
     assert_eq!(documented("Port"), [" First end."]);
+}
+
+#[test]
+fn each_let_is_documented_under_its_own_name() {
+    // §21 rule 5, A.4 rule 2: a named `let` is listed under the name it binds, one of an `analog` block included
+    let found = MetadataRun::opened(DOCUMENTED, MetadataRun::op(&[])).metadata();
+    let lets: Vec<(&str, &str)> = found.documentation.iter().filter(|item| item.kind == "Let").map(|item| (item.name.as_str(), item.docs[0].as_str())).collect();
+    assert_eq!(lets, [("analog for Res.through", " The current through it."), ("Top.s", " The source,"), ("Top.load", " The load resistor."), ("Top.twice", " Twice the node.")]);
+    assert_eq!(found.operating_point_variables.iter().find(|variable| variable.path == "Top.load.through").expect("the analog let").docs, [" The current through it."]);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use piperine_ir::IrOrigin;
 use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
-use crate::pom::{AttributeInputNode, BodyExpressionKind, CallClass, Declaration, DeclarationId, DeclarationKind, Design, Reflect};
+use crate::pom::{AttributeInputNode, BodyExpressionKind, BodyStatementId, CallClass, Declaration, DeclarationId, DeclarationKind, Design, PomMetadata, Reflect, ReflectedAttribute};
 use crate::types::AttributeCatalogue;
 
 /// A declaration with doc comments.
@@ -18,8 +18,9 @@ pub struct DocumentedItem {
     pub origins: Vec<IrOrigin>,
     /// The kind of the declaration: `Module`, `Param`, `Reaction`.
     pub kind: &'static str,
-    /// The qualified name of the declaration; one with no name of its own, as a reaction, has that of what holds it.
-    pub name: String,
+    /// The qualified names of what is declared, never empty: a `let` has one for each name it binds; a declaration with no
+    /// name of its own, as a reaction, has that of what holds it.
+    pub names: Vec<String>,
     /// Its doc comments, `#[doc = ".."]` among them, in the order written, each the text after the marker.
     pub docs: Vec<String>,
     /// Whether the standard library declares it.
@@ -32,20 +33,51 @@ impl Elaborator<'_> {
         let locator = Locator::new(self.design);
         let mut items = Vec::new();
         for id in (0..self.design.declaration_count()).map(|index| DeclarationId(index as u32)) {
-            let docs = Self::docs_of(self.design, id);
-            if docs.is_empty() {
-                continue;
-            }
-            let declaration = Declaration::new(self.design, id);
-            items.push(DocumentedItem {
-                origins: Self::origins_of(self.design, &locator, id),
-                kind: declaration.kind().label(),
-                name: declaration.qualified_name(),
-                docs,
-                standard: declaration.owning_crate().is_std(),
-            });
+            items.extend(self.documented_declaration(&locator, id));
+            let statements = self.design.analog_block_statements(id).unwrap_or_default();
+            items.extend(statements.iter().filter_map(|statement| self.documented_analog_let(&locator, *statement)));
         }
         items
+    }
+
+    /// The declaration `id`, when it has a doc comment.
+    fn documented_declaration(&self, locator: &Locator<'_>, id: DeclarationId) -> Option<DocumentedItem> {
+        let declaration = Declaration::new(self.design, id);
+        let data = self.design.declaration_data(id);
+        let docs = self.docs_of(&data.meta, declaration.attributes());
+        (!docs.is_empty()).then(|| DocumentedItem {
+            origins: Self::origins_of(self.design, locator, id),
+            kind: declaration.kind().label(),
+            names: Self::names_of(self.design, id),
+            docs,
+            standard: declaration.owning_crate().is_std(),
+        })
+    }
+
+    /// The `let` of one name `statement` writes at the top level of an `analog` block, when it has a doc comment: a named
+    /// `let` is an item a host reads (§21 rule 5).
+    fn documented_analog_let(&self, locator: &Locator<'_>, statement: BodyStatementId) -> Option<DocumentedItem> {
+        let binding = self.design.single_name_let(statement)?;
+        let handle = self.design.statement(statement);
+        let docs = self.docs_of(&handle.node().meta, handle.attributes());
+        let declaration = Declaration::new(self.design, binding);
+        (!docs.is_empty()).then(|| DocumentedItem {
+            origins: vec![locator.declaration(binding)],
+            kind: "Let",
+            names: vec![declaration.qualified_name()],
+            docs,
+            standard: declaration.owning_crate().is_std(),
+        })
+    }
+
+    /// The names `id` is listed under: those a `let` binds, else its own qualified name.
+    fn names_of(design: &Design, id: DeclarationId) -> Vec<String> {
+        let declaration = Declaration::new(design, id);
+        let bound: Vec<String> = match design.declaration_data(id).kind {
+            DeclarationKind::Let(_) => declaration.children().iter().map(|binding| binding.qualified_name()).collect(),
+            _ => Vec::new(),
+        };
+        if bound.is_empty() { vec![declaration.qualified_name()] } else { bound }
     }
 
     /// The default of every param that writes one, as the source spells it, with the origin of the param.
@@ -61,10 +93,9 @@ impl Elaborator<'_> {
             .collect()
     }
 
-    /// The doc comments of `id` and the strings of its `#[doc = ".."]`, in source order.
-    fn docs_of(design: &Design, id: DeclarationId) -> Vec<String> {
-        let meta = &design.declaration_data(id).meta;
-        let attributes = Declaration::new(design, id).attributes();
+    /// The doc comments of `meta` and the strings of its `#[doc = ".."]`, in source order.
+    fn docs_of(&self, meta: &PomMetadata, attributes: Vec<ReflectedAttribute<'_>>) -> Vec<String> {
+        let design = self.design;
         let written = meta.docs.iter().map(|doc| (doc.span.start, doc.text.clone()));
         let assigned = meta.attributes.iter().zip(attributes).filter_map(|(node, attribute)| {
             let AttributeInputNode::Eq(value) = &node.input else { return None };
