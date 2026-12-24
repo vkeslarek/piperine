@@ -35,6 +35,7 @@ None is known to be wrong. For each, the row of the ledger says in its note that
 | Item | The part with no test | Where the test belongs |
 | --- | --- | --- |
 | 1.7 | a tag of more than 64 levels (`U64`, `count` 2, the low word first); the zero leaves of the variants a record does not hold | `piperine-plan/tests/shape/composite_shape.rs`; `piperine-api/tests/records/records.rs` |
+| 4.1 | `flow_tolerance` tightens the tolerance of a branch unknown: only the tolerance of a node is read by a test | `piperine-solver/tests/host/bind.rs` |
 | 4.2 | a shared net has a flag when any one pin sets it; it takes the initial value of the first pin that has one and is no parameter | `piperine-solver/tests/host/bind.rs` |
 | 5.1 | a port left unconnected has a net of its own (`BindPort::Open` is used by no test) | `piperine-solver/tests/host/bind.rs` |
 | 5.3 | `TEMPERATURE_GIVEN` true and false: the runs with no `temp` read 300.15 K, which is also the value of a model that ignores the net; the field `known` left at 0 for an absent optional parameter, read by itself | `piperine-solver/tests/transient/operating_point.rs` |
