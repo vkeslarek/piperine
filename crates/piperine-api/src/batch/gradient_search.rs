@@ -525,8 +525,8 @@ mod tests {
     #[test]
     fn constraints_no_step_meets_end_at_the_least_they_miss() {
         // `x >= 2` in the unit box: 1 is missed at the bound, and the end is infeasible
-        let (end, _) = OnPaper::searched(&[0.5], |at| Ok(OnPaper::slopes(vec![(0.0, vec![0.0])], vec![(at[0] - 2.0, vec![1.0])])));
-        assert_eq!(end.unwrap_or_else(|f| panic!("{f}")), SearchEnd { best: vec![1.0], rank: CandidateRank::infeasible(1.0), stopped: OptimizeStop::Converged });
+        let (end, judged) = OnPaper::searched(&[0.5], |at| Ok(OnPaper::slopes(vec![(0.0, vec![0.0])], vec![(at[0] - 2.0, vec![1.0])])));
+        assert_eq!(end.unwrap_or_else(|f| panic!("{f}")), SearchEnd { best: vec![1.0], rank: CandidateRank::infeasible(1.0), stopped: OptimizeStop::Converged, iterations: judged.len() as u32 });
     }
 
     #[test]
