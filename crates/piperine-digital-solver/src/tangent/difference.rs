@@ -306,7 +306,7 @@ impl CallDifference<'_> {
             return Err(DigitalError::broken_gradients(format!("the owner gave {} as the scale of a param, which is no step", self.scale)));
         }
         let first = CentralDifference::RELATIVE_STEP * self.scale;
-        let steps = RefCell::new(CallSteps { difference: self, motion, point, ends: Vec::new(), alone: None });
+        let steps = RefCell::new(CallSteps { difference: self, motion, point, ends: Vec::new(), alone: Vec::new() });
         let mut step = first;
         for _ in 0..=CentralDifference::SHORTER {
             let ends = steps.borrow_mut().ends(step).cloned();
@@ -452,8 +452,8 @@ struct CallSteps<'s, 'p> {
     point: &'s mut (dyn CallPoint + 'p),
     /// What the call gave at each step taken; `None` when it was not the same but for its reals.
     ends: Vec<(f64, Option<MovedOutputs>)>,
-    /// What it gave with each real that moves moved alone, ahead, at the step of the first request; `None` before that.
-    alone: Option<Vec<Option<Vec<CallOutput>>>>,
+    /// What it gave with each real that moves moved alone, at each step that was asked for.
+    alone: Vec<(f64, Vec<Option<Vec<CallOutput>>>)>,
 }
 
 impl CallSteps<'_, '_> {
@@ -471,22 +471,25 @@ impl CallSteps<'_, '_> {
         self.ends[taken].1.as_ref()
     }
 
-    /// How far each real that moves changes the real `of` of what the call gave at `position`, alone and `step` ahead. The step is the
-    /// same at every request of one difference.
+    /// How far each real that moves changes the real `of` of what the call gave at `position`, alone and `step` ahead.
     fn alone(&mut self, step: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> Vec<ReadRise> {
-        if self.alone.is_none() {
-            let mut calls = Vec::with_capacity(self.motion.len());
-            for (source, tangent) in &self.motion {
-                calls.push(self.point.outputs(&[(*source, tangent * step)]).filter(|given| self.difference.is_alike(given)));
+        let taken = match self.alone.iter().position(|(taken, _)| taken.to_bits() == step.to_bits()) {
+            Some(taken) => taken,
+            None => {
+                let mut calls = Vec::with_capacity(self.motion.len());
+                for (source, tangent) in &self.motion {
+                    calls.push(self.point.outputs(&[(*source, tangent * step)]).filter(|given| self.difference.is_alike(given)));
+                }
+                self.alone.push((step, calls));
+                self.alone.len() - 1
             }
-            self.alone = Some(calls);
-        }
+        };
         let middle = of(&self.difference.base[position]);
         let rise = |((source, tangent), given): (&(MovedSource, f64), &Option<Vec<CallOutput>>)| ReadRise {
             rise: given.as_ref().map_or(f64::NAN, |given| of(&given[position]) - middle),
             value: self.point.value(*source),
             change: tangent * step,
         };
-        self.motion.iter().zip(self.alone.as_deref().unwrap_or(&[])).map(rise).collect()
+        self.motion.iter().zip(&self.alone[taken].1).map(rise).collect()
     }
 }
