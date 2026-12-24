@@ -109,6 +109,8 @@ fn traces_are_recorded_only_for_a_named_stream() {
     // AO-09 AC 6 (Q5): with no stream named the host receives no trace; naming another stream receives none either.
     let (_, none) = Traced::run("DiodeBench", RequestOverrides { streams: vec![], ..Traced::op() });
     assert!(none.is_empty(), "{none:?}");
+    let (_, other) = Traced::run("TwoStreamBench", RequestOverrides { streams: vec!["aux".into()], ..Traced::op() });
+    assert!(!other.is_empty() && other.iter().all(|r| r.stream == "aux"), "only `aux` named: no `newton` record arrives, {other:?}");
 }
 
 #[test]

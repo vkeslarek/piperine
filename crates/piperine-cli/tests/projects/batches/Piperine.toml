@@ -109,3 +109,39 @@ top = "Divider"
 analysis = "transient"
 stop = 2e-6
 sweeps = [{ param = "r1.r", values = [1e3, 2e3] }]
+
+[run.stalled_search]
+bench = "benches/stall.msl"
+top = "Stall"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["gain"], objectives = ["push"], max_iterations = 8 }
+
+[run.stalled_alone]
+bench = "benches/stall.msl"
+top = "Stall"
+analysis = "transient"
+stop = 2e-6
+params = { gain = 1.0 }
+
+[run.flat]
+bench = "benches/size_rc.msl"
+top = "SizeRc"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["r"], objectives = ["spare_margin"] }
+
+[run.reach]
+bench = "benches/reach.msl"
+top = "Reach"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["x"], objectives = ["reach"], constraints = ["room"] }
+
+[run.past_reach]
+bench = "benches/reach.msl"
+top = "Reach"
+analysis = "transient"
+stop = 2e-6
+params = { x = 0.9 }
+optimize = { vary = ["x"], objectives = ["reach"], constraints = ["room"], max_iterations = 1 }

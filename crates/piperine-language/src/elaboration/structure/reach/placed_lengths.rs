@@ -14,7 +14,7 @@ use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyFieldIn
 use crate::types::{ConstTerm, PlacedTerm, Substitution};
 
 /// What the params and the generic arguments of one instance stand for.
-pub(super) struct InstanceReading {
+pub(super) struct PlacedInstanceReading {
     /// The path of the instance below the one of the body being lowered (`p.mid.c[1]`).
     pub(super) path: String,
     /// The iteration of each generation `for` around the placements on the path, outermost first.
@@ -29,7 +29,7 @@ pub(super) struct InstanceReading {
     pub(super) substitution: Substitution,
 }
 
-impl InstanceReading {
+impl PlacedInstanceReading {
     /// Why the param `param` has no value: a default over a param with none has the reason of that one.
     pub(super) fn fault_of(&self, param: DeclarationId) -> Option<ConstFault> {
         let mut fault = self.unfolded.get(&param)?;
@@ -42,7 +42,7 @@ impl InstanceReading {
     }
 
     /// This instance, read through the instance `parent`.
-    fn below(mut self, parent: &InstanceReading) -> InstanceReading {
+    fn below(mut self, parent: &PlacedInstanceReading) -> PlacedInstanceReading {
         self.ordinals.splice(0..0, parent.ordinals.iter().copied());
         self
     }
@@ -134,12 +134,12 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The instances `receiver` names, those of the module being read under `prefix`: the placement a `let` binds, or an item of an
     /// instance that is one (`p.c0`), at any depth. An index that does not fold here names each of them.
-    pub(super) fn named_instances(&mut self, receiver: BodyExpressionId, prefix: &str) -> Vec<InstanceReading> {
-        let mut at = self.peel_parentheses(receiver);
+    pub(super) fn named_instances(&mut self, receiver: BodyExpressionId, prefix: &str) -> Vec<PlacedInstanceReading> {
+        let mut at = self.state.design.inside_parentheses(receiver);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(self.known_ordinal(index));
-            at = self.peel_parentheses(expression);
+            at = self.state.design.inside_parentheses(expression);
         }
         indexes.reverse();
         match self.state.design.expression_node(at).kind.clone() {
@@ -157,7 +157,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The instances the item `name` of the instance `parent` is, `resolution` what the check found it to be: one placed through a
     /// template is known by its name alone (§8.4.8).
-    fn instances_below(&mut self, parent: &InstanceReading, (name, resolution): (&str, PomResolution), indexes: &[Option<u64>]) -> Vec<InstanceReading> {
+    fn instances_below(&mut self, parent: &PlacedInstanceReading, (name, resolution): (&str, PomResolution), indexes: &[Option<u64>]) -> Vec<PlacedInstanceReading> {
         let binding = match resolution {
             PomResolution::Declaration(binding) => Some(binding),
             _ => self.visible_item(parent.module, name),
@@ -179,8 +179,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The instances of the placement the `let` binding `binding` of the module being read is, one for each iteration `ordinals` names
     /// (the outermost `for` first, `None` for any), its path under `prefix`.
-    fn instances_of(&mut self, binding: DeclarationId, ordinals: &[Option<u64>], prefix: &str) -> Vec<InstanceReading> {
-        let Some(call) = self.body_let_value(binding).map(|value| self.peel_parentheses(value)) else { return Vec::new() };
+    fn instances_of(&mut self, binding: DeclarationId, ordinals: &[Option<u64>], prefix: &str) -> Vec<PlacedInstanceReading> {
+        let Some(call) = self.body_let_value(binding).map(|value| self.state.design.inside_parentheses(value)) else { return Vec::new() };
         let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let owner = self.state.design.expression_node(call).owner;
         let iterations = self.state.structure.generated.of(owner).cloned().unwrap_or_else(|| vec![Iteration::default()]);
@@ -198,7 +198,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What the placement `call`, the instance at `path`, gives in the iteration `iteration` of its generation, a value the host gives
     /// before the run included. `None` when no module is placed there.
-    fn instance_reading(&mut self, PlacementKey { call, iteration: ordinals }: PlacementKey, iteration: &Iteration, path: String) -> Option<InstanceReading> {
+    fn instance_reading(&mut self, PlacementKey { call, iteration: ordinals }: PlacementKey, iteration: &Iteration, path: String) -> Option<PlacedInstanceReading> {
         let mut keys = self.state.structure.body_keys.clone();
         self.bind_iteration(&mut keys, iteration);
         let module = self.placed_module(call, &keys)?;
@@ -216,6 +216,6 @@ impl StructureLowering<'_, '_, '_> {
         for (param, value) in folded.values {
             self.bind_param(&mut params, param, value);
         }
-        Some(InstanceReading { path, ordinals, module, params, unfolded: folded.unfolded, substitution })
+        Some(PlacedInstanceReading { path, ordinals, module, params, unfolded: folded.unfolded, substitution })
     }
 }

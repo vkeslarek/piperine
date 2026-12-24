@@ -15,11 +15,12 @@ use std::rc::Rc;
 use super::DigitalLowering;
 use super::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::constants::ConstEval;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, PathId, PatternId, PomResolution};
-use crate::types::{Builtin, CheckedType, Nominal};
+use crate::types::{Builtin, CheckedType, Nominal, Substitution};
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
 /// What a name that holds an event stands for: the expression it was bound to and what the names of that expression stood for
@@ -30,6 +31,8 @@ pub(in crate::elaboration) struct EventSourceBinding {
     source: BodyExpressionId,
     /// The environment of the point it was bound at.
     environment: Rc<Environment>,
+    /// The generic arguments the source stands under: those of the function that writes it, not of the one that reads the name.
+    substitution: Rc<Substitution>,
     /// The parts that lead from the source to what the name holds, outermost first: none for the whole of it.
     path: Vec<EventPart>,
     /// The assignment `part op= value` the binding is the outcome of, whose source is the part as it was; `None` for a value bound as
@@ -40,9 +43,9 @@ pub(in crate::elaboration) struct EventSourceBinding {
 }
 
 impl EventSourceBinding {
-    /// `source` bound where `scope` stands.
-    pub(in crate::elaboration) fn here(scope: &ElaboratorScope, source: BodyExpressionId) -> EventSourceBinding {
-        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), path: Vec::new(), compound: None, assigned: Vec::new() }
+    /// `source` bound where `scope` stands, under the generic arguments `substitution`.
+    fn here(scope: &ElaboratorScope, source: BodyExpressionId, substitution: &Substitution) -> EventSourceBinding {
+        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), substitution: Rc::new(substitution.clone()), path: Vec::new(), compound: None, assigned: Vec::new() }
     }
 
     /// The part of this one that `path` leads to.
@@ -202,11 +205,61 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(binding) = scope.digital.event_sources.get(&declaration).cloned() {
             return self.bound_event_disjuncts(scope, &binding);
         }
-        let Some(value) = self.body_let_value(declaration) else {
+        self.body_let_disjuncts(scope, declaration, span)
+    }
+
+    /// The disjuncts of the module-body `let` name `binding`, or of the part asked for of what it holds: those of the value its `let`
+    /// gives, of the part its pattern takes out of it (`let (e, f) = both(x);`), or, for one written in generation and read outside its
+    /// loops, of the element the outermost parts asked for name (§8.2.23). `None` after a diagnostic, at `span` when it is of the read.
+    pub(in crate::elaboration) fn body_let_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, span: Span) -> Option<Vec<Disjunct>> {
+        let (Some(item), Some(source)) = (self.state.design.declaration_data(binding).parent, self.body_let_source(binding)) else {
             self.broken_invariant(scope.values.file, span, "this name as an event reached lowering");
             return None;
         };
-        self.disjuncts(scope, value)
+        let loops = self.state.design.generation_loops(item).len();
+        let around = self.implicit_ordinals(item, &scope.digital.ordinals);
+        if around.len() < loops {
+            return self.generated_let_disjuncts(scope, binding, (loops, around), span);
+        }
+        let asked = scope.digital.event_parts.len();
+        let taken = self.part_taken_by(binding);
+        scope.digital.event_parts.extend(taken.into_iter().rev());
+        let found = self.disjuncts(scope, source);
+        scope.digital.event_parts.truncate(asked);
+        found
+    }
+
+    /// The parts that lead from the value of a module-body `let` to the name `binding` its pattern takes out of it: none when the name
+    /// has a value of its own.
+    fn part_taken_by(&self, binding: DeclarationId) -> Vec<EventPart> {
+        let Some(taken) = ConstEval::taken_from(self.state.design, binding) else { return Vec::new() };
+        let parts = self.pattern_parts(taken.pattern, self.typed(taken.whole));
+        parts.into_iter().find(|(name, _)| *name == binding).map_or_else(Vec::new, |(_, path)| path)
+    }
+
+    /// The disjuncts of an element of the array the `let` name `binding` is, one written in `loops` generation `for`s of which the
+    /// reader sits in the iteration `around` names: the outermost parts asked for are the ordinals of the others.
+    fn generated_let_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, (loops, around): (usize, Vec<u64>), span: Span) -> Option<Vec<Disjunct>> {
+        let Some(first) = scope.digital.event_parts.len().checked_sub(loops - around.len()) else {
+            self.broken_invariant(scope.values.file, span, "an array of events reached lowering as one event");
+            return None;
+        };
+        let elements = scope.digital.event_parts.split_off(first);
+        let named = elements.iter().rev().filter_map(|part| match part {
+            EventPart::Element(position) => u64::try_from(*position).ok(),
+            EventPart::Field(_) | EventPart::Payload { .. } => None,
+        });
+        let ordinals: Vec<u64> = around.into_iter().chain(named).collect();
+        let found = self.structure().iteration_of_let(scope, span, binding, &ordinals).and_then(|iteration| {
+            let (outer, loops_around) = (Environment::of(scope), std::mem::take(&mut scope.digital.ordinals));
+            self.enter_iteration(scope, &iteration);
+            let found = self.body_let_disjuncts(scope, binding, span);
+            outer.restore(scope);
+            scope.digital.ordinals = loops_around;
+            found
+        });
+        scope.digital.event_parts.extend(elements);
+        found
     }
 
     /// The disjuncts of the part asked for of what `binding` holds: of the value last assigned to it, or of its source. `None` after a
@@ -221,7 +274,7 @@ impl DigitalLowering<'_, '_, '_> {
             return found;
         }
         scope.digital.event_parts.extend(binding.path.iter().rev().cloned());
-        let found = Self::in_environment_of(scope, binding, |scope, source| self.disjuncts(scope, source));
+        let found = self.in_environment_of(scope, binding, |digital, scope, source| digital.disjuncts(scope, source));
         scope.digital.event_parts.truncate(asked);
         found
     }
@@ -234,7 +287,7 @@ impl DigitalLowering<'_, '_, '_> {
         let mut path = Vec::new();
         let mut at = target;
         let name = loop {
-            at = self.peel_parentheses(at);
+            at = self.state.design.inside_parentheses(at);
             match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Field { expression, name, .. } => {
                     path.push(Some(EventPart::Field(name.text.clone())));
@@ -260,14 +313,14 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(None);
         };
         let held = match op {
-            None => EventSourceBinding::here(scope, value),
+            None => self.event_bound_here(scope, value),
             Some(_) if self.typed(target).is_some_and(|part| self.holds_event(&part)) => {
                 let span = self.state.design.expression_node(target).span;
                 self.broken_invariant(scope.values.file, span, "an operator over a part that holds an event reached lowering");
                 return Some(None);
             }
             // the part as it was here, under the operator: the environment kept is the one before this assignment
-            Some(_) => EventSourceBinding { compound: Some(assignment), ..EventSourceBinding::here(scope, target) },
+            Some(_) => EventSourceBinding { compound: Some(assignment), ..self.event_bound_here(scope, target) },
         };
         if let Some(binding) = scope.digital.event_sources.get_mut(&name) {
             binding.assigned.push((path, held));
@@ -348,33 +401,38 @@ impl DigitalLowering<'_, '_, '_> {
     /// The element at `place` of the array `sequence` holds, as it was where it was bound, and the constant it folds to when it is
     /// written as one. `None` after a diagnostic.
     pub(in crate::elaboration) fn element_of(&mut self, scope: &mut ElaboratorScope, sequence: &EventSourceBinding, place: usize) -> Option<(LoweredExpr, Option<TypeConstant>)> {
-        Self::in_environment_of(scope, sequence, |scope, source| {
-            let source = self.peel_parentheses(source);
-            let written = match &self.state.design.expression_node(source).kind {
+        self.in_environment_of(scope, sequence, |digital, scope, source| {
+            let source = digital.state.design.inside_parentheses(source);
+            let written = match &digital.state.design.expression_node(source).kind {
                 BodyExpressionKind::Array(items) => items.get(place).copied(),
                 BodyExpressionKind::ArrayRepeat { element, .. } => Some(*element),
                 _ => None,
             };
             if let Some(element) = written {
-                let folded = self.analog().fold_scalar(scope, element);
-                return Some((self.values().lower_expression(scope, element)?, folded));
+                let folded = digital.analog().fold_scalar(scope, element);
+                return Some((digital.values().lower_expression(scope, element)?, folded));
             }
-            let origin = self.expression_origin(source);
-            let whole = self.values().lower_expression(scope, source)?;
-            let ValueType::Array(element, _) = self.type_of(whole) else {
-                self.internal_error("a `for` over an array whose value is no array");
+            let origin = digital.expression_origin(source);
+            let whole = digital.values().lower_expression(scope, source)?;
+            let ValueType::Array(element, _) = digital.type_of(whole) else {
+                digital.internal_error("a `for` over an array whose value is no array");
                 return None;
             };
-            let index = self.emit(Expression::Integer(place as i128), ValueType::UnsignedInteger(64), origin.clone());
-            Some((self.emit(Expression::Index { expression: whole, index }, *element, origin), None))
+            let index = digital.emit(Expression::Integer(place as i128), ValueType::UnsignedInteger(64), origin.clone());
+            Some((digital.emit(Expression::Index { expression: whole, index }, *element, origin), None))
         })
     }
 
-    /// What `read` gives for the source of `binding`, read where it was bound.
-    pub(super) fn in_environment_of<T>(scope: &mut ElaboratorScope, binding: &EventSourceBinding, read: impl FnOnce(&mut ElaboratorScope, BodyExpressionId) -> T) -> T {
+    /// `source` bound where `scope` stands, under the generic arguments of the instance being lowered.
+    pub(in crate::elaboration) fn event_bound_here(&self, scope: &ElaboratorScope, source: BodyExpressionId) -> EventSourceBinding {
+        EventSourceBinding::here(scope, source, self.state.constants.substitution())
+    }
+
+    /// What `read` gives for the source of `binding`, read where it was bound and under the generic arguments it was bound under.
+    pub(super) fn in_environment_of<T>(&mut self, scope: &mut ElaboratorScope, binding: &EventSourceBinding, read: impl FnOnce(&mut Self, &mut ElaboratorScope, BodyExpressionId) -> T) -> T {
         let outer = Environment::of(scope);
         Environment::clone(&binding.environment).restore(scope);
-        let found = crate::stack::Stack::deep(|| read(scope, binding.source));
+        let found = self.under_instance(Some(&binding.substitution), |digital| crate::stack::Stack::deep(|| read(digital, scope, binding.source)));
         outer.restore(scope);
         found
     }

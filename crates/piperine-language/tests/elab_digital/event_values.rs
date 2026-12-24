@@ -123,11 +123,25 @@ fn an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is() {
 }
 
 #[test]
+fn an_event_given_to_a_generic_function_keeps_the_type_it_was_written_under() {
+    // §3.8.2 with §13 rule 8: `w` is the `W` of the function that writes the call, whatever the `W` of the function it is given to is
+    let items = "trait Watched { fn watched(self, c: Bit) -> Event; }\n#[derive(Repr)] struct Rising { k: f64 }\n#[derive(Repr)] struct Falling { k: f64 }\n\
+        impl Watched for Rising { fn watched(self, c: Bit) -> Event { c.rise() } }\nimpl Watched for Falling { fn watched(self, c: Bit) -> Event { c.fall() } }\n\
+        fn own<W: Watched>(w: W, c: Bit) -> Event { w.watched(c) }\nfn given<W: Watched>(w: W, e: Event) -> Event { e }\nfn both<W: Watched>(w: W, e: Event, c: Bit) -> Event { e || w.watched(c) }\n\
+        fn passed<W: Watched>(w: W, c: Bit) -> Event { own(w, c) }\nfn held<W: Watched>(w: W, c: Bit) -> Event { given(Falling { k: 0.5 }, w.watched(c)) }\n\
+        fn joined<W: Watched>(w: W, c: Bit) -> Event { both(Falling { k: 0.5 }, w.watched(c), c) }\n";
+    for (head, written) in [("passed(Rising { k: 0.5 }, clk)", "clk.rise()"), ("held(Rising { k: 0.5 }, clk)", "clk.rise()"), ("joined(Rising { k: 0.5 }, clk)", "clk.rise() || clk.fall()")] {
+        let (found, written) = (Head::reaction(items, head), Head::reaction("", written));
+        assert_eq!(EventValueSource::events(&found), EventValueSource::events(&written), "{head}");
+    }
+}
+
+#[test]
 fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     // §13 rule 8: the selector of an `Event` the run chooses is read in the microstep the event fires in, so each arm's event is
     // guarded by what selects the arm; a choice that folds is its arm
     let items = "fn same(e: Event) -> Event { e }\nfn pick(c: Bit, s: Bit) -> Event { match s { true => c.rise(), false => c.fall() } }\n";
-    let written = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    let written = Head::chosen_by_enable();
     for head in ["(if en { clk.rise() } else { clk.fall() })", "same(if en { clk.rise() } else { clk.fall() })", "(if en { (clk.rise(), clk.fall()) } else { (clk.fall(), clk.rise()) }).0"] {
         assert_eq!(Head::reaction(items, head), written, "{head}");
     }
@@ -135,9 +149,8 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     assert_eq!(Head::reaction(items, "(if true { clk.rise() } else { clk.fall() })"), Head::reaction("", "clk.rise()"));
     // held by a module-body `let`
     let held = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let e = if en { clk.rise() } else { clk.fall() }; }\ndigital for Top { on e { q <- true; } }\n";
-    let direct = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { }\ndigital for Top { on (clk.rise() && en) || (clk.fall() && !en) { q <- true; } }\n";
-    let (held, direct) = (EventValueSource::printed(held), EventValueSource::printed(direct));
-    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&direct));
+    let held = EventValueSource::printed(held);
+    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&written));
 }
 
 #[test]
@@ -168,7 +181,120 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
         "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if given(p) { c.rise() } else { c.fall() }",
     ] {
         let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
-        let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();
-        assert!(read > 0, "`en.rise()` is read for {body}: {printed}");
+        let events = EventValueSource::events(&printed);
+        // the declarations of the events the body reads: `fired(E<k>)`
+        let read: Vec<&str> = printed
+            .split("fired(E")
+            .skip(1)
+            .filter_map(|rest| rest.split(')').next())
+            .map(|k| *events.iter().find(|event| event.starts_with(&format!("event E{k} "))).unwrap_or_else(|| panic!("no event E{k}: {printed}")))
+            .collect();
+        assert!(read.iter().any(|event| event.contains("changed en")), "`en.rise()` is read for {body}: {printed}");
+        // `c.rise()` and `c.fall()` are read only where the aggregate still holds them: the first element of the array
+        let kept = |event: &str| body.starts_with("let all") && event.contains("!clk.prev()");
+        assert!(read.iter().all(|event| event.contains("changed en") || kept(event)), "an event that was replaced is read for {body}: {printed}");
+    }
+}
+
+/// A design whose event watches an analog value, the definition of an explicit node.
+struct WatchedValue;
+
+impl WatchedValue {
+    /// The analog values that bind a name of their own: the parameter of a closure, an assigned `let` of a loop, a `let` whose
+    /// value is such a loop.
+    const VALUES: [&str; 4] = [
+        "hold.map(|h| v(a) - h).unwrap_or(-1.0)",
+        "[1.0, 2.0].iter().map(|k| k * v(a)).sum() - 1.0",
+        "{ let s = 0.0; for k in 0..3 { s += v(a) * (k as f64); } s - 1.0 }",
+        "{ let z = { let s = 0.0; for k in 0..3 { s += v(a); } s }; z - 1.0 }",
+    ];
+
+    /// The `Top` whose explicit node `t` is defined by `defined`, and whose reaction runs on `head`.
+    fn source(defined: &str, head: &str) -> String {
+        format!(
+            "module Top() {{ hold: Option<f64> = Some(0.5); signal a: Electrical; signal t: Tracked; signal n: Bit<u8> = 0; }}\n\
+             analog for Top {{ v(a) +> now(); potential(t) +> {defined}; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    }
+}
+
+#[test]
+fn a_watched_node_whose_definition_binds_a_name_is_watched() {
+    // §13 rules 1, 3 and 12: `above` and `cross` watch the definition of an explicit node; what the
+    // definition binds is the event's own, in the table the drives of the body share. `SourceElaboration::ir` checks the `Ir`.
+    for value in WatchedValue::VALUES {
+        for event in ["above", "cross"] {
+            let source = WatchedValue::source(value, &format!("{event}(t)"));
+            let printed = SourceElaboration::ir(&source, "Top").print_structural();
+            assert_eq!(EventValueSource::events(&printed).len(), 1, "{source}\n{printed}");
+        }
+    }
+}
+
+#[test]
+fn a_watched_derivative_is_taken() {
+    // §10: a `ddx` is the derivative it names wherever it is written, a watched definition included
+    let source = WatchedValue::source("ddx(v(a) * v(a), v(a)) - 1.0", "above(t)");
+    let printed = SourceElaboration::ir(&source, "Top").print_structural();
+    assert_eq!(EventValueSource::events(&printed).len(), 1, "{printed}");
+}
+
+#[test]
+fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
+    // §13 rules 3 and 4: the argument of `at` and a tolerance of `cross` are any expression, named by a `let` of the module or not
+    let values = [
+        "[1n, 2n].iter().map(|k| k * (c as f64)).sum()",
+        "{ let s = 1n; for k in 0..3 { s += (c as f64) * 1n; } s }",
+    ];
+    for value in values {
+        for (name, head) in [("", format!("at({value})")), (value, "at(z)".to_string()), (value, "cross(t, etol: z)".to_string())] {
+            let named = if name.is_empty() { String::new() } else { format!("let z = {name};") };
+            let source = format!(
+                "module Top() {{ signal a: Electrical; signal t: Tracked; signal c: Bit<u8> = 3; signal n: Bit<u8> = 0; {named} }}\n\
+                 analog for Top {{ v(a) +> now(); potential(t) +> v(a) - 1.0; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
+            );
+            let printed = SourceElaboration::ir(&source, "Top").print_structural();
+            assert_eq!(EventValueSource::events(&printed).len(), 1, "{source}\n{printed}");
+        }
+    }
+}
+
+#[test]
+fn an_event_a_let_of_a_child_names_is_the_event_written_over_the_child() {
+    // §13 rules 3 and 22 with §8.2.8: `child.c` and `child.analog.d` name the `cross` over the child's node, a child of a child's alike,
+    // and the reader's body holds the event once, whatever the statements of the block around the `let`
+    let source = |head: &str| {
+        format!(
+            "module Child(x: Electrical) {{ pub signal later: Tracked; pub let c = cross(later); }}\n\
+            analog for Child {{ let gain = 2.0; potential(later) +> gain * v(x); let d = cross(later); i(x) +> v(x); }}\n\
+            module Mid(x: Electrical) {{ pub let c0 = Child(x); }}\n\
+            module Top(x: Electrical) {{ signal n: Bit<u8> = 0; let child = Child(x); let mid = Mid(x); let named = child.analog.d; }}\n\
+            digital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    };
+    for (heads, written) in [(["child.c", "child.analog.d", "named"], "cross(child.later)"), (["mid.c0.c", "mid.c0.analog.d", "(mid.c0.c)"], "cross(mid.c0.later)")] {
+        let written = EventValueSource::printed(&source(written));
+        assert_eq!(EventValueSource::events(&written).len(), 1, "{written}");
+        for head in heads {
+            let named = EventValueSource::printed(&source(head));
+            assert_eq!(EventValueSource::events(&named), EventValueSource::events(&written), "{head}: {named}");
+        }
+    }
+}
+
+#[test]
+fn an_event_a_child_does_not_give_is_refused_where_it_is_read() {
+    // §8.2.8: a `let` of the body that is not `pub` is the child's own; §8.2.23: an array written in generation has the elements its loop made
+    let source = |head: &str| {
+        format!(
+            "module Child(x: Electrical) {{ let hidden = at(1n); for i in 0..2 {{ pub let e = at(1n * (i as f64 + 1.0)); }} }}\n\
+            module Top(x: Electrical) {{ signal n: Bit<u8> = 0; let child = Child(x); for i in 0..2 {{ let own = at(1n * (i as f64 + 1.0)); }} }}\n\
+            digital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    };
+    assert_eq!(SourceElaboration::codes(&SourceElaboration::design(&source("child.hidden")).diagnostics()), ["E0343"]);
+    for head in ["child.e[2]", "own[2]"] {
+        let found = SourceElaboration::run(&source(head), "Top").expect_err(head);
+        assert_eq!(SourceElaboration::codes(&found), ["E0342"], "{head}");
     }
 }

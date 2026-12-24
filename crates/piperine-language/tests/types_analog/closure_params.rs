@@ -35,11 +35,14 @@ fn elab13_ac2_closure_probes_captured_node_e0321_now_e0323() {
 
 #[test]
 fn a_captured_node_read_through_a_function_or_a_closure_is_content() {
-    let items = "fn sense(p: Electrical, n: Electrical) -> f64 { v(p, n) }\n";
+    // `sense` is a probe function, `twice` a function that calls one (§14.1)
+    let items = "fn sense(p: Electrical, n: Electrical) -> f64 { v(p, n) }\nfn twice(p: Electrical) -> f64 { 2.0 * v(p) }\n";
     for (closure, codes) in [
         ("|p: Electrical, n: Electrical| k * sense(p, n)", Vec::new()),
         ("sense", Vec::new()),
         ("|p: Electrical, n: Electrical| sense(p, a)", vec!["E0321"]),
+        ("|p: Electrical, n: Electrical| k * twice(p) + v(n)", Vec::new()),
+        ("|p: Electrical, n: Electrical| twice(p) + twice(a)", vec!["E0321"]),
         ("|p: Electrical, n: Electrical| { let inner = |q: Electrical| v(q); inner(p) }", Vec::new()),
         ("|p: Electrical, n: Electrical| { let inner = |q: Electrical| v(q); inner(a) }", vec!["E0321"]),
         ("|p: Electrical, n: Electrical| { let q = p; v(q, n) }", Vec::new()),

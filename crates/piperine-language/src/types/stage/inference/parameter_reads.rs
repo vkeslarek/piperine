@@ -3,7 +3,8 @@
 //! (`InstanceEnvironments::captured`) and takes the stage of the argument at each call.
 //!
 //! Read for its content, a call that is given handles is one of two: every handle it is given is a parameter, and an intrinsic
-//! that reads them (a probe, `ddt`, `a.changed()`) is `const`, a function of the source being read for its content in turn; or
+//! that reads them (`ddt`, `a.changed()`) or a probe, `v(a)` of a probe function as `potential(a)` is (§14.1), is `const`, any
+//! other function of the source being read for its content in turn; or
 //! one of them is a node or a carrier the body captured, and the call reads what it reads in the run. A parameter of the function or
 //! of the closure around the value judged is captured too: the value reads the handle its caller passed there.
 
@@ -29,12 +30,12 @@ impl StageInference<'_, '_> {
     /// How many names of handles bound to one another are followed (`let q = p;`), a cycle being cut there.
     const HANDLE_NAMES: usize = 32;
 
-    /// What the call `expr` of `declaration`, its body read in `environment`, carries: read for its content, an intrinsic that
-    /// reads parameters alone carries nothing, and a call given a captured handle reads what it does in the run. A call of a param
+    /// What the call `expr` of `declaration`, its body read in `environment`, carries: read for its content, an intrinsic or a probe
+    /// that reads parameters alone carries nothing, and a call given a captured handle reads what it does in the run. A call of a param
     /// (`f(a, b)` of a device that takes a law) reads the handles it is given: which function runs, the placement says.
     pub(super) fn call_of(&mut self, expr: BodyExpressionId, declaration: DeclarationId, environment: EnvironmentId) -> Staged {
         match self.handles_given(expr) {
-            Some(HandleSource::Parameters) if StageContract::of(self.design, declaration).result().is_some() || self.is_module_param(declaration) => Staged::constant(),
+            Some(HandleSource::Parameters) if self.reads_handles_alone(expr, declaration) => Staged::constant(),
             _ if self.is_module_param(declaration) => self.stage_of_handles(expr).map_or_else(Staged::constant, |stage| Staged::reading(stage, StageCause::Declared(declaration))),
             Some(HandleSource::Captured) => {
                 let environment = self.table.environments.as_run(environment);
@@ -42,6 +43,13 @@ impl StageInference<'_, '_> {
             }
             _ => self.contract_in(declaration, environment),
         }
+    }
+
+    /// Whether the call `expr` of `declaration` reads the handles it is given and nothing else: an intrinsic that writes its stage, a
+    /// probe, or a param of a module. A probe is judged by what it is, not by the body of its function, which the check of a top does
+    /// not type.
+    fn reads_handles_alone(&self, expr: BodyExpressionId, declaration: DeclarationId) -> bool {
+        StageContract::of(self.design, declaration).result().is_some() || self.design.call_is_probe(expr) || self.is_module_param(declaration)
     }
 
     /// Whether `declaration` is a param of a module.
@@ -73,7 +81,7 @@ impl StageInference<'_, '_> {
     pub(super) fn names_what_the_call_reads(&self, kind: &BodyExpressionKind, part: BodyExpressionId) -> bool {
         matches!(kind, BodyExpressionKind::Call { callee, .. } if *callee == part)
             && self.table.environments.captured(self.current).is_some()
-            && self.named(part).is_some_and(|name| matches!(self.design.declaration_data(name).kind, DeclarationKind::Fn(_)))
+            && self.design.name_or_item(part).is_some_and(|name| matches!(self.design.declaration_data(name).kind, DeclarationKind::Fn(_)))
     }
 
     /// Whether `expr` is a call that is given a captured handle, met while a body is read for its content.
@@ -116,7 +124,7 @@ impl StageInference<'_, '_> {
             at += 1;
             let mut inside = Vec::new();
             BodyWalk::new(self.design).descendants_depth_first(root, &mut inside);
-            for name in inside.into_iter().filter_map(|part| self.named(part)) {
+            for name in inside.into_iter().filter_map(|part| self.design.name_or_item(part)) {
                 match self.bindings.value_of(name) {
                     Some(value) if followed.insert(name) => roots.push(value),
                     Some(_) => {}
@@ -148,11 +156,8 @@ impl StageInference<'_, '_> {
         if self.types.value_type(expr).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Carrier { .. })) {
             return true;
         }
-        let mut at = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = self.design.expression_node(at).kind {
-            at = inner;
-        }
-        self.named(at).is_some_and(|name| self.types.carrier(name).is_some() || self.types.handle(name))
+        let at = self.design.inside_parentheses(expr);
+        self.design.name_or_item(at).is_some_and(|name| self.types.carrier(name).is_some() || self.types.handle(name))
     }
 
     /// Whether `name` stands for a node or a carrier: a port, a signal, or a parameter or a `let` the check recorded as a handle.
@@ -166,7 +171,7 @@ impl StageInference<'_, '_> {
         let mut inside = Vec::new();
         BodyWalk::new(self.design).descendants_depth_first(expr, &mut inside);
         for part in inside {
-            let Some(name) = self.named(part).filter(|name| self.is_handle_name(*name)) else { continue };
+            let Some(name) = self.design.name_or_item(part).filter(|name| self.is_handle_name(*name)) else { continue };
             match self.bindings.value_of(name).filter(|_| depth < Self::HANDLE_NAMES) {
                 Some(value) => self.handles_named(value, found, depth + 1),
                 None => found.push(name),

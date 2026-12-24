@@ -15,7 +15,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Stat
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::types::CheckedType;
-use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
+use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PatternId, PomResolution};
 
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
@@ -33,7 +33,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.site_value_without_a_number();
         }
         let (copies, lets) = self.copy_captured(scope, body);
-        let captured = if closure == body { Vec::new() } else { self.capture_limited_lets(scope, body)? };
+        let captured = if closure == body { Vec::new() } else { self.capture_site_lets(scope, body)? };
         let mut locals = Vec::new();
         let mut patterns = Vec::new();
         for (position, param) in params.iter().enumerate() {
@@ -46,9 +46,7 @@ impl ValueLowering<'_, '_, '_> {
                 }
             }
         }
-        scope.analog.nesting += 1;
         let lowered = self.analog().lower_closure_root(scope, &locals, |values, scope| values.lower_closure_over_patterns(scope, (closure, body), &patterns));
-        scope.analog.nesting -= 1;
         for decl in captured {
             scope.analog.values.remove(&decl);
         }
@@ -136,16 +134,16 @@ impl ValueLowering<'_, '_, '_> {
         result.and_then(|result| self.value_type(&result))
     }
 
-    /// The module-body `let`s that the closure body `body` reads and whose value holds a `limit`: each is bound where the closure is
+    /// The module-body `let`s that the closure body `body` reads and whose value holds a site: each is bound where the closure is
     /// made (§1.5.14), since a closure holds no site, and its name stands for that local in the body. Gives the names; `None`
     /// after a diagnostic.
-    fn capture_limited_lets(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> Option<Vec<DeclarationId>> {
+    fn capture_site_lets(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> Option<Vec<DeclarationId>> {
         let mut captured = Vec::new();
         if !scope.analog.in_analog_block {
             return Some(captured);
         }
-        for decl in self.read_bindings(body) {
-            if captured.contains(&decl) || scope.analog.values.contains_key(&decl) || !self.reaches_limit(decl) {
+        for decl in self.state.design.bindings_read_in(body) {
+            if captured.contains(&decl) || scope.analog.values.contains_key(&decl) || !self.reaches_site(decl) {
                 continue;
             }
             let origin = self.expression_origin(body);
@@ -156,19 +154,35 @@ impl ValueLowering<'_, '_, '_> {
         Some(captured)
     }
 
-    /// Whether the value of the module-body `let` name `binding` holds a `limit`, in itself or in another such `let` it reads.
-    fn reaches_limit(&self, binding: DeclarationId) -> bool {
+    /// Whether the value of the module-body `let` name `binding` holds a site, in itself, in a function it calls or in another such
+    /// `let` it reads.
+    fn reaches_site(&self, binding: DeclarationId) -> bool {
         let (mut seen, mut pending) = (std::collections::BTreeSet::new(), vec![binding]);
         while let Some(next) = pending.pop() {
             let Some(source) = self.body_let_source(next).filter(|_| seen.insert(next)) else { continue };
-            let mut inside = vec![source];
-            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
-            if inside.iter().any(|expression| self.state.types.core_item(*expression) == Some(crate::pom::LanguageItem::Limit)) {
+            // a closure is called where the name is read: its sites are of that code
+            if matches!(self.typed(source), Some(CheckedType::Fn(..))) {
+                continue;
+            }
+            if self.value_makes_a_site(source) {
                 return true;
             }
-            pending.extend(self.read_bindings(source));
+            pending.extend(self.state.design.bindings_read_in(source));
         }
         false
+    }
+
+    /// Whether the expression `source` calls what makes a site, itself or in a function it calls.
+    pub(super) fn value_makes_a_site(&self, source: BodyExpressionId) -> bool {
+        let mut inside = vec![source];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
+        self.with_called_code(&inside).into_iter().any(|expression| Self::makes_a_site(self.state.types.core_item(expression)))
+    }
+
+    /// Whether a call of the core item `item` makes a site the block hoists (`analog/site_shadow.rs`). A `ddt` and a `last_accepted`
+    /// read a state of their branch where they stand.
+    fn makes_a_site(item: Option<LanguageItem>) -> bool {
+        matches!(item, Some(LanguageItem::Limit | LanguageItem::Delay | LanguageItem::Convolve | LanguageItem::AcStim | LanguageItem::Noise))
     }
 
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
@@ -221,7 +235,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The local a call `callee(args)` names when it is a local of function type.
     pub(super) fn called_local(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { return None };
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(*callee)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(*callee)).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(decl)) if scope.values.local_index.contains_key(&decl) => Some(decl),
             _ => None,
@@ -258,7 +272,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `None` for a call that is no such call; `Some(None)` after a diagnostic.
     pub(super) fn expand_closure_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
-        let callee = self.peel_parentheses(*callee);
+        let callee = self.state.design.inside_parentheses(*callee);
         // the closure is written where it is called, or the `let` the name stands for bound it
         let mut bound_as = None;
         let source = match &self.state.design.expression_node(callee).kind {
@@ -277,7 +291,7 @@ impl ValueLowering<'_, '_, '_> {
     /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
     /// takes another number of parameters; `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
-        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.state.design.inside_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {
             return None;
@@ -312,11 +326,15 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the closure parameter `pattern` is one an expansion binds to the argument `arg`: a name, or an array pattern of names
-    /// of nodes over an array written in place (`|[a, b]| ddt(a, b)`).
+    /// of nodes (`|[a, b]| ddt(a, b)`) over an array written in place or an array of nodes the caller names.
     pub(in crate::elaboration) fn stands_for_its_argument(&self, scope: &ElaboratorScope, pattern: PatternId, arg: BodyExpressionId) -> bool {
         match &self.state.design.pattern_node(pattern).kind {
             BodyPatternKind::Identifier { sub: None, .. } | BodyPatternKind::Wild => true,
-            BodyPatternKind::Array(names) => self.written_elements(scope, arg).is_some_and(|elements| elements.len() == names.len() && names.iter().all(|name| self.names_a_handle(*name))),
+            BodyPatternKind::Array(names) if names.iter().all(|name| self.names_a_handle(*name)) => match self.written_elements(scope, arg) {
+                Some(elements) => elements.len() == names.len(),
+                // the check matched the length of the array with the names
+                None => matches!(self.typed(arg), Some(CheckedType::Array(element, _)) if matches!(*element, CheckedType::Node(_) | CheckedType::AnyNode)),
+            },
             _ => false,
         }
     }
@@ -328,7 +346,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Array(elements) => Some(elements.clone()),
             BodyExpressionKind::Path(path) => {
                 let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-                let bound = scope.digital.handles.get(&named).copied().filter(|bound| *bound != arg)?;
+                let bound = self.named_hardware(scope, named).filter(|bound| *bound != arg)?;
                 self.written_elements(scope, bound)
             }
             _ => None,
@@ -348,7 +366,11 @@ impl ValueLowering<'_, '_, '_> {
     fn bind_closure_parameter(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, arg: BodyExpressionId) -> bool {
         match self.state.design.pattern_node(pattern).kind.clone() {
             BodyPatternKind::Array(names) => {
-                let elements = self.written_elements(scope, arg).unwrap_or_default();
+                let Some(elements) = self.written_elements(scope, arg) else {
+                    let Some(nodes) = self.digital().element_nodes(scope, &names, arg) else { return false };
+                    nodes.into_iter().for_each(|node| node.bind(scope));
+                    return true;
+                };
                 names.into_iter().zip(elements).all(|(name, element)| self.bind_closure_parameter(scope, name, element))
             }
             BodyPatternKind::Identifier { .. } if self.names_a_handle(pattern) => {
@@ -392,7 +414,7 @@ impl ValueLowering<'_, '_, '_> {
         if matches!(self.typed(callee), Some(crate::types::CheckedType::Fn(..))) {
             return true;
         }
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(callee)).kind else { return false };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(callee)).kind else { return false };
         matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::CheckedType::Fn(..))))
     }
 

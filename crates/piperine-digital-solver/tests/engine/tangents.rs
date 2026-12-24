@@ -1,6 +1,6 @@
 //! The tangents the engine carries beside its values: a reaction differenced along what it reads, its commits in the queue, the records, and what a checkpoint gives back.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
@@ -15,14 +15,14 @@ use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::tangent::rounding::{RoundedCall, RoundedSite};
-use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, SampleTangents, Tangent, TangentCause, TangentSeed};
+use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, SampleTangents, RealTangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::DigitalTick;
 
 use super::engine_binding::EngineBinding;
 
 thread_local! {
     /// How many reactions of the devices here this thread called.
-    static CALLS: Cell<u32> = const { Cell::new(0) };
+    static CALLS: RefCell<u32> = const { RefCell::new(0) };
 }
 
 /// The field of an `f32`.
@@ -119,7 +119,7 @@ impl DeviceImplementation for Motions {
     }
 
     fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
-        CALLS.set(CALLS.get() + 1);
+        CALLS.with_borrow_mut(|calls| *calls += 1);
         let (p, x, third) = (frame.read::<f64>(ReadPosition::at(0))?, frame.read::<f64>(ReadPosition::at(1))?, frame.read::<f64>(ReadPosition::at(2))?);
         let site = |at| frame.commit_site(CommitSiteIndex::at(at));
         match reaction.position() {
@@ -244,7 +244,7 @@ impl TangentRun {
     /// Runs the instant `at`, which moves by `time`.
     pub(crate) fn instant(&mut self, at: DigitalTick, time: f64) -> Result<(), DigitalError> {
         if let Some(tangents) = self.engine.tangents_mut() {
-            tangents.give_samples(SampleTangents { scales: vec![2.0], time: vec![Tangent::Known(time)], samples: vec![Vec::new()] });
+            tangents.give_samples(SampleTangents { scales: vec![2.0], time: vec![RealTangent::Known(time)], samples: vec![Vec::new()] });
         }
         self.engine.run_instant(at, &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).map(|_| ())
     }
@@ -263,7 +263,7 @@ impl TangentRun {
     }
 
     /// The derivative of the real `m.<net>` holds.
-    pub(crate) fn tangent(&self, net: &str) -> Tangent {
+    pub(crate) fn tangent(&self, net: &str) -> RealTangent {
         let net = EngineBinding::net(&self.engine, &format!("m.{net}"));
         self.engine.tangents().expect("a run with gradients").carrier(0, net, 0)
     }
@@ -275,10 +275,10 @@ impl TangentRun {
     }
 
     /// Asserts that `tangent` is `expected` to 1e-8 of it.
-    pub(crate) fn assert_near(tangent: Tangent, expected: f64) {
+    pub(crate) fn assert_near(tangent: RealTangent, expected: f64) {
         match tangent {
-            Tangent::Known(known) => assert!((known - expected).abs() <= 1e-8 * expected.abs(), "{known} is not {expected}"),
-            Tangent::Missing(cause) => panic!("missing for {cause:?}, expected {expected}"),
+            RealTangent::Known(known) => assert!((known - expected).abs() <= 1e-8 * expected.abs(), "{known} is not {expected}"),
+            RealTangent::Missing(cause) => panic!("missing for {cause:?}, expected {expected}"),
         }
     }
 }
@@ -288,12 +288,12 @@ fn a_delayed_commit_moves_in_value_and_in_time() {
     // scaled = x * p and due = now + d * p: d(scaled)/dp = x = 3 and d(due)/dp = d = 1e-9
     let mut run = TangentRun::of(Motions::handle());
     run.fire("scale", 10);
-    assert_eq!(run.tangent("scaled"), Tangent::Known(0.0), "nothing landed yet");
+    assert_eq!(run.tangent("scaled"), RealTangent::Known(0.0), "nothing landed yet");
     let due = run.engine.tangents().and_then(|tangents| tangents.due(0)).expect("a commit is pending");
     TangentRun::assert_near(due, 1e-9);
     let at = DigitalTick(10 + TangentRun::TWO_NANOSECONDS.0);
     assert_eq!(run.engine.next_due(), Some(at));
-    let Tangent::Known(motion) = due else { panic!("the due time has a derivative") };
+    let RealTangent::Known(motion) = due else { panic!("the due time has a derivative") };
     run.instant(at, motion).expect("the instant runs");
     assert_eq!(run.value("scaled"), 6.0);
     TangentRun::assert_near(run.tangent("scaled"), 3.0);
@@ -305,8 +305,8 @@ fn a_commit_count_that_changes_has_no_derivative_and_names_its_reaction() {
     let mut run = TangentRun::of(Motions::handle());
     run.fire("count", 10);
     let cause = TangentCause::CommitsChange { instance: 0, reaction: 1 };
-    assert_eq!(run.tangent("single"), Tangent::Missing(cause));
-    assert_eq!(run.tangent("level"), Tangent::Missing(cause), "a net in doubt is missing whatever it holds");
+    assert_eq!(run.tangent("single"), RealTangent::Missing(cause));
+    assert_eq!(run.tangent("level"), RealTangent::Missing(cause), "a net in doubt is missing whatever it holds");
 }
 
 #[test]
@@ -322,7 +322,7 @@ fn a_commit_that_may_have_been_made_leaves_its_net_in_doubt() {
     TangentRun::assert_near(run.tangent("p"), 1.0);
     run.fire("count", 10);
     assert_eq!(run.engine.read(EngineBinding::net(&run.engine, "m.level")), [0], "no commit reached it");
-    assert_eq!(run.tangent("level"), Tangent::Missing(TangentCause::CommitsChange { instance: 0, reaction: 1 }));
+    assert_eq!(run.tangent("level"), RealTangent::Missing(TangentCause::CommitsChange { instance: 0, reaction: 1 }));
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn a_commit_that_is_not_real_sets_none() {
     // whole = trunc(p + 0.5) is 2 on both sides of p = 2
     let mut run = TangentRun::of(Motions::handle());
     run.fire("round", 10);
-    assert_eq!(run.tangent("whole"), Tangent::Known(0.0));
+    assert_eq!(run.tangent("whole"), RealTangent::Known(0.0));
     TangentRun::assert_near(run.tangent("beside"), 1.0);
 }
 
@@ -358,7 +358,7 @@ fn commits_due_together_that_move_apart_have_no_order() {
     let mut run = TangentRun::of(Motions::handle());
     run.fire("race", 10);
     let due = run.engine.tangents().and_then(|tangents| tangents.due(0));
-    assert_eq!(due, Some(Tangent::Missing(TangentCause::OrderChanges { instance: 0, reaction: 4 })));
+    assert_eq!(due, Some(RealTangent::Missing(TangentCause::OrderChanges { instance: 0, reaction: 4 })));
 }
 
 #[test]
@@ -370,7 +370,7 @@ fn each_record_has_a_derivative_of_its_own() {
     assert_eq!(records.len(), 2, "one for each real of each record, 0 included");
     assert_eq!((records[0].record.reaction, records[0].record.earlier, records[1].record.earlier), (5, 0, 1));
     TangentRun::assert_near(records[0].value, 3.0);
-    assert_eq!(records[1].value, Tangent::Known(0.0));
+    assert_eq!(records[1].value, RealTangent::Known(0.0));
 }
 
 #[test]
@@ -379,7 +379,7 @@ fn an_irreversible_reaction_is_refused_by_name() {
     let mut run = TangentRun::of(Sender::handle());
     run.fire("go", 10);
     assert_eq!(run.value("out"), 4.0);
-    let Tangent::Missing(cause) = run.tangent("out") else { panic!("the reaction cannot be called again") };
+    let RealTangent::Missing(cause) = run.tangent("out") else { panic!("the reaction cannot be called again") };
     assert_eq!(cause, TangentCause::CalledOnce { instance: 0, reaction: 0 });
     let words = cause.no_derivative(run.engine.plan()).expect("the cause is of the design");
     assert!(words.contains("`m` is IRREVERSIBLE"), "{words}");
@@ -391,8 +391,8 @@ fn a_jump_and_a_corner_have_no_derivative_and_a_steep_curve_has() {
     let mut run = TangentRun::of(Motions::handle());
     run.fire("shape", 10);
     let cause = TangentCause::NoSlope { instance: 0, call: RoundedCall::Reaction(6) };
-    assert_eq!(run.tangent("jump"), Tangent::Missing(cause));
-    assert_eq!(run.tangent("corner"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("jump"), RealTangent::Missing(cause));
+    assert_eq!(run.tangent("corner"), RealTangent::Missing(cause));
     TangentRun::assert_near(run.tangent("curve"), 10.0);
 }
 
@@ -402,7 +402,7 @@ fn a_rounded_read_loses_its_own_write_when_it_moves() {
     let site = |read, write, reason| RoundedSite { instance: 0, call: RoundedCall::Reaction(7), read, write, delay: false, cause: TangentCause::Given(reason) };
     let mut run = TangentRun::asking(Motions::handle(), |request| request.with_rounded(vec![site(0, 0, 4), site(1, 1, 5)], vec![0]));
     run.fire("round_off", 10);
-    assert_eq!(run.tangent("thin"), Tangent::Missing(TangentCause::Given(4)));
+    assert_eq!(run.tangent("thin"), RealTangent::Missing(TangentCause::Given(4)));
     TangentRun::assert_near(run.tangent("thick"), 1.0);
 }
 
@@ -411,7 +411,7 @@ fn an_f32_written_by_code_nobody_described_has_no_derivative() {
     let mut run = TangentRun::of(Motions::handle());
     run.fire("round_off", 10);
     let thin = EngineBinding::net(&run.engine, "m.thin");
-    assert_eq!(run.tangent("thin"), Tangent::Missing(TangentCause::Narrow { net: thin.0 }));
+    assert_eq!(run.tangent("thin"), RealTangent::Missing(TangentCause::Narrow { net: thin.0 }));
     TangentRun::assert_near(run.tangent("thick"), 1.0);
 }
 
@@ -422,7 +422,7 @@ fn a_retake_gives_the_same_tangents() {
     run.fire("integrate", 10);
     let first = run.engine.tangents().cloned();
     run.engine.restore(&before);
-    assert_eq!(run.tangent("integral"), Tangent::Known(0.0), "the tangents went back with the values");
+    assert_eq!(run.tangent("integral"), RealTangent::Known(0.0), "the tangents went back with the values");
     run.fire("integrate", 10);
     assert_eq!(run.engine.tangents().cloned(), first);
     let mark = run.engine.mark();

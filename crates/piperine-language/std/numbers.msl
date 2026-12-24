@@ -593,8 +593,8 @@ impl<const N: usize> UInt<N> {
 
 /// The associated constants of the signed integers (H.1).
 impl<const N: usize> Int<N> {
-    pub const MIN: Self = 1 << (N - 1);
-    pub const MAX: Self = !(1 << (N - 1));
+    pub const MIN: Self = -1 << (N - 1);
+    pub const MAX: Self = !(-1 << (N - 1));
     pub const BITS: u32 = N as u32;
 }
 

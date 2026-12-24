@@ -14,8 +14,9 @@
 //! y(T) = r T - r^2/(2 a)      dy/dr = T - r/a      dy/da = r^2/(2 a^2)
 //! ```
 //!
-//! and `y = a t^2/2` before it, read at 0.3 ms. `r` puts `t1` between two points of the grid and half a tick past a tick. The watches of `slew` read a `ddt`, which the first
-//! step after the output leaves the parabola may not resolve: the derivative after it is right or refused, and never another number.
+//! and `y = a t^2/2` before it, read at 0.3 ms. `r` puts `t1` between two points of the grid and half a tick past a tick. While the output
+//! follows, its distance to the input is 0, which is the level the watch of the catch-up waits for: whether that watch touches its level at `t1` cannot be told, so
+//! what it writes is lost, and the output has no derivative once it has left the input.
 //!
 //! `GradientLimited`: a ramp through `R` into a diode whose potential goes through `limit`, which ends at the potential itself. With `g` the conductance of the
 //! diode at the solution `v`:

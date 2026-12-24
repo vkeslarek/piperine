@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, Terminal, ValueType};
 
 use super::records::InlinedCall;
 use super::references::{BoundReference, ReferenceName};
@@ -65,6 +65,13 @@ pub(in crate::elaboration) enum InlinedArgument {
         parameter: DeclarationId,
         /// What it stands for.
         target: BodyExpressionId,
+    },
+    /// A name of an array pattern: a node of the array the caller named.
+    ElementNode {
+        /// The name.
+        parameter: DeclarationId,
+        /// The node.
+        node: Terminal,
     },
     /// A node that may be left out, or a value with one in a part (`analog/optional_nodes.rs`).
     HeldNodes {
@@ -138,6 +145,7 @@ impl InlinedArgument {
     pub(in crate::elaboration) fn parameter(&self) -> DeclarationId {
         match self {
             InlinedArgument::Handle { parameter, .. }
+            | InlinedArgument::ElementNode { parameter, .. }
             | InlinedArgument::HeldNodes { parameter, .. }
             | InlinedArgument::Reference { parameter, .. }
             | InlinedArgument::Bundle { parameter, .. }
@@ -155,6 +163,7 @@ impl InlinedArgument {
     pub(in crate::elaboration) fn bind(self, scope: &mut ElaboratorScope) {
         let parameter = self.parameter();
         scope.digital.handles.remove(&parameter);
+        scope.digital.element_nodes.remove(&parameter);
         scope.digital.references.remove(&ReferenceName::Declared(parameter));
         scope.digital.bundles.remove(&BundleName::Declared(parameter));
         scope.digital.texts.remove(&parameter);
@@ -168,6 +177,9 @@ impl InlinedArgument {
         match self {
             InlinedArgument::Handle { parameter, target } => {
                 scope.digital.handles.insert(parameter, target);
+            }
+            InlinedArgument::ElementNode { parameter, node } => {
+                scope.digital.element_nodes.insert(parameter, node);
             }
             InlinedArgument::HeldNodes { parameter, value } => scope.values.unrolled.bind_nodes(parameter, value),
             InlinedArgument::Reference { parameter, reference } => {
@@ -228,7 +240,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Whether `expression` is a function value that writes records and has no value of its own in `scope`: a call of it is run where
     /// it stands.
     pub(in crate::elaboration) fn is_emitting_callable(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         match &self.state.design.expression_node(expression).kind {
             // a closure of a type held as a number is written out where a name that stands for it is called (`value/numbered_functions.rs`)
             BodyExpressionKind::Closure { .. } => self.is_numbered(expression) || !Self::closures_write_records(scope) && self.functions().expression_emits(scope, expression),
@@ -274,7 +286,7 @@ impl DigitalLowering<'_, '_, '_> {
         if !self.is_emitting_callable(scope, expression) {
             return None;
         }
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         match self.state.design.expression_node(expression).kind.clone() {
             BodyExpressionKind::Closure { body, .. } => {
                 let (copies, lets) = self.values().copy_captured(scope, body);
@@ -412,8 +424,11 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.inlined_block(out, value, origin.clone()))
     }
 
-    /// The block that runs `statements` and gives `value`, `()` when there is none.
+    /// The block that runs `statements` and gives `value`, `()` when there is none; `value` itself when it runs none.
     pub(in crate::elaboration) fn inlined_block(&mut self, statements: Vec<LoweredStmt>, value: Option<LoweredExpr>, origin: IrOrigin) -> LoweredExpr {
+        if statements.is_empty() && let Some(value) = value {
+            return value;
+        }
         let value_type = value.map_or(ValueType::Unit, |value| self.type_of(value));
         self.emit(Expression::Block { statements, value }, value_type, origin)
     }
@@ -429,7 +444,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The names of the parameter `pattern` of the closure at `site` with the `argument` it takes, added to `given`: a name, one that takes
-    /// none, or an array pattern of nodes over an array written as a list of them (`|[a, b]| ddt(v(a, b))`). `None` after a diagnostic.
+    /// none, or an array pattern of nodes over an array of them (`|[a, b]| ddt(v(a, b))`). `None` after a diagnostic.
     fn closure_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (site, pattern): (BodyExpressionId, PatternId), argument: BodyExpressionId, given: &mut Vec<InlinedArgument>) -> Option<()> {
         match self.state.design.pattern_node(pattern).kind.clone() {
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
@@ -443,7 +458,10 @@ impl DigitalLowering<'_, '_, '_> {
                 self.store_local(scope, out, "closure._".to_string(), value);
             }
             BodyPatternKind::Array(names) if self.values().stands_for_its_argument(scope, pattern, argument) => {
-                let elements = self.values().written_elements(scope, argument).unwrap_or_default();
+                let Some(elements) = self.values().written_elements(scope, argument) else {
+                    given.extend(self.element_nodes(scope, &names, argument)?);
+                    return Some(());
+                };
                 for (name, element) in names.into_iter().zip(elements) {
                     self.closure_argument(scope, out, (site, name), element, given)?;
                 }
@@ -455,6 +473,25 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         Some(())
+    }
+
+    /// The names of the array pattern of `names` over the array of nodes `argument` names, each with its node; `_` takes none. `None`
+    /// after a diagnostic.
+    pub(in crate::elaboration) fn element_nodes(&mut self, scope: &ElaboratorScope, names: &[PatternId], argument: BodyExpressionId) -> Option<Vec<InlinedArgument>> {
+        // an array of no node has no run of nodes in the body
+        if names.is_empty() {
+            return Some(Vec::new());
+        }
+        let mut array = self.named_place(scope, argument);
+        while let Some(named) = self.referenced_array(scope, array).filter(|named| *named != array) {
+            array = self.named_place(scope, named);
+        }
+        let nodes = self.node_array_terminals(scope, array)?;
+        let named = names.iter().zip(nodes).filter_map(|(name, node)| match self.state.design.pattern_node(*name).kind {
+            BodyPatternKind::Identifier { binding, .. } => Some(InlinedArgument::ElementNode { parameter: binding, node }),
+            _ => None,
+        });
+        Some(named.collect())
     }
 
     /// The names of the parameter `pattern` of the closure at `site`, each a local of its part of `value`, added to `given`; their

@@ -6,7 +6,7 @@
 
 
 use piperine_language::pom::{DeclarationKind, Reflect};
-use piperine_language::types::{CheckedType, Types};
+use piperine_language::types::{Callee, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 
 /// A four-state value of four levels as two planes, with the operators of H.10 written as the library writes
@@ -90,6 +90,19 @@ impl Subject {
     }
 }
 
+/// Who runs an operator, as the checker records it for the lowering.
+struct OperatorCallee;
+
+impl OperatorCallee {
+    /// The callee recorded for the operation written `operation` in `source`, which must check clean.
+    fn of(source: &str, operation: &str) -> Option<Callee> {
+        let design = CheckedSource::design_of(source);
+        let types = CheckedSource::checked(&design, source);
+        let found = CheckedSource::expressions_reading(&design, &types, source, operation);
+        types.callee(*found.first().unwrap_or_else(|| panic!("no operation `{operation}` in {source}")))
+    }
+}
+
 /// What a checker's answer is held to.
 struct Verdict;
 
@@ -143,7 +156,125 @@ fn float_remainder_checks() {
     let (_, found) = CheckedSource::body_diagnostics("", "let x: f32 = 1.0; let y: f64 = 2.0; let m = x % y;");
     assert_eq!(CheckedSource::codes(&found), ["E0180"]);
     let (_, found) = CheckedSource::body_diagnostics("", "let m = true % false;");
-    assert_eq!(CheckedSource::codes(&found), ["E0180", "E0180"]);
+    // re-pinned from two: the operator takes no `bool`, which is one mistake however many operands show it (§1.5)
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+}
+
+#[test]
+fn an_operator_no_operand_of_which_it_takes_is_one_e0180() {
+    // §1.5: the operator takes no operand of the type, one mistake; the operation has no type, so the place it stands in adds none
+    for (items, body, at) in [
+        // re-pinned (T559): the missing `impl` is the operator's, so the operation is where it is said and not its first operand
+        ("", "let s = \"a\" + \"b\";", "\"a\" + \"b\""),
+        ("", "let s: bool = \"a\" + \"b\";", "\"a\" + \"b\""),
+        ("fn turned(a: f64) -> f64 { !a }", "let x = turned(1.0);", "!a"),
+        ("fn turned(a: str) -> str { -a }", "let x = turned(\"b\");", "-a"),
+    ] {
+        let (src, found) = CheckedSource::body_diagnostics(items, body);
+        assert_eq!(CheckedSource::codes(&found), ["E0180"], "{items} {body}: {found:?}");
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{items} {body}");
+    }
+    // an operation of `f64`s where an integer or another float is wanted is of the wrong type once, however long it is, and the
+    // operand that is of a third type is another mistake
+    let values = "let a: f64 = 1.0; let b: f64 = 2.0; let k = 3u8;";
+    for (body, at) in [
+        ("let x: u8 = a + b;", vec!["a"]),
+        ("let x: u8 = (a + b) * a - 2.0;", vec!["a"]),
+        ("let x: f32 = a * b;", vec!["a"]),
+        ("let x: u8 = a + 1;", vec!["a"]),
+        ("let x: u8 = k + b;", vec!["b"]),
+        ("let x: u8 = a + true;", vec!["a", "true"]),
+    ] {
+        let (src, found) = CheckedSource::body_diagnostics("", &format!("{values} {body}"));
+        assert_eq!(found.iter().map(|found| CheckedSource::snippet(&src, found)).collect::<Vec<_>>(), at, "{body}: {found:?}");
+        assert!(CheckedSource::codes(&found).iter().all(|code| code == "E0180" || code == "E0210"), "{body}: {found:?}");
+    }
+    // two mistakes are still two: the second operand has its own
+    let (_, found) = CheckedSource::body_diagnostics("", "let s = \"a\" + (1.0 + true);");
+    assert_eq!(CheckedSource::codes(&found), ["E0180", "E0180"], "{found:?}");
+}
+
+#[test]
+fn every_operator_is_the_call_of_its_impl() {
+    // T559, H.10 rule 1: the `impl`s of the left operand's type say who runs an operator, whatever kind of type it is: an `impl` with a
+    // body is recorded as the call, a bound as the call through it, and what the engine runs (an intrinsic `impl`, a derive) has none
+    let written = "struct Mass { grams: f64 }\nfn mass() -> Mass { Mass { grams: 1.0 } }\n\
+                   impl Add for Mass { fn add(self, r: Mass) -> Mass { Mass { grams: self.grams + r.grams } } }\n\
+                   impl Neg for Mass { fn neg(self) -> Mass { Mass { grams: 0.0 - self.grams } } }\n\
+                   impl PartialEq for Mass { fn eq(self, r: Mass) -> bool { self.grams == r.grams } fn ne(self, r: Mass) -> bool { self.grams != r.grams } }\n\
+                   enum Gate { Open, Shut }\nimpl Not for Gate { fn not(self) -> Gate { Gate::Shut } }\n";
+    for (body, operation) in [
+        ("let m = mass(); let n = m + m;", "m + m"),
+        ("let m = mass(); let n = -m;", "-m"),
+        ("let m = mass(); let n = m == m;", "m == m"),
+        ("let g = Gate::Open; let h = !g;", "!g"),
+    ] {
+        let callee = OperatorCallee::of(&CheckedSource::source(written, body), operation);
+        assert!(matches!(callee, Some(Callee::Method(_))), "`{operation}` is the call of a written `impl`: {callee:?}");
+    }
+    for (function, operation) in [("fn f<T: Add>(a: T, b: T) -> T { a + b }", "a + b"), ("fn f<T: PartialEq>(a: T, b: T) -> bool { a == b }", "a == b"), ("fn f<T: PartialOrd>(a: T, b: T) -> bool { a < b }", "a < b")] {
+        let callee = OperatorCallee::of(&CheckedSource::source(function, "let x = f(1u8, 2u8);"), operation);
+        assert!(matches!(callee, Some(Callee::Bound { .. })), "`{operation}` is the call through the bound: {callee:?}");
+    }
+    let derived = "#[derive(PartialEq, PartialOrd)] struct Point { x: u8 }\nfn point() -> Point { Point { x: 1 } }";
+    for (body, operation) in [
+        ("let a = 1.5; let x = a + a;", "a + a"),
+        ("let a = 3u8; let x = a & a;", "a & a"),
+        ("let a = 3u8; let x = a << 1;", "a << 1"),
+        ("let a = 3u8; let x = -a;", "-a"),
+        ("let a = true; let x = !a;", "!a"),
+        ("let a = \"a\"; let x = a < a;", "a < a"),
+        ("let a = Some(1u8); let x = a == a;", "a == a"),
+        ("let a = (1u8, true); let x = a == a;", "a == a"),
+        ("let a = [1u8, 2u8]; let x = a < a;", "a < a"),
+        ("let a = point(); let x = a < a;", "a < a"),
+    ] {
+        assert_eq!(OperatorCallee::of(&CheckedSource::source(derived, body), operation), None, "`{operation}` of `{body}` is run by the engine");
+    }
+}
+
+#[test]
+fn an_operator_no_impl_gives_is_one_e0180_at_the_operation() {
+    // T559, H.10 rule 1: one diagnostic, at the operation, that names the type and the trait it lacks, for every kind of type and every
+    // operator, and where a number is wanted of it as well
+    let items = "enum Mode { Low, High }\nstruct Plain { a: u4 }\nfn sq(x: f64) -> f64 { x * x }";
+    for (operation, found, lacks) in [
+        ("true + false", "`bool`", "`Add`"),
+        ("\"a\" - \"b\"", "`str`", "`Sub`"),
+        ("(1u8, 2u8) * (1u8, 2u8)", "`(u8, u8)`", "`Mul`"),
+        ("[1u8, 2u8] + [1u8, 2u8]", "`[u8; 2]`", "`Add`"),
+        ("Some(1u8) + Some(2u8)", "`Option<u8>`", "`Add`"),
+        ("Mode::Low + Mode::High", "`Mode`", "`Add`"),
+        ("-true", "`bool`", "`Neg`"),
+        ("-(1u8, 2u8)", "`(u8, u8)`", "`Neg`"),
+        ("!\"a\"", "`str`", "`Not`"),
+        ("1.0f64 & 2.0f64", "`f64`", "`BitAnd`"),
+        ("1.0f32 | 2.0f32", "`f32`", "`BitOr`"),
+        ("1.0f64 << 2", "`f64`", "`Shl`"),
+        ("(1u8, 2u8) >> 1", "`(u8, u8)`", "`Shr`"),
+        ("true < false", "`bool`", "`PartialOrd`"),
+        ("Mode::Low < Mode::High", "`Mode`", "`PartialOrd`"),
+        ("(1u8, true) < (1u8, true)", "`(u8, bool)`", "`PartialOrd`"),
+        ("Mode::Low == Mode::High", "`Mode`", "`PartialEq`"),
+        ("Plain { a: 1 } != Plain { a: 1 }", "`Plain`", "`PartialEq`"),
+        ("sq == sq", "`fn(f64) -> f64`", "`PartialEq`"),
+        ("1u8 && true", "`u8`", "`LogicalAnd`"),
+        ("(1u8, 2u8) || true", "`(u8, u8)`", "`LogicalOr`"),
+    ] {
+        for body in [format!("let x = {operation};"), format!("let x: u8 = {operation};")] {
+            let (src, given) = CheckedSource::body_diagnostics(items, &body);
+            assert_eq!(CheckedSource::codes(&given), ["E0180"], "{body}: {given:?}");
+            assert_eq!(CheckedSource::snippet(&src, &given[0]), operation, "{body}");
+            let message = &given[0].diagnostic.message;
+            assert!(message.contains(&format!("{found} has no {lacks}")), "{body}: {message}");
+        }
+    }
+    // the operator has an `impl` and the right operand is of another type: that operand is the mistake
+    for (operation, at) in [("1u8 + 2u16", "2u16"), ("1u8 & true", "true"), ("\"a\" < 1u8", "1u8"), ("1u8 << 1.0", "1.0")] {
+        let (src, given) = CheckedSource::body_diagnostics("", &format!("let x = {operation};"));
+        assert_eq!(CheckedSource::codes(&given), ["E0180"], "{operation}: {given:?}");
+        assert_eq!(CheckedSource::snippet(&src, &given[0]), at, "{operation}");
+    }
 }
 
 #[test]
@@ -244,6 +375,60 @@ fn logic_is_compiled_from_the_library_source() {
 }
 
 #[test]
+fn an_integer_literal_on_the_left_takes_the_width_the_right_operand_gives() {
+    // §1.4.9 and H.10 rule 1: `3 & l` is the call `BitAnd::bitand(3, l)` of `impl<const N: usize> BitAnd<Logic<N>, Logic<N>> for UInt<N>`,
+    // whose `N` the `Logic<4>` gives, so the literal is a `u4`, written in place or bound by a `let`; the path form is the same call
+    for operation in ["3 & l", "3 | l", "3 ^ l", "(3) & l", "BitAnd::bitand(3, l)"] {
+        assert_eq!(Subject::library_local_type(&format!("let l = Logic::from(5u4); let k = {operation};"), "k"), "Logic<4>", "{operation}");
+    }
+    assert_eq!(Subject::library_local_type("let l = Logic::from(5u4); let a = 3; let k = a & l;", "a"), "u4");
+    let generic = "fn low<const N: usize>(l: Logic<N>) -> Logic<N> { 1 & l }";
+    assert_eq!(Subject::LIBRARY.outcome(generic, "let k = low(q);"), [], "the width is the caller's own `N`");
+}
+
+#[test]
+fn an_integer_literal_on_the_left_that_does_not_fit_the_width_is_refused_at_the_literal() {
+    // §1.4.9: the one `impl` that takes `Logic<4>` makes the literal a `u4`, which does not hold 16: one `E0909`, naming the literal
+    for body in ["let k = 16 & q;", "let k = 16 | q;", "let a = 16; let k = a & q;"] {
+        Subject::LIBRARY.assert_refused("", body, "E0909", &["`16`", "`u4`"]);
+    }
+    // an `Int<_>` has no `impl` for a `Logic`
+    Subject::LIBRARY.assert_refused("", "let k = 3i4 & q;", "E0180", &[]);
+}
+
+/// The products of an integer and a `Gain` that a project writes for the integer types `types`.
+struct GainProducts;
+
+impl GainProducts {
+    /// `Gain` and an `impl Mul<Gain, _>` for each of `types`, whose result is that type.
+    fn items(types: &[&str]) -> String {
+        let impls: String = types.iter().map(|ty| format!("impl Mul<Gain, {ty}> for {ty} {{ fn mul(self, r: Gain) -> {ty} {{ self }} }}\n")).collect();
+        format!("struct Gain {{ level: u8 }}\n{impls}")
+    }
+
+    /// The type of `value * g`, `g` a `Gain`, over the `impl`s for `types`, which must check clean.
+    fn product(types: &[&str], value: &str) -> CheckedType {
+        CheckedSource::local_type(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")), "k")
+    }
+
+    /// The checker's answer to `value * g` over the `impl`s for `types`, as `(code, message)`.
+    fn outcome(types: &[&str], value: &str) -> Vec<(String, String)> {
+        CheckedSource::outcome(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")))
+    }
+}
+
+#[test]
+fn an_integer_literal_on_the_left_is_weighed_by_the_impls_that_take_the_right_operand() {
+    // §1.4.9: the one `impl` that takes both operands gives the literal its type; of two, the one whose type holds the value, then the one
+    // that takes the default `i32`; two left are `E0181`, and a value the one `impl` does not hold is `E0909` at the literal
+    assert_eq!(GainProducts::product(&["u8"], "3"), CheckedType::UnsignedInteger(8));
+    assert_eq!(GainProducts::product(&["u8", "u16"], "300"), CheckedType::UnsignedInteger(16));
+    assert_eq!(GainProducts::product(&["u8", "i32"], "3"), CheckedType::Integer(32));
+    Verdict::assert_one(&GainProducts::outcome(&["u8", "u16"], "3"), "two impls", "E0181", &["`*`", "integer type"]);
+    Verdict::assert_one(&GainProducts::outcome(&["u8"], "300"), "a value `u8` does not hold", "E0909", &["`300`", "`u8`"]);
+}
+
+#[test]
 fn an_associated_call_that_gives_no_const_argument_is_e0181_naming_its_function() {
     // §3.8.7: `Logic::default()` has nothing that gives the `N` of its `impl` when it is an operand of `==` with a
     // `Logic<1>`; the `E0181` names the function and writes the turbofish that would give it, never an empty name
@@ -330,9 +515,9 @@ fn name07_ac3_operator_applied_operands_no_impl_report_e0180() {
     }
     let found = CheckedSource::outcome(&CheckedSource::source(ARITHMETIC, "let x = amount(1.0) * true;"));
     Verdict::assert_one(&found, "an `Amount` times a `bool`", "E0180", &["`bool`"]);
-    // an ordering with no `PartialOrd` impl of the struct is still the mismatch of the built-in rule: `Plain` has no order
+    // re-pinned (T559): an ordering with no `PartialOrd` is refused as every other operator is, once and by the trait it lacks
     let found = CheckedSource::outcome(&CheckedSource::source(plain, "let x = plain() < plain();"));
-    assert!(found.iter().all(|(code, _)| code == "E0180") && !found.is_empty(), "an order on a struct with no `PartialOrd`: {found:?}");
+    Verdict::assert_one(&found, "an order on a struct with no `PartialOrd`", "E0180", &["`Plain`", "PartialOrd"]);
     // a type parameter without the bound: the message names the bound to write
     let unbounded = "fn twice<T>(a: T, b: T) -> T { a + b }\n";
     let found = model(unbounded);

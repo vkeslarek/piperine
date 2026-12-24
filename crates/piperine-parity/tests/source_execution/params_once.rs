@@ -574,6 +574,26 @@ fn a_setup_of_a_loop_read_in_a_filter_is_its_value() {
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("a setup read in a filter", "v(o)", Coordinate::OperatingPoint), 1.001 / 3.001, actual);
 }
 
+#[test]
+fn a_device_of_more_reads_than_a_group_has_the_value_and_the_partials_of_each() {
+    // 40 states are more reads than one evaluation of the block differentiates by, and each filter reads the setup, written once. At
+    // rest a filter gives its input: `i = v / 2 + v^2 / 2` against `(1 - v) / 1000 = i`, whose Newton needs every partial
+    let bench = DeviceBench::new(
+        "fn root(r: f64) -> f64 { let x = r; for k in 0..50 { x = 0.5 * (x + r / x); } x }
+        module Device(a: Electrical) { r: f64 = 4.0; let time = root(r); }
+        analog for Device {
+            let drawn = 0.0;
+            for k in 0..40 { drawn += laplace_nd::<1, 2>(v(a)) { num: [1.0], den: [1.0, time] } / 40.0; }
+            i(a, gnd) +> drawn / time + v(a) * v(a) / time;
+        }",
+    );
+    let mut running = bench.running();
+    let actual = DeviceBench::operating_point(&mut running).expect("the operating point solves");
+    // `500 v^2 + 501 v - 1 = 0`
+    let expected = ((501.0_f64 * 501.0 + 2000.0).sqrt() - 501.0) / 1000.0;
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("a device of 40 filters", "v(o)", Coordinate::OperatingPoint), expected, actual);
+}
+
 /// A compiled device type whose calls are counted, by function: every call goes on to the compiled one.
 struct CountedDevice {
     /// The compiled device type.

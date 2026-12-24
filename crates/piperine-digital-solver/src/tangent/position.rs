@@ -10,7 +10,7 @@ use super::doubt::ImmediateStatement;
 use super::held::{HeldReals, ParamTangents};
 use super::leaves::RealTable;
 use super::rounding::ToldRounding;
-use super::{CarrierTangents, ParamSeeds, SampleTangents, Tangent, TangentCause};
+use super::{CarrierTangents, ParamSeeds, SampleTangents, RealTangent, TangentCause};
 
 /// The tangents of an engine at one point. What is large is shared until it is written, so taking one copies little.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,11 +26,11 @@ pub(crate) struct TangentState {
     /// What the nets the analog side reads passed through in the instant.
     pub(super) passing: PassingTangents,
     /// By param: `dt/dp` of the earliest pending commit.
-    pub(super) due: Vec<Option<Tangent>>,
+    pub(super) due: Vec<Option<RealTangent>>,
     /// How what the instant about to run reads moves, as the owner gave it.
     pub(super) samples: Arc<SampleTangents>,
     /// By param: `dt/dp` of the instant being run.
-    pub(super) instant: Vec<Tangent>,
+    pub(super) instant: Vec<RealTangent>,
     /// The positions of the order whose functions read what moves otherwise than when they were last differentiated.
     pub(super) stale: BTreeSet<u32>,
     /// What the instances round, as the owner told it.
@@ -47,21 +47,21 @@ pub(crate) struct TangentState {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PassingTangents {
     /// By net that changed: by param, the reals of what it holds since that move.
-    held: BTreeMap<DigitalNetId, Vec<Vec<(u32, Tangent)>>>,
+    held: BTreeMap<DigitalNetId, Vec<Vec<(u32, RealTangent)>>>,
     /// By net that lost a value: the same of the first one it lost.
-    passed: BTreeMap<DigitalNetId, Vec<Vec<(u32, Tangent)>>>,
+    passed: BTreeMap<DigitalNetId, Vec<Vec<(u32, RealTangent)>>>,
 }
 
 impl PassingTangents {
     /// Notes that `net` changed at the end of a microstep to a value whose reals move by `tangents`, by param.
-    pub(super) fn changed(&mut self, net: DigitalNetId, tangents: Vec<Vec<(u32, Tangent)>>) {
+    pub(super) fn changed(&mut self, net: DigitalNetId, tangents: Vec<Vec<(u32, RealTangent)>>) {
         if let Some(lost) = self.held.insert(net, tangents) {
             self.passed.entry(net).or_insert(lost);
         }
     }
 
     /// The reals of the first value `net` lost that move with param `param`; `None` when it lost none.
-    pub(super) fn passed(&self, param: usize, net: DigitalNetId) -> Option<&[(u32, Tangent)]> {
+    pub(super) fn passed(&self, param: usize, net: DigitalNetId) -> Option<&[(u32, RealTangent)]> {
         self.passed.get(&net).and_then(|params| params.get(param)).map(Vec::as_slice)
     }
 }

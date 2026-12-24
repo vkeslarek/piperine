@@ -14,7 +14,7 @@ impl ModuleTyping<'_, '_> {
     /// The argument `arg` of a placement at the bundle port `port`: a bundle carrier of the port's `struct`, or a literal.
     pub(super) fn connect_bundle(&mut self, arg: BodyExpressionId, port: DeclarationId) {
         let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
-        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.unparenthesized(arg)).kind.clone() {
+        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.state.design.inside_parentheses(arg)).kind.clone() {
             if self.literal_names(path) != self.bundle_struct_of(port) {
                 let message = format!("a literal of `{}` is connected to a port of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), self.struct_name(self.bundle_struct_of(port)));
                 self.coded(file, "E0251", span, message, "bundle of another type");
@@ -59,7 +59,7 @@ impl ModuleTyping<'_, '_> {
         let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
         let CheckedType::Struct(nominal) = ty else { return };
         let wanted = Some(nominal.declaration);
-        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.unparenthesized(arg)).kind.clone() {
+        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.state.design.inside_parentheses(arg)).kind.clone() {
             if self.literal_names(path) != wanted {
                 let message = format!("a literal of `{}` is connected to the input {} of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), position + 1, self.struct_name(wanted));
                 self.coded(file, "E0251", span, message, "bundle of another type");
@@ -204,7 +204,7 @@ impl ModuleTyping<'_, '_> {
         for field in fields {
             let path = if prefix.is_empty() { field.name.text.clone() } else { format!("{prefix}.{}", field.name.text) };
             let Some(leaf) = self.state.design.bundle_leaves(port).iter().find(|leaf| leaf.path == path).cloned() else { continue };
-            let value = self.unparenthesized(field.value);
+            let value = self.state.design.inside_parentheses(field.value);
             match (self.state.design.expression_node(value).kind.clone(), leaf.nested) {
                 (BodyExpressionKind::Struct { fields: inner, class: StructClass::BundleLiteral, .. }, true) => self.connect_literal(&inner, port, &path, file),
                 (_, true) => {
@@ -277,14 +277,6 @@ impl ModuleTyping<'_, '_> {
             PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
             _ => None,
         }
-    }
-
-    /// `expr` with its parentheses peeled.
-    fn unparenthesized(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
     }
 
     /// The `struct` a literal's path names.

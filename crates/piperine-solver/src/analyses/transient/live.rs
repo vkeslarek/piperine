@@ -698,8 +698,8 @@ impl NetRead for LiveTransient {
         self.parts.as_ref()?.digital.net(id)
     }
 
-    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
-        self.parts.as_ref()?.digital.net_bytes(id)
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.parts.as_ref()?.digital.net_window(id, offset, length)
     }
 }
 

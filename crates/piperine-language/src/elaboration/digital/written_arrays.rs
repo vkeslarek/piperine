@@ -54,7 +54,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn element_at_its_index(&mut self, scope: &ElaboratorScope, indexed: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(indexed).kind else { return None };
         let base = self.written_element(scope, expression);
-        let array = self.referenced_array(scope, base).map_or(base, |array| self.peel_parentheses(array));
+        let array = self.referenced_array(scope, base).map_or(base, |array| self.state.design.inside_parentheses(array));
         if !self.is_written_array(array) {
             return None;
         }
@@ -191,7 +191,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The fault of an element of an array of no carrier, at the type `value_type` (§1 rule 11).
-    pub(super) fn fault_of_no_element(&mut self, value_type: &ValueType, origin: &IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn fault_of_no_element(&mut self, value_type: &ValueType, origin: &IrOrigin) -> LoweredExpr {
         let text = self.state.builder.text("the element is out of range for an array of 0 carriers (§1 rule 11)");
         let why = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
         self.values().emit_panic(why, None, value_type, origin.clone())

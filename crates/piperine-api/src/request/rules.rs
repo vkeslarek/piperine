@@ -5,7 +5,7 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, PointLimit, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -129,10 +129,18 @@ impl Rules<'_> {
         self.fault(self.keys.name_at, format!("run `{}`: a `{analysis}` run needs `{key}`", self.name), &format!("no `{key}`"))
     }
 
-    /// `key`, when given, must be greater than 0.
+    /// `key` must be a finite number: an end of a sweep.
+    fn finite(&self, key: &str, given: &RequestGiven<f64>) -> Result<(), Failure> {
+        if given.value.is_finite() {
+            return Ok(());
+        }
+        Err(self.fault(given.at, format!("run `{}`: `{key}` must be a finite number, found {}", self.name, given.value), "not finite"))
+    }
+
+    /// `key`, when given, must be greater than 0 and finite: no option gives infinity a meaning, a key left out is what bounds nothing.
     fn positive(&self, key: &str, given: &Option<RequestGiven<f64>>) -> Result<(), Failure> {
         match given {
-            Some(RequestGiven { value, at }) if !(*value > 0.0) => {
+            Some(RequestGiven { value, at }) if !(value.is_finite() && *value > 0.0) => {
                 Err(self.fault(*at, format!("run `{}`: `{key}` must be greater than 0, found {value}", self.name), "not greater than 0"))
             }
             _ => Ok(()),
@@ -149,19 +157,40 @@ impl Rules<'_> {
         }
     }
 
+    /// The tick of the run: its `resolution`, else the smallest.
+    fn tick(&self) -> f64 {
+        self.keys.resolution.as_ref().map_or(TransientAnalysisOptions::SMALLEST_STEP, |given| given.value)
+    }
+
+    /// `key`, when written, may not round to zero ticks of the resolution (§15 T2).
+    fn a_tick_or_more(&self, key: &str, given: &Option<RequestGiven<f64>>) -> Result<(), Failure> {
+        let tick = self.tick();
+        if let Some(step) = given
+            && (TickResolution { seconds_per_tick: tick }).tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1)
+        {
+            let message = format!("run `{}`: `{key}` is {:e} s, zero ticks of {tick:e} s", self.name, step.value);
+            return Err(self.fault(step.at, message, "zero ticks"));
+        }
+        Ok(())
+    }
+
+    /// A print grid over `span` seconds may not have more rows than the limit.
+    fn rows_within_limit(&self, span: f64) -> Result<(), Failure> {
+        let Some(step) = &self.keys.print_step else { return Ok(()) };
+        match PointLimit::rows(&self.name, step.value, span) {
+            Some(message) => Err(self.fault(step.at, message, "too many rows")),
+            None => Ok(()),
+        }
+    }
+
     /// A written `max_step` may not round to zero ticks of the resolution (§15 T2), and the smallest step, `dt_min`,
     /// may not lie above the largest: `max_step`, else the stop time over 100, on the tick grid and never under one
     /// tick (Appendix C.2.1).
     fn floor_under_ceiling(&self) -> Result<(), Failure> {
         let keys = self.keys;
         self.positive("max_step", &keys.max_step)?;
-        let tick = keys.resolution.as_ref().map_or(TransientAnalysisOptions::SMALLEST_STEP, |given| given.value);
-        if let Some(step) = &keys.max_step
-            && (TickResolution { seconds_per_tick: tick }).tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1)
-        {
-            let message = format!("run `{}`: `max_step` is {:e} s, zero ticks of {tick:e} s", self.name, step.value);
-            return Err(self.fault(step.at, message, "zero ticks"));
-        }
+        self.a_tick_or_more("max_step", &keys.max_step)?;
+        let tick = self.tick();
         let (Some(floor), Some(stop)) = (&keys.dt_min, &keys.stop) else { return Ok(()) };
         let largest = keys.max_step.as_ref().map_or(stop.value / 100.0, |step| step.value);
         let ceiling = TransientAnalysisOptions::grid_time(largest, tick).max(tick);
@@ -224,7 +253,7 @@ impl Rules<'_> {
             self.positive(key, given)?;
         }
         if let Some(RequestGiven { value, at }) = &keys.temp {
-            if !(*value > ABSOLUTE_ZERO) {
+            if !(value.is_finite() && *value > ABSOLUTE_ZERO) {
                 let message = format!("run `{}`: `temp` must be greater than {ABSOLUTE_ZERO} (degrees Celsius), found {value}", self.name);
                 return Err(self.fault(*at, message, "not above absolute zero"));
             }
@@ -278,12 +307,18 @@ impl Rules<'_> {
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", "dc"))?;
         let to = keys.to.as_ref().ok_or_else(|| self.missing("to", "dc"))?;
         let step = keys.step.as_ref().ok_or_else(|| self.missing("step", "dc"))?;
+        self.finite("from", from)?;
+        self.finite("to", to)?;
         if step.value == 0.0 || !step.value.is_finite() {
             return Err(self.fault(step.at, format!("run `{}`: `step` must not be 0", self.name), "a step of 0"));
         }
         if (to.value - from.value) * step.value < 0.0 {
             let message = format!("run `{}`: `step` {} points away from `to` ({} to {})", self.name, step.value, from.value, to.value);
             return Err(self.fault(step.at, message, "points away from `to`"));
+        }
+        if PointLimit::sweep(from.value, to.value, step.value).is_none() {
+            let message = format!("run `{}`: `step` {:e} from {} to {} gives more than {} points", self.name, step.value, from.value, to.value, PointLimit::MOST);
+            return Err(self.fault(step.at, message, "too many points"));
         }
         Ok(RequestAnalysis::Dc { sweep: sweep.value.clone(), from: from.value, to: to.value, step: step.value })
     }
@@ -315,7 +350,8 @@ impl Rules<'_> {
         let keys = self.keys;
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", &analysis.value))?;
         let to = keys.to.as_ref().ok_or_else(|| self.missing("to", &analysis.value))?;
-        if !(from.value > 0.0) {
+        self.finite("to", to)?;
+        if !(from.value.is_finite() && from.value > 0.0) {
             return Err(self.fault(from.at, format!("run `{}`: `from` must be greater than 0, found {}", self.name, from.value), "not greater than 0"));
         }
         if to.value < from.value {
@@ -325,11 +361,25 @@ impl Rules<'_> {
         Ok((from.value, to.value))
     }
 
+    /// The grid of the run may not give more frequencies from `from` to `to` than the limit.
+    fn counted(&self, grid: RequestGrid, from: f64, to: f64) -> Result<(), Failure> {
+        if PointLimit::frequencies(grid, from, to).is_some() {
+            return Ok(());
+        }
+        let (key, n, at) = match grid {
+            RequestGrid::PerDecade(n) => ("per_decade", n, self.keys.per_decade.as_ref().and_then(|g| g.at)),
+            RequestGrid::Points(n) => ("points", n, self.keys.points.as_ref().and_then(|g| g.at)),
+        };
+        let message = format!("run `{}`: `{key}` {n} from {from} to {to} hertz gives more than {} frequencies", self.name, PointLimit::MOST);
+        Err(self.fault(at, message, "too many frequencies"))
+    }
+
     /// An `ac` or a `noise` run: a grid and a range.
     fn frequency(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let grid = self.grid(analysis)?;
         let (from, to) = self.frequency_range(analysis)?;
+        self.counted(grid, from, to)?;
         if analysis.value == "ac" {
             return Ok(RequestAnalysis::Ac { from, to, grid });
         }
@@ -347,6 +397,7 @@ impl Rules<'_> {
         let z0 = self.impedances(ports.value.len())?;
         let grid = self.grid(analysis)?;
         let (from, to) = self.frequency_range(analysis)?;
+        self.counted(grid, from, to)?;
         Ok(RequestAnalysis::Sp { ports: ports.value.clone(), z0, from, to, grid })
     }
 
@@ -437,8 +488,10 @@ impl Rules<'_> {
         self.positive("period", &keys.period)?;
         self.positive("max_step", &keys.max_step)?;
         self.positive("print_step", &keys.print_step)?;
+        self.a_tick_or_more("print_step", &keys.print_step)?;
+        self.rows_within_limit(period.value)?;
         if let Some(RequestGiven { value, at }) = &keys.tstab {
-            if !(*value >= 0.0) {
+            if !(value.is_finite() && *value >= 0.0) {
                 return Err(self.fault(*at, format!("run `{}`: `tstab` must be at least 0, found {value}", self.name), "negative"));
             }
         }
@@ -457,11 +510,16 @@ impl Rules<'_> {
         self.positive("stop", &keys.stop)?;
         self.positive("max_step", &keys.max_step)?;
         self.positive("print_step", &keys.print_step)?;
+        self.a_tick_or_more("print_step", &keys.print_step)?;
         if let Some(from) = &keys.from {
             if !(from.value >= 0.0 && from.value < stop.value) {
                 let message = format!("run `{}`: `from` must be at least 0 and less than `stop` ({}), found {}", self.name, stop.value, from.value);
                 return Err(self.fault(from.at, message, "outside [0, stop)"));
             }
+        }
+        // with a table file the rows leave as they settle
+        if keys.table_file.is_none() {
+            self.rows_within_limit(stop.value - keys.from.as_ref().map_or(0.0, |from| from.value))?;
         }
         Ok(RequestAnalysis::Transient {
             stop: stop.value,

@@ -16,6 +16,36 @@ use piperine_ir::{Body, BranchKind, Expression, ExpressionId, Ir, Operator, IrOr
 
 use crate::print::{Text, ExpressionPrinter};
 
+/// A statement with the statements its expressions hold in blocks.
+pub(crate) struct StatementTree;
+
+impl StatementTree {
+    /// Whether `wanted` says yes of statement `root` or of one a block in its expressions holds.
+    pub(crate) fn holds(ir: &Ir, root: StatementId, wanted: impl Fn(StatementId) -> bool) -> bool {
+        let mut stmts = vec![root];
+        let mut seen: HashSet<ExpressionId> = HashSet::new();
+        while let Some(s) = stmts.pop() {
+            if wanted(s) {
+                return true;
+            }
+            let mut exprs = ir.statement(s).operands();
+            while let Some(e) = exprs.pop() {
+                if !seen.insert(e) {
+                    continue;
+                }
+                match ir.expression(e) {
+                    Expression::Block { statements: inner, value } => {
+                        stmts.extend(inner);
+                        exprs.extend(value);
+                    }
+                    other => ExpressionPrinter::children(ir, other, &mut exprs),
+                }
+            }
+        }
+        false
+    }
+}
+
 /// What a branch receives in the `analog` block.
 #[derive(Clone, Copy, Debug, Default)]
 struct ContributionReceived {
@@ -100,32 +130,7 @@ impl ContributionSums {
     pub fn holders(body: Body<'_>) -> BTreeSet<StatementId> {
         let ir = body.ir();
         let contributed: HashSet<StatementId> = body.contributions().iter().map(|c| c.statement).collect();
-        body.analog().unwrap_or(&[]).iter().copied().filter(|id| Self::holds(ir, *id, &contributed)).collect()
-    }
-
-    /// Whether statement `root` is a contribution of `contributed` or holds one in an expression.
-    fn holds(ir: &Ir, root: StatementId, contributed: &HashSet<StatementId>) -> bool {
-        let mut stmts = vec![root];
-        let mut seen: HashSet<ExpressionId> = HashSet::new();
-        while let Some(s) = stmts.pop() {
-            if contributed.contains(&s) {
-                return true;
-            }
-            let mut exprs = ir.statement(s).operands();
-            while let Some(e) = exprs.pop() {
-                if !seen.insert(e) {
-                    continue;
-                }
-                match ir.expression(e) {
-                    Expression::Block { statements: inner, value } => {
-                        stmts.extend(inner);
-                        exprs.extend(value);
-                    }
-                    other => ExpressionPrinter::children(ir, other, &mut exprs),
-                }
-            }
-        }
-        false
+        body.analog().unwrap_or(&[]).iter().copied().filter(|id| StatementTree::holds(ir, *id, |statement| contributed.contains(&statement))).collect()
     }
 
     /// Whether a branch can fault: a switch branch that receives both quantities (`E0418`).

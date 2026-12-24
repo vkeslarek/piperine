@@ -368,7 +368,7 @@ impl<'a> ParamStampCollector<'a> {
                 bound.analog.set_discrete(slot, to);
             }
         }
-        let stamps = bound.analog.assemble_dc(op, amb);
+        let stamps = bound.analog.linearize_dc(op, amb);
         for (slot, bytes) in &present {
             bound.analog.set_discrete(*slot, bytes);
         }

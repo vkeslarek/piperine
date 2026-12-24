@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use piperine_ir::{Derivative, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind};
 
 /// What makes a `ddt` leaf of a contribution a whole addend: the contribution is unconditional,
 /// and the body `let`s that bind a bare `ddt` call and are read only as whole addends.
@@ -36,17 +36,8 @@ impl AnalogLowering<'_, '_, '_> {
         if self.is_ddt(expr) {
             return Some(expr);
         }
-        let binding = self.read_binding(expr)?;
-        rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.peel_parentheses(v))).flatten()
-    }
-
-    /// The binding the path `expr` reads, if it is one.
-    fn read_binding(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map(|s| s.resolution)? {
-            PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_)) => Some(decl),
-            _ => None,
-        }
+        let binding = self.state.design.path_declaration(expr)?;
+        rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.state.design.inside_parentheses(v))).flatten()
     }
 
     /// The body `let`s of `module` that bind a bare `ddt(x)` call and whose every read, in `module`,
@@ -64,20 +55,20 @@ impl AnalogLowering<'_, '_, '_> {
             self.leaf_expressions(&rules, contribution.right, &mut found);
             leaves.extend(found);
         }
-        candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.read_binding(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
+        candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.state.design.path_declaration(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
     }
 
     /// The binding a `let` child of a module declares, when its value is a bare call of `ddt`.
     fn ddt_let_binding(&self, child: DeclarationId) -> Option<DeclarationId> {
         let DeclarationKind::Let(l) = &self.state.design.declaration_data(child).kind else { return None };
         let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind else { return None };
-        let value = self.peel_parentheses(l.value);
+        let value = self.state.design.inside_parentheses(l.value);
         self.is_ddt(value).then_some(*binding)
     }
 
     /// The leaves of the top-level `+`/`-` chain of `expr` that are whole addends or names.
     fn leaf_expressions(&self, rules: &LeafRules, expr: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
-        let inner = self.peel_parentheses(expr);
+        let inner = self.state.design.inside_parentheses(expr);
         match &self.state.design.expression_node(inner).kind {
             BodyExpressionKind::Binary { op: crate::pom::BinaryOperator::Add | crate::pom::BinaryOperator::Sub, left: lhs, right: rhs } => {
                 self.leaf_expressions(rules, *lhs, out);

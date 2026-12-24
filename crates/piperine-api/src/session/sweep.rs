@@ -9,6 +9,7 @@ use super::gradients::PointGradients;
 use super::run::AnalysisRun;
 use crate::failure::Failure;
 use crate::record::SweptPoint;
+use crate::request::PointLimit;
 use crate::table::Table;
 
 /// Runs a `dc` request.
@@ -28,9 +29,11 @@ impl<'s> DcSweepRunner<'s> {
     pub(super) fn solve(self, from: f64, to: f64, step: f64) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let swept = session.swept.clone().ok_or_else(|| Failure::Backend("a dc run resolved no param to sweep".into()))?;
-        // the tolerance on k absorbs the rounding of `(to - from) / step` (a whole number of steps
-        // that lands a hair under)
-        let count = ((to - from) / step + 1e-9).floor() as usize + 1;
+        // a request the host wrote itself has not passed by the request rules
+        let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
+            code: "P0010",
+            message: format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST),
+        })?;
         let mut points = Vec::with_capacity(count);
         let (label, at, finished) = (Arc::<str>::from(swept.label()), delivery.point.clone(), delivery.finished.clone());
         // the terms of each printed branch that is no potential branch: a resistive one, a charge one or both
@@ -55,7 +58,7 @@ impl<'s> DcSweepRunner<'s> {
                 .map_err(|error| Failure::from_fault("dc", error, None, &design))?;
             let circuit = solver.circuit();
             let held = session.held_params(circuit.bound().digital.plan(), &[])?;
-            let net = |path: &str| Session::discrete(circuit, path).or_else(|| Session::held_bytes(&held, path));
+            let net = |path: &str, range| Session::point_bytes(circuit, &held, path, range);
             // what a term adds to its branch at an equilibrium: its flow, and 0 for a charge, whose time derivative is zero there
             let term = |instance: &str, name: &str| circuit.bound().analog.accepted_flow(instance, name, true);
             let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);

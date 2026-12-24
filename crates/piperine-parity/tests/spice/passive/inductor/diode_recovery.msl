@@ -1,0 +1,14 @@
+//! Twin of `diode_recovery.cir`: a diode with a transit time and a series resistance recovering behind an inductor, up to the snap.
+use std::spice::diode::Diode;
+use std::spice::passive::{Inductor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+
+module DiodeRecovery() {
+    signal vin: Electrical;
+    signal m: Electrical;
+    signal a: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 10.8, v2: -30.0, td: 200n, tr: 5n, tf: 5n, pw: Some(1u) } };
+    let r1 = Resistor(vin, m) { r: 5.0 };
+    let l1 = Inductor(m, a) { l: 1u };
+    let d1 = Diode(a, gnd) { is: 1e-9, n: 1.6, rs: 20m, cjo: 200p, tt: 100n };
+}

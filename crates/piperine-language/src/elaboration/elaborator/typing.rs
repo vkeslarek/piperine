@@ -162,7 +162,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let mut arguments = arguments;
         // a function a trait declares runs for one type, which is `Self`, its first argument, and for the arguments the chosen
         // `impl` gives the trait's own parameters, the ones after it (§3.7.8)
-        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.is_trait_function(function), arguments.split_first())
+        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.state.design.is_trait_function(function), arguments.split_first())
             && let Some(owner) = self.state.design.declaration_data(function).parent
         {
             substitution.bind(owner, GenericValue::Type(ty.clone()));

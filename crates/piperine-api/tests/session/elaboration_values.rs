@@ -1,4 +1,4 @@
-//! Elaboration values run through `Session` (ELAB-06): a reference to a carrier that goes through the arms of a `match`, a function
+//! Elaboration values run through `Session`: a reference to a carrier that goes through the arms of a `match`, a function
 //! with an early return or a `let`, and a call given as the argument of the same function; a `let` of an array of carriers; a
 //! node a function gives; ranges and iterators as values; and the forms the front end's tests only elaborate, each run here to its
 //! value: guards, definitions, limits, references, chosen closures, texts, nodes, events and templates, and chains of `let`s. The
@@ -578,6 +578,106 @@ fn a_function_left_without_a_node_takes_the_way_written_for_it() {
 }
 
 #[test]
+fn nothing_after_the_exit_of_a_node_left_out_reads_the_node() {
+    // §1.5.16, §3.2.8: `p` is at 5 V and `q` at 2 V, so v(p, q) is 3. Left out, each body leaves with 7 before it reads the node; given, it
+    // goes on: 3 as the tail, 3 + 1 = 4 where it adds 1, 3 + 3 = 6 where it reads the node twice and 3 * 3 = 9 over three passes. With the
+    // exit in an operand: 1 + 3 = 4, 3 * 2 = 6, 5 + 3 + 3 = 11, 10 * 3 + 3 = 33, max(3, 1) = 3, and 7 + 3 = 10 after a block that sets 7.
+    let bodies = [
+        ("if b.is_none() { return 7.0; } v(a, b.unwrap())", 3.0),
+        ("if b.is_none() { return 7.0; }; let n = b.unwrap(); v(a, n)", 3.0),
+        ("if b.is_some() { } else { return 7.0; } let x = v(a, b.unwrap()); x + 1.0", 4.0),
+        ("match b { None => { return 7.0; } Some(_) => {} } v(a, b.unwrap())", 3.0),
+        ("let n = match b { Some(n) => n, None => return 7.0 }; v(a, n)", 3.0),
+        ("let n = if let Some(n) = b { n } else { return 7.0; }; v(a, n) + v(a, b.unwrap())", 6.0),
+        ("let x = match b { Some(n) => v(a, n), None => return 7.0 }; x + v(a, b.unwrap())", 6.0),
+        // the exit in a block whose value a `let` or an assignment takes
+        ("let y = { if b.is_none() { return 7.0; } v(a, b.unwrap()) }; y + 1.0", 4.0),
+        ("let y = { let Some(n) = b else { return 7.0; }; v(a, n) }; y + 1.0", 4.0),
+        ("let y = 0.0; y = { if b.is_none() { return 7.0; } v(a, b.unwrap()) }; y", 3.0),
+        // after an exit the run decides, in an arm of the run and in a loop
+        ("if v(a) > 100.0 { return 1.0; } if b.is_none() { return 7.0; } v(a, b.unwrap())", 3.0),
+        ("if v(a) > 100.0 { return 1.0; } let Some(n) = b else { return 7.0; }; v(a, n)", 3.0),
+        ("if v(a) > 1.0 { if b.is_none() { return 7.0; } return v(a, b.unwrap()); } 0.0", 3.0),
+        ("let s = 0.0; for k in 0..3 { if b.is_none() { return 7.0; } s += v(a, b.unwrap()); } s", 9.0),
+        // the exit in an operand: of an operator, of a call, of a method, of a condition, of a `match` and of an argument a call lifts
+        ("1.0 + { if b.is_none() { return 7.0; } v(a, b.unwrap()) }", 4.0),
+        ("({ if b.is_none() { return 7.0; } v(a, b.unwrap()) }) * 2.0", 6.0),
+        ("v(a) + { if b.is_none() { return 7.0; } v(a, b.unwrap()) } + v(a, b.unwrap())", 11.0),
+        ("scaled({ if b.is_none() { return 7.0; } v(a, b.unwrap()) }, v(a, b.unwrap()))", 33.0),
+        ("({ if b.is_none() { return 7.0; } v(a, b.unwrap()) }).max(1.0)", 3.0),
+        ("if ({ if b.is_none() { return 7.0; } v(a, b.unwrap()) > 1.0 }) { v(a, b.unwrap()) } else { 0.0 }", 3.0),
+        ("match ({ if b.is_none() { return 7.0; } Some(v(a, b.unwrap())) }) { Some(x) => x + v(a, b.unwrap()), None => 0.0 }", 6.0),
+        ("or_zero(1.0 + { if b.is_none() { return 7.0; } v(a, b.unwrap()) })", 4.0),
+        // after an exit the run decides, after an operand that assigns what the exit gives, and in the condition of a loop (0, 1.5, 3)
+        ("1.0 + { if v(a) > 100.0 { return 1.0; } if b.is_none() { return 7.0; } v(a, b.unwrap()) }", 4.0),
+        ("let s = 1.0; ({ s = 7.0; s }) + { if b.is_none() { return s; } v(a, b.unwrap()) }", 10.0),
+        ("let s = 0.0; while ({ if b.is_none() { return 7.0; } s < v(a, b.unwrap()) }) { s += 1.5; } s", 3.0),
+        // a `break`, and the `return` of a closure, which leaves the closure alone (1 + 6 = 7)
+        ("let s = 1.0; loop { s = 1.0 + { if b.is_none() { s = 7.0; break; } v(a, b.unwrap()) }; break; } s", 4.0),
+        ("let g = |x: f64| x + { if b.is_none() { return x + 6.0; } v(a, b.unwrap()) }; g(1.0)", 4.0),
+    ];
+    let count = bodies.len();
+    let functions: String = bodies.iter().enumerate().map(|(at, (body, _))| format!("fn read{at}(a: Electrical, b: Electrical?) -> f64 {{ {body} }}\n")).collect();
+    let reads: String = (0..count).map(|at| format!("potential(given[{at}]) +> read{at}(p, q); potential(left[{at}]) +> read{at}(p);\n")).collect();
+    let design = format!(
+        "module Source(p: Electrical) {{ volts: f64; }}\nanalog for Source {{ v(p) +> volts; }}\n\
+         fn scaled(x: f64, y: f64) -> f64 {{ 10.0 * x + y }}\nfn or_zero(x: f64?) -> f64 {{ x.unwrap_or(0.0) }}\n{functions}\
+         module Reads(p: Electrical, q: Electrical, given: [VSignal; {count}], left: [VSignal; {count}]) {{ }}\nanalog for Reads {{\n{reads}}}\n\
+         module Top() {{ signal p: Electrical; signal q: Electrical; signal given: [VSignal; {count}]; signal left: [VSignal; {count}];\n\
+         let sp = Source(p) {{ volts: 5.0 }}; let sq = Source(q) {{ volts: 2.0 }}; let reads = Reads(p, q, given, left); }}\n"
+    );
+    let wanted: Vec<(String, f64)> = bodies.iter().enumerate().flat_map(|(at, (_, given))| [(format!("Top.given[{at}]"), *given), (format!("Top.left[{at}]"), 7.0)]).collect();
+    ValueDesign::assert_operating_point(&design, &wanted.iter().map(|(name, value)| (name.as_str(), *value)).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_literal_an_exit_gives_has_the_type_the_closure_or_the_loop_gives() {
+    // §1.4.4, §1.8.8, §1.8.11: a literal of an early `return`, or of a `break`, takes the type of the other values, before it or after it.
+    // Each reads what is written: the literal where its exit runs and the argument where it does not.
+    let reads = [
+        ("|x: f64| { if x > 1.0 { return 7.0; } x }", [("g(2.0)", 7.0), ("g(0.5)", 0.5)]),
+        ("|x: f64| { if x > 1.0 { return x; } 7.0 }", [("g(2.0)", 2.0), ("g(0.5)", 7.0)]),
+        ("|x: f64| { if x > 1.0 { return 7.0; } 1.0 }", [("g(2.0)", 7.0), ("g(0.5)", 1.0)]),
+        ("|x: f64| { if x > 1.0 { return -7.0; } if x > 0.25 { return x; } 1.0 }", [("g(2.0)", -7.0), ("g(0.5)", 0.5)]),
+        ("|x: f32| { if x > 1.0 { return 7.0; } x }", [("g(2.0) as f64", 7.0), ("g(0.5) as f64", 0.5)]),
+        ("|x: u8| { if x > 1 { return 7; } x }", [("g(2) as f64", 7.0), ("g(1) as f64", 1.0)]),
+        ("|x: u8| { if x > 1 { return x; } 7 }", [("g(2) as f64", 2.0), ("g(1) as f64", 7.0)]),
+        ("|x: u8| { if x > 1 { return 7; } 3 }", [("g(2) as f64", 7.0), ("g(1) as f64", 3.0)]),
+        ("|x: u8| { if x > 1 { return Some(7); } Some(x) }", [("g(2).unwrap() as f64", 7.0), ("g(1).unwrap() as f64", 1.0)]),
+        ("|x: u8| { if x > 1 { return (7, 1.5); } (x, 2.5) }", [("g(2).0 as f64", 7.0), ("g(1).1", 2.5)]),
+        ("|x: f64| loop { if x > 1.0 { break 7.0; } break x; }", [("g(2.0)", 7.0), ("g(0.5)", 0.5)]),
+        ("|x: u8| loop { if x > 1 { break x; } break 7; }", [("g(2) as f64", 2.0), ("g(1) as f64", 7.0)]),
+    ];
+    let count = 2 * reads.len();
+    let mut lines = String::new();
+    let mut wanted: Vec<(String, f64)> = Vec::new();
+    for (at, (closure, calls)) in reads.iter().enumerate() {
+        for (offset, (call, value)) in calls.iter().enumerate() {
+            let place = 2 * at + offset;
+            lines.push_str(&format!("potential(x[{place}]) +> {{ let g = {closure}; {call} }};\n"));
+            wanted.push((format!("Top.x[{place}]"), *value));
+        }
+    }
+    let design = format!("module Reads(x: [VSignal; {count}]) {{ }}\nanalog for Reads {{\n{lines}}}\nmodule Top() {{ signal x: [VSignal; {count}]; let reads = Reads(x); }}\n");
+    ValueDesign::assert_operating_point(&design, &wanted.iter().map(|(name, value)| (name.as_str(), *value)).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_panic_for_a_node_left_out_stops_the_run_with_its_text() {
+    // §1 rule 11, §1.5.16: the body has no `return`, and what follows its `panic` reads the node nowhere
+    for body in ["if b.is_none() { panic(\"no node\"); } v(a, b.unwrap())", "let Some(n) = b else { panic(\"no node\") }; v(a, n)"] {
+        let design = format!("fn read(a: Electrical, b: Electrical?) -> f64 {{ {body} }}\nmodule Top() {{ signal p: Electrical; signal x: VSignal; }}\nanalog for Top {{ v(p) +> 5.0; potential(x) +> read(p); }}\n");
+        let (_directory, project) = ValueDesign::project(&design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["x".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{body}: {failure}"));
+        let Err(failure) = session.run(&mut Ignore) else { panic!("{body}: the run gave a value") };
+        let report = failure.to_string();
+        assert!(report.contains("E0105") && report.contains("no node"), "{body}: {report}");
+    }
+}
+
+#[test]
 fn the_methods_and_the_closures_over_a_node_a_function_may_be_left_without_run_for_the_node_given() {
     // §3.2.8, §3 rule 7, H.4: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `map` gives v(q) + 1 = 3 and, with the node left out, 9; with a
     // function named it gives 2 * 2 = 4. `and_then` gives v(q) = 2, above 1.5, and None, read as -1, for `r`. `or(c)` reads v(p, q) = 3
@@ -744,4 +844,74 @@ fn the_elements_of_an_array_written_in_place_are_references_of_every_form() {
     let expected = [("m0", 0.0), ("m1", 11.0), ("x", 12.0), ("y", 0.0), ("k0", 13.0), ("k1", 14.0), ("cb", 2.0), ("da", 3.0), ("db", 9.0)];
     assert_eq!(fields(first), expected.map(|(name, value)| (name.to_string(), value)));
     assert_eq!(fields(second), [("x", 21.0), ("y", 22.0)].map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a_generic_function() {
+    // §1.4.7, §11 rule 12: `other` is 1 and then 0, a constant of each iteration. `x[e][m]` is 1 + 10 e + m, so with 100 times the second
+    // the row 1 gives 11 + 100 * 12 = 1211 and the row 0 gives 1 + 100 * 2 = 201; at the operating point `delay` gives the value it reads.
+    // §1.2.3: `sums` adds the diagonal of the 2 by 2 matrix through a repeat of a repeat over `N`, 1 + 4 = 5.
+    for read in ["v(x[other][k])", "delay(x[other][k], 1n, None)", "v(x[again][k])", "delay(w[other][k], 1n, None)"] {
+        let design = format!(
+            "fn sums<const N: usize>(m: [[f64; N]; N]) -> f64 {{ let a = [[0.0; N]; N]; for i in 0..N {{ a[i][i] = 1.0; }} let t = 0.0; for i in 0..N {{ for j in 0..N {{ t += a[i][j] * m[i][j]; }} }} t }}\n\
+             module Rows<const N: usize>(y: [Electrical; 2], z: Electrical) {{ m: [[f64; N]; N]; let s = sums(m); signal x: [[Electrical; 2]; 2]; signal w: [[VSignal; 2]; 2]; }}\n\
+             analog<N> for Rows<N> {{\nv(z) +> s;\n\
+             for e in 0..2 {{ for k in 0..2 {{ let value = 1.0 + 10.0 * (e as f64) + (k as f64); v(x[e][k]) +> value; potential(w[e][k]) +> value; }} }}\n\
+             for end in 0..2 {{ let other = 1 - end; let again = other; let row = [0.0; 2]; for k in 0..2 {{ row[k] = {read}; }} v(y[end]) +> row[0] + 100.0 * row[1]; }}\n}}\n\
+             module Top() {{ signal y: [Electrical; 2]; signal z: Electrical; let rows = Rows::<2> {{ m: [[1.0, 2.0], [3.0, 4.0]] }}(y, z); }}\n"
+        );
+        ValueDesign::assert_operating_point(&design, &[("Top.y[0]", 1211.0), ("Top.y[1]", 201.0), ("Top.z", 5.0)]);
+    }
+    // one the run gives, or that a statement assigns, names no node
+    for named in ["let other = if v(y) > 0.5 { 1 } else { 0 };", "let other = 0; if v(y) > 0.5 { other = 1; }"] {
+        let design = format!("module Top() {{ signal x: [Electrical; 2]; signal y: Electrical; }}\nanalog for Top {{ v(x[0]) +> 1.0; v(x[1]) +> 2.0; {named} v(y) +> v(x[other]); }}\n");
+        let (_directory, project) = ValueDesign::project(&design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
+        let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(drop));
+        let Err(failure) = refused else { panic!("{named}: the design elaborated") };
+        assert!(failure.to_string().contains("E0188"), "{named}: {failure}");
+    }
+}
+
+#[test]
+fn an_array_pattern_of_a_law_names_the_nodes_of_the_ports_it_is_given() {
+    // §1.6.11, §14.1: `a` and `b` are the nodes of the device's array ports. 3 V and 1 V: 2 (3 - 1) = 4, and with the pair in one array
+    // 3 + 10 = 13. The device shorts `s` to `t`, 1 V over 1 kohm to ground: i = 1 mA and 2000 i = 2.
+    let device = "module Law<const N: usize, F: Fn([Electrical; N], [Electrical; N]) -> f64>(y: Electrical, p: [Electrical; N], n: [Electrical; N]) { law: F; short: bool = false; }\n\
+        analog<N, F> for Law<N, F> { if short { for k in 0..N { v(p[k], n[k]) +> 0.0; } } v(y) +> law(p, n); }\n";
+    let bench = "module Top() { signal a: Electrical; signal b: Electrical; signal s: Electrical; signal t: Electrical; signal x: Electrical; signal y: Electrical; signal z: Electrical;\n\
+        let one = Law(x, [a], [b]) { law: |[p], [n]| 2.0 * v(p, n) };\n\
+        let two = Law(y, [a, b], [gnd_a, gnd_b]) { law: |[p, q], _| v(p) + 10.0 * v(q) };\n\
+        let sensed = Law(z, [s], [t]) { law: |[p], [n]| 2000.0 * i(p, n), short: true };\n\
+        signal gnd_a: Electrical; signal gnd_b: Electrical; }\n\
+        analog for Top { v(a) +> 3.0; v(b) +> 1.0; v(s) +> 1.0; i(t) +> v(t) / 1000.0; v(gnd_a) +> 0.0; v(gnd_b) +> 0.0; }\n";
+    ValueDesign::assert_operating_point(&format!("{device}{bench}"), &[("Top.x", 4.0), ("Top.y", 13.0), ("Top.z", 2.0)]);
+}
+
+#[test]
+fn a_struct_that_holds_an_array_of_more_than_32_elements_is_carried() {
+    // §2: the last element of each array and the byte between them, 1 + 2 + 3 = 6
+    let design = "#[derive(Repr)]\nstruct Part { a: [f64; 40], b: u8, c: [[u8; 2]; 35] }\n\
+        module Top() { signal y: Electrical; signal s: Bit<Part> = Part { a: [1.0; 40], b: 2, c: [[3; 2]; 35] }; }\n\
+        analog for Top { v(y) +> s.a[39] + s.b as f64 + s.c[34][1] as f64; }\n";
+    ValueDesign::assert_operating_point(design, &[("Top.y", 6.0)]);
+}
+
+#[test]
+fn a_rate_a_reaction_reads_first_leaves_the_locals_of_the_analog_block_their_values() {
+    // §14.5: the input of the `ddt` binds `a`, and the block of `Top` binds locals of its own, of the same type and of another. The
+    // reaction reads the rate at 1 us, the slope of (3 t)^2 being 18 t. At 1.5 us the block gives 5 t + (5 t)^2 = 63.75, or 5, over the
+    // 18 the placement holds
+    let design = |statements: &str| format!("module Meter(x: f64) -> f64 {{ signal seen: Bit<f64> = 0.0; signal held: Tracked; let rate = ddt(held); seen }}\n\
+        analog for Meter {{ potential(held) +> x; }}\n\
+        digital for Meter {{ on at(1u) {{ seen <- rate; }} }}\n\
+        module Top() {{ signal go: Bit = true; signal o: Electrical; let step = {{ let a = 3.0e6 * now(); a * a }}; let y = Meter(step); }}\n\
+        analog for Top {{ {statements} }}\n\
+        digital for Top {{ on at(1500n) {{ emit(\"r\", o: (v(o) * 100.0).round()); }} }}\n");
+    for (statements, expected) in [
+        ("let five = 5.0e6 * now(); let six = five * five; v(o) +> 1.0e-6 * y + five + six;", 8175.0),
+        ("let held = go; let five = if held { 5.0 } else { 1.0 }; v(o) +> 1.0e-6 * y + five;", 2300.0),
+    ] {
+        assert_eq!(ValueDesign::emitted(&design(statements)), [("o".to_string(), expected)], "{statements}");
+    }
 }

@@ -153,7 +153,7 @@ impl<'a> KernelPrinter<'a> {
             binds.push(format!("let {freq} = 0.0;"));
         }
         let statements = lines.lines.join("\n");
-        if ["commits_.commit_element", "commits_.commit_drive", "commits_.arm"].iter().any(|form| statements.contains(form)) {
+        if ["commits_.commit_element", "commits_.commit_drive", "commits_.arm", "commits_.rearm"].iter().any(|form| statements.contains(form)) {
             return Err(self.digital.unsupported(&format!("reaction {k} with an element, drive or timer commit as a kernel")));
         }
         let reads = binds.iter().any(|line| line.contains("work_"));

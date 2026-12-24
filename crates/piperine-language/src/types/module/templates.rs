@@ -17,18 +17,29 @@ impl ModuleTyping<'_, '_> {
             return self.applied_template(expr, base, fields);
         }
         self.require_head_arguments(expr, module);
-        self.param_block(fields, None);
-        self.require_bound_params(expr, module, fields);
         // a template of a generic module names its arguments or lets them be inferred (§8.4.3); they travel with the template
-        let arguments = if self.state.design.declaration_data(module).generics_span.is_some() {
+        let substitution = if self.state.design.declaration_data(module).generics_span.is_some() {
             let expected = match expected {
                 Some(CheckedType::Module(wanted)) if wanted.declaration == module => Some(wanted),
                 _ => None,
             };
-            let substitution = self.generics().template_instantiation(expr, module, fields, expected)?;
-            self.generics().generic_signature(module).parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect()
+            match self.generics().template_instantiation(expr, module, fields, expected) {
+                Some(substitution) => Some(substitution),
+                None => {
+                    self.param_block(fields, None);
+                    self.require_bound_params(expr, module, fields);
+                    return None;
+                }
+            }
         } else {
-            Vec::new()
+            None
+        };
+        // each value of the block has the type its param has under those arguments, as at a placement
+        self.param_block(fields, substitution.as_ref());
+        self.require_bound_params(expr, module, fields);
+        let arguments = match &substitution {
+            Some(substitution) => self.generics().generic_signature(module).parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect(),
+            None => Vec::new(),
         };
         // the template's module is placed at elaboration, through a callable param whose module the checker never names
         self.reach(module);

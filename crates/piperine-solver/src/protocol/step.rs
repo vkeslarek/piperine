@@ -21,8 +21,8 @@ pub trait StepObserver {
 pub(crate) trait NetRead {
     /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: NetId) -> Option<&[u8]>;
-    /// The net's bytes as printed (`DigitalSide::net_bytes`).
-    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>>;
+    /// Part of the net's bytes as printed (`DigitalSide::net_window`).
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
 /// Adapts a discrete side to the type-erased step net reader.
@@ -33,8 +33,8 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
         self.0.net(id)
     }
 
-    fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
-        self.0.net_bytes(id)
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.0.net_window(id, offset, length)
     }
 }
 
@@ -88,6 +88,7 @@ impl VariableRead for NoVariables {
 /// One accepted step, by reference: valid for the call of `StepObserver::step` only.
 pub struct StepView<'a> {
     time: f64,
+    instant_time: f64,
     solution: &'a [f64],
     nets: &'a dyn NetRead,
     variables: &'a dyn VariableRead,
@@ -109,13 +110,24 @@ impl<'a> StepView<'a> {
             let nets = StepNets(discrete);
             let (variables, terms) = (StepVariables(analog), StepTerms(analog));
             let step = StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets);
-            observer.step(&step.with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms).with_gradients(gradients));
+            observer.step(&step.with_instant_time(time).with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms).with_gradients(gradients));
         }
     }
 
     /// Borrows the analog solution and discrete nets at an accepted time.
     pub(crate) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
-        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0, gradients: None }
+        StepView { time, instant_time: time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0, gradients: None }
+    }
+
+    /// The same view, of the instant the owner's clock reads `instant_time`.
+    fn with_instant_time(self, instant_time: f64) -> StepView<'a> {
+        StepView { instant_time, ..self }
+    }
+
+    /// The time of the instant of the step as the owner's clock reads it, seconds: where a run paused after this step is
+    /// said to be. [`StepView::time`] is the time of the row, which may differ from it by less than one tick.
+    pub fn instant_time(&self) -> f64 {
+        self.instant_time
     }
 
     /// The same view, of an instant whose last microstep is `microstep`.
@@ -164,10 +176,10 @@ impl<'a> StepView<'a> {
         self.nets.net(id)
     }
 
-    /// A discrete net's bytes as a host prints them: [`net`](StepView::net), and for an array net the bytes of every
-    /// element one after another, built per call.
-    pub fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
-        self.nets.net_bytes(id)
+    /// The `length` bytes of a discrete net from byte `offset` on, as a host prints them: the elements of an array net stand
+    /// one after another, and only the ones the range covers are read. `None` past the net's end.
+    pub fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.nets.net_window(id, offset, length)
     }
 
     /// The bytes of operating-point variable `name` of instance `instance` at this step (ABI §6.5); `None` for a

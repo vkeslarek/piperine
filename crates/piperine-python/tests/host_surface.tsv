@@ -313,6 +313,7 @@ Streams::finish_of	-	exception	stream selection is internal; subscribe narrows i
 Streams::keep	-	exception	stream selection is internal; subscribe narrows it
 Streams::of	-	exception	stream selection is internal; subscribe narrows it
 Streams::paths	-	exception	stream selection is internal; subscribe narrows it
+Streams::records	-	exception	stream selection is internal; subscribe narrows it
 Streams::read_paths	-	exception	stream selection is internal; subscribe narrows it
 Streams::reads_traces	-	exception	stream selection is internal; subscribe narrows it
 Table	Table	bound	the typed result table
@@ -417,8 +418,11 @@ OptimizeReport	OptimizeReport.best	bound	a field of the report
 OptimizeReport	OptimizeReport.margins	bound	a field of the report
 OptimizeReport	OptimizeReport.at_bounds	bound	a field of the report
 OptimizeReport	OptimizeReport.candidates	bound	a field of the report
+OptimizeReport	OptimizeReport.failed	bound	a field of the report
+OptimizeReport	OptimizeReport.not_simulated	bound	a field of the report
+OptimizeReport	OptimizeReport.iterations	bound	a field of the report
 OptimizeReport	OptimizeReport.stopped	bound	a field of the report
-OptimizeStop	OptimizeReport.stopped	bound	`converged` or `max_iterations`
+OptimizeStop	OptimizeReport.stopped	bound	`converged`, `flat` or `max_iterations`
 Batch	-	exception	the three methods of a project are the kinds of batch
 Batch::of	-	exception	the three methods of a project are the kinds of batch
 Batch::run	-	exception	the three methods of a project are the kinds of batch
@@ -512,3 +516,42 @@ RunOutcome	Outcome.gradients	bound	the gradients of a run that asked for them, `
 GradientEntry	Gradient.point	bound	a field of the entry
 GradientEntry::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
 Gradients::lost	-	exception	the lines the command line prints; Python reads the `NoGradient` of each entry
+InstanceInfo	InstanceInfo	bound	an instance
+InstanceInfo	InstanceInfo.docs	bound	a field of an instance
+InstanceInfo	InstanceInfo.module	bound	a field of an instance
+InstanceInfo	InstanceInfo.path	bound	a field of an instance
+NodeInfo	NodeInfo	bound	an analog node
+NodeInfo	NodeInfo.docs	bound	a field of an analog node
+NodeInfo	NodeInfo.nature	bound	a field of an analog node
+NodeInfo	NodeInfo.path	bound	a field of an analog node
+CarrierInfo	CarrierInfo	bound	a discrete carrier
+CarrierInfo	CarrierInfo.docs	bound	a field of a discrete carrier
+CarrierInfo	CarrierInfo.path	bound	a field of a discrete carrier
+CarrierInfo	CarrierInfo.value_type	bound	a field of a discrete carrier
+BranchInfo	BranchInfo	bound	a branch
+BranchInfo	BranchInfo.instance	bound	a field of a branch
+BranchInfo	BranchInfo.kind	bound	a field of a branch
+BranchInfo	BranchInfo.minus	bound	a field of a branch
+BranchInfo	BranchInfo.plus	bound	a field of a branch
+DriveInfo	DriveInfo	bound	a definition of a carrier
+DriveInfo	DriveInfo.docs	bound	a field of a definition of a carrier
+DriveInfo	DriveInfo.path	bound	a field of a definition of a carrier
+DocumentationInfo	DocumentationInfo	bound	a documented declaration
+DocumentationInfo	DocumentationInfo.docs	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.file	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.kind	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.line	bound	a field of a documented declaration
+DocumentationInfo	DocumentationInfo.name	bound	a field of a documented declaration
+AliasInfo	AliasInfo.docs	bound	a field of the alias
+ItemInfo	ItemInfo.docs	bound	a field of the item
+PortInfo	PortInfo.docs	bound	a field of the top port
+ParamInfo	ParamInfo.settable	bound	a field of the declared parameter
+ParamInfo	ParamInfo.default	bound	a field of the declared parameter
+ParamInfo	ParamInfo.docs	bound	a field of the declared parameter
+OperatingPointVariableInfo	OperatingPointVariableInfo.docs	bound	a field of the variable
+Metadata	Metadata.branches	bound	a field of the declared metadata
+Metadata	Metadata.carriers	bound	a field of the declared metadata
+Metadata	Metadata.documentation	bound	a field of the declared metadata
+Metadata	Metadata.drives	bound	a field of the declared metadata
+Metadata	Metadata.instances	bound	a field of the declared metadata
+Metadata	Metadata.nodes	bound	a field of the declared metadata

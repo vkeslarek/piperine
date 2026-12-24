@@ -53,7 +53,7 @@ fn through(r: f64) -> f64 { summed(r as u32) * 2.0 }
             .iter()
             .map(|step| match step.code {
                 PreparedCode::Item(_) => "value".to_string(),
-                PreparedCode::Statement(_) => step.given.iter().map(name).collect::<Vec<_>>().join(" "),
+                PreparedCode::Statement(_) | PreparedCode::Same { .. } => step.given.iter().map(name).collect::<Vec<_>>().join(" "),
             })
             .collect()
     }
@@ -256,7 +256,7 @@ fn long_code_stays_in_the_function_where_no_constant_decides_that_it_runs() {
     PreparedSource::assert_none("if v(p) > 10.0 { i(p) +> v(p) * paths(r as u32); }");
     PreparedSource::assert_none("if v(p) > 10.0 { let g = through(r); i(p) +> v(p) * g; }");
     PreparedSource::assert_none("i(p) +> if v(p) > 10.0 && summed(r as u32) > 1.0 { 1.0 } else { 0.0 };");
-    PreparedSource::assert_none("for k in 0..2 { i(p) +> v(p) * summed(r as u32); }");
+    PreparedSource::assert_none("let t = 0.0; for k in 0..2 { t += v(p) * summed(r as u32); } i(p) +> t;");
     PreparedSource::assert_none("let w = [1.0, 2.0]; i(p) +> w[v(p) as usize]; i(p) +> v(p) * paths(r as u32);");
     // straight-line code is computed ahead there, a fault of it held
     let source = PreparedSource::new("if v(p) > 10.0 { let g = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() }; i(p) +> g * v(p); }");
@@ -288,6 +288,30 @@ fn a_statement_that_faults_stops_the_long_step_after_it() {
     assert_eq!(values.steps().iter().map(|step| (step.stops, step.waits)).collect::<Vec<_>>(), [(true, false), (false, true), (false, false)]);
     let short = PreparedSource::new("if r > 64.0 { panic(\"r is too large\"); } let g = r.sqrt(); i(p) +> g * v(p);");
     assert!(short.plan().prepared().steps().iter().all(|step| !step.stops && !step.waits), "nothing waits for the fault");
+}
+
+#[test]
+fn a_value_written_again_is_computed_once() {
+    // the elaborator writes a module `let` again at each read by a placed filter: two `let`s of one form are one computation
+    let source = PreparedSource::new("let g = through(r); let h = through(r); i(p) +> g * v(p); i(p) +> h * v(p) * v(p);");
+    let plan = source.plan();
+    let steps = plan.prepared().steps();
+    assert_eq!(steps.iter().filter(|step| matches!(step.code, PreparedCode::Statement(_))).count(), 1, "{steps:?}");
+    assert_eq!(source.kept(plan.prepared()), 2, "both `let`s leave the block");
+    // another argument is another value
+    let other = PreparedSource::new("let g = through(r); let h = through(l); i(p) +> g * v(p); i(p) +> h * v(p) * v(p);");
+    assert_eq!(other.plan().prepared().steps().iter().filter(|step| matches!(step.code, PreparedCode::Statement(_))).count(), 2);
+}
+
+#[test]
+fn an_index_within_its_array_keeps_no_long_code_in_the_function() {
+    // each index lies within its array, a loop variable too, so the run reaches the setup after them; past the end it may not
+    for block in ["let w = [1.0, 2.0]; for k in 0..2 { i(p) +> w[k] * v(p); } let g = paths(r as u32); i(p) +> g * v(p);", "let w = [v(p), 2.0]; for k in 0..2 { w[k] += v(p); } let g = paths(r as u32); i(p) +> w[1] * g;"] {
+        let source = PreparedSource::new(block);
+        assert!(source.steps(source.plan().prepared()).contains(&"g".to_string()), "{block}");
+    }
+    let past = PreparedSource::new("let w = [v(p), 2.0]; for k in 0..3 { w[k] += v(p); } let g = paths(r as u32); i(p) +> w[1] * g;");
+    assert!(!past.steps(past.plan().prepared()).contains(&"g".to_string()));
 }
 
 /// The names a plan's shape gives its functions and what they read.

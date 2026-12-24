@@ -189,9 +189,14 @@ impl ExpressionTyping<'_, '_> {
                 Some(CheckedType::Module(module)) if self.modules().binds_an_instance(decl) => {
                     self.modules().instance_as_value(file, span, decl, module.declaration);
                 }
-                // a template's type is placed through (§8.4.4): a `let` of one the classifier did not name has its own
-                // diagnostic where its value is written
-                Some(CheckedType::Module(_)) => {}
+                // a template's type is placed through (§8.4.4): the module of a `let` that holds one is read from its text, and what
+                // hides it has its own diagnostic
+                Some(CheckedType::Module(_)) if self.state.diagnostics.count() > 0 => {}
+                Some(CheckedType::Module(_)) => {
+                    let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                    let message = format!("`{name}` is a template whose module its text does not name, so nothing is placed: a template is written in place, or read from a name, a field or a function of module type (§8.4.4)");
+                    self.coded(file, "E0180", span, message, "a template of no known module");
+                }
                 // the callee's position requires a function (or a template, which places): any other type is a mismatch (§1.5)
                 Some(found) => {
                     let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();

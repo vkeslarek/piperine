@@ -26,7 +26,7 @@ pub enum StepEnd {
 
 impl StepEnd {
     /// Every end a step can have.
-    pub const ALL: [StepEnd; 12] = [
+    pub const ALL: [StepEnd; 13] = [
         StepEnd::Landing(SideLandingCause::AnalogReadChanged),
         StepEnd::Landing(SideLandingCause::ContinuousRead),
         StepEnd::Landing(SideLandingCause::DeclaredReach),
@@ -34,6 +34,7 @@ impl StepEnd {
         StepEnd::Landing(SideLandingCause::HostWaiter),
         StepEnd::Landing(SideLandingCause::HostStop),
         StepEnd::Landing(SideLandingCause::HostCancel),
+        StepEnd::Landing(SideLandingCause::Observed),
         StepEnd::Crossing,
         StepEnd::MaxStep,
         StepEnd::Cap,
@@ -170,8 +171,8 @@ mod tests {
         let statistics = FilledStatistics::filled();
         let summed: u64 = StepEnd::ALL.iter().map(|end| statistics.ended(*end)).sum();
         assert_eq!(statistics.accepted(), summed);
-        assert_eq!(statistics.accepted(), 78, "1 + 2 + ... + 12");
-        assert_eq!(statistics.ended(StepEnd::Cap), 10);
+        assert_eq!(statistics.accepted(), 91, "1 + 2 + ... + 13");
+        assert_eq!(statistics.ended(StepEnd::Cap), 11);
     }
 
     #[test]
@@ -185,7 +186,7 @@ mod tests {
 
     #[test]
     fn the_sampling_share_is_continuous_read_landings_over_accepted_steps() {
-        assert_eq!(FilledStatistics::filled().sampling_share(), 2.0 / 78.0);
+        assert_eq!(FilledStatistics::filled().sampling_share(), 2.0 / 91.0);
         assert_eq!(StepStatistics::default().sampling_share(), 0.0);
     }
 

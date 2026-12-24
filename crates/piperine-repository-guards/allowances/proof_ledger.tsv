@@ -4,8 +4,6 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source
-spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
 # host-ii C20 (done): the rule it proved, a resistor as tf input is P0010, was superseded by 48409594c (a non-source input is driven by a unit current); spec-closure phase 2 fix round 5 (V23R3-3) renamed the test to what it now proves, tf_input_is_a_voltage_source_or_an_instance_driven_by_a_unit_current.
@@ -56,3 +54,7 @@ msl-fixes	C65	run scat names no test unwrap_and_expect_of_some_give_the_payload
 msl-fixes	C67	run scat names no test expect_of_none_faults_with_its_message
 # spec-closure T338 (OWN-01): a definition of a whole array runs, so the refused form generics C120 proved is gone; a_whole_array_definition_drives_every_element holds what stands.
 generics	C120	run typescarrarr names no test a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187
+# gradients T37 (the Book's listing, not written yet): the proof names the test the task writes; the row is deleted as the test lands (the stale check enforces it).
+gradients	C41	run book names no test host::the_gradient_of_an_edge_is_listed_and_runs
+# gradients T33: `method = "gradient"` runs now, so the refusal C45 proved is gone; smo11_ac7_method_gradient_ends_at_the_same_optimum_in_fewer_candidates holds what stands.
+sweeps-montecarlo-optimization	C45	run api-host names no test batch_optimize::smo11_ac7_method_gradient_is_refused_by_name

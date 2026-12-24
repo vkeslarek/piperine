@@ -6,7 +6,7 @@
 //! and the records of the DPWM's `Never` monitor. Expected values come from SPEC §2 (the
 //! regulation bound), §7 and §8, never from a run.
 //!
-//! The last test runs the package's own `startup` for 50 us with and without `gradients` and holds the two to the same bytes (GRD-11).
+//! The last test runs the package's own `startup` for 50 us with and without `gradients` and holds the two to the same bytes.
 #![cfg(unix)]
 
 use std::cell::RefCell;

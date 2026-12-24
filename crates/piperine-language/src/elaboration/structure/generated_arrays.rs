@@ -151,7 +151,7 @@ impl StructureLowering<'_, '_, '_> {
             return Some(places.clone());
         }
         known.of(item)?;
-        let loops = self.generation_loops(item);
+        let loops = self.state.design.generation_loops(item);
         if loops.is_empty() {
             return None;
         }
@@ -170,7 +170,7 @@ impl StructureLowering<'_, '_, '_> {
             .structure
             .generated
             .never_elaborated()
-            .filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_)) && !self.generation_loops(*item).is_empty())
+            .filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_)) && !self.state.design.generation_loops(*item).is_empty())
             .collect();
         self.state.design.module_items(&items)
     }

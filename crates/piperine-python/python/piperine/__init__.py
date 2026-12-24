@@ -25,7 +25,7 @@ from .errors import (
 )
 from .fourier import Fourier, FourierTable, Harmonic
 from .gradients import Gradient, Gradients, NoGradient
-from .metadata import AliasInfo, ItemInfo, Metadata, OperatingPointVariableInfo, ParamInfo, PortInfo, SiteInfo, StreamInfo
+from .metadata import AliasInfo, BranchInfo, CarrierInfo, DocumentationInfo, DriveInfo, InstanceInfo, ItemInfo, Metadata, NodeInfo, OperatingPointVariableInfo, ParamInfo, PortInfo, SiteInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
 from .session import AnalogCounts, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
@@ -61,7 +61,13 @@ __all__ = [
     "Instant",
     "IoError",
     "ItemInfo",
+    "BranchInfo",
+    "CarrierInfo",
+    "DocumentationInfo",
+    "DriveInfo",
+    "InstanceInfo",
     "Metadata",
+    "NodeInfo",
     "MonteCarloReport",
     "NoRunError",
     "NOW",

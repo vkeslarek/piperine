@@ -106,9 +106,14 @@ pub fn saturation_factor_band_gap(
 
 /// The critical voltage of a junction, from its emission voltage `emission_voltage` (`n * vt`) and its saturation current:
 /// `vte * ln(vte / (sqrt(2) * is))`, the first iterate of the limiting and the seed of `limit`.
+/// A junction without a saturation current has no knee: the formula is infinite there and no iterate, so it starts at 0.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub fn critical_voltage(emission_voltage: f64, saturation_current: f64) -> f64 {
-    emission_voltage * (emission_voltage / (2.0_f64.sqrt() * saturation_current)).ln()
+    if saturation_current > 0.0 {
+        emission_voltage * (emission_voltage / (2.0_f64.sqrt() * saturation_current)).ln()
+    } else {
+        0.0
+    }
 }
 
 /// The depletion charge of a junction at `voltage`: `czero * pot * (1 - arg^(1 - m)) / (1 - m)` below `coefficient * pot`,

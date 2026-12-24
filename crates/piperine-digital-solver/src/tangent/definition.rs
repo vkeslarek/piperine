@@ -21,7 +21,7 @@ use super::held::WrittenPlace;
 use super::leaves::{RealBytes, RealPlace};
 use super::lost::LostReach;
 use super::rounding::RoundedCall;
-use super::{CarrierTangents, Tangent, TangentCause};
+use super::{CarrierTangents, RealTangent, TangentCause};
 
 /// The nets a walk settled, as the functions of the order read them.
 pub(crate) struct SettledWalk<'w> {
@@ -37,7 +37,7 @@ pub(crate) struct SettledWalk<'w> {
 
 /// What a net, or an element of an array net, holds of the derivatives with respect to one param: its doubt, and the reals that
 /// move.
-pub(super) type HeldPlace = (Option<Doubt>, Vec<(RealPlace, Tangent)>);
+pub(super) type HeldPlace = (Option<Doubt>, Vec<(RealPlace, RealTangent)>);
 
 /// One function of a walk, to call again.
 struct DefinitionPoint<'d, 'w> {
@@ -299,7 +299,7 @@ impl CarrierTangents {
         if doubt != before.0 {
             return true;
         }
-        let of = |list: &[(RealPlace, Tangent)], real: RealPlace| list.iter().find(|(place, _)| *place == real).map_or(Tangent::Known(0.0), |(_, tangent)| *tangent);
+        let of = |list: &[(RealPlace, RealTangent)], real: RealPlace| list.iter().find(|(place, _)| *place == real).map_or(RealTangent::Known(0.0), |(_, tangent)| *tangent);
         let bytes = store.value_at(place.net, place.element);
         let same = |real: RealPlace| self.rounding(param, RealBytes::at(bytes, real.leaf).unwrap_or(0.0)).same(of(&before.1, real), of(&now, real));
         !before.1.iter().chain(&now).all(|(real, _)| same(*real))

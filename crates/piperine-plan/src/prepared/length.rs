@@ -1,7 +1,7 @@
 //! [`CodeLength`]: how long a piece of code may run, by its form alone. Straight-line code runs each of its operations once, so its
-//! length is their number, those of the functions it calls included. Code that reaches a loop, a recursive call or a call of a
-//! function value has none: the bounds of a run (the iterations of one loop, the depth of a recursion) bound neither nested loops
-//! nor a recursion that calls itself twice.
+//! length is their number, those of the functions it calls included, and a loop over a range written as numbers runs its body once
+//! per pass. Code that reaches another loop, a recursive call or a call of a function value has none: the bounds of a run (the
+//! iterations of one loop, the depth of a recursion) bound neither nested loops nor a recursion that calls itself twice.
 
 use std::collections::BTreeMap;
 
@@ -43,7 +43,9 @@ impl<'ir> CodeLength<'ir> {
             return *length;
         }
         let kind = self.ir.expression(e);
+        let passes = self.passes(kind);
         let own = match kind {
+            Expression::ForRange { .. } if passes.is_some() => 1,
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::CallValue { .. } => Self::UNBOUNDED,
             // making a closure runs none of its body
             Expression::Closure { .. } => return 1,
@@ -52,9 +54,19 @@ impl<'ir> CodeLength<'ir> {
             _ => 1,
         };
         let operands = kind.operands().into_iter().fold(own, |length, operand| length.saturating_add(self.of(operand)));
-        let length = kind.statements().iter().fold(operands, |length, statement| length.saturating_add(self.of_statement(*statement)));
+        let body = kind.statements().iter().fold(0, |length: u64, statement| length.saturating_add(self.of_statement(*statement)));
+        let length = operands.saturating_add(body.saturating_mul(passes.unwrap_or(1)));
         self.expressions.insert(e, length);
         length
+    }
+
+    /// The most passes a loop over a range written as numbers makes; `None` for any other form.
+    fn passes(&self, kind: &Expression) -> Option<u64> {
+        let Expression::ForRange { low, high, .. } = kind else { return None };
+        match (self.ir.expression(*low), self.ir.expression(*high)) {
+            (Expression::Integer(low), Expression::Integer(high)) => u64::try_from(high.saturating_sub(*low).saturating_add(1).max(0)).ok(),
+            _ => None,
+        }
     }
 
     /// The length of `statement`.

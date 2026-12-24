@@ -56,6 +56,8 @@ pub(crate) struct DeviceRun {
     pub(super) design_locates: bool,
     /// The crossings the host waits for.
     pub(super) host_crossings: HostCrossings,
+    /// The crossings nothing hears in the step being taken: they are not located.
+    pub(super) closed: Vec<crate::protocol::EventNetId>,
     /// The attempts of the current step that went past a crossing.
     pub(super) located: Option<Located>,
     /// The last landing whose solution did not cross: the step from it, once it missed again,
@@ -72,6 +74,12 @@ pub(crate) struct DeviceRun {
 }
 
 impl DeviceRun {
+    /// The crossings the attempts from now on do not locate.
+    pub(crate) fn close_crossings(&mut self, closed: &[crate::protocol::EventNetId]) {
+        self.closed.clear();
+        self.closed.extend_from_slice(closed);
+    }
+
     /// The run of a transient with `options` before its first step: the clock at the start, the
     /// session's tick length `spt`, the digital nets' names, and whether a `CROSS` watch is located.
     pub(super) fn new(options: &TransientAnalysisOptions, sample_point: f64, net_names: std::sync::Arc<[String]>, locates: bool) -> DeviceRun {
@@ -94,6 +102,7 @@ impl DeviceRun {
             locates,
             design_locates: locates,
             host_crossings: HostCrossings::default(),
+            closed: Vec::new(),
             located: None,
             missed: None,
             retaken: None,
@@ -211,6 +220,28 @@ impl TransientSolver<'_> {
         self.system.circuit.evaluates_analog(self.system.context.reads_variables)
     }
 
+    /// Whether the analog functions are evaluated for the variables the host reads alone.
+    pub(crate) fn device_only_observes(&self) -> bool {
+        !self.system.circuit.evaluates_analog(false)
+    }
+
+    /// Whether a variable the host may read moves with the time.
+    pub(crate) fn device_variables_read_time(&self) -> bool {
+        self.system.circuit.abi.analog.variables_read_time()
+    }
+
+    /// Evaluates the variables the host reads again at the last operating-point solution, on the discrete values as they stand.
+    pub(crate) fn device_refresh_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
+        let Some(x) = &run.op else { return Ok(()) };
+        let amb = self.operating_point_ambient();
+        self.device_bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb)
+    }
+
+    /// What the functions read of the operating point a transient starts from.
+    fn operating_point_ambient(&self) -> SolveEnvironment {
+        SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() }
+    }
+
     /// One equilibrium round of the transient's operating point: the DC plan
     /// with the circuit's nodes held, started from each pin's `init` (the first round)
     /// or from the last round's solution; then the assembly accepts it.
@@ -242,8 +273,7 @@ impl TransientSolver<'_> {
             solved?
         };
         run.op = Some(x.clone());
-        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
-        Ok((x, amb))
+        Ok((x, self.operating_point_ambient()))
     }
 
     /// The solution vector `x` by variable, as a DC result holds it.

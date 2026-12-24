@@ -45,7 +45,7 @@ use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::gradient::TangentSolve;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -471,7 +471,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             self.collect(SideAnalysisKind::Transient);
 
             // Steps 3 and 4: one analog attempt to t_c.
+            let mut closed = ClosedCrossings::default();
             let accepted = if unknowns {
+                if let Some(start) = &c.discrete {
+                    closed = self.discrete.closed_crossings(start, tick_c);
+                }
+                self.analog.close_crossings(&closed.over_the_step);
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
@@ -496,6 +501,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 AcceptedSolution::default()
             };
             self.samples = accepted.samples;
+            // a step retaken to a crossing whose guard turned out false there ends at no time point (docs/spec §13 rule 5)
+            let silent = retaken
+                && matches!(advanced, AdvanceOutcome::Reached)
+                && !accepted.fired.is_empty()
+                && accepted.fired.iter().all(|net| closed.at_the_end.contains(net));
+            let settle = settle && !silent;
             // what the host waits for that arrives with the step: a time point, whatever the instant is a landing for
             let mut arrival = accepted.host_crossings;
             arrival.extend(self.host.iter().flat_map(|host| host.times_at(tick_c)));
@@ -575,11 +586,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// tick a host pauses the run at, or `stop_tick`, the end of the run.
     fn plan_step(&mut self, forced: Option<Tick>, target: Tick, stop_tick: Tick, unknowns: bool) -> Result<PlannedStep> {
         let now_tick = self.now_tick;
+        // the variables of the host alone bound no step, unless one moves with the time
+        let bounded = unknowns && self.analog.bounds_steps();
         let mut bound = ProposalBound::Stop;
         let mut raised = false;
         let mut tick_c = match forced {
             Some(t) => t,
-            None if unknowns => {
+            None if bounded => {
                 let pause = (target < stop_tick).then_some(target);
                 let next_due = self.discrete.next_due().into_iter().chain(pause).min().map(|tick| self.offset(tick));
                 let proposed = self.analog.propose(self.now_offset(), self.offset(stop_tick), next_due);
@@ -596,9 +609,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         };
         // Step 2: the discrete instants before t_c, stopping before a landing.
         let (mut settle, mut final_mark) = (true, false);
-        self.delivery.stream_instants((!unknowns).then_some(self.options.seconds_per_tick));
-        // a step with no unknown may hold the whole run, so the look-ahead reads the cancel; a cancel shortens no other step
-        let heeds = !unknowns && self.cancel.is_some();
+        self.delivery.stream_instants((!bounded).then_some(self.options.seconds_per_tick));
+        // a step the analog side does not bound may hold the whole run, so the look-ahead reads the cancel; a cancel shortens no other step
+        let heeds = !bounded && self.cancel.is_some();
         if heeds {
             self.discrete.heed_cancel(self.cancel.clone());
         }
@@ -609,7 +622,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let advanced = advanced?;
         self.delivery.stream_instants(None);
         match advanced {
-            AdvanceOutcome::Reached => {}
+            // a step made for the variables the host reads alone ends at no time point of the design
+            AdvanceOutcome::Reached => settle = tick_c == target || !self.analog.only_observes(),
             AdvanceOutcome::Landing { tick, cause } => {
                 tick_c = tick;
                 settle = cause.is_time_point();
@@ -648,6 +662,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// instant) after the traces it drew are kept. A rejected attempt, or a crossing that landed earlier inside the step
     /// (a tick at least one shorter), is a retake; a converged one is accepted and its crossings fired at `(t_c, 0)`.
     fn attempt_step(&mut self, tick_c: Tick, t_c: f64, landing: bool, now_tick: Tick) -> Result<StepAttempt> {
+        self.observe_variables().map_err(|e| Self::at(t_c, e))?;
         let attempt = self.analog.attempt(self.offset(tick_c), landing).map_err(|e| Self::at(t_c, e))?;
         let analog = &mut self.analog;
         self.delivery.keep_traces(SideAnalysisKind::Transient, |out| analog.drain_traces(out));
@@ -683,6 +698,16 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             self.discrete.fire(*net, tick_c).map_err(|e| Self::at(t_c, e))?;
         }
         Ok(StepAttempt::Accepted(accepted))
+    }
+
+    /// Brings the values only a variable of the host reads up to date on the analog side, before it solves. Whether one changed.
+    pub(super) fn observe_variables(&mut self) -> Result<bool> {
+        let changes = self.discrete.take_observed()?;
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        self.analog.observe(&changes);
+        Ok(true)
     }
 
     /// How the accepted step ended: on the landing the discrete side found, on the crossing it was

@@ -5,6 +5,7 @@ use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage};
 use piperine_ir::{Body, Carrier, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
 
+use crate::BodyPlan;
 use crate::array::ArrayPin;
 use crate::error::PlanError;
 use crate::pin::PinLayout;
@@ -185,7 +186,7 @@ impl PlanDigital {
                 let CarrierRole::Resolved { driven, .. } = &c.role else { return Ok(None) };
                 let at = Self::at(&c.origin);
                 let drive = driven.as_ref().map(|driven| Self::drive_pin(s, body, c, driven, &at)).transpose()?;
-                let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {
+                let others = BodyPlan::reads_others(body, i as u32).then(|| -> Result<u32, PlanError> {
                     let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                         return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                     };

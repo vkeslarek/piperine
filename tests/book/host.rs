@@ -162,11 +162,11 @@ impl BuiltListings {
 }
 
 /// The scenarios the Book shows, in its order: the chapter each is taught in is the one that holds its blocks.
-const SCENARIOS: [&str; 16] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "project", "diagnostics", "csv", "metadata", "actions", "sequence", "outcome"];
+const SCENARIOS: [&str; 18] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "project", "diagnostics", "csv", "metadata", "actions", "sequence", "outcome", "sized", "starts"];
 
 #[test]
 fn the_rust_listings_build_and_print_what_the_book_shows() {
-    // Book claims held here: analog~1e48cd2a, analog~5b38ab39, mixed~c629380c, simulation~ebd92b3f, host~47fbff4c, host~d7e0cbf7
+    // Book claims held here: analog~1e48cd2a, analog~5b38ab39, mixed~c629380c, simulation~ebd92b3f, host~47fbff4c, host~d7e0cbf7, sizing~60b81ce6, sizing~0a3ca6ff
     // every `rust` block with `data-host-run` and every `data-host-output` block of the Book, held by building
     // each listing as a user of `piperine` and running it where the Book says
     let book = Book::read();

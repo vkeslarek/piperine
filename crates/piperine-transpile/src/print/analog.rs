@@ -22,11 +22,12 @@ pub mod limit;
 mod open_blocks;
 pub(crate) mod read_tangent;
 pub mod site;
+mod terms_function;
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
+use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
 
 use crate::TranspileError;
@@ -36,8 +37,9 @@ use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
 use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
-use read_tangent::{ReadTangent, TangentCall};
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
+use read_tangent::TangentCall;
+use terms_function::TermsFunction;
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -194,6 +196,7 @@ impl<'a> AnalogPrinter<'a> {
             }
             PlanSource::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
             PlanSource::Timer(k) => Text::generated(&format!("at{k}_changed")),
+            PlanSource::Reached(k) => Text::generated(&format!("at{k}_reached")),
             PlanSource::Temperature => ExpressionPrinter::environment_name(ValueEnvironment::Temperature).to_string(),
             PlanSource::TemperatureGiven => ExpressionPrinter::environment_name(ValueEnvironment::TemperatureGiven).to_string(),
             PlanSource::Gmin => ExpressionPrinter::environment_name(ValueEnvironment::Gmin).to_string(),
@@ -202,6 +205,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::LimitAge(k) => site(self.body.limits(), k, "age"),
             PlanSource::Static => Text::generated("is_static"),
             PlanSource::Time => Text::generated("time"),
+            PlanSource::Resolution => Text::generated("resolution"),
             PlanSource::Fired(k) => Text::generated(&format!("event{k}_fired")),
             PlanSource::Settle => Text::generated("settle_changed"),
             PlanSource::Frequency => ExpressionPrinter::environment_name(ValueEnvironment::Frequency).to_string(),
@@ -283,9 +287,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::ElementDrive(k) => format!("drive:{k}[element]"),
             PlanTarget::Watch(k) => format!("cross:{k}"),
             PlanTarget::Timer(k) => format!("at:{k}"),
-            PlanTarget::Rearm { event, carrier } => {
-                format!("at:{event}.{}", self.body.carriers().get(carrier as usize).map_or_else(|| carrier.to_string(), |x| x.name.clone()))
-            }
+            PlanTarget::Reached(k) => format!("at:{k}:reached"),
+            PlanTarget::Rearm { event, cause } => format!("at:{event}.{}", cause.name(self.body)),
             PlanTarget::Record(r) => self.body.streams().get(r as usize).map_or_else(|| format!("stream {r}"), |x| x.name.clone()),
             PlanTarget::Cap(site) => format!("cap:{site}"),
             PlanTarget::Ttol(k) => format!("ttol:{k}"),
@@ -402,23 +405,67 @@ impl<'a> AnalogPrinter<'a> {
                 continue;
             }
             let mut stack = Vec::new();
-            match self.ir.expression(e) {
-                Expression::Local(i) => {
-                    if !blocks.binds(block, *i) {
-                        locals.insert(*i);
+            let form = self.ir.expression(e);
+            match form.own_read() {
+                ExpressionRead::Nothing => {}
+                ExpressionRead::Local(i) => {
+                    if !blocks.binds(block, i) {
+                        locals.insert(i);
                     }
                 }
-                Expression::Param(p) => {
-                    sources.insert(PlanSource::Param(*p));
+                ExpressionRead::Param(p) => {
+                    sources.insert(PlanSource::Param(p));
                 }
-                Expression::Environment(env) => sources.extend(Self::environment_source(*env)),
-                Expression::Probe { plus, minus } => {
+                ExpressionRead::ParamPrevious(p) => {
+                    sources.insert(PlanSource::ParamPrevious(p));
+                }
+                ExpressionRead::Environment(env) => sources.extend(Self::environment_source(env)),
+                ExpressionRead::Probe { plus, minus } => {
                     for t in [plus, minus] {
                         if let Terminal::Node(i) = t {
-                            sources.insert(PlanSource::Node(*i));
+                            sources.insert(PlanSource::Node(i));
                         }
                     }
                 }
+                ExpressionRead::Flow(branch) => {
+                    sources.insert(PlanSource::BranchFlow(branch));
+                }
+                ExpressionRead::Carrier(c) | ExpressionRead::CarrierChanged(c) => {
+                    sources.insert(PlanSource::Carrier(c));
+                }
+                ExpressionRead::CarrierPrevious(c) => {
+                    sources.insert(PlanSource::CarrierPrevious(c));
+                }
+                // what the other drives of a resolved net hold is its own pin, not the net's value
+                ExpressionRead::Others(c) => {
+                    sources.insert(PlanSource::Others(c));
+                }
+                ExpressionRead::Drives(drives) => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
+                // a function used as a value reads the environment its closure passes on
+                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, function).into_iter().filter_map(Self::environment_source)),
+                // what a site reads depends on the mode: it is told with the operands the mode walks, below
+                ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => {}
+                ExpressionRead::Derivative(k) => {
+                    sources.insert(PlanSource::Derivative(k));
+                }
+                ExpressionRead::Delay(k) => {
+                    sources.insert(PlanSource::Delay(k));
+                }
+                ExpressionRead::Convolution(k) => {
+                    sources.insert(PlanSource::Convolution(k));
+                }
+                ExpressionRead::LastAccepted(k) => {
+                    sources.insert(PlanSource::LastAccepted(k));
+                }
+                ExpressionRead::Noise(k) => {
+                    sources.insert(PlanSource::NoiseValue(k));
+                }
+                ExpressionRead::SessionParameter(parameter) => {
+                    sources.insert(PlanSource::SessionParameter(parameter));
+                }
+                ExpressionRead::Fired(_) => {}
+            }
+            match form {
                 Expression::Limit { site, unlimited: x, limiter: f, seed } => {
                     if mode == PlanMode::Limit(*site) {
                         stack.extend([*x, *f].into_iter().chain(*seed));
@@ -435,74 +482,15 @@ impl<'a> AnalogPrinter<'a> {
                         sources.insert(PlanSource::StimulusValue(*site));
                     }
                 }
-                Expression::Call { function, arguments: args } => {
-                    sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source));
-                    stack.extend(args);
-                }
-                // a function used as a value reads the environment its closure passes on
-                Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
-                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
-                Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
-                Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
-                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
-                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     block = Some(blocks.enter(block, self.ir, stmts));
                     stack.extend(self.operands_run(prepared, stmts, sources));
                     stack.extend(value);
                 }
-                Expression::Math { arguments: args, .. } => stack.extend(args),
-                Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => stack.push(*x),
-                Expression::Closure { body, .. } => stack.push(*body),
-                control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Dispatch { .. }) => {
-                    stack.extend(control.operands());
-                    stack.extend(self.operands_run(prepared, control.statements(), sources));
-                }
-                Expression::Carrier(c) => {
-                    sources.insert(PlanSource::Carrier(*c));
-                }
-                // what the other drives of a resolved net hold is its own pin, not the net's value
-                Expression::Others(c) => {
-                    sources.insert(PlanSource::Others(*c));
-                }
-                Expression::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
-                Expression::SessionParameter { parameter, .. } => {
-                    sources.insert(PlanSource::SessionParameter(*parameter));
-                }
-                Expression::Delay(k) => {
-                    sources.insert(PlanSource::Delay(*k));
-                }
-                Expression::Convolution(k) => {
-                    sources.insert(PlanSource::Convolution(*k));
-                }
-                Expression::LastAccepted(k) => {
-                    sources.insert(PlanSource::LastAccepted(*k));
-                }
-                Expression::Noise(k) => {
-                    sources.insert(PlanSource::NoiseValue(*k));
-                }
-                Expression::CarrierElement { carrier, index } | Expression::ElementChanged { carrier, index } => {
-                    sources.insert(PlanSource::Carrier(*carrier));
-                    stack.push(*index);
-                }
-                Expression::ElementPrevious { carrier, index } => {
-                    sources.insert(PlanSource::CarrierPrevious(*carrier));
-                    stack.push(*index);
-                }
-                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Fired(_) => {}
-                Expression::Derivative(k) => {
-                    sources.insert(PlanSource::Derivative(*k));
-                }
-                Expression::ParamPrevious(p) => {
-                    sources.insert(PlanSource::ParamPrevious(*p));
-                }
-                Expression::Flow { branch } => {
-                    sources.insert(PlanSource::BranchFlow(*branch));
-                }
-                Expression::Previous(c) => {
-                    sources.insert(PlanSource::CarrierPrevious(*c));
+                // every other form walks its operands and its statements
+                other => {
+                    stack.extend(other.operands());
+                    stack.extend(self.operands_run(prepared, other.statements(), sources));
                 }
             }
             open.extend(stack.into_iter().map(|under| (under, block)));
@@ -706,7 +694,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
         t.line("");
-        self.terms_function(&mut t, k, f, &reads)?;
+        TermsFunction::new(self, f, &reads).print(&mut t, k)?;
         let mut text = t.finish();
         text.pop();
         Ok(text)
@@ -1012,118 +1000,6 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Trace(_) => Ok("R::default()".to_string()),
             _ => Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
         }
-    }
-
-    /// Writes the ABI terms function, evaluating the block and its required partials.
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
-        let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
-        // code that can fault runs at the iterate alone: a run with every pin read as 0 would judge a value the solve never had
-        let faults = self.body.can_fault();
-        let affine = |w: usize| !faults && f.affine.get(w).copied().unwrap_or(false);
-        let at_iterate = faults || f.writes.is_empty() || (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
-        let at_zero = (0..f.writes.len()).any(affine);
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `terms`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
-        let binds = self.bind_reads(f, reads)?;
-        let tangents = ReadTangent::new(self, f, reads).lines(&self.terms_tangent())?;
-        t.indented(|t| {
-            for line in &binds {
-                t.line(line);
-            }
-            let call = |zero: bool| {
-                let mut args: Vec<String> = reads
-                    .iter()
-                    .map(|(i, s)| {
-                        let name = &names[*i];
-                        if *i < f.slots {
-                            let v = if zero && s.is_pin() { "0.0" } else { name.as_str() };
-                            format!("RealDual::<{}>::seeded({v}, {i})", f.slots)
-                        } else if let Some(lifted) = self.lifted(*s, name, f.slots) {
-                            lifted
-                        } else if self.is_plain(*s) {
-                            name.clone()
-                        } else {
-                            format!("RealDual::<{}>::constant({name})", f.slots)
-                        }
-                    })
-                    .collect();
-                let named = !args.iter().any(|a| a.starts_with("RealDual::"));
-                // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
-                let fallible = self.block_faults();
-                if fallible {
-                    args.push((!zero).to_string());
-                }
-                // the trace buffer: the evaluation at the iterate fills it, the one at 0 only
-                // gives the slopes and its records are dropped
-                if !self.body.traces().is_empty() {
-                    args.push(if zero { format!("&mut {}", TracePrinter::empty(self.body)) } else { format!("&mut {}", RecordPrinter::TRACES) });
-                }
-                let call = if named {
-                    // no argument carries the block's number type: name it
-                    format!("Self::terms_block::<RealDual<{}>>({})", f.slots, args.join(", "))
-                } else {
-                    format!("Self::terms_block({})", args.join(", "))
-                };
-                if fallible { format!("{call}?") } else { call }
-            };
-            if !self.body.traces().is_empty() {
-                t.line(&TracePrinter::declaration(self.body));
-            }
-            if at_iterate {
-                t.line("// the evaluation at the iterate");
-                // a function that writes nothing is called for the fault its block can raise (ABI §7.2)
-                let kept = if f.writes.is_empty() { "" } else { "let at_iterate_ = " };
-                t.line(&format!("{kept}{};", call(false)));
-            }
-            if at_zero {
-                t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
-                t.line(&format!("let at_zero_ = {};", call(true)));
-            }
-            for (w, name) in writes.iter().enumerate() {
-                if affine(w) {
-                    let fold: Vec<String> = f
-                        .partials
-                        .iter()
-                        .filter(|(pw, slot)| *pw == w && pin(*slot))
-                        .map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", names[*slot]))
-                        .collect();
-                    t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
-                    if fold.is_empty() {
-                        t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + 0.0")));
-                    } else {
-                        t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + (0.0{})", fold.concat())));
-                    }
-                } else {
-                    t.line(&format!("// term {w} `{name}`: its value at the iterate"));
-                    if let PlanTarget::Trace(k) = f.writes[w] {
-                        t.line(&FrameAccess::write_bytes(w, &TracePrinter::write(self.body, k)));
-                    } else {
-                        t.line(&FrameAccess::write(w, &format!("at_iterate_[{w}].value")));
-                    }
-                    if let PlanTarget::DelayTime(k) = f.writes[w] {
-                        t.line(&DelayPrinter::new(self).time_fault(w, k));
-                    }
-                }
-            }
-            for (p, (w, slot)) in f.partials.iter().enumerate() {
-                let from = if affine(*w) && pin(*slot) { "at_zero_" } else { "at_iterate_" };
-                t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
-                t.line(&FrameAccess::partial(p, &format!("{from}[{w}].derivatives[{slot}]")));
-            }
-            for line in &tangents {
-                t.line(line);
-            }
-            t.line("Ok(())");
-        });
-        t.line("}");
-        Ok(())
     }
 
     /// How a tangent of `terms` calls the block: `E0418` was checked at the iterate, and the records of the traces are those of

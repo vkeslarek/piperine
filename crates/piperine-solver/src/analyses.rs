@@ -22,6 +22,7 @@ pub mod finite_difference_sensitivity;
 pub(crate) mod held_nodes;
 pub mod last_instant;
 mod parameter_reach;
+mod pencil;
 pub mod sensitivity;
 pub mod solver;
 pub mod sp;

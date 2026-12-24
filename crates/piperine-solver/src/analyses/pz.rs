@@ -7,7 +7,7 @@
 //! `C` the reactive (charge/flux) matrix. Its transfer function is
 //! `H(s) = lᵀ(sC + G)⁻¹b`.
 //!
-//! **`G` extraction.** Exactly the `tf.rs::assemble_dc_stamps` recipe: the
+//! **`G` extraction.** `TransferFunctionSolver::assemble_dc_stamps`: the
 //! assembly's DC stamps at the operating point, matrix entries only (dropping
 //! `Rhs`), into a dense `n×n` matrix.
 //!
@@ -19,10 +19,9 @@
 //! comparison, and the analysis fails loud rather than silently
 //! mis-extracting `C`.
 //!
-//! **Poles.** The finite generalized eigenvalues of `(−G, C)` (`s = α/β`
-//! from the QZ decomposition's `S_a`/`S_b` factors); `|β| ≈ 0` roots are
-//! "at infinity" (a singular `C` — fewer dynamic states than nodes) and are
-//! dropped. A circuit with no reactive elements has no finite poles at all,
+//! **Poles.** The finite generalized eigenvalues of `(−G, C)`. The roots "at
+//! infinity" of a singular `C` (fewer dynamic states than nodes) are taken out
+//! before any root is computed ([`DescriptorPencil`]). A circuit with no reactive elements has no finite poles at all,
 //! which fails loud rather than returning an empty success.
 //!
 //! **Zeros.** The finite generalized eigenvalues of the bordered
@@ -36,6 +35,8 @@ use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
+use crate::analyses::pencil::DescriptorPencil;
+use crate::analyses::tf::TransferFunctionSolver;
 use std::marker::PhantomData;
 
 use crate::circuit::instance::CircuitInstance;
@@ -168,7 +169,7 @@ impl<'a> PoleZeroSolver<'a> {
     /// fail-loud condition, not an empty success.
     pub fn poles(&self) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
         let neg_g = self.conductance_matrix.mapv(|v| -v);
-        let roots = Self::finite_generalized_eigenvalues(&neg_g, &self.capacitance_matrix, self.size)?;
+        let roots = Self::finite_generalized_eigenvalues(&neg_g, &self.capacitance_matrix)?;
         if roots.is_empty() {
             return Err(AnalogError::simple(
                 SolverDomain::Pz,
@@ -211,94 +212,39 @@ impl<'a> PoleZeroSolver<'a> {
         {
             a[[n, idx]] -= 1.0;
         }
-        Self::finite_generalized_eigenvalues(&a, &b, bordered)
+        Self::finite_generalized_eigenvalues(&a, &b)
     }
 
-    /// Finite generalized eigenvalues of the pencil `(a, b)`: `s = α/β` for
-    /// every `(α, β)` pair the QZ decomposition returns, dropping "at
-    /// infinity" roots (`|β| ≈ 0`, /edge case), snapping near-real
-    /// roots to the real axis, and sorting for determinism (real matrices give conjugate pairs directly from the QZ solve, so a stable sort by `(Re, Im)` keeps each pair adjacent —).
-    fn finite_generalized_eigenvalues(
-        a: &Array2<f64>,
-        b: &Array2<f64>,
-        size: usize,
-    ) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
-        if size == 0 {
-            return Ok(Vec::new());
-        }
-        const TOL_INFINITE: f64 = 1e-9;
+    /// The finite roots of `det(s·b − a)`, near-real ones snapped to the real axis, sorted by `(Re, Im)`, which keeps the two of
+    /// a conjugate pair adjacent.
+    fn finite_generalized_eigenvalues(a: &Array2<f64>, b: &Array2<f64>) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
         const TOL_REAL: f64 = 1e-9;
-
         if a.iter().chain(b.iter()).any(|entry| !entry.is_finite()) {
             return Err(AnalogError::simple(
                 SolverDomain::Pz,
                 "the pencil holds an infinite or undefined entry, so its poles and zeros are undefined",
             ));
         }
-        let mut roots = Vec::new();
-        for (alpha, beta) in Self::eigenvalue_pairs(a, b, size)? {
-            if beta.norm() <= TOL_INFINITE * (alpha.norm() + beta.norm()) {
-                continue; // root at infinity — singular C / algebraic constraint row
+        let mut roots = DescriptorPencil::new(a, b).finite_roots()?;
+        for root in &mut roots {
+            if root.im.abs() < TOL_REAL * root.norm().max(1.0) {
+                root.im = 0.0;
             }
-            let mut s = alpha / beta;
-            if !s.re.is_finite() || !s.im.is_finite() {
-                continue;
-            }
-            if s.im.abs() < TOL_REAL * s.norm().max(1.0) {
-                s.im = 0.0;
-            }
-            roots.push(s);
         }
         roots.sort_by(|x, y| x.re.total_cmp(&y.re).then(x.im.total_cmp(&y.im)));
         Ok(roots)
     }
 
-    /// The pair `(α, β)` of each generalized eigenvalue `α/β` of the pencil `(a, b)`. The decomposition of `faer` reserves too little
-    /// scratch below three rows, so a smaller pencil is padded with rows of its own (`a = 1`, `b = 0`), whose roots are at infinity.
-    fn eigenvalue_pairs(a: &Array2<f64>, b: &Array2<f64>, size: usize) -> crate::circuit::result::Result<Vec<(Complex<f64>, Complex<f64>)>> {
-        const LEAST_ROWS: usize = 3;
-        let padded = |matrix: &Array2<f64>, diagonal: f64| {
-            faer::Mat::from_fn(size.max(LEAST_ROWS), size.max(LEAST_ROWS), |i, j| match matrix.get([i, j]) {
-                Some(entry) => *entry,
-                None if i == j => diagonal,
-                None => 0.0,
-            })
-        };
-        let evd = padded(a, 1.0).generalized_eigen(&padded(b, 0.0)).map_err(|e| {
-            AnalogError::simple(SolverDomain::Pz, format!("QZ generalized eigenvalue solve failed: {e:?}"))
-        })?;
-        Ok(evd.S_a().column_vector().iter().copied().zip(evd.S_b().column_vector().iter().copied()).collect())
-    }
-
-    /// `G`: the assembly's DC matrix stamps at the operating point (dropping
-    /// `Rhs`) into a dense matrix — exactly the `tf.rs::assemble_dc_stamps`
-    /// recipe.
+    /// `G`: the DC stamps of `.tf` at the operating point, the matrix entries (dropping `Rhs`) summed into a dense
+    /// matrix.
     fn assemble_conductance_matrix(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         context: &AnalysisContext,
         size: usize,
     ) -> crate::circuit::result::Result<Array2<f64>> {
-        let netlist = circuit.netlist();
-        let dc_values_iv = netlist.initial_values(dc_point.values());
-        let mut dc_state_array = ndarray::Array1::zeros(size);
-        for iv in dc_values_iv {
-            if let Some(idx) = iv.reference.index() {
-                dc_state_array[idx] = iv.value;
-            }
-        }
-
         let mut g = Array2::<f64>::zeros((size, size));
-        let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::SolveEnvironment {
-            time: 0.0,
-            frequency: 0.0,
-            is_static: true,
-            equilibrium: true,
-            gmin: context.tolerances.gmin,
-            source_scale: 1.0,
-        };
-        for stamp in bound.analog.assemble_dc(&dc_state_array.to_vec(), amb)? {
+        for stamp in TransferFunctionSolver::assemble_dc_stamps(circuit, dc_point, context)? {
             if let Stamp::Matrix(r, c, val) = stamp
                 && let (Some(ri), Some(ci)) = (r.index(), c.index())
             {
@@ -555,7 +501,7 @@ mod tests {
         assert!(msg.contains("not affine in jω"), "error should name the linearity guard: {msg}");
     }
 
-    // ── T4: poles via QZ ────────────────────────────────────────────────
+    // ── poles ────────────────────────────────────────────────
 
     #[test]
     fn rc_low_pass_has_one_real_pole_at_minus_one_over_rc() {
@@ -653,7 +599,7 @@ mod tests {
         AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[0.0, 1.0, 0.0], [-1.0, -1.0, 0.0], [0.0, 0.0, -5.0]]);
         let b = ndarray::arr2(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
-        let roots = PoleZeroSolver::finite_generalized_eigenvalues(&a, &b, 3).unwrap();
+        let roots = PoleZeroSolver::finite_generalized_eigenvalues(&a, &b).unwrap();
 
         // Sorted by (Re, Im): the decoupled real root (-5) comes first, then
         // the conjugate pair (negative-imaginary member first).
@@ -673,11 +619,11 @@ mod tests {
     fn finite_generalized_eigenvalues_snaps_real_roots() {
         // Shared by both poles() and zeros() (PZ-03): a real diagonal
         // pencil's roots must land exactly on the real axis (im == 0.0),
-        // not with QZ-solver floating-point noise in the imaginary part.
+        // not with the solver's floating-point noise in the imaginary part.
         AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[-2.0, 0.0], [0.0, -3.0]]);
         let b = ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]]);
-        let roots = PoleZeroSolver::finite_generalized_eigenvalues(&a, &b, 2).unwrap();
+        let roots = PoleZeroSolver::finite_generalized_eigenvalues(&a, &b).unwrap();
 
         assert_eq!(roots.len(), 2, "{roots:?}");
         for r in &roots {
@@ -693,9 +639,9 @@ mod tests {
     fn a_pencil_of_one_or_two_rows_has_its_roots() {
         // one unknown (`-g/c` of one node), and the two of `λ² + λ + 1`, a conjugate pair, with no row beside them
         AnalysisContext::initialize_global();
-        let one = PoleZeroSolver::finite_generalized_eigenvalues(&ndarray::arr2(&[[-1e-3]]), &ndarray::arr2(&[[1e-6]]), 1).unwrap();
+        let one = PoleZeroSolver::finite_generalized_eigenvalues(&ndarray::arr2(&[[-1e-3]]), &ndarray::arr2(&[[1e-6]])).unwrap();
         assert!(one.len() == 1 && (one[0].re + 1e3).abs() < 1e-9 && one[0].im == 0.0, "{one:?}");
-        let pair = PoleZeroSolver::finite_generalized_eigenvalues(&ndarray::arr2(&[[0.0, 1.0], [-1.0, -1.0]]), &ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]]), 2).unwrap();
+        let pair = PoleZeroSolver::finite_generalized_eigenvalues(&ndarray::arr2(&[[0.0, 1.0], [-1.0, -1.0]]), &ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]])).unwrap();
         assert_eq!(pair.len(), 2, "{pair:?}");
         for (root, imaginary) in pair.iter().zip([-0.75f64.sqrt(), 0.75f64.sqrt()]) {
             assert!((root.re + 0.5).abs() < 1e-9 && (root.im - imaginary).abs() < 1e-9, "{pair:?}");
@@ -707,7 +653,7 @@ mod tests {
         AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[-2.0, 0.0], [0.0, f64::INFINITY]]);
         let b = ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]]);
-        match PoleZeroSolver::finite_generalized_eigenvalues(&a, &b, 2) {
+        match PoleZeroSolver::finite_generalized_eigenvalues(&a, &b) {
             Err(AnalogError::Simple { domain: SolverDomain::Pz, detail }) => assert!(detail.contains("infinite"), "{detail}"),
             other => panic!("an infinite entry is refused in the Pz domain: {other:?}"),
         }

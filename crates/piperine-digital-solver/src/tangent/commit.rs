@@ -2,15 +2,15 @@
 //! commit itself, so they are transported, cancelled, journaled and put back with it.
 
 use super::doubt::Doubt;
-use super::{Tangent, TangentCause};
+use super::{RealTangent, TangentCause};
 
 /// How one commit moves with every param of a request.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommitTangents {
     /// By param: how its due time moves; `None` for a commit that moves with whichever instant it lands in.
-    times: Option<Vec<Tangent>>,
+    times: Option<Vec<RealTangent>>,
     /// The reals that move, each by param and by its byte in the value or in the element.
-    leaves: Vec<(usize, u32, Tangent)>,
+    leaves: Vec<(usize, u32, RealTangent)>,
     /// The params under which the commit itself may not exist, or not be this one, and why.
     uncertain: Vec<(usize, Doubt)>,
 }
@@ -18,12 +18,12 @@ pub struct CommitTangents {
 impl CommitTangents {
     /// A commit whose time moves as `times` says, by param, and no real of which moves; `None` for one that moves with the
     /// instant it lands in (a settle commit, the host's).
-    pub(crate) fn at(times: Option<Vec<Tangent>>) -> CommitTangents {
+    pub(crate) fn at(times: Option<Vec<RealTangent>>) -> CommitTangents {
         CommitTangents { times, leaves: Vec::new(), uncertain: Vec::new() }
     }
 
     /// Adds the real at byte `leaf`, which moves by `tangent` with param `param`.
-    pub(crate) fn carry(&mut self, param: usize, leaf: u32, tangent: Tangent) {
+    pub(crate) fn carry(&mut self, param: usize, leaf: u32, tangent: RealTangent) {
         if !tangent.is_zero() {
             self.leaves.push((param, leaf, tangent));
         }
@@ -35,12 +35,12 @@ impl CommitTangents {
     }
 
     /// How its due time moves with param `param`; `None` for a commit that moves with the instant it lands in.
-    pub(crate) fn time(&self, param: usize) -> Option<Tangent> {
-        self.times.as_ref().map(|times| times.get(param).copied().unwrap_or(Tangent::Known(0.0)))
+    pub(crate) fn time(&self, param: usize) -> Option<RealTangent> {
+        self.times.as_ref().map(|times| times.get(param).copied().unwrap_or(RealTangent::Known(0.0)))
     }
 
     /// The reals that move with param `param`, by byte.
-    pub(crate) fn leaves(&self, param: usize) -> impl Iterator<Item = (u32, Tangent)> + '_ {
+    pub(crate) fn leaves(&self, param: usize) -> impl Iterator<Item = (u32, RealTangent)> + '_ {
         self.leaves.iter().filter(move |(of, ..)| *of == param).map(|(_, leaf, tangent)| (*leaf, *tangent))
     }
 
@@ -68,8 +68,8 @@ mod tests {
     impl RealCommits {
         /// The commit due at tick `due` whose value moves by `value` and whose time moves by `time`.
         fn due_at(due: i64, value: f64, time: f64) -> Pending {
-            let mut tangents = CommitTangents::at(Some(vec![Tangent::Known(time)]));
-            tangents.carry(0, 0, Tangent::Known(value));
+            let mut tangents = CommitTangents::at(Some(vec![RealTangent::Known(time)]));
+            tangents.carry(0, 0, RealTangent::Known(value));
             Pending {
                 kind: PendingKind::Commit,
                 net: DigitalNetId(0),
@@ -86,7 +86,7 @@ mod tests {
         }
 
         /// The derivatives of value and time of each commit due at tick `due`.
-        fn tangents(queue: &Queue, due: i64) -> Vec<(Vec<(u32, Tangent)>, Option<Tangent>)> {
+        fn tangents(queue: &Queue, due: i64) -> Vec<(Vec<(u32, RealTangent)>, Option<RealTangent>)> {
             let of = |pending: &Pending| pending.tangent.as_ref().map(|tangents| (tangents.leaves(0).collect(), tangents.time(0)));
             queue.due_at((DigitalTick(due), 0)).filter_map(of).collect()
         }
@@ -98,7 +98,7 @@ mod tests {
         queue.push(RealCommits::due_at(10, 2.0, 3.0), true);
         queue.push(RealCommits::due_at(20, 5.0, 7.0), true);
         assert!(RealCommits::tangents(&queue, 10).is_empty(), "the replaced commit is gone, and its tangents with it");
-        assert_eq!(RealCommits::tangents(&queue, 20), [(vec![(0, Tangent::Known(5.0))], Some(Tangent::Known(7.0)))]);
+        assert_eq!(RealCommits::tangents(&queue, 20), [(vec![(0, RealTangent::Known(5.0))], Some(RealTangent::Known(7.0)))]);
     }
 
     #[test]

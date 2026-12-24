@@ -1,5 +1,5 @@
 //! The state of value lowering (§1.5, §3): [`ExpressionTables`], what a run learns of the IR expressions it adds, and
-//! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
+//! [`ValueScope`], what the value code being lowered names.
 
 use crate::elaboration::analog::node_choice::ChosenOperand;
 use crate::elaboration::digital::references::ReferenceSelection;
@@ -198,6 +198,9 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
     /// The inlined functions being lowered that leave early, innermost last (`returns.rs`).
     pub(in crate::elaboration) inline_exits: Vec<InlineExit>,
+    /// Whether the code being lowered is the body of a function or a closure run where its call stands (`returns.rs`): what an exit
+    /// reached there leaves unrun is not lowered, for a name of it may hold nothing (a node left out, §3.2.8).
+    pub(in crate::elaboration) in_a_call: bool,
     /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
     pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
     /// The reference being bound to a carrier the run chooses (`digital/references.rs`); `None` elsewhere.
@@ -249,6 +252,7 @@ impl ValueScope {
             decisions: 0,
             pending: Vec::new(),
             inline_exits: Vec::new(),
+            in_a_call: false,
             chosen_operand: None,
             reference_selection: None,
             named: NamedValues::default(),

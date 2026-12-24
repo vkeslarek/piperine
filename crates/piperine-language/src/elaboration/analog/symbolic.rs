@@ -14,7 +14,7 @@ use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::digital::event_values::{EventPart, EventSourceBinding};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PathId, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
 use crate::types::CheckedType;
 
 /// What takes the value of an expression of the body.
@@ -101,9 +101,10 @@ pub(in crate::elaboration) enum SymbolicDecision {
 
 impl AnalogLowering<'_, '_, '_> {
     /// Pushes the statements `stmts` of a block on `steps`, the first to run last; `target` takes the value of the last of them,
-    /// written with no `;`.
-    pub(in crate::elaboration) fn push_block(&self, steps: &mut Vec<SymbolicStep>, stmts: &[BodyStatementId], target: SymbolicTarget) {
-        for (index, stmt) in stmts.iter().enumerate().rev() {
+    /// written with no `;`. A statement a parent's read of a `let` of an `analog` block does not need is left out (`analog_slice.rs`).
+    pub(in crate::elaboration) fn push_block(&self, scope: &ElaboratorScope, steps: &mut Vec<SymbolicStep>, stmts: &[BodyStatementId], target: SymbolicTarget) {
+        let is_left_out = |stmt: &BodyStatementId| scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt));
+        for (index, stmt) in stmts.iter().enumerate().rev().filter(|(_, stmt)| !is_left_out(stmt)) {
             steps.push(match &self.state.design.statement_node(*stmt).kind {
                 BodyStatementKind::Expression { expression, semi } => {
                     let gives_value = !*semi && index + 1 == stmts.len();
@@ -118,7 +119,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// What the condition `condition` of an `if` or a `while` reads.
     pub(in crate::elaboration) fn selector_of(&self, condition: BodyExpressionId) -> SymbolicSelector {
-        match self.state.design.expression_node(self.peel_parentheses(condition)).kind {
+        match self.state.design.expression_node(self.state.design.inside_parentheses(condition)).kind {
             BodyExpressionKind::Let { pattern, expression } => SymbolicSelector::Pattern { subject: expression, pattern },
             _ => SymbolicSelector::Condition(condition),
         }
@@ -160,18 +161,13 @@ impl AnalogLowering<'_, '_, '_> {
             BodyPatternKind::Wild | BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, sub, .. } => sub.is_none_or(|sub| self.takes_every_value(sub)),
             BodyPatternKind::Identifier { resolution, .. } => self.names_struct(*resolution),
-            BodyPatternKind::Path(path) => self.names_struct(self.last_resolution(*path)),
+            BodyPatternKind::Path(path) => self.names_struct(self.state.design.path_resolution(*path)),
             BodyPatternKind::Tuple(items) | BodyPatternKind::Array(items) => items.iter().all(|item| self.takes_every_value(*item)),
-            BodyPatternKind::TupleStruct { path, patterns } => self.names_struct(self.last_resolution(*path)) && patterns.iter().all(|item| self.takes_every_value(*item)),
-            BodyPatternKind::Struct { path, fields, .. } => self.names_struct(self.last_resolution(*path)) && fields.iter().filter_map(|field| field.pattern).all(|item| self.takes_every_value(item)),
+            BodyPatternKind::TupleStruct { path, patterns } => self.names_struct(self.state.design.path_resolution(*path)) && patterns.iter().all(|item| self.takes_every_value(*item)),
+            BodyPatternKind::Struct { path, fields, .. } => self.names_struct(self.state.design.path_resolution(*path)) && fields.iter().filter_map(|field| field.pattern).all(|item| self.takes_every_value(item)),
             BodyPatternKind::Or(items) => items.iter().any(|item| self.takes_every_value(*item)),
             BodyPatternKind::Literal(_) | BodyPatternKind::Range { .. } => false,
         }
-    }
-
-    /// What the last segment of `path` names.
-    fn last_resolution(&self, path: PathId) -> PomResolution {
-        self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
     }
 
     /// Whether `resolution` is a struct, whose pattern names its one form.
@@ -183,7 +179,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `let pattern = source;`: each name of the pattern holds the part it takes. `None` after a diagnostic.
     pub(in crate::elaboration) fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, source: BodyExpressionId) -> Option<()> {
-        let source = self.peel_parentheses(source);
+        let source = self.state.design.inside_parentheses(source);
         let kinds = (&self.state.design.pattern_node(pattern).kind, &self.state.design.expression_node(source).kind);
         match kinds {
             (BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub: None, .. }, _) => {
@@ -206,7 +202,7 @@ impl AnalogLowering<'_, '_, '_> {
             let is_event = whole.is_some_and(|whole| self.digital().holds_event(&whole));
             return if is_event { Some(()) } else { self.values().lower_expression(scope, source).map(|_| ()) };
         }
-        let held = EventSourceBinding::here(scope, source);
+        let held = self.digital().event_bound_here(scope, source);
         if self.bind_event_parts(scope, pattern, whole, &held) {
             return Some(());
         }
@@ -277,7 +273,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             // a name that holds an event stands for its source as it is here (§13 rule 8, `event_values.rs`)
             Some(held) if self.digital().holds_event(&held) => {
-                let held = EventSourceBinding::here(scope, source);
+                let held = self.digital().event_bound_here(scope, source);
                 scope.digital.event_sources.insert(name, held);
             }
             _ => {
@@ -317,9 +313,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// diagnostic.
     pub(in crate::elaboration) fn run_assignment(&mut self, scope: &mut ElaboratorScope, assignment: BodyExpressionId) -> Option<()> {
         let BodyExpressionKind::Assign { op, left, right } = self.state.design.expression_node(assignment).kind else { return None };
-        let target = self.peel_parentheses(left);
+        let target = self.state.design.inside_parentheses(left);
         let whole = match self.state.design.expression_node(target).kind {
-            BodyExpressionKind::Path(path) => match self.last_resolution(path) {
+            BodyExpressionKind::Path(path) => match self.state.design.path_resolution(path) {
                 PomResolution::Declaration(name) => Some(name),
                 _ => None,
             },

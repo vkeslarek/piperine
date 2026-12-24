@@ -53,3 +53,36 @@ fn a_ddx_in_the_body_of_a_closure_held_as_a_value_takes_the_tangent_of_what_it_c
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("held closure derivative", name, Coordinate::OperatingPoint), wanted, actual);
     }
 }
+
+#[test]
+fn a_ddx_past_an_assignment_whose_right_operand_writes_the_local_follows_the_order_of_evaluation() {
+    // 0.7 + 3 * 0.7 = 2.8, whose derivative is 4, over a local, an element and a tuple part; the plain assignment stores 0.7
+    let names = ["o[0]", "o[1]", "o[2]", "o[3]", "d[0]", "d[1]", "d[2]", "d[3]"];
+    let seen = RUN.operating_point("assigned_derivative.msl", "CompoundTop", &names);
+    for ((name, wanted), actual) in names.into_iter().zip([2.8, 2.8, 2.8, 0.7, 4.0, 4.0, 4.0, 1.0]).zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("CompoundTop", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}
+
+#[test]
+fn a_compound_assignment_of_an_analog_block_reads_the_place_before_its_right_operand_runs() {
+    // `compound_derivative.msl` at 0.7 V, each `let` with its value and its `ddx`: `y + 3 y` is 2.8 and 4; an element so twice is 16 v,
+    // 11.2 and 16; `w[i] += { i = 1; 5.0 }` adds to the element 0, 100 * 5.7 + 1 = 571 and 100; `z + 3 v^2` is 2.17 and 1 + 6 v = 5.2;
+    // and `x += ddx({ x *= 3.0; x }, v)`, whose own tangent no `ddx` reads, is 0.7 + 3 = 3.7
+    let rows = [("o[0]", 2.8), ("d[0]", 4.0), ("o[1]", 11.2), ("d[1]", 16.0), ("o[2]", 571.0), ("d[2]", 100.0), ("o[3]", 2.17), ("d[3]", 5.2), ("o[4]", 3.7)];
+    let seen = RUN.operating_point("compound_derivative.msl", "Top", &rows.map(|(name, _)| name));
+    for ((name, wanted), actual) in rows.into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("compound derivative", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}
+
+#[test]
+fn a_ddx_of_a_higher_order_goes_through_a_closure_a_function_holds() {
+    // `closure_orders.msl` at 0.7 V: `x^3 / 2` through a closure called with a constant, whose second derivative is 3 x = 2.1 and whose
+    // third is 3; `x^3` through one called with `x`, and through `Option::map`, whose second is 6 x = 4.2
+    let rows = [("held", 2.1), ("third", 3.0), ("moving", 4.2), ("mapped", 4.2)];
+    let seen = RUN.operating_point("closure_orders.msl", "Top", &rows.map(|(name, _)| name));
+    for ((name, wanted), actual) in rows.into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure orders", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}

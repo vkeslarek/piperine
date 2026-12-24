@@ -100,7 +100,7 @@ fn a_node_a_net_and_a_flow_resolve_relative_or_full() {
     assert_eq!(resolve("i(Divider.v1)"), flow);
     let (_dir, ir) = ProbeDesign::mixed();
     let net = Probe::resolve(&ir, "Top", "flag").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(net, Probe::Net { path: "Top.flag".into(), value_type: ValueType::Bool });
+    assert_eq!(net, Probe::Net { path: "Top.flag".into(), value_type: ValueType::Bool, written: None });
     assert_eq!(Probe::resolve(&ir, "Top", "Top.flag").ok(), Some(net));
 }
 
@@ -157,7 +157,7 @@ fn a_probe_with_no_value_in_the_circuit_is_a_failure_naming_it() {
     let dir = tempfile::tempdir().expect("tmp");
     let mut session = ProbeSession::bench_session(&dir);
     let circuit = Advanced::circuit(&mut session).expect("the bound circuit");
-    let net = Probe::Net { path: "Top.nope".into(), value_type: ValueType::Bool };
+    let net = Probe::Net { path: "Top.nope".into(), value_type: ValueType::Bool, written: None };
     let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999) };
     for probe in [net, node] {
         match probe.column(circuit) {

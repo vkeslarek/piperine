@@ -161,7 +161,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             return;
         }
-        let written = self.peel_parentheses(arg);
+        let written = self.state.design.inside_parentheses(arg);
         let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, .. } = &self.state.design.expression_node(written).kind else {
             // a connection is structure: the run chooses none, and what names no bundle connects nothing
             match self.run_chosen_bundle(scope, written) {

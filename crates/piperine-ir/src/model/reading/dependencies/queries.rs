@@ -67,35 +67,48 @@ impl<'a> Body<'a> {
         self.sources_of(target).resolve_drives.iter().copied().collect()
     }
 
-    /// Every dependency query of the body: each branch's two parts, each site, each param, and each drive, event,
-    /// reaction, `bound_step` site and `cross` tolerance.
+    /// Every dependency query of the body, one of each kind of [`DependencyTarget`] for each thing the body has of it: what a shape has
+    /// pins for is what some query here reads, so a kind left out is a read no pin is made for.
     pub fn targets(&self) -> Vec<DependencyTarget> {
-        let mut targets: Vec<DependencyTarget> = Vec::new();
-        for i in 0..self.branches().len() as u32 {
-            targets.extend([DependencyTarget::Flow(i), DependencyTarget::Charge(i)]);
-        }
-        targets.extend((0..self.limits().len() as u32).map(DependencyTarget::Limit));
-        targets.extend((0..self.stimuli().len() as u32).map(DependencyTarget::Stimulus));
-        targets.extend((0..self.params().len() as u32).map(DependencyTarget::Check));
-        for i in 0..self.drives().len() as u32 {
-            targets.extend([DependencyTarget::Drive(i), DependencyTarget::DriveAfter(i)]);
-        }
-        for i in 0..self.events().len() as u32 {
-            targets.extend([DependencyTarget::Guard(i), DependencyTarget::Cross(i), DependencyTarget::At(i)]);
-        }
-        targets.extend((0..self.reactions().len() as u32).map(DependencyTarget::Reaction));
+        let each = |count: usize, targets: fn(u32) -> Vec<DependencyTarget>| (0..count as u32).flat_map(targets);
         let bound_steps = self.analog().unwrap_or(&[]).iter().filter_map(|s| match self.ir().statement(*s) {
-            crate::model::Statement::BoundStep { site, .. } => Some(*site),
+            crate::model::Statement::BoundStep { site, .. } => Some(DependencyTarget::BoundStep(*site)),
             _ => None,
         });
-        targets.extend(bound_steps.map(DependencyTarget::BoundStep));
-        targets.extend((0..self.events().len() as u32).flat_map(|k| [DependencyTarget::Ttol(k), DependencyTarget::Etol(k)]));
-        targets
+        each(self.branches().len(), |i| vec![DependencyTarget::Flow(i), DependencyTarget::Charge(i)])
+            .chain(each(self.limits().len(), |i| vec![DependencyTarget::Limit(i)]))
+            .chain(each(self.stimuli().len(), |i| vec![DependencyTarget::Stimulus(i)]))
+            .chain(each(self.params().len(), |i| vec![DependencyTarget::Check(i)]))
+            .chain(each(self.drives().len(), |i| vec![DependencyTarget::Drive(i), DependencyTarget::DriveAfter(i)]))
+            .chain(each(self.events().len(), Self::targets_of_event))
+            .chain(each(self.reactions().len(), |i| vec![DependencyTarget::Reaction(i)]))
+            .chain(bound_steps)
+            .chain(each(self.derivatives().len(), |i| vec![DependencyTarget::Derivative(i), DependencyTarget::DerivativeAbstol(i)]))
+            .chain(each(self.delays().len(), |i| vec![DependencyTarget::DelayInput(i), DependencyTarget::DelayTime(i), DependencyTarget::DelayMaximum(i)]))
+            .chain(each(self.last_accepted().len(), |i| vec![DependencyTarget::LastAcceptedInput(i)]))
+            .chain(each(self.convolutions().len(), Self::targets_of_convolution))
+            .chain(each(self.noise_sources().len(), |i| vec![DependencyTarget::NoiseDensity(i)]))
+            .chain(each(self.traces().len(), |i| vec![DependencyTarget::Trace(i)]))
+            .chain(each(self.observables().len(), |i| vec![DependencyTarget::Observable(i)]))
+            .chain([DependencyTarget::Fault])
+            .collect()
     }
 
-    /// Whether any query of the body reads `others()` of resolved carrier `carrier` (`Expression::Others`).
-    pub fn reads_others(&self, carrier: u32) -> bool {
-        self.targets().into_iter().any(|target| self.others_reads(target).contains(&carrier))
+    /// The queries of the event `event`: its guard, what it crosses and to which tolerances, and its time.
+    fn targets_of_event(event: u32) -> Vec<DependencyTarget> {
+        vec![DependencyTarget::Guard(event), DependencyTarget::Cross(event), DependencyTarget::At(event), DependencyTarget::Ttol(event), DependencyTarget::Etol(event)]
+    }
+
+    /// The queries of the convolution site `site`: its input, what its closures read and its tolerances.
+    fn targets_of_convolution(site: u32) -> Vec<DependencyTarget> {
+        vec![
+            DependencyTarget::ConvolutionInput(site),
+            DependencyTarget::ConvolutionSecondIntegral(site),
+            DependencyTarget::ConvolutionSteady(site),
+            DependencyTarget::ConvolutionResponse(site),
+            DependencyTarget::ConvolutionRelativeTolerance(site),
+            DependencyTarget::ConvolutionAbsoluteTolerance(site),
+        ]
     }
 
     /// The carriers some query of the body reads as the drives of a `resolve`, by index, sorted: the pins that hold a

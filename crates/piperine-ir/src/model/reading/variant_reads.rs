@@ -10,7 +10,7 @@ use crate::model::{BinaryOp, Expression, Ir, ModelTypeKind, UnaryOp, ValueType};
 
 /// One step of the way to a place an enum value is read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum PlaceStep {
+enum VariantPlaceStep {
     /// A local.
     Local(u32),
     /// A param.
@@ -23,16 +23,16 @@ enum PlaceStep {
 
 /// What the tests around a piece of code say: the variants the value at each place tested may be.
 #[derive(Clone, Debug, Default)]
-struct KnownVariants(BTreeMap<Vec<PlaceStep>, BTreeSet<u32>>);
+struct KnownVariants(BTreeMap<Vec<VariantPlaceStep>, BTreeSet<u32>>);
 
 impl KnownVariants {
     /// The place `e` reads, from its root; `None` for a value computed where it is read.
-    fn place(ir: &Ir, e: ExpressionId) -> Option<Vec<PlaceStep>> {
+    fn place(ir: &Ir, e: ExpressionId) -> Option<Vec<VariantPlaceStep>> {
         let (base, step) = match ir.expression(e) {
-            Expression::Local(local) => return Some(vec![PlaceStep::Local(*local)]),
-            Expression::Param(param) => return Some(vec![PlaceStep::Param(*param)]),
-            Expression::Field { expression, index } => (*expression, PlaceStep::Field(*index)),
-            Expression::VariantField { expression, variant, field } => (*expression, PlaceStep::Payload(*variant, *field)),
+            Expression::Local(local) => return Some(vec![VariantPlaceStep::Local(*local)]),
+            Expression::Param(param) => return Some(vec![VariantPlaceStep::Param(*param)]),
+            Expression::Field { expression, index } => (*expression, VariantPlaceStep::Field(*index)),
+            Expression::VariantField { expression, variant, field } => (*expression, VariantPlaceStep::Payload(*variant, *field)),
             _ => return None,
         };
         let mut place = Self::place(ir, base)?;
@@ -87,7 +87,7 @@ impl KnownVariants {
 
     /// Drops what is known of the locals `written`.
     fn forget(&mut self, written: &[u32]) {
-        self.0.retain(|place, _| !matches!(place.first(), Some(PlaceStep::Local(local)) if written.contains(local)));
+        self.0.retain(|place, _| !matches!(place.first(), Some(VariantPlaceStep::Local(local)) if written.contains(local)));
     }
 }
 

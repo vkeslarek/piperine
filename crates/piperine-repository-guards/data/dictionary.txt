@@ -217,6 +217,7 @@ attaches
 attempt
 attempted
 attempts
+attenuates
 attenuator
 attribute
 attributes
@@ -241,6 +242,7 @@ backs
 backticked
 backward
 bad
+balance
 balances
 band
 bandwidth
@@ -279,6 +281,7 @@ benches
 bend
 beside
 best
+beta
 better
 between
 beyond
@@ -367,6 +370,7 @@ button
 by
 byte
 bytes
+cable
 cache
 cached
 caches
@@ -547,6 +551,7 @@ coefficient
 coefficients
 coexist
 coherence
+coil
 coincident
 cold
 collapse
@@ -629,7 +634,9 @@ conditional
 conditions
 conductance
 conductances
+conducting
 conductor
+conducts
 cone
 configuration
 confirms
@@ -716,6 +723,7 @@ coordinates
 coordinator
 copied
 copies
+copper
 copy
 copyable
 copying
@@ -758,6 +766,7 @@ crossed
 crosses
 crossing
 crossings
+crowding
 cubic
 current
 currents
@@ -765,6 +774,7 @@ cursor
 curvature
 curve
 curved
+curves
 custom
 cut
 cycle
@@ -774,6 +784,7 @@ damp
 damping
 dangling
 data
+datasheet
 dead
 deaf
 debouncer
@@ -881,6 +892,7 @@ detail
 details
 detector
 detectors
+determinant
 determine
 deterministic
 development
@@ -962,6 +974,7 @@ displays
 disputed
 distinct
 distortionless
+distributed
 distribution
 dithered
 dithers
@@ -994,6 +1007,7 @@ dots
 dotted
 double
 doubled
+doubles
 doubling
 doubt
 doubted
@@ -1107,6 +1121,7 @@ equation
 equations
 equilibria
 equilibrium
+equivalent
 error
 errored
 errors
@@ -1415,6 +1430,7 @@ gets
 gibibyte
 give
 given
+givers
 gives
 giving
 glitch
@@ -1652,6 +1668,7 @@ installer
 instance
 instances
 instant
+instantaneous
 instantiate
 instantiated
 instantiates
@@ -1660,6 +1677,7 @@ instantiations
 instants
 instruction
 instructions
+insulator
 integer
 integers
 integral
@@ -1868,6 +1886,7 @@ limits
 line
 linear
 linearization
+linearize
 linearized
 linearizes
 linearly
@@ -1927,6 +1946,7 @@ looping
 loops
 looser
 lose
+loses
 loss
 lossless
 lossy
@@ -1942,6 +1962,7 @@ lowering
 lowers
 lowest
 lowpass
+lumped
 machine
 macro
 macros
@@ -2083,6 +2104,7 @@ mosfet
 mosfets
 most
 motion
+motor
 move
 moved
 moves
@@ -2136,6 +2158,7 @@ nelder
 nest
 nested
 nesting
+nests
 net
 nets
 network
@@ -2281,6 +2304,7 @@ output
 outputs
 outside
 over
+overdrive
 overflow
 overflows
 overlaid
@@ -2338,6 +2362,7 @@ parsed
 parser
 parses
 part
+parted
 partial
 partially
 partials
@@ -2416,6 +2441,8 @@ planned
 plans
 plant
 planted
+plate
+plateau
 plot
 plots
 plotted
@@ -2562,6 +2589,7 @@ quantities
 quantity
 quarter
 quarters
+quasi
 queries
 question
 questions
@@ -2686,6 +2714,7 @@ referenced
 references
 referential
 referred
+refers
 reflect
 reflected
 reflection
@@ -2704,6 +2733,7 @@ registered
 registers
 registry
 regrowth
+regular
 regulate
 regulated
 regulates
@@ -2803,6 +2833,7 @@ resolves
 resolving
 resonant
 respect
+responds
 response
 responses
 rest
@@ -3050,6 +3081,7 @@ shows
 shrink
 shrinks
 shunt
+shunted
 shunts
 sibling
 side
@@ -3065,6 +3097,7 @@ significand
 significant
 signs
 silent
+silicon
 simple
 simplex
 simulate
@@ -3154,6 +3187,7 @@ spelled
 spelling
 spellings
 spells
+spelt
 spill
 spills
 spline
@@ -3306,6 +3340,7 @@ sweep
 sweeps
 swept
 swing
+swings
 switch
 switched
 switches
@@ -3378,6 +3413,7 @@ themselves
 then
 there
 thermal
+thermionic
 these
 they
 thickness
@@ -3452,6 +3488,7 @@ tracked
 tracker
 tracks
 trailing
+train
 trait
 traits
 trampoline
@@ -3459,6 +3496,7 @@ trans
 transcendental
 transconductance
 transfer
+transformer
 transforms
 transient
 transistor
@@ -3488,6 +3526,8 @@ trees
 trend
 trends
 trial
+tried
+tries
 trigger
 triggers
 trimmed
@@ -3524,6 +3564,7 @@ unambiguous
 unannounced
 unary
 unassigned
+unbalanced
 unbind
 unbound
 uncalled
@@ -3634,6 +3675,7 @@ untouched
 untyped
 unused
 unwrap
+unwrapped
 unwritable
 unwritten
 up
@@ -3679,6 +3721,7 @@ verification
 verifier
 verify
 version
+versioned
 versions
 versus
 vertex
@@ -3721,6 +3764,7 @@ want
 wanted
 wants
 warm
+warms
 warn
 warned
 warning

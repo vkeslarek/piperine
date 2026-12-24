@@ -576,7 +576,7 @@ T40 -> T41
 - [ ] two commits due at one instant with different motions are `Missing(OrderChanges)`
 - [ ] a cycle that relaxes is differenced at its settled value
 - [ ] an integer definition ends the tangent
-- [ ] C19: `tangents::an_option_or_a_logic_carrier_gives_none_to_its_reader` passes (`run digital`)
+- [ ] C19: `definition_tangents::a_logic_carrier_gives_none_to_its_reader_and_a_real_in_an_option_is_refused` passes (`run digital`)
 
 **Tests**: `sum` of two real drives: the sum of the two tangents; a missing input times 0 is not missing
 **Gate**: none in the lane (no cargo); built and run in T35
@@ -647,7 +647,7 @@ T40 -> T41
 
 **Done when**:
 - [ ] the message names the instance and the time as the user wrote them
-- [ ] C27: `gradients::a_missing_gradient_stays_in_its_block` passes (`run solver-transient`)
+- [ ] C27: `gradients::a_crossing_that_grazes_has_no_derivative_by_what_moves_it` passes (`run solver-transient`)
 
 **Tests**: two circuits in one design, one grazing: its records are `E0807`, the other's are numbers
 **Gate**: none in the lane (no cargo); built and run in T35
@@ -1199,7 +1199,7 @@ Proof: run host-gradients | test gradient_events::a_sample_at_a_moving_instant .
 Proof: run digital | test tangents::a_commit_that_is_not_real_sets_none ... ok
 
 **C19** - the reader keeps the tangent of the other reads (GRD-09, transient AC 8)
-Proof: run digital | test tangents::an_option_or_a_logic_carrier_gives_none_to_its_reader ... ok
+Proof: run digital | test definition_tangents::a_logic_carrier_gives_none_to_its_reader_and_a_real_in_an_option_is_refused ... ok
 
 **C20** - `gradient_swap.msl`'s ordered case and the step that lands on another event (GRD-13, transient AC 10)
 Proof: run host-gradients | test gradient_events::a_run_that_crosses_events_agrees_with_the_finite_difference ... ok
@@ -1223,7 +1223,7 @@ Proof: run host-gradients | test gradient_events::an_event_about_to_appear_or_to
 Proof: run session | test gradients::a_param_with_no_gradient_is_e0809_with_its_reason ... ok
 
 **C27** - the other circuit's records are numbers (GRD-10, no gradient AC 4)
-Proof: run solver-transient | test gradients::a_missing_gradient_stays_in_its_block ... ok
+Proof: run solver-transient | test gradients::a_crossing_that_grazes_has_no_derivative_by_what_moves_it ... ok
 
 **C28** - `P0010` names the instance, in the place of what the reaction writes from what moves (GRD-10, no gradient AC 5; PARA REVISAO, was a refusal of the run)
 Proof: run digital | test tangents::an_irreversible_reaction_is_refused_by_name ... ok

@@ -18,7 +18,7 @@ impl ExpressionTyping<'_, '_> {
     /// integer. `..` takes its type from a range expected of it (`check`); with none it has no type to give the elements.
     pub(super) fn range_expression(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>) -> Option<CheckedType> {
         let (first, second) = match (lo, hi) {
-            (Some(lo), Some(hi)) => self.literal_last(lo, hi),
+            (Some(lo), Some(hi)) => self.in_typing_order(lo, hi),
             (Some(only), None) | (None, Some(only)) => (only, only),
             (None, None) => {
                 self.coded(file, "E0181", span, "the range `..` has no bound to take the type of its elements from: write the type where it is used (§1.4.4)".to_string(), "element type unknown");

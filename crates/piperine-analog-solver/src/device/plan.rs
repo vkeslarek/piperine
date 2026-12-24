@@ -268,6 +268,9 @@ pub(crate) struct LimitPlan {
     pub partial: Vec<(usize, AnalogReference)>,
     /// The partials of the proposed value against the value of another limit: a limit whose input reads a limited value.
     pub chain: Vec<LimitChain>,
+    /// `(partial, source)`: partials of the proposed value against the value of a small-signal source, in the function that
+    /// writes it.
+    pub sources: Vec<(usize, usize)>,
     /// The unknowns the unlimited input moves with: the column of each `partial`, in order, then those reached through
     /// `chain` alone, each once.
     pub columns: Vec<AnalogReference>,
@@ -918,7 +921,7 @@ impl AnalogPlan {
 
     /// The limits: one plan per limit of the shape, by limit index, its writes filled in by the functions.
     fn bind_limits(reading: &ShapeReading<'_, '_>) -> Vec<LimitPlan> {
-        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), columns: Vec::new() };
+        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), sources: Vec::new(), columns: Vec::new() };
         reading.view.limits().map(|(_, l)| plan(l)).collect()
     }
 
@@ -1179,7 +1182,8 @@ impl InstanceTables {
 
     /// Records the partials of a function: a partial of a term's value against a continuous pin is a direct column,
     /// against a limit's or a small-signal source's value a `via`; a partial of a limit's proposed value is one of
-    /// its columns, or a link of its chain when it is against another limit's value. A partial is addressed by its position.
+    /// its columns, a link of its chain when it is against another limit's value, or one of its sources. A partial is
+    /// addressed by its position.
     fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
         for (seed, partial) in specification.partials.iter().enumerate() {
             let missing = || reading.outside("partial of function", seed as u32);
@@ -1200,8 +1204,12 @@ impl InstanceTables {
                     let limit = &mut self.limits[reading.limit(write.index())?];
                     if let Some(column) = column {
                         limit.partial.push((seed, column));
-                    } else if let Some(HeldRead::Limit(read)) = held {
-                        limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() });
+                    } else {
+                        match held {
+                            Some(HeldRead::Limit(read)) => limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() }),
+                            Some(HeldRead::Source(source)) => limit.sources.push((seed, source)),
+                            None => {}
+                        }
                     }
                 }
                 _ => {}

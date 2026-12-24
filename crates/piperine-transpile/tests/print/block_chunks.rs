@@ -45,6 +45,37 @@ impl LongBlock {
         SourceElaboration::ir(&text, "Top")
     }
 
+    /// A block whose first statement spells `level` as a field before the local `level` is bound, and whose last spells `gain` after
+    /// an `if` whose arms bind one.
+    fn spelled_fields() -> Ir {
+        SourceElaboration::ir(
+            "struct Bias { level: f64, gain: f64 }\nfn scaled(bias: Bias) -> f64 { bias.level * bias.gain }\nmodule Long(a: Electrical) {}\n\
+             analog for Long {\n    let start = scaled(Bias { level: v(a), gain: 2.0 });\n    let raised = start + 1.0;\n    let doubled = raised * 2.0;\n    \
+             let level = 0.0;\n    if v(a) > 0.5 { level = raised; }\n    \
+             if v(a) > 0.25 { let gain = v(a) * 4.0; level += gain; } else { let gain = 1.0; level -= gain; }\n    let kept = level + doubled;\n    \
+             let last = scaled(Bias { level: kept, gain: 0.5 });\n    i(a, gnd) +> last;\n}\nmodule Top() { signal a: Electrical; let long = Long(a); }",
+            "Top",
+        )
+    }
+
+    /// Asserts each run of `text` gives back only its parameters and what its own top-level `let`s bind; the count of names given.
+    fn gives_what_it_binds(text: &str) -> usize {
+        let mut given = 0;
+        for run in text.split("fn terms_block_").skip(1) {
+            let (header, body) = run.split_once('\n').expect("a body");
+            let indent = body.len() - body.trim_start().len();
+            let lines: Vec<&str> = body.lines().take_while(|line| line.trim().is_empty() || line.len() - line.trim_start().len() >= indent).collect();
+            let top: Vec<&str> = lines.iter().filter(|line| line.len() - line.trim_start().len() == indent).map(|line| line.trim()).collect();
+            let Some(names) = top.last().and_then(|line| line.strip_prefix('(')).and_then(|line| line.strip_suffix(",)")) else { continue };
+            for name in names.split(", ") {
+                let bound = top.iter().any(|line| line.contains(&format!("let {name} = ")) || line.contains(&format!("let mut {name} = ")));
+                assert!(bound || header.contains(&format!("{name}: ")), "a run gives `{name}`, which it neither takes nor binds:\n{text}");
+                given += 1;
+            }
+        }
+        given
+    }
+
     /// The printed `terms` function of the body `Long` of `ir`, with the block printed at `bound`.
     fn terms(ir: &Ir, bound: usize) -> String {
         let body = ir.bodies().find(|body| body.name() == "Long").expect("a body named Long");
@@ -120,4 +151,13 @@ fn no_function_of_a_split_block_is_longer_than_the_bound() {
             assert!(code <= BlockChunks::BOUND + 1, "{form}: {name} holds {code} lines, over the bound {}", BlockChunks::BOUND);
         }
     }
+}
+
+#[test]
+fn a_run_gives_back_only_what_it_takes_or_binds() {
+    // the name of a field is no read of the local of that name: at a bound of 3 the first run spells `level` before the block binds
+    // it, and the last spells `gain`, which only the arms of an `if` written whole bind
+    let text = LongBlock::terms(&LongBlock::spelled_fields(), 3);
+    assert!(text.contains("fn terms_block_2<"), "the block is printed in runs:\n{text}");
+    assert!(LongBlock::gives_what_it_binds(&text) > 0, "the runs give back what the next ones read:\n{text}");
 }

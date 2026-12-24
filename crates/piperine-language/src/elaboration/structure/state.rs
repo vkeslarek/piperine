@@ -1,5 +1,5 @@
 //! The state of structure lowering (§8): [`StructureTables`], the bodies, their plans and variants, and the frames and
-//! reads of the placed tree. It goes to `elab/structure/` with the methods that read it.
+//! reads of the placed tree.
 
 use std::collections::{BTreeMap, BTreeSet};
 

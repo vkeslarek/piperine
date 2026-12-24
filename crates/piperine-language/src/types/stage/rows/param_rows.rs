@@ -19,9 +19,4 @@ impl RowRule for ParamRows {
     fn judges_written(&self) -> bool {
         true
     }
-
-    /// The judge reports an instance placed in these positions.
-    fn judges_placements(&self) -> bool {
-        true
-    }
 }

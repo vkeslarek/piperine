@@ -12,13 +12,13 @@ use crate::tick::DigitalTick;
 
 use super::held::HeldReals;
 use super::leaves::RealPlace;
-use super::{CarrierTangents, ParamSeeds, Tangent, TangentCause};
+use super::{CarrierTangents, ParamSeeds, RealTangent, TangentCause};
 
 impl CarrierTangents {
     /// The reals of `net` that move with param `param`, by byte and in order, of the value the analog side holds once everything is
     /// handed to it: that of the settle commit held for the net, else the net's own. A net that is not real and has no derivative
     /// because its commit is uncertain is `(0, Missing)`. Empty for a net that does not move.
-    pub fn handed(&self, param: usize, net: DigitalNetId) -> Result<Vec<(u32, Tangent)>, DigitalError> {
+    pub fn handed(&self, param: usize, net: DigitalNetId) -> Result<Vec<(u32, RealTangent)>, DigitalError> {
         let held = match &self.state.handed {
             Some(handed) => handed.get(param),
             None => self.state.held.get(param).map(|held| &held.now),
@@ -29,7 +29,7 @@ impl CarrierTangents {
 
     /// The same of the value the last instant run passed through on `net` (`EngineOutcome::passing`); [`handed`](Self::handed) for a
     /// net nothing passed on.
-    pub fn passed(&self, param: usize, net: DigitalNetId) -> Result<Vec<(u32, Tangent)>, DigitalError> {
+    pub fn passed(&self, param: usize, net: DigitalNetId) -> Result<Vec<(u32, RealTangent)>, DigitalError> {
         match self.state.passing.passed(param, net) {
             Some(passed) => Ok(passed.to_vec()),
             None => self.handed(param, net),
@@ -37,7 +37,7 @@ impl CarrierTangents {
     }
 
     /// The reals of `net` that move in `held`, by byte of its whole value; those of an array net are the elements the analog side reads.
-    fn moving_bytes(&self, held: &HeldReals, net: DigitalNetId) -> Vec<(u32, Tangent)> {
+    fn moving_bytes(&self, held: &HeldReals, net: DigitalNetId) -> Vec<(u32, RealTangent)> {
         let reals = &self.state.reals;
         let mut moving = Vec::new();
         for element in reals.analog_elements(net) {
@@ -47,7 +47,7 @@ impl CarrierTangents {
             };
             let none_real = (!reals.leaves(net).is_real()).then_some(0);
             let leaves = reals.leaves(net).carried(0..u32::MAX).chain(none_real);
-            moving.extend(leaves.filter_map(|leaf| reals.byte(RealPlace { net, element, leaf })).map(|byte| (byte, Tangent::Missing(cause))));
+            moving.extend(leaves.filter_map(|leaf| reals.byte(RealPlace { net, element, leaf })).map(|byte| (byte, RealTangent::Missing(cause))));
         }
         moving
     }
@@ -76,8 +76,8 @@ impl CarrierTangents {
             let cleared = before[param].nets.iter().map(|seed| (seed, 0.0));
             for (seed, value) in cleared.chain(params[param].nets.iter().map(|seed| (seed, seed.value))) {
                 let place = self.state.reals.place(seed.net, seed.leaf);
-                held.now.set(place, Tangent::Known(value));
-                held.previous.set(place, Tangent::Known(value));
+                held.now.set(place, RealTangent::Known(value));
+                held.previous.set(place, RealTangent::Known(value));
                 self.state.reseeded.push(seed.net);
             }
         }

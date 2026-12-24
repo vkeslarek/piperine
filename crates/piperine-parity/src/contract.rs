@@ -69,7 +69,7 @@ pub enum ContractClass {
 
 /// The agreement bound of one comparison domain: a pair `(golden, actual)` is accepted when
 /// `|golden - actual| <= abstol + reltol * max(|golden|, |actual|)`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToleranceContract {
     reltol: f64,
     abstol: f64,
@@ -201,8 +201,8 @@ impl ToleranceContract {
                     2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
-    /// Agreement bound of an optimum a derivative-free search finds with its closed form (SMO-14; the class is the recommended
-    /// option of U3).
+    /// Agreement bound of an optimum a derivative-free search finds with its closed form (the class is the recommended
+    /// option of the three considered).
     pub const OPTIMUM: Self = Self {
         reltol: 1e-2,
         abstol: 0.0,
@@ -210,7 +210,7 @@ impl ToleranceContract {
         rationale: "SMO-14: a derivative-free search is held to 1 % of its closed-form optimum",
     };
 
-    /// Agreement bound of a gradient with its closed form, or with a finite difference whose own error is bounded first (GRD-13).
+    /// Agreement bound of a gradient with its closed form, or with a finite difference whose own error is bounded first.
     pub const GRADIENT: Self = Self {
         reltol: 1e-4,
         abstol: 0.0,
@@ -230,7 +230,7 @@ impl ToleranceContract {
     };
 
     /// The stated accuracy of `CoupledTransmissionLines` whose loss couples its modes, for a drive of 1 V: the largest
-    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl, deviation CPL-5). The
+    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl, a recorded deviation). The
     /// setup measures its own error and refuses a line above it, so the bound is the model's, not a test's.
     pub const COUPLED_LINE_FIT: Self = Self {
         reltol: 0.0,
@@ -376,6 +376,12 @@ impl ToleranceContract {
         self.abstol
     }
 
+    /// The contract that holds a magnitude in a cell of this contract: `AC_MAGNITUDE` for `AC_PHASE`, whose bound is an
+    /// angle, and the contract itself for every other.
+    pub fn of_magnitude(&self) -> &Self {
+        if *self == Self::AC_PHASE { &Self::AC_MAGNITUDE } else { self }
+    }
+
     /// Whether a phase is compared at a point whose golden magnitude is `magnitude`: only above the
     /// `AC_MAGNITUDE` floor, since phase carries no information where the magnitude is about zero.
     pub fn phase_applies(magnitude: f64) -> bool {
@@ -488,6 +494,14 @@ mod tests {
         assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
         let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
         assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");
+    }
+
+    #[test]
+    fn a_phase_cell_holds_its_magnitude_to_the_magnitude_contract() {
+        assert_eq!(ToleranceContract::AC_PHASE.of_magnitude(), &ToleranceContract::AC_MAGNITUDE);
+        assert_eq!(ToleranceContract::DC_VOLTAGE.of_magnitude(), &ToleranceContract::DC_VOLTAGE);
+        assert!(ToleranceContract::AC_PHASE.of_magnitude().holds(13.1064, 13.1066));
+        assert!(!ToleranceContract::AC_PHASE.of_magnitude().holds(1e-5, 2e-5), "1e-5 is under the bound in radians");
     }
 
     #[test]

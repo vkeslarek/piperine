@@ -9,6 +9,7 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::engine::observed::ObservedNets;
 use crate::engine::{EngineDigital, EngineHorizon, EngineMode};
 use crate::error::DigitalError;
 use crate::fused::FusedPasses;
@@ -54,6 +55,8 @@ pub struct EngineAside {
     cancel: Option<Arc<[Arc<AtomicBool>]>>,
     /// The instant whose settle phase ran before a wait suspended it.
     settle_ran: Option<DigitalTick>,
+    /// What changed of the nets only a variable of the host reads, not yet taken.
+    observed: ObservedNets,
     /// What the nets passed through in the last instant.
     passing: PassingValues,
     /// The last instant run and its last microstep.
@@ -107,6 +110,7 @@ impl EngineDigital {
             checkpoints_taken: _,
             settle_slots: _,
             changed_nets: _,
+            observed,
             due_commits: _,
             settled: _,
             reached: _,
@@ -120,6 +124,8 @@ impl EngineDigital {
             now: *now,
             opened_by_settle: opened_by_settle.take(),
             settle_commits: std::mem::take(settle_commits),
+            // the analysis reads what the run has not taken yet, and takes none of it from the run
+            observed: EngineAside::exchange(observed),
             call: *call,
             running: *running,
             waited: std::mem::take(waited),
@@ -146,6 +152,7 @@ impl EngineDigital {
             now,
             opened_by_settle,
             settle_commits,
+            observed,
             call,
             running,
             waited,
@@ -167,6 +174,7 @@ impl EngineDigital {
         self.now = now;
         self.opened_by_settle = opened_by_settle;
         self.settle_commits = settle_commits;
+        self.observed = observed;
         self.call = call;
         self.running = running;
         self.waited = waited;

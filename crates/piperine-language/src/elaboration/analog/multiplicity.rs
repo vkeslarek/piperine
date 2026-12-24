@@ -159,7 +159,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The instance `receiver` names inside a `count`: its `self`, or a parameter `self` was given to.
     pub(in crate::elaboration) fn instance_receiver(&self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<InstanceReceiver> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(receiver)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(receiver)).kind else { return None };
         let Some(PomResolution::Declaration(named)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         scope.values.receivers.get(&named).copied()
     }

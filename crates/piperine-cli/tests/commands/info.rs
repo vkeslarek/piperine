@@ -68,7 +68,8 @@ impl VariableTable {
         let at = |title: &str| lines.iter().position(|l| *l == title).unwrap_or_else(|| panic!("no `{title}` table in\n{stdout}"));
         let opvars = at("opvars");
         assert!(at("aliases") < opvars, "{stdout}");
-        lines[opvars + 1..].iter().map(|line| PiperineProcess::cells(line)).collect()
+        // the table ends at the blank line before the next one (`items`)
+        lines[opvars + 1..].iter().take_while(|line| !line.is_empty()).map(|line| PiperineProcess::cells(line)).collect()
     }
 }
 

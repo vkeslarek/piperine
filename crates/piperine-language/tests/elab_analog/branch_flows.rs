@@ -206,6 +206,39 @@ fn a_statement_taken_apart_evaluates_its_condition_once_and_a_true_cycle_in_it_i
 }
 
 #[test]
+fn a_module_with_a_result_reads_no_flow_where_it_contributes_none() {
+    // §11 rule 4: a branch with no contribution has no flow, whatever the module of the read has besides
+    let design = |rest: &str| format!("module F(x: Electrical, y: Electrical) -> f64 {{ i(x) }}\n{rest}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = F(a, b); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> 2.0 + f; }}");
+    for rest in ["", "analog for F {}", "analog for F { i(y) +> 1.0; }", "analog for F { for n in 0..0 { i(x) +> 1.0; } }"] {
+        let text = SourceElaboration::ir(&design(rest), "Top").to_string();
+        assert_eq!(text.matches("let flow$").count(), 1, "one local that starts at 0 stands for the flow: {text}");
+        assert!(!text.contains("flow$0 +="), "{text}");
+    }
+}
+
+#[test]
+fn a_flow_a_placed_module_contributes_to_is_added_before_its_placer_reads_it() {
+    // §11 rule 1: the block of `Top` is written first and reads the flow the block of `F` adds to, so the add stands ahead of the read
+    let design = |block: &str| format!("module F(x: Electrical, y: Electrical) -> f64 {{ i(x) }}\nanalog for F {{ {block} }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = F(a, b); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> 2.0 + f; }}");
+    for (block, added) in [("i(x) +> 3.0;", "flow$0 += 3.0"), ("i(gnd, x) +> 3.0;", "flow$0 += (-3.0)"), ("if v(y) > 0.0 { i(gnd, x) +> 3.0; }", "flow$0 += (-3.0)")] {
+        let text = SourceElaboration::ir(&design(block), "Top").to_string();
+        assert_eq!(text.matches("let flow$").count(), 1, "one local holds the sum: {text}");
+        let block: Vec<&str> = text.lines().skip_while(|line| !line.contains("let flow$0 = 0.0")).skip(1).filter(|line| line.contains("flow$0")).collect();
+        assert!(block.len() > 1 && block[0].contains(added), "the add stands ahead of every read: {text}");
+    }
+}
+
+#[test]
+fn a_flow_that_depends_on_itself_through_another_module_is_a_circle() {
+    // §11 rule 1: each module contributes what the other reads of its flow, with no unknown between the two
+    let design = |second: &str| format!("module G(x: Electrical, n: f64) -> f64 {{ i(x) }}\nanalog for G {{ i(x) +> n; }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = G(a, h); let h = G(b, {second}); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> f; }}");
+    let found = SourceElaboration::run(&design("f"), "Top").expect_err("a circle");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
+    // the same two modules with the second fed by a constant are none
+    SourceElaboration::ir(&design("2.0"), "Top");
+}
+
+#[test]
 fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
     // §11 rule 1: an arm an inner `if` closes, an arm that reads a local and then gives it the flow, a condition and a field that assign
     for body in [
@@ -226,4 +259,47 @@ fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
         let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err("a cycle");
         assert_eq!(SourceElaboration::codes(&found), ["E0353"], "{body}");
     }
+}
+
+/// A child `R` that contributes `2 · v(p)` to its branch, placed by `Top` as `r`.
+struct ContributingChild;
+
+impl ContributingChild {
+    /// The design where `R` has the items `items` and `Top` the items `read` and the drive `drawn`.
+    fn design(items: &str, read: &str, drawn: &str) -> String {
+        format!("module H(x: f64) -> f64 {{ 3.0 * x }}\nmodule R(p: Electrical) {{ {items} }}\nanalog for R {{ i(p) +> 2.0 * v(p); }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let r = R(a); {read} }}\nanalog for Top {{ v(a) +> 1.0; i(o) +> v(o) - {drawn}; }}")
+    }
+
+    /// How many contributions the body of `R` holds in `design`.
+    fn contributions(design: &str) -> usize {
+        let ir = SourceElaboration::ir(design, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with('R')).expect("the body R");
+        body.branches().len()
+    }
+}
+
+#[test]
+fn a_child_gives_its_parent_the_flow_a_body_let_reads_through_one_node() {
+    // §8.2.8: the flow is the child's alone, so the child contributes the value to a node the parent probes
+    let let_of_the_flow = "pub let z = i(p);";
+    assert_eq!(ContributingChild::contributions(&ContributingChild::design(let_of_the_flow, "", "0.0")), 1, "a `let` no parent reads costs nothing");
+    assert_eq!(ContributingChild::contributions(&ContributingChild::design(let_of_the_flow, "", "r.z")), 2);
+    assert_eq!(ContributingChild::contributions(&ContributingChild::design(let_of_the_flow, "let q = 2.0 * r.z;", "r.z * r.z")), 2, "read three times, it has one node");
+    // each part of a composite and each iteration of a generation has its own
+    assert_eq!(ContributingChild::contributions(&ContributingChild::design("pub let z = (i(p), 1.0);", "", "r.z.0")), 3);
+    assert_eq!(ContributingChild::contributions(&ContributingChild::design("for k in 0..3 { pub let z = i(p) * (k as f64); }", "", "r.z[1]")), 4);
+}
+
+#[test]
+fn what_a_child_cannot_give_through_a_node_is_refused_by_name() {
+    let refused = |items: &str, drawn: &str| {
+        let found = SourceElaboration::run(&ContributingChild::design(items, "", drawn), "Top").expect_err(drawn);
+        SourceElaboration::codes(&found).into_iter().map(|code| code.to_string()).collect::<Vec<String>>()
+    };
+    // a part that is no `f64` has no potential (§8.2.8)
+    assert_eq!(refused("pub let z = i(p) > 1.0;", "if r.z { 1.0 } else { 0.0 }"), ["E0460"]);
+    // a derivative through a value the child alone computes (§14.2.3)
+    assert_eq!(refused("pub let z = i(p);", "ddx(r.z, v(a))"), ["E0459"]);
+    // an operand of an operator the child places is no `let` (GAPS L125)
+    assert_eq!(refused("pub let h = H(i(p));", "r.h.x"), ["E0353"]);
 }

@@ -29,11 +29,8 @@ use piperine_ir::{BinaryOp, EventSource, Expression, ExpressionId as LoweredExpr
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Diagnostic;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, BundlePlace, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{Callee, CheckedType};
-
-/// The deepest chain of references followed (a reference of a reference, a function returning its argument).
-const DEEPEST_REFERENCE: usize = 32;
 
 /// The element of an array of carriers a place is.
 #[derive(Clone, Copy)]
@@ -107,14 +104,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// calls; `None` for any other expression.
     pub(in crate::elaboration) fn returned_argument(&mut self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         let mut found = None;
-        let mut at = self.peel_parentheses(expr);
-        for _ in 0..DEEPEST_REFERENCE {
+        let mut at = self.state.design.inside_parentheses(expr);
+        for _ in 0..Design::DEEPEST_REFERENCE {
             let BodyExpressionKind::Call { .. } = self.state.design.expression_node(at).kind else { break };
             let Some(Callee::Function(function)) = self.state.types.callee(at) else { break };
             let Some(position) = self.returned_parameter(function) else { break };
             let slots = self.values().call_slots(at);
             let Some(Some(argument)) = slots.get(position).copied() else { break };
-            at = self.peel_parentheses(argument);
+            at = self.state.design.inside_parentheses(argument);
             found = Some(at);
         }
         found
@@ -127,7 +124,7 @@ impl DigitalLowering<'_, '_, '_> {
         let body = written.body.as_ref()?;
         let [statement] = body.statements.as_slice() else { return None };
         let BodyStatementKind::Expression { expression, semi: false } = self.state.design.statement_node(*statement).kind else { return None };
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(expression)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(expression)).kind else { return None };
         let Some(PomResolution::Declaration(named)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         let position = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).position(|child| child == named)?;
         self.state.types.handle(named).then_some(position)
@@ -234,7 +231,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The array `named` is: the one it stands for when it is the name of a `let` or a parameter.
     fn array_of_name(&self, scope: &ElaboratorScope, named: BodyExpressionId) -> BodyExpressionId {
-        self.peel_parentheses(self.referenced_array(scope, named).unwrap_or(named))
+        self.state.design.inside_parentheses(self.referenced_array(scope, named).unwrap_or(named))
     }
 
     /// The indexes of `named` (`g[r][c]`) that do not fold at elaboration, the innermost level first.
@@ -285,20 +282,20 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn referenced_array(&self, scope: &ElaboratorScope, name: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(name).kind else { return None };
         let PomResolution::Declaration(binding) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        let array = scope.digital.handles.get(&binding).copied()?;
+        let array = self.named_hardware(scope, binding)?;
         matches!(self.typed_local(binding), Some(CheckedType::Array(..))).then_some(array)
     }
 
     /// Whether `argument`, given to a reference parameter, is a choice or a call and no name: the parameter is then bound to the
     /// place it gives, where the call stands.
     pub(in crate::elaboration) fn gives_a_reference(&self, argument: BodyExpressionId) -> bool {
-        matches!(self.state.design.expression_node(self.peel_parentheses(argument)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. })
+        matches!(self.state.design.expression_node(self.state.design.inside_parentheses(argument)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. })
     }
 
     /// Whether `expr` names one carrier that no value of the run chooses: a name, a field, or an element at indexes fixed at
     /// elaboration.
     pub(super) fn names_one_carrier(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, depth: usize) -> bool {
-        if depth > DEEPEST_REFERENCE {
+        if depth > Design::DEEPEST_REFERENCE {
             return false;
         }
         match self.state.design.expression_node(expr).kind.clone() {
@@ -362,33 +359,16 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.emit(Expression::Tuple(vec![which, element]), ReferenceSelection::value_type(), origin))
     }
 
-    /// Records `root`, an expression that gives the reference being bound, and those that give it its value: through parentheses,
-    /// blocks, the arms of choices and the `break`s of a loop.
+    /// Records `root`, an expression that gives the reference being bound, and every source of its value.
     fn note_reference_positions(&self, scope: &mut ElaboratorScope, root: BodyExpressionId) {
         let Some(selection) = scope.values.reference_selection.as_mut() else { return };
         let mut open = vec![root];
         while let Some(at) = open.pop() {
-            let kind = &self.state.design.expression_node(at).kind;
             // an arm that returns gives the choice no value: what it returns is a position of its own (`note_returned_references`)
-            if matches!(kind, BodyExpressionKind::Return(_)) || !selection.positions.insert(at) {
+            if matches!(self.state.design.expression_node(at).kind, BodyExpressionKind::Return(_)) || !selection.positions.insert(at) {
                 continue;
             }
-            match kind {
-                BodyExpressionKind::Parenthesized(inner) => open.push(*inner),
-                BodyExpressionKind::If { then, else_, .. } => open.extend(self.block_value(then).into_iter().chain(*else_)),
-                BodyExpressionKind::Match { arms, .. } => open.extend(arms.iter().map(|arm| arm.body)),
-                BodyExpressionKind::Block(block) => open.extend(self.block_value(block)),
-                BodyExpressionKind::Loop { body } => open.extend(BodyWalk::new(self.state.design).breaks_of_loop(body)),
-                _ => {}
-            }
-        }
-    }
-
-    /// The expression `block` ends with, the one that gives it its value.
-    fn block_value(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
+            open.extend(BodyWalk::new(self.state.design).value_sources(at));
         }
     }
 
@@ -417,7 +397,7 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Return(value) => value,
             _ => None,
         });
-        for given in self.block_value(&body).into_iter().chain(returned).collect::<Vec<_>>() {
+        for given in self.state.design.block_tail(&body).into_iter().chain(returned).collect::<Vec<_>>() {
             self.note_reference_positions(scope, given);
         }
         true
@@ -627,7 +607,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The reference a commit at `place` writes through: the name of a `let` of a reference type, followed to what it stands
     /// for. A name bound to one carrier gives that expression, one bound to a choice gives it.
     pub(super) fn committed_reference(&self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BoundReference>)> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(place)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(place)).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         if !self.state.types.handle(decl) || !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_)) {
             return None;

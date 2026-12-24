@@ -767,7 +767,12 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     };
     let diode_current = diode_resistive_current + ddt(stored_diode_charge);
     let recovery_voltage = polarity_sign * v(recovery_charge);
-    let recovery_current = ddt(stored_recovery_charge);
+    // without `vp` the node is held at 0 and has no charge (`vdmosset.c` makes no node then)
+    let recovery_current = if reverse_recovery {
+        ddt(stored_recovery_charge)
+    } else {
+        0.0
+    };
 }
 
 analog for Vdmos {
@@ -794,25 +799,16 @@ analog for Vdmos {
     charge(stored_diode_charge) +> diode_charge;
     charge(stored_recovery_charge) +> tt * recovery_voltage;
 
-    // ngspice's AC load stamps the drain conductance of the operating point as a constant (`vdmosacld.c`), not the tangent
-    // of the quasi-saturation current (`vdmosload.c`): in the small-signal sweep the current of the drain resistance is that
-    // conductance, a `ddx` value, times the branch voltage; elsewhere, the sweep's operating point included, the large signal
-    let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
-    let operating_drain_conductance = ddx(drain_conductance * v(d, drain), v(d, drain));
-    let drain_resistor_current = if small_signal_sweep {
-        operating_drain_conductance * v(d, drain)
-    } else {
-        drain_conductance * v(d, drain)
-    };
-
     // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
     if rg > 0.0 {
         i(g, gate) +> gate_conductance * v(g, gate);
     } else {
         v(g, gate) +> 0.0;
     }
+    // the sweep reads the slope of this current, the quasi-saturation included; `vdmosacld.c` 101-109 stamps its conductance alone
+    // (deviation VDMOS-3)
     if rd > 0.0 {
-        i(d, drain) +> drain_resistor_current + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
     } else {
         v(d, drain) +> 0.0;
     }
@@ -1310,7 +1306,12 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     };
     let diode_current = diode_resistive_current + ddt(stored_diode_charge);
     let recovery_voltage = polarity_sign * v(recovery_charge);
-    let recovery_current = ddt(stored_recovery_charge);
+    // without `vp` the node is held at 0 and has no charge (`vdmosset.c` makes no node then)
+    let recovery_current = if reverse_recovery {
+        ddt(stored_recovery_charge)
+    } else {
+        0.0
+    };
 
     // the power `vdmosload.c` gives the junction node (`cth`, `Ith`): the channel, the drain and source resistances, the
     // body diode with its charge current and its resistance; not the gate resistance, the shunt or the gate capacitances
@@ -1347,25 +1348,16 @@ analog for VdmosSelfHeating {
     charge(stored_diode_charge) +> diode_charge;
     charge(stored_recovery_charge) +> tt * recovery_voltage;
 
-    // ngspice's AC load stamps the drain conductance of the operating point as a constant (`vdmosacld.c`), not the tangent
-    // of the quasi-saturation current (`vdmosload.c`): in the small-signal sweep the current of the drain resistance is that
-    // conductance, a `ddx` value, times the branch voltage; elsewhere, the sweep's operating point included, the large signal
-    let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
-    let operating_drain_conductance = ddx(drain_conductance * v(d, drain), v(d, drain));
-    let drain_resistor_current = if small_signal_sweep {
-        operating_drain_conductance * v(d, drain)
-    } else {
-        drain_conductance * v(d, drain)
-    };
-
     // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
     if rg > 0.0 {
         i(g, gate) +> gate_conductance * v(g, gate);
     } else {
         v(g, gate) +> 0.0;
     }
+    // the sweep reads the slope of this current, the quasi-saturation included; `vdmosacld.c` 101-109 stamps its conductance alone
+    // (deviation VDMOS-3)
     if rd > 0.0 {
-        i(d, drain) +> drain_resistor_current + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
     } else {
         v(d, drain) +> 0.0;
     }

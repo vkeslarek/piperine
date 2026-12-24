@@ -1,0 +1,52 @@
+//! The flux of one inductor written as two states and as one: the same equation, `v = d/dt (l i / m + root * flow(link))`,
+//! beside a diode with a transit time.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::passive::inductor::FluxLink;
+use std::spice::source::VoltageSource;
+
+/// The flux as two states; the second is 0, for nothing else drives `link`.
+module TwoStates(p: Electrical, n: Electrical) {
+    m: f64 = 1.0;
+    signal link: FluxLink;
+    signal own: Flux;
+    signal coupled: Flux;
+}
+analog for TwoStates {
+    potential(link, gnd) +> 1.0m * i(p, n);
+    flux(own) +> 1.0u * i(p, n);
+    flux(coupled) +> 1.0m * flow(link, gnd);
+    v(p, n) +> ddt(own) / m + ddt(coupled);
+}
+
+/// The flux as one state.
+module OneState(p: Electrical, n: Electrical) {
+    m: f64 = 1.0;
+    signal link: FluxLink;
+    signal whole: Flux;
+}
+analog for OneState {
+    potential(link, gnd) +> 1.0m * i(p, n);
+    flux(whole) +> 1.0u * i(p, n) / m + 1.0m * flow(link, gnd);
+    v(p, n) +> ddt(whole);
+}
+
+module TwoStatesBench() {
+    signal drive: Electrical;
+    signal middle: Electrical;
+    signal a: Electrical;
+    let source = VoltageSource(drive, gnd) { dc: 10.8 };
+    let resistor = Resistor(drive, middle) { r: 5.0 };
+    let inductor = TwoStates(middle, a);
+    let diode = Diode(a, gnd) { is: 1e-9, n: 1.6, cjo: 200p, tt: 100n };
+}
+
+module OneStateBench() {
+    signal drive: Electrical;
+    signal middle: Electrical;
+    signal a: Electrical;
+    let source = VoltageSource(drive, gnd) { dc: 10.8 };
+    let resistor = Resistor(drive, middle) { r: 5.0 };
+    let inductor = OneState(middle, a);
+    let diode = Diode(a, gnd) { is: 1e-9, n: 1.6, cjo: 200p, tt: 100n };
+}

@@ -67,7 +67,9 @@ at instant (0, 0). For an array it is one element, which every element starts wi
 
 The first four flags and the initial value describe the *net*. When several pins are on one net, the
 net has a flag when any of them sets it, and takes its initial value from the first pin that has one
-and is not a parameter.
+and is not a parameter. A pin on a run of the elements of an array net gives the initial value of
+those elements alone, and they take it before the one of the whole array; of two such pins on one
+element, the one of the later instance gives it.
 
 **4.3 Event pin.** Its net holds no bytes. It *fires* at a microstep: whenever a commit to it applies
 (a reaction's, the host's, or the one the solver makes for an accepted crossing), and whenever a
@@ -275,7 +277,9 @@ then applies only the convergence test. On a function that writes no limit the f
 **6.3 Small-signal sources.** The value of a small-signal source reads as 0 in every solve. A function
 adds it where the source acts and declares a partial against it. At most one function of the shape
 writes its strength; bind refuses a second writer, as it refuses a second writer of a term's value. The
-analysis that the kind names injects the strength through the declared partials.
+analysis that the kind names injects the strength through the declared partials. A function that limits
+may declare one of its proposed value: the source then acts on every term that reads the limit, directly
+or through other limits.
 
 | `small_signal_source_kind::` | Value | The strength | Injected by |
 | --- | --- | --- | --- |

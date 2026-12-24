@@ -1,4 +1,4 @@
-//! A design compiled once that opens many sessions (SMO-17): it crosses threads, a session of it calls no `rustc`, the sessions
+//! A design compiled once that opens many sessions: it crosses threads, a session of it calls no `rustc`, the sessions
 //! of eight threads give what one gives alone, a request of another structure is refused naming its key, and `Session::open` is
 //! the build and then a session.
 

@@ -237,7 +237,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn bound_node(&self, scope: &ElaboratorScope, node: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(node).kind else { return None };
         let PomResolution::Declaration(name) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        scope.digital.handles.get(&name).copied().filter(|bound| *bound != node)
+        self.named_hardware(scope, name).filter(|bound| *bound != node)
     }
 
     /// The choice the node argument `operand` makes at run time, itself or through the handles it names: one the checker
@@ -282,7 +282,7 @@ impl AnalogLowering<'_, '_, '_> {
         match &self.state.design.expression_node(at).kind {
             BodyExpressionKind::Parenthesized(inner) => self.walk_node_choice(scope, *inner, call, walk),
             BodyExpressionKind::If { then, else_, .. } => {
-                for arm in self.tail_of(then).into_iter().chain(*else_) {
+                for arm in self.state.design.block_tail(then).into_iter().chain(*else_) {
                     self.walk_node_choice(scope, arm, call, walk);
                 }
             }
@@ -292,7 +292,7 @@ impl AnalogLowering<'_, '_, '_> {
                 }
             }
             BodyExpressionKind::Block(block) => {
-                if let Some(tail) = self.tail_of(block) {
+                if let Some(tail) = self.state.design.block_tail(block) {
                     self.walk_node_choice(scope, tail, call, walk);
                 }
             }
@@ -317,7 +317,7 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::Return(Some(value)) if self.names_hardware(self.typed(value).as_ref()) => Some(value),
             _ => None,
         });
-        for value in self.tail_of(body).into_iter().chain(returned) {
+        for value in self.state.design.block_tail(body).into_iter().chain(returned) {
             self.walk_node_choice(scope, value, &inside, walk);
         }
     }
@@ -349,10 +349,10 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn chooses_as_bound(&self, initializer: BodyExpressionId) -> bool {
         let design = self.state.design;
         let (owner, end) = (design.expression_node(initializer).owner, design.expression_node(initializer).span.end);
-        self.read_bindings(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
+        self.state.design.bindings_read_in(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
             !(0..design.expression_count() as u32).map(BodyExpressionId).any(|expression| {
                 let node = design.expression_node(expression);
-                node.owner == owner && node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.read_bindings(*left).contains(&read))
+                node.owner == owner && node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.state.design.bindings_read_in(*left).contains(&read))
             })
         })
     }
@@ -364,14 +364,6 @@ impl AnalogLowering<'_, '_, '_> {
         let folded = self.fold_choice(&mut within, expr).is_some();
         self.state.diagnostics.truncate(reported);
         folded
-    }
-
-    /// The value `block` ends with.
-    fn tail_of(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
-        }
     }
 
     /// [`Self::chosen_node`] with no diagnostic: `Some(None)` for a choice that does not fold.
@@ -414,7 +406,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// What `expr` gives once every choice in it is folded: a node, itself when it is no choice, or the leaving of its function.
     fn fold_flow(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) -> NodeFlow {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         if self.reads_an_optional(expr) {
             return self.fold_held(within, expr).and_then(|held| held.as_node()).map_or(NodeFlow::Undecided, |node| NodeFlow::Gives(FoldedNode::named(node)));
         }
@@ -618,7 +610,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// first, or, for one a body assigns, to the value its statements leave it where `expr` reads it (`value_where_read`); one
     /// that does not fold stays unbound, so what reads it does not fold either.
     fn bind_read_lets(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) {
-        for local in self.read_bindings(expr) {
+        for local in self.state.design.bindings_read_in(expr) {
             if within.bindings.get(local).is_some() || within.followed.contains(&local) {
                 continue;
             }
@@ -653,7 +645,7 @@ impl AnalogLowering<'_, '_, '_> {
             crate::pom::BodyWalk::new(this.state.design).statement_children(stmt).into_iter().any(|child| {
                 let mut inside = Vec::new();
                 crate::pom::BodyWalk::new(this.state.design).descendants_depth_first(child, &mut inside);
-                inside.into_iter().any(|expr| matches!(&this.state.design.expression_node(expr).kind, BodyExpressionKind::Assign { left: lhs, .. } if this.read_bindings(*lhs).contains(&local) && this.state.design.expression_node(expr).span.end <= read.start))
+                inside.into_iter().any(|expr| matches!(&this.state.design.expression_node(expr).kind, BodyExpressionKind::Assign { left: lhs, .. } if this.state.design.bindings_read_in(*lhs).contains(&local) && this.state.design.expression_node(expr).span.end <= read.start))
             })
         };
         if assigned_before(self, stmts[to]) {

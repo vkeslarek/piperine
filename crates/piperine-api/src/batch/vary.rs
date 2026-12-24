@@ -1,6 +1,6 @@
 //! What the `vary` entries of a Monte Carlo run name in a design, and the values of one draw.
 //!
-//! An entry is the path of one param, or `Module::param`: that param of every instance of the module. Each param an entry
+//! An entry is the path of one param, or `<Module>::<param>`: that param of every instance of the module. Each param an entry
 //! reaches is a [`DrawTarget`]: the column its values fill, the label the generator reads and the mean it is drawn around.
 
 use piperine_ir::{InstanceHandle, Ir, ValueType};

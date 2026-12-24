@@ -405,21 +405,16 @@ fn a_reference_given_by_a_recursion_names_no_carrier() {
     // T279 (§1.4.7, §3.1.5): a `loop` names the carriers its `break`s give, so a commit through it is one of each; a recursion and a
     // value a library function computes write none, `E0133` where the commit stands
     let items = "fn turn(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n == 0 { x } else { turn(n - 1, y, x) } }\n";
-    let codes = |bound: &str| {
-        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: Bit<u8> = {bound}; r <- 1; }} }}\n");
-        SourceElaboration::codes(SourceElaboration::design(&source).diagnostics())
+    let refused = |statements: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ {statements} }} }}\n");
+        SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
     };
+    let codes = |bound: &str| refused(&format!("let r: Bit<u8> = {bound}; r <- 1;"));
     assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
     assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
     // §3.1.6: an array written in place names its carriers in the text, an element at a constant and one the run picks alike; an
     // element a recursion gives names none
-    let through = |array: &str, place: &str| {
-        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: [Bit<u8>; 2] = {array}; {place} <- 1; }} }}\n");
-        match SourceElaboration::codes(SourceElaboration::design(&source).diagnostics()) {
-            checked if checked.is_empty() => SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default(),
-            refused => refused,
-        }
-    };
+    let through = |array: &str, place: &str| refused(&format!("let r: [Bit<u8>; 2] = {array}; {place} <- 1;"));
     assert_eq!(through("[a, b]", "r[1]"), Vec::<String>::new());
     assert_eq!(through("[a, b]", "r[n as usize]"), Vec::<String>::new());
     assert_eq!(through("[turn(n, a, b), b]", "r[0]"), ["E0133"]);
@@ -433,4 +428,69 @@ fn an_element_of_an_array_of_nodes_written_in_place_is_the_node_written_there() 
     assert_eq!(ir("let n: [Electrical; 2] = [a, b]; i(a, gnd) +> v(n[0], n[1]);"), ir("i(a, gnd) +> v(a, b);"));
     let refused = SourceElaboration::run("module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { let n: [Electrical; 2] = [a, b]; let k: usize = if v(a) > 1.0 { 1 } else { 0 }; i(a, gnd) +> v(n[k], b); }", "Top").err().unwrap_or_default();
     assert_eq!(SourceElaboration::codes(&refused), ["E0188"]);
+}
+
+/// The designs whose nodes are named by a `let` of the body or chosen by the parameter of a function.
+struct NamedNodes;
+
+impl NamedNodes {
+    /// `Top` with a node `a`, an array `nodes` of four and a structural param `n`, holding `items` in its body and `analog` as its block.
+    fn source(items: &str, analog: &str) -> String {
+        format!("module Leaf(x: Electrical) {{ g: f64 = 1.0; }}\nanalog for Leaf {{ i(x) +> g * v(x); }}\nmodule Top() {{ n: usize = 1; signal a: Electrical; signal nodes: [Electrical; 4]; signal sig: Bit<usize> = 0; {items} }}\nanalog for Top {{ {analog} }}")
+    }
+
+    /// The codes of the refusal of [`Self::source`].
+    fn refused(items: &str, analog: &str) -> Vec<String> {
+        let found = SourceElaboration::run(&Self::source(items, analog), "Top").expect_err("a node the run chooses, or none");
+        SourceElaboration::codes(&found)
+    }
+}
+
+#[test]
+fn a_let_of_the_body_names_the_node_it_is_given() {
+    // §8.2.12, §3.1.6: a node has no value, so a `let` of the body names it: every use reads what the name stands for, as one that writes
+    // the node. Each was an internal error
+    let written = |items: &str, analog: &str| SourceElaboration::ir(&NamedNodes::source(items, analog), "Top").to_string();
+    for (items, analog, probe) in [
+        ("let x = a;", "i(x) +> v(x);", "probe(a, gnd)"),
+        ("let x = nodes[2];", "i(x) +> v(x);", "probe(\"nodes[2]\", gnd)"),
+        ("let xs = [a, nodes[3]];", "i(xs[1]) +> v(xs[0]) + v(xs[n]);", "probe(\"nodes[3]\", gnd)"),
+        ("let xs = nodes; let ys = xs;", "i(ys[3]) +> v(ys[n]);", "probe(\"nodes[1]\", gnd)"),
+    ] {
+        let text = written(items, analog);
+        assert!(text.contains(probe), "{items} {analog}: {text}");
+    }
+    // a placement takes the node as one written there does: the same children
+    for (named, plain) in [
+        ("let x = a; let k = Leaf(x);", "let x = a; let k = Leaf(a);"),
+        ("let xs = nodes; let k = Leaf(xs[n]);", "let xs = nodes; let k = Leaf(nodes[n]);"),
+        ("let xs = [nodes[2], nodes[0]]; for j in 0..2 { let k = Leaf(xs[j]); }", "let xs = [nodes[2], nodes[0]]; for j in 0..2 { let k = Leaf([nodes[2], nodes[0]][j]); }"),
+    ] {
+        assert_eq!(written(named, ""), written(plain, ""), "{named}");
+    }
+}
+
+#[test]
+fn an_index_of_named_nodes_the_run_gives_or_past_the_end_has_its_code() {
+    // Appendix B.2.1 row 4: `E0188` for an index later than `const`; §1.5: `E0104` for one past the end
+    assert_eq!(NamedNodes::refused("let xs = [a, nodes[0]]; let k = Leaf(xs[sig]);", ""), ["E0188"]);
+    assert_eq!(NamedNodes::refused("let xs = nodes;", "i(xs[sig]) +> 1.0;"), ["E0188"]);
+    assert_eq!(NamedNodes::refused("let xs = [a, nodes[0]];", "i(xs[5]) +> 1.0;"), ["E0104"]);
+}
+
+#[test]
+fn the_index_of_a_node_is_the_argument_the_function_is_given() {
+    // §3.1.4, §3.1.5: a function that takes a node is written out where it is called, so an index it reads is the argument there: a
+    // constant and a param fold, a param is structural (row 4 †), through a `let` and a second function too. Each was `E0188`
+    let items = "fn pick(xs: [Electrical; 4], k: usize) -> f64 { let j = k + 1; v(xs[j]) }\nfn twice(xs: [Electrical; 4], m: usize) -> f64 { pick(xs, m) + pick(xs, 0) }\n";
+    for (body, analog) in [("", "i(a) +> pick(nodes, 1);"), ("", "i(a) +> pick(nodes, n);"), ("", "i(a) +> twice(nodes, n);"), ("let y = pick(nodes, n);", "i(a) +> y;")] {
+        let ir = SourceElaboration::ir(&format!("{items}{}", NamedNodes::source(body, analog)), "Top");
+        assert!(ir.to_string().contains("probe(\"nodes[2]\", gnd)"), "{body} {analog}: {ir}");
+        let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+        let read = analog.contains(", n)") || body.contains(", n)");
+        assert_eq!(top.params().iter().any(|param| param.name == "n" && param.structural), read, "{body} {analog}");
+    }
+    // an argument the run gives still names no node
+    let found = SourceElaboration::run(&format!("{items}{}", NamedNodes::source("", "i(a) +> pick(nodes, sig);")), "Top").expect_err("a node the run chooses");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"]);
 }

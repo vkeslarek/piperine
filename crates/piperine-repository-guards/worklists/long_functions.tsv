@@ -63,3 +63,4 @@ crates/piperine-api/src/probe.rs::Probe::resolve	kept: the one order in which a 
 crates/piperine-language/src/elaboration/digital/elements.rs::DigitalLowering::element_lookup	kept: the one order in which an indexed name is read as a handle, an element of a bundle, of a child and of this module, then checked against the array's shape
 crates/piperine-language/src/types/module/reach.rs::ModuleTyping::field_read	kept: the one order in which a field read is a bundle leaf, a child's item, an item behind a template and a field of a value, one early return per kind
 crates/piperine-api/src/params.rs::Params::with_plan	kept: one table built in one pass over the instances of the plan, each step reading the slot the one before filled
+crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::bind_function	kept: the reads, the partials and the writes of one function read in its specification's order into the one plan they fill

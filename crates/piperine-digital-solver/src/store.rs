@@ -216,7 +216,7 @@ impl Store {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.count > 0)
-            .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size))))
+            .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size), s.element_runs.clone())))
             .collect();
         let mut end = 0;
         let nets: Vec<NetBytes> = specs
@@ -424,6 +424,12 @@ impl Store {
             DigitalNetKind::Event => n.fired_at == self.step,
             DigitalNetKind::Discrete => !n.quiet && n.changed_at == self.step,
         }
+    }
+
+    /// Whether `net` changed in a microstep after `mark` was taken. Always false for a `QUIET` net.
+    pub fn changed_since(&self, net: DigitalNetId, mark: &StoreMark) -> bool {
+        let n = self.net(net);
+        !n.quiet && n.changed_at > mark.step
     }
 
     /// Whether an event net fired in this microstep.

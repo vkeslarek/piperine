@@ -95,3 +95,22 @@ module FnTracedBench() {
     let r = Resistor { r: 1k }(s, a);
 }
 analog for FnTracedBench { v(s, gnd) +> 5.0; }
+
+/// Two trace streams of one evaluation: a host that names one receives it alone.
+module TwoStreamDiode(a: Electrical) {
+    is: f64 = 1e-14;
+    nvt: f64 = 25.85m;
+}
+analog for TwoStreamDiode {
+    i(a, gnd) +> is * ((v(a, gnd) / nvt).exp() - 1.0);
+    emit("newton", v: v(a, gnd));
+    emit("aux", v: v(a, gnd));
+}
+
+module TwoStreamBench() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let d = TwoStreamDiode(a);
+    let r = Resistor { r: 1k }(s, a);
+}
+analog for TwoStreamBench { v(s, gnd) +> 5.0; }

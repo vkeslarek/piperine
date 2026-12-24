@@ -5,6 +5,8 @@
 
 
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
 /// The natures every source places in the open.
@@ -693,6 +695,16 @@ fn name08_ac2_give_derivable_trait_repr_width_0_so() {
 }
 
 #[test]
+fn name08_ac2_option_of_empty_array_is_no_table_row() {
+    // §22.6.4: a row part with no leaf has no column, so `Option<[f64; 0]>` is no `TableRow` (its `None` could never be
+    // written), and an array of it, in a tuple, breaks the bound too
+    let source = |call: &str| format!("fn need<T: TableRow>(x: T) -> bool {{ true }}\nfn caller() -> bool {{ let empty: Option<[f64; 0]> = None; {call} }}\n");
+    for call in ["need(empty)", "need((1.5, empty))", "need([empty, empty])"] {
+        assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(&source(call))), ["E0187"], "`{call}`");
+    }
+}
+
+#[test]
 fn name08_ac4_recordvalue_written_derive_report_e0904() {
     // P1.12, A.1, §3.2.13: no derive gives `RecordValue`, a type has it when every part of it does; the name in a `#[derive]`
     // is `E0904` at the name, once for each time it is written, and a derive of the traits of H.8 beside it is not one
@@ -719,4 +731,27 @@ fn a_repr_enum_tag_holds_its_largest_discriminant() {
     let (_, data) = piperine_language_fixtures::elaboration_forms::IrReading::arena_entry(&ir, "E");
     let piperine_ir::ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { panic!("`E` is an enum: {:?}", data.kind) };
     assert_eq!((*tag_levels, variants.iter().map(|variant| variant.discriminant).collect::<Vec<_>>()), (3, vec![3, 7]));
+}
+
+#[test]
+fn a_range_without_both_bounds_is_no_source_of_elements() {
+    // H.6 rule 3: ranges over floats and ranges without a lower or an upper bound are not iterators, so none meets `IntoIterator` or
+    // `Reversible` (H.7), and none has their methods
+    let items = "fn count<T, I: IntoIterator<T>>(i: I) -> usize { i.into_iter().count() }\nfn back<T, I: Reversible<T>>(i: I) -> usize { i.rev().count() }";
+    for (value, code) in [
+        ("[1u8, 2].iter().zip(0u8..).count()", "E0187"),
+        ("[1u8, 2].iter().zip(..3u8).count()", "E0187"),
+        ("(0u8..3).zip(0u8..).count()", "E0187"),
+        ("count(0u8..)", "E0187"),
+        ("count(0.0..1.0)", "E0187"),
+        ("back(0u8..)", "E0187"),
+        ("(0u8..).into_iter().count()", "E0161"),
+        ("Range::into_iter(0u8..).count()", "E0161"),
+        ("IntoIterator::into_iter(0u8..).count()", "E0187"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(items, &format!("x: usize = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
+    }
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, "a: usize = [1u8, 2].iter().zip(0u8..3).count(); b: usize = count(0u8..=3); c: usize = back(0u8..3); d: usize = Range::into_iter(0u8..3).count(); e: usize = count([1u8]);"));
+    assert_eq!(values, ["2", "4", "3", "3", "1"]);
 }

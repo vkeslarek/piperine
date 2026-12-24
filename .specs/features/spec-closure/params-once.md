@@ -31,6 +31,14 @@ over a carrier is not.
 or more than one operator. A literal, a param, a field or one operator stays: it costs what the read that would
 replace it costs. An element or a field of a stored value is read at its own bytes, the rest left alone. That is a comparison of two counts, not a number to tune.
 
+**One value, however often it is written.** The elaborator writes a module `let` again at each read a placed operator makes of it.
+Two constants of one written form over equal operands, the second under the tests of the first, are one computation: the second
+expression reads the first's bytes, and the second `let` is a copy (`PreparedCode::Same`). A form that can fault is equal to one of
+the same source place alone, for its fault names the place; a loop, a closure and a local that is assigned are equal to none.
+
+**An index within its array faults nothing.** An index whose bounds, taken from literals and the loops around it, lie within the
+array is no reason to hold long code back after it (§4).
+
 **What can be stored.** Reals, integers, `bool`, and arrays, tuples and structs of them. A constant of another type
 (an enum, a `str`, a function value, `()`) stays in the function; the storable values computed from it are prepared.
 A closure is left as it is written, for a function value outlives the read of the pin: the `let`s it captures stay
@@ -106,8 +114,8 @@ fault. So:
 **What is computed ahead runs only where the source would have run it, unless it is straight-line code of a bounded
 length.** The bounds of a run hold one loop (2^24 iterations) and the depth of a recursion, not the work of nested loops
 nor the calls of a recursion that calls itself twice, so code of either kind computed where the source did not reach it
-could run practically for ever, with no fault to catch. `CodeLength` counts the operations of code by its form: a loop, a
-recursive call, a call of a function value, and any call that reaches one have no bound, and code of more than 65536
+could run practically for ever, with no fault to catch. `CodeLength` counts the operations of code by its form: a loop over
+a range written as numbers runs its body once per pass, and any other loop, a recursive call, a call of a function value, and any call that reaches one have no bound, and code of more than 65536
 operations counts as long too. For the code that stands
 
 - **under constant tests** (`if`, a pattern, the right of `&&` and `||`): a step that may run long, or that can fault,

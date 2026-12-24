@@ -111,6 +111,17 @@ impl<'a> FlowStamp<'a> {
         }
     }
 
+    /// Zeros at the positions of a `DDT` term, whose value and partials an equilibrium does not read: they may be no number.
+    pub fn zeros(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
+        let first = out.len();
+        self.rows(0.0, 0.0, out);
+        for stamp in &mut out[first..] {
+            match stamp {
+                Stamp::Matrix(_, _, value) | Stamp::RightHandSide(_, value) => *value = 0.0,
+            }
+        }
+    }
+
     /// The Norton stamps of a `FLOW` term at iterate `x`.
     pub fn norton(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
         self.rows(1.0, -(self.linear.value - self.linear.dot(x)), out);

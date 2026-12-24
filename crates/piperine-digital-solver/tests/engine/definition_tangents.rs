@@ -15,7 +15,7 @@ use piperine_abi::shape::specification::{
 };
 use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::tangent::doubt::ImmediateStatement;
-use piperine_digital_solver::tangent::{ParamSeeds, Tangent, TangentCause, TangentSeed};
+use piperine_digital_solver::tangent::{ParamSeeds, RealTangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::DigitalTick;
 
 use super::engine_binding::EngineBinding;
@@ -230,10 +230,10 @@ fn a_logic_carrier_gives_none_to_its_reader_and_a_real_in_an_option_is_refused()
     let run = TangentRun::of(Relations::handle());
     assert_eq!((run.value("after"), run.value("payload")), (6.0, 2.0));
     for net in ["whole", "after"] {
-        assert_eq!(run.tangent(net), Tangent::Known(0.0), "{net}");
+        assert_eq!(run.tangent(net), RealTangent::Known(0.0), "{net}");
     }
     let option = EngineBinding::net(&run.engine, "m.option").0;
-    assert_eq!(run.tangent("payload"), Tangent::Missing(TangentCause::InVariant { net: option }));
+    assert_eq!(run.tangent("payload"), RealTangent::Missing(TangentCause::InVariant { net: option }));
 }
 
 #[test]
@@ -252,14 +252,14 @@ fn an_event_that_did_not_fire_loses_what_it_would_have_written() {
     let (go, cause) = (EngineBinding::net(&run.engine, "m.go"), TangentCause::Given(7));
     run.engine.lose_writes(go, 0, cause).expect("the engine carries tangents");
     for net in ["held", "seen"] {
-        assert_eq!(run.tangent(net), Tangent::Missing(cause), "{net}");
+        assert_eq!(run.tangent(net), RealTangent::Missing(cause), "{net}");
     }
     TangentRun::assert_near(run.tangent("sum"), 4.0);
     run.instant(DigitalTick(5), 0.0).expect("the instant runs");
-    assert_eq!(run.tangent("seen"), Tangent::Missing(cause), "it adds what is missing");
-    assert_eq!(run.tangent("masked"), Tangent::Missing(cause), "what multiplies it is 0 here, and nothing proves it is after a move");
+    assert_eq!(run.tangent("seen"), RealTangent::Missing(cause), "it adds what is missing");
+    assert_eq!(run.tangent("masked"), RealTangent::Missing(cause), "what multiplies it is 0 here, and nothing proves it is after a move");
     run.fire("go", 10);
-    assert_eq!((run.tangent("held"), run.tangent("seen")), (Tangent::Known(0.0), Tangent::Known(0.0)), "a commit made later ends the doubt");
+    assert_eq!((run.tangent("held"), run.tangent("seen")), (RealTangent::Known(0.0), RealTangent::Known(0.0)), "a commit made later ends the doubt");
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn what_an_event_in_doubt_writes_has_no_derivative() {
     run.set("x", 5.0, 10);
     run.instant(DigitalTick(10), 0.0).expect("the instant runs");
     assert_eq!(run.value("struck"), 5.0);
-    assert_eq!(run.tangent("struck"), Tangent::Missing(TangentCause::OutputChanges { instance: 0, function: 12 }));
+    assert_eq!(run.tangent("struck"), RealTangent::Missing(TangentCause::OutputChanges { instance: 0, function: 12 }));
 }
 
 #[test]

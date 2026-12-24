@@ -1,6 +1,6 @@
 //! The aggregate forms of the IR as Rust: construction of tuples,
 //! arrays, structs and enum variants; field and element reads; `len`; variant tests and
-//! fields; `Option` packing; `default`; and the comparison of aggregates. An assignment through
+//! fields; `Option` packing; and the comparison of aggregates. An assignment through
 //! field and index projections is a statement (`print/statement.rs`). Each is plain Rust over the
 //! items of `print/types.rs`. An index outside its length is a panic naming the index and where it
 //! was written (`runtime::ControlIndex`, §1.5.25).
@@ -62,7 +62,6 @@ impl ExpressionPrinter<'_> {
             }
             // `unwrap` and `expect`: the field, or a fault of the run that names the message
             Expression::Unwrap { expression: expr, variant, field, message } => self.variant_read(e, *expr, *variant, *field, message),
-            Expression::Default(ty) => atom(format!("<{}>::default()", self.rust_type(ty, &format!("{} e{}", self.path, e.index()))?)),
             _ => Err(self.unsupported(e, "a form that is not an aggregate")),
         }
     }

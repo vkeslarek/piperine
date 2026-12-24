@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BlockNode, BodyExpressionKind, BodyPatternKind, BodyStatementKind};
+use super::body::{BodyArgument, BodyExpressionKind, BodyPatternKind, BodyStatementKind};
 use super::declaration::DeclarationKind;
-use super::Design;
+use super::{BodyWalk, Design};
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId};
 use super::resolution::{CallClass, PomResolution};
 
@@ -96,9 +96,6 @@ impl PomIndex {
     }
 }
 
-/// How many references a reference is followed through: a function that returns itself stops here.
-const DEEPEST_REFERENCE: usize = 32;
-
 /// Where a walk of the places a reference may name stands.
 struct ReferenceWalk<'lets> {
     /// The initializer of each `let` statement.
@@ -184,25 +181,15 @@ impl<'design> IndexBuilder<'design> {
         matches!(&self.design.pattern_node(written.pattern).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == name).then_some(written.value)
     }
 
-    /// The declaration a path expression names.
-    fn named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
-        match self.design.path_node(*path).segments.last()?.resolution {
-            PomResolution::Declaration(found) => Some(found),
-            _ => None,
-        }
-    }
-
     /// Adds to `out` the declarations a commit through `walk.root` writes besides the name itself: where the name is a `let`,
     /// a commit through it is a commit through a reference (§3.1.6), so the places its initializer may name are written.
     fn referred(&self, expr: BodyExpressionId, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
-        if walk.depth == DEEPEST_REFERENCE {
+        if walk.depth > Design::DEEPEST_REFERENCE {
             return;
         }
         walk.depth += 1;
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.referred(*inner, walk, out),
-            BodyExpressionKind::Path(_) => match self.named(expr) {
+            BodyExpressionKind::Path(_) => match self.design.path_declaration(expr) {
                 Some(name) => match walk.arguments.get(&name).copied().or_else(|| self.initializer(name, walk.lets)) {
                     Some(value) => self.referred(value, walk, out),
                     None => out.push(name),
@@ -210,36 +197,26 @@ impl<'design> IndexBuilder<'design> {
                 None => {}
             },
             BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { .. } => out.extend(self.place_targets(expr)),
-            BodyExpressionKind::If { then, else_, .. } => {
-                self.referred_by_block(then, walk, out);
-                if let Some(else_) = else_ {
-                    self.referred(*else_, walk, out);
-                }
-            }
-            BodyExpressionKind::Match { arms, .. } => arms.iter().for_each(|arm| self.referred(arm.body, walk, out)),
-            BodyExpressionKind::Block(block) => self.referred_by_block(block, walk, out),
-            BodyExpressionKind::Call { callee, arguments, .. } => {
-                let Some(function) = self.named(*callee) else { return };
-                let data = self.design.declaration_data(function);
-                let DeclarationKind::Fn(written) = &data.kind else { return };
-                let Some(body) = &written.body else { return };
-                let parameters = data.children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
-                // an argument is read where the call is written: a parameter of the caller stands for its own argument
-                for (parameter, argument) in parameters.zip(arguments) {
-                    let written = self.named(argument.value).and_then(|name| walk.arguments.get(&name).copied()).unwrap_or(argument.value);
-                    walk.arguments.insert(parameter, written);
-                }
-                self.referred_by_block(body, walk, out);
-            }
-            _ => {}
+            BodyExpressionKind::Call { callee, arguments, .. } => self.referred_by_call(*callee, arguments, walk, out),
+            _ => BodyWalk::new(self.design).value_sources(expr).into_iter().for_each(|source| self.referred(source, walk, out)),
         }
         walk.depth -= 1;
     }
 
-    /// [`Self::referred`] of the final expression of `block`.
-    fn referred_by_block(&self, block: &BlockNode, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
-        if let Some(BodyStatementKind::Expression { expression, semi: false }) = block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
-            self.referred(*expression, walk, out);
+    /// [`Self::referred`] of the final expression of the function `callee` names, called with `arguments`.
+    fn referred_by_call(&self, callee: BodyExpressionId, arguments: &[BodyArgument], walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
+        let Some(function) = self.design.named_by(callee) else { return };
+        let data = self.design.declaration_data(function);
+        let DeclarationKind::Fn(written) = &data.kind else { return };
+        let Some(body) = &written.body else { return };
+        let parameters = data.children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+        // an argument is read where the call is written: a parameter of the caller stands for its own argument
+        for (parameter, argument) in parameters.zip(arguments) {
+            let written = self.design.named_by(argument.value).and_then(|name| walk.arguments.get(&name).copied()).unwrap_or(argument.value);
+            walk.arguments.insert(parameter, written);
+        }
+        if let Some(value) = self.design.block_tail(body) {
+            self.referred(value, walk, out);
         }
     }
 

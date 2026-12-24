@@ -1252,16 +1252,16 @@ impl ForwardSensitivity {
         Ok(looks?.map(|looks| RiseMotions::new(step.time_step, looks)))
     }
 
-    /// The crossing `place` in one, two and three parts from the start of `step`, near `width` seconds after it, each with its derivatives by param.
-    fn look_at_the_rise(&mut self, place: &CrossingPlace, (step, mut width): (&SolvedStep, f64), analog: &mut Assembly) -> Result<Option<[(RiseLook, Vec<f64>); 3]>> {
-        let mut looks = Vec::with_capacity(3);
-        for parts in 1..=3 {
+    /// The crossing `place` in one to four parts from the start of `step`, near `width` seconds after it, each with its derivatives by param.
+    fn look_at_the_rise(&mut self, place: &CrossingPlace, (step, mut width): (&SolvedStep, f64), analog: &mut Assembly) -> Result<Option<[(RiseLook, Vec<f64>); 4]>> {
+        let mut looks = Vec::with_capacity(4);
+        for parts in 1..=4 {
             let Some(look) = self.find_rise(place, (step, parts), width, analog)? else { return Ok(None) };
             width = look.width;
             let times = self.times_of_the_rise(place, &look, analog)?;
             looks.push((look, times));
         }
-        Ok(<[(RiseLook, Vec<f64>); 3]>::try_from(looks).ok())
+        Ok(<[(RiseLook, Vec<f64>); 4]>::try_from(looks).ok())
     }
 
     /// Where the crossing `place` rises when `step` is solved in `count` parts up to it, from `width` seconds after the start; `None` where the iterations do not
@@ -1313,7 +1313,7 @@ impl ForwardSensitivity {
     }
 
     /// The expression of `place` at the end of `parts`, whose unknowns move by `moved` with a param that moves the slots `slots`, and by `rate` with the time.
-    fn expression_at(place: &CrossingPlace, parts: &[SolvedStep], (moved, rate): (&[f64], &[f64]), slots: &[LeafTangent], analog: &mut Assembly) -> Result<CrossingMotion> {
+    fn expression_at(place: &CrossingPlace, parts: &[SolvedStep], (moved, rate): (&[f64], &[f64]), slots: &[Vec<LeafTangent>], analog: &mut Assembly) -> Result<CrossingMotion> {
         let last = parts.last().ok_or_else(|| Self::internal("a crossing was looked at in no part"))?;
         let (solution, ambient) = last.end()?;
         let at = PointTangent { solution, ambient, time: 0.0, reads: ReadTangents { slots, scale: ambient.time.abs().max(last.time_step) } };
@@ -1332,7 +1332,7 @@ impl ForwardSensitivity {
             let [from, to] = [position, position + 1].map(|knot| knot as f64 / count).map(|knot| start.map_or(knot, |start| start * (1.0 - knot)));
             for solved in &part.stages {
                 let scale = param.map_or_else(|| Self::time_scale(part, solved), |param| self.scale(param));
-                let slots: &[LeafTangent] = param.map_or(&[], |param| &self.state.directions[param].slots);
+                let slots: &[Vec<LeafTangent>] = param.map_or(&[], |param| &self.state.directions[param].slots);
                 let mut stamps = part.assembled(solved, analog)?;
                 stamps.extend(self.shunts.iter().cloned());
                 let factored = self.linear.factor(&stamps)?;

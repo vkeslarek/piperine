@@ -108,6 +108,29 @@ impl InlineCommit {
     }
 }
 
+/// The instant an arming reaction runs at, as the timer it re-arms sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct TimerClock {
+    /// The time of the instant, in seconds.
+    pub now: f64,
+    /// The seconds of a tick.
+    pub resolution: f64,
+    /// The time the timer last fired for, in seconds; before every instant until it fires.
+    pub reached: f64,
+}
+
+impl TimerClock {
+    /// Whether `at` is a time of this instant: the two round to one tick (§15 T2).
+    fn is_now(&self, at: f64) -> bool {
+        (at / self.resolution).round() == (self.now / self.resolution).round()
+    }
+
+    /// How long after now a timer armed for `at` fires: 0, the next microstep, for a time of this instant; never for a past one.
+    fn delay(&self, at: f64) -> f64 {
+        if self.is_now(at) { 0.0 } else if at > self.now { at - self.now } else { f64::INFINITY }
+    }
+}
+
 /// The commits and records of one reaction, in the order they were made: a run of eight on the stack, then the
 /// spill.
 #[derive(Debug)]
@@ -195,6 +218,18 @@ impl Commits {
             _ => f64::INFINITY,
         };
         self.keep(InlineCommit { fires: true, ..InlineCommit::of(statement, None, 0, CommitPayload::EMPTY, after) });
+    }
+
+    /// Arms again, for the time `at`, a timer something moves: through statement 0 as [`arm`](Commits::arm) does, and through
+    /// statement 1 the pin of the time it fires for, due with the firing. A time of the instant the timer fired for already is not
+    /// armed again (§13 rule 4, §22.1.7), whichever value rounds to its tick, so no microstep repeats for it.
+    pub fn rearm(&mut self, at: f64, clock: TimerClock, timed: bool) {
+        if timed && clock.is_now(at) && clock.is_now(clock.reached) {
+            return;
+        }
+        let after = if timed { clock.delay(at) } else { f64::INFINITY };
+        self.keep(InlineCommit { fires: true, ..InlineCommit::of(0, None, 0, CommitPayload::EMPTY, after) });
+        self.commit(1, at, after);
     }
 
     /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
@@ -285,6 +320,11 @@ impl SharedCommits {
         self.commits.borrow_mut().arm(statement, at, now, timed);
     }
 
+    /// Arms again a timer something moves (`Commits::rearm`).
+    pub fn rearm(&self, at: f64, clock: TimerClock, timed: bool) {
+        self.commits.borrow_mut().rearm(at, clock, timed);
+    }
+
     /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
     pub fn finish(&self, value: bool) {
         self.commits.borrow_mut().finish(value);
@@ -313,7 +353,7 @@ pub(crate) mod tests {
     use piperine_abi::lens::{CommitSiteTarget, CommitTargets, ReactionFrameLens};
     use piperine_abi::raw::status;
 
-    use super::{Commits, SharedCommits};
+    use super::{Commits, SharedCommits, TimerClock};
     use crate::runtime::integer::UnsignedInteger;
 
     /// A reaction frame whose commits are recorded.
@@ -412,6 +452,27 @@ pub(crate) mod tests {
             commits.flush(cx).expect("every arming accepted");
         });
         assert_eq!(made, [(0, vec![], 15e-9 - 5e-9), (1, vec![], 0.0), (2, vec![], f64::INFINITY), (3, vec![], f64::INFINITY)]);
+    }
+
+    #[test]
+    fn a_timer_is_armed_again_for_no_time_of_the_instant_it_fired_for() {
+        // §13 rule 4 and §22.1.7: after the firing at 4 ns the same time is not armed again, nor one that rounds to its tick of
+        // 1 fs; a time of the instant it did not fire for is due at the next microstep, one tick later in 1 fs, a past one never
+        let made = |at: f64, reached: f64| {
+            let targets = vec![CommitSiteTarget::new(true, 0), CommitSiteTarget::new(false, 0)];
+            RecordedReaction::react_with(targets, |cx| {
+                let mut commits = Commits::new();
+                commits.rearm(at, TimerClock { now: 4e-9, resolution: 1e-15, reached }, true);
+                commits.flush(cx).expect("every arming accepted");
+            })
+        };
+        let armed = |at: f64, after: f64| vec![(0, vec![], after), (1, at.to_le_bytes().to_vec(), after)];
+        assert_eq!(made(4e-9, 4e-9), []);
+        assert_eq!(made(4e-9 + 1e-17, 4e-9), []);
+        assert_eq!(made(4e-9, f64::NEG_INFINITY), armed(4e-9, 0.0));
+        let next = 4e-9 + 1e-15;
+        assert_eq!(made(next, 4e-9), armed(next, next - 4e-9));
+        assert_eq!(made(3e-9, f64::NEG_INFINITY), armed(3e-9, f64::INFINITY));
     }
 
     #[test]

@@ -1,16 +1,23 @@
 //! `Metadata`: what a design declares, read from the IR and the session with no analysis: every param of every instance with its type, value, `where` text and whether it is
 //! structural; the top's ports with their direction and type; every record stream with its
 //! fields; the `pub` items and the `emit` sites (`metadata/items.rs`). The value of a param is the one the run uses (a `set` of the
-//! request is applied).
+//! request is applied). Each item carries the doc comments written on it, as written (`metadata/documentation.rs`), and the
+//! elaborated netlist is listed too (`metadata/netlist.rs`).
 
+mod documentation;
 mod items;
+mod netlist;
 
 use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
 use piperine_plan::{BodyPlan, GradientReach, PinLayout};
 
 pub(crate) use items::DeclaredItems;
+pub use documentation::DocumentationInfo;
 pub use items::{ItemInfo, SiteInfo};
+pub use netlist::{BranchInfo, CarrierInfo, DriveInfo, InstanceInfo, NodeInfo};
+
+use documentation::DeclaredDocs;
 
 use crate::composite::CellShape;
 use crate::gradients::{GradientAvailability, NoGradientReason};
@@ -95,6 +102,8 @@ pub struct AliasInfo {
     /// The paths of the instances placed through it, directly or through an alias whose target it is, in the design's order;
     /// none for an alias nothing places.
     pub instances: Vec<String>,
+    /// The doc comments of the alias, as written.
+    pub docs: Vec<String>,
 }
 
 /// A param of an instance of the design.
@@ -113,10 +122,17 @@ pub struct ParamInfo {
     pub check: Option<String>,
     /// Whether a write of the param re-creates the instance (a structural param).
     pub structural: bool,
+    /// Whether a host may `set` the param: not one of an elaboration-value type (§23.1 rule 7), nor one of an instance of a
+    /// module with a result, fixed in the code of the body that holds it.
+    pub settable: bool,
     /// Where the value came from: the module's default, an alias, the placement, or a `set` of the host.
     pub origin: ParamSource,
     /// Whether a run may ask for derivatives with respect to the param, or why it has none.
     pub gradient: GradientAvailability,
+    /// The default the module writes, as spelled; `None` for a param that writes none.
+    pub default: Option<String>,
+    /// The doc comments of the param, as written.
+    pub docs: Vec<String>,
 }
 
 /// A port of the top: a discrete `in` or `out` of a type, or an analog port of a nature.
@@ -128,6 +144,8 @@ pub struct PortInfo {
     pub direction: &'static str,
     /// The type of a discrete port, the nature of an analog one.
     pub value_type: String,
+    /// The doc comments of the port, as written.
+    pub docs: Vec<String>,
 }
 
 /// A record stream of an instance: its pin path and its value fields with their types.
@@ -146,6 +164,8 @@ pub struct OperatingPointVariableInfo {
     pub path: String,
     /// The type as the language writes it.
     pub value_type: String,
+    /// The doc comments of the `let`, or of the signal that is an explicit node, as written.
+    pub docs: Vec<String>,
 }
 
 /// What a session's design declares.
@@ -165,6 +185,18 @@ pub struct Metadata {
     pub items: Vec<ItemInfo>,
     /// Every `emit` site of all instances.
     pub sites: Vec<SiteInfo>,
+    /// Every instance of the design.
+    pub instances: Vec<InstanceInfo>,
+    /// Every analog node.
+    pub nodes: Vec<NodeInfo>,
+    /// Every discrete carrier.
+    pub carriers: Vec<CarrierInfo>,
+    /// Every branch.
+    pub branches: Vec<BranchInfo>,
+    /// Every definition of a carrier.
+    pub drives: Vec<DriveInfo>,
+    /// Every documented declaration of the design's own source.
+    pub documentation: Vec<DocumentationInfo>,
 }
 
 impl Metadata {
@@ -180,29 +212,41 @@ impl Metadata {
     /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param. `excluded` are the params the
     /// request gives no gradient.
     pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems, excluded: &[ParamPath]) -> Metadata {
+        let docs = declared.docs();
+        let netlist = netlist::Netlist::of(ir, docs);
         Metadata {
-            params: Self::params_of(ir, held, excluded),
-            ports: Self::ports_of(ir),
+            params: Self::params_of(ir, held, docs, excluded),
+            ports: Self::ports_of(ir, docs),
             streams: Self::streams_of(ir),
-            aliases: Self::aliases(ir, &declared.aliases),
-            operating_point_variables: Self::operating_point_variables(ir),
+            aliases: Self::aliases(ir, &declared.aliases, docs),
+            operating_point_variables: Self::operating_point_variables(ir, docs),
             items: declared.items(ir),
             sites: SiteInfo::of(ir),
+            instances: netlist.instances,
+            nodes: netlist.nodes,
+            carriers: netlist.carriers,
+            branches: netlist.branches,
+            drives: netlist.drives,
+            documentation: docs.listed(),
         }
     }
 
     /// Every param of every instance, in instance and declaration order.
-    fn params_of(ir: &Ir, held: &Params, excluded: &[ParamPath]) -> Vec<ParamInfo> {
+    fn params_of(ir: &Ir, held: &Params, docs: &DeclaredDocs, excluded: &[ParamPath]) -> Vec<ParamInfo> {
         let mut params = Vec::new();
         let reach = GradientReach::of(ir);
         for instance in ir.instances() {
             for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
                 let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
                 let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
-                params.push(ParamInfo { gradient, ..Self::param_info(ir, held, &instance, i, param) });
+                let info = Self::param_info(ir, held, &instance, i, param);
+                params.push(ParamInfo { gradient, default: docs.default_at(&param.origin), docs: docs.at(&param.origin, &["Param"]), ..info });
             }
             for operator in ir.operators_of(instance) {
-                params.extend(operator.params().iter().map(|param| Self::operator_param_info(ir, &operator, param)));
+                params.extend(operator.params().iter().map(|param| {
+                    let declared = docs.named("Param", &format!("{}::{}", operator.module(), param.name));
+                    ParamInfo { docs: declared, ..Self::operator_param_info(ir, &operator, param) }
+                }));
             }
         }
         params
@@ -226,8 +270,11 @@ impl Metadata {
             value: value.unwrap_or(TableCell::Absent),
             check: None,
             structural: true,
+            settable: false,
             origin: ParamSource::recorded(&param.origin),
             gradient: GradientAvailability::None(NoGradientReason::Structural),
+            default: None,
+            docs: Vec::new(),
         }
     }
 
@@ -279,21 +326,21 @@ impl Metadata {
             (false, Some(recorded)) => ParamSource::recorded(recorded),
             (false, None) => ParamSource::Default,
         };
-        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, origin, gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
+        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new(), gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
     }
 
     /// The top's ports in source order.
-    fn ports_of(ir: &Ir) -> Vec<PortInfo> {
+    fn ports_of(ir: &Ir, docs: &DeclaredDocs) -> Vec<PortInfo> {
         let body = ir.top().body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, PortInfo)> = Vec::new();
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
-            declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string() }));
+            declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string(), docs: docs.at(&node.origin, &["Port"]) }));
         }
         for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached)) {
             let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
             // a port of an array of carriers shows its length: `[bool; 4]`
             let ty = carrier.count.map_or_else(|| carrier.value_type.to_string(), |count| format!("[{}; {count}]", carrier.value_type));
-            declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty }));
+            declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty, docs: docs.at(&carrier.origin, &["Port"]) }));
         }
         declared.sort_by_key(|(origin, _)| (origin.file.clone(), origin.line, origin.column));
         declared.into_iter().map(|(_, port)| port).collect()
@@ -313,7 +360,7 @@ impl Metadata {
 
     /// The `let`s a `print` reads, in instance order and then in the order the body lists them. A `let` the device
     /// library does not carry is left out: a `print` of its path is refused (`ObservablePath::resolve`).
-    fn operating_point_variables(ir: &Ir) -> Vec<OperatingPointVariableInfo> {
+    fn operating_point_variables(ir: &Ir, docs: &DeclaredDocs) -> Vec<OperatingPointVariableInfo> {
         let mut variables = Vec::new();
         for instance in ir.instances() {
             let body = instance.body();
@@ -322,20 +369,22 @@ impl Metadata {
                     continue;
                 }
                 let path = format!("{}.{}", instance.path(), observable.host_name());
-                variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)) });
+                let docs = docs.at(&observable.origin, &["Let", "Signal", "Port"]);
+                variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)), docs });
             }
         }
         variables
     }
 
     /// Each declared alias with the instances placed through it: through its own name, or through an alias whose chain reaches it.
-    fn aliases(ir: &Ir, declared: &[DeclaredAlias]) -> Vec<AliasInfo> {
+    fn aliases(ir: &Ir, declared: &[DeclaredAlias], docs: &DeclaredDocs) -> Vec<AliasInfo> {
         declared
             .iter()
             .map(|alias| AliasInfo {
                 path: alias.path.clone(),
                 target: alias.target.clone(),
                 bindings: alias.bindings.clone(),
+                docs: docs.named("Alias", &alias.path),
                 instances: ir.instances().filter(|instance| instance.alias().is_some_and(|head| Self::chain(declared, head).contains(&alias.path.as_str()))).map(|instance| instance.path().to_string()).collect(),
             })
             .collect()

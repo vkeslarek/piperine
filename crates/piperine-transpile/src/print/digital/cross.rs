@@ -35,8 +35,8 @@ impl<'a> DigitalPrinter<'a> {
         let EventSource::Cross { expression: crossed, .. } = event.source else {
             return Err(unsupported(format!("event {e} as a cross watch")));
         };
-        // the expression is code over reals: generic, like an `analog` block
-        let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads()).with_differentiated(self.plan.differentiated_carriers());
+        // the expression is code over reals: generic, like an `analog` block; the locals it binds are the drives' (`Body::drive_locals`)
+        let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads()).with_locals(self.body, self.body.drive_locals()).with_differentiated(self.plan.differentiated_carriers());
         let expr = values.expression(crossed)?;
         let reads: Vec<(usize, _)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| values.uses(&self.names.read_name(*s))).collect();
@@ -67,10 +67,13 @@ impl<'a> DigitalPrinter<'a> {
 
         let tangent = TangentCall { block: format!("{name}_block"), trailing: Vec::new(), fallible: false, binding: "tangent_".to_string(), indexed: false };
         let tangents = ReadTangent::new(&self.names, f, &reads).lines(&tangent)?;
+        // with no argument over the dual (a constant, or carriers alone) nothing names the block's number type: the call does, as that
+        // of `terms_block` does
+        let number_type = if args.iter().any(|argument| argument.starts_with("RealDual::")) { String::new() } else { format!("::<RealDual<{}>>", f.slots) };
 
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", self.body.name()), &event.origin);
-                t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
         t.indented(|t| t.line(&expr));
         t.line("}");
         t.line("");
@@ -81,7 +84,7 @@ impl<'a> DigitalPrinter<'a> {
                 t.line(line);
             }
             t.line("// the evaluation at the iterate");
-            t.line(&format!("let at_iterate_ = Self::{name}_block({});", args.join(", ")));
+            t.line(&format!("let at_iterate_ = Self::{name}_block{number_type}({});", args.join(", ")));
             t.line(&format!("// the watch `{write}`: its value"));
             t.line(&FrameAccess::write(0, "at_iterate_.value"));
             for (p, (_, slot)) in f.partials.iter().enumerate() {
@@ -106,7 +109,8 @@ mod tests {
 
     use super::*;
     use piperine_ir_fixtures::single_body::Alone;
-    use piperine_ir_fixtures::digital::Buck;
+    use piperine_ir::{BodyId, CarrierRole, Event, IrBuilder, TypeConstant, ValueType};
+    use piperine_ir_fixtures::digital::{Buck, DigitalExpressionBuilder};
     use crate::print::AnalogPrinter;
 
     #[test]
@@ -169,6 +173,43 @@ fn cross1(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     Ok(())
 }";
         assert_eq!(print("cross:1"), down);
+    }
+
+    /// A body with no node, `module Still() { signal d: Bit = false; }`, that crosses a constant and a value of its carrier.
+    struct Still;
+
+    impl Still {
+        /// The body: `on cross(1.0) {}`, and `on cross(if d { 1.0 } else { -1.0 }) {}`.
+        fn body(b: &mut IrBuilder) -> BodyId {
+            const FILE: &str = "still.msl";
+            let body = b.body(Buck::spec("Still", FILE, 1));
+            b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::Signal, Some(TypeConstant::Bool(false)), FILE, 1, 24)).expect("a body this builder handed out");
+            let mut x = DigitalExpressionBuilder::new(b, FILE, 2, 14);
+            let constant = x.real(1.0);
+            x.at(3, 14);
+            let condition = x.carrier(0, ValueType::Bool);
+            let (high, low) = (x.real(1.0), x.real(-1.0));
+            let chosen = x.if_(condition, high, low, ValueType::F64);
+            for (line, expression) in [(2, constant), (3, chosen)] {
+                let source = EventSource::Cross { expression, ttol: None, etol: None };
+                let event = b.event(body, Event { source, guard: None, origin: Buck::origin(FILE, line, 8) }).expect("a body this builder handed out");
+                Buck::reaction(b, body, vec![event], vec![], vec![], FILE, line);
+            }
+            body
+        }
+    }
+
+    #[test]
+    fn a_cross_no_real_is_read_for_names_its_number_type() {
+        // no argument of the block is a `RealDual`, so the call says which number type it is evaluated over
+        let (ir, body) = Alone::design(Still::body);
+        let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
+        let printer = DigitalPrinter::new(ir.body(body), &plan);
+        for (name, call) in [("cross:0", "let at_iterate_ = Self::cross0_block::<RealDual<0>>();"), ("cross:1", "let at_iterate_ = Self::cross1_block::<RealDual<0>>(d);")] {
+            let k = plan.shape().functions.iter().position(|function| function.name.as_str() == name).unwrap_or_else(|| panic!("no `{name}`"));
+            let text = printer.cross(k).unwrap_or_else(|e| panic!("{e}"));
+            assert!(text.contains(call), "{text}");
+        }
     }
 
     #[test]

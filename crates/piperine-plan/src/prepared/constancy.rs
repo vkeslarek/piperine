@@ -3,7 +3,8 @@
 //! a session parameter are constant; a potential, a flow, a carrier, a site, the time and the frequency are not. In a build with
 //! gradients a param the build differentiates against is not either.
 //!
-//! A mutable local is constant as a whole or not at all: its `let` and every statement of the same list that writes it are.
+//! A mutable local is constant as a whole or not at all: its `let` and every statement of the same list that writes it are. A loop
+//! over a range whose code is constant gives constants, although each of its passes has a value of its variable.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,7 +57,12 @@ impl CodeReach {
 
     /// Whether the code is constant when the locals `constant` are.
     fn holds(&self, constant: &BTreeSet<u32>) -> bool {
-        !self.varies && !self.exits && !self.returns && self.touched().iter().all(|local| constant.contains(local))
+        self.holds_over(|local| constant.contains(&local))
+    }
+
+    /// Whether the code is constant when the locals `is_constant` tells are.
+    fn holds_over(&self, is_constant: impl Fn(u32) -> bool) -> bool {
+        !self.varies && !self.exits && !self.returns && self.touched().into_iter().all(is_constant)
     }
 }
 
@@ -89,6 +95,9 @@ pub(super) struct Constancy<'ir> {
     bindings: BTreeMap<u32, Binding>,
     /// The locals whose value is constant.
     constant: BTreeSet<u32>,
+    /// The locals whose value constants give for each pass of a loop over a range: its variable, and what its body binds from it. None
+    /// is a constant, as each pass has its own; the loop that gives them may be.
+    of_a_pass: BTreeSet<u32>,
     /// The lists of statements that run where they stand (`lists_of`).
     lists: Vec<Vec<StatementId>>,
 }
@@ -109,6 +118,7 @@ impl<'ir> Constancy<'ir> {
             lets: BTreeMap::new(),
             bindings: BTreeMap::new(),
             constant: BTreeSet::new(),
+            of_a_pass: BTreeSet::new(),
             lists: Vec::new(),
         };
         for statement in constancy.block.clone() {
@@ -275,7 +285,7 @@ impl<'ir> Constancy<'ir> {
             }
             Expression::Break(_) | Expression::Continue => reach.exits = true,
             Expression::Return(_) => reach.returns = true,
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Default(_) => {}
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => {}
             Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Math { .. } | Expression::Method { .. } => {}
             Expression::If { .. } | Expression::Block { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Closure { .. } | Expression::CallValue { .. } => {}
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => {}
@@ -339,7 +349,8 @@ impl<'ir> Constancy<'ir> {
 
     /// Finds the constant locals: every bound local at first, less each that code which is not constant binds or writes.
     fn settle(&mut self) {
-        self.constant = self.bindings.keys().copied().collect();
+        self.of_a_pass = self.locals_of_a_pass();
+        self.constant = self.bindings.keys().copied().filter(|local| !self.of_a_pass.contains(local)).collect();
         // the value of a block writes after its statements: no statement of the list holds that write
         for e in self.expressions.keys() {
             if let Expression::Block { value: Some(value), .. } = self.ir.expression(*e) {
@@ -357,19 +368,59 @@ impl<'ir> Constancy<'ir> {
         self.shrink();
     }
 
-    /// Takes out each constant local that code which is not constant binds or writes, until none is taken out.
+    /// The variables of the loops over a range, and the locals bound in the body of one that a statement gives a value read from them.
+    fn locals_of_a_pass(&self) -> BTreeSet<u32> {
+        let mut found = BTreeSet::new();
+        let mut inside = BTreeSet::new();
+        for e in self.expressions.keys() {
+            if let Expression::ForRange { local, body, .. } = self.ir.expression(*e) {
+                found.insert(*local);
+                self.bound_under(body, &mut inside);
+            }
+        }
+        loop {
+            let before = found.len();
+            for reach in self.lists.iter().flatten().map(|statement| &self.statements[statement]) {
+                if reach.free.iter().any(|local| found.contains(local)) {
+                    found.extend(reach.written.iter().copied().chain(reach.binds).filter(|local| inside.contains(local)));
+                }
+            }
+            if found.len() == before {
+                return found;
+            }
+        }
+    }
+
+    /// Adds to `bound` the locals the statements of `list`, and those under them, bind.
+    fn bound_under(&self, list: &[StatementId], bound: &mut BTreeSet<u32>) {
+        let mut open = list.to_vec();
+        let mut expressions = Vec::new();
+        while let Some(statement) = open.pop() {
+            bound.extend(self.statements[&statement].binds);
+            expressions.extend(self.ir.statement(statement).operands());
+            while let Some(e) = expressions.pop() {
+                let kind = self.ir.expression(e);
+                expressions.extend(kind.operands());
+                open.extend(kind.statements());
+            }
+        }
+    }
+
+    /// Takes out each constant local that code which is not constant binds or writes, until none is taken out. The body of a loop
+    /// reads what each pass gives; whether the loop around it is constant is by the loop itself, a statement of its own list.
     fn shrink(&mut self) {
         loop {
-            let before = self.constant.len();
+            let before = self.constant.len() + self.of_a_pass.len();
             for statement in self.lists.iter().flatten() {
                 let reach = &self.statements[statement];
-                if !reach.holds(&self.constant) {
+                if !reach.holds_over(|local| self.constant.contains(&local) || self.of_a_pass.contains(&local)) {
                     for local in reach.written.iter().copied().chain(reach.binds) {
                         self.constant.remove(&local);
+                        self.of_a_pass.remove(&local);
                     }
                 }
             }
-            if self.constant.len() == before {
+            if self.constant.len() + self.of_a_pass.len() == before {
                 return;
             }
         }

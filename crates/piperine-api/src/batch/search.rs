@@ -72,6 +72,8 @@ pub(crate) struct SearchEnd {
     pub(crate) rank: CandidateRank,
     /// Why the search ended.
     pub(crate) stopped: OptimizeStop,
+    /// The iterations it took, of [`SimplexSearch::max_iterations`].
+    pub(crate) iterations: u32,
 }
 
 /// Ranks a list of candidates, in order; the candidates of one list do not depend on each other, so they may run at once.
@@ -112,6 +114,12 @@ impl SimplexSearch {
     pub(crate) fn run(&self, start: &[f64], judge: &mut Judge<'_>) -> Result<SearchEnd, Failure> {
         let directions = PollDirections::new(self.limits.len());
         let mut simplex = Simplex { limits: &self.limits, iterations_left: self.max_iterations, judge, vertices: Vec::new(), directions };
+        let end = self.walk(&mut simplex, start)?;
+        Ok(SearchEnd { iterations: self.max_iterations - simplex.iterations_left, ..end })
+    }
+
+    /// [`SimplexSearch::run`] on `simplex`: the simplexes and polls, until the search ends.
+    fn walk(&self, simplex: &mut Simplex<'_, '_>, start: &[f64]) -> Result<SearchEnd, Failure> {
         let first_steps = vec![SimplexSearch::FIRST_STEP; self.limits.len()];
         let mut found = simplex.descend(start, &first_steps)?;
         while found.stopped == OptimizeStop::Converged {
@@ -357,7 +365,8 @@ impl Simplex<'_, '_> {
 
     /// The end of a search at the best vertex.
     fn end(&self, stopped: OptimizeStop) -> SearchEnd {
-        SearchEnd { best: self.vertices[0].point.clone(), rank: self.vertices[0].rank, stopped }
+        // `run` writes the iterations of the whole search
+        SearchEnd { best: self.vertices[0].point.clone(), rank: self.vertices[0].rank, stopped, iterations: 0 }
     }
 
     /// The failure of a judge that did not rank every candidate it was given.
@@ -474,7 +483,7 @@ mod tests {
     #[test]
     fn smo11_the_search_stops_at_its_bound_on_iterations() {
         let (end, lists) = Bowl::searched(Bowl::open, 3);
-        assert_eq!(end.stopped, OptimizeStop::MaxIterations);
+        assert_eq!((end.stopped, end.iterations), (OptimizeStop::MaxIterations, 3));
         // `reference/nelder_mead.py`, three iterations
         assert_eq!((end.best.as_slice(), Bowl::candidates(&lists)), ([0.5249999999999997, 0.39374999999999993].as_slice(), 9));
     }

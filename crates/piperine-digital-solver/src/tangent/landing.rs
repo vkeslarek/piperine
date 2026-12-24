@@ -13,7 +13,7 @@ use super::commit::CommitTangents;
 use super::definition::HeldPlace;
 use super::doubt::{Doubt, DoubtSpan};
 use super::held::{DifferenceRounding, HeldReals, ParamTangents, WrittenPlace};
-use super::{CarrierTangents, Tangent, TangentCause};
+use super::{CarrierTangents, RealTangent, TangentCause};
 
 /// The commits that landed in one microstep.
 pub(crate) struct LandedCommits<'c> {
@@ -28,22 +28,22 @@ pub(crate) struct LandedCommits<'c> {
 impl LandedCommits<'_> {
     /// How the due time of `commit` moves with param `param`; `None` for one that moves with the instant it lands in: the host's,
     /// and a settle commit.
-    fn own_time(commit: &Pending, param: usize) -> Option<Tangent> {
+    fn own_time(commit: &Pending, param: usize) -> Option<RealTangent> {
         if commit.writer == QueueWriter::Host || commit.kind != PendingKind::Commit {
             return None;
         }
-        commit.tangent.as_ref().map_or(Some(Tangent::Known(0.0)), |tangents| tangents.time(param))
+        commit.tangent.as_ref().map_or(Some(RealTangent::Known(0.0)), |tangents| tangents.time(param))
     }
 
     /// `time` when `commit`, due at the same instant, moves alike; else why the instant has no derivative.
-    fn meet(time: Tangent, commit: &Pending, param: usize, rounding: DifferenceRounding) -> Tangent {
-        let (Tangent::Known(_), Some(own)) = (time, LandedCommits::own_time(commit, param)) else { return time };
+    fn meet(time: RealTangent, commit: &Pending, param: usize, rounding: DifferenceRounding) -> RealTangent {
+        let (RealTangent::Known(_), Some(own)) = (time, LandedCommits::own_time(commit, param)) else { return time };
         match (own, commit.writer) {
-            (Tangent::Missing(_), _) => own,
-            (Tangent::Known(_), QueueWriter::Reaction { instance, reaction }) if !rounding.same(time, own) => {
-                Tangent::Missing(TangentCause::OrderChanges { instance, reaction })
+            (RealTangent::Missing(_), _) => own,
+            (RealTangent::Known(_), QueueWriter::Reaction { instance, reaction }) if !rounding.same(time, own) => {
+                RealTangent::Missing(TangentCause::OrderChanges { instance, reaction })
             }
-            (Tangent::Known(_), _) => time,
+            (RealTangent::Known(_), _) => time,
         }
     }
 
@@ -171,7 +171,7 @@ impl CarrierTangents {
             for seed in seeds.nets.iter().filter(|seed| seed.net == place.net) {
                 let real = self.state.reals.place(seed.net, seed.leaf);
                 if real.element == place.element.unwrap_or(0) && place.bytes.contains(&real.leaf) {
-                    tangents.carry(param, real.leaf, Tangent::Known(seed.value));
+                    tangents.carry(param, real.leaf, RealTangent::Known(seed.value));
                 }
             }
         }
@@ -187,14 +187,14 @@ impl CarrierTangents {
     }
 
     /// By param: how the instant the commits due at `next` make one moves; one with no commit due does not.
-    pub(crate) fn motions(&self, plan: &DigitalPlan, queue: &Queue, next: Option<Instant>) -> Vec<Tangent> {
-        (0..self.params()).map(|param| next.map_or(Tangent::Known(0.0), |at| self.motion_at(param, plan, queue, at))).collect()
+    pub(crate) fn motions(&self, plan: &DigitalPlan, queue: &Queue, next: Option<Instant>) -> Vec<RealTangent> {
+        (0..self.params()).map(|param| next.map_or(RealTangent::Known(0.0), |at| self.motion_at(param, plan, queue, at))).collect()
     }
 
     /// How the instant `at` moves with param `param` when nothing but the commits due at it makes it one.
-    fn motion_at(&self, param: usize, plan: &DigitalPlan, queue: &Queue, at: Instant) -> Tangent {
+    fn motion_at(&self, param: usize, plan: &DigitalPlan, queue: &Queue, at: Instant) -> RealTangent {
         let rounding = self.rounding(param, at.0.0 as f64 * plan.resolution.seconds_per_tick);
-        let Some(first) = queue.due_at(at).find_map(|commit| LandedCommits::own_time(commit, param)) else { return Tangent::Known(0.0) };
+        let Some(first) = queue.due_at(at).find_map(|commit| LandedCommits::own_time(commit, param)) else { return RealTangent::Known(0.0) };
         queue.due_at(at).fold(first, |time, commit| LandedCommits::meet(time, commit, param, rounding))
     }
 

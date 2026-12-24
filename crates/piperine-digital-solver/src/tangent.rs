@@ -2,7 +2,7 @@
 //! of a request, from the commit that wrote it to the next, and what a value or an event time has in place of one where
 //! none exists. A value of a type that is not real has none and gives none.
 //!
-//! - [`Tangent`], [`TangentCause`]: a derivative, or why there is none; it travels like a number.
+//! - [`RealTangent`], [`TangentCause`]: a derivative, or why there is none; it travels like a number.
 //! - [`ParamSeeds`], [`SampleTangents`]: what the owner gives: the params and what they derive, and how the continuous values of
 //!   an instant move.
 //! - [`CarrierTangents`], [`RecordTangent`]: what the engine holds and gives back.
@@ -112,24 +112,24 @@ impl TangentCause {
 
 /// A derivative with respect to one param, or its cause to be missing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Tangent {
+pub enum RealTangent {
     /// The derivative.
     Known(f64),
     /// There is none.
     Missing(TangentCause),
 }
 
-impl Tangent {
+impl RealTangent {
     /// Whether it is a derivative of 0: what it belongs to does not move.
     pub(crate) fn is_zero(self) -> bool {
-        matches!(self, Tangent::Known(value) if value == 0.0)
+        matches!(self, RealTangent::Known(value) if value == 0.0)
     }
 
     /// The derivative of the sum of two values.
-    pub(crate) fn plus(self, other: Tangent) -> Tangent {
+    pub(crate) fn plus(self, other: RealTangent) -> RealTangent {
         match (self, other) {
-            (Tangent::Known(one), Tangent::Known(other)) => Tangent::Known(one + other),
-            (Tangent::Missing(_), _) => self,
+            (RealTangent::Known(one), RealTangent::Known(other)) => RealTangent::Known(one + other),
+            (RealTangent::Missing(_), _) => self,
             _ => other,
         }
     }
@@ -160,10 +160,10 @@ pub struct SampleTangents {
     /// not 0; one that is 0 has none, and the owner gives the change that would move the solution by its own size.
     pub scales: Vec<f64>,
     /// By param: `dt/dp` of the instant: 0 but at an event that moves.
-    pub time: Vec<Tangent>,
+    pub time: Vec<RealTangent>,
     /// By param, then by position in the instant's samples: the derivative along the motion of the instant, so at a fixed time
     /// where the instant does not move.
-    pub samples: Vec<Vec<Tangent>>,
+    pub samples: Vec<Vec<RealTangent>>,
 }
 
 /// Which record an observation is: the instance and the statement that made it, when, and which of them when the
@@ -192,7 +192,7 @@ pub struct RecordTangent {
     /// Where the real is, in bytes from the start of the record.
     pub leaf: u32,
     /// Its derivative.
-    pub value: Tangent,
+    pub value: RealTangent,
 }
 
 /// The tangents of an engine's nets, for every param of a request.
@@ -223,7 +223,7 @@ impl CarrierTangents {
         state.handed = None;
         state.passing = PassingTangents::default();
         state.due = vec![None; state.seeds.len()];
-        state.instant = vec![Tangent::Known(0.0); state.seeds.len()];
+        state.instant = vec![RealTangent::Known(0.0); state.seeds.len()];
         state.stale.clear();
         state.coming.clear();
         state.reseeded.clear();
@@ -236,8 +236,8 @@ impl CarrierTangents {
         let mut held = ParamTangents::default();
         for seed in &param.nets {
             let place = reals.place(seed.net, seed.leaf);
-            held.now.set(place, Tangent::Known(seed.value));
-            held.previous.set(place, Tangent::Known(seed.value));
+            held.now.set(place, RealTangent::Known(seed.value));
+            held.previous.set(place, RealTangent::Known(seed.value));
         }
         held
     }
@@ -253,12 +253,12 @@ impl CarrierTangents {
 
     /// Begins the instant that runs. It moves as the commits that make it one do in a look-ahead (`due`, by param), and as the owner
     /// said otherwise. One that goes on keeps having no derivative once it has none. Refused by name when the owner said nothing.
-    pub(crate) fn begin_instant(&mut self, due: Option<Vec<Tangent>>, goes_on: bool) -> Result<(), DigitalError> {
+    pub(crate) fn begin_instant(&mut self, due: Option<Vec<RealTangent>>, goes_on: bool) -> Result<(), DigitalError> {
         let given = due.as_ref().unwrap_or(&self.state.samples.time);
         if self.state.samples.scales.len() != self.params() || given.len() != self.params() {
             return Err(DigitalError::broken_gradients("the owner gave no tangents for the instant about to run".to_string()));
         }
-        let kept = |(before, given): (&Tangent, &Tangent)| if goes_on && matches!(before, Tangent::Missing(_)) { *before } else { *given };
+        let kept = |(before, given): (&RealTangent, &RealTangent)| if goes_on && matches!(before, RealTangent::Missing(_)) { *before } else { *given };
         let instant = self.state.instant.iter().zip(given).map(kept).collect();
         self.state.instant = instant;
         if !goes_on {
@@ -280,13 +280,13 @@ impl CarrierTangents {
     /// The derivative of the real at byte `leaf` of `net` with respect to param `param`: 0 of one nothing that moves wrote. In an
     /// array net the elements follow one another. A net whose value may be another one after any move of the param is missing at
     /// every byte, one that holds no real included.
-    pub fn carrier(&self, param: usize, net: DigitalNetId, leaf: u32) -> Tangent {
+    pub fn carrier(&self, param: usize, net: DigitalNetId, leaf: u32) -> RealTangent {
         self.state.held[param].now.real(self.state.reals.place(net, leaf))
     }
 
     /// `dt/dp` of the earliest pending commit; `None` with none pending. Missing as [`TangentCause::OrderChanges`] when several are
     /// due at that instant and their times do not move alike.
-    pub fn due(&self, param: usize) -> Option<Tangent> {
+    pub fn due(&self, param: usize) -> Option<RealTangent> {
         self.state.due[param]
     }
 

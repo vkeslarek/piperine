@@ -296,7 +296,7 @@ fn min_max_clamp_and_floor_are_typed() {
     assert_eq!(got, [CheckedType::UnsignedInteger(8), CheckedType::Integer(16), CheckedType::UnsignedInteger(12), CheckedType::F64, CheckedType::F64, CheckedType::F64]);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
     assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(CheckedType::UnsignedInteger(8)), Some(CheckedType::Integer(16)), Some(CheckedType::Integer(16)), Some(CheckedType::UnsignedInteger(12))]);
-    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
+    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_language::types::CalleeMethod;
     assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);

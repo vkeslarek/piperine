@@ -350,8 +350,9 @@ impl DigitalLowering<'_, '_, '_> {
             self.lengths_agree(init, &lengths, shape)?;
             let value = self.carrier_initial_value_over(repeated, bindings)?;
             let value = self.values().ir_constant(value, element);
-            // a value with no level of the array's own is each element's
-            return Some(if lengths.is_empty() { ElementStarts::Each(vec![value; shape.count() as usize]) } else { ElementStarts::Every(value) });
+            // one value for every element, whatever the length (§5.1.8): `[x; K]`, or the value of a field of an array of bundles; the
+            // shape with no level is the one element of a generated array
+            return Some(if shape.dims.is_empty() { ElementStarts::Each(vec![value]) } else { ElementStarts::Every(value) });
         }
         let value = self.carrier_initial_value_over(init, bindings)?;
         let lengths = self.lengths_of(value, self.levels_written(init) - held);
@@ -417,9 +418,10 @@ impl DigitalLowering<'_, '_, '_> {
         let message = format!("an initial value of {} for an array of {}: the lengths differ (§5.1.5)", name(lengths), name(&shape.dims));
         let node = self.state.design.expression_node(init);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        let refused = crate::msl::Diagnostic::new("E0210", message, span, "another length");
         // the body said it already where it compared its lengths (`functions/module_lengths.rs`)
-        if !self.state.diagnostics.iter().any(|said| said.file == file && said.diagnostic.code == "E0210" && said.diagnostic.primary.0 == span) {
-            self.report(file, crate::msl::Diagnostic::new("E0210", message, span, "another length"));
+        if !self.state.diagnostics.iter().any(|said| said.file == file && said.diagnostic.code == refused.code && said.diagnostic.primary.0 == span) {
+            self.report(file, refused);
         }
         None
     }
@@ -452,7 +454,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// outside generation does. `None` after a diagnostic.
     pub(super) fn generated_array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType) -> Option<TypeConstant> {
         let iterations = self.state.structure.generated.of(decl)?.clone();
-        let loops = self.generation_loops(decl).len();
+        let loops = self.state.design.generation_loops(decl).len();
         let inner = ArrayShape::dense(shape.dims[loops.min(shape.dims.len())..].to_vec());
         let mut parts = Vec::with_capacity(shape.count() as usize);
         for iteration in &iterations {

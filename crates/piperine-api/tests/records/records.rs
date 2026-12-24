@@ -422,6 +422,23 @@ fn a_design_with_no_finish_has_the_reserved_stream_of_the_simulator() {
     // §19 rule 2: the warnings of the run and the forces of the host go to `sim`, whether or not the model writes it
     let kept = RecordRun::kept_records(&RecordSource::two_streams(), &["sim"]).unwrap_or_else(|f| panic!("{f}"));
     assert!(kept.is_empty(), "and nothing the model writes is shown: {kept:?}");
+
+    // the same stream in a run that writes a record of the simulator: a design with no `finish` and no `emit`, whose `cross`
+    // of `ln(v(a) - 2.0)` with `a` at 1 V is not finite at any solution (`W0501`, §17.3). Keeping `sim` shows the warning,
+    // which holds `kind`, `code` and `msg` under the instance that raised it (§19 rule 15)
+    let text = RecordSource::design("module M(a: Electrical) { signal level: Tracked; }\nanalog for M { potential(level) +> (v(a) - 2.0).ln(); }\ndigital for M { on cross(level) { } }\n", "    let m = M(a);\n");
+    let warnings = RecordRun::kept_records(&text, &["sim"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!(!warnings.is_empty(), "the warning of the run is on `sim`");
+    for warning in &warnings {
+        assert_eq!((warning.instance.as_str(), warning.stream.as_str()), ("Top.m", "sim"), "{warning:?}");
+        let mut names: Vec<&str> = warning.fields.iter().map(|(name, _)| name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["code", "kind", "msg"], "{warning:?}");
+        let field = |name: &str| warning.fields.iter().find(|(n, _)| n == name).map(|(_, value)| value.clone());
+        assert_eq!(field("kind"), Some(RecordField::Text("warning".into())), "{warning:?}");
+        assert_eq!(field("code"), Some(RecordField::Text("W0501".into())), "{warning:?}");
+        assert!(matches!(field("msg"), Some(RecordField::Text(_))), "{warning:?}");
+    }
 }
 
 #[test]
@@ -469,6 +486,20 @@ fn diag03_ac3_warning_raised_run_write_record_sim() {
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let denied = session.run(&mut Kept::default()).expect_err("a warning is an error when denied");
     assert!(matches!(denied, Failure::Host { code: "W0501", .. }), "{denied}");
+}
+
+#[test]
+fn a_slew_without_one_of_its_limits_raises_no_warning() {
+    // §22.2.10: a limit left out is no limit on that side, a use the module is for. The watch of that side has nothing to compare the
+    // rate with, and must not say `W0501` (§17.3) at every solution. The operand goes from 0 to 2 V in 2 us and stays: the limited side
+    // rises at 0.5 V/us, so it is at 1.5 V at 3 us, and the other follows the operand to 2 V
+    let modules = "module Limited(x: Electrical) { signal seen: Bit = false; let up = slew(v(x), Some(0.5e6), None); let down = slew(v(x), None, Some(0.5e6)); }\n\
+        module Ramp(x: Electrical) {}\nanalog for Ramp { v(x) +> (1.0e6 * now()).min(2.0); }\n\
+        digital for Limited { on at(3u) { emit(\"r\", up: (up * 1000.0).round(), down: (down * 1000.0).round()); } }\n";
+    let records = RecordRun::records(&RecordSource::design(modules, "    signal x: Electrical;\n    let ramp = Ramp(x);\n    let m = Limited(x);\n"));
+    let [record] = records.as_slice() else { panic!("the one record of the design, found {records:?}") };
+    assert_eq!(record.stream, "r", "{record:?}");
+    assert_eq!(record.fields, [("up", 1500.0), ("down", 2000.0)].map(|(name, value)| (name.to_string(), RecordField::Real(value))), "{record:?}");
 }
 
 #[test]
@@ -681,4 +712,18 @@ fn a_pss_run_delivers_the_records_of_its_operating_point_and_of_its_period() {
     assert_eq!(records.iter().filter(|r| GuardedRun::time(r) == 0.0).count(), 1, "{records:?}");
     assert!(records.iter().all(|r| GuardedRun::time(r) == 0.0 || (GuardedRun::time(r) > 8e-6 && GuardedRun::time(r) <= 12.5e-6)), "{records:?}");
     assert!(records.iter().any(|r| GuardedRun::time(r) > 8e-6), "{records:?}");
+}
+
+#[test]
+fn an_emitted_struct_and_enum_with_derive_repr_are_the_record() {
+    // COMPAT-02: an emitted struct and an emitted enum with `#[derive(Repr)]` are the fields of the record, the struct a
+    // composite of its fields and the enum, which holds nothing, the name of its variant
+    let text = "#[derive(Repr)]\nstruct Pair { a: u8, b: bool }\n#[derive(Repr)]\nenum Mode { Off, On }\n\
+                module Top() {}\ndigital for Top { on at(1u) { emit(\"s\", p: Pair { a: 3, b: true }, m: Mode::On); } }\n";
+    let records = RecordRun::records(text);
+    let [record] = records.as_slice() else { panic!("one record: {records:?}") };
+    let [(p, RecordField::Composite(pair)), (m, mode)] = record.fields.as_slice() else { panic!("a composite and a variant: {record:?}") };
+    assert_eq!((p.as_str(), m.as_str()), ("p", "m"));
+    assert_eq!(pair.leaves(), [("a".to_string(), TableCell::Integer(3)), ("b".to_string(), TableCell::Bool(true))]);
+    assert_eq!(mode, &RecordField::Variant("On".to_string()));
 }

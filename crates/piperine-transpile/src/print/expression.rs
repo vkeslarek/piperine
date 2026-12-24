@@ -643,53 +643,17 @@ impl<'a> ExpressionPrinter<'a> {
     /// The expressions `expr` holds, statements included.
     pub(crate) fn children(ir: &Ir, expr: &Expression, out: &mut Vec<ExpressionId>) {
         match expr {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => out.push(*expr),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
-            Expression::Same { first: a, second: b } => out.extend([*a, *b]),
-            Expression::LevelCast { expression: expr, .. } => out.push(*expr),
-            Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
-            Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
-            Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
-            Expression::Block { statements: stmts, value } => {
-                for s in stmts {
-                    out.extend(ir.statement(*s).operands());
+            // the statements of a block run before its value
+            Expression::Block { statements, value } => {
+                for statement in statements {
+                    out.extend(ir.statement(*statement).operands());
                 }
                 out.extend(value);
             }
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => out.extend(args),
-            Expression::Closure { body, .. } => out.push(*body),
-            Expression::Dispatch { .. } => out.extend(expr.operands()),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
-            Expression::Stimulus { magnitude: mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
-            Expression::Real(_)
-            | Expression::Bool(_)
-            | Expression::Unit
-            | Expression::Local(_)
-            | Expression::Param(_)
-            | Expression::Probe { .. }
-            | Expression::Environment(_)
-            | Expression::Integer(_)
-            | Expression::FloatBits(_)
-            | Expression::Wide(_)
-            | Expression::Carrier(_)
-            | Expression::Others(_)
-            | Expression::Resolve { .. }
-            | Expression::Flow { .. }
-            | Expression::Derivative(_)
-            | Expression::Delay(_)
-            | Expression::Convolution(_)
-            | Expression::LastAccepted(_)
-            | Expression::Noise(_)
-            | Expression::SessionParameter { .. }
-            | Expression::ParamPrevious(_)
-            | Expression::Fired(_)
-            | Expression::Previous(_)
-            | Expression::FunctionRef(_) => {}
-            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
-                out.extend(control.operands());
-                for s in control.statements() {
-                    out.extend(ir.statement(*s).operands());
+            form => {
+                out.extend(form.operands());
+                for statement in form.statements() {
+                    out.extend(ir.statement(*statement).operands());
                 }
             }
         }
@@ -960,7 +924,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Ddx { .. } => Err(self.unsupported(e, "a `ddx` the tangent pass did not resolve")),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => self.aggregate(e),
         }
     }
 
@@ -1120,7 +1084,7 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
+    /// `receiver.method(args)`, each row by its MSL name (`ValueMethod::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
@@ -1150,7 +1114,9 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The receiver of a method or of `exp`, `ln`, `sqrt` and `abs` as an atom. A real literal in plain code, negated or not, is
     /// written with its width, `0.5f64`: rustc cannot pick the float type of a method called on a bare literal (`E0689`), and
-    /// the width is the one the check settled, whether the source wrote it as a suffix or not.
+    /// the width is the one the check settled, whether the source wrote it as a suffix or not. Any other plain real that may be
+    /// made of literals alone, arithmetic of them or a local that holds them, is cast to it, `(x as f64)`. The literals of
+    /// the other float widths are printed with their type.
     fn receiver_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
         let piece = self.piece(receiver)?;
         let literal = match self.ir.expression(receiver) {
@@ -1162,7 +1128,33 @@ impl<'a> ExpressionPrinter<'a> {
             let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
             return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
         }
+        if self.is_plain_real_of_open_type(receiver) {
+            return Ok(format!("({} as f64)", piece.at(Precedence::Atom)));
+        }
         Ok(piece.at(Precedence::Atom))
+    }
+
+    /// Whether `e` is a real of plain code whose float type rustc may have nothing to take it from.
+    fn is_plain_real_of_open_type(&self, e: ExpressionId) -> bool {
+        self.plain && *self.ir.expression_type(e) == ValueType::F64 && self.may_be_made_of_literals(e)
+    }
+
+    /// Whether every part that could give `e` a type may be a bare literal: a literal, a local (its `let` writes no type),
+    /// an operator or a choice over such values, or a part of an aggregate that holds one. A param, a carrier, a probe and
+    /// the result of a call have their types.
+    fn may_be_made_of_literals(&self, e: ExpressionId) -> bool {
+        match self.ir.expression(e) {
+            Expression::Real(r) => r.get().is_finite(),
+            Expression::Local(_) => true,
+            Expression::Unary { expression, .. } | Expression::Field { expression, .. } | Expression::Index { expression, .. } => self.may_be_made_of_literals(*expression),
+            Expression::Binary { left, right, .. } => self.may_be_made_of_literals(*left) && self.may_be_made_of_literals(*right),
+            Expression::If { then, otherwise, .. } => self.may_be_made_of_literals(*then) && self.may_be_made_of_literals(*otherwise),
+            Expression::Block { value: Some(value), .. } => self.may_be_made_of_literals(*value),
+            Expression::Cast { expression, to } => self.ir.expression_type(*expression) == to && self.may_be_made_of_literals(*expression),
+            Expression::Tuple(items) | Expression::Array(items) => items.iter().any(|item| self.may_be_made_of_literals(*item)),
+            Expression::ArrayRepeat { element, .. } => self.may_be_made_of_literals(*element),
+            _ => false,
+        }
     }
 
     /// The receiver of a method printed as the first argument of a call by path: bare, a finite real literal in
@@ -1171,6 +1163,9 @@ impl<'a> ExpressionPrinter<'a> {
         let text = self.expression(receiver)?;
         if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
             return Ok(format!("{text}f64"));
+        }
+        if self.is_plain_real_of_open_type(receiver) {
+            return Ok(format!("{} as f64", self.piece(receiver)?.at(Precedence::Atom)));
         }
         Ok(text)
     }

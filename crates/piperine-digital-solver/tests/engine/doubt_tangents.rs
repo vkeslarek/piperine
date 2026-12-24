@@ -15,7 +15,7 @@ use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpe
 use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::tangent::doubt::ImmediateStatement;
 use piperine_digital_solver::tangent::rounding::RoundedCall;
-use piperine_digital_solver::tangent::{Tangent, TangentCause};
+use piperine_digital_solver::tangent::{RealTangent, TangentCause};
 use piperine_digital_solver::tick::DigitalTick;
 
 use super::engine_binding::EngineBinding;
@@ -187,7 +187,7 @@ fn a_commit_made_before_a_delayed_one_may_land_does_not_end_the_doubt() {
     run.instant(DigitalTick(10), 0.0).expect("the instant runs");
     run.fire("now", 20);
     assert_eq!(run.value("target"), 3.0);
-    assert_eq!(run.tangent("target"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("target"), RealTangent::Missing(cause));
 }
 
 #[test]
@@ -198,9 +198,9 @@ fn a_commit_due_at_the_instant_an_event_may_fire_at_does_not_end_the_doubt() {
     let cause = Chances::may_fire(&mut run, "now");
     run.instant(DigitalTick(10 + Chances::NANOSECOND), 0.0).expect("the instant runs");
     assert_eq!(run.value("target"), 3.0, "the pending commit landed");
-    assert_eq!(run.tangent("target"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("target"), RealTangent::Missing(cause));
     run.fire("now", Chances::NANOSECOND + 20);
-    assert_eq!(run.tangent("target"), Tangent::Known(0.0), "one made at a later tick lands after both");
+    assert_eq!(run.tangent("target"), RealTangent::Known(0.0), "one made at a later tick lands after both");
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn a_commit_made_in_the_microstep_an_event_may_fire_in_does_not_end_the_doubt() 
     run.set("x", 4.0, 10);
     run.instant(DigitalTick(10), 0.0).expect("the instant runs");
     assert_eq!(run.value("both"), 7.0);
-    assert_eq!(run.tangent("both"), Tangent::Missing(TangentCause::OutputChanges { instance: 0, function: 3 }));
+    assert_eq!(run.tangent("both"), RealTangent::Missing(TangentCause::OutputChanges { instance: 0, function: 3 }));
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn a_reaction_that_asks_whether_an_event_fired_that_may_have_is_in_doubt() {
     run.set("x", 4.0, 10);
     run.instant(DigitalTick(10), 0.0).expect("the instant runs");
     assert_eq!(run.value("either"), 1.0);
-    assert_eq!(run.tangent("either"), Tangent::Missing(TangentCause::OutputChanges { instance: 0, function: 3 }));
+    assert_eq!(run.tangent("either"), RealTangent::Missing(TangentCause::OutputChanges { instance: 0, function: 3 }));
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn a_threshold_over_a_real_in_doubt_is_in_doubt() {
     let cause = Chances::may_fire(&mut run, "now");
     run.instant(DigitalTick(10), 0.0).expect("the instant runs");
     assert_eq!((run.value("target"), run.value("above")), (0.0, 0.0));
-    assert_eq!(run.tangent("above"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("above"), RealTangent::Missing(cause));
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn the_previous_value_of_a_net_in_doubt_is_in_doubt() {
     let mut run = Chances::run();
     let cause = Chances::may_fire(&mut run, "now");
     run.instant(DigitalTick(10), 0.0).expect("the instant runs");
-    assert_eq!(run.tangent("before"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("before"), RealTangent::Missing(cause));
 }
 
 #[test]
@@ -250,10 +250,10 @@ fn a_commit_of_the_same_bytes_leaves_the_previous_value_in_doubt() {
     run.fire("now", 10);
     let cause = Chances::may_fire(&mut run, "now");
     run.instant(DigitalTick(20), 0.0).expect("the instant runs");
-    assert_eq!(run.tangent("before"), Tangent::Missing(cause));
+    assert_eq!(run.tangent("before"), RealTangent::Missing(cause));
     run.fire("now", 30);
-    assert_eq!(run.tangent("target"), Tangent::Known(0.0));
-    let Tangent::Missing(_) = run.tangent("before") else { panic!("the change nobody saw is forgotten") };
+    assert_eq!(run.tangent("target"), RealTangent::Known(0.0));
+    let RealTangent::Missing(_) = run.tangent("before") else { panic!("the change nobody saw is forgotten") };
 }
 
 #[test]
@@ -262,9 +262,9 @@ fn a_delay_with_a_corner_loses_its_time_and_one_that_jumps_its_net() {
     let mut run = Chances::run();
     run.fire("delay", 10);
     let cause = TangentCause::NoSlope { instance: 0, call: RoundedCall::Reaction(5) };
-    assert_eq!(run.engine.tangents().and_then(|tangents| tangents.due(0)), Some(Tangent::Missing(cause)));
-    assert_eq!((run.tangent("bent"), run.tangent("split")), (Tangent::Known(0.0), Tangent::Missing(cause)), "before either lands");
+    assert_eq!(run.engine.tangents().and_then(|tangents| tangents.due(0)), Some(RealTangent::Missing(cause)));
+    assert_eq!((run.tangent("bent"), run.tangent("split")), (RealTangent::Known(0.0), RealTangent::Missing(cause)), "before either lands");
     run.instant(DigitalTick(10 + Chances::NANOSECOND), 0.0).expect("the instant runs");
     assert_eq!((run.value("bent"), run.value("split")), (9.0, 9.0));
-    assert_eq!((run.tangent("bent"), run.tangent("split")), (Tangent::Known(0.0), Tangent::Missing(cause)));
+    assert_eq!((run.tangent("bent"), run.tangent("split")), (RealTangent::Known(0.0), RealTangent::Missing(cause)));
 }

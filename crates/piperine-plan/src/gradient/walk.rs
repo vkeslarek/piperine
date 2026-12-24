@@ -437,20 +437,16 @@ impl<'ir> FlowWalk<'ir> {
             }
             Expression::If { condition, then, otherwise } => self.choice(*condition, &[*then, *otherwise]),
             Expression::Index { expression, index } => {
-                let mut value = self.value(*expression);
-                value.selecting.join(&self.value(*index).all());
-                value
+                let value = self.value(*expression);
+                self.chosen(value, *index)
             }
             Expression::CarrierElement { carrier, index } => {
-                let mut value = self.element_read(*carrier);
-                value.selecting.join(&self.value(*index).all());
-                value
+                let element = self.element_read(*carrier);
+                self.chosen(element, *index)
             }
             Expression::ElementPrevious { carrier, index } => {
                 let element = self.element_read(*carrier);
-                let mut value = ReadFlow { lost: element.carried, ..ReadFlow::default() };
-                value.selecting.join(&self.value(*index).all());
-                value
+                self.chosen(ReadFlow { lost: element.carried, ..ReadFlow::default() }, *index)
             }
             Expression::ElementChanged { index, .. } => {
                 let chosen = self.value(*index).all();
@@ -479,6 +475,12 @@ impl<'ir> FlowWalk<'ir> {
             Expression::Length(_) | Expression::Panic { .. } => ReadFlow::default(),
             _ => self.joined(&form.operands()),
         }
+    }
+
+    /// `value`, the element of an array the value of `index` chooses.
+    fn chosen(&mut self, mut value: ReadFlow, index: ExpressionId) -> ReadFlow {
+        value.selecting.join(&self.value(index).all());
+        value
     }
 
     /// The read of a pin of the body: what of its value the pin holds as a float written by its author is lost there.

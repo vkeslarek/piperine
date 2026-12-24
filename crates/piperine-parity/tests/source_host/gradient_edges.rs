@@ -153,7 +153,7 @@ fn a_derivative_that_turns_inside_the_step_is_that_of_the_crossing() {
     let [amplitude, rate, level] = ["GradientTurning.source.amp", "GradientTurning.source.w", "GradientTurning.watch.vth"];
     let seen = RealField::new("GradientTurning", "seen", "t");
     for (step, turned, start, part) in [
-        (4e-5, 0.2, -0.18843483506603276, 0.12243444027081363),
+        (4e-5, 0.2, -0.18843483506603276_f64, 0.12243444027081363),
         (1e-5, 0.2, -0.18843483506603276, 0.12243444027081363),
         (1e-5, 0.1, -0.09415601069158575, 0.3300550440458855),
         (1e-5, 1.0, -0.6343987024268378, 0.3222665039458812),

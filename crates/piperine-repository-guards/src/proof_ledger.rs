@@ -173,25 +173,6 @@ impl ProofLedger {
         found.into_iter().collect()
     }
 
-    /// The parity oracles that exist now, as `<package>::<test>`: every test of `piperine-parity`,
-    /// the root `scenarios` and `buck_scenarios` targets and the command line's `twins` target.
-    pub fn parity_oracles(&self) -> BTreeSet<String> {
-        let mut oracles = BTreeSet::new();
-        let selections: [(&str, Option<&str>); 4] = [("piperine-parity", None), ("piperine", Some("scenarios")), ("piperine", Some("buck_scenarios")), ("piperine-cli", Some("twins"))];
-        for (package, target) in selections {
-            let Some(tests) = self.targets.package(package) else { continue };
-            match target {
-                None => oracles.extend(tests.all_tests().into_iter().map(|test| format!("{package}::{test}"))),
-                Some(name) => {
-                    for found in tests.targets.iter().filter(|t| t.name == name) {
-                        oracles.extend(found.tests.iter().map(|test| format!("{package}::{test}")));
-                    }
-                }
-            }
-        }
-        oracles
-    }
-
     /// Whether a `<package>::<test>` oracle row still names a test of its package.
     pub fn oracle_exists(&self, row: &str) -> bool {
         row.split_once("::").is_some_and(|(package, test)| self.package_has_test(package, test))

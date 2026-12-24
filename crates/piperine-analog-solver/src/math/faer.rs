@@ -135,7 +135,15 @@ impl FaerSparseLinearSystem<f64> {
             )
         })?;
 
-        let lambda = lu.solve_transpose(&b).as_ref().iter().cloned().collect::<Array1<f64>>();
+        let mut lambda = lu.solve_transpose(&b).as_ref().iter().cloned().collect::<Array1<f64>>();
+        // a row of the transposed system holds the column of an unknown: a conductance far above the others beside it, as a
+        // closed switch or a shorting resistor stamps, leaves the same error in a multiplier as in a forward solution
+        if let Some(remainder) = self.uneven_remainder(&lambda, |entry| (entry.col, entry.row)) {
+            let correction = lu.solve_transpose(&Col::from_fn(self.size, |row| remainder[row]));
+            for (value, moved) in lambda.iter_mut().zip(correction.as_ref().iter()) {
+                *value += *moved;
+            }
+        }
         // faer's symbolic LU catches *structural* singularity (a rank-
         // deficient sparsity pattern) at `try_new_with_symbolic`, but a
         // numerically singular matrix whose pattern is non-singular slips
@@ -195,6 +203,9 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
 }
 
 impl<E: NumberScalar> FaerSparseLinearSystem<E> {
+    /// The largest remainder of a row that balances, relative to its largest term: half the digits of a double.
+    const BALANCED_ROW: f64 = 1.5e-8;
+
     /// Solves the stamped system against `symbolic`, the analysis of its pattern.
     pub fn solve_with_backend(
         &self,
@@ -224,7 +235,36 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             )
         })?;
 
-        Ok(lu.solve(&b).as_ref().iter().cloned().collect())
+        let mut solution: Array1<E> = lu.solve(&b).as_ref().iter().cloned().collect();
+        if let Some(remainder) = self.uneven_remainder(&solution, |entry| (entry.row, entry.col)) {
+            let correction = lu.solve(&Col::from_fn(self.size, |row| remainder[row]));
+            for (value, moved) in solution.iter_mut().zip(correction.as_ref().iter()) {
+                *value += *moved;
+            }
+        }
+        Ok(solution)
+    }
+
+    /// What `solution` leaves of the right-hand side, `b - A x`, when it is not small beside the terms of some row; `None`
+    /// when every row balances, and the solution stands as the factors gave it. `place` gives the row and the column an entry
+    /// has in `A`: its own, or the two exchanged for the transposed system.
+    ///
+    /// The error of a factorization is small beside the largest entries of the matrix, not beside those of each row: next
+    /// to a companion row of `1 / h`, a node whose one flow is 0 is given a flow of 1e-9. One step of iterative refinement
+    /// with the same factors makes the error small beside each row's own terms (R. D. Skeel, "Iterative refinement implies
+    /// numerical stability for Gaussian elimination", Math. Comp. 35, 1980).
+    fn uneven_remainder(&self, solution: &Array1<E>, place: impl Fn(&Triplet<usize, usize, E>) -> (usize, usize)) -> Option<Vec<E>> {
+        let mut remainder = self.right_hand_side_vector.clone();
+        let mut largest: Vec<f64> = remainder.iter().map(|value| NumberScalar::abs(*value)).collect();
+        for entry in &self.triplets {
+            let (row, column) = place(entry);
+            let term = entry.val * solution[column];
+            remainder[row] -= term;
+            largest[row] = largest[row].max(NumberScalar::abs(term));
+        }
+        let unbalanced = remainder.iter().zip(&largest).any(|(left, term)| NumberScalar::abs(*left) > Self::BALANCED_ROW * term);
+        let finite = remainder.iter().all(NumberScalar::is_finite);
+        (unbalanced && finite).then_some(remainder)
     }
 }
 
@@ -463,5 +503,23 @@ mod tests {
             msg.contains("SpaceMatrix") || msg.contains("non-singular"),
             "the failure routes through the SolverDomain error family: {msg}"
         );
+    }
+
+    /// Two nodes joined by 1e6 S, and a third tied to the second by 1e-12 S. For an output at the third node the multiplier
+    /// there is `1 / (small + 1e-3)`, and that of the second is `small / (large + small + side)` of it: 1e-15, which the factors
+    /// alone give to 1e-7, the rounding of the large conductance.
+    #[test]
+    fn a_small_multiplier_beside_a_large_conductance_is_exact() {
+        let (large, small, side) = (1e6, 1e-12, 3e-5);
+        let matrix = [
+            (0, 0, large), (0, 1, -large), (0, 3, 1.0),
+            (1, 0, -large), (1, 1, large + small), (1, 1, side), (1, 2, -small),
+            (2, 0, 7e-4), (2, 1, -small), (2, 2, small + 1e-3),
+            (3, 0, 1.0),
+        ];
+        let (system, symbolic) = StampedSystem::assemble(4, &matrix, &[0.0, 0.0, 1.0, 0.0]);
+        let multipliers = system.solve_transpose_with_backend(&symbolic).expect("the transposed system solves");
+        let exact = small / (small + 1e-3) / (large + small + side);
+        assert!((multipliers[1] / exact - 1.0).abs() < 1e-12, "wanted {exact:e}, found {:e}", multipliers[1]);
     }
 }

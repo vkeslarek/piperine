@@ -303,7 +303,7 @@ impl ControlBlock<'_> {
                 "inoise" => ("noise1", "inoise_spectrum".to_string()),
                 "onoise_total" => ("noise2", "onoise_total".to_string()),
                 "inoise_total" => ("noise2", "inoise_total".to_string()),
-                other => match NoiseSource::parse(other) {
+                other => match TwinNoiseSource::parse(other) {
                     Some(source) => ("noise1", source.vector()),
                     None => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total`, `onoise(<instance>.<source>)` or `onoise_sum(<vector> ...)`")),
                 },
@@ -322,7 +322,7 @@ impl ControlBlock<'_> {
 
 /// A noise quantity `onoise_sum(<vector> ...)`: the root of the sum of the squares of ngspice's per-source output spectra,
 /// the vectors `onoise_<instance><source>` of the plot `noise1` (written when the `.noise` card gives its points per
-/// summary). A device whose ngspice total leaves out sources it computes (`deviations.md` VBIC-1) is held to this closed
+/// summary). A device whose ngspice total leaves out sources it computes (a row of `deviations.md`) is held to this closed
 /// form: its own output density, every source in, against the sum of the sources ngspice prints one by one.
 pub struct NoiseSum;
 
@@ -489,7 +489,8 @@ impl FrequencySweep {
     }
 }
 
-/// An AC sweep: magnitude under the cell's contract and phase under `AC_PHASE`, at ngspice's grid.
+/// An AC sweep: magnitude under the cell's contract (`AC_MAGNITUDE` in a cell of `AC_PHASE`, whose bound is in radians) and
+/// phase under `AC_PHASE`, at ngspice's grid.
 pub struct SmallSignalComparison<'a> {
     /// The cell.
     pub run: &'a mut CellRun,
@@ -521,7 +522,7 @@ impl SmallSignalComparison<'_> {
     /// The magnitude and, where the magnitude clears its floor, the phase of one point; the comparisons made.
     fn compare_point(&self, golden: &Golden, quantity: &Quantity, frequency: f64, wanted: &Complex, norm: f64, arg: f64) -> usize {
         let magnitude_name = format!("|{}|", quantity.vector());
-        self.run.contract.assert(&self.run.point(golden, &magnitude_name, Coordinate::Frequency(frequency)), wanted.magnitude(), norm);
+        self.run.contract.of_magnitude().assert(&self.run.point(golden, &magnitude_name, Coordinate::Frequency(frequency)), wanted.magnitude(), norm);
         if !ToleranceContract::phase_applies(wanted.magnitude()) {
             return 1;
         }
@@ -696,7 +697,7 @@ impl NoiseComparison<'_> {
     /// contribution of that name of the instance, summed (a module may write one source in the two arms of an `if`). A
     /// quantity of no other form, or a source the run does not have, fails by name, listing the sources the run has.
     fn source_density(&self, result: &NoiseAnalysisResult, quantity: &str) -> Result<Vec<f64>, String> {
-        let source = NoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
+        let source = TwinNoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
         let element = self.run.bench.path(&source.instance);
         let named: Vec<&NoiseContribution> = result.contributions().iter().filter(|contribution| contribution.element == element && contribution.source == source.source).collect();
         if named.is_empty() {
@@ -725,19 +726,19 @@ impl NoiseComparison<'_> {
 
 /// One noise source of one instance, `onoise(<instance>.<source>)`: its output density, which ngspice writes as
 /// `onoise_<instance>_<source>` in the plot `noise1` when the card asks a summary at every point (its last argument 1).
-struct NoiseSource {
+struct TwinNoiseSource {
     /// The instance of the twin's top module.
     instance: String,
     /// The source, as both sides name it: `rd`, `rs`, `id`, `1overf`.
     source: String,
 }
 
-impl NoiseSource {
+impl TwinNoiseSource {
     /// The source a quantity `onoise(<instance>.<source>)` names; `None` for any other text.
-    fn parse(text: &str) -> Option<NoiseSource> {
+    fn parse(text: &str) -> Option<TwinNoiseSource> {
         let inner = text.strip_prefix("onoise(")?.strip_suffix(')')?;
         let (instance, source) = inner.split_once('.')?;
-        (!instance.is_empty() && !source.is_empty()).then(|| NoiseSource { instance: instance.to_string(), source: source.to_string() })
+        (!instance.is_empty() && !source.is_empty()).then(|| TwinNoiseSource { instance: instance.to_string(), source: source.to_string() })
     }
 
     /// The vector ngspice writes the density under.

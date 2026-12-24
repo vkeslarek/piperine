@@ -4,6 +4,7 @@
 //! bytes of a pin, which decode at `f64` (a read in every block). The other way, a value an `analog` record holds goes from the real of
 //! the block to `f64`, each leaf its value, to be written as such bytes.
 
+use crate::print::Text;
 use crate::TranspileError;
 use crate::print::TypeItems;
 use crate::print::expression::widths::NumberTypes;
@@ -107,22 +108,25 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
     /// `impl Name<f64> { pub fn lift }` of the type `id`, which holds a real.
     pub fn item(&self, id: IrTypeId) -> Result<String, TranspileError> {
         let (name, path) = (self.items.name(id), &self.ir.type_data(id).path);
+        // a type parameter of the printer is a generated name, which no type of the author prints as
+        let real = Text::generated("S");
         let head = [
-            format!("/// MSL `{path}` at the real `S`: each `f64` leaf is `S::constant(leaf)`."),
+            format!("/// MSL `{path}` at the real `{real}`: each `f64` leaf is `{real}::constant(leaf)`."),
             "#[allow(dead_code)]".to_string(),
             format!("impl {name}<f64> {{"),
-            format!("    pub fn lift<S: runtime::RuntimeReal>(self) -> {name}<S> {{"),
+            format!("    pub fn lift<{real}: runtime::RuntimeReal>(self) -> {name}<{real}> {{"),
         ];
-        Ok(self.method(id, head, RealChange::Lift("S")))
+        Ok(self.method(id, head, RealChange::Lift(&real)))
     }
 
     /// `impl<S> Name<S> { pub fn at_f64 }` of the type `id`, which holds a real.
     pub fn value_item(&self, id: IrTypeId) -> String {
         let (name, path) = (self.items.name(id), &self.ir.type_data(id).path);
+        let real = Text::generated("S");
         let head = [
             format!("/// MSL `{path}` at `f64`: each real leaf is its value."),
             "#[allow(dead_code)]".to_string(),
-            format!("impl<S: runtime::RuntimeReal> {name}<S> {{"),
+            format!("impl<{real}: runtime::RuntimeReal> {name}<{real}> {{"),
             format!("    pub fn at_f64(self) -> {name}<f64> {{"),
         ];
         self.method(id, head, RealChange::Value)
@@ -142,7 +146,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
                 lines.push("        match self {".to_string());
                 for variant in variants {
                     let bound: Vec<String> = (0..variant.fields.len()).map(|k| format!("field{k}_")).collect();
-                    let path = format!("{name}::{}", crate::print::Text::identifier(&variant.name));
+                    let path = format!("{name}::{}", Text::identifier(&variant.name));
                     let parts: Vec<String> = variant.fields.iter().zip(&bound).map(|((_, ty), b)| self.changed(ty, b, change, 0)).collect();
                     let pattern = Self::build_pattern(&path, variant.form, &variant.fields, &bound);
                     lines.push(format!("            {pattern} => {},", Self::build(&path, variant.form, &variant.fields, &parts)));
@@ -157,7 +161,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
 
     /// A field label as it prints: a number as it is, a name through `Text::identifier`.
     pub(crate) fn label(name: &str) -> String {
-        if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { crate::print::Text::identifier(name) }
+        if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { Text::identifier(name) }
     }
 
     /// `Path { a: x, b: y }`, `Path(x, y)` or `Path` over `values`.

@@ -19,7 +19,7 @@ use super::difference::{CallDifference, CallOutput, CallPoint, CallTangents, Mov
 use super::doubt::{Doubt, DoubtSpan, ImmediateStatement};
 use super::lost::LostReach;
 use super::rounding::RoundedCall;
-use super::{CarrierTangents, RecordPlace, RecordTangent, Tangent, TangentCause};
+use super::{CarrierTangents, RecordPlace, RecordTangent, RealTangent, TangentCause};
 
 /// What the reactions of one microstep read beside the nets.
 #[derive(Clone, Copy)]
@@ -110,7 +110,7 @@ impl CarrierTangents {
             return Some((cause, reach.nets()));
         }
         let jumping = || call.outputs.iter().zip(base).filter(|(output, _)| output.jumps_in_time);
-        let Tangent::Missing(cause) = jumping().next()?.0.after else { return None };
+        let RealTangent::Missing(cause) = jumping().next()?.0.after else { return None };
         jumping().filter_map(|(_, base)| base.net).for_each(|net| reach.net(net, DoubtSpan::Unknown));
         Some((cause, reach.nets()))
     }
@@ -182,9 +182,9 @@ impl CarrierTangents {
     fn commit_doubt(&self, job: &Job, planned: &Planned, output: &OutputTangent) -> Option<Doubt> {
         let elsewhere = match output.after {
             _ if !output.certain => output.doubt,
-            Tangent::Missing(cause) if output.jumps_in_time || planned.settle => Some(cause),
+            RealTangent::Missing(cause) if output.jumps_in_time || planned.settle => Some(cause),
             // held for the next time point as long as its delay is 0: any move of the delay makes it another commit
-            Tangent::Known(slope) if planned.settle && slope != 0.0 => Some(CarrierTangents::order_changes(job)),
+            RealTangent::Known(slope) if planned.settle && slope != 0.0 => Some(CarrierTangents::order_changes(job)),
             _ => None,
         };
         let Some(cause) = elsewhere else { return output.doubt.map(|cause| Doubt { cause, span: DoubtSpan::Replaced }) };
@@ -194,13 +194,13 @@ impl CarrierTangents {
 
     /// How the time the commit `planned` of `job` is due at moves with param `param` (LRM §23.3 rule 4d): as the instant and its delay
     /// do. One due in the same instant moves as the instant, and has no derivative when its delay moves at all.
-    fn due_motion(&self, param: usize, job: &Job, planned: &Planned, output: &OutputTangent) -> Tangent {
+    fn due_motion(&self, param: usize, job: &Job, planned: &Planned, output: &OutputTangent) -> RealTangent {
         let instant = self.state.instant[param];
         match planned.due {
-            None => Tangent::Known(0.0),
+            None => RealTangent::Known(0.0),
             Some((tick, _)) if tick == planned.made.0 => match output.after {
-                Tangent::Known(slope) if slope != 0.0 => Tangent::Missing(CarrierTangents::order_changes(job)),
-                Tangent::Missing(_) if output.doubt.is_none() => output.after,
+                RealTangent::Known(slope) if slope != 0.0 => RealTangent::Missing(CarrierTangents::order_changes(job)),
+                RealTangent::Missing(_) if output.doubt.is_none() => output.after,
                 _ => instant,
             },
             Some(_) => instant.plus(output.after),

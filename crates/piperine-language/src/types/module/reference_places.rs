@@ -5,11 +5,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::ModuleTyping;
-use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
+use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
 use crate::types::{Callee, CheckedType, GenericBound};
-
-/// The deepest chain of references followed to the carriers it names (`let s = r;`, a function returning its argument).
-pub(super) const DEEPEST_REFERENCE: usize = 32;
 
 /// What the parameters of a function stand for in one call of it: each the expression the call gave it, read where the call is
 /// written.
@@ -48,11 +45,10 @@ impl ModuleTyping<'_, '_> {
     /// Adds to `places` the carriers `expr`, written in the function called with `arguments`, may name. `false` when a part of
     /// `expr` names no carrier.
     pub(super) fn collect_places(&mut self, expr: BodyExpressionId, arguments: &Rc<CallArguments>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
-        if depth > DEEPEST_REFERENCE {
+        if depth > Design::DEEPEST_REFERENCE {
             return false;
         }
         match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Parenthesized(inner) => self.collect_places(inner, arguments, depth + 1, places),
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return false };
                 if let Some((argument, caller)) = arguments.given.get(&decl) {
@@ -68,7 +64,6 @@ impl ModuleTyping<'_, '_> {
             }
             BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { .. } => self.collect_carrier(expr, places),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.collect_block(&then, arguments, depth, places) && self.collect_places(else_, arguments, depth + 1, places),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().all(|arm| self.collect_places(arm.body, arguments, depth + 1, places)),
             BodyExpressionKind::Block(block) => self.collect_block(&block, arguments, depth, places),
             BodyExpressionKind::Call { callee, .. } => match self.state.design.expression_node(callee).kind {
                 BodyExpressionKind::Path(path) => {
@@ -81,10 +76,6 @@ impl ModuleTyping<'_, '_> {
                 Some(Callee::Method(function)) => self.collect_returned(expr, Some(PomResolution::Declaration(function)), arguments, depth, places),
                 _ => false,
             },
-            BodyExpressionKind::Loop { body } => {
-                let given = BodyWalk::new(self.state.design).breaks_of_loop(&body);
-                !given.is_empty() && given.into_iter().all(|value| self.collect_places(value, arguments, depth + 1, places))
-            }
             // an array of carriers written in place: a commit names one of its elements, or writes each
             BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } if self.is_array_of_references(expr) => {
                 places.push(expr);
@@ -92,7 +83,13 @@ impl ModuleTyping<'_, '_> {
             }
             // the value a `return` leaves with is one of the places of the function it leaves (`collect_returned`)
             BodyExpressionKind::Return(_) => true,
-            _ => self.state.result.value_type(expr) == Some(&CheckedType::Never),
+            _ => {
+                let sources = BodyWalk::new(self.state.design).value_sources(expr);
+                if sources.is_empty() {
+                    return self.state.result.value_type(expr) == Some(&CheckedType::Never);
+                }
+                sources.into_iter().all(|source| self.collect_places(source, arguments, depth + 1, places))
+            }
         }
     }
 
@@ -200,7 +197,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether the trait `declaration` is one of a nature's capabilities: `Nature`, `Changes`, `Shared`, `Conserved`, a trait with
     /// one of them as supertrait, or a trait every `impl` of which is written for a nature.
     fn only_natures_implement(&self, declaration: DeclarationId, depth: usize) -> bool {
-        if depth > DEEPEST_REFERENCE {
+        if depth > Design::DEEPEST_REFERENCE {
             return false;
         }
         let items = self.state.design.language_items();
@@ -243,7 +240,7 @@ impl ModuleTyping<'_, '_> {
             BodyTypeKind::Array { element: elem, len } => {
                 let element = self.bundle_type(elem)?;
                 let file = self.state.design.declaration_data(node.owner).file;
-                let length = self.expressions().array_length(file, node.span, len)?;
+                let length = self.expressions().array_length(file, len)?;
                 Some(CheckedType::Array(Box::new(element), length))
             }
             _ => {

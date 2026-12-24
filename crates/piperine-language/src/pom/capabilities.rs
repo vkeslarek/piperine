@@ -6,7 +6,7 @@
 
 use super::Design;
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
+use super::declaration::{DeclarationKind, FnParamData, GenerationData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
@@ -83,7 +83,7 @@ impl Design {
     fn optional_type(&self, written: BodyTypeId) -> Option<BodyTypeId> {
         match &self.type_node(written).kind {
             BodyTypeKind::Optional(held) => Some(*held),
-            BodyTypeKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::Option) => self.first_type_argument(*path),
+            BodyTypeKind::Path(path) if self.language_items().names(self.path_resolution(*path), LanguageItem::Option) => self.first_type_argument(*path),
             _ => None,
         }
     }
@@ -99,7 +99,7 @@ impl Design {
     pub fn called_carrier_function(&self, expression: BodyExpressionId) -> Option<LanguageItem> {
         let BodyExpressionKind::Call { callee, .. } = &self.expression_node(expression).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
-        self.language_items().resolved(self.last_resolution(*path)).filter(|item| item.reads_a_carrier())
+        self.language_items().resolved(self.path_resolution(*path)).filter(|item| item.reads_a_carrier())
     }
 
     /// The arguments of the call `expression` of a function over a carrier that name its branch, as written: the first one, and the one
@@ -151,7 +151,7 @@ impl Design {
             _ => false,
         };
         let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
-        forwards.then(|| self.last_resolution(*path))
+        forwards.then(|| self.path_resolution(*path))
     }
 
     /// The named parameters of `function` in order; `None` when it has `self` or a variadic one.
@@ -167,9 +167,50 @@ impl Design {
         Some(found)
     }
 
+    /// How many references a reference is followed through (`let s = r;`, a function that returns its argument): what a chain longer
+    /// than this names is not known, for the reverse tables, the checker and the elaborator alike.
+    pub(crate) const DEEPEST_REFERENCE: usize = 32;
+
+    /// The generation `for`s around the declaration `declaration` in its module, outermost first.
+    pub(crate) fn generation_loops(&self, declaration: DeclarationId) -> Vec<DeclarationId> {
+        let mut loops = Vec::new();
+        let mut at = self.declaration_data(declaration).parent;
+        while let Some(current) = at {
+            let data = self.declaration_data(current);
+            match data.kind {
+                DeclarationKind::Generation(GenerationData::For { .. }) => loops.push(current),
+                DeclarationKind::Module(_) => break,
+                _ => {}
+            }
+            at = data.parent;
+        }
+        loops.reverse();
+        loops
+    }
+
+    /// Whether `function` is declared in a trait.
+    pub(crate) fn is_trait_function(&self, function: DeclarationId) -> bool {
+        self.declaration_data(function).parent.is_some_and(|parent| matches!(self.declaration_data(parent).kind, DeclarationKind::Trait(_)))
+    }
+
+    /// Whether `module` declares a result (`-> T`): the value an instance of it feeds back (§8.3.5). A placement of it is then an
+    /// operator, its code lowered in the body that places it (Appendix C.1.1); every other module has a body of its own.
+    pub(crate) fn declares_result(&self, module: DeclarationId) -> bool {
+        matches!(&self.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
+    }
+
+    /// Whether `pattern` is the rest of an array pattern: `..` or `name @ ..`.
+    pub(crate) fn is_rest_pattern(&self, pattern: PatternId) -> bool {
+        match self.pattern_node(pattern).kind {
+            BodyPatternKind::Rest => true,
+            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.pattern_node(sub).kind, BodyPatternKind::Rest),
+            _ => false,
+        }
+    }
+
     /// Whether `expr` is a path that names the declaration `wanted`.
     fn names_declaration(&self, expr: BodyExpressionId, wanted: DeclarationId) -> bool {
-        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.last_resolution(*path) == PomResolution::Declaration(wanted))
+        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.path_resolution(*path) == PomResolution::Declaration(wanted))
     }
 
     /// The expression that carries the value of `expr` when `expr` only passes it on: through parentheses and through a block
@@ -194,13 +235,13 @@ impl Design {
     /// Whether `expr` is the value `Option::None`: a `max` left out.
     pub fn names_none(&self, expr: BodyExpressionId) -> bool {
         let value = self.same_value(expr);
-        matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+        matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone))
     }
 
     /// Whether `expr` is written `Some(..)`, the present value of the optional enum.
     pub fn applies_some(&self, expr: BodyExpressionId) -> bool {
         let BodyExpressionKind::Call { callee, .. } = &self.expression_node(self.same_value(expr)).kind else { return false };
-        matches!(&self.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.names_some_constructor(self.last_resolution(*path)))
+        matches!(&self.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.names_some_constructor(self.path_resolution(*path)))
     }
 
     /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
@@ -215,8 +256,8 @@ impl Design {
             BodyPatternKind::Wild => Some(true),
             BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. } => Some(true),
             BodyPatternKind::Identifier { sub: None, resolution, .. } => self.language_items().names(*resolution, LanguageItem::OptionNone).then_some(!present),
-            BodyPatternKind::Path(path) => self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone).then_some(!present),
-            BodyPatternKind::TupleStruct { path, .. } => self.names_some_constructor(self.last_resolution(*path)).then_some(present),
+            BodyPatternKind::Path(path) => self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone).then_some(!present),
+            BodyPatternKind::TupleStruct { path, .. } => self.names_some_constructor(self.path_resolution(*path)).then_some(present),
             _ => None,
         }
     }
@@ -236,7 +277,7 @@ impl Design {
     pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let value = self.same_value(expr);
         let BodyExpressionKind::Path(path) = &self.expression_node(value).kind else { return None };
-        let PomResolution::Declaration(declaration) = self.last_resolution(*path) else { return None };
+        let PomResolution::Declaration(declaration) = self.path_resolution(*path) else { return None };
         let DeclarationKind::Port(port) = &self.declaration_data(declaration).kind else { return None };
         (self.nature_of(port.value_type).is_none() && !self.is_bundle_owner(declaration)).then_some(declaration)
     }
@@ -270,15 +311,10 @@ impl Design {
         bound
     }
 
-    /// What the last segment of `path` resolved to.
-    fn last_resolution(&self, path: PathId) -> PomResolution {
-        self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
-    }
-
     /// Whether the bound `path` names a trait that is `Nature` or reaches it through its supertraits, however far
     /// (`Continuous: Nature`, `Flow<Q>: Continuous`): the parameter it bounds stands for a nature (§3.7.3, §4).
     pub fn bound_gives_nature(&self, path: PathId) -> bool {
-        let mut pending = vec![self.last_resolution(path)];
+        let mut pending = vec![self.path_resolution(path)];
         let mut seen = Vec::new();
         while let Some(resolution) = pending.pop() {
             match resolution {
@@ -286,7 +322,7 @@ impl Design {
                 PomResolution::Declaration(declaration) if !seen.contains(&declaration) => {
                     seen.push(declaration);
                     if let DeclarationKind::Trait(data) = &self.declaration_data(declaration).kind {
-                        pending.extend(data.supertraits.iter().map(|supertrait| self.last_resolution(*supertrait)));
+                        pending.extend(data.supertraits.iter().map(|supertrait| self.path_resolution(*supertrait)));
                     }
                 }
                 _ => {}
@@ -364,7 +400,7 @@ impl Design {
         let PomResolution::Declaration(parameter) = self.type_resolution(ty) else { return false };
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.declaration_data(parameter).kind else { return false };
         bounds.iter().any(|bound| {
-            self.language_items().names(self.last_resolution(*bound), capability)
+            self.language_items().names(self.path_resolution(*bound), capability)
                 && self.first_type_argument(*bound).is_some_and(|argument| self.type_resolution(argument) == PomResolution::Declaration(quantity))
         })
     }
@@ -374,7 +410,7 @@ impl Design {
         impls.iter().find_map(|candidate| {
             let DeclarationKind::Impl(data) = &self.declaration_data(*candidate).kind else { return None };
             let path = data.trait_?;
-            self.language_items().names(self.last_resolution(path), item).then_some((*candidate, path))
+            self.language_items().names(self.path_resolution(path), item).then_some((*candidate, path))
         })
     }
 

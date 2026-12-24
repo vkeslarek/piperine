@@ -359,7 +359,8 @@ fn variant_tests_option_packs_and_comparisons_check() {
         let is_data = Forms::expression(b, Expression::IsVariant { expression: data, variant: 1 }, ValueType::Bool, 4);
         let payload = Forms::expression(b, Expression::VariantField { expression: read, variant: 1, field: 0 }, ValueType::UnsignedInteger(3), 4);
         let unwrapped = Forms::expression(b, Expression::Unwrap { expression: taken, variant: 1, field: 0, message: "no data".into() }, ValueType::UnsignedInteger(3), 5);
-        let fresh = Forms::expression(b, Expression::Default(ValueType::Struct(pair)), ValueType::Struct(pair), 6);
+        let (two, no) = (Shape::digital_expression_builder(b, 6).real(2.0), Shape::digital_expression_builder(b, 6).boolean(false));
+        let fresh = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![two, no] }, ValueType::Struct(pair), 6);
         let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 6);
         let equal = Forms::expression(b, Expression::Binary { operator: BinaryOp::Eq, left: fresh, right: built }, ValueType::Bool, 7);
         let [fresh, built, one, yes] = [fresh, built, one, yes].map(|value| ExpressionBuilder::copy(b, value));
@@ -371,7 +372,7 @@ fn variant_tests_option_packs_and_comparisons_check() {
     });
     assert_eq!(ir.check(), vec![], "well-typed variant, option and comparison forms check");
     let text = ir.to_string();
-    for form in ["is_variant e", "variant_field e", "unwrap e", "default t0"] {
+    for form in ["is_variant e", "variant_field e", "unwrap e"] {
         assert!(text.contains(form), "the arena lines name `{form}`:\n{text}");
     }
     assert!(text.contains("matches!(Tx::Data(3u3), Tx::Data)"), "the tree text writes the variant test:\n{text}");
@@ -380,8 +381,8 @@ fn variant_tests_option_packs_and_comparisons_check() {
 #[test]
 fn aggregate_forms_the_derives_do_not_allow_are_refused() {
     // §1.3.10 and H.8: `==` on a type without `PartialEq`, `<` without `PartialOrd`, two types
-    // compared, arithmetic on aggregates, `default` of an enum and of a type without `Default`,
-    // a variant test of a non-enum, and a derive whose fields lack the trait (rule 6).
+    // compared, arithmetic on aggregates, a variant test of a non-enum, and a derive whose fields lack the
+    // trait (rule 6).
     let ir = Forms::design(vec![], |b| {
         let pair = Forms::pair(b);
         let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
@@ -395,11 +396,9 @@ fn aggregate_forms_the_derives_do_not_allow_are_refused() {
         let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 11);
         let mixed = Forms::expression(b, Expression::Binary { operator: BinaryOp::Eq, left: built, right: tuple }, ValueType::Bool, 11);
         let sum = Forms::expression(b, Expression::Binary { operator: BinaryOp::Add, left: built, right: built }, ValueType::Struct(pair), 12);
-        let enum_default = Forms::expression(b, Expression::Default(ValueType::Enum(tagged_type)), ValueType::Enum(tagged_type), 13);
-        let bare_default = Forms::expression(b, Expression::Default(ValueType::Struct(bare)), ValueType::Struct(bare), 14);
         let scalar_variant = Forms::expression(b, Expression::IsVariant { expression: one, variant: 0 }, ValueType::Bool, 15);
         let missing = Forms::expression(b, Expression::Unwrap { expression: one, variant: 0, field: 0, message: "none".into() }, ValueType::F64, 16);
-        [no_eq, no_ord, mixed, sum, enum_default, bare_default, scalar_variant, missing].map(|e| b.statement(Statement::Expression(e))).to_vec()
+        [no_eq, no_ord, mixed, sum, scalar_variant, missing].map(|e| b.statement(Statement::Expression(e))).to_vec()
     });
     let broken = ir.check();
     for (phrase, count) in [
@@ -407,8 +406,6 @@ fn aggregate_forms_the_derives_do_not_allow_are_refused() {
         ("on t2, which does not implement PartialOrd", 1),
         ("compares t0 with (f64, bool)", 1),
         ("`Add` does not apply to aggregates", 1),
-        ("`default` of type t1, which does not implement Default", 1),
-        ("`default` of type t2, which does not implement Default", 1),
         // T250 (C148): the `unwrap` of a scalar is the second variant form on a value that is not an enum (the option part
         // it replaced is gone with the pair)
         ("a variant of a value of type f64, which is not an enum", 2),

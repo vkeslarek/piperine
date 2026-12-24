@@ -151,7 +151,7 @@ impl GradientSearch {
         let start: Vec<f64> = start.iter().zip(&self.limits).map(|(at, limits)| limits.clip(*at)).collect();
         let slopes = judge(&start)?.map_err(|missing| GradientSearch::ended_by(&missing))?;
         if slopes.rank.class == CandidateRank::FAILED {
-            return Ok(SearchEnd { best: start, rank: slopes.rank, stopped: OptimizeStop::Converged });
+            return Ok(SearchEnd { best: start, rank: slopes.rank, stopped: OptimizeStop::Converged, iterations: 1 });
         }
         if !slopes.is_followed() {
             let message = "`method = \"gradient\"`: a margin of the start, or its slope, is no finite number, so there is no way to follow; start from other values or use `nelder-mead`";
@@ -270,9 +270,9 @@ impl Walk<'_> {
         }
     }
 
-    /// The end of the search at the best candidate.
+    /// The end of the search at the best candidate: each candidate is one iteration.
     fn end(self, stopped: OptimizeStop) -> SearchEnd {
-        SearchEnd { best: self.point, rank: self.slopes.rank, stopped }
+        SearchEnd { best: self.point, rank: self.slopes.rank, stopped, iterations: self.judged }
     }
 
     /// The candidate to judge next; `None` when the lines promise nothing better in this region, or only a step below the spread. A

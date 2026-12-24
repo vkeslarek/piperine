@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ids::{BodyId, ExpressionId, IrNetId, StatementId};
-use crate::model::{Carrier, CarrierRole, Drive, Expression, ExpressionData, Ir, IrOrigin, NetData, ValueType};
+use crate::model::{Carrier, CarrierRole, Drive, Expression, ExpressionData, Ir, IrOrigin, NetData, Statement, ValueType};
 
 /// Which value of an element a read takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,8 +40,9 @@ pub(crate) struct ObservedMirrors<'ir> {
 
 impl<'ir> ObservedMirrors<'ir> {
     /// Makes the observable `at` of `body` read every element of an array of carriers through its mirror. The value of a
-    /// body `let` is lowered for its observable alone, so its expressions are rewritten where they stand; that of an
-    /// `analog` `let` is a local, which the block computed from mirrors already.
+    /// body `let` is lowered for its observable alone, in the statements of the observation that give the locals it reads, so its
+    /// expressions are rewritten where they stand; that of an `analog` `let` is a local, which the block computed from mirrors
+    /// already.
     pub(crate) fn observe(ir: &'ir mut Ir, body: BodyId, at: usize) {
         let Some(observable) = ir.bodies.get(body.index()).and_then(|data| data.observables.get(at)) else { return };
         let root = observable.expression;
@@ -51,8 +52,10 @@ impl<'ir> ObservedMirrors<'ir> {
         }
     }
 
-    /// The expressions `root` evaluates, itself among them, through its blocks and closures.
+    /// The expressions `root` evaluates, itself among them, through its blocks and closures and through the statements of the
+    /// observation that give the locals it reads.
     fn reached_from(&self, root: ExpressionId) -> BTreeSet<ExpressionId> {
+        let givers = self.observation_givers();
         let mut seen = BTreeSet::new();
         let mut expressions = vec![root];
         let mut statements: Vec<StatementId> = Vec::new();
@@ -61,13 +64,39 @@ impl<'ir> ObservedMirrors<'ir> {
                 if let Some(data) = self.ir.expressions.get(id.index()).filter(|_| seen.insert(id)) {
                     expressions.extend(data.kind.operands());
                     statements.extend_from_slice(data.kind.statements());
+                    if let Expression::Local(local) = data.kind {
+                        statements.extend(givers.get(&local).into_iter().flatten());
+                    }
                 }
             } else if let Some(id) = statements.pop() {
-                expressions.extend(self.ir.statements.get(id.index()).map(crate::model::Statement::operands).unwrap_or_default());
+                expressions.extend(self.ir.statements.get(id.index()).map(Statement::operands).unwrap_or_default());
             } else {
                 return seen;
             }
         }
+    }
+
+    /// The statements of the observation of the body that bind or write each local, themselves or in what they hold.
+    fn observation_givers(&self) -> BTreeMap<u32, Vec<StatementId>> {
+        let mut givers: BTreeMap<u32, Vec<StatementId>> = BTreeMap::new();
+        for statement in &self.ir.bodies[self.body.index()].observation {
+            let (mut statements, mut expressions, mut seen) = (vec![*statement], Vec::new(), BTreeSet::new());
+            while let Some(id) = statements.pop() {
+                let Some(kind) = self.ir.statements.get(id.index()) else { continue };
+                match kind {
+                    Statement::Let { local, .. } => givers.entry(*local).or_default().push(*statement),
+                    Statement::Assign { place, .. } => givers.entry(place.local).or_default().push(*statement),
+                    _ => {}
+                }
+                expressions.extend(kind.operands());
+                while let Some(id) = expressions.pop() {
+                    let Some(data) = self.ir.expressions.get(id.index()).filter(|_| seen.insert(id)) else { continue };
+                    expressions.extend(data.kind.operands());
+                    statements.extend_from_slice(data.kind.statements());
+                }
+            }
+        }
+        givers
     }
 
     /// Replaces the read `id` when it reads an array of carriers: one element, or the whole array.

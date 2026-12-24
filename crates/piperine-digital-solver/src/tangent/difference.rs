@@ -27,7 +27,7 @@ use crate::tick::DigitalTick;
 use super::held::{DifferenceRounding, ParamTangents};
 use super::leaves::{RealBytes, RealPlace, RealTable};
 use super::rounding::{RoundedCall, RoundedWrite};
-use super::{Tangent, TangentCause};
+use super::{RealTangent, TangentCause};
 
 /// A real a call reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -72,13 +72,13 @@ impl CallReads {
     }
 
     /// Adds a read of `source`, when it moves; one with no derivative leaves the call in doubt.
-    fn add(&mut self, source: MovedSource, tangent: Tangent) {
+    fn add(&mut self, source: MovedSource, tangent: RealTangent) {
         match tangent {
-            Tangent::Known(slope) if slope != 0.0 => {
+            RealTangent::Known(slope) if slope != 0.0 => {
                 self.moved.insert(source, slope);
             }
-            Tangent::Known(_) => {}
-            Tangent::Missing(cause) => self.doubt = self.doubt.or(Some(cause)),
+            RealTangent::Known(_) => {}
+            RealTangent::Missing(cause) => self.doubt = self.doubt.or(Some(cause)),
         }
     }
 
@@ -99,9 +99,9 @@ pub(crate) struct ReadScope<'s> {
     /// The derivatives of what the nets hold.
     pub(crate) held: &'s ParamTangents,
     /// The derivatives of the samples of the instant.
-    pub(crate) samples: &'s [Tangent],
+    pub(crate) samples: &'s [RealTangent],
     /// That of the time of the instant.
-    pub(crate) time: Tangent,
+    pub(crate) time: RealTangent,
     /// The tick of the instant.
     pub(crate) at: DigitalTick,
     /// The cause of a change of what the call gives, when it reads a change that has no cause of its own.
@@ -222,9 +222,9 @@ impl CallOutput {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OutputTangent {
     /// The derivative of its delay.
-    pub(crate) after: Tangent,
+    pub(crate) after: RealTangent,
     /// That of each real of it, one that does not move included, by its byte in the value or in the element.
-    pub(crate) leaves: Vec<(u32, Tangent)>,
+    pub(crate) leaves: Vec<(u32, RealTangent)>,
     /// Why something it holds that is not a real with a derivative may be another after a move of the param.
     pub(crate) doubt: Option<TangentCause>,
     /// Whether it is there after any small move of the param: when not, `doubt` says why.
@@ -286,11 +286,11 @@ impl CallDifference<'_> {
 
     /// Everything the call gave, when any of it may be another thing for `cause`.
     pub(crate) fn doubted(&self, cause: TangentCause) -> CallTangents {
-        self.all(Tangent::Missing(cause), Some(cause))
+        self.all(RealTangent::Missing(cause), Some(cause))
     }
 
     /// Everything the call gave, each derivative `tangent`.
-    fn all(&self, tangent: Tangent, doubt: Option<TangentCause>) -> CallTangents {
+    fn all(&self, tangent: RealTangent, doubt: Option<TangentCause>) -> CallTangents {
         let of = |output: &CallOutput| OutputTangent { after: tangent, leaves: output.carried(self.reals).into_iter().map(|leaf| (leaf, tangent)).collect(), doubt, certain: doubt.is_none(), jumps_in_time: false };
         CallTangents { outputs: self.base.iter().map(of).collect(), doubt }
     }
@@ -300,7 +300,7 @@ impl CallDifference<'_> {
     fn along(&self, reads: &CallReads, point: &mut dyn CallPoint) -> Result<CallTangents, DigitalError> {
         let motion: Vec<(MovedSource, f64)> = reads.moved.iter().map(|(source, slope)| (*source, *slope)).collect();
         if motion.is_empty() {
-            return Ok(self.all(Tangent::Known(0.0), None));
+            return Ok(self.all(RealTangent::Known(0.0), None));
         }
         if !(self.scale.is_finite() && self.scale > 0.0) {
             return Err(DigitalError::broken_gradients(format!("the owner gave {} as the scale of a param, which is no step", self.scale)));
@@ -329,10 +329,10 @@ impl CallDifference<'_> {
     }
 
     /// How `base`, what the call gave at `position`, moves, its delay by `after`. See [`slopes`](Self::slopes).
-    fn moving_output(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, (position, base, after): (usize, &CallOutput, Tangent), ends: &MovedOutputs) -> OutputTangent {
+    fn moving_output(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, (position, base, after): (usize, &CallOutput, RealTangent), ends: &MovedOutputs) -> OutputTangent {
         OutputTangent {
             after,
-            jumps_in_time: matches!(after, Tangent::Missing(_)) && self.delay_jumps(steps, first, position),
+            jumps_in_time: matches!(after, RealTangent::Missing(_)) && self.delay_jumps(steps, first, position),
             leaves: base.carried(self.reals).into_iter().map(|leaf| (leaf, self.slope(steps, first, position, &|output| output.real(leaf)))).collect(),
             doubt: self.in_variant(position, ends),
             certain: true,
@@ -357,7 +357,7 @@ impl CallDifference<'_> {
     }
 
     /// The derivative of the real `of` of what the call gave at `position`.
-    fn slope(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> Tangent {
+    fn slope(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> RealTangent {
         let middle = of(&self.base[position]);
         let ends = |step: f64| -> Result<(f64, f64), Infallible> {
             Ok(steps.borrow_mut().ends(step).map_or((f64::NAN, f64::NAN), |(ahead, behind)| (of(&ahead[position]), of(&behind[position]))))
@@ -366,10 +366,10 @@ impl CallDifference<'_> {
             // a delay that never ends, for one: it does not move, or it has no slope
             let Ok((ahead, behind)) = ends(first);
             let still = ahead.to_bits() == middle.to_bits() && behind.to_bits() == middle.to_bits();
-            return if still { Tangent::Known(0.0) } else { Tangent::Missing(self.no_slope()) };
+            return if still { RealTangent::Known(0.0) } else { RealTangent::Missing(self.no_slope()) };
         }
         let Ok(slope) = CentralDifference { step: first, middle }.slope(ends, |step| Ok(steps.borrow_mut().alone(step, position, of)));
-        slope.map_or(Tangent::Missing(self.no_slope()), Tangent::Known)
+        slope.map_or(RealTangent::Missing(self.no_slope()), RealTangent::Known)
     }
 
     /// What the call gives with its reads moved by `moves` and by their opposites; `None` when either fails or is not the same but for
@@ -411,11 +411,11 @@ impl CallDifference<'_> {
         let written = call.outputs.iter_mut().zip(self.base).filter(|(_, base)| base.statement == rounded.write);
         for (output, base) in written {
             if rounded.delay {
-                output.after = Tangent::Missing(rounded.cause);
+                output.after = RealTangent::Missing(rounded.cause);
                 output.jumps_in_time = false;
                 continue;
             }
-            output.leaves.iter_mut().for_each(|(_, tangent)| *tangent = Tangent::Missing(rounded.cause));
+            output.leaves.iter_mut().for_each(|(_, tangent)| *tangent = RealTangent::Missing(rounded.cause));
             if base.net.is_some_and(|net| self.reals.leaves(net).is_discrete()) {
                 output.doubt = output.doubt.or(Some(rounded.cause));
             }
