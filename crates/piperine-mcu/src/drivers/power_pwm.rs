@@ -12,7 +12,7 @@ use piperine_embedded::power_pwm::{BreakConfig, BreakInput, DeadTime, LegPins, P
 use crate::drivers::DriverHandle;
 use crate::drivers::pwm::SimulatedPwm;
 use crate::peripheral::PadIndex;
-use crate::peripherals::pwm_timer::{PwmOutput, PwmTimer, PwmTiming};
+use crate::peripherals::pwm_timer::{BreakPad, PwmOutput, PwmTimer, PwmTiming};
 use crate::simulated::{Claim, Simulated};
 use crate::tick::CallKind;
 
@@ -139,12 +139,15 @@ impl PowerPwm for SimulatedPowerPwm {
 impl BreakInput for SimulatedPowerPwm {
     /// Whether the break has tripped.
     fn tripped(&self) -> bool {
-        panic!("not built yet (mcu-toolkit T32): the state of the break input")
+        let has_tripped = self.handle.ask(|timer| timer.tripped());
+        self.handle.clock().call(CallKind::Register);
+        has_tripped
     }
 
-    /// Lets the legs switch again.
+    /// Lets the legs switch again. With the input still active the break trips again at the same instant.
     fn clear(&mut self) {
-        panic!("not built yet (mcu-toolkit T32): the clearing of the break input")
+        self.handle.change(|timer| timer.clear());
+        self.handle.clock().call(CallKind::Register);
     }
 }
 
@@ -173,8 +176,16 @@ impl ProvidesPowerPwm for Simulated {
 }
 
 impl ProvidesBreakInput for Simulated {
-    /// Watches the pin of `config`, which puts every leg of `pwm` to its idle levels.
-    fn break_input(&mut self, _pwm: &mut SimulatedPowerPwm, _config: &BreakConfig) -> Result<(), ConfigError> {
-        panic!("not built yet (mcu-toolkit T32): a break input")
+    /// Watches the pin of `config`, which puts every leg of `pwm` to its idle levels. The firmware first waits for the solver
+    /// to reach the instant of the call, so that a level already active trips the break here.
+    fn break_input(&mut self, pwm: &mut SimulatedPowerPwm, config: &BreakConfig) -> Result<(), ConfigError> {
+        self.description().check(config.pin, PinFunction::Input)?;
+        self.claim(Claim::Pin(config.pin, PinFunction::Input), "a break input")?;
+        let clock = pwm.handle.clock();
+        pwm.handle.meet_solver();
+        let filter = clock.ticks(Duration::nanoseconds(u64::from(config.filter_ns)));
+        pwm.handle.change(|timer| timer.watch_break(BreakPad { pad: PadIndex::of(config.pin), active: config.active, filter }));
+        clock.call(CallKind::Register);
+        Ok(())
     }
 }

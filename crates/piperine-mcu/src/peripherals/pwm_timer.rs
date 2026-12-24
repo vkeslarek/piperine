@@ -20,12 +20,14 @@ use crate::peripherals::pwm_timer::count_clock::CountClock;
 use crate::peripherals::pwm_timer::event_schedule::EventSchedule;
 use crate::peripherals::pwm_timer::pwm_side::{PwmSide, SideRequest};
 use crate::peripherals::pwm_timer::pwm_wave::{DutyPlan, PwmPeriods, PwmProgram};
+use crate::peripherals::pwm_timer::steady_pad::SteadyPad;
 use crate::tick::{Tick, TickLength};
 
 pub(crate) mod count_clock;
 mod event_schedule;
 mod pwm_side;
 mod pwm_wave;
+pub(crate) mod steady_pad;
 
 /// How the counter runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +69,25 @@ pub struct BreakPad {
     pub active: Level,
     /// How long it must hold.
     pub filter: Tick,
+}
+
+/// The break pad under watch.
+struct BreakWatch {
+    /// The pad, its level counted after the break's filter.
+    pad: SteadyPad,
+    /// The level that stops the outputs, true for high.
+    active: bool,
+    /// Whether one crossing is enough: the break has no filter.
+    is_immediate: bool,
+}
+
+impl BreakWatch {
+    /// Reads the pad at the instant of `bus`: whether the break is active. With no filter a pulse that came and went within
+    /// one instant is active too.
+    fn is_active(&mut self, bus: &PeripheralBus<'_>) -> bool {
+        let is_pulse = self.pad.observe(bus) > 1 && self.is_immediate;
+        is_pulse || self.pad.steady(bus.now()) == Some(self.active)
+    }
 }
 
 /// One output: its duty and the one or two pads it drives.
@@ -127,6 +148,10 @@ pub struct PwmTimer {
     enabled: bool,
     /// Whether the pairs have switched since the last run.
     switching: bool,
+    /// The break pad; `None` when the timer has no break input.
+    guard: Option<BreakWatch>,
+    /// Whether the break has tripped and was not cleared.
+    has_tripped: bool,
     /// Who is told of the events.
     listeners: Vec<(EventSchedule, Box<dyn EventListener>)>,
     /// The events whose interrupt was asked for: no other is raised, for each costs a meeting with the solver.
@@ -149,6 +174,8 @@ impl PwmTimer {
             outputs: Vec::new(),
             enabled: false,
             switching: false,
+            guard: None,
+            has_tripped: false,
             listeners: Vec::new(),
             raised: RefCell::new(Vec::new()),
         }
@@ -241,18 +268,20 @@ impl PwmTimer {
     }
 
     /// Watches the break pad: while it holds its active level every pair is at its idle levels, and stays there until `clear`.
-    pub fn watch_break(&mut self, _pad: BreakPad) {
-        panic!("not built yet (mcu-toolkit T32): the break input")
+    /// A side goes to an idle level that is low at the tick of the break; one whose idle level is high waits for its dead time
+    /// after the other side, which was perhaps on. A level that is already active stops the pairs at once, filter or not.
+    pub fn watch_break(&mut self, pad: BreakPad) {
+        self.guard = Some(BreakWatch { pad: SteadyPad::new(pad.pad, pad.filter), active: pad.active == Level::High, is_immediate: pad.filter == Tick::ZERO });
     }
 
     /// Whether the break has tripped.
     pub fn tripped(&self) -> bool {
-        panic!("not built yet (mcu-toolkit T32): the state of the break input")
+        self.has_tripped
     }
 
-    /// Lets the pairs switch again after a break.
+    /// Lets the pairs switch again after a break. One whose input is still active trips again at the same instant.
     pub fn clear(&mut self) {
-        panic!("not built yet (mcu-toolkit T32): the clearing of the break input")
+        self.has_tripped = false;
     }
 
     /// The interrupt of `event`, raised at each of its instants from the timer's next run on. An event nobody asked the
@@ -313,6 +342,16 @@ impl PwmTimer {
         }
     }
 
+    /// Reads the break pad and trips when it is active; gives when it must be read again.
+    fn serve_break(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
+        let Some(guard) = &mut self.guard else { return Attention::IDLE };
+        if guard.is_active(bus) && !self.has_tripped {
+            self.has_tripped = true;
+            bus.raise(InterruptSource::Break(self.timer));
+        }
+        guard.pad.attention(bus.now())
+    }
+
     /// Commits the edges of every output up to the window; gives the first instant after it one may have an edge at.
     fn commit_edges(&mut self, bus: &mut PeripheralBus<'_>) -> Option<Tick> {
         let program = self.program.as_ref()?;
@@ -347,10 +386,12 @@ impl Peripheral for PwmTimer {
         self.settle(now);
         self.reach_periods(now);
         self.reach_duties(now);
-        self.switching = self.enabled;
+        // The break comes before the edges: one of this very instant is not committed.
+        let watch = self.serve_break(bus);
+        self.switching = self.enabled && !self.has_tripped;
         let edge = self.commit_edges(bus);
         let event = self.tell_events(bus);
-        Attention { at: [edge, event].into_iter().flatten().min(), ..Attention::IDLE }
+        watch.union(Attention { at: [edge, event].into_iter().flatten().min(), ..Attention::IDLE })
     }
 }
 
@@ -359,12 +400,12 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use piperine_embedded::configuration::Hertz;
+    use piperine_embedded::configuration::{Hertz, Level};
     use piperine_embedded::description::{ChipDescription, PinId};
     use piperine_embedded::interrupt::InterruptSource;
-    use piperine_embedded::power_pwm::{Alignment, PwmEvent, UpdatePoint};
+    use piperine_embedded::power_pwm::{Alignment, IdleLevels, PwmEvent, UpdatePoint};
 
-    use super::{PwmOutput, PwmTimer, PwmTiming};
+    use super::{BreakPad, PwmOutput, PwmTimer, PwmTiming};
     use crate::link::{ADC_CHANNELS, Cause, PAD_COUNT, Resume, SiteBytes};
     use crate::peripheral::{Attention, BusOutputs, EventListener, PadIndex, Peripheral, PeripheralBus};
     use crate::tick::{Tick, TickLength};
@@ -461,6 +502,26 @@ mod tests {
             while let Some(at) = self.attention.at.filter(|at| at.0 <= end) {
                 self.run_at(at.0);
             }
+        }
+
+        /// A leg on pads 0 and 1 at 100 MHz over 1 MHz, a duty of 40 counts, 50 ticks of dead time before the high side and 30
+        /// before the low one, `idle` its idle levels, enabled; and a break on pad 8, active high, with the filter `filter`.
+        fn guarded(idle: IdleLevels, filter: u64, lookahead: u64) -> TimerTrial {
+            let mut trial = TimerTrial::of(Hertz::mega(100), NANOSECOND, lookahead);
+            trial.timer.configure(TimerTrial::timing(Hertz::mega(1), UpdatePoint::PeriodStart));
+            trial.timer.add(PwmOutput::Pair { high: TimerTrial::pad(0), low: TimerTrial::pad(1), rising: Tick(50), falling: Tick(30), idle });
+            trial.timer.set_duty(0, 40);
+            trial.timer.watch_break(BreakPad { pad: TimerTrial::pad(8), active: Level::High, filter: Tick(filter) });
+            trial
+        }
+
+        /// Runs to `at` and there puts the break pad to `level`, by `crossings` crossings, before the timer's own run of that
+        /// instant.
+        fn cross_at(&mut self, at: u64, level: u8, crossings: u32) {
+            self.run_until(at - 1);
+            self.inputs.levels[8] = level;
+            self.inputs.edges[8] += crossings;
+            self.run_at(at);
         }
 
         /// The changes of pad `pin` up to `end`: each instant and the level from it.
@@ -633,5 +694,102 @@ mod tests {
         let power = PwmTimer::new(ChipDescription::GENERIC.power_timer(0), Hertz::mega(100), resolution);
         assert!(power.check_frequency(Hertz(1_525)).is_err());
         assert!(power.check_frequency(Hertz(1_526)).is_ok());
+    }
+
+    #[test]
+    fn a_break_replaces_the_edges_already_committed() {
+        // Periods at 1000 k from 0, the duty in force and the pair enabled from 0: the high side is on from 1000 k + 50 to
+        // 1000 k + 400, the low side from 1000 k + 430 to 1000 (k + 1). The break comes in the dead time (2020), in the
+        // on-time of the high side (2200), on the tick of its rise (2050), of its fall (2400) and of the low side's rise
+        // (2430), and in the low side's time (2700). `high` and `low` are what each side has from 2000 on until 4000.
+        let cases: [(u64, &[(u64, u8)], &[(u64, u8)]); 6] = [
+            (2_020, &[], &[(2_000, 0)]),
+            (2_200, &[(2_050, 1), (2_200, 0)], &[(2_000, 0)]),
+            (2_050, &[], &[(2_000, 0)]),
+            (2_400, &[(2_050, 1), (2_400, 0)], &[(2_000, 0)]),
+            (2_430, &[(2_050, 1), (2_400, 0)], &[(2_000, 0)]),
+            (2_700, &[(2_050, 1), (2_400, 0)], &[(2_000, 0), (2_430, 1), (2_700, 0)]),
+        ];
+        // With a window of 5000 every one of those edges was committed before the break; with none they are not.
+        for lookahead in [0, 5_000] {
+            for (at, high, low) in cases {
+                let mut trial = TimerTrial::guarded(IdleLevels::default(), 0, lookahead);
+                trial.timer.enable(true);
+                trial.run_at(0);
+                trial.cross_at(at, 1, 1);
+                trial.run_until(4_000);
+                let from = |pin: usize| trial.edges(pin, 4_000).into_iter().filter(|(at, _)| *at >= 2_000).collect::<Vec<_>>();
+                assert_eq!((from(0).as_slice(), from(1).as_slice()), (high, low), "a break at {at}, a window of {lookahead}");
+                assert!(trial.timer.tripped());
+                assert_eq!(trial.raised.len(), 1, "one interrupt");
+            }
+        }
+    }
+
+    #[test]
+    fn an_idle_level_that_is_high_waits_for_the_dead_time() {
+        // The low side idles high (it brakes a motor). The break at 1200 ends the high side there, and the low side starts 30
+        // later: at 1200 both would be on. Before the pair is enabled, at 0, the low side is high at once.
+        let mut trial = TimerTrial::guarded(IdleLevels { high: Level::Low, low: Level::High }, 0, 100);
+        trial.run_at(0);
+        trial.run_until(500);
+        assert_eq!(trial.edges(1, 500), [(0, 1)]);
+        trial.timer.enable(true);
+        trial.run_at(500);
+        trial.cross_at(1_200, 1, 1);
+        trial.run_until(3_000);
+        // At 500 the duty has been 40 % since 0, so its pulse is over and the low side stays on until 1000.
+        assert_eq!(trial.edges(0, 3_000), [(0, 0), (1_050, 1), (1_200, 0)]);
+        assert_eq!(trial.edges(1, 3_000), [(0, 1), (1_000, 0), (1_230, 1)]);
+    }
+
+    #[test]
+    fn a_break_holds_for_its_filter_before_it_counts() {
+        // A filter of 300. High from 1100 to 1399 is 299: no break. High from 2100: a break at 2400, not at 2100. A pulse down
+        // and up within the instant 2200 starts the count again: the break is at 2500. With no filter a pulse up and down
+        // within one instant is a break.
+        let mut trial = TimerTrial::guarded(IdleLevels::default(), 300, 0);
+        trial.run_at(0);
+        trial.cross_at(1_100, 1, 1);
+        trial.cross_at(1_399, 0, 1);
+        trial.run_until(2_000);
+        assert!(!trial.timer.tripped());
+        trial.cross_at(2_100, 1, 1);
+        trial.cross_at(2_200, 1, 2);
+        trial.run_until(2_499);
+        assert!(!trial.timer.tripped());
+        trial.run_until(2_500);
+        assert!(trial.timer.tripped());
+        let mut trial = TimerTrial::guarded(IdleLevels::default(), 0, 0);
+        trial.run_at(0);
+        trial.run_until(10);
+        trial.cross_at(1_100, 0, 2);
+        assert!(trial.timer.tripped());
+    }
+
+    #[test]
+    fn a_break_already_active_trips_at_once_and_again_when_cleared() {
+        // The pad is high before the watch starts at 0, with a filter of 300: a trip at 0. Cleared at 600 with the pad still
+        // high, it trips there again; low from 700, it is cleared at 800, where the 40 % of the period is over: the low side
+        // turns on 30 later.
+        let mut trial = TimerTrial::guarded(IdleLevels::default(), 300, 0);
+        trial.inputs.levels[8] = 1;
+        trial.timer.enable(true);
+        trial.run_at(0);
+        assert!(trial.timer.tripped());
+        trial.run_until(600);
+        trial.timer.clear();
+        trial.run_at(600);
+        assert!(trial.timer.tripped());
+        trial.cross_at(700, 0, 1);
+        assert!(trial.timer.tripped(), "a break stays until it is cleared");
+        trial.run_until(800);
+        trial.timer.clear();
+        trial.run_at(800);
+        trial.run_until(1_100);
+        assert!(!trial.timer.tripped());
+        assert_eq!(trial.edges(0, 1_100), [(0, 0), (1_050, 1)]);
+        assert_eq!(trial.edges(1, 1_100), [(0, 0), (830, 1), (1_000, 0)]);
+        assert_eq!(trial.raised.len(), 2);
     }
 }

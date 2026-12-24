@@ -4,21 +4,22 @@
 //! firmware makes its first call at tick 0, so the timer it makes there starts its periods at 0. A level is given with the
 //! tick it starts at: 0 low, 1 high.
 
-use piperine_embedded::chip::{ProvidesPowerPwm, ProvidesPwm};
+use piperine_embedded::chip::{ProvidesBreakInput, ProvidesPowerPwm, ProvidesPwm};
 use piperine_embedded::configuration::{Hertz, PwmConfig};
 use piperine_embedded::configuration_error::{ConfigError, ConfigQuantity};
 use piperine_embedded::description::{ChipDescription, ClockRates, PeripheralKind, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::pwm::SetDutyCycle;
-use piperine_embedded::power_pwm::{Alignment, DeadTime, LegPins, PowerPwm, PowerPwmConfig, UpdatePoint};
-use piperine_mcu::drivers::pwm::DutyOutOfRange;
+use piperine_embedded::power_pwm::{Alignment, BreakConfig, BreakInput, DeadTime, LegPins, PowerPwm, PowerPwmConfig, UpdatePoint};
+use piperine_mcu::drivers::power_pwm::SimulatedPowerPwm;
+use piperine_mcu::drivers::pwm::{DutyOutOfRange, SimulatedPwm};
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::PadMask;
 use piperine_mcu::shape::McuShape;
 use piperine_mcu::simulated::Simulated;
 use piperine_mcu::tick::Tick;
 
-use crate::bench::{Bench, CHIP};
+use crate::bench::{Bench, CHIP, Core};
 
 /// The instants of a firmware of these tests.
 struct Moment;
@@ -52,6 +53,17 @@ impl PadTrace {
         bench.start(true).expect("the transient starts");
         bench.run_until(end).expect("the firmware runs");
         PadTrace(bench)
+    }
+
+    /// The run to tick `end` of the firmware `F`, each pad from 0 to 7 on one wire with the pad 8 above it. A wire is low
+    /// while one of its two pads drives low, and high otherwise.
+    fn tied<F: SimulatedFirmware>(end: u64) -> PadTrace {
+        PadTrace::on(Bench::with(vec![Core::of::<F>("top.mcu", &[]).expect("the core creates").tied(8, 8)]), end)
+    }
+
+    /// The levels of pad `pin` that start after tick `from`.
+    fn levels_after(&self, pin: u64, from: u64) -> Vec<(u64, u8)> {
+        self.levels(pin).into_iter().filter(|(tick, _)| *tick > from).collect()
     }
 
     /// The levels driven on pad `pin`: the last of each tick, at the ticks it is another than before.
@@ -212,7 +224,7 @@ fn two_channels_of_a_timer_are_in_phase() {
     let trace = PadTrace::of::<TwoChannels>(2_700);
     assert_eq!(trace.levels(0), [(0, 0), (1_000, 1), (1_250, 0), (2_000, 1), (2_250, 0)]);
     assert_eq!(trace.levels(1), [(250, 0), (1_000, 1), (1_600, 0), (2_000, 1), (2_600, 0)]);
-    assert_eq!(trace.levels(2), []);
+    assert!(trace.levels(2).is_empty());
 }
 
 /// Three legs at 1 MHz with a dead time of 50 ns before the high side and 30 ns after it, centred when `CENTRED`: 40 % on
@@ -385,5 +397,124 @@ fn a_power_pwm_that_cannot_be_made_names_the_value() {
     // first is low from its first instant, and pad 6 is never driven.
     let trace = PadTrace::of::<ImpossiblePower>(1_000);
     assert_eq!(trace.levels(0), [(0, 0)]);
-    assert_eq!(trace.levels(6), []);
+    assert!(trace.levels(6).is_empty());
+}
+
+/// What the tests of the break share: a leg on pads 0 and 1, 40 % at 1 MHz with 50 ns before the high side and 30 ns after it,
+/// and a pulse on pad 2, which is on the wire of the break input, pad 10.
+struct GuardedLeg;
+
+impl GuardedLeg {
+    /// The pulse: high from 10 000 for `counts` counts of 10 ticks, low before. Made at 0, it needs no call when it comes.
+    fn pulse(chip: &mut Simulated, counts: u16) -> SimulatedPwm {
+        let config = PwmConfig::default().with_frequency(Hertz::kilo(100));
+        let mut pulse = chip.pwm(CHIP.timer(0), PinId(2), &config).expect("pad 2 is a PWM");
+        pulse.set_duty_cycle(counts).expect("the duty is in range");
+        pulse
+    }
+
+    /// The leg, its periods from the present instant on, enabled 20 later.
+    fn leg(chip: &mut Simulated) -> SimulatedPowerPwm {
+        let config = PowerPwmConfig::default().with_frequency(Hertz::mega(1)).with_dead_time(DeadTime { rising_ns: 50, falling_ns: 30 });
+        let mut pwm = chip.power_pwm(CHIP.power_timer(0), LegPins { high: PinId(0), low: PinId(1) }, &config).expect("pads 0 and 1 are a leg");
+        pwm.leg(0).set_duty_cycle(40).expect("the duty is in range");
+        pwm.enable_outputs();
+        pwm
+    }
+}
+
+/// The leg started at `START`, stopped by the pulse at 10 000; cleared at 10 210, while the pulse is still high, and at 12 000.
+struct BrokenLeg<const START: u64>;
+
+impl<const START: u64> SimulatedFirmware for BrokenLeg<START> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let _pulse = GuardedLeg::pulse(&mut chip, 50);
+        Moment::reach(&chip, START);
+        let mut pwm = GuardedLeg::leg(&mut chip);
+        chip.break_input(&mut pwm, &BreakConfig::at(PinId(10))).expect("pad 10 is an input");
+        assert!(!pwm.tripped(), "the wire is low");
+        // The firmware sleeps from here to 10 200.
+        Moment::reach(&chip, 10_200);
+        assert!(pwm.tripped(), "the pulse of 10 000 tripped the break");
+        pwm.clear();
+        assert!(pwm.tripped(), "the pulse is high until 10 500");
+        Moment::reach(&chip, 11_990);
+        assert!(pwm.tripped(), "a break that ended stays until it is cleared");
+        pwm.clear();
+        assert!(!pwm.tripped(), "the wire is low again");
+        Moment::idle(chip)
+    }
+}
+
+/// The leg started at 800, with a break filter of 300 ns and a pulse of `COUNTS` counts.
+struct FilteredBreak<const COUNTS: u16>;
+
+impl<const COUNTS: u16> SimulatedFirmware for FilteredBreak<COUNTS> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let _pulse = GuardedLeg::pulse(&mut chip, COUNTS);
+        Moment::reach(&chip, 800);
+        let mut pwm = GuardedLeg::leg(&mut chip);
+        chip.break_input(&mut pwm, &BreakConfig::at(PinId(10)).with_filter_ns(300)).expect("pad 10 is an input");
+        Moment::idle(chip)
+    }
+}
+
+/// The leg started at 0, and at 500 a break input whose wire nobody drives low.
+struct ActiveBreak;
+
+impl SimulatedFirmware for ActiveBreak {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut pwm = GuardedLeg::leg(&mut chip);
+        Moment::reach(&chip, 500);
+        chip.break_input(&mut pwm, &BreakConfig::at(PinId(10))).expect("pad 10 is an input");
+        assert!(pwm.tripped(), "the wire was high before the break was watched");
+        Moment::idle(chip)
+    }
+}
+
+#[test]
+fn a_break_stops_every_leg_at_its_tick_until_cleared() {
+    // The periods start at START + 1000 k. In each the low side ends at 0, the high side is on from 50 to 400, the low side
+    // from 430. The break comes at 10 000, with the firmware asleep; it is cleared at 12 000 for good, and the side due there
+    // turns on after its dead time.
+    // In the on-time, 200 into the period of 9800: the high side ends at 10 000, not at 10 200. 12 000 is 200 into its period.
+    let trace = PadTrace::tied::<BrokenLeg<800>>(12_100);
+    assert_eq!(trace.levels_after(0, 9_000), [(9_200, 0), (9_850, 1), (10_000, 0), (12_050, 1)]);
+    assert_eq!(trace.levels_after(1, 9_000), [(9_230, 1), (9_800, 0)]);
+    // In the dead time, 20 into the period of 9980: the high side, due at 10 030, never turns on.
+    let trace = PadTrace::tied::<BrokenLeg<980>>(12_100);
+    assert_eq!(trace.levels_after(0, 9_000), [(9_030, 1), (9_380, 0), (12_050, 1)]);
+    assert_eq!(trace.levels_after(1, 9_000), [(9_410, 1), (9_980, 0)]);
+    // On the tick of an edge, 50 into the period of 9950: the high side is low after the tick 10 000 it was due at.
+    let trace = PadTrace::tied::<BrokenLeg<950>>(12_100);
+    assert_eq!(trace.levels_after(0, 9_000), [(9_350, 0), (12_050, 1)]);
+    assert_eq!(trace.levels_after(1, 9_000), [(9_380, 1), (9_950, 0)]);
+}
+
+#[test]
+fn a_break_counts_once_it_has_held_for_its_filter() {
+    // The periods start at 800 + 1000 k. A pulse of 200 is under the filter of 300: the leg goes on, the high side to 10 200,
+    // the low side from 10 230 to 10 800.
+    let trace = PadTrace::tied::<FilteredBreak<20>>(10_840);
+    assert_eq!(trace.levels_after(0, 9_800), [(9_850, 1), (10_200, 0)]);
+    assert_eq!(trace.levels_after(1, 9_800), [(10_230, 1), (10_800, 0)]);
+    // One of 500 trips the break at 10 300, where the low side ends.
+    let trace = PadTrace::tied::<FilteredBreak<50>>(12_000);
+    assert_eq!(trace.levels_after(0, 9_800), [(9_850, 1), (10_200, 0)]);
+    assert_eq!(trace.levels_after(1, 9_800), [(10_230, 1), (10_300, 0)]);
+}
+
+#[test]
+fn a_break_already_active_when_it_is_enabled_trips_at_once() {
+    // Enabled at 20 with the duty still 0, the low side is on from 50. The break input is made at 500, on a wire that is high:
+    // the low side ends there, and the duty of the boundary 1000 never shows.
+    let trace = PadTrace::tied::<ActiveBreak>(5_000);
+    assert_eq!(trace.levels(0), [(0, 0)]);
+    assert_eq!(trace.levels(1), [(0, 0), (50, 1), (500, 0)]);
 }

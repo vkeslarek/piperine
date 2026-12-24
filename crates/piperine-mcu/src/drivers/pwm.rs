@@ -15,7 +15,7 @@ use piperine_embedded::hal::pwm::{Error, ErrorKind, ErrorType, SetDutyCycle};
 use piperine_embedded::power_pwm::{Alignment, UpdatePoint};
 
 use crate::drivers::DriverHandle;
-use crate::peripheral::PadIndex;
+use crate::peripheral::{PadIndex, PadMask, Peripheral};
 use crate::peripherals::pwm_timer::{PwmOutput, PwmTimer, PwmTiming};
 use crate::simulated::{Claim, Simulated};
 use crate::tick::CallKind;
@@ -40,6 +40,15 @@ impl Error for DutyOutOfRange {
     /// No kind of `embedded-hal` says it.
     fn kind(&self) -> ErrorKind {
         ErrorKind::Other
+    }
+}
+
+impl<P: Peripheral> DriverHandle<P> {
+    /// Waits, with no time passing for the firmware, until the solver has reached the firmware time: the levels a peripheral
+    /// reads next are then those of this instant, not of the last meeting.
+    pub(crate) fn meet_solver(&self) {
+        let mut has_met = false;
+        self.clock().block_until(Some(self.clock().now()), PadMask::NONE, &mut |_| std::mem::replace(&mut has_met, true));
     }
 }
 
