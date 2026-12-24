@@ -234,7 +234,7 @@ The user's answers Q1 (a), Q2 (a) and Q3 (a) stand as written above. Everything 
 2. WHEN `plot` is `-` THEN the system SHALL draw the plot as text on standard output after the table, at most 100 columns wide, as A18 lays it out (CLP-08)
 3. IF `plot` names a path with an extension other than `.svg` and `.png` THEN the system SHALL report `P0010` naming the key and the two extensions (CLP-08)
 4. WHEN a sweep gives `plot` THEN the family of its points SHALL be drawn in the format the path names, as one run's plot is (CLP-08)
-5. WHILE `plot` names a `.svg` path the system SHALL write the bytes it writes today (CLP-08)
+5. WHILE `plot` names a `.svg` path the bytes of the `.svg` SHALL be as before, except the tick labels of an axis, written in one notation per linear axis (ac4ed03d3) (CLP-08; amended 2026-12-24, ruling of the orchestrator)
 
 **Independent Test**: in `examples/rc`, `piperine run step --plot out.png` writes a PNG whose width and height are the SVG's, 800 by 480.
 
@@ -250,7 +250,7 @@ The user's answers Q1 (a), Q2 (a) and Q3 (a) stand as written above. Everything 
 
 1. WHEN `piperine <name> [args]` names no built-in command and `piperine-<name>` is on `PATH` THEN the system SHALL run it with the arguments, with `PIPERINE_ROOT` set to the package root found upward from the working directory when there is one, and exit with its exit code; IF a signal ends it THEN the system SHALL exit 1 and say so on standard error (CLP-09; P10)
 2. IF neither a built-in command nor `piperine-<name>` exists THEN the system SHALL exit 2 naming `<name>` and listing the built-in commands (CLP-09)
-3. WHEN `piperine --list` runs THEN the system SHALL list the built-in commands and every `piperine-*` on `PATH` (CLP-09)
+3. WHEN `piperine --list` runs THEN the system SHALL list the built-in commands and every `piperine-*` on `PATH` that a built-in command does not shadow (CLP-09; amended 2026-12-24, accepted by the user, question 93)
 
 **Independent Test**: a script `piperine-hello` on `PATH` is run by `piperine hello world`.
 
