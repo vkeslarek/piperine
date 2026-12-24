@@ -64,3 +64,7 @@ Case `values_2/s38_fn_bound_not_met.msl`: `apply::<F: Fn(u8) -> u8>` called with
 
 `let t = [a, a];` with `a: Electrical` gives two `E0133` with one message; §3.1.5 names `E0112` for a reference stored where a
 value is required and `E0133` for structure. Not a case: the rules do not say which applies to a local array.
+
+## Positions of the cases added after the review
+
+The columns of `s3_closure_stage`, `s31_value_has_no_carrier_method`, `s32_omitted_for_a_value`, `s37_item_not_of_the_trait` and `s37_item_with_another_signature` are the implementation's: §0.3 rule 4 asks for a source location and no rule says which token. The codes follow the rules' tables.

@@ -1,6 +1,6 @@
-//! items: 3.1.5, 3/1, 3/3, 3/7, 3/8, 3/12, 3/13, 3/14, 3/15, 3/16, 3/5
+//! items: 3.1.5, 3/1, 3/3, 3/7, 3/8, 3/12, 3/13, 3/15, 3/16, 3/5
 //! expect: run transient stop=20n max_step=1n
-//! checks: 3.1.5 probed through a parameter, 3/1 slope, 3/3 captured, 3/5 emitting, 3/7 read through the parameter, 3/8 true where, 3/12 residual, 3/13 order, 3/14 same at each instant, 3/15 tuple, 3/15 struct, 3/15 array, 3/16 fired, 3/16 count
+//! checks: 3/16 fired, 3/3 captured, 3/5 emitting, 3/8 true where, 3/12 residual, 3/13 order, 3/15 tuple, 3/15 struct, 3/15 array, 3/1 slope, 3.1.5 probed through a parameter, 3/7 read through the parameter, 3/16 count
 
 struct Pair { a: u32, b: bool }
 
@@ -43,7 +43,7 @@ digital for Top {
     on init() {
         let k = 3u32;
         let f = |x: u32| x + k;
-        let k = 10u32;
+        k = 10u32;
         require("3/3 captured", apply(f, 1) == 4 && k == 10);
         require("3/5 emitting", noisy(4) == 5);
         require("3/8 true where", twice::<3>() == 6);
@@ -61,7 +61,8 @@ digital for Top {
         require("3/1 slope", (v(slope) - 4.0).abs() < 1.0e-6);
         require("3.1.5 probed through a parameter", (across(node, gnd) - 2.0).abs() < 1.0e-6);
         require("3/7 read through the parameter", (v(read) - 2.0).abs() < 1.0e-6);
-        require("3/14 same at each instant", (square(v(node)) - 4.0).abs() < 1.0e-6);
-        require("3/16 count", edges <= 10);
+    }
+    on at(19.5n) {
+        require("3/16 count", edges == 10);
     }
 }

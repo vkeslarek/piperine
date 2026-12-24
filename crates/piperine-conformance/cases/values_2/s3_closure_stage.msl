@@ -1,0 +1,9 @@
+//! items: 3/3
+//! expect: refuse E0323 at 5:26
+
+module Top() {
+    signal x: Bit<f64> = {
+        let f = |a: f64| a * temperature().unwrap_or(1.0);
+        f(1.0)
+    };
+}
