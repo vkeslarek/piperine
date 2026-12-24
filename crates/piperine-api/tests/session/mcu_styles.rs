@@ -26,7 +26,7 @@ impl StylesBench {
              analog for Supply {{ v(p) +> volts; }}\n\
              module Square(p: Electrical) {{ half: f64; high: f64; signal up: Bit = false; }}\n\
              digital for Square {{ on every(half, half) {{ up <- !up; }} }}\n\
-             analog for Square {{ v(p) +> if up {{ high }} else {{ 0.0 }}; }}\n\
+             analog for Square {{ v(p) +> transition(if up {{ high }} else {{ 0.0 }}, 0.0, 10n, 10n); }}\n\
              module Bytes(out byte: Bit<u8> = 0, out count: Bit<u32> = 0) {{ }}\n\
              digital for Bytes {{ on every(40u, 40u) {{ if count < 4 {{ count <- count + 1; \
              byte <- match count {{ 0 => 0x55, 1 => 0xA3, 2 => 0xFF, _ => 0x01 }}; }} }} }}\n\
@@ -88,8 +88,9 @@ fn a_handler_that_never_returns_names_its_interrupt() {
 
 #[test]
 fn an_awaited_edge_wakes_at_its_crossing() {
-    // pad 10 rises at 2.5 ms, and again at 7.5 ms, past the stop. The task is polled in the call that follows its wake, 1 µs of
-    // the generic chip, and prints: the line is after 2.501 ms and before the poll that a later wake would give, at 2.502 ms
+    // pad 10 rises at 2.5 ms, in 10 ns, for a crossing that a jump makes is not located (§14), and again at 7.5 ms, past the
+    // stop. The task is polled in the call that follows its wake, 1 µs of the generic chip, and prints: the line is after
+    // 2.501 ms and before the poll that a later wake would give, at 2.502 ms
     let records = StylesBench::of(McuFixtureLibrary::ECHO_ASYNC, [false, true]).run(4e-3).unwrap_or_else(|report| panic!("{report}"));
     let lines: Vec<f64> = records.iter().filter(|record| record.stream == "serial").filter_map(|record| record.time).collect();
     let [at] = lines.as_slice() else { panic!("one line: {records:?}") };

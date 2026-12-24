@@ -266,7 +266,10 @@ fn a_transaction_in_flight_at_the_stop_leaves_no_record_after_it() {
     let run = KernelBench::steady(KernelCase::Transfer).run(105e-6, &["Top.vdd"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
     let expected: Vec<(i64, Vec<String>)> = (0..=10).map(|line| (line * 10_000_000_000, vec![format!("line {line}")])).collect();
     assert_eq!(run.texts("serial"), expected);
-    assert_eq!(run.records.len(), expected.len(), "and no record of another stream: {:?}", run.records);
+    // The estimates of the firmware's four memories are of the start: nothing else comes from another stream.
+    let others: Vec<_> = run.records.iter().filter(|record| record.stream != "serial").collect();
+    assert!(others.iter().all(|record| record.stream == "limits" && record.time == Some(0.0)), "a record of another stream: {others:?}");
+    assert_eq!(others.len(), 4, "one estimate of each memory: {others:?}");
 }
 
 #[test]

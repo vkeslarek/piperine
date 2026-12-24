@@ -74,7 +74,7 @@ struct ConverterTable(Table);
 impl ConverterTable {
     /// The integer of the column `name` in the last row at or before `time` seconds.
     fn integer_at(&self, name: &str, time: f64) -> i128 {
-        let column = self.0.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name} in {:?}", self.0.columns));
+        let column = self.0.columns.iter().position(|column| column.strip_prefix("Top.") == Some(name)).unwrap_or_else(|| panic!("no column {name} in {:?}", self.0.columns));
         let row = self
             .0
             .rows

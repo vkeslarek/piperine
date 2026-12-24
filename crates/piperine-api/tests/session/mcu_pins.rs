@@ -133,6 +133,11 @@ impl PinTable {
         found
     }
 
+    /// The time of the first row after `time` seconds.
+    fn first_after(&self, time: f64) -> f64 {
+        self.0.rows.iter().map(|row| PinTable::real(&row[0])).find(|at| *at > time + 1e-15).expect("a row after the time")
+    }
+
     /// The index of the column `name`.
     fn column(&self, name: &str) -> usize {
         self.0.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name} in {:?}", self.0.columns))
@@ -344,7 +349,8 @@ digital for Top {
     let table = PinBench::of("McuPadCell", items).run(3.9e-6, &["Top.la", "Top.lb", "Top.lc", "Top.ea", "Top.eb", "Top.ec"]);
     LevelChanges::assert("3.3 V", &table.changes("Top.la"), &[(0.0, 0), (0.924e-6, 1), (3.604e-6, 0)]);
     LevelChanges::assert("5 V", &table.changes("Top.lb"), &[(0.0, 0), (1.4e-6, 1), (3.4e-6, 0)]);
-    LevelChanges::assert("stepped", &table.changes("Top.lc"), &[(0.0, 0), (1e-6, 1)]);
+    // A crossing made by a jump is not located (§14): it is at the end of the step that reads the jump, the first after 1 µs.
+    LevelChanges::assert("stepped", &table.changes("Top.lc"), &[(0.0, 0), (table.first_after(1e-6), 1)]);
     for (name, edges) in [("Top.ea", 2.0), ("Top.eb", 2.0), ("Top.ec", 1.0)] {
         assert_eq!(table.at(name, 3.9e-6), edges, "{name}");
     }
