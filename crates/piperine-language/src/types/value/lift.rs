@@ -188,10 +188,6 @@ impl ExpressionTyping<'_, '_> {
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.narrow_by_parts(*inner, alternatives, choice),
             BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) => self.narrow_by_integer_literal(expr, alternatives, choice),
-            BodyExpressionKind::Literal(_) if self.bare_float_literal(expr) => match self.waiting_form(expr) {
-                Some(form) => choice.narrow_by_form(alternatives, &form),
-                None => self.narrow_by_type(expr, alternatives, choice),
-            },
             BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => {
                 for (part, part_alternatives) in self.value_parts(expr, alternatives) {
                     self.narrow_by_parts(part, &part_alternatives, choice);
