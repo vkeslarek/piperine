@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyGradientReads, BodyPlan, FunctionPlan, GradientObstacle, GradientReach, GradientReads, PlanError, PlanMode, PlanSource, ReadPartial, RoundedRead, RoundingCall};
+use piperine_plan::{BodyGradientReads, BodyPlan, CastPlace, FunctionPlan, GradientObstacle, GradientReach, GradientReads, PlanError, PlanMode, PlanSource, ReadPartial, RoundedCast};
 
 /// A small design and what is asked of its params, by path.
 struct GradientDesign {
@@ -218,46 +218,61 @@ fn a_param_that_passes_through_a_narrower_float_is_refused_by_name() {
     }
 }
 
-/// A module `M` with a param `r`, whose casts a build against `r` may refuse.
+/// A module `M` with a param `r`, whose casts a run by `r` is told of.
 struct RoundedModule;
 
 impl RoundedModule {
-    /// The refusal of `M`, whose code after its param is `source`; nothing when it is not refused.
-    fn refusal(source: &str) -> Option<String> {
-        let design = ModulePlan::of(&format!("pub module M(p: Electrical) {{ r: f64 = 2.0; {source}"));
-        let instance = design.ir.instance_at("Top.m").expect("the instance of M").id();
-        assert!(GradientReads::default().refuse_rounding(design.body()).is_ok(), "without a request the cast is no matter");
-        GradientReads::of(&design.ir, &[(instance, 0)]).refuse_rounding(design.body()).err().map(|refused| refused.to_string())
+    /// The casts of `M`, whose code after its param is `source`. A request for `r` plans it all the same.
+    fn casts(source: &str) -> Vec<RoundedCast> {
+        Self::casts_of(&ModulePlan::of(&format!("pub module M(p: Electrical) {{ r: f64 = 2.0; {source}")))
+    }
+
+    /// The casts of the module of `design`.
+    fn casts_of(design: &ModulePlan) -> Vec<RoundedCast> {
+        let plan = design.against("r").expect("a cast that takes no derivative of `r` in `analog` is no refusal");
+        RoundedCast::of(design.body(), &plan)
     }
 }
 
 #[test]
-fn a_cast_on_the_way_of_what_a_run_differences_is_refused_by_name() {
+fn a_cast_on_the_way_of_what_a_run_differences_is_told_by_its_reaction_and_its_read() {
     let load = "analog for M { i(p) +> v(p) / r; }";
-    for (float, read, moved) in [("f16", "v(p)", "a potential"), ("f32", "now()", "the time"), ("f128", "r", "param `r`"), ("f32", "held", "carrier `held`"), ("f16", "bank[1]", "an element of an array")] {
+    let probe = "a potential, a flow or the output of a site";
+    for (float, read, moved) in [("f16", "v(p)", probe), ("f32", "now()", "the time"), ("f128", "r", "param `r`"), ("f32", "held", "carrier `held`"), ("f16", "bank[1]", "an element of `bank`")] {
         let carriers = "signal held: Bit<f64> = 0.0; signal bank: [Bit<f64>; 2] = [0.0; 2];";
         // a carrier of the other float, and a real one the cast is on the way to
         let narrow = format!("{carriers} signal narrow: Bit<{float}> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ narrow <- {read} as {float}; }} }}");
         let wide = format!("{carriers} signal wide: Bit<f64> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ wide <- ({read} as {float}) as f64; }} }}");
         for (source, carrier) in [(narrow, "narrow"), (wide, "wide")] {
-            let refused = RoundedModule::refusal(&source).unwrap_or_else(|| panic!("a refusal of {source}"));
-            assert!(refused.starts_with("body M: no gradient: ") && refused.contains(moved) && refused.contains(&format!("the commit to `{carrier}`")), "{refused}");
+            let casts = RoundedModule::casts(&source);
+            let [cast] = casts.as_slice() else { panic!("one cast of {source}: {casts:?}") };
+            assert!(matches!(cast.place, CastPlace::Reaction { write: 0, delay: false, .. }), "{cast:?}");
+            assert_eq!((cast.read.as_str(), &cast.written), (moved, &format!("the commit to `{carrier}`")), "{source}");
         }
     }
-    // a probe has no partial of the request, and its cast is refused in a contribution too
-    let refused = RoundedModule::refusal("}\nanalog for M { i(p) +> ((v(p) as f32) as f64) / r; }").expect("a refusal");
-    assert!(refused.contains("a potential") && refused.contains("the contributions of branch 0"), "{refused}");
 }
 
 #[test]
-fn a_cast_of_what_does_not_move_is_no_refusal() {
-    // a datapath of narrow floats that no real reaches, a cast that ends in an integer or a condition, and `prev()` with no cast
+fn a_cast_in_an_analog_block_is_told_by_what_it_reads_and_refuses_no_param_beside_it() {
+    // `r` divides beside the cast, so its own derivative stands: the run is told where another read is rounded, and refuses nothing
+    let signals = "signal level: Bit<f64> = 0.5; signal bank: [Bit<f64>; 2] = [0.0; 2];";
+    for (read, place) in [("v(p)", Some(CastPlace::Probes)), ("now()", Some(CastPlace::Time)), ("level", None), ("bank[1]", None)] {
+        let casts = RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * ((({read}) as f32) as f64) / r; }}"));
+        let [cast] = casts.as_slice() else { panic!("one cast of {read}: {casts:?}") };
+        assert!(place.map_or(matches!(cast.place, CastPlace::Pin(_)), |place| cast.place == place), "{read}: {cast:?}");
+        assert_eq!(cast.written, "the contributions of branch 0");
+    }
+    assert!(RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * level / r; }}")).is_empty());
+}
+
+#[test]
+fn a_cast_that_no_read_reaches_as_a_real_is_not_told() {
+    // a cast that ends in an integer or a condition, and `prev()` with no cast
     let load = "analog for M { i(p) +> v(p) / r; }";
-    let narrow = format!("signal weight: Bit<f16> = 1.0; signal sum: Bit<f16> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ sum <- sum + weight; }} }}");
     let ended = format!("signal code: Bit<u8> = 0; }}\n{load}\ndigital for M {{ on at(1u) {{ code <- if (v(p) as f32) > 1.0 {{ 1 }} else {{ 0 }}; }} }}");
     let previous = format!("signal held: Bit<f64> = 0.0; signal before: Bit<f64> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ before <- held.prev(); }} }}");
-    for source in [narrow, ended, previous] {
-        assert_eq!(RoundedModule::refusal(&source), None, "{source}");
+    for source in [ended, previous] {
+        assert_eq!(RoundedModule::casts(&source), [], "{source}");
     }
 }
 
@@ -309,23 +324,21 @@ struct Law { scale: fn(f64) -> f64, bias: f64 }
         ModulePlan::of(&format!("{}pub module M(p: Electrical) {{ r: f64 = 2.0; {source}", Self::ITEMS))
     }
 
-    /// The refusal of the commit of `value`, after `before`, in a run by `r`.
-    fn commit_refusal(before: &str, value: &str) -> Option<String> {
+    /// The casts on the way to a commit of `value`, after `before`.
+    fn of_a_commit(before: &str, value: &str) -> Vec<RoundedCast> {
         let source = format!("signal held: Bit<f64> = 0.0; }}\nanalog for M {{ i(p) +> v(p) / r; }}\ndigital for M {{ on at(1u) {{ {before} held <- {value}; }} }}");
-        let design = Self::module(&source);
-        let instance = design.ir.instance_at("Top.m").expect("the instance of M").id();
-        GradientReads::of(&design.ir, &[(instance, 0)]).refuse_rounding(design.body()).err().map(|refused| refused.to_string())
+        RoundedModule::casts_of(&Self::module(&source))
     }
 }
 
 #[test]
-fn a_cast_behind_a_function_value_is_refused_in_a_contribution_and_in_a_commit() {
+fn a_cast_behind_a_function_value_is_refused_in_a_contribution_and_told_in_a_commit() {
     for (before, value) in HiddenCast::casts("r") {
         let design = HiddenCast::module(&format!("}}\nanalog for M {{ {before} i(p) +> v(p) * {value}; }}"));
         let refused = design.against("r").expect_err(&value).to_string();
         assert!(refused.starts_with("body M: no gradient: param `r` reaches the contributions of branch 0"), "{before} {value}: {refused}");
-        let refused = HiddenCast::commit_refusal(before, &value).unwrap_or_else(|| panic!("a refusal of {before} {value}"));
-        assert!(refused.contains("param `r`") && refused.contains("the commit to `held`"), "{before} {value}: {refused}");
+        let casts = HiddenCast::of_a_commit(before, &value);
+        assert!(casts.iter().any(|cast| cast.read == "param `r`" && cast.written == "the commit to `held`"), "{before} {value}: {casts:?}");
     }
 }
 
@@ -337,7 +350,7 @@ fn a_function_value_that_casts_nothing_of_a_param_keeps_its_partial() {
         let terms = ModulePlan::function(&plan, PlanMode::Terms);
         let against: Vec<PlanSource> = terms.read_partials.iter().map(|partial| terms.reads[partial.read]).collect();
         assert_eq!(against, [PlanSource::Param(0)], "{before} {value}");
-        assert_eq!(HiddenCast::commit_refusal(before, &value), None, "{before} {value}");
+        assert_eq!(HiddenCast::of_a_commit(before, &value), [], "{before} {value}");
     }
 }
 
@@ -359,12 +372,11 @@ module Top() {{ signal net: Total; let first = Source(net); let second = Source(
         let ir = SourceElaboration::ir(&source, "Top");
         let resolver = ir.bodies().find(|held| held.name().contains("$resolve~2")).expect("the resolver of two drives");
         let plan = BodyPlan::build(resolver).expect("the resolver plans");
-        let marks = RoundedRead::of_digital(resolver, &plan);
-        let source_of = |mark: &RoundedRead| match mark.call {
-            RoundingCall::Function(function) => plan.functions()[function as usize].reads[mark.read as usize],
-            RoundingCall::Reaction(reaction) => panic!("a resolver has no reaction {reaction}"),
+        let source_of = |cast: &RoundedCast| match cast.place {
+            CastPlace::Function { function, read, .. } => plan.functions()[function as usize].reads[read as usize],
+            _ => panic!("a resolver has one function: {cast:?}"),
         };
-        marks.iter().map(source_of).collect()
+        RoundedCast::of(resolver, &plan).iter().map(source_of).collect()
     }
 }
 
@@ -377,30 +389,31 @@ fn a_cast_inside_a_resolve_rounds_every_drive_of_the_net() {
     assert!(ResolvedNet::rounded("d.iter().sum()").is_empty(), "a sum casts nothing");
 }
 
-/// A load on a convolution whose kernel reads no param.
+/// A load `M` on a convolution whose kernel reads no param.
 struct KernelLoad;
 
 impl KernelLoad {
-    /// The plan of the load against its param `r`, the kernel, the steady gain and the response of its convolution being `parts`.
-    fn against_the_load(parts: &str) -> Result<BodyPlan, PlanError> {
+    /// The casts of the load, the kernel, the steady gain and the response of its convolution being `parts`.
+    fn casts(parts: &str) -> Vec<RoundedCast> {
         let source = format!("fn narrow(x: f64) -> f64 {{ (x as f32) as f64 }}\npub module M(p: Electrical) {{ r: f64 = 2.0; }}\nanalog for M {{ i(p) +> convolve(p, {parts}) / r; }}");
-        ModulePlan::of(&source).against("r")
+        RoundedModule::casts_of(&ModulePlan::of(&source))
     }
 }
 
 #[test]
-fn a_kernel_that_rounds_its_lag_is_refused_by_name() {
+fn a_kernel_that_rounds_its_lag_is_told_as_the_time() {
     // an event that moves the end of a step moves the lag, and the kernel is differenced along it
     for kernel in ["|lag| (lag as f32) as f64", "narrow"] {
-        let refused = KernelLoad::against_the_load(&format!("{kernel}, 1.0, |f| (1.0, 0.0)")).expect_err(kernel).to_string();
-        assert!(refused.starts_with("body M: no gradient: ") && refused.contains("the kernel of convolution 0"), "{kernel}: {refused}");
+        let casts = KernelLoad::casts(&format!("{kernel}, 1.0, |f| (1.0, 0.0)"));
+        let [cast] = casts.as_slice() else { panic!("one cast of {kernel}: {casts:?}") };
+        assert_eq!((&cast.place, cast.written.as_str()), (&CastPlace::Time, "the kernel of convolution 0"), "{kernel}");
     }
 }
 
 #[test]
-fn a_kernel_whose_lag_is_not_rounded_is_no_refusal() {
+fn a_kernel_whose_lag_is_not_rounded_is_not_told() {
     // the second rounds the frequency, which no param and no event moves
     for parts in ["|lag| lag * 2.0, 1.0, |f| (1.0, 0.0)", "|lag| lag, 1.0, |f| (1.0, (f as f32) as f64)"] {
-        assert!(KernelLoad::against_the_load(parts).is_ok(), "{parts}");
+        assert!(KernelLoad::casts(parts).is_empty(), "{parts}");
     }
 }

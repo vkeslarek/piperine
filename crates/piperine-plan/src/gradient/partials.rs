@@ -35,6 +35,11 @@ impl<'a> GradientPartials<'a> {
     pub(crate) fn declare(&self, plan: &mut FunctionPlan) {
         for (read, source) in plan.reads.iter().enumerate() {
             let Some(moving) = self.wanted(*source) else { continue };
+            // a read declared against one write counts as one that moves no other: where a write loses it, none is declared, and the run
+            // takes the derivative from a difference
+            if plan.writes.iter().any(|write| self.flow.reach(*write, moving) == ReadReach::Lost) {
+                continue;
+            }
             let reached: Vec<usize> = (0..plan.writes.len()).filter(|write| self.flow.reach(plan.writes[*write], moving) == ReadReach::Carried).collect();
             if reached.is_empty() {
                 continue;
@@ -77,9 +82,8 @@ impl<'a> GradientPartials<'a> {
         fields.iter().filter(|field| field.leaf == leaf::F64).flat_map(|field| (0..field.count).map(|element| field.offset + 8 * element)).collect()
     }
 
-    /// Every write a partial can be against, with its name.
-    fn targets(&self) -> Vec<(String, PlanTarget)> {
-        let body = self.body;
+    /// Every write of `body` a partial can be against, with its name.
+    pub(super) fn targets(body: Body<'_>) -> Vec<(String, PlanTarget)> {
         let numbered = |count: usize, name: fn(u32) -> String, target: fn(u32) -> PlanTarget| (0..count as u32).map(move |k| (name(k), target(k)));
         numbered(body.branches().len(), |b| format!("the contributions of branch {b}"), |b| PlanTarget::Term(PlanTerm::Flow(b)))
             .chain(numbered(body.branches().len(), |b| format!("the `ddt` contributions of branch {b}"), |b| PlanTarget::Term(PlanTerm::Charge(b))))
@@ -93,18 +97,19 @@ impl<'a> GradientPartials<'a> {
             .collect()
     }
 
-    /// The first wanted read whose tangent is lost on its way to a write, and that write, in words.
+    /// The first param of the request whose tangent is lost on its way to a write or to a kernel, and that value, in words. Whether a
+    /// carrier or the time moves is known in the run alone, which loses the derivative there; a param asked for moves.
     fn lost(&self) -> Option<String> {
-        if self.reads.is_empty() {
+        if self.reads.params.is_empty() {
             return None;
         }
-        let params = self.reads.params.iter().map(|param| MovingRead::Param(*param));
-        let carriers = self.reads.carriers.iter().map(|carrier| MovingRead::Carrier(*carrier));
-        let wanted: Vec<MovingRead> = params.chain(carriers).chain(self.reads.time.then_some(MovingRead::Time)).collect();
-        self.targets().into_iter().find_map(|(name, target)| {
-            let read = wanted.iter().find(|read| self.flow.reach(target, **read) == ReadReach::Lost)?;
-            let (read, _) = self.described(*read);
-            Some(format!("{read} reaches {name} through a value that carries no derivative: a cast to `f16`, `f32` or `f128`, the bits of a float, or the value before its last change (`prev()`)"))
+        let rounded = self.flow.rounded_in_analog(self.body).into_iter().map(|(name, reads)| (name, reads, "a cast to `f16`, `f32` or `f128`"));
+        let targets = Self::targets(self.body).into_iter().filter_map(|(name, target)| Some((name, &self.flow.value(target)?.lost)));
+        let other = targets.map(|(name, reads)| (name, reads, "the bits of a float or the value before its last change (`prev()`)"));
+        rounded.chain(other).find_map(|(name, reads, way)| {
+            let param = self.reads.params.iter().find(|param| reads.contains(self.flow.sources.index(MovingRead::Param(**param))))?;
+            let (read, _) = self.described(MovingRead::Param(*param));
+            Some(format!("{read} reaches {name} through {way}, which carries no derivative"))
         })
     }
 }

@@ -93,7 +93,7 @@ impl BodyFlow {
     }
 
     /// What `target`, a write of `terms`, of a limit or of a crossing, follows; `None` for a write no partial is against.
-    fn value(&self, target: PlanTarget) -> Option<&ReadFlow> {
+    pub(super) fn value(&self, target: PlanTarget) -> Option<&ReadFlow> {
         let (list, at) = match target {
             PlanTarget::Term(PlanTerm::Flow(b) | PlanTerm::Eq(b)) => (&self.flows, b),
             PlanTarget::Term(PlanTerm::Charge(b)) => (&self.charges, b),

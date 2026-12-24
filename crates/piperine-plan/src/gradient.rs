@@ -8,7 +8,7 @@
 //! - `flow`: the ways a value follows a read; `kinds`: what a value of each type can carry of a derivative;
 //! - `walk`: the walk of a body's code that finds what each value it writes follows; `body`: what it found, by the write;
 //! - `partials`: the partials the functions of a body declare against the reads of a request;
-//! - `rounding`: the reads whose derivative a cast to another float takes on the digital side, which a run loses by name.
+//! - `rounding`: the reads whose derivative a cast to another float takes, which a run loses by name.
 //!
 //! Data path: a body's code → `BodyFlow` → `GradientReach` (what a param reaches) and `GradientReads` (what a request reads).
 
@@ -30,7 +30,7 @@ use body::{BodyFlow, MovingRead};
 use flow::ReadFlow;
 use kinds::TypeKinds;
 pub(crate) use partials::GradientPartials;
-pub use rounding::{RoundedRead, RoundingCall};
+pub use rounding::{CastPlace, RoundedCast};
 use walk::FlowWalk;
 
 /// Why a param has no gradient (§21 rule 7).
