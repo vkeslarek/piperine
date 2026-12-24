@@ -42,12 +42,11 @@ No run showed a silent wrong value. Each case below is written as the rule says,
 - Program: `slew(go, None, Some(1e7))`, as in `cases/library_1/events_in_time.msl`.
 - Expected: no diagnostic. Seen: `W0501` at every accepted solution, "the expression of a `cross` is not finite: -inf" (`climb` is `dx - inf`).
 
-### F7. `since` of a node is `E0181`, not `E0180`
-- Rule: 22.1.8/4; Part I, `E0180` ("an argument that does not unify with its parameter").
+### F7. `since` of a node is `E0181`, not `E0250`
+- Rule: 22.1.8/4; Part III §6.1, `E0250` (a carrier port connected to a carrier of another kind).
 - Program: `cases/library_1/since_of_a_node.msl`.
-- Expected: `E0180` at 6:13. Seen: `E0181` "cannot infer the type parameter `T` of `since`".
+- Expected: `E0250` at 6:13. Seen: `E0181` "cannot infer the type parameter `T` of `since`".
 
 ## The harness
 
-A case header holds a place in the case file alone. A refusal reported inside a `std` file (`idt` with a `reset` that probes: `E0414` at
-`analog.msl:264`) cannot be written as a case; row 22.2.8/2 cites the test of the front end instead.
+A refusal reported inside a `std` file is written `refuse <CODE> in <file>` (`idt` with a `reset` that probes: `E0414` in `analog.msl`).

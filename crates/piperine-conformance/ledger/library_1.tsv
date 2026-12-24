@@ -92,7 +92,7 @@ note 22.2.4/1	value	4c9bb7afad2a9c83	test:piperine-language/std::library::pnjlim
 22.2.7/4	value	5945757ff1876806	case:library_1/events_in_time.msl	value	
 22.2.7/5	value	e0c1057f49ed5fb5	case:library_1/events_in_time.msl	value	
 22.2.8/1	definition	51b27a217e8db7e9	-	-	see 11/2; the switch branch
-22.2.8/2	refusable	8e5fb0552f28fcaa	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	test:piperine-language/msl::errors::diag04_ac1_primary_span_diagnostic_std_file_print_text	
+22.2.8/2	refusable	8e5fb0552f28fcaa	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	case:library_1/idt_reset_that_probes.msl	
 22.2.8/3	value	5bcd7c32a65072bc	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
 22.2.8/4	value	aa64144f5cd38e38	test:piperine-parity/source_behavior::operands::call07_ac4_idt_any_f64_expression_ddt_branch_net_derivative;case:library_1/idt_probes_its_initial_condition.msl	value	
 22.2.8/5	value	63b77b81c3276c30	case:library_1/events_in_time.msl	value	
