@@ -69,7 +69,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
         let Some(root) = self.locals.get(&local).copied() else {
-            return Err(ConstFault::mistyped(expr, "an assignment into a local with no value"));
+            return Err(ConstFault::Dynamic { expression: expr, what: "a local whose value the run gives".to_string() });
         };
         let mut positions = Vec::new();
         for step in steps {
