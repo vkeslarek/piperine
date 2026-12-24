@@ -122,6 +122,32 @@ digital for Top {
 }
 ";
 
+/// One divider twice, `Narrow` standing for a float: the second reads its lower resistance through it, and its output is followed through it.
+const CAST_DIVIDER: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 3.0; }
+analog for Vdc { v(p) +> dc; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1.0e3; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Rounded(p: Electrical) { r: f64 = 1.0e3; }
+analog for Rounded { i(p) +> v(p) / ((r as Narrow) as f64); }
+module Follower(sense: Electrical, p: Electrical) {}
+analog for Follower { v(p) +> (v(sense) as Narrow) as f64; }
+module Top() {
+    load: f64 = 1234.5678;
+    signal top: Electrical;
+    signal plain: Electrical;
+    signal rough: Electrical;
+    signal cast: Electrical;
+    let source = Vdc(top);
+    let first = Resistor(top, plain);
+    let lower = Resistor(plain, gnd) { r: load };
+    let second = Resistor(top, rough);
+    let rounded = Rounded(rough) { r: load };
+    let follower = Follower(rough, cast);
+}
+digital for Top { on settle() { emit(\"seen\", plain: v(plain), cast: v(cast)); } }
+";
+
 /// A param derived through an `f16`, and one derived through an integer beside the param itself.
 const DERIVED_BY_CASTS: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; beside: f64 = 0.0; }
@@ -701,6 +727,22 @@ fn a_cast_costs_the_derivative_only_of_the_param_that_moves_what_it_rounds() {
     let reason = |field: &str, at: usize| of(field)[at].value.as_ref().err().map(NoGradient::to_string).unwrap_or_default();
     assert!(reason("share", 1).contains("Top.averager") && reason("share", 1).contains("the commit to `share`"), "{}", reason("share", 1));
     assert!(reason("follower", 2).contains("carrier `pair` of `Top.follower`"), "{}", reason("follower", 2));
+}
+
+#[test]
+fn a_gradient_through_a_cast_is_that_without_it_to_the_precision_of_the_cast() {
+    // v = 3 R(load) / (1k + R(load)): the lower resistor of the second divider reads its resistance, and the source that follows it the
+    // potential, through the cast. By hand dv/dload = 3 * 1k / (1k + load)^2 = 6.0087e-4 V/ohm at 1234.5678 ohm, which no `f32` holds
+    let (load, exact) = (1234.5678_f64, |load: f64| 3e3 / ((1e3 + load) * (1e3 + load)));
+    for (float, precision) in [("f32", 2.0_f64.powi(-24)), ("f128", 1e-12), ("f16", 2.0_f64.powi(-11))] {
+        let design = WrittenDesign::of(&CAST_DIVIDER.replace("Narrow", float));
+        let run = GradientRun::of(Session::open(&design.project, &design.point(&["load"], &[]), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{float}: {f}")));
+        let [plain, cast] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
+        let slope = |entry: &GradientEntry| entry.value.clone().unwrap_or_else(|missing| panic!("{float} {}: {missing}", entry.field));
+        let (plain, cast) = (slope(plain), slope(cast));
+        assert!((plain / exact(load) - 1.0).abs() < 1e-9, "{float}: {plain:e} against {:e}", exact(load));
+        assert!((cast / plain - 1.0).abs() < 4.0 * precision, "{float}: {cast:e} against {plain:e}");
+    }
 }
 
 #[test]

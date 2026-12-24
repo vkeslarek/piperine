@@ -751,13 +751,14 @@ impl CompatibilityRun {
 }
 
 #[test]
-fn a_ddx_is_an_operand_and_through_f32_it_is_0() {
-    // COMPAT-02, §14.2: at `v(a)` = 2, `1 + ddx(v^2, v)` is `1 + 4` = 5; a conversion out of `f64` is a rounding, whose derivative is 0
+fn a_ddx_is_an_operand_and_goes_through_f32() {
+    // COMPAT-02, §14.2: at `v(a)` = 2, `1 + ddx(v^2, v)` is `1 + 4` = 5; the derivative of a conversion between floats is
+    // that of its operand (§14.2.3, decided 2026-12-24: it was 0, which left a device that computes in `f32` with no slope), so 1
     let text = "module S(a: Electrical) { }\nanalog for S { v(a) +> 2.0; }\nmodule D(a: Electrical, b: Electrical, c: Electrical) { }\n\
                 analog for D { v(b) +> 1.0 + ddx(v(a) * v(a), v(a)); v(c) +> ddx((v(a) as f32) as f64, v(a)); }\n\
                 module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
     let found = CompatibilityRun::operating_point(text, &["b", "c"]);
-    assert!((found[0] - 5.0).abs() < 1e-9 && found[1].abs() < 1e-12, "{found:?}");
+    assert!((found[0] - 5.0).abs() < 1e-9 && (found[1] - 1.0).abs() < 1e-12, "{found:?}");
 }
 
 #[test]

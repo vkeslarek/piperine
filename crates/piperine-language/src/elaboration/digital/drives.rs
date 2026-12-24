@@ -59,7 +59,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The fields and the constant elements `path` names, up to an index only the run knows.
-    fn named_levels(&self, path: &[piperine_ir::Projection]) -> Vec<u32> {
+    pub(super) fn named_levels(&self, path: &[piperine_ir::Projection]) -> Vec<u32> {
         path.iter()
             .map_while(|step| match step {
                 piperine_ir::Projection::Field(field) => Some(*field),

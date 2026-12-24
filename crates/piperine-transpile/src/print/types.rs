@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Derives, TagWidth, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
+use piperine_ir::{Derives, Expression, TagWidth, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
 
 use crate::TranspileError;
 use crate::print::{RealLift, Text, ExpressionPrinter};
@@ -138,42 +138,87 @@ impl<'a> TypeItems<'a> {
         self.names.iter().any(|taken| taken == name)
     }
 
-    /// Whether a value of `ty` holds an `f64` that is the code's real: directly, in a tuple, an
-    /// array or an option, or through a struct or an enum.
+    /// Whether a value of `ty` holds a float, which carries a tangent in the code of a real: an `f64`, that real itself, or a float of
+    /// another width in it (`RuntimeReal::In`); directly, in a tuple, an array or an option, or through a struct or an enum.
     pub fn holds_real(&self, ty: &ValueType) -> bool {
-        self.holds_real_visiting(ty, &mut BTreeSet::new())
+        self.holds_visiting_float(ty, &ValueType::is_float, &mut BTreeSet::new())
     }
 
-    /// Whether `ty` holds an `f64`; `visited` holds the arena entries being walked, so a type that
-    /// contains itself holds one only through its other fields.
-    fn holds_real_visiting(&self, ty: &ValueType, visited: &mut BTreeSet<usize>) -> bool {
+    /// Whether a value of `ty` holds a float of another width than `f64`, whose type in the code of a real `R` is `R::In<T>`: a type
+    /// item over it is declared for a `RuntimeReal`.
+    pub fn holds_other_float(&self, ty: &ValueType) -> bool {
+        self.holds_visiting_float(ty, &ValueType::is_other_float, &mut BTreeSet::new())
+    }
+
+    /// Whether a value of type `ty` gives Rust the real `R` of the call or of the literal it is a part of: an `f64` is `R`, and a struct
+    /// or an enum that holds a float is an instance over `R`; a lone float of another width, `R::In<T>`, names no one `R`.
+    pub fn fixes_real(&self, ty: &ValueType) -> bool {
         match ty {
             ValueType::F64 => true,
-            ValueType::Tuple(parts) => parts.iter().any(|part| self.holds_real_visiting(part, visited)),
-            ValueType::Array(element, _) => self.holds_real_visiting(element, visited),
-            ValueType::Fn(params, ret) => params.iter().chain(std::iter::once(&**ret)).any(|part| self.holds_real_visiting(part, visited)),
+            ValueType::Tuple(parts) => parts.iter().any(|part| self.fixes_real(part)),
+            ValueType::Array(element, _) => self.fixes_real(element),
+            ValueType::Fn(params, ret) => params.iter().chain(std::iter::once(&**ret)).any(|part| self.fixes_real(part)),
+            ValueType::Struct(_) | ValueType::Enum(_) => self.holds_real(ty),
+            _ => false,
+        }
+    }
+
+    /// Whether `ty` holds a float `sought` says; `visited` holds the arena entries being walked, so a type that
+    /// contains itself holds one only through its other fields.
+    fn holds_visiting_float(&self, ty: &ValueType, sought: &dyn Fn(&ValueType) -> bool, visited: &mut BTreeSet<usize>) -> bool {
+        match ty {
+            ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 => sought(ty),
+            ValueType::Tuple(parts) => parts.iter().any(|part| self.holds_visiting_float(part, sought, visited)),
+            ValueType::Array(element, _) => self.holds_visiting_float(element, sought, visited),
+            ValueType::Fn(params, ret) => params.iter().chain(std::iter::once(&**ret)).any(|part| self.holds_visiting_float(part, sought, visited)),
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 if !visited.insert(id.index()) {
                     return false;
                 }
                 match &self.ir.type_data(*id).kind {
-                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited)),
-                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited))),
+                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| self.holds_visiting_float(field, sought, visited)),
+                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| self.holds_visiting_float(field, sought, visited))),
                 }
             }
-            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
+            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => false,
         }
+    }
+
+    /// The type parameter of the item of `ty`, a type that holds a float: `<R>`, or one with the bound that `R::In<T>` needs.
+    fn type_parameter(&self, ty: &ValueType) -> &'static str {
+        if self.holds_other_float(ty) { "<R: runtime::RuntimeReal>" } else { "<R>" }
     }
 
     /// One Rust item per entry of the arena, in arena order.
     pub fn items(&self) -> Result<Vec<String>, TranspileError> {
-        (0..self.ir.types().len()).map(|index| self.item(IrTypeId(index as u32))).collect()
+        let (lifted, traced) = self.moved_by_levels();
+        (0..self.ir.types().len()).map(|index| self.item(IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index))).collect()
     }
 
-    /// The item of type `id`: its doc comment, derives and definition.
-    fn item(&self, id: IrTypeId) -> Result<String, TranspileError> {
+    /// The entries that hold a float and are the target of a cast between levels, which decodes at `f64`, and those that are the operand
+    /// of one or of `same`, whose levels are read at `f64` (`ExpressionPrinter::level_cast`, `levels`).
+    fn moved_by_levels(&self) -> (BTreeSet<usize>, BTreeSet<usize>) {
+        let (mut lifted, mut traced) = (BTreeSet::new(), BTreeSet::new());
+        for form in self.ir.expressions() {
+            match form {
+                Expression::Same { first, second } => {
+                    Self::collect_aggregates(self.ir, self.ir.expression_type(*first), &mut traced);
+                    Self::collect_aggregates(self.ir, self.ir.expression_type(*second), &mut traced);
+                }
+                Expression::LevelCast { expression, to, .. } => {
+                    Self::collect_aggregates(self.ir, self.ir.expression_type(*expression), &mut traced);
+                    Self::collect_aggregates(self.ir, to, &mut lifted);
+                }
+                _ => {}
+            }
+        }
+        (self.with_a_real(lifted), self.with_a_real(traced))
+    }
+
+    /// The item of type `id`: its doc comment, derives and definition, with its `lift` when `lifted` and its `at_f64` when `traced`.
+    fn item(&self, id: IrTypeId, lifted: bool, traced: bool) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
-        let generic = if self.holds_real(&Self::as_value(self.ir, id)) { "<R>" } else { "" };
+        let generic = if self.holds_real(&Self::as_value(self.ir, id)) { self.type_parameter(&Self::as_value(self.ir, id)) } else { "" };
         let fields = ExpressionPrinter::of_type(self.ir, data, false);
         let mut t = Text::new();
         let kind = if matches!(data.kind, ModelTypeKind::Struct { .. }) { "a struct" } else { "an enum" };
@@ -230,11 +275,11 @@ impl<'a> TypeItems<'a> {
             }
         }
         let mut text = t.finish();
-        if self.lifted.contains(&id.index()) {
+        if lifted {
             text.push('\n');
             text.push_str(&RealLift::new(self.ir, self).item(id)?);
         }
-        if self.traced.contains(&id.index()) {
+        if traced {
             text.push('\n');
             text.push_str(&RealLift::new(self.ir, self).value_item(id));
         }
@@ -675,7 +720,8 @@ impl TypeItems<'_> {
     fn default_impl(&self, id: IrTypeId, printer: &ExpressionPrinter<'_>) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let generic = self.holds_real(&Self::as_value(self.ir, id));
-        let (impl_head, ty) = if generic { ("impl<R: std::default::Default> std::default::Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl std::default::Default".to_string(), self.name(id).to_string()) };
+        let bound = if self.holds_other_float(&Self::as_value(self.ir, id)) { "runtime::RuntimeReal" } else { "std::default::Default" };
+        let (impl_head, ty) = if generic { (format!("impl<R: {bound}> std::default::Default"), format!("{}<R>", self.name(id))) } else { ("impl std::default::Default".to_string(), self.name(id).to_string()) };
         let defaults = |fields: &[(String, ValueType)]| fields.iter().map(|(_, field)| Self::default_value(field)).collect::<Vec<_>>();
         let built = match &data.kind {
             ModelTypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields)),

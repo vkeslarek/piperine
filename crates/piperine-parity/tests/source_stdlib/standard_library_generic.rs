@@ -415,10 +415,10 @@ fn the_laplace_family_gives_the_closed_form_step_response() {
 
 #[test]
 fn an_improper_or_unpaired_laplace_is_refused() {
-    // §22.2.14: `N > D` fails the `where` of `laplace_nd` (E0304); a complex pole without its conjugate fails
+    // §22.2.14: `N > D` fails the `where` of `laplace_nd` (E0317, re-pinned by question 12: a false `where` has one code); a complex pole without its conjugate fails
     // `conjugate_closed` (E0317)
     let improper = StdModels::project("laplace_refused.msl").elaborate("ImproperBench").expect_err("N > D").to_string();
-    assert!(improper.contains("E0304"), "{improper}");
+    assert!(improper.contains("E0317"), "{improper}");
     let unpaired = StdModels::project("laplace_refused.msl").elaborate("UnpairedBench").expect_err("an unpaired pole").to_string();
     assert!(unpaired.contains("E0317"), "{unpaired}");
 }

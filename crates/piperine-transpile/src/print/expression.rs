@@ -43,7 +43,7 @@ use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
 use crate::print::expression::widths::NumberTypes;
-use crate::print::{ContributionSums, RecordPrinter, StatementPrinter, Text, TypeItems};
+use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, TypeItems};
 
 /// Binding strength of a printed expression: an operand weaker than its place is parenthesized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -386,6 +386,7 @@ impl<'a> ExpressionPrinter<'a> {
                 let items = TypeItems::new(self.ir);
                 Ok(if items.holds_real(ty) { format!("{}<f64>", items.name(*id)) } else { items.name(*id).to_string() })
             }
+            other if other.is_other_float() => Ok(NumberTypes::spelled(other)),
             other => self.rust_type(other, &self.path),
         }
     }
@@ -423,6 +424,8 @@ impl<'a> ExpressionPrinter<'a> {
             ExpressionPiece::new(lifted, Precedence::Atom)
         } else if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
             ExpressionPiece::new(format!("R::constant({variable})"), Precedence::Atom)
+        } else if self.carries_a_width(self.ir.expression_type(e)) {
+            ExpressionPiece::new(Self::held(self.ir.expression_type(e), &variable), Precedence::Atom)
         } else {
             ExpressionPiece::new(variable, Precedence::Atom)
         }
@@ -503,8 +506,8 @@ impl<'a> ExpressionPrinter<'a> {
         // generic call leaves it open
         // a scalar result alone, with arguments that hold no real (a method of an enum that returns an `f64`),
         // leaves `R` open where the call is an argument of a generic function, so the call names it
-        let result_alone = !params.is_empty() && !params.iter().any(|p| items.holds_real(&p.value_type));
-        let fixed = params.iter().any(|p| items.holds_real(&p.value_type)) || (items.holds_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !Self::environment_reads(self.ir, *function).is_empty();
+        let result_alone = !params.is_empty() && !params.iter().any(|p| items.fixes_real(&p.value_type));
+        let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !Self::environment_reads(self.ir, *function).is_empty();
         let real = if (printed.is_empty() || !fixed) && Self::is_generic(self.ir, *function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
         format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
     }
@@ -519,6 +522,20 @@ impl<'a> ExpressionPrinter<'a> {
             || real(f.return_type())
             || Self::environment_reads(ir, function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
             || Self::computes_real_value(ir, function)
+            || Self::computes_a_float(ir, function)
+    }
+
+    /// Whether some expression of the body of `function` (a callee's aside) is a float: code that computes one where no param, local or
+    /// result holds it (`(n as f32 * 1.5) as u8`) still computes it over `R`.
+    fn computes_a_float(ir: &Ir, function: FunctionId) -> bool {
+        let mut open = vec![ir.function(function).body()];
+        while let Some(e) = open.pop() {
+            if ir.expression_type(e).is_float() {
+                return true;
+            }
+            Self::children(ir, ir.expression(e), &mut open);
+        }
+        false
     }
 
     /// Whether some expression of the body of `function` (a callee's aside) has a type that holds a
@@ -685,14 +702,16 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// The Rust type of a value type: `R` (`f64` in plain code), `bool`, `()`, `runtime::UnsignedInteger<N>`,
+    /// The Rust type of a value type: `R` (`f64` in plain code), `R::In<f32>` (`f32`), `bool`, `()`, `runtime::UnsignedInteger<N>`,
     /// `runtime::Integer<N>`. A type
     /// Rust lacks is `Error::Unsupported` naming it: an integer wider than 64 bits (or of no
     /// width), a function type. (The IR has no `Float<16>` or `Float<128>`: the only real is
     /// `f64`, so there is nothing of those to refuse.)
     pub(super) fn rust_type(&self, ty: &ValueType, path: &str) -> Result<String, TranspileError> {
         match ty {
-            ValueType::F32 | ValueType::F16 | ValueType::F128 => Ok(NumberTypes::spelled(ty)),
+            ValueType::F32 | ValueType::F16 | ValueType::F128 if self.plain => Ok(NumberTypes::spelled(ty)),
+            // in the code of a real a float of another width carries its tangent (§14.2.3)
+            ValueType::F32 | ValueType::F16 | ValueType::F128 => Ok(format!("R::In<{}>", NumberTypes::spelled(ty))),
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n > 64 => Ok(NumberTypes::spelled(ty)),
             ValueType::F64 => Ok(if self.plain { "f64" } else { "R" }.to_string()),
             ValueType::Bool => Ok("bool".to_string()),
@@ -842,6 +861,9 @@ impl<'a> ExpressionPrinter<'a> {
                 let [arg] = args.as_slice() else {
                     return Err(self.unsupported(e, "a math function with other than one argument"));
                 };
+                if self.carries_a_width(self.ir.expression_type(*arg)) {
+                    return self.width_function(*arg, &format!("{f:?}"));
+                }
                 let name = match f {
                     MathFn::Exp => "exp",
                     MathFn::Ln => "ln",
@@ -975,9 +997,14 @@ impl<'a> ExpressionPrinter<'a> {
     /// code's own type (`R`) is read at its value.
     fn levels(&self, e: ExpressionId) -> Result<String, TranspileError> {
         // a call argument needs no parentheses; the `.value()` of a real binds to an atom
-        let real = *self.ir.expression_type(e) == ValueType::F64 && !self.plain;
+        let ty = self.ir.expression_type(e);
+        let real = *ty == ValueType::F64 && !self.plain;
         let operand = self.piece(e)?.at(if real { Precedence::Atom } else { Precedence::Low });
-        let operand = if real { format!("{operand}.value()") } else { operand };
+        let operand = match real {
+            true => format!("{operand}.value()"),
+            false if self.plain => operand,
+            false => RealLift::new(self.ir, &TypeItems::new(self.ir)).value(ty, &operand),
+        };
         Ok(format!("runtime::Carried::to_levels({operand})"))
     }
 
@@ -990,7 +1017,8 @@ impl<'a> ExpressionPrinter<'a> {
             PresencePart::Present => format!("{cast}.is_some()"),
             // levels that name no value read as the zero of the type
             PresencePart::Value if *to == ValueType::F64 && !self.plain => format!("R::constant({cast}.unwrap_or_else(runtime::Carried::zeroed))"),
-            PresencePart::Value => format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"),
+            PresencePart::Value if self.plain => format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"),
+            PresencePart::Value => RealLift::new(self.ir, &TypeItems::new(self.ir)).expression(to, &format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"), "R", 0),
         };
         Ok(ExpressionPiece::new(text, Precedence::Atom))
     }
@@ -1086,6 +1114,9 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `receiver.method(args)`, each row by its MSL name (`ValueMethod::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
+        if self.carries_a_width(self.ir.expression_type(receiver)) {
+            return self.width_method(method, receiver, args);
+        }
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));

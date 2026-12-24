@@ -1640,7 +1640,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 1. In the `nd` form, `H(s) = Σ num[k]·s^k / Σ den[k]·s^k`, coefficients in ascending powers of `s`.
 2. A root `ρ` contributes the factor `1 − s/ρ`. A root at zero contributes the factor `s` (Verilog-AMS LRM 2.4 §4.5.11).
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
-4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
+4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0317`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
 6. `x` is an operand: it **MAY** probe and is differentiated.
 7. Applied to a noise result, the filter is `H(jω)·n` (§11.1).
@@ -3376,7 +3376,7 @@ impl<T> Iterator<T> {
 }
 ```
 
-`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
+`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0161`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
 
 ```rust
 /// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
@@ -3387,7 +3387,7 @@ impl<T: Add + Zero> Iterator<T> {
 }
 
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
-/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0161`).
 pub trait Reversible<T> {
     /// The elements in reverse order.
     fn rev(self) -> Iterator<T>;
@@ -3420,7 +3420,7 @@ impl<T> Reversible<T> for Range<T> {
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
-/// `E0180`.
+/// `E0161`.
 impl<T> Reversible<T> for Iterator<T> {
     extern "intrinsic" fn rev(self) -> Iterator<T>;
 }

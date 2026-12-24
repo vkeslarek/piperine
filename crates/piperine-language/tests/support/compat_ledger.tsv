@@ -44,8 +44,8 @@ not-a-change	6b	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_a
 not-a-change	6b	crates/piperine-language/tests/elab_structure/structure_choice.rs::elab03_ac2_let_s_sink_p_0_0_else	`Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural.
 not-a-change	6b	crates/piperine-parity/tests/source_carriers/carrier_arrays.rs::an_element_commit_changes_that_element_only	A commit to an element chosen at run time (`mem.msl`)
 not-a-change	6b	crates/piperine-api/tests/records/records.rs::an_emitted_struct_and_enum_with_derive_repr_are_the_record	an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`)
-not-a-change	6b	crates/piperine-api/tests/analyses/analyses.rs::a_ddx_is_an_operand_and_through_f32_it_is_0	`ddx` of an operand (`vi.msl`, 5)
-not-a-change	6b	crates/piperine-api/tests/analyses/analyses.rs::a_ddx_is_an_operand_and_through_f32_it_is_0	`ddx` through `as f32` (`f32.msl`, 0)
+not-a-change	6b	crates/piperine-api/tests/analyses/analyses.rs::a_ddx_is_an_operand_and_goes_through_f32	`ddx` of an operand (`vi.msl`, 5)
+not-a-change	6b	crates/piperine-api/tests/analyses/analyses.rs::a_ddx_is_an_operand_and_goes_through_f32	`ddx` through `as f32` (`f32.msl`, 0)
 not-a-change	6b	crates/piperine-language/tests/spec_structure/compatibility_programs.rs::an_inherent_function_stands_beside_a_trait_function_on_a_nature	an inherent function beside a trait function on a nature (`am.msl`)
 not-a-change	6b	crates/piperine-language/tests/types_carriers/carriers.rs::name04_ac5_nature_has_several_impl_resolve_x_v	a nature with several `impl Resolve` (`rs1.msl`)
 not-a-change	6b	crates/piperine-api/tests/analyses/analyses.rs::a_carrier_an_undelayed_definition_drives_needs_no_initial_value	a `u8` carrier an undelayed definition drives with no initial value (`t1.msl`)

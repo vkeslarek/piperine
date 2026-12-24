@@ -144,7 +144,7 @@ impl Differentiation<'_> {
         let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default() };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default(), width: ValueType::F64 };
         let origin = inner.origin_of(body);
         for param in 0..parts.params.len() as u32 {
             inner.note_carried(param, given.get(&param).cloned(), &origin)?;

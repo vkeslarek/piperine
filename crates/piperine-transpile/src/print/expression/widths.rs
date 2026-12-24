@@ -3,7 +3,7 @@
 //! types of the embedded numeric library (`runtime::Float16`, `runtime::Float128`, `runtime::WideUnsignedInteger<N, L>`,
 //! `runtime::WideInteger<N, L>`, with `L = ceil(N/64)` limbs).
 
-use piperine_ir::{Expression, ExpressionId, ValueType};
+use piperine_ir::{Expression, ExpressionId, ValueMethod, ValueType};
 
 use crate::print::expression::{ExpressionPrinter, ExpressionPiece, Precedence};
 use crate::error::TranspileError;
@@ -68,7 +68,14 @@ impl ExpressionPrinter<'_> {
     /// position, and an `Expr::Int` of an integer wider than 64 bits.
     pub(super) fn number_literal(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let ty = self.ir.expression_type(e);
-        let text = match (self.ir.expression(e), ty) {
+        let plain = self.plain_number_literal(e, ty)?;
+        let text = if self.carries_a_width(ty) { Self::held(ty, &plain) } else { plain };
+        Ok(ExpressionPiece::new(text, Precedence::Atom))
+    }
+
+    /// The literal `e` of the number width `ty` as a value of the width alone.
+    fn plain_number_literal(&self, e: ExpressionId, ty: &ValueType) -> Result<String, TranspileError> {
+        Ok(match (self.ir.expression(e), ty) {
             (Expression::FloatBits(bits), ValueType::F32) => format!("f32::from_bits(0x{bits:x}_u32)"),
             (Expression::FloatBits(bits), ValueType::F16) => format!("runtime::Float16::from_bits(0x{bits:x}_u16)"),
             (Expression::FloatBits(bits), ValueType::F128) => format!("runtime::Float128::from_bits(0x{bits:x}_u128)"),
@@ -79,8 +86,70 @@ impl ExpressionPrinter<'_> {
             (Expression::Integer(value), ValueType::UnsignedInteger(_)) => format!("{}::from_u128({value}_u128)", self.wide_path(ty, e)?),
             (Expression::Integer(value), ValueType::Integer(_)) => format!("{}::from_i128({value}_i128)", self.wide_path(ty, e)?),
             (_, other) => return Err(self.unsupported(e, &format!("a literal of type {other}"))),
+        })
+    }
+
+    /// Whether a value of `ty` is a float of another width in the code of a real, `R::In<T>`, which carries a tangent (§14.2.3).
+    pub(crate) fn carries_a_width(&self, ty: &ValueType) -> bool {
+        !self.plain && ty.is_other_float()
+    }
+
+    /// `source`, a value of the float width `ty` with no tangent, in the code of the real `R`.
+    pub(crate) fn held(ty: &ValueType, source: &str) -> String {
+        format!("R::held::<{}>({source})", NumberTypes::spelled(ty))
+    }
+
+    /// The function `name` (H.2, a variant of `runtime::FloatFunction`) of `receiver`, a float of another width in the code of a real.
+    pub(super) fn width_function(&self, receiver: ExpressionId, name: &str) -> Result<ExpressionPiece, TranspileError> {
+        let width = NumberTypes::spelled(self.ir.expression_type(receiver));
+        Ok(ExpressionPiece::new(format!("runtime::WidthReal::<{width}>::of_one({}, runtime::FloatFunction::{name})", self.expression(receiver)?), Precedence::Atom))
+    }
+
+    /// `receiver.method(args)` where `receiver` is a float of another width in the code of a real: the value and its tangent, both
+    /// computed in the width.
+    pub(super) fn width_method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
+        let owner = format!("runtime::WidthReal::<{}>", NumberTypes::spelled(self.ir.expression_type(receiver)));
+        let text = match (method, args) {
+            (ValueMethod::Powi, [exponent]) => {
+                let exponent = match self.ir.expression(*exponent) {
+                    Expression::Integer(value) => format!("{value}_i32"),
+                    _ => format!("{}.get() as i32", self.piece(*exponent)?.at(Precedence::Atom)),
+                };
+                format!("{owner}::to_the({}, {exponent})", self.expression(receiver)?)
+            }
+            (ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite, []) => format!("{owner}::plain({}).{}()", self.expression(receiver)?, method.name()),
+            (_, []) => return self.width_function(receiver, &format!("{method:?}")),
+            (ValueMethod::Clamp, [lowest, highest]) => format!("{owner}::within({}, {}, {})", self.expression(receiver)?, self.expression(*lowest)?, self.expression(*highest)?),
+            (ValueMethod::MulAdd, [factor, addend]) => format!("{owner}::multiplied_and_added({}, {}, {})", self.expression(receiver)?, self.expression(*factor)?, self.expression(*addend)?),
+            (_, [other]) => format!("{owner}::of_two({}, runtime::FloatOperation::{method:?}, {})", self.expression(receiver)?, self.expression(*other)?),
+            _ => return Err(self.unsupported(receiver, &format!("the method `{}` of a float", method.name()))),
         };
         Ok(ExpressionPiece::new(text, Precedence::Atom))
+    }
+
+    /// `expr as to` in the code of a real where a side is a float of another width: the tangent goes with the value, rounded to the
+    /// target (§14.2.3), and a cast to an integer drops it. `None` for any other cast.
+    fn width_cast(&self, e: ExpressionId, expr: ExpressionId, to: &ValueType) -> Result<Option<ExpressionPiece>, TranspileError> {
+        let from = self.ir.expression_type(expr);
+        if !self.carries_a_width(from) && !self.carries_a_width(to) {
+            return Ok(None);
+        }
+        if from == to {
+            return Ok(Some(self.piece(expr)?));
+        }
+        let operand = self.piece(expr)?.at(Precedence::Low);
+        let text = match (from.is_float(), to.is_float()) {
+            (true, true) if *from == ValueType::F64 => format!("R::narrowed::<{}>({operand})", NumberTypes::spelled(to)),
+            (true, true) if *to == ValueType::F64 => format!("R::widened::<{}>({operand})", NumberTypes::spelled(from)),
+            (true, true) => format!("R::between::<{}, {}>({operand})", NumberTypes::spelled(from), NumberTypes::spelled(to)),
+            (false, true) if from.is_integer() => Self::held(to, &format!("runtime::Convert::integer_to_float::<{}, {}>({operand})", self.convert_type(from, e)?, NumberTypes::spelled(to))),
+            (true, false) if to.is_integer() => {
+                let width = NumberTypes::spelled(from);
+                format!("runtime::Convert::float_to_integer::<{width}, {}>(runtime::WidthReal::<{width}>::plain({operand}))", self.convert_type(to, e)?)
+            }
+            _ => return Err(self.unsupported(e, &format!("a cast from {from} to {to}"))),
+        };
+        Ok(Some(ExpressionPiece::new(text, Precedence::Atom)))
     }
 
     /// The value of a number-width param nobody wrote: zero.
@@ -97,8 +166,11 @@ impl ExpressionPrinter<'_> {
 
     /// `expr as to` when either side is a number width, through `runtime::Convert` (each result
     /// rounded, wrapped or clamped once from its source); `None` when neither is. In `analog`
-    /// code the tangent of a differentiable source is dropped, as an integer cast drops it (QD4).
+    /// code a cast between floats carries the tangent (`width_cast`) and one to an integer drops it.
     pub(super) fn number_cast(&self, e: ExpressionId, expr: ExpressionId, to: &ValueType) -> Result<Option<ExpressionPiece>, TranspileError> {
+        if let Some(piece) = self.width_cast(e, expr, to)? {
+            return Ok(Some(piece));
+        }
         let from = self.ir.expression_type(expr);
         if !Self::is_number_width(from) && !Self::is_number_width(to) {
             return Ok(None);
