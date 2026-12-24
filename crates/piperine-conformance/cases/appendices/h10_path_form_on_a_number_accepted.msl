@@ -1,0 +1,12 @@
+//! items: H.10/5
+//! expect: accept
+
+module Top() {
+    signal two: Bit<u8> = 2;
+}
+
+digital for Top {
+    on init() {
+        require("H.10/5", Add::add(two, 3u8) == two + 3u8);
+    }
+}

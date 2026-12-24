@@ -13,3 +13,14 @@ One section per finding: the item, the smallest program, what the rule says, wha
 - **B.3.7 reading rule 11 against B.3.2 and §12 rule 2.** Rule 11 says `signal` and `on` are items of a module body and of a `digital` block. The production
   `digital_item ::= reaction | gen<digital_item>` of B.3.2 has no `signal`, a module body takes no `on`, and §12 rule 2 refuses a `signal` in a `digital` block
   (`E0434`, which the toolchain reports). The case follows B.3.2: `signal` in the module body, `on` in the `digital` block.
+
+## Appendix H: the binary differs from the rule (no silent wrong value)
+
+- **High. H.10 rule 5: the path form of an operator on a number is an internal error.** `case:appendices/h10_path_form_on_a_number_accepted.msl`:
+  `signal two: Bit<u8> = 2;` and, in a reaction, `require("x", Add::add(two, 3u8) == two + 3u8);`. Expected: accepted. Seen: `P0004 internal error: a
+  function without a body reached lowering` (`numbers.msl`, the `extern "intrinsic" fn add` of `UInt<N>`).
+- **Medium. H.10 rule 5: a negation whose `Out` is another type is refused under an expected type.** `case:appendices/h10_negation_with_another_out_accepted.msl`:
+  `impl Neg<u8> for Grams` and `k: u8 = -Grams { count: 2u8 };`. Expected: accepted, as `Neg::neg(..)` is (it is). Seen: `E0180 expected u8, found struct Grams` at the
+  operand: the expected type of the result is pushed into the operand.
+- **Low. H.7 rule 3: `rev` on a filtered iterator is `E0161`, not `E0180`.** `case:appendices/h7_rev_of_filter_refused.msl`:
+  `[1u8, 2u8].iter().filter(|v| v > 1u8).rev()`. Expected: `E0180` naming the missing impl. Seen: `E0161 no method `rev` on `Iterator<u8>``.

@@ -1,0 +1,55 @@
+//! items: H.10/1, H.10/2, H.10/3, H.10/4, H.10/5, H.10/1#2, H.10/2#2, H.10/3#2
+//! expect: run op
+//! checks: H.10/1, H.10/2, H.10/3, H.10/4, H.10/5, H.10/1#2, H.10/2#2, H.10/3#2
+
+struct Grams { count: u8 }
+
+impl Add for Grams {
+    fn add(self, rhs: Grams) -> Grams { Grams { count: self.count + rhs.count + 1u8 } }
+}
+impl Add<u8, u16> for Grams {
+    fn add(self, rhs: u8) -> u16 { self.count as u16 * 100u16 + rhs as u16 }
+}
+impl BitAnd<Grams, bool> for Grams {
+    fn bitand(self, rhs: Grams) -> bool { self.count < rhs.count }
+}
+impl Neg<u8> for Grams {
+    fn neg(self) -> u8 { self.count + 40u8 }
+}
+
+fn halved(x: u8) -> Option<u8> {
+    if x % 2u8 == 0u8 { Some(x / 2u8) } else { None }
+}
+
+fn quartered(x: u8) -> Option<u8> {
+    let h = halved(x)?;
+    halved(h)
+}
+
+fn given(v: u8, extra: u8?) -> u8 { v + extra.unwrap_or(10u8) }
+
+module Top() {
+    signal two: Bit<u8> = 2;
+}
+
+digital for Top {
+    on init() {
+        let x = two;
+        let a = Grams { count: x };
+        let b = Grams { count: 5u8 };
+        require("H.10/1", (a & b) && !(b & a) && -a == 42u8);
+        require("H.10/2", (a + b).count == 8u8 && a + 7u8 == 207u16);
+        require("H.10/3", x + 3u8 == 5u8 && x * 3u8 == 6u8 && 9u8 / x == 4u8 && 9u8 % x == 1u8 && x << 2 == 8u8 && 8u8 >> x == 2u8 && x & 3u8 == 2u8 && x | 1u8 == 3u8 && x ^ 3u8 == 1u8 && !x == 253u8 && -(x as i8) == -2i8 && x < 3u8 && x != 3u8);
+        let c = a;
+        c += b;
+        let n = x;
+        n <<= 3;
+        n -= 1u8;
+        require("H.10/4", c.count == 8u8 && n == 15u8 && a.count == 2u8);
+        require("H.10/5", Add::add(a, b).count == (a + b).count && BitAnd::bitand(a, b) == (a & b) && -a == Neg::neg(a));
+        require("H.10/1#2", quartered(x + 6u8).unwrap() == 2u8 && quartered(x + 4u8).is_none() && quartered(x + 1u8).is_none());
+        require("H.10/2#2", given(x, 0u8) == 2u8 && given(x, Some(1u8)) == 3u8 && given(x) == 12u8);
+        require("H.10/3#2", (x as u16) + 300u16 == 302u16 && -1i8 as u8 == 255u8 && x as f64 == 2.0 && (x == 2u8) as u8 == 1u8);
+        require("H.10/1", (logic("10") & logic("11")).to_bits() == Some(2u2) && (logic("10") == logic("10")).to_bit() == Some(true) && (logic("1x") == logic("1x")).to_bit().is_none());
+    }
+}

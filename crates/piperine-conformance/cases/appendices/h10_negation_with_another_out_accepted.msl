@@ -1,0 +1,12 @@
+//! items: H.10/5
+//! expect: accept
+
+struct Grams { count: u8 }
+impl Neg<u8> for Grams {
+    fn neg(self) -> u8 { self.count }
+}
+
+module Top() {
+    k: u8 = -Grams { count: 2u8 };
+    m: u8 = Neg::neg(Grams { count: 2u8 });
+}
