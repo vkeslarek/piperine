@@ -18,6 +18,7 @@ fn panicked(_info: &core::panic::PanicInfo<'_>) -> ! {
     }
 }
 
+/// Runs the suite on the wired board, its report on the serial line.
 #[esp_hal::main]
 fn main() -> ! {
     let chip = Esp32::take(esp_hal::init(esp_hal::Config::default()));

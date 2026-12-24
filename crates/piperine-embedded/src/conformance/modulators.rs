@@ -33,7 +33,7 @@ const GAP_US: core::ops::RangeInclusive<u64> = 30..=70;
 
 /// What the polls saw.
 #[derive(Default)]
-struct Waveform {
+struct LegObservation {
     /// The levels of the two sides at the last poll, `(high side, low side)`.
     last: Option<(bool, bool)>,
     /// The first rising edge of the high side.
@@ -54,7 +54,7 @@ struct Waveform {
     overlap: bool,
 }
 
-impl Waveform {
+impl LegObservation {
     /// Takes the levels read at `now`.
     fn poll(&mut self, now: u64, high: bool, low: bool) {
         self.overlap |= high && low;
@@ -112,7 +112,7 @@ impl ModulatorChecks {
     }
 
     /// Starts the PWM of `jumpers` and polls its two sides.
-    fn measured<C: ProvidesPowerPwm + ProvidesGpio>(chip: &mut C, jumpers: PwmJumpers) -> Result<Waveform, crate::configuration_error::ConfigError> {
+    fn measured<C: ProvidesPowerPwm + ProvidesGpio>(chip: &mut C, jumpers: PwmJumpers) -> Result<LegObservation, crate::configuration_error::ConfigError> {
         let config = PowerPwmConfig::default().with_frequency(FREQUENCY).with_dead_time(DeadTime::symmetric_ns(DEAD_NS));
         let mut pwm = chip.power_pwm(jumpers.timer, jumpers.legs, &config)?;
         let mut high = chip.input(jumpers.sense_high, Pull::None)?;
@@ -120,7 +120,7 @@ impl ModulatorChecks {
         // A duty the driver refuses shows as a waveform that fails the checks.
         pwm.leg(0).set_duty_cycle_percent(DUTY_PERCENT).ok();
         pwm.enable_outputs();
-        let mut waveform = Waveform::default();
+        let mut waveform = LegObservation::default();
         let start = chip.uptime_us();
         loop {
             let now = chip.uptime_us();
@@ -135,7 +135,7 @@ impl ModulatorChecks {
     }
 
     /// Holds what was seen to the three checks.
-    fn judge<W: embedded_io::Write>(waveform: &Waveform, report: &mut Report<W>) {
+    fn judge<W: embedded_io::Write>(waveform: &LegObservation, report: &mut Report<W>) {
         let [frequency, duty, dead_time] = ModulatorChecks::NAMES;
         match waveform.means() {
             Some((period, active)) => {

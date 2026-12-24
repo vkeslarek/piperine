@@ -125,9 +125,9 @@ impl LimitRecord {
             }
         });
         let (estimated, state) = match factor {
-            None => (0, LimitState::NotCalibrated),
+            None => (0, RecordState::NotCalibrated),
             Some(permille) => {
-                let state = if limit.is_some() { LimitState::Estimate } else { LimitState::NoLimit };
+                let state = if limit.is_some() { RecordState::Estimate } else { RecordState::NoLimit };
                 (host.saturating_mul(u64::from(permille)) / 1_000, state)
             }
         };
@@ -135,7 +135,7 @@ impl LimitRecord {
     }
 
     /// The record of a `resource` that has no number, in the state `state`.
-    fn unknown(resource: MemoryResource, state: LimitState, description: &ChipDescription) -> LimitRecord {
+    fn unknown(resource: MemoryResource, state: RecordState, description: &ChipDescription) -> LimitRecord {
         let limit = resource.limit(description).map_or(0, u64::from);
         LimitRecord { resource, host_bytes: 0, estimated_bytes: 0, limit_bytes: limit, state: state.word() }
     }
@@ -172,7 +172,7 @@ impl LimitRecord {
 
 /// How far a number can be trusted.
 #[derive(Clone, Copy)]
-enum LimitState {
+enum RecordState {
     /// A factor gave an estimate.
     Estimate,
     /// No factor is known for the architecture.
@@ -185,15 +185,15 @@ enum LimitState {
     NoLimit,
 }
 
-impl LimitState {
+impl RecordState {
     /// The word of the record, with the build of the library.
     fn word(self) -> &'static str {
         let (debug, release) = match self {
-            LimitState::Estimate => ("estimate (debug)", "estimate (release)"),
-            LimitState::NotCalibrated => ("not calibrated (debug)", "not calibrated (release)"),
-            LimitState::NotMeasured => ("not measured (debug)", "not measured (release)"),
-            LimitState::NoSymbols => ("no symbols (debug)", "no symbols (release)"),
-            LimitState::NoLimit => ("no limit (debug)", "no limit (release)"),
+            RecordState::Estimate => ("estimate (debug)", "estimate (release)"),
+            RecordState::NotCalibrated => ("not calibrated (debug)", "not calibrated (release)"),
+            RecordState::NotMeasured => ("not measured (debug)", "not measured (release)"),
+            RecordState::NoSymbols => ("no symbols (debug)", "no symbols (release)"),
+            RecordState::NoLimit => ("no limit (debug)", "no limit (release)"),
         };
         if cfg!(debug_assertions) { debug } else { release }
     }
@@ -301,11 +301,11 @@ impl LimitMarks {
                 LimitRecord::of(MemoryResource::StaticRam, own.ram, description),
             ],
             None => [MemoryResource::Flash, MemoryResource::StaticRam]
-                .map(|resource| LimitRecord::unknown(resource, LimitState::NoSymbols, description))
+                .map(|resource| LimitRecord::unknown(resource, RecordState::NoSymbols, description))
                 .to_vec(),
         };
         if FirmwareHeap::peak().is_none() {
-            records.push(LimitRecord::unknown(MemoryResource::Heap, LimitState::NotMeasured, description));
+            records.push(LimitRecord::unknown(MemoryResource::Heap, RecordState::NotMeasured, description));
         }
         (LimitMarks { description, base: LimitMarks::stack_address(), stack: 0, heap: 0 }, records)
     }
