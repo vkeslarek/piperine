@@ -60,7 +60,7 @@ note 22.1.4/1	definition	0aa9a1a183c7e54c	-	-	see 22.1.4/2, 22.1.4/3; why the tw
 22.1.9/5	refusable	00f5ba593d025f28	test:piperine-language/std::fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g	case:library_1/fixed_product_is_not_narrowed.msl	
 22.2.1/1	value	ba6d8c184004ee50	case:library_1/values_at_start.msl	value	
 22.2.1/2	value	28e256338129f2f4	case:library_1/state_row_tolerance.msl	value	waits for the user's answer on the abstol of a State row (§22.2.1 rule 2 against §17.1 rule 2); only what both readings share is held
-22.2.1/3	definition	5754afe6b312dfdd	-	-	see 4/4; a recommendation
+22.2.1/3	definition	5754afe6b312dfdd	-	-	see 4/5; the recommendation of §4 rule 4, carried by the abstol rule
 22.2.1/4	value	1d876de7debc2897	test:piperine-language/std::excerpts::every_part_seven_fence_is_in_its_file	value	
 22.2.2/1	value	c8176f00449f83ad	case:library_1/values_at_start.msl	value	
 22.2.2/2	value	15b6ed658e203985	case:library_1/values_at_start.msl	value	
