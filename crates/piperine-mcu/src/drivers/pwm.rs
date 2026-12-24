@@ -15,7 +15,7 @@ use piperine_embedded::hal::pwm::{Error, ErrorKind, ErrorType, SetDutyCycle};
 use piperine_embedded::power_pwm::{Alignment, UpdatePoint};
 
 use crate::drivers::DriverHandle;
-use crate::peripheral::{PadIndex, PadMask};
+use crate::peripheral::PadIndex;
 use crate::peripherals::pwm_timer::{PwmOutput, PwmTimer, PwmTiming};
 use crate::simulated::{Claim, Simulated};
 use crate::tick::CallKind;
@@ -94,13 +94,6 @@ struct ChannelTimer {
 }
 
 impl Simulated {
-    /// Waits, with no time passing for the firmware, until the solver has reached the firmware time: the levels a peripheral
-    /// reads next are then those of this instant, not of the last meeting.
-    pub(crate) fn meet_solver(&self) {
-        let mut has_met = false;
-        self.clock().block_until(Some(self.clock().now()), PadMask::NONE, &mut |_| std::mem::replace(&mut has_met, true));
-    }
-
     /// The counter behind the PWM of `timer`, made at the first call and stopped until it is configured. The converter that a
     /// PWM triggers finds it here too. Its place among the shared peripherals is `k` for timer `k`, and the chip's number of
     /// timers plus `k` for power timer `k`.

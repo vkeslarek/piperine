@@ -67,7 +67,7 @@ impl ProvidesEncoder for Simulated {
         self.claim(Claim::Timer(timer), "an encoder")?;
         self.claim(Claim::Pin(pins.a, PinFunction::Input), "the input a of an encoder")?;
         self.claim(Claim::Pin(pins.b, PinFunction::Input), "the input b of an encoder")?;
-        self.meet_solver();
+        self.clock().catch_up();
         let filter = self.clock().ticks(Duration::nanoseconds(u64::from(config.filter_ns)));
         let decoder = QuadratureDecoder::new(timer, PadIndex::of(pins.a), PadIndex::of(pins.b), filter);
         let handle = DriverHandle::new(self.clock(), self.clock().attach(decoder));

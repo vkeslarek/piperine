@@ -66,7 +66,7 @@ impl ProvidesCapture for Simulated {
         }
         self.claim(Claim::Timer(timer), "input capture")?;
         self.claim(Claim::Pin(pin, PinFunction::Input), "input capture")?;
-        self.meet_solver();
+        self.clock().catch_up();
         let resolution = self.clock().timing().resolution;
         let peripheral = self.clock().attach(InputCapture::new(timer, PadIndex::of(pin), config, description.clocks.timer, resolution));
         let handle = DriverHandle::new(self.clock(), peripheral);

@@ -181,7 +181,7 @@ impl ProvidesBreakInput for Simulated {
     fn break_input(&mut self, pwm: &mut SimulatedPowerPwm, config: &BreakConfig) -> Result<(), ConfigError> {
         self.description().check(config.pin, PinFunction::Input)?;
         self.claim(Claim::Pin(config.pin, PinFunction::Input), "a break input")?;
-        self.meet_solver();
+        self.clock().catch_up();
         let clock = pwm.handle.clock();
         let filter = clock.ticks(Duration::nanoseconds(u64::from(config.filter_ns)));
         pwm.handle.change(|timer| timer.watch_break(BreakPad { pad: PadIndex::of(config.pin), active: config.active, filter }));
