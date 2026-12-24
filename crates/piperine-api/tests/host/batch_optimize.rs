@@ -10,6 +10,7 @@ use piperine_api::{
     RequestOverrides, RunSpec, Spread, Table, Unwatched, Vary,
 };
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
 /// One candidate as the sink saw it.
 #[derive(Debug)]
@@ -250,10 +251,22 @@ fn smo11_ac6_an_unknown_target_is_e0801() {
 }
 
 #[test]
-fn smo11_ac7_method_gradient_is_refused_by_name() {
-    // first of all the checks: the rest of this request is empty
-    let gradient = Optimize { method: Method::Gradient, ..Sizing::asked(&[], &[], &[]) };
-    Sizing::rc().refuses(&gradient, "P0010", &["`gradients`", "`nelder-mead`"]);
+fn smo11_ac7_method_gradient_ends_at_the_same_optimum_in_fewer_candidates() {
+    // `r = 1e4`, `c = 1e-9`, each search held to it under the contract
+    let sizing = Sizing::rc();
+    let (simplex, _) = sizing.report(&Sizing::bandwidth());
+    let (gradient, seen) = sizing.report(&Optimize { method: Method::Gradient, ..Sizing::bandwidth() });
+    for (report, method) in [(&simplex, "nelder-mead"), (&gradient, "gradient")] {
+        assert_eq!(report.stopped, OptimizeStop::Converged, "{method}: {report:?}");
+        for ((path, value), expected) in report.best.iter().zip([1e4, 1e-9]) {
+            ToleranceContract::OPTIMUM.assert(&Point::new(method, path, Coordinate::OperatingPoint), expected, *value);
+        }
+    }
+    assert!(gradient.candidates < simplex.candidates, "{gradient:?} against {simplex:?}");
+    assert_eq!(gradient.candidates as usize, seen.ran());
+    // its request is judged as the one of the simplex search
+    sizing.refuses(&Optimize { method: Method::Gradient, ..Sizing::asked(&[], &["bw_margin"], &[]) }, "P0010", &["`vary`"]);
+    sizing.refuses(&Optimize { method: Method::Gradient, ..Sizing::asked(&["r"], &[], &[]) }, "P0010", &["`objectives`"]);
 }
 
 #[test]
