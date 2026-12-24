@@ -246,3 +246,60 @@ fn the_bench_supply_builds_for_a_second_chip() {
         .expect("cargo runs");
     assert!(checked.status.success(), "{}", String::from_utf8_lossy(&checked.stderr));
 }
+
+impl ConformanceBoard {
+    /// The jumpers of `Esp32Jig::WIRED` on the board, without those of `removed`.
+    fn jig(removed: &str) -> ConformanceBoard {
+        let jumpers = [
+            ("gpio_loop", "let gpio_loop = Short(chip.gpio18, chip.gpio35);"),
+            ("adc_loop", "let adc_loop = Short(chip.gpio23, chip.gpio34);"),
+            ("pwm_high", "let pwm_high = Short(chip.gpio16, chip.gpio32);"),
+            ("pwm_low", "let pwm_low = Short(chip.gpio17, chip.gpio33);"),
+            ("uart_loop", "let uart_loop = Short(chip.gpio13, chip.gpio14);"),
+        ];
+        let bus = "let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };\n    \
+                   let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };\n    \
+                   signal ready: Bit = true;\n    signal reply: [Bit<u8>; 1] = [0];\n    \
+                   signal received: Bit<u8>;\n    signal written: Bit<u32>;\n    \
+                   let target = I2cTarget(chip.gpio21, chip.gpio22, v3, gnd, ready, reply, received, written) { address: 0x44 };\n    \
+                   signal host_tx: Bit<u8> = 0;\n    signal host_count: Bit<u32> = 0;\n    \
+                   signal echoed: Bit<u8>;\n    signal echoes: Bit<u32>;\n    \
+                   let pull_rx = Resistor(v3, chip.gpio3) { r: 10k };\n    \
+                   let terminal = UartEnd(chip.gpio1, chip.gpio3, v3, gnd, host_tx, host_count, echoed, echoes) { baud: 115200.0 };";
+        let mut wires = format!("    {bus}\n");
+        for (name, wire) in jumpers {
+            if name != removed {
+                wires += &format!("    {wire}\n");
+            }
+        }
+        ConformanceBoard { wires, ..ConformanceBoard::new() }
+    }
+}
+
+#[test]
+fn the_suite_passes_and_a_missing_jumper_is_named() {
+    // Ten lines of some 40 bytes at 115200 baud are about 35 ms; the PWM is polled for 10 ms.
+    let lines = |removed: &str| -> Vec<String> {
+        let run = ConformanceBoard::jig(removed).run(80e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+        run.received("Top.terminal").lines().map(str::to_string).collect()
+    };
+    let checks = [
+        "gpio.output_reads_back",
+        "gpio.pulls",
+        "gpio.open_drain",
+        "adc.follows_a_pin",
+        "power_pwm.frequency",
+        "power_pwm.duty",
+        "power_pwm.dead_time",
+        "uart.loopback",
+        "i2c.absent_address_is_not_acknowledged",
+        "i2c.target_acknowledges",
+    ];
+    let passes: Vec<String> = checks.iter().map(|check| format!("PASS {check}")).collect();
+    assert_eq!(lines(""), passes);
+    let without = lines("gpio_loop");
+    assert_eq!(without.len(), checks.len(), "{without:#?}");
+    assert!(without[0].starts_with("FAIL gpio.output_reads_back: "), "{}", without[0]);
+    assert!(without[0].ends_with("(jumper `gpio_loop`)"), "{}", without[0]);
+    assert_eq!(without[1..], passes[1..], "the suite goes on");
+}
