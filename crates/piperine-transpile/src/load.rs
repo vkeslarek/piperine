@@ -26,8 +26,10 @@ use crate::cache::{CacheEntry, CacheManifest};
 use crate::error::TranspileError;
 
 mod external;
+mod private_copy;
 
 pub use external::{ExternalLibraries, ExternalLibrary};
+pub use private_copy::PrivateCopy;
 
 /// The type of `piperine_abi_1` (ABI §2.1).
 type Export = extern "C" fn() -> *const RawLibrary;

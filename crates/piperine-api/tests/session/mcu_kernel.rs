@@ -224,11 +224,9 @@ fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
     assert_eq!(resets.len(), 1, "{resets:?}");
     assert_eq!(resets[0].1, ["brown-out", "kept"]);
     assert!(near(resets[0].0, 2.5e-3 + 1.5 / 2.3 * 1e-6), "{resets:?}");
-    // The firmware starts from its entry with a time of its own, and the count in its `static` value goes on. The library is
-    // one in the process, so the first count is whatever an earlier test left.
+    // The firmware starts from its entry with a time of its own, and the count in its `static` value goes on.
     let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
-    let first: u32 = lines[0].strip_prefix("boot ").and_then(|rest| rest.split(' ').next()).and_then(|count| count.parse().ok()).expect("the first line counts the start");
-    assert_eq!(lines, [format!("boot {first} at 0 us"), "alive at 1002 us".to_string(), format!("boot {} at 0 us", first + 1), "alive at 1002 us".to_string()]);
+    assert_eq!(lines, ["boot 1 at 0 us", "alive at 1002 us", "boot 2 at 0 us", "alive at 1002 us"]);
     // While it is held every pad is released, and no edge of the wave committed ahead lands.
     let (down, up) = (1.5e-3 + 0.9 / 2.3 * 1e-6, resets[0].0);
     let mut held = run.changes("Top.mcu.io.drive[8]");
@@ -240,6 +238,39 @@ fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
     let wave = run.changes("Top.mcu.io.drive[9]");
     assert!(wave.iter().all(|(tick, _)| *tick <= released || *tick >= up), "no edge between {released} and {up}: {wave:?}");
     assert!(wave.iter().any(|(tick, code)| *tick == released && *code == KernelRun::byte(2)), "the wave's pad is released with it: {wave:?}");
+}
+
+#[test]
+fn each_chip_and_each_run_has_the_static_values_of_its_own_firmware() {
+    // Two chips on a board have two memories, whatever their firmware: the starts each counts in a `static` value are its own
+    // (Part III §8.5.18). Both start at 0 and once more after the dip of their supply, so each counts 1 and 2; and so again
+    // in a second session of the same process, and in two sessions that run at the same time.
+    let core = "    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) { firmware: Firmware };\n    let high = Resistor(vdd, pad[40]) { r: 1k };\n    let low = Resistor(gnd, pad[41]) { r: 1k };\n";
+    let nets = "    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n";
+    let source = format!(
+        "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+         module Board(vdd: Electrical) {{\n{nets}{core}}}\n\
+         module Top() {{\n    signal vdd: Electrical;\n    let supply = Dip(vdd) {{ high: 3.3, low: 1.0, t1: 0.3e-3, t2: 0.4e-3 }};\n    \
+         let first = Board(vdd);\n    let second = Board(vdd);\n}}\n",
+        board = KernelBench::BOARD,
+        library = McuFixtureLibrary::path(McuFixtureLibrary::ALL).display(),
+    );
+    let bench = KernelBench::written(source);
+    let counts = || {
+        let run = bench.run(0.6e-3, &["Top.vdd"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        ["Top.first.mcu.core", "Top.second.mcu.core"].map(|chip| {
+            let lines = run.records.iter().filter(|record| record.instance == chip && record.stream == "serial");
+            lines.map(|record| format!("{:?}", record.fields[0].1)).collect::<Vec<_>>()
+        })
+    };
+    let wanted = ["boot 1 at 0 us", "boot 2 at 0 us"].map(|line| format!("{:?}", RecordField::Text(line.into())));
+    let own = |seen: [Vec<String>; 2]| seen.iter().for_each(|lines| assert_eq!(lines[..], wanted, "each chip counts its own starts"));
+    own(counts());
+    own(counts());
+    std::thread::scope(|scope| {
+        let running = [scope.spawn(counts), scope.spawn(counts)];
+        running.into_iter().for_each(|run| own(run.join().expect("the run ends")));
+    });
 }
 
 #[test]

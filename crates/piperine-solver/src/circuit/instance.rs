@@ -1,6 +1,9 @@
 //! `CircuitInstance` — the built, simulatable circuit: owns the bound device
 //! instances behind four contracted responsibilities (circuit state, analysis
 //! entry, live mutation; construction stays in `CircuitBuilder`).
+use std::any::Any;
+use std::sync::Arc;
+
 use crate::analyses::noise::NoiseAnalysisOptions;
 use crate::analyses::tf::TransferFunctionAnalysisOptions;
 use crate::analyses::transient::TransientAnalysisOptions;
@@ -107,9 +110,17 @@ pub struct CircuitInstance {
     /// The name each node was given to `CircuitBuilder::node` (ground excluded).
     pub(crate) node_names: Vec<(String, piperine_analog_solver::netlist::AnalogReference)>,
     is_set_up: bool,
+    /// What the devices run on that is this circuit's own (`keep`). The last field: it is dropped after the devices.
+    kept: Vec<Arc<dyn Any + Send + Sync>>,
 }
 
 impl CircuitInstance {
+    /// Holds `resource` for as long as the circuit lives, and lets it go after the devices: a device's module may be read from
+    /// what is this circuit's alone, as the private copy of an extern library is.
+    pub fn keep(&mut self, resource: Arc<dyn Any + Send + Sync>) {
+        self.kept.push(resource);
+    }
+
     // ── Circuit state ────────────────────────────────────────────────────────
     //
     // Read-only views of the built circuit's structure: the analog netlist,
@@ -508,6 +519,6 @@ impl CircuitInstance {
         abi: crate::circuit::bind::BindBound,
         recipe: crate::circuit::bind::Recipe,
     ) -> Self {
-        Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false }
+        Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false, kept: Vec::new() }
     }
 }

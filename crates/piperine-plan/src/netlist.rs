@@ -1,7 +1,9 @@
 //! `PlanNetlist::circuit`: the IR's instance table as `CircuitBuilder` calls, over whatever supplies
 //! the module of each body, and with `FusionChoice::Units` the module of each fused unit.
 
+use std::any::Any;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NetWindows, NodeRef, ValueType};
@@ -26,10 +28,24 @@ pub enum FusionChoice {
     Units(FusionModeRequest),
 }
 
+/// The module one instance is bound to, and what it runs on.
+pub struct PlacedModule {
+    /// The module.
+    pub module: &'static RawDeviceType,
+    /// What the module is read from when that is this instance's alone: the circuit holds it (`CircuitInstance::keep`).
+    pub own: Option<Arc<dyn Any + Send + Sync>>,
+}
+
 /// Who supplies the module of a body: a compiled library.
 pub trait Modules {
     /// The module of `body`; `None` for a body with nothing to run, or an id out of range.
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType>;
+
+    /// The module for one more instance of `body`; `None` where `module` is `None`. The default binds every instance of a body
+    /// to its one module. A supplier whose module has state outside its instances gives each instance a module of its own.
+    fn placed(&self, body: BodyId) -> Result<Option<PlacedModule>> {
+        Ok(self.module(body).map(|module| PlacedModule { module, own: None }))
+    }
 
     /// The fused unit of domain `domain` of the design's `FusionPlan` in mode `mode`; `None` (the default) when this
     /// supplier fuses nothing, or past its last unit: the netlist then places the domain's
@@ -161,6 +177,7 @@ impl<'a> PlanNetlist<'a> {
         let detached: BTreeMap<String, String> = units.iter().flat_map(|unit| unit.placement.internal_nets().map(|net| (net.clone(), format!("{}.{net}", FusedPlacement::path(unit.index))))).collect();
         let places = self.member_places(modules, &unit_of, units.len());
         let mut placed = vec![false; units.len()];
+        let mut own = Vec::new();
         for instance in ir.instances() {
             // a member of a placed unit is not placed; the unit stands where its first member would
             if let Some(&k) = unit_of.get(&instance.id()) {
@@ -170,7 +187,8 @@ impl<'a> PlanNetlist<'a> {
                 }
                 continue;
             }
-            let Some(module) = modules.module(instance.body().id()) else { continue };
+            let Some(PlacedModule { module, own: held }) = modules.placed(instance.body().id())? else { continue };
+            own.extend(held);
             // a port on a unit's internal net is no reader of it (the fusion plan saw none): it is given a net of its own
             let ports = self.instance_ports(instance, (&nodes, &ground), &windows).into_iter().map(|port| match port {
                 BindPort::Net(net) if detached.contains_key(&net) => BindPort::Net(detached[&net].clone()),
@@ -180,7 +198,9 @@ impl<'a> PlanNetlist<'a> {
             let values = self.instance_values(instance)?;
             builder.device(module, instance.path(), &values, &ports);
         }
-        builder.build()
+        let mut circuit = builder.build()?;
+        own.into_iter().for_each(|held| circuit.keep(held));
+        Ok(circuit)
     }
 
     /// Where each member of the `units` placed units stands among the devices when nothing is fused: the netlist

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_ir::{Body, ExternalBody, Ir};
 
-use super::Loaded;
+use super::{Loaded, PrivateCopy};
 use crate::cache::{Cache, CachedFile};
 use crate::error::TranspileError;
 
@@ -48,15 +48,30 @@ impl ExternalLibrary {
     /// only one; `E0372` naming the names the library has when there is none such, or several and no `model`.
     pub fn device_type(&self, body: Body<'_>) -> Result<&'static RawDeviceType, TranspileError> {
         let external = Self::external(body)?;
-        let names = self.names();
-        let found = match external.model.as_deref() {
-            Some(model) => self.named(model).ok_or_else(|| format!("the library has no device type `{model}` (it has {names:?})")),
-            None => match self.device_types().as_slice() {
+        Self::chosen(self.library, external).map_err(|cause| Self::failure(body, external, cause))
+    }
+
+    /// The device type the external body `body` binds, from a copy of this library that is one instance's alone.
+    pub fn private_device_type(&self, body: Body<'_>) -> Result<(PrivateCopy, &'static RawDeviceType), TranspileError> {
+        let external = Self::external(body)?;
+        let opened = PrivateCopy::open(self.copy.path()).and_then(|(copy, library)| Ok((copy, Self::chosen(library, external)?)));
+        opened.map_err(|cause| Self::failure(body, external, cause))
+    }
+
+    /// The device type of `library` that `external` names, or its only one; the cause when there is none such.
+    fn chosen(library: &'static RawLibrary, external: &ExternalBody) -> Result<&'static RawDeviceType, String> {
+        let device_types = Self::types_of(library);
+        let names: Vec<&str> = device_types.iter().map(|device_type| device_type.name().as_str()).collect();
+        match external.model.as_deref() {
+            Some(model) => {
+                let named = device_types.iter().find(|device_type| device_type.name().as_str() == model);
+                named.copied().ok_or_else(|| format!("the library has no device type `{model}` (it has {names:?})"))
+            }
+            None => match device_types.as_slice() {
                 [only] => Ok(*only),
                 _ => Err(format!("the library has {} device types ({names:?}) and the `#[link]` names no `model`", names.len())),
             },
-        };
-        found.map_err(|cause| Self::failure(body, external, cause))
+        }
     }
 
     /// The file the module links, as resolved.
@@ -71,17 +86,12 @@ impl ExternalLibrary {
 
     /// The names of the library's device types, in order.
     pub fn names(&self) -> Vec<&'static str> {
-        self.device_types().iter().map(|device_type| device_type.name().as_str()).collect()
+        Self::types_of(self.library).iter().map(|device_type| device_type.name().as_str()).collect()
     }
 
-    /// The device types of the library, in order.
-    fn device_types(&self) -> Vec<&'static RawDeviceType> {
-        (0..self.library.device_types.len()).filter_map(|i| self.library.device_types.get(i)).collect()
-    }
-
-    /// The device type named `name`.
-    fn named(&self, name: &str) -> Option<&'static RawDeviceType> {
-        self.device_types().into_iter().find(|device_type| device_type.name().as_str() == name)
+    /// The device types of `library`, in order.
+    fn types_of(library: &'static RawLibrary) -> Vec<&'static RawDeviceType> {
+        (0..library.device_types.len()).filter_map(|i| library.device_types.get(i)).collect()
     }
 
     /// The link of `body`; a body with none is not external, a transpiler defect named as such.
@@ -124,13 +134,22 @@ impl ExternalLibraries {
 
     /// The device type the external body `body` binds, from the library it links (`ExternalLibrary::device_type`).
     pub fn device_type(&self, body: Body<'_>) -> Result<&'static RawDeviceType, TranspileError> {
+        self.linked(body)?.device_type(body)
+    }
+
+    /// The device type the external body `body` binds, from a copy of the library it links that is one instance's alone
+    /// (`ExternalLibrary::private_device_type`).
+    pub fn private_device_type(&self, body: Body<'_>) -> Result<(PrivateCopy, &'static RawDeviceType), TranspileError> {
+        self.linked(body)?.private_device_type(body)
+    }
+
+    /// The library `body` links.
+    fn linked(&self, body: Body<'_>) -> Result<&ExternalLibrary, TranspileError> {
         let external = ExternalLibrary::external(body)?;
-        let library = self
-            .libraries
+        self.libraries
             .iter()
             .find(|library| library.source == external.library)
-            .ok_or_else(|| ExternalLibrary::failure(body, external, "the library was never opened (a transpiler defect)".to_string()))?;
-        library.device_type(body)
+            .ok_or_else(|| ExternalLibrary::failure(body, external, "the library was never opened (a transpiler defect)".to_string()))
     }
 
     /// The libraries opened, in the order their first module is met.
