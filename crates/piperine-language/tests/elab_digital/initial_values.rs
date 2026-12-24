@@ -95,3 +95,28 @@ fn a_connected_in_port_takes_the_connection() {
     assert_eq!(leaf.body().carriers()[0].initial_value, None);
     assert_eq!(ir.top().body().carriers()[0].initial_value, Some(TypeConstant::Integer(3)));
 }
+
+#[test]
+fn a_logic_pattern_is_judged_and_read_the_same_in_a_const_and_in_a_body() {
+    // §22.1.4 rule 2: `1x0z` is binary 0b1010 and value 0b1001, whether the literal, a named `const` or a generic function gives
+    // it; a pattern whose text or whose `N` only the elaboration knows is held to the same rule (`E0702`)
+    let items = "const WORD: str = \"1x0z\";\nconst NAMED: Logic<4> = logic(WORD);\nfn four<const N: usize>() -> Logic<N> { logic(\"1x0z\") }\nconst GENERIC: Logic<4> = four::<4>();\n";
+    for value in ["logic(\"1x0z\")", "logic(WORD)", "NAMED", "GENERIC"] {
+        let src = format!("{items}module Top() {{ signal held: Bit<Logic<4>> = {value}; }}");
+        let ir = SourceElaboration::ir(&src, "Top");
+        let start = ir.bodies().filter(|body| body.name() == "Top").flat_map(|body| body.carriers()).find(|carrier| carrier.name == "held").and_then(|carrier| carrier.initial_value);
+        let Some(TypeConstant::Aggregate(planes)) = start else { panic!("{value} is a constant struct: {start:?}") };
+        assert_eq!(ir.aggregate(planes).parts, [TypeConstant::Integer(0b1010), TypeConstant::Integer(0b1001)], "{value}");
+    }
+    // the same pattern in a body gives the same planes
+    let ir = SourceElaboration::ir("module Top() { signal held: Bit<Logic<4>>; }\ndigital for Top { on at(1n) { held <- logic(\"1x0z\"); } }", "Top");
+    assert!(ir.to_string().contains("10u4") && ir.to_string().contains("9u4"), "{ir}");
+
+    for (items, value, named) in [
+        ("const WORD: str = \"1q0z\";\nconst NAMED: Logic<4> = logic(WORD);", "NAMED", "holds `q`"),
+        ("const WORD: str = \"1x0\";\nconst NAMED: Logic<4> = logic(WORD);", "NAMED", "3 characters"),
+        ("fn four<const N: usize>() -> Logic<N> { logic(\"1x0\") }\nconst GENERIC: Logic<4> = four::<4>();", "GENERIC", "3 characters"),
+    ] {
+        InitialReading::refused(&format!("{items}\nmodule Top() {{ signal held: Bit<Logic<4>> = {value}; }}"), "E0702", &[named]);
+    }
+}

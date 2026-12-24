@@ -791,7 +791,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         match self.text_reader(expr) {
             Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
-            Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
+            Some(LanguageItem::LogicFunction) => return self.logic_value(expr, args, bindings),
             Some(LanguageItem::TableModel) => return self.table_model_value(expr, args, bindings),
             _ => {}
         }
