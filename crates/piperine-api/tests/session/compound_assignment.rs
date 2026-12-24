@@ -124,3 +124,33 @@ module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical;
 ";
     OperatingPoint::assert_nodes(source, &[("a", 610.0), ("b", 1502.0), ("c", 1502.0)]);
 }
+
+/// The derivative of an `op=` whose operands write what it reads (§1.5.12, §1.5.18), written in the `analog` block and in a `fn`: at
+/// `v(a)` = 1.3, `z[0]` is `v(a) * 2 v(a)`, with the derivative `4 v(a)` = 5.2, and `y` is `v(a) + 3 v(a)`, with the derivative 4.
+#[test]
+fn the_derivative_of_a_compound_assignment_reads_its_operands_in_order() {
+    let source = "module Src(a: Electrical) { dc: f64 = 1.3; }
+analog for Src { v(a) +> dc; }
+fn f(q: f64) -> f64 { let z = [q, 1.0]; let m = q; z[{ m = 2.0 * q; 0 }] *= m; z[0] }
+fn c(q: f64) -> f64 { let y = q; y += { y *= 3.0; y }; y }
+module M(a: Electrical, p: Electrical, q: Electrical, r: Electrical, s: Electrical, t: Electrical) { k: f64 = 2.0; }
+analog for M {
+    let z = [v(a), 1.0];
+    let m = v(a);
+    if k > 1.0 { z[{ m = 2.0 * v(a); 0 }] *= m; }
+    v(p) +> z[0];
+    v(q) +> ddx(z[0], v(a));
+    v(r) +> ddx(f(v(a)), v(a));
+    let y = v(a);
+    if v(a) > 0.1 { y += { y *= 3.0; y }; }
+    v(s) +> ddx(y, v(a));
+    v(t) +> ddx(c(v(a)), v(a));
+}
+module Top() {
+    signal a: Electrical; signal p: Electrical; signal q: Electrical; signal r: Electrical; signal s: Electrical; signal t: Electrical;
+    let x = Src(a);
+    let n = M(a, p, q, r, s, t);
+}
+";
+    OperatingPoint::assert_nodes(source, &[("p", 3.38), ("q", 5.2), ("r", 5.2), ("s", 4.0), ("t", 4.0)]);
+}

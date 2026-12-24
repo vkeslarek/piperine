@@ -28,6 +28,8 @@ use super::AnalogLowering;
 use super::analysis_constants::AnalysisConstants;
 use super::site_uses::SiteUses;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::msl::{Diagnostic, Span};
+use crate::pom::{BodyExpressionId, FileId};
 
 /// A site whose call stands in an `analog` block, by its place in its table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +48,38 @@ pub(in crate::elaboration) enum MarkedSite {
     BoundStep(u32),
     /// The placement of a hoisted module, by its frame: its value inputs that read a local of the block, in the order of their ports.
     Placement(u32),
+}
+
+impl MarkedSite {
+    /// The core primitive whose call makes the site, as the source writes it.
+    fn name(self) -> &'static str {
+        match self {
+            MarkedSite::Noise(_) => "noise",
+            MarkedSite::Delay(_) => "delay",
+            MarkedSite::Convolution(_) => "convolve",
+            MarkedSite::Limit(_) => "limit",
+            MarkedSite::Stimulus(_) => "ac_stim",
+            MarkedSite::BoundStep(_) => "bound_step",
+            MarkedSite::Placement(_) => "placed module",
+        }
+    }
+
+    /// Whether §11 rule 12 asks a constant trip count of a loop around the call. The rule names neither `ac_stim` nor `bound_step`,
+    /// which keep nothing between two solves.
+    fn unrolls_its_loop(self) -> bool {
+        !matches!(self, MarkedSite::Stimulus(_) | MarkedSite::BoundStep(_))
+    }
+}
+
+/// The call of a site in an `analog` block, not hoisted yet.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::elaboration) struct SiteCall {
+    /// The site.
+    pub(super) site: MarkedSite,
+    /// The file the call is written in.
+    pub(super) file: FileId,
+    /// Where the call stands in it.
+    pub(super) span: Span,
 }
 
 /// The value of an input where the arm its call stands in is off.
@@ -103,6 +137,8 @@ struct WalkedLoop {
     exits: Vec<ShadowLoopExit>,
     /// The locals its body declares, which nothing after the loop reads.
     declared: BTreeSet<u32>,
+    /// The first site its body calls.
+    site: Option<SiteCall>,
 }
 
 /// The walk of one top-level statement.
@@ -189,20 +225,25 @@ impl<'a> CopiedCode<'a> {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// Marks `at`, the call of `site` in an `analog` block.
-    pub(super) fn mark_site(&mut self, at: LoweredExpr, site: MarkedSite) {
-        self.state.analog.marked_sites.insert(at, site);
+    /// Marks `at`, the call `call` of a site in an `analog` block.
+    pub(super) fn mark_site(&mut self, at: LoweredExpr, call: SiteCall) {
+        self.state.analog.marked_sites.insert(at, call);
     }
 
-    /// The call of `site` in an `analog` block, marked: its `inputs` where they stand, and `read`, what the call gives.
-    pub(super) fn marked_call(&mut self, site: MarkedSite, inputs: Vec<LoweredExpr>, read: Option<Expression>, origin: IrOrigin) -> LoweredExpr {
+    /// The call of `site` the expression `written` of the file `scope` reads makes.
+    pub(super) fn site_called_at(&self, scope: &ElaboratorScope, site: MarkedSite, written: BodyExpressionId) -> SiteCall {
+        SiteCall { site, file: scope.values.file, span: self.state.design.expression_node(written).span }
+    }
+
+    /// The call `call` in an `analog` block, marked: its `inputs` where they stand, and `read`, what the call gives.
+    pub(super) fn marked_call(&mut self, call: SiteCall, inputs: Vec<LoweredExpr>, read: Option<Expression>, origin: IrOrigin) -> LoweredExpr {
         let statements = inputs.into_iter().map(|input| self.statement(Statement::Expression(input))).collect();
         let (value, value_type) = match read {
             Some(read) => (Some(self.emit(read, ValueType::F64, origin.clone())), ValueType::F64),
             None => (None, ValueType::Unit),
         };
         let marked = self.emit(Expression::Block { statements, value }, value_type, origin);
-        self.mark_site(marked, site);
+        self.mark_site(marked, call);
         marked
     }
 
@@ -258,10 +299,11 @@ impl AnalogLowering<'_, '_, '_> {
             }
             Statement::Assign { place, operator, value } => {
                 let shadowed = arm.nested && walk.uses.needs(place.local);
-                let operands: Vec<LoweredExpr> = [*value].into_iter().chain(place.index_operands()).collect();
+                let operands = statement.operands();
                 let values = self.walk_values(scope, walk, arm, &operands, shadowed);
-                if let (true, Some((value, indexes))) = (shadowed, values.as_deref().and_then(<[LoweredExpr]>::split_first)) {
-                    self.shadow_assignment(scope, walk, arm, (place, indexes), *operator, *value);
+                if let (true, Some(mut indexes), Some(at)) = (shadowed, values, operands.iter().position(|operand| operand == value)) {
+                    let value = indexes.remove(at);
+                    self.shadow_assignment(scope, walk, arm, (place, &indexes), *operator, value);
                 }
             }
             _ => {
@@ -295,8 +337,8 @@ impl AnalogLowering<'_, '_, '_> {
             if !walk.uses.reaches_site(id) && !(walk.uses.leaves(id) && !walk.loops.is_empty()) {
                 return self.walk_plain_value(scope, walk, arm, id, wanted);
             }
-            if let Some(site) = self.state.analog.marked_sites.remove(&id) {
-                self.hoist(scope, walk, arm, id, (site, wanted));
+            if let Some(call) = self.state.analog.marked_sites.remove(&id) {
+                self.hoist(scope, walk, arm, id, (call.site, wanted));
                 return wanted.then(|| self.copied(scope, walk, arm, id));
             }
             let kind = self.state.builder.expression_kind(id).cloned()?;
@@ -305,18 +347,35 @@ impl AnalogLowering<'_, '_, '_> {
                 Expression::If { condition, then, otherwise } => self.walk_choice(scope, walk, arm, (id, condition, then, otherwise), wanted),
                 Expression::Binary { operator: operator @ (BinaryOp::And | BinaryOp::Or), left, right } => self.walk_short_circuit(scope, walk, arm, (id, operator, left, right), wanted),
                 Expression::Loop { body } => {
-                    self.walk_loop(scope, walk, arm, &body);
+                    self.walk_loop(scope, walk, arm, (id, &body));
                     self.unit_where(id, wanted)
                 }
-                Expression::Break(_) | Expression::Continue => {
+                Expression::Continue => {
+                    // the code around the site runs again: the loop is no inlined call
+                    self.refuse_repeated(walk.loops.last().and_then(|walked| walked.site));
+                    arm.left = true;
+                    None
+                }
+                Expression::Break(_) => {
                     for operand in kind.operands() {
                         self.walk_value(scope, walk, arm, operand, false);
                     }
                     arm.left = true;
                     None
                 }
-                Expression::While { .. } | Expression::ForRange { .. } | Expression::Closure { .. } | Expression::Dispatch { .. } | Expression::Return(_) => {
-                    self.internal_error("a site of an `analog` block stands in a loop that is not unrolled or in a closure");
+                Expression::ForRange { ref body, .. } if !body.iter().any(|statement| walk.uses.statement_reaches_site(&self.state.builder, *statement)) => self.walk_range(scope, walk, arm, (id, &kind), wanted),
+                Expression::While { .. } | Expression::ForRange { .. } => {
+                    let call = self.first_site_in(id);
+                    self.refuse_repeated(call);
+                    None
+                }
+                Expression::Closure { .. } => {
+                    let call = self.first_site_in(id);
+                    self.refuse_in_function_value(call);
+                    None
+                }
+                Expression::Dispatch { .. } | Expression::Return(_) => {
+                    self.internal_error("a site of an `analog` block stands where the walk that hoists it does not go");
                     None
                 }
                 _ => {
@@ -424,16 +483,63 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.like(id, Expression::Binary { operator, left, right: right? }))
     }
 
-    /// The loop an inlined call that leaves early runs its body in: the body runs once, each `break` one way out of it.
-    fn walk_loop(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, body: &[LoweredStmt]) {
+    /// The `for` `id` over a range, whose bounds alone hold a site: they are read once, before the first pass, and the passes are copied
+    /// whole where they are read ahead of the statement.
+    fn walk_range(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, (id, kind): (LoweredExpr, &Expression), wanted: bool) -> Option<LoweredExpr> {
+        let copied = wanted || arm.nested && !walk.uses.needed_writes_in(&self.state.builder, id).is_empty();
+        let bounds = self.walk_values(scope, walk, arm, &kind.operands(), copied);
+        if !copied {
+            return None;
+        }
+        let form = kind.with_operands(&bounds?)?;
+        let ahead = self.like(id, form);
+        self.walk_plain_value(scope, walk, arm, ahead, wanted)
+    }
+
+    /// The first site called under `id` that is not hoisted yet, in the order the source writes them.
+    fn first_site_in(&self, id: LoweredExpr) -> Option<SiteCall> {
+        let inside = SiteUses::expressions_in(&self.state.builder, id);
+        inside.iter().filter_map(|at| self.state.analog.marked_sites.get(at)).min_by_key(|call| (call.file, call.span.start)).copied()
+    }
+
+    /// Refuses `call`, which a loop that is not unrolled runs once in each pass, where a site has one result per solve: `E0416` for a
+    /// site §11 rule 12 names, `P0001` for an `ac_stim` or a `bound_step`, which it does not.
+    pub(super) fn refuse_repeated(&mut self, call: Option<SiteCall>) {
+        let Some(SiteCall { site, file, span }) = call else {
+            self.internal_error("a loop that holds a site of an `analog` block holds no call of one");
+            return;
+        };
+        let name = site.name();
+        let diagnostic = if site.unrolls_its_loop() {
+            let message = format!("a `{name}` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
+            Diagnostic::new("E0416", message, span, format!("a `{name}` site in a loop that is not unrolled"))
+        } else {
+            Diagnostic::new("P0001", format!("a call of `{name}` in a loop whose trip count is not known at elaboration"), span, "called once in each pass").with_help("call it once outside the loop, with the value the loop computed")
+        };
+        self.report(file, diagnostic);
+    }
+
+    /// `P0001` for `call`, which stands in a closure the code calls through its value: the limiter of a `limit`, a kernel of a `convolve`.
+    fn refuse_in_function_value(&mut self, call: Option<SiteCall>) {
+        let Some(SiteCall { site, file, span }) = call else {
+            self.internal_error("a closure that holds a site of an `analog` block holds no call of one");
+            return;
+        };
+        let message = format!("a call of `{}` in a closure that is called through its value", site.name());
+        self.report(file, Diagnostic::new("P0001", message, span, "the function that takes the closure runs it").with_help("bind the call to a name outside the closure and read the name in it"));
+    }
+
+    /// The loop `id` an inlined call that leaves early runs its body in: the body runs once, each `break` one way out of it.
+    fn walk_loop(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, (id, body): (LoweredExpr, &[LoweredStmt])) {
         let (on, nested) = (arm.on, std::mem::replace(&mut arm.nested, true));
-        walk.loops.push(WalkedLoop::default());
+        let site = self.first_site_in(id);
+        walk.loops.push(WalkedLoop { site, ..WalkedLoop::default() });
         for statement in body {
             self.walk_statement(scope, walk, arm, *statement);
         }
-        let WalkedLoop { exits, declared } = walk.loops.pop().unwrap_or_default();
+        let WalkedLoop { exits, declared, .. } = walk.loops.pop().unwrap_or_default();
         if !arm.left {
-            self.internal_error("a site of an `analog` block stands in a loop that runs more than once");
+            self.refuse_repeated(site);
         }
         (arm.on, arm.nested, arm.left) = (on, nested, false);
         // the last exit taken is the innermost choice: what the locals hold is met from the end back

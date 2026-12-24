@@ -146,6 +146,11 @@ pub enum Failure {
         /// Why it did not build.
         cause: Arc<Failure>,
     },
+    /// A candidate of an optimization whose run wrote NaN for the margin of an objective or a constraint: the candidate failed.
+    NanMargin {
+        /// The target, as `objectives` or `constraints` names it.
+        target: String,
+    },
     /// An optimization ended with no candidate that meets every constraint.
     Infeasible {
         /// The constraint the best candidate misses by the most.
@@ -189,7 +194,7 @@ impl Failure {
             Failure::Backend(message) => Code::heading(message),
             Failure::Solver { error, .. } => Code::of_solver(error),
             Failure::Structure { cause, .. } => cause.code(),
-            Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Infeasible { .. } => None,
+            Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::NanMargin { .. } | Failure::Infeasible { .. } => None,
         }
     }
 
@@ -205,7 +210,7 @@ impl Failure {
             Failure::Io { .. } => "io",
             Failure::Cancelled => "cancelled",
             Failure::Structure { cause, .. } => cause.stage(),
-            Failure::Infeasible { .. } => "optimize",
+            Failure::NanMargin { .. } | Failure::Infeasible { .. } => "optimize",
         }
     }
 
@@ -239,6 +244,7 @@ impl Failure {
             Failure::Io { path, error } => Failure::Io { path: path.clone(), error: std::io::Error::new(error.kind(), error.to_string()) },
             Failure::Cancelled => Failure::Cancelled,
             Failure::Structure { values, cause } => Failure::Structure { values: values.clone(), cause: Arc::clone(cause) },
+            Failure::NanMargin { target } => Failure::NanMargin { target: target.clone() },
             Failure::Infeasible { constraint, margin, values } => Failure::Infeasible { constraint: constraint.clone(), margin: *margin, values: values.clone() },
         }
     }
@@ -387,6 +393,7 @@ impl std::fmt::Display for Failure {
             Failure::Io { path, error } => write!(f, "{}: {error}", path.display()),
             Failure::Cancelled => f.write_str("the run was cancelled"),
             Failure::Structure { values, cause } => write!(f, "the design for {values} did not build: {cause}"),
+            Failure::NanMargin { target } => write!(f, "the margin of `{target}` is NaN"),
             Failure::Infeasible { constraint, margin, values } => {
                 let at: Vec<String> = values.iter().map(|(param, value)| format!("{param} = {}", HostValue::Real(*value).shown())).collect();
                 write!(f, "no candidate meets every constraint: `{constraint}` is {} at the best one ({})", HostValue::Real(*margin).shown(), at.join(", "))

@@ -203,7 +203,7 @@ impl TangentPass {
 
     /// Holds the first and the second derivative of the `f64` program `build` writes to `first` and `second`, to the central
     /// differences of the value and of the first derivative, and its value to that of the block before the pass.
-    fn agrees(row: &str, x: f64, [first, second]: [f64; 2], build: impl Fn(&mut IrBuilder) -> Program) {
+    pub(crate) fn agrees(row: &str, x: f64, [first, second]: [f64; 2], build: impl Fn(&mut IrBuilder) -> Program) {
         let plain = Self::plain(x, &build);
         let step = 1e-6;
         let (value, slope) = Self::nth(1, x, &build);

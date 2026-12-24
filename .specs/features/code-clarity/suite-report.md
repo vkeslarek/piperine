@@ -51,7 +51,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 567 | 0 | 1 | 20389 | 135 |
-| `piperine-abi` | 2 | 101 | 101 | 0 | 4884 | 0 |
+| `piperine-abi` | 2 | 101 | 101 | 0 | 4885 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 91 | 62 | 0 | 2926 | 0 |
 | `piperine-api` | 6 | 1011 | 210 | 0 | 29424 | 172 |
@@ -60,7 +60,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-digital-solver` | 3 | 249 | 9 | 0 | 7758 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-ir` | 2 | 249 | 1 | 0 | 12805 | 0 |
+| `piperine-ir` | 2 | 252 | 1 | 0 | 12873 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
 | `piperine-language` | 17 | 2447 | 18 | 0 | 59114 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
@@ -72,8 +72,8 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-plan` | 2 | 150 | 7 | 0 | 6022 | 0 |
 | `piperine-project` | 1 | 55 | 0 | 0 | 1381 | 0 |
 | `piperine-repository-guards` | 9 | 143 | 93 | 1 | 4473 | 27 |
-| `piperine-solver` | 7 | 441 | 43 | 1 | 14460 | 1 |
-| `piperine-transpile` | 6 | 243 | 97 | 1 | 14085 | 60 |
+| `piperine-solver` | 7 | 441 | 43 | 1 | 14478 | 1 |
+| `piperine-transpile` | 6 | 243 | 97 | 1 | 14099 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
 | **total** | **84** | **7139** | **895** | **5** | **218509** | **1377** |
 
@@ -90,10 +90,10 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-api` | -20 | +783 | -211 |
 | `piperine-cli` | -7 | -25 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
-| `piperine-digital-solver` | -13 | +85 | +0 |
+| `piperine-digital-solver` | -13 | +86 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interp` | -7 | -57 | +0 |
-| `piperine-ir` | -13 | +87 | +0 |
+| `piperine-ir` | -13 | +90 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
 | `piperine-language` | -64 | +927 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |

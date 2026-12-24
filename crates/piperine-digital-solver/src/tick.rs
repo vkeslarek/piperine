@@ -33,10 +33,26 @@ pub enum Due {
 }
 
 impl TickResolution {
+    /// The count up to which `seconds / seconds_per_tick` is well under half a tick from the true quotient (2^50, about
+    /// 1.1 s at 1 fs). Past it the error of the length itself counts: the `f64` nearest 1e-15 is not 1e-15, and 8 s over it
+    /// is 7 999 999 999 999 999.
+    const QUOTIENT_LIMIT: f64 = (1_i64 << 50) as f64;
+
+    /// `seconds` as a count of ticks, not rounded. A long time is counted by the whole number of ticks in a second when
+    /// the tick is such a part of one.
+    pub fn count(&self, seconds: f64) -> f64 {
+        let quotient = seconds / self.seconds_per_tick;
+        if quotient.abs() < TickResolution::QUOTIENT_LIMIT {
+            return quotient;
+        }
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if 1.0 / per_second == self.seconds_per_tick { seconds * per_second } else { quotient }
+    }
+
     /// The tick nearest `seconds` (halves round away from zero); E0502 when it
     /// is not a representable count.
     pub fn tick_of(&self, seconds: f64) -> Result<DigitalTick, DigitalError> {
-        let count = (seconds / self.seconds_per_tick).round();
+        let count = self.count(seconds).round();
         // `i64::MAX as f64` is 2^63, which is itself out of range.
         if !count.is_finite() || count >= i64::MAX as f64 || count < i64::MIN as f64 {
             return Err(DigitalError::TickRange { code: "E0502", seconds, instance: String::new(), statement: 0, tick: 0, arms: false });
