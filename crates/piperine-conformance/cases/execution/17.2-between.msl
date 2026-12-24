@@ -1,6 +1,6 @@
 //! items: 17.2/A5, 15/I3
 //! expect: run transient stop=40n max_step=40n
-//! checks: 17.2/A5 in order, 17.2/A5 at their times, 17.2/A5 before the point
+//! checks: 15/I3, 17.2/A5 in order, 17.2/A5 at their times, 17.2/A5 before the point
 // Nothing analog reads these events, so none of 3, 5, 7 and 9 ns is a time point; the probing reaction at 20 ns is the next one.
 
 /// Four reactions written out of the order of their times. Each folds its own digit into `order` and adds up the instants that read their own time.
@@ -21,6 +21,8 @@ analog for Point { v(a) +> 1e7 * now(); }
 digital for Point {
     on at(20n) {
         require("17.2/A5 before the point", (v(a) - 0.2).abs() < 1e-9 && order > 0);
+        // each instant reads what the one before it committed
+        require("15/I3", order == 1234);
         require("17.2/A5 in order", order == 1234);
         require("17.2/A5 at their times", on_time == 4);
     }
