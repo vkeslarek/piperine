@@ -805,8 +805,9 @@ written.
 - **§8.4.4** A placement whose head is a template value, an alias or a module takes connections and a param block:
   `cell(connections) { params }` is `cell { params }(connections)`. A template value is not closed to further binding: applying it
   again binds more params, a later binding replacing an earlier one.
-- **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types and
-  directions `P`, in order. Port names do not matter. A value of type `C` is a template of such a
+- **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types `P`, in
+  order; the bound writes no direction, and each placement is judged against the directions of the module bound
+  (§8.1.11) *(question 71, decided 2026-12-24 by delegation, PARA REVISÃO)*. Port names do not matter. A value of type `C` is a template of such a
   module. A bound may combine a trait and `Fn(P)`, `N: Mosfet + Fn(Electrical, Electrical)`:
   only a module that declares `impl Mosfet for` it fits (`E0187` otherwise). An input that is a
   bundle carries its view (§7 rules 3 to 5): `Fn(Pipe)` asks for a module that has the bundle as a
