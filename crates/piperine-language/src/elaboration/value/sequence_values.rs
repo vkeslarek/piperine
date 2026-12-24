@@ -252,6 +252,18 @@ impl ValueLowering<'_, '_, '_> {
         })
     }
 
+    /// Appends to `prelude` the panic of an iteration over `range` when it lacks a bound (H.6 rule 3): `Range<T>` names a range with
+    /// any bounds, so only its value says whether it has an end.
+    pub(super) fn require_both_bounds(&mut self, range: &HeldRange, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) {
+        let bounded = self.test(BinaryOp::And, range.has_low, range.has_high, origin);
+        let text = self.state.builder.text("an iteration over a range without a lower or an upper bound (H.6 rule 3)");
+        let message = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
+        let refused = self.emit_panic(message, None, &ValueType::Unit, origin.clone());
+        let accepted = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+        let judged = self.emit(Expression::If { condition: bounded, then: accepted, otherwise: refused }, ValueType::Unit, origin.clone());
+        prelude.push(self.statement(Statement::Expression(judged)));
+    }
+
     /// The iterator value `expr` held in locals by statements of `prelude`. `None` after a diagnostic.
     pub(super) fn held_iterator(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<HeldIterator> {
         let value = self.lower_expression(scope, expr)?;

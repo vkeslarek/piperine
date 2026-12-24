@@ -119,6 +119,20 @@ fn ranges_and_iterators_are_values_of_their_types() {
 }
 
 #[test]
+fn an_iteration_over_a_range_without_a_bound_stops_the_run() {
+    // H.6 rule 3: `Range<u32>` names a range with any bounds, and one without an end yields no count of its elements
+    let design = "fn total(r: Range<u32>) -> u32 { let s = 0u32; for x in r { s += x; } s }\n\
+                  module Top() { signal o: Bit<u32> = 0; }\n\
+                  digital for Top { on at(1u) { o <- total(3u32..); } }\n";
+    let (_directory, project) = ValueDesign::project(design);
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let run = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore));
+    let failure = run.expect_err("the iteration has no end").to_string();
+    assert!(failure.contains("without a lower or an upper bound"), "{failure}");
+}
+
+#[test]
 fn a_range_assigned_or_reading_an_assigned_local_holds_its_own_value() {
     // T882 (C123): `w` assigned 1..4 sums to 6. `scaled` captures `k` 2 before it is 100: 0 + 2 + 4 = 6, and 100 more. The `match` on
     // `n` 4 gives 0..3, whose sum is 3. `closed(4)` is not empty and `closed(1)`, 5..5, is: 10
