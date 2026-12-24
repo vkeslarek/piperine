@@ -1,6 +1,6 @@
 //! The `where` of a param a hoisted placement defers (§8.1.1): its value reads a param of the placer that does not fold, so the
 //! condition cannot be judged where the placement is written. It is judged at elaboration over the default values of the placer's
-//! params, as the `where` of a placement that keeps its body is (`E0317` naming the param whose `where` failed); and it is
+//! params, a key param at the value the body is built for, as the `where` of a placement that keeps its body is (`E0317` naming the param whose `where` failed); and it is
 //! joined into the check of the placer param that makes it true or false, which the run judges again when it starts, over the
 //! values it starts with (a `--param` or a host `set` changed one).
 
@@ -24,8 +24,8 @@ pub(in crate::elaboration) struct DeferredCondition {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// The values the params of the frame `frame` take when every param of the body is at its default: the body's own params
-    /// in frame 0, and in a hoisted frame the params its placement folds plus the deferred ones, read over the caller's values.
+    /// The values the params of the frame `frame` take when every param of the body that is no key is at its default: the body's
+    /// own params in frame 0, a key at the value the body is built for, and in a hoisted frame the params its placement folds plus the deferred ones, read over the caller's values.
     /// A value that does not fold is left unbound.
     fn default_bindings(&mut self, frame: usize) -> Bindings {
         let mut bindings = self.frame_bindings(frame);
@@ -34,6 +34,10 @@ impl StructureLowering<'_, '_, '_> {
             let instance = self.state.structure.lowering.as_ref().and_then(|key| key.instance.clone());
             let plans = self.plans_of(module, instance.as_ref()).cloned().unwrap_or_default();
             for plan in plans {
+                // the body is built for the value its placement or the host gave the key
+                if bindings.get(plan.declaration).is_some() {
+                    continue;
+                }
                 if let Ok(Some(value)) = self.default_at(&plan, &bindings) {
                     self.bind_param(&mut bindings, plan.declaration, value);
                 }
