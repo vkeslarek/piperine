@@ -47,60 +47,60 @@ note 11/4	definition	b7723453fdb06023	-	-	see 11/13
 11.1.7	value	6690f23c15f9b5db	gap:V16	value	periodic small-signal linearization is not implemented
 11.1.8	value	591acc602e2df63a	test:piperine-parity/source_io::noise::one_source_read_twice_is_fully_correlated;test:piperine-parity/source_io::noise::two_sources_sharing_a_name_stay_independent	value	
 11.1.9	value	d77497de894223f4	test:piperine-parity/source_io::noise::noise_through_ddt_and_delay_takes_their_response	value	
-12/1		2e8240972fd58471			
-12/2		8cbef810001262f1			
-12.1.7		3b384fef66365fe3			
-12.1.8		492527d564534bba			proposed: test:piperine-language/types_analog::events::a_definition_and_a_commit_are_e0221
-12.1.9		e103efe7df67f0ea			proposed: test:piperine-language/types_analog::events::a_commit_of_another_type_is_e0432;test:piperine-language/types_analog::events::an_operand_of_another_type_in_a_commit_is_e0432;test:piperine-language/types_carriers::carrier_arrays::element_and_field_targets_type_their_levels
-12.1.10		92d97a40f44aa66a			proposed: test:piperine-language/types_analog::events::a_bare_settle_is_a_function_and_no_event_e0430;test:piperine/book::digital::e0430_a_bit_is_a_level_not_an_event;test:piperine/book::mixed_design::e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event;test:piperine-language/types_analog::events::a_bool_head_is_e0430
-12.1.11		7b89529e53d25d78			
-12.1.12		122ff1b51cc3cd6c			proposed: test:piperine-language/elab_analog::history::a_reaction_reads_the_derivative_site_of_the_carrier;test:piperine-transpile/digital::reaction::reactions_and_drives_read_the_environment_as_analog_code_does;test:piperine-parity/source_execution::time::a_reaction_reads_now_and_static_from_source;test:piperine-transpile/digital::amended::now_is_the_time_of_the_instant_and_of_the_solve
-12.1.13		200071fac59e7745			proposed: test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433
-12.1.14		22467b52b07b97cd			proposed: test:piperine-ir/model::carrier_arrays::an_element_commit_in_a_loop_is_one_statement;test:piperine-ir/model::control::a_commit_in_a_loop_is_one_statement;test:piperine-language/types_generics::generation::generation_in_a_digital_block_is_typed_per_iteration;test:piperine-parity/source_values::control::a_commit_in_a_reaction_loop_is_one_statement_last_write_winning
-note 12.1/1		8602017a470952a2			
-12.1.1		0fa04b1ddf667aa9			proposed: test:piperine-parity/source_execution::commits::two_commits_exchange_two_carriers;test:piperine-transpile/digital::carrier_arrays::element_reads_and_commits_compile_and_run;test:piperine-digital-solver/engine::instant::two_commits_to_one_net_settle_to_one_write;test:piperine-parity/source_carriers::carrier_arrays::an_element_given_to_an_out_port_is_driven_by_the_child
-12.1.2		01b57bf7adf6900f			proposed: test:piperine-language/elab_structure::generation::generated_reactions_are_one_per_iteration_in_source_order;test:piperine-parity/source_carriers::carrier_arrays::overlapping_commits_in_one_microstep_keep_the_last_write_per_level;test:piperine-parity/source_execution::commits::the_later_statement_wins;test:piperine-parity/source_execution::records::records_of_two_reactions_at_different_statements_keep_their_texts
-12.1.3		e5d5986fa687e57b			
-12.1.4		e88d84ee5c20b191			proposed: test:piperine-parity/source_execution::commits::two_statements_make_a_pulse;test:piperine-plan/circuit::fusion_candidates::a_commit_after_zero_is_fused_and_a_definition_after_zero_is_not;test:piperine-api/host::carrier_arrays::definitions_of_fields_and_a_delayed_drive_keep_their_values
-12.1.5		383bba857946a92f			
-12.1.6		3df6ef1eaebf6d43			
-12.1.15		1366be1e37b353cc			proposed: test:piperine-parity/source_execution::events::two_events_in_one_microstep_run_the_reaction_once_both_true
-12.1.16		248c446be462ced8			
-12.1.17		ab659de4f40a85a2			
-12.1.18		fec3b5399f431bd9			proposed: test:piperine-parity/source_execution::commits::an_unchanged_commit_fires_nothing;test:piperine-digital-solver/engine::instant::a_commit_undone_in_its_microstep_is_no_change
-12.1.20		9405271d7e4ee664			
-12.1.21		7eefe23abe0bf315			
-12.1.22		205b390cb5dc46ae			
-note 12.1/2		4df5c73bd3509165			
-13/3		070ba4416542e7f0			proposed: test:piperine-language/elab_digital::event_values::elab06_ac3_let_c_cross_x_written_body_c
-13/7		4838d481a76770b6			proposed: test:piperine-language/types_analog::events::a_function_returning_event_is_accepted_in_every_event_position;test:piperine-parity/source_execution::events::an_event_function_calling_another_fires_under_the_outer_guard;test:piperine-parity/source_execution::events::an_event_function_in_every_event_position;test:piperine-parity/source_execution::events::handshake_fires_when_request_rises_with_acknowledge_high
-13/8		5d600f32130efe77			proposed: test:piperine-language/elab_digital::event_values::an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one;test:piperine-language/elab_digital::event_values::an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is;test:piperine-language/elab_digital::event_functions::an_event_function_takes_its_values_apart;test:piperine-language/elab_digital::event_values::an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now
-13/9		92f7634457296079			proposed: test:piperine-ir/model::amendments::the_guard_of_an_event_reads_another_events_fired_never_its_own;test:piperine-language/types_analog::events::a_guard_reads_an_event_as_a_bool;test:piperine-parity/source_execution::events::a_guard_reading_events_fires_only_when_data_changed_with_enable_high_and_still;test:piperine-plan/shape::digital_shape::an_event_function_reading_another_event_runs_after_it
-13/10		3d218f429649fb76			proposed: test:piperine-language/elab_digital::event_values::elab06_ac4_cross_placed_analog_block_accept_e0443_retired;test:piperine-language/types_analog::events::a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350;test:piperine-language/types_analog::events::settle_is_an_event_in_every_event_position;test:piperine-language/types_modules::results::an_event_result_outside_an_event_position_is_e0354
-13/11		c9c2d0c639a7558d			proposed: test:piperine-language/types_analog::an_at_through_a_value_input_is_e0442_at_the_argument;test:piperine-language/types_analog::analog::a_declared_stage_is_the_result_stage;test:piperine-language/types_analog::events::a_continuous_at_is_e0442;test:piperine-language/elab_analog::operators::a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker
-13/12		e4fbd3b99d9fb7bb			
-13/13		9859846d44198797			
-13/14		9fbc4d69f753cbe4			proposed: test:piperine-digital-solver/engine::fired_nets::the_settle_phase_lists_its_reactions_the_same_way;test:piperine-digital-solver/engine::instant::a_reaction_in_the_settle_phase_is_on_settle_whatever_its_head;test:piperine-language/types_analog::events::settle_is_an_event_in_every_event_position
-13/21		4eb97175339c7d26			proposed: test:piperine-api/session::site_functions::a_host_set_of_a_param_a_delay_bound_reads_takes_effect;test:piperine-language/types_analog::a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument
-13/22		243aac333d5832a8			proposed: test:piperine-language/types_analog::stages::stage04_ac1_read_stage_intrinsic_s_result_latest_stage;test:piperine-language/std::hist01_ac6_declare_cross_limit_functions_and_above_absdelta_last_crossing_modules
-note 13/1		ce69acf6ff02c500			
-note 13/2		82c5dc57c2fc4a55			
-note 13/3		593d08775258168f			
-note 13/4		9dea6d0aeb2883e8			
-note 13/5		343e13a29c455428			
-13/1		dc59e98ea3e8bcff			proposed: test:piperine-language/elab_digital::event_functions::a_loop_the_run_decides_is_read_in_the_guard_as_the_loop_it_is;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1;test:piperine-parity/source_values::explicit::a_false_guard_runs_nothing;test:piperine-api/session::elaboration_values::a_closure_over_carriers_runs_in_the_digital_block_that_calls_it
-13/2		236fd3490d64a335			proposed: test:piperine-language/elab_digital::event_values::an_event_held_in_a_reaction_is_whether_it_fired;test:piperine-language/types_analog::events::an_event_committed_onto_a_bool_carrier_reads_as_a_bool;test:piperine-language/types_analog::events::an_event_reads_as_a_bool_in_a_reaction_body;test:piperine-parity/source_execution::events::a_committed_event_read_commits_whether_it_fired
-13/4		91e4a997b303b2ba			proposed: test:piperine-api/session::waveform_corners::a_waveform_that_began_before_time_0_is_under_way_at_it;test:piperine-parity/source_values::fixes::an_event_waits_for_an_instant_computed_over_locals;test:piperine-api/session::waveform_corners::a_pulse_train_goes_on_through_corners_that_fall_together;test:piperine-language/elab_values::value_forms::control_forms_run_or_have_their_codes
-13/5		b488a8b3e611909d			proposed: test:piperine-solver/transient::crossing_rules::a_crossing_between_operating_point_rounds_fires_in_the_later_round
-13/6		e7d616b34c763f63			proposed: test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events;test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change;test:piperine-digital-solver/plan::array_nets::an_unwritten_element_reads_its_initial_value_and_previous
-13/15		afe2b9c7482bee2a			
-13/16		3cd4bfe102cc9ffc			
-13/17		693be8d86454be4c			proposed: test:piperine-ir/model::digital::a_settle_event_is_built_checked_and_printed;test:piperine-parity/source_execution::events::settle_runs_once_per_accepted_time_point;test:piperine-transpile/digital::reaction::a_settle_event_function_fires_on_the_settle_pin_and_its_guard;test:piperine-plan/shape::digital_shape::a_guard_or_a_decision_adds_no_read_and_no_resolution_pin
-13/18		b1e6478555786d9d			proposed: test:piperine-parity/source_execution::events::two_events_in_one_microstep_run_the_reaction_once_both_true
-13/19		0496a388354ac44f			
-13/20		10e63b5a71fa8440			
-note 13/6		de17922e79f71efc			
-note 13/7		6b7509edb033f758			
+12/1	value	2e8240972fd58471	case:behavior/section_12.msl;test:piperine-language/elab_structure::generation::generated_reactions_are_one_per_iteration_in_source_order	value	
+12/2	refusable	8cbef810001262f1	case:behavior/section_12.msl	case:behavior/12_2_statement_outside_reaction.msl	
+12.1.7	refusable	3b384fef66365fe3	case:behavior/section_12.msl	case:behavior/12_1_7_in_port_target.msl	
+12.1.8	refusable	492527d564534bba	test:piperine-language/types_analog::events::a_definition_and_a_commit_are_e0221	test:piperine-language/types_analog::events::a_definition_and_a_commit_are_e0221	
+12.1.9	refusable	e103efe7df67f0ea	test:piperine-language/types_analog::events::a_commit_of_another_type_is_e0432;test:piperine-language/types_carriers::carrier_arrays::element_and_field_targets_type_their_levels	test:piperine-language/types_analog::events::a_commit_of_another_type_is_e0432;test:piperine-language/types_analog::events::an_operand_of_another_type_in_a_commit_is_e0432	
+12.1.10	refusable	92d97a40f44aa66a	test:piperine/book::digital::e0430_a_bit_is_a_level_not_an_event	test:piperine-language/types_analog::events::a_bool_head_is_e0430;test:piperine-language/types_analog::events::a_bare_settle_is_a_function_and_no_event_e0430	
+12.1.11	refusable	7b89529e53d25d78	case:behavior/section_12.msl	case:behavior/12_1_11_placement_in_reaction.msl	
+12.1.12	value	122ff1b51cc3cd6c	case:behavior/section_12.msl;test:piperine-parity/source_execution::time::a_reaction_reads_now_and_static_from_source;test:piperine-language/elab_analog::history::a_reaction_reads_the_derivative_site_of_the_carrier	value	
+12.1.13	refusable	200071fac59e7745	test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433	test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433	
+12.1.14	value	22467b52b07b97cd	test:piperine-ir/model::control::a_commit_in_a_loop_is_one_statement;test:piperine-language/types_generics::generation::generation_in_a_digital_block_is_typed_per_iteration;test:piperine-parity/source_values::control::a_commit_in_a_reaction_loop_is_one_statement_last_write_winning	value	
+note 12.1/1	definition	8602017a470952a2	-	-	see 12.1.14
+12.1.1	value	0fa04b1ddf667aa9	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::two_commits_exchange_two_carriers	value	
+12.1.2	value	01b57bf7adf6900f	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::the_later_statement_wins;test:piperine-parity/source_carriers::carrier_arrays::overlapping_commits_in_one_microstep_keep_the_last_write_per_level	value	
+12.1.3	value	e5d5986fa687e57b	case:behavior/section_12.msl	value	
+12.1.4	value	e88d84ee5c20b191	test:piperine-parity/source_execution::commits::two_statements_make_a_pulse	value	
+12.1.5	value	383bba857946a92f	case:behavior/section_12.msl	value	
+12.1.6	value	3df6ef1eaebf6d43	case:behavior/section_12.msl	value	
+12.1.15	value	1366be1e37b353cc	test:piperine-parity/source_execution::events::two_events_in_one_microstep_run_the_reaction_once_both_true	value	
+12.1.16	value	248c446be462ced8	case:behavior/section_12.msl	value	records order is Part VI §19
+12.1.17	value	ab659de4f40a85a2	case:behavior/section_12.msl;test:piperine-digital-solver/engine::instant::a_reaction_in_the_settle_phase_is_on_settle_whatever_its_head	value	
+12.1.18	value	fec3b5399f431bd9	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::an_unchanged_commit_fires_nothing	value	
+12.1.20	refusable	9405271d7e4ee664	case:behavior/section_12.msl;test:piperine-digital-solver/engine::reactions::an_infinite_delay_is_never_stored_and_a_nan_delay_is_e0435	case:behavior/12_1_20_nan_delay.msl	
+12.1.21	value	7eefe23abe0bf315	case:behavior/section_12.msl	value	
+12.1.22	value	205b390cb5dc46ae	case:behavior/section_12.msl	value	the sensitivity along a trajectory (§23.3.4) is gradients, not implemented (GAPS H8)
+note 12.1/2	definition	4df5c73bd3509165	-	-	see 12.1.2, 12.1.15, 12.1.18, 12.1.20
+13/3	value	070ba4416542e7f0	test:piperine-language/elab_digital::event_values::elab06_ac3_let_c_cross_x_written_body_c	value	
+13/7	value	4838d481a76770b6	test:piperine-parity/source_execution::events::an_event_function_in_every_event_position;test:piperine-parity/source_execution::events::handshake_fires_when_request_rises_with_acknowledge_high	value	
+13/8	refusable	5d600f32130efe77	test:piperine-language/elab_digital::event_values::an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is;test:piperine-language/elab_digital::event_values::an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one	case:behavior/13_08_event_carried.msl	
+13/9	refusable	92f7634457296079	test:piperine-language/types_analog::events::a_guard_reads_an_event_as_a_bool;test:piperine-parity/source_execution::events::a_guard_reading_events_fires_only_when_data_changed_with_enable_high_and_still	case:behavior/13_09_not_on_event_outside_guard.msl	
+13/10	refusable	3d218f429649fb76	test:piperine-language/types_analog::events::settle_is_an_event_in_every_event_position;test:piperine-language/elab_digital::event_values::elab06_ac4_cross_placed_analog_block_accept_e0443_retired	case:behavior/13_10_at_in_reaction.msl;test:piperine-language/types_analog::events::a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350	
+13/11	refusable	c9c2d0c639a7558d	test:piperine-parity/source_values::fixes::an_event_waits_for_an_instant_computed_over_locals	case:behavior/13_11_at_reads_a_probe.msl;test:piperine-language/types_analog::events::a_continuous_at_is_e0442	
+13/12	refusable	e4fbd3b99d9fb7bb	case:behavior/section_13.msl	case:behavior/13_12_cross_of_an_f64.msl	
+13/13	refusable	9859846d44198797	case:behavior/section_13.msl;test:piperine-language/elab_digital::carrier_methods::name04_ac2_changed_prev_called_field_element_discrete_carrier	case:behavior/13_13_changed_on_a_node.msl	
+13/14	value	9fbc4d69f753cbe4	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1	value	
+13/21	refusable	4eb97175339c7d26	test:piperine-api/session::site_functions::a_host_set_of_a_param_a_delay_bound_reads_takes_effect;test:piperine-language/types_analog::a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument	case:behavior/13_21_tolerance_from_a_carrier.msl	
+13/22	refusable	243aac333d5832a8	test:piperine-language/types_analog::events::a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350	case:behavior/13_22_cross_in_a_definition.msl	
+note 13/1	definition	ce69acf6ff02c500	-	-	see 13/9
+note 13/2	definition	82c5dc57c2fc4a55	-	-	see 13/11
+note 13/3	definition	593d08775258168f	-	-	see 13/14
+note 13/4	definition	9dea6d0aeb2883e8	-	-	see 13/2
+note 13/5	definition	343e13a29c455428	-	-	see 13/21
+13/1	refusable	dc59e98ea3e8bcff	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1;test:piperine-parity/source_values::explicit::a_false_guard_runs_nothing	case:behavior/13_01_not_an_event_outside_guard.msl	
+13/2	refusable	236fd3490d64a335	case:behavior/section_13.msl;test:piperine-language/types_analog::events::an_event_reads_as_a_bool_in_a_reaction_body;test:piperine-parity/source_execution::events::a_committed_event_read_commits_whether_it_fired	case:behavior/13_02_event_read_as_bool_outside_reaction.msl	
+13/4	refusable	91e4a997b303b2ba	case:behavior/section_13.msl;test:piperine-api/session::waveform_corners::a_waveform_that_began_before_time_0_is_under_way_at_it	case:behavior/13_04_at_outside_tick_range.msl	
+13/5	value	b488a8b3e611909d	case:behavior/section_13.msl;test:piperine-solver/transient::crossing_rules::a_crossing_between_operating_point_rounds_fires_in_the_later_round	value	
+13/6	value	e7d616b34c763f63	case:behavior/section_13.msl;test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events	value	
+13/15	value	afe2b9c7482bee2a	case:behavior/section_13.msl;test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events	value	
+13/16	value	3cd4bfe102cc9ffc	test:piperine-api/session::bindings::a_timed_set_fires_changed_once_at_its_time;test:piperine-api/session::bindings::a_binding_before_the_run_fires_no_changed	value	
+13/17	value	693be8d86454be4c	test:piperine-parity/source_execution::events::settle_runs_once_per_accepted_time_point	value	
+13/18	value	b1e6478555786d9d	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::two_events_in_one_microstep_run_the_reaction_once_both_true	value	
+13/19	value	0496a388354ac44f	case:behavior/section_13.msl	value	the per-analysis table is Part V §16.2
+13/20	value	10e63b5a71fa8440	gap:H8	value	the movement of an event with the params is gradients, not implemented
+note 13/6	definition	de17922e79f71efc	-	-	see 13/4
+note 13/7	definition	6b7509edb033f758	-	-	see 13/16
 14/1		8e0d15a2d83e9ef1			proposed: test:piperine-language/pom::a_continuation_variable_of_a_model_shadows_the_core_one;test:piperine-language/pom::a_model_item_named_like_a_core_primitive_of_std_shadows_it;test:piperine-language/pom::core_names_cannot_be_redeclared;test:piperine-language/std_declarations::a_model_may_declare_its_own_ddt
 14/2		f75275c4c0dcded2			
 14/3		81be7b229ed708dd			
