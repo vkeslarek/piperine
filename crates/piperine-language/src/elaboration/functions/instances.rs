@@ -42,6 +42,17 @@ impl ConcreteValue {
             GenericValue::Closure(closure) => Some(ConcreteValue::Closure(*closure)),
         }
     }
+
+    /// The argument as the generic argument it is.
+    pub(in crate::elaboration) fn generic_value(&self) -> GenericValue {
+        match self {
+            ConcreteValue::Type(ty) => GenericValue::Type(ty.clone()),
+            ConcreteValue::Const(value) => GenericValue::Const(ConstTerm::Value(*value)),
+            ConcreteValue::Bool(value) => GenericValue::Const(ConstTerm::Bool(*value)),
+            ConcreteValue::Function(function) => GenericValue::Function(*function),
+            ConcreteValue::Closure(closure) => GenericValue::Closure(*closure),
+        }
+    }
 }
 
 /// A generic function and the concrete argument of each of its parameters: what one IR function is
@@ -92,6 +103,12 @@ impl FunctionLowering<'_, '_, '_> {
         let mut arguments = Vec::new();
         for value in &recorded.arguments {
             arguments.push(self.fold_argument(value, file, span)?);
+        }
+        // an item read through a template has its type here, not where the call is checked (§8.4.8)
+        let given: Vec<GenericValue> = arguments.iter().map(ConcreteValue::generic_value).collect();
+        if let Some((_, message)) = GenericSignature::of(self.state.design, recorded.item).refused_constant(&given) {
+            self.report(file, Diagnostic::new("E0180", message, span, "a const argument of another type"));
+            return None;
         }
         let instance = FunctionInstance { item: recorded.item, arguments };
         let bindings = self.instance_bindings(&instance);

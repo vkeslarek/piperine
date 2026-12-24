@@ -515,7 +515,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
                 // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(&lift)?.map(|own| self.set_substitution(own));
+                let outer = self.lift_substitution(expr, &lift)?.map(|own| self.set_substitution(own));
                 let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
                 if let Some(outer) = outer {
                     self.set_substitution(outer);
@@ -526,11 +526,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
+    /// What the body of the `lift` of the instantiation `lift`, made at `site`, reads the parameters of its generic `impl` as: the arguments the
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
-    fn lift_substitution(&mut self, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
+    fn lift_substitution(&mut self, site: BodyExpressionId, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
         let Some(owner) = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
-        self.substitution_here(owner, &lift.arguments).map(Some)
+        self.substitution_here(site, owner, &lift.arguments).map(Some)
     }
 
     /// What `expr` folds to as it is written, before any lift.
