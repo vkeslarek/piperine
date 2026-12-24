@@ -15,7 +15,7 @@ use super::kinds::{HeldFloats, TypeKinds};
 
 /// The number of each read of a body: its params, its carriers, the time, then every probe as one.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct SourceTable {
+pub(super) struct SourceTable {
     /// How many params the body has.
     params: usize,
     /// How many carriers it has.

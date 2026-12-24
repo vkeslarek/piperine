@@ -6,7 +6,8 @@
 //! nothing of that build.
 //!
 //! - `flow`: the ways a value follows a read; `kinds`: what a value of each type can carry of a derivative;
-//! - `walk`: the walk of a body's code that finds what each value it writes follows; `body`: what it found, by the write.
+//! - `walk`: the walk of a body's code that finds what each value it writes follows; `body`: what it found, by the write;
+//! - `partials`: the partials the functions of a body declare against the reads of a request.
 //!
 //! Data path: a body's code → `BodyFlow` → `GradientReach` (what a param reaches) and `GradientReads` (what a request reads).
 
@@ -19,11 +20,13 @@ use crate::derive::Derivation;
 mod body;
 mod flow;
 mod kinds;
+mod partials;
 mod walk;
 
-pub(crate) use body::{BodyFlow, MovingRead, ReadReach};
+use body::{BodyFlow, MovingRead};
 use flow::ReadFlow;
 use kinds::TypeKinds;
+pub(crate) use partials::GradientPartials;
 use walk::FlowWalk;
 
 /// Why a param has no gradient (§21 rule 7).
@@ -181,8 +184,8 @@ impl ReadFlow {
 pub struct BodyGradientReads {
     /// The params, by index in the body: those asked and every one derived from them.
     pub params: BTreeSet<u32>,
-    /// The carriers with an `f64` in their value that a term, the input of a limit or a crossing of the body reads whole, by index
-    /// in the body. A read of one element of an array of carriers, or of what others drive, is of another pin and is not here.
+    /// The carriers with an `f64` in their value that a term, the input of a limit or a crossing of the body reads, by index in the
+    /// body. An array of carriers, whole or by one element, and what others drive are of other pins and are not here.
     pub carriers: BTreeSet<u32>,
     /// Whether one of those reads the time: an event moves the end of a step.
     pub time: bool,
@@ -226,7 +229,7 @@ impl GradientReads {
         let flow = BodyFlow::of(body);
         let read = flow.read_by_an_analog_function();
         let mut kinds = TypeKinds::of(body.ir());
-        let carriers = (0u32..).zip(body.carriers()).filter(|(index, carrier)| read.contains(flow.sources.index(MovingRead::Carrier(*index))) && kinds.floats(&carrier.value_type).real).map(|(index, _)| index).collect();
+        let carriers = (0u32..).zip(body.carriers()).filter(|(index, carrier)| carrier.count.is_none() && read.contains(flow.sources.index(MovingRead::Carrier(*index))) && kinds.floats(&carrier.value_type).real).map(|(index, _)| index).collect();
         BodyGradientReads { params: BTreeSet::new(), carriers, time: read.contains(flow.sources.index(MovingRead::Time)) }
     }
 

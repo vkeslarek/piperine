@@ -19,12 +19,14 @@
 //! (`STATIC`, then `TIME`, the readings of `is_static()` and `now()`: never a partial). A
 //! `limit` function also reads its site's `LAST` and `AGE` and the ambient `STATIC`. Partials are
 //! declared write by write, each against the differentiable reads of its own set, in read
-//! order: the order the assembly folds `Σ g·x` in.
+//! order: the order the assembly folds `Σ g·x` in. In a build with gradients the terms, the inputs of the limits and the
+//! crossings declare after them one partial against each real a request reads (`gradient`).
 
 use std::collections::BTreeSet;
 
 use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
+use crate::gradient::{BodyGradientReads, GradientPartials};
 use crate::prepared::PreparedValues;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
@@ -379,6 +381,20 @@ pub struct FunctionPlan {
     pub partials: Vec<(usize, usize)>,
     /// Per write: a `FLOW` term affine in the node potentials.
     pub affine: Vec<bool>,
+    /// The partials against the reads of a gradient request, which follow `partials` in the shape: grouped by read, then by the
+    /// real of it, each group in the order of the writes. None in a build with no request.
+    pub read_partials: Vec<ReadPartial>,
+}
+
+/// A partial against one real of a param, of a carrier or of the time (ABI §7.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadPartial {
+    /// The write, by its place in the function's writes.
+    pub write: usize,
+    /// The read, by its place in the function's reads.
+    pub read: usize,
+    /// The byte of the read's value the real starts at.
+    pub byte: u32,
 }
 
 /// A set of reads, kept in read order by `Source`'s order.
@@ -732,7 +748,14 @@ impl BodyPlan {
 
     /// Plans `body`, or names what it holds that has no layout.
     pub fn build(body: Body<'_>) -> Result<BodyPlan, PlanError> {
-        BodyPlanBuilder::new(body).build()
+        Self::differentiated(body, &BodyGradientReads::default())
+    }
+
+    /// [`BodyPlan::build`] for a build with gradients: the terms, the inputs of the limits and the crossings declare partials against
+    /// `reads` too, and nothing that reads one of its params is prepared. With no read it is `build`. A read whose derivative the
+    /// body loses on the way is refused by name.
+    pub fn differentiated(body: Body<'_>, reads: &BodyGradientReads) -> Result<BodyPlan, PlanError> {
+        BodyPlanBuilder::new(body, reads)?.build()
     }
 
     /// The `file:line:col` text of `origin`, as a shape names where a pin, term or function comes from.
@@ -816,7 +839,7 @@ impl BodyPlan {
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
     /// runs the statements that can fault.
-    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, gradient: &GradientPartials<'_>, functions: &mut Vec<FunctionPlan>) {
         if terms.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
@@ -865,6 +888,7 @@ impl BodyPlan {
             })
             .chain(std::iter::repeat_n(false, times.len() + traced.len()))
             .collect();
+        gradient.declare(&mut plan);
         Self::declare(s, pins, terms, body, "terms", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
     }
@@ -930,7 +954,7 @@ impl BodyPlan {
             }
         }
         let affine = vec![false; writes.len()];
-        FunctionPlan { mode, reads, slots, writes: writes.into_iter().map(|(t, _)| t).collect(), partials, affine }
+        FunctionPlan { mode, reads, slots, writes: writes.into_iter().map(|(t, _)| t).collect(), partials, affine, read_partials: Vec::new() }
     }
 
     /// Adds `plan` to the shape as function `name`: each read and write names the cell the plan computes for it,
@@ -960,6 +984,9 @@ impl BodyPlan {
         }
         for (w, slot) in &plan.partials {
             function.partial(writes[*w], reads[*slot]);
+        }
+        for partial in &plan.read_partials {
+            function.partial_at(writes[partial.write], 0, reads[partial.read], partial.byte);
         }
         s.function(function);
     }
@@ -1217,6 +1244,16 @@ impl BodyPlan {
     /// What each function of the shape computes, in the shape's order.
     pub fn functions(&self) -> &[FunctionPlan] {
         &self.functions
+    }
+
+    /// The carriers some function has a partial against, by index in the body: those whose value is one of the reals of generic
+    /// code. None in a build with no gradient request.
+    pub fn differentiated_carriers(&self) -> BTreeSet<u32> {
+        let carrier = |function: &FunctionPlan, partial: &ReadPartial| match function.reads.get(partial.read) {
+            Some(PlanSource::Carrier(carrier)) => Some(*carrier),
+            _ => None,
+        };
+        self.functions.iter().flat_map(|function| function.read_partials.iter().filter_map(move |partial| carrier(function, partial))).collect()
     }
 
     /// What each reaction of the shape does, in the shape's order.

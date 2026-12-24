@@ -1,6 +1,7 @@
 //! [`Constancy`]: what of a body's `analog` code is constant between two changes of its params. The decision is by what the code
 //! reads, followed through the `let`s it names and the functions it calls: a param, the temperature, the kind of the analysis and
-//! a session parameter are constant; a potential, a flow, a carrier, a site, the time and the frequency are not.
+//! a session parameter are constant; a potential, a flow, a carrier, a site, the time and the frequency are not. In a build with
+//! gradients a param the build differentiates against is not either.
 //!
 //! A mutable local is constant as a whole or not at all: its `let` and every statement of the same list that writes it are.
 
@@ -72,6 +73,8 @@ struct Binding {
 #[derive(Debug)]
 pub(super) struct Constancy<'ir> {
     ir: &'ir Ir,
+    /// The params that are not constant: those a build with gradients differentiates against.
+    moving: BTreeSet<u32>,
     /// The statements of the `analog` block, then those of the observation.
     block: Vec<StatementId>,
     /// The expressions evaluated outside the block: the inputs of the sites, then the observables.
@@ -91,13 +94,14 @@ pub(super) struct Constancy<'ir> {
 }
 
 impl<'ir> Constancy<'ir> {
-    /// What of `body` is constant.
-    pub(super) fn of(body: Body<'ir>) -> Constancy<'ir> {
+    /// What of `body` is constant while its params stand, the params `moving` aside.
+    pub(super) fn of(body: Body<'ir>, moving: &BTreeSet<u32>) -> Constancy<'ir> {
         // the observation runs for the observables a host reads alone
         let observation: &[StatementId] = if BodyPlan::carried_observables(body).is_empty() { &[] } else { body.observation() };
         let block = body.analog().unwrap_or(&[]).iter().chain(observation).copied().collect();
         let mut constancy = Constancy {
             ir: body.ir(),
+            moving: moving.clone(),
             block,
             inputs: Self::inputs_of(body),
             expressions: BTreeMap::new(),
@@ -258,6 +262,7 @@ impl<'ir> Constancy<'ir> {
             }
             Expression::Param(param) => {
                 reach.sources.insert(PlanSource::Param(*param));
+                reach.varies = self.moving.contains(param);
             }
             Expression::SessionParameter { parameter, .. } => {
                 reach.sources.insert(PlanSource::SessionParameter(*parameter));

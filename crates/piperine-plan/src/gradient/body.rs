@@ -8,7 +8,7 @@ use crate::plan::{PlanTarget, PlanTerm};
 
 /// What the reads of one body reach.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct BodyFlow {
+pub(super) struct BodyFlow {
     /// The number of each read in the sets.
     pub(super) sources: SourceTable,
     /// Per branch, the sum of its direct addends.
@@ -37,7 +37,7 @@ pub(crate) struct BodyFlow {
 
 /// A read of a body that a partial can be against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MovingRead {
+pub(super) enum MovingRead {
     /// The param at this index.
     Param(u32),
     /// The carrier at this index.
@@ -48,7 +48,7 @@ pub(crate) enum MovingRead {
 
 /// How a read reaches a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ReadReach {
+pub(super) enum ReadReach {
     /// Its tangent reaches the value.
     Carried,
     /// It moves the value and its tangent is lost on the way ([`ReadFlow::lost`]).
@@ -59,7 +59,7 @@ pub(crate) enum ReadReach {
 
 impl BodyFlow {
     /// What the reads of `body` reach.
-    pub(crate) fn of(body: Body<'_>) -> BodyFlow {
+    pub(super) fn of(body: Body<'_>) -> BodyFlow {
         FlowWalk::of(body)
     }
 
@@ -81,7 +81,7 @@ impl BodyFlow {
     }
 
     /// How `read` reaches the write `target`.
-    pub(crate) fn reach(&self, target: PlanTarget, read: MovingRead) -> ReadReach {
+    pub(super) fn reach(&self, target: PlanTarget, read: MovingRead) -> ReadReach {
         let Some(value) = self.value(target) else { return ReadReach::Still };
         let index = self.sources.index(read);
         if value.lost.contains(index) {

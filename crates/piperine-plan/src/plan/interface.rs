@@ -9,6 +9,7 @@ use piperine_ir::{Body, CarrierRole};
 use super::BodyPlan;
 use super::builder::BodyPlanBuilder;
 use crate::error::PlanError;
+use crate::gradient::BodyGradientReads;
 
 /// Which way a port of an external body carries its value, seen from the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +37,7 @@ impl BodyPlan {
             return Err(PlanError::new(body.name(), "only an external body has an interface shape".to_string()));
         }
         let ports = Self::interface_ports_of(body)?;
-        BodyPlanBuilder::new(body).interface(ports)
+        BodyPlanBuilder::new(body, &BodyGradientReads::default())?.interface(ports)
     }
 
     /// The position and direction of each port of the interface, in port order; empty for a plan that is not an
