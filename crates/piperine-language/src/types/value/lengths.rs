@@ -29,6 +29,12 @@ impl ExpressionTyping<'_, '_> {
             self.checker.mismatch_text(file, base_span, "an array", &found.name(self.checker.state.design));
             return None;
         };
+        // the elements of an array of nodes are nodes, which have no value (§6)
+        if matches!(element.innermost(), CheckedType::Node(_)) {
+            let base_span = self.state.design.expression_node(base).span;
+            self.checker.mismatch_text(file, base_span, "an array of values", &found.name(self.checker.state.design));
+            return None;
+        }
         let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(range).kind.clone() else { return None };
         let low = self.range_bound(file, lo, 0)?;
         let high = match hi {

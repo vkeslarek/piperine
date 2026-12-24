@@ -695,6 +695,38 @@ fn an_array_expression_at_an_in_port_defines_each_element_of_a_carrier_of_the_pa
 }
 
 #[test]
+fn a_range_of_elements_is_no_place() {
+    // §1.5.9: a range index is the array of the values it covers and no place, so nothing writes one, wherever the range stands in
+    // the place and whether the array is of carriers or a value one carrier holds; a carrier method finds no carrier there
+    let refused = |src: &str| ElaborationRefusals::of(src);
+    let signals = "struct Lane { out valid: Bit }\nmodule Top() { signal c: Bit = false; signal x: [Bit; 4] = [false; 4]; signal g: [[Bit; 2]; 4] = [[false; 2]; 4]; signal w: Bit<[bool; 4]> = [false; 4]; signal lanes: [Lane; 4];";
+    for (place, value) in [("x[1..3]", "[true, true]"), ("x[..]", "[true; 4]"), ("g[1..3][0]", "[true, true]"), ("g[1][0..2]", "[true, true]"), ("w[1..=2]", "[true, true]"), ("lanes[0..2].valid", "[true, true]")] {
+        for (way, text) in [("definition", format!("{signals} {place} = {value}; }}")), ("commit", format!("{signals} }}\ndigital for Top {{ on c.rise() {{ {place} <- {value}; }} }}"))] {
+            let found = refused(&text);
+            let wanted = format!("the target of a {way} is a range of elements, and a range index is not a place (§1.5.9): write each element it covers");
+            assert!(found.contains(&("E0222".to_string(), wanted)), "{place}, {way}: {found:?}");
+            assert!(found.iter().all(|(code, _)| code != "P0004" && code != "E0188"), "{place}, {way}: {found:?}");
+        }
+    }
+    let through_a_let = refused(&format!("{signals} }}\ndigital for Top {{ on c.rise() {{ let r = x; r[1..3] <- [true, true]; }} }}"));
+    assert!(through_a_let.iter().any(|(code, message)| code == "E0222" && message.contains("is not a place")), "{through_a_let:?}");
+    let head = refused("module Top() { signal x: [Bit; 4] = [false; 4]; }\ndigital for Top { on x[1..3].changed() { } }");
+    assert_eq!(head.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{head:?}");
+}
+
+#[test]
+fn a_range_of_nodes_names_no_nodes() {
+    // §1.5.9, §8.1.11: a range is an array of values, and a node has none: a port of nodes takes nodes by name or in `[a, b]`, and
+    // no probe reads one through a range
+    let parts = "module Pair(p: [Electrical; 2]) { }\nmodule One(p: Electrical) { }\n";
+    let codes = |body: &str| ElaborationRefusals::of(&format!("{parts}module Top() {{ signal n: [Electrical; 4]; {body} }}")).into_iter().map(|(code, _)| code).collect::<Vec<_>>();
+    assert_eq!(codes("let pair = Pair(n[1..3]);"), ["E0315"]);
+    assert_eq!(codes("let one = One(n[1..3][0]);"), ["E0180"]);
+    assert_eq!(codes("let r = n[1..3];"), ["E0180"]);
+    assert_eq!(codes("let pair = Pair([n[1], n[2]]);"), Vec::<String>::new());
+}
+
+#[test]
 fn an_analog_function_reads_the_carrier_an_element_of_an_array_is_given_to() {
     // §5.1.8, §3.3.6: a cell whose `analog` behavior reads its gate, given `gates[1]` of an array of carriers, elaborates: the
     // gate is a read of the cell's pin, which the placement binds to element 1 of the one carrier `gates` (no diagnostic, one

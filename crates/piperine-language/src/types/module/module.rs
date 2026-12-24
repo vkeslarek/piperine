@@ -694,6 +694,11 @@ impl ModuleTyping<'_, '_> {
             self.expressions().check(arg, port);
             return;
         }
+        if matches!(port.innermost(), CheckedType::Node(_)) && self.state.design.goes_through_a_range(arg) {
+            let message = "a range of elements is connected to a port of nodes: a range index is an array of values (§1.5.9), and a node port takes nodes, by name or in `[a, b]` (§8.1.11)".to_string();
+            self.coded(file, "E0315", span, message, "names no nodes");
+            return;
+        }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         match carrier {
