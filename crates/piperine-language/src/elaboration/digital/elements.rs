@@ -460,11 +460,7 @@ impl DigitalLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut known = Vec::with_capacity(indexes.len());
         for index in indexes {
-            let folded = match self.state.constants.value(*index, &bindings) {
-                Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
-                _ => None,
-            };
-            let Some(at) = folded else {
+            let Some(at) = self.folded_index(*index, &bindings).and_then(|at| u64::try_from(at).ok()) else {
                 let span = whole.unwrap_or(self.state.design.expression_node(*index).span);
                 self.not_folded(scope, span, what);
                 return None;

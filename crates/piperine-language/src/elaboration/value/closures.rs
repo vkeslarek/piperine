@@ -312,11 +312,15 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the closure parameter `pattern` is one an expansion binds to the argument `arg`: a name, or an array pattern of names
-    /// of nodes over an array written in place (`|[a, b]| ddt(a, b)`).
+    /// of nodes (`|[a, b]| ddt(a, b)`) over an array written in place or an array of nodes the caller names.
     pub(in crate::elaboration) fn stands_for_its_argument(&self, scope: &ElaboratorScope, pattern: PatternId, arg: BodyExpressionId) -> bool {
         match &self.state.design.pattern_node(pattern).kind {
             BodyPatternKind::Identifier { sub: None, .. } | BodyPatternKind::Wild => true,
-            BodyPatternKind::Array(names) => self.written_elements(scope, arg).is_some_and(|elements| elements.len() == names.len() && names.iter().all(|name| self.names_a_handle(*name))),
+            BodyPatternKind::Array(names) if names.iter().all(|name| self.names_a_handle(*name)) => match self.written_elements(scope, arg) {
+                Some(elements) => elements.len() == names.len(),
+                // the check matched the length of the array with the names
+                None => matches!(self.typed(arg), Some(CheckedType::Array(element, _)) if matches!(*element, CheckedType::Node(_) | CheckedType::AnyNode)),
+            },
             _ => false,
         }
     }
@@ -348,7 +352,11 @@ impl ValueLowering<'_, '_, '_> {
     fn bind_closure_parameter(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, arg: BodyExpressionId) -> bool {
         match self.state.design.pattern_node(pattern).kind.clone() {
             BodyPatternKind::Array(names) => {
-                let elements = self.written_elements(scope, arg).unwrap_or_default();
+                let Some(elements) = self.written_elements(scope, arg) else {
+                    let Some(nodes) = self.digital().element_nodes(scope, &names, arg) else { return false };
+                    nodes.into_iter().for_each(|node| node.bind(scope));
+                    return true;
+                };
                 names.into_iter().zip(elements).all(|(name, element)| self.bind_closure_parameter(scope, name, element))
             }
             BodyPatternKind::Identifier { .. } if self.names_a_handle(pattern) => {

@@ -949,7 +949,7 @@ fn sum_to(n: u32) -> u32 {
 else ([§3.3](#33-uncertainty-and-absence)). It is declared in the standard library
 ([§22.7](part_vii_stdlib.md#227-traits)):
 
-```rust
+```rust,complete
 pub trait Repr {
     const WIDTH: u32;                                   // levels occupied
     fn encode(self) -> [bool; Self::WIDTH];

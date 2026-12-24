@@ -22,7 +22,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::Bindings;
 use crate::elaboration::structure::StructureLowering;
-use piperine_ir::TypeConstant;
 
 use crate::elaboration::structure::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -362,9 +361,9 @@ impl StructureLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut ordinals = Vec::new();
         for index in indexes {
-            match self.state.constants.value(*index, &bindings) {
-                Ok(TypeConstant::Integer(ordinal)) if ordinal >= 0 => ordinals.push(ordinal as u64),
-                _ => {
+            match self.folded_index(*index, &bindings).and_then(|ordinal| u64::try_from(ordinal).ok()) {
+                Some(ordinal) => ordinals.push(ordinal),
+                None => {
                     let span = self.state.design.expression_node(*index).span;
                     self.digital().not_folded(scope, span, "the index of a generated instance");
                     return None;

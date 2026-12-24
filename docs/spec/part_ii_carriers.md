@@ -594,7 +594,7 @@ the flow of a branch.
 - **§6 rule 18.** A node's value is continuous in time except at a jump, where it has a left
   and a right value ([§15.2](part_v_execution.md#152-the-jump)).
 - **§6 rule 19.** A signal-flow node whose one potential contribution does not depend on the node's own potential within
-  the solve ([§8.3.5](part_iii_structure.md#83-instances-in-expressions)) is **explicit**: its potential is that
+  the solve ([§8.3.5](part_iii_structure.md#83-instances-inside-expressions)) is **explicit**: its potential is that
   expression, and a read of the node is a read of the expression. The solver holds no unknown and no matrix row for an explicit
   node that only its own module reads; it keeps the history of the expression for the functions that read its past in time
   (`ddt`, `delay`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads

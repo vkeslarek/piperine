@@ -767,7 +767,12 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     };
     let diode_current = diode_resistive_current + ddt(stored_diode_charge);
     let recovery_voltage = polarity_sign * v(recovery_charge);
-    let recovery_current = ddt(stored_recovery_charge);
+    // without `vp` the node is held at 0 and has no charge (`vdmosset.c` makes no node then)
+    let recovery_current = if reverse_recovery {
+        ddt(stored_recovery_charge)
+    } else {
+        0.0
+    };
 }
 
 analog for Vdmos {
@@ -1301,7 +1306,12 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     };
     let diode_current = diode_resistive_current + ddt(stored_diode_charge);
     let recovery_voltage = polarity_sign * v(recovery_charge);
-    let recovery_current = ddt(stored_recovery_charge);
+    // without `vp` the node is held at 0 and has no charge (`vdmosset.c` makes no node then)
+    let recovery_current = if reverse_recovery {
+        ddt(stored_recovery_charge)
+    } else {
+        0.0
+    };
 
     // the power `vdmosload.c` gives the junction node (`cth`, `Ith`): the channel, the drain and source resistances, the
     // body diode with its charge current and its resistance; not the gate resistance, the shunt or the gate capacitances

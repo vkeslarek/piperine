@@ -210,3 +210,45 @@ fn a_reaction_reads_the_analysis_kind() {
         assert_eq!(value(net), buck_fixture::LOW.to_vec(), "{net}");
     }
 }
+
+#[test]
+fn the_first_solve_of_an_operating_point_knows_its_analysis() {
+    // Part V §16 steps 2 and 3: the initial values are committed, then the equilibrium is solved with that state. The
+    // branch of every other analysis has no solution, so a first solve that took it would fail (E0505); an operating
+    // point after the transient takes that branch again.
+    let built = BuiltDesign::of(&EnvironmentModels::project(), "TransientOnlyBench");
+    let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+    let mut options = TransientAnalysisOptions::new(1e-6, 1e-6);
+    options.max_time_step = 1e-6;
+    let mut solver = Solver::new(circuit).with_tran_opts(options).build();
+    solver.tran().and_then(|mut transient| transient.solve()).unwrap_or_else(|error| panic!("the transient does not solve: {error}"));
+    let error = solver.dc().and_then(|mut dc| dc.solve()).expect_err("the operating point has no solution").to_string();
+    assert!(error.contains("E0505"), "the operating point does not converge: {error}");
+}
+
+#[test]
+fn a_value_that_is_not_finite_fails_the_attempt_and_not_the_operating_point() {
+    // Part V §17.1 rule 4: plain Newton runs from 0 V to near 5 V, where the current is no real number; the next stage
+    // starts from 0 V again and the plan finds the one solution, where the two currents balance.
+    let built = BuiltDesign::of(&EnvironmentModels::project(), "FarNaNBench");
+    let node = NodeIdentifier::Anonymous(built.ir.node_at("FarNaNBench.a").expect("node a").id().index());
+    let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+    let mut solver = Solver::new(circuit).build();
+    let point = solver.dc().and_then(|mut dc| dc.solve()).unwrap_or_else(|error| panic!("the operating point does not solve: {error}"));
+    let volts = point.get_node(&node).expect("v(a)");
+    let drawn = 1e-12 * ((volts / 25e-3).exp() - 1.0) * (2.0 - volts).sqrt();
+    // the current moves by 1/25m of itself per volt: solved for the voltage, the balance is held to the voltage's contract
+    let balanced = 25e-3 * ((5.0 - volts) * 1e-3 / (1e-12 * (2.0 - volts).sqrt()) + 1.0).ln();
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("a far iterate", "v(a)", Coordinate::OperatingPoint), balanced, volts);
+    assert!(drawn > 4e-3 && volts < 2.0, "the diode conducts: {volts} V, {drawn} A");
+}
+
+#[test]
+fn a_solution_with_a_charge_that_is_not_finite_is_refused() {
+    // Part V §17.1 rule 4 and ABI §9.5: an iteration of an equilibrium reads no charge, but the solution keeps it.
+    let built = BuiltDesign::of(&EnvironmentModels::project(), "ChargeNaNBench");
+    let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+    let mut solver = Solver::new(circuit).build();
+    let error = solver.dc().and_then(|mut dc| dc.solve()).expect_err("the charge at the solution is no real number").to_string();
+    assert!(error.contains("E0507") && error.contains("ChargeNaNBench.c"), "{error}");
+}

@@ -7,6 +7,7 @@
 //! constructor of a tuple, a struct or an array), each constructor keeps the rows that cover it,
 //! and the columns it opens (its fields) are judged with the rest.
 
+use crate::stack::Stack;
 use crate::pom::{DeclarationId, DeclarationKind, Design};
 
 use crate::types::value::aggregate::FieldType;
@@ -117,8 +118,17 @@ impl<'t, 'd> Coverage<'t, 'd> {
     }
 
     /// The first combination of values of the column types `tys` that no row covers, one pattern
-    /// per column; `None` when the rows cover them all.
+    /// per column; `None` when the rows cover them all, which a row of wildcards does alone. Each column is one step deeper, and a
+    /// struct of a device's parameters has hundreds.
     fn missing_rows(&self, tys: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
+        if rows.iter().any(|row| row.iter().all(|cell| matches!(cell, Covers::All))) {
+            return None;
+        }
+        Stack::deep(|| self.missing_in_columns(tys, rows))
+    }
+
+    /// [`Coverage::missing_rows`], one column at a time.
+    fn missing_in_columns(&self, tys: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
         let Some((first, rest)) = tys.split_first() else {
             return rows.is_empty().then(Vec::new);
         };

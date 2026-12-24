@@ -54,7 +54,7 @@ impl ValueLowering<'_, '_, '_> {
             return inlined;
         }
         let lowered = self.lower_slots(scope, expr, &slots)?;
-        let (id, ret) = self.functions().request_instance(function, impl_arguments)?;
+        let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, impl_arguments))?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
 
@@ -177,7 +177,7 @@ impl ValueLowering<'_, '_, '_> {
     /// that derives `Default`. A type with none of these passed the check only by a defect of the checker: `P0004`, never a zero.
     pub(super) fn lower_default_of_type(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         if let Some((function, instance)) = self.written_default_instance(scope, expr, own) {
-            let (id, ret) = self.functions().request_instance(function, instance)?;
+            let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, instance))?;
             return Some(self.emit(Expression::Call { function: id, arguments: Vec::new() }, ret, origin));
         }
         let ty = self.value_type(own)?;

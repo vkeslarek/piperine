@@ -94,6 +94,19 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
+    /// Labels with `site`, the call that left the file of `caller`, each diagnostic of another file reported since there were `before`:
+    /// the function it reaches is lowered once, where its first call stands. A call further in labelled it first; the outermost, the
+    /// user's, replaces that label.
+    pub(in crate::elaboration) fn label_first_call(&mut self, before: usize, caller: FileId, site: OuterCall) {
+        let label = self.call_label(site);
+        for found in self.state.diagnostics.iter_mut().skip(before).filter(|found| found.file != caller) {
+            let foreign = &mut found.diagnostic.foreign;
+            if foreign.iter().all(|held| held.label == label.label) {
+                *foreign = vec![label.clone()];
+            }
+        }
+    }
+
     /// The label of the call `site` in its own file.
     pub(in crate::elaboration) fn call_label(&self, site: OuterCall) -> ForeignLabel {
         let data = self.state.design.file_data(site.file);

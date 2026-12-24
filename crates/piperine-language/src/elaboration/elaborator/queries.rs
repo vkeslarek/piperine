@@ -40,6 +40,34 @@ impl<'d, 't> Elaboration<'d, 't> {
         })
     }
 
+    /// The integer the index `index` folds to over `bindings`: the index of an array of hardware, which names what it does at elaboration
+    /// (`E0188`). A `let` of a block that no statement assigns is its initializer there, as in the choice of a node (§1.4.7), so
+    /// `let other = 1 - end;` in an unrolled loop is the constant of the iteration. `None` when it does not fold.
+    pub(in crate::elaboration) fn folded_index(&mut self, index: BodyExpressionId, bindings: &Bindings) -> Option<i128> {
+        let mut known = bindings.clone();
+        self.bind_block_lets(index, &mut known);
+        match self.state.constants.value(index, &known) {
+            Ok(piperine_ir::TypeConstant::Integer(at)) => Some(at),
+            _ => None,
+        }
+    }
+
+    /// Binds in `known` each `let` of a block that `expression` reads and no statement assigns to the constant of its initializer, the
+    /// `let`s that one reads first; one that does not fold stays unbound, and so what reads it does not fold.
+    fn bind_block_lets(&mut self, expression: BodyExpressionId, known: &mut Bindings) {
+        for local in self.state.design.bindings_read_in(expression) {
+            // the evaluator reads a `let` of a module's body itself
+            if known.get(local).is_some() || self.state.types.is_assigned(local) || self.body_let_source(local).is_some() {
+                continue;
+            }
+            let Some(initializer) = self.let_initializer(local) else { continue };
+            self.bind_block_lets(initializer, known);
+            if let Ok(value) = self.state.constants.value(initializer, known) {
+                known.bind(local, value);
+            }
+        }
+    }
+
     /// The quantity the call of `callee` reads or contributes: `std`'s `flow` and `potential`, or a probe function that
     /// passes on to one (`v`, `i`); `None` for anything else.
     pub(in crate::elaboration) fn quantity_role(&self, callee: BodyExpressionId) -> Option<pom::ProbeRole> {

@@ -420,9 +420,13 @@ impl<'d> Checker<'d> {
 
     /// Demand the check of `decl` now, and of every function and constant its check reaches, before an evaluation reads
     /// them (P3.2): a length or a const argument the checker evaluates calls what it calls fully typed. `Err` with the chain
-    /// when the demand reaches a declaration whose own check is still open: the value depends on itself (§1.2.3, `E0188`).
+    /// when the demand reaches a declaration whose own check is still open: the value depends on itself (§1.2.3, `E0188`). An open
+    /// `impl` is no value: its rules read a constant it gives (`[bool; Self::WIDTH]` of its trait), and that constant is demanded itself.
     pub(super) fn demand(&mut self, decl: DeclarationId) -> Result<(), DemandChain> {
         if self.worklist.open.contains(&decl) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
+                return Ok(());
+            }
             let path: Vec<DeclarationId> = self.worklist.open.iter().chain(&self.worklist.demand_path).copied().collect();
             return DemandChain::closed_by(&path, decl).map_or(Ok(()), Err);
         }
