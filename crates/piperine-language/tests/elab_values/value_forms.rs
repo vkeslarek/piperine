@@ -93,13 +93,18 @@ fn elaboration_values_forms_run_or_have_their_codes() {
     ValueRows::refused(&ValueRows::analog("", "let z = match a { _ => 1.0 };"), "E0180", &["a value to match"]);
     // §3 rule 8: the `where` of a `fn` reads no parameter
     ValueRows::refused(&ValueRows::analog("fn f(x: f64) -> f64 where x > 0.0 { x }", "let z = f(1.0);"), "E0188", &["`where`"]);
-    // §8.4.1: a template is held by a field or a part, and placed from there
-    let holders = "module Cell(p: Electrical) { n: usize = 1; }\nstruct Kit { cell: Cell, gain: f64 }\n\
-        module Fielded(q: Electrical) { kit: Kit; let c = (kit.cell)(q); }\nmodule Paired(q: Electrical) { pair: (Cell, f64); let c = (pair.0)(q); }\n\
-        module Named(q: Electrical) { kit: Kit; let t = kit.cell; let c = t(q); }\n";
-    let placed = format!("{holders}module Top() {{ signal x: Electrical; let f = Fielded(x) {{ kit: Kit {{ cell: Cell {{ n: 7 }}, gain: 1.0 }} }}; let p = Paired(x) {{ pair: (Cell {{ n: 9 }}, 1.0) }}; let g = Named(x) {{ kit: Kit {{ cell: Cell {{ n: 5 }}, gain: 1.0 }} }}; }}");
-    let ir = SourceElaboration::ir(&placed, "Top");
-    for (path, value) in [("Top.f.c", "7"), ("Top.p.c", "9"), ("Top.g.c", "5")] {
+    // §8.4.1: a template is held by a field or a part, and placed from there, in place or through a `let`
+    let placed = "module Cell(p: Electrical) { n: usize = 1; }\nstruct Kit { cell: Cell, gain: f64 }\nstruct Case { kit: Kit }\n\
+        module Fielded(q: Electrical) { kit: Kit; let c = (kit.cell)(q); }\nmodule Named(q: Electrical) { kit: Kit; let t = kit.cell; let c = t(q); }\n\
+        module Paired(q: Electrical) { pair: (Cell, f64); let c = (pair.0)(q); }\nmodule PairedNamed(q: Electrical) { pair: (Cell, f64); let t = pair.0; let c = t(q); }\n\
+        module Listed(q: Electrical) { cells: [Cell; 2]; let c = (cells[1])(q); }\nmodule ListedNamed(q: Electrical) { cells: [Cell; 2]; let t = cells[1]; let c = t(q); }\n\
+        module Deep(q: Electrical) { case: Case; let c = (case.kit.cell)(q); }\nmodule DeepNamed(q: Electrical) { case: Case; let k = case.kit; let c = (k.cell)(q); }\n\
+        module Top() { signal x: Electrical; let a = Fielded(x) { kit: Kit { cell: Cell { n: 2 }, gain: 1.0 } }; let b = Named(x) { kit: Kit { cell: Cell { n: 3 }, gain: 1.0 } };\n\
+        let c = Paired(x) { pair: (Cell { n: 4 }, 1.0) }; let d = PairedNamed(x) { pair: (Cell { n: 5 }, 1.0) };\n\
+        let e = Listed(x) { cells: [Cell { n: 6 }, Cell { n: 7 }] }; let f = ListedNamed(x) { cells: [Cell { n: 6 }, Cell { n: 8 }] };\n\
+        let g = Deep(x) { case: Case { kit: Kit { cell: Cell { n: 9 }, gain: 1.0 } } }; let h = DeepNamed(x) { case: Case { kit: Kit { cell: Cell { n: 10 }, gain: 1.0 } } }; }";
+    let ir = SourceElaboration::ir(placed, "Top");
+    for (path, value) in [("Top.a.c", "2"), ("Top.b.c", "3"), ("Top.c.c", "4"), ("Top.d.c", "5"), ("Top.e.c", "7"), ("Top.f.c", "8"), ("Top.g.c", "9"), ("Top.h.c", "10")] {
         let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no instance `{path}`"));
         assert_eq!(instance.params().first().map(|held| held.to_string()).as_deref(), Some(value), "{path}");
     }
