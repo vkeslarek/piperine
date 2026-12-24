@@ -263,6 +263,8 @@ enum Divergence {
     Extra,
     /// The parameter `g` has the layout of a bit.
     Layout,
+    /// The parameter `g` is an array of two reals.
+    Count,
 }
 
 /// A device whose created shape diverges from its default shape as `DIVERGENCE` says.
@@ -280,6 +282,13 @@ impl Divergent {
         }
         builder.freeze().expect("a shape of parameters freezes")
     }
+
+    /// A shape whose parameter `g` has two elements.
+    fn array_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("g", &F64, Linkage::parameter()).element_count(2));
+        builder.freeze().expect("a shape of one array parameter freezes")
+    }
 }
 
 impl DeviceImplementation for Divergent {
@@ -294,6 +303,7 @@ impl DeviceImplementation for Divergent {
             Divergence::Missing => Divergent::shape(true, false, false),
             Divergence::Extra => Divergent::shape(false, false, true),
             Divergence::Layout => Divergent::shape(false, true, false),
+            Divergence::Count => Divergent::array_shape(),
         };
         Ok((Divergent, shape))
     }
@@ -309,7 +319,12 @@ fn a_created_shape_is_validated_and_checked_against_the_default_shape() {
     let module = ShapeParts::module_of::<Divergent>(&MODULE, "divergent");
     DIVERGENCE.with(|divergence| divergence.set(Divergence::None));
     assert!(DeviceHandle::create(module, &[]).is_ok(), "a shape of the default parameters is accepted");
-    let cases = [(Divergence::Missing, "lacks the parameter `g`"), (Divergence::Extra, "has the parameter `extra`"), (Divergence::Layout, "`g` has another layout")];
+    let cases = [
+        (Divergence::Missing, "lacks the parameter `g`"),
+        (Divergence::Extra, "has the parameter `extra`"),
+        (Divergence::Layout, "`g` has another layout"),
+        (Divergence::Count, "`g` has element count Some(2)"),
+    ];
     for (divergence, wanted) in cases {
         DIVERGENCE.with(|cell| cell.set(divergence));
         let error = DeviceHandle::create(module, &[]).expect_err("a shape that differs from the default shape");

@@ -1,0 +1,8 @@
+//! items: 4/1
+//! expect: refuse E0201 at 4:8
+
+nature Both;
+impl Discrete<bool> for Both {}
+impl Potential<Voltage> for Both {}
+
+module Top() { signal a: Both; }

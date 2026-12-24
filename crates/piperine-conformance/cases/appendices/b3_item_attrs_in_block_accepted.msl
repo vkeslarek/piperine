@@ -1,0 +1,9 @@
+//! items: B.3.7/12
+//! expect: accept
+
+fn f() -> u8 {
+    /// doc
+    fn g() -> u8 { 1 }
+    g()
+}
+module Top() { }

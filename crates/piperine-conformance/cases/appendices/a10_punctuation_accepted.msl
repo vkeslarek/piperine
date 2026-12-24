@@ -1,0 +1,6 @@
+//! items: A.10/3, A.10/2
+//! expect: accept
+
+const X: u8 = !1u8;
+const S: str = "$ ~";
+module Top() { }

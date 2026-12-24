@@ -1,0 +1,5 @@
+//! items: B.3.3/12
+//! expect: refuse E0311 at 4:26
+
+module M(a: Electrical = 1.0) { }
+module Top() { }

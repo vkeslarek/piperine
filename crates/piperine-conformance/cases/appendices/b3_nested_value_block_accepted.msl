@@ -1,0 +1,8 @@
+//! items: B.3.4/5
+//! expect: accept
+
+module R(p: Electrical, n: Electrical) { }
+analog for R {
+    let x = { i(p, n) +> 1.0; 2.0 };
+}
+module Top() { }

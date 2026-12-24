@@ -1,0 +1,6 @@
+//! items: 3.9.6
+//! expect: refuse E0183 at 5:16
+
+const N: u8 = 1;
+fn f() -> u8 { N = 2; N }
+module Top() {}

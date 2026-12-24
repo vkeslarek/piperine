@@ -427,6 +427,8 @@ block	device-authoring#20	da5358e5fe90e106	held	piperine/book::device_authoring:
 block	device-authoring#21	969ff1c55b1aae71	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
 block	device-authoring#22	0860209d51f09cd3	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
 block	device-authoring#23	6cc0cff950863f6f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
+block	device-authoring#24	c429b8ed00f091f1	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
+block	device-authoring#25	8b006e13b7441012	held	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	-
 block	solver#1	9be9e23368de27a3	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-
 block	solver#2	d031dd18f89b18af	shown	-	-	-
 block	solver#3	70d39bfbb0c3f342	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis op
@@ -3281,3 +3283,6 @@ claim	cli~15b545c2	15b545c27ad7e7e0	prose	-	-	A line that fails is reported on t
 claim	cli~d147e7bc	d147e7bc32640ac1	prose	-	-	The command exits with 1 when any line failed, and with 0 otherwise.
 claim	cli~e588ae90	e588ae907120884c	prose	-	-	A sweep, a Monte Carlo run or a search is not one session, so open refuses such a run and tells you to use piperine run.
 claim	cli~c8b613a3	c8b613a38081e82c	binary	piperine-cli/commands::raw::a_raw_of_dash_is_standard_output_and_holds_nothing_else	-	--raw - writes the raw file to standard output, so it can be piped, and standard output holds nothing else: the header, the records and the table of the run go to standard error. - means standard output for --raw and for --plot, so one run cannot give it to both (P0010).
+claim	device-authoring~047cdd95	047cdd95d0077e4f	prose	-	-	Section 8.1.1 is about how a call fails: it comes back with a status, and nothing else crosses the boundary.
+claim	device-authoring~e1de6922	e1de6922686ff0b1	binary	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	The function current has a value it refuses, so the check saw it fail and judged it.
+claim	device-authoring~106759a8	106759a8201e76b9	binary	piperine-cli/book::abi_check_prints_a_verdict_per_section	-	The switch BREAK_PARTIAL gives one partial of the current the wrong sign, the fault this chapter called the hardest to see.

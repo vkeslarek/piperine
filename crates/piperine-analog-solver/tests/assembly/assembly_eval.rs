@@ -5,8 +5,20 @@
 //! coordinates (C20); partials against params are not seeded in a Newton
 //! solve; a device fault reaches the caller with its code and the instance.
 
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::layout::F64;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, Write,
+};
 use piperine_device_fixtures::analog::{RecordedCall, FixtureModules};
 use piperine_device_fixtures::assembly::Circuits;
+use piperine_device_fixtures::examples::ShapeParts;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
 
@@ -84,6 +96,102 @@ fn a_non_finite_value_names_instance_cell_and_origin() {
 }
 
 #[test]
+fn a_delay_and_a_limit_that_are_not_finite_name_instance_entry_and_origin() {
+    // ABI §9.5. The term of the owner reads its pins and not the limit, so the limit alone is not finite
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(2, &[]);
+    let ends = || vec![Circuits::at(&n[0]), Circuits::at(&n[1])];
+    let run = |device, slots: Vec<f64>| {
+        let bound = Circuits::instance("top.x3", device, ends(), (0..slots.len() as u32).map(Discrete).collect());
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &net).expect("bind"));
+        for (slot, value) in slots.iter().enumerate() {
+            assembly.set_discrete(slot as u32, &Circuits::real_bytes(*value));
+        }
+        assembly.evaluate(&[0.3, 0.1], EvalCircuits::dc()).map_err(|e| e.to_string())
+    };
+    for value in [f64::NAN, f64::INFINITY] {
+        let shown = value.to_string();
+        let delay = run(m.delay_line, vec![value, 1e-6]).expect_err("a delay that is not finite");
+        for part in ["top.x3", "term `d`", "fixture:delay:T0", &shown] {
+            assert!(delay.contains(part), "`{delay}` does not name {part}");
+        }
+        let limit = run(m.owner, vec![value]).expect_err("a limit that is not finite");
+        for part in ["top.x3", "input `x`", "fixture:owner:I0", &shown] {
+            assert!(limit.contains(part), "`{limit}` does not name {part}");
+        }
+    }
+    assert!(run(m.delay_line, vec![1e-7, 1e-6]).is_ok() && run(m.owner, vec![-0.1]).is_ok());
+}
+
+/// A limit whose proposed value is the parameter `proposed`; its limited value and the term of the one function are the voltage of `p`.
+struct ProposedValueDevice;
+
+impl ProposedValueDevice {
+    /// The shape of `ProposedValueDevice`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let proposed = builder.discrete_pin(DiscretePinSpecification::new("proposed", &F64, Linkage::parameter()));
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let limit = builder.limit(LimitSpecification::new("x").origin("proposed:I0"));
+        let i = builder.term(ShapeParts::term_between("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground));
+        let mut all = FunctionSpecification::new("all");
+        all.owns_limit_correction();
+        let voltage = all.read::<f64>(Read::continuous_pin_value(p));
+        all.read::<f64>(Read::discrete_pin_value(proposed));
+        all.write::<f64>(Write::limit_proposed(limit));
+        all.write::<f64>(Write::limit_value(limit));
+        let current = all.write::<f64>(Write::term_value(i));
+        all.partial(current, voltage);
+        builder.function(all);
+        builder.freeze().expect("the shape of the device freezes")
+    }
+
+    /// The module of the device.
+    fn module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        ShapeParts::module_of::<ProposedValueDevice>(&MODULE, "proposed_value_device")
+    }
+}
+
+impl DeviceImplementation for ProposedValueDevice {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ProposedValueDevice::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ProposedValueDevice, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let voltage = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &ShapeParts::real(frame, 1)?)?;
+        frame.write(WritePosition::at(1), &voltage)?;
+        frame.write(WritePosition::at(2), &voltage)?;
+        frame.partials(&[1.0])
+    }
+}
+
+#[test]
+fn a_proposed_value_that_is_not_finite_names_instance_entry_and_origin() {
+    // ABI §9.5. The limited value and the term are finite, so the proposed value alone is not
+    let (net, n) = Circuits::netlist(1, &[]);
+    let run = |proposed: f64| {
+        let bound = Circuits::instance("top.x4", ProposedValueDevice::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &net).expect("bind"));
+        assembly.set_discrete(0, &Circuits::real_bytes(proposed));
+        assembly.evaluate(&[0.3], EvalCircuits::dc()).map_err(|e| e.to_string())
+    };
+    for value in [f64::NAN, f64::INFINITY] {
+        let refused = run(value).expect_err("a proposed value that is not finite");
+        for part in ["top.x4", "input `x`.PROPOSED", "proposed:I0", &value.to_string()] {
+            assert!(refused.contains(part), "`{refused}` does not name {part}");
+        }
+    }
+    assert!(run(0.3).is_ok());
+}
+
+#[test]
 fn a_device_fault_names_the_instance() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
@@ -144,4 +252,76 @@ impl EvalCircuits {
     fn dc() -> SolveEnvironment {
         SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-12, source_scale: 1.0 }
     }
+}
+
+/// A current source over a resistor and a diode, assembled at each iterate by one assembly, which reuses a function whose reads did not move, or
+/// by a new one, which reuses nothing.
+struct Reusing<'a> {
+    /// The assembly kept between iterates; none builds one for each.
+    kept: Option<Assembly>,
+    /// The recording tags of the source and the resistor.
+    tags: [u64; 2],
+    /// The unknowns.
+    net: &'a piperine_analog_solver::netlist::AnalogNetlist,
+    /// The bits of every iterate the solve assembled at.
+    iterates: Vec<u64>,
+}
+
+impl<'a> Reusing<'a> {
+    /// A solve that reuses, or not, with these recording tags.
+    fn new(net: &'a piperine_analog_solver::netlist::AnalogNetlist, reuse: bool, tags: [u64; 2]) -> Reusing<'a> {
+        let kept = reuse.then(|| Reusing::assembly(net, tags));
+        Reusing { kept, tags, net, iterates: Vec::new() }
+    }
+
+    /// 1 mA out of the ground into the node, 1 kohm and a diode from it to the ground.
+    fn assembly(net: &piperine_analog_solver::netlist::AnalogNetlist, tags: [u64; 2]) -> Assembly {
+        let m = FixtureModules::all();
+        let node = net.all_references().into_iter().find(|reference| reference.index().is_some()).expect("the node");
+        let src = Circuits::tagged("i1", m.source, tags[0], vec![Ground, Circuits::at(&node)], vec![Discrete(0), Discrete(1)]);
+        let res = Circuits::tagged("r1", m.counted, tags[1], vec![Circuits::at(&node), Ground], vec![Discrete(0), Discrete(2)]);
+        let diode = Circuits::instance("d1", m.plain_diode, vec![Circuits::at(&node), Ground], vec![Discrete(3)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res, diode], net).expect("bind"));
+        for (slot, value) in [(1, 1e-3), (2, 1e3), (3, 1e-14)] {
+            assembly.set_discrete(slot, &Circuits::real_bytes(value));
+        }
+        assembly
+    }
+
+    /// The bits of the solution from 0 V under the default tolerances.
+    fn solve(&mut self) -> u64 {
+        let mut solver = piperine_device_fixtures::assembly::Solver::new(self, 1, 4).expect("a pattern");
+        self.iterates.clear();
+        let (tolerances, policy) = (piperine_analog_solver::tolerances::Tolerances::default(), piperine_analog_solver::tolerances::Policy::default());
+        solver.solve_with_strategy(self, &piperine_analog_solver::convergence::NoDamping, &tolerances, &policy).expect("the solve converges")[0].to_bits()
+    }
+}
+
+impl piperine_analog_solver::math::newton_raphson::NonLinearSystem<piperine_analog_solver::netlist::AnalogReference, f64> for Reusing<'_> {
+    fn assemble(&mut self, state: &piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64>) -> piperine_analog_solver::error::Result<piperine_device_fixtures::assembly::Stamps> {
+        let iterate = piperine_device_fixtures::assembly::AssemblySolves::iterate(state);
+        self.iterates.push(iterate[0].to_bits());
+        match &mut self.kept {
+            Some(assembly) => assembly.assemble_dc(&iterate, EvalCircuits::dc()),
+            None => Reusing::assembly(self.net, self.tags).assemble_dc(&iterate, EvalCircuits::dc()),
+        }
+    }
+
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
+        self.net
+    }
+}
+
+#[test]
+fn reusing_a_function_does_not_change_what_counts_as_converged() {
+    // §17.1 rule 5: a Newton solve that reuses the outputs of a function whose reads did not move goes through the iterates of one that calls every
+    // function every time, stops at the same one and gives the same bits. The source reads its param alone: the one solve calls it once
+    let (net, _) = Circuits::netlist(1, &[]);
+    let (mut reusing, mut calling) = (Reusing::new(&net, true, [301, 302]), Reusing::new(&net, false, [303, 304]));
+    let (kept, fresh) = (reusing.solve(), calling.solve());
+    assert_eq!(kept, fresh);
+    assert_eq!(reusing.iterates, calling.iterates);
+    assert!(reusing.iterates.len() > 4, "the diode takes several iterations: {}", reusing.iterates.len());
+    assert_eq!(RecordedCall::recorded(301).len(), 1, "the outputs of the source are reused");
+    assert!(RecordedCall::recorded(303).len() >= calling.iterates.len(), "and called at every iterate by the other");
 }

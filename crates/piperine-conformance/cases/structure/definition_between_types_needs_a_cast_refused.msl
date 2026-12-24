@@ -1,0 +1,8 @@
+//! items: 8.2.6, 8.2.19
+//! expect: refuse E0337 at 7:12
+
+module Top() {
+    signal sh: [Bit; 8] = [false; 8];
+    signal byte: Bit<u8>;
+    byte = sh;
+}

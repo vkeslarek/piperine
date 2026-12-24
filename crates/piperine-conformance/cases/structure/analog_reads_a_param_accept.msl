@@ -1,0 +1,6 @@
+//! items: 9/2
+//! expect: accept
+
+module Cell(a: Electrical) { r: f64 = 1k; }
+analog for Cell { i(a, gnd) +> v(a) / r; }
+module Top() { signal n: Electrical; let c = Cell(n); }

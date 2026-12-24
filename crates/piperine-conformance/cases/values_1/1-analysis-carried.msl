@@ -1,0 +1,6 @@
+//! items: 1/9
+//! expect: refuse E0112 at 5:19
+
+module Top() {
+    signal s: Bit<Analysis>;
+}

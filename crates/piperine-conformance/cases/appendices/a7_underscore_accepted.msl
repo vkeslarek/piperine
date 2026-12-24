@@ -1,0 +1,6 @@
+//! items: A.7/1, A.7/2
+//! expect: accept
+
+const _unused: u8 = 1;
+const café: u8 = 2;
+module Top() { }

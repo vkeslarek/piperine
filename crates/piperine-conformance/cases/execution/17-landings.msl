@@ -1,0 +1,42 @@
+//! items: 17.2/2
+//! expect: run transient stop=30n max_step=25n
+//! checks: 17.2/2 a given potential, 17.2/2 a solved node
+// `settle` observes the time points: 11.3 ns and 12.1 ns are two, 13.7 ns and 14.3 ns are none. The times of the two modules differ, so neither lands for the other.
+
+/// A scheduled commit that `analog` reads makes its time a time point; one that nothing continuous reads makes none.
+module Landings(in power: Bit) {
+    signal level: Tracked;
+    signal high: Bit = false;
+    signal unread: Bit = false;
+    signal at_read: Bit<u8> = 0;
+    signal at_unread: Bit<u8> = 0;
+}
+analog for Landings { potential(level) +> if high { 1.0 } else { 0.0 }; }
+digital for Landings {
+    on init() { high <- true after 12.1n; unread <- true after 14.3n; }
+    on settle() && (now() - 12.1n).abs() < 1e-16 { at_read <- at_read + 1; }
+    on settle() && (now() - 14.3n).abs() < 1e-16 { at_unread <- at_unread + 1; }
+    on settle() && now() > 20n { require("17.2/2 a given potential", at_read == 1 && at_unread == 0); }
+}
+
+/// As `Landings`, with a load that makes the node an unknown of the solve.
+module Solved(in power: Bit) {
+    signal node: Electrical;
+    signal high: Bit = false;
+    signal unread: Bit = false;
+    signal at_read: Bit<u8> = 0;
+    signal at_unread: Bit<u8> = 0;
+}
+analog for Solved { i(node) +> v(node) - if high { 1.0 } else { 0.0 }; }
+digital for Solved {
+    on init() { high <- true after 11.3n; unread <- true after 13.7n; }
+    on settle() && (now() - 11.3n).abs() < 1e-16 { at_read <- at_read + 1; }
+    on settle() && (now() - 13.7n).abs() < 1e-16 { at_unread <- at_unread + 1; }
+    on settle() && now() > 20n { require("17.2/2 a solved node", at_read == 1 && at_unread == 0); }
+}
+
+module Top() {
+    signal power: Bit = true;
+    let landings = Landings(power);
+    let solved = Solved(power);
+}

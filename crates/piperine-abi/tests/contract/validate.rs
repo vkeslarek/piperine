@@ -404,6 +404,42 @@ impl OrderRestore {
 }
 
 #[test]
+fn each_bound_that_names_a_pin_without_a_real_is_refused_by_its_field() {
+    // V7(b): pin 1 is a boolean, pin 0 the real parameter `r`. The two other bounds of a term are cases of the test above and of
+    // `convolution`; here are the two that are left and the two tolerances of a crossing.
+    let of_term = |pin: u32| -> [(&'static str, SpecifiedShape); 2] {
+        [
+            ("maximum_delay", Cases::changed(|s| s.terms[0].maximum_delay = pin)),
+            ("compaction_relative_tolerance", Cases::changed(|s| s.terms[0].compaction_relative_tolerance = pin)),
+        ]
+    };
+    for (field, shape) in of_term(1) {
+        let refusal = shape.refusal().unwrap_or_else(|| panic!("{field} is not refused"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str(), refusal.origin.as_str()), (Rule::ValueNotAsRequired, "terms", "i", "t.msl:7:1"), "{refusal}");
+        assert!(refusal.to_string().contains(&format!("{field} names pin flag")), "{refusal}");
+    }
+    let crossing = |field: &str, pin: u32| {
+        SpecifiedShape::valid().tables_changed(|shape| {
+            let mut crossing = *shape.crossings.get(0).expect("the shape has a crossing");
+            match field {
+                "time_tolerance" => crossing.time_tolerance = pin,
+                _ => crossing.value_tolerance = pin,
+            }
+            shape.crossings = Leaked::list(vec![crossing]);
+        })
+    };
+    for field in ["time_tolerance", "value_tolerance"] {
+        let refusal = crossing(field, 1).unwrap_or_else(|| panic!("{field} is not refused"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str(), refusal.origin.as_str()), (Rule::ValueNotAsRequired, "crossings", "cross", "t.msl:13:1"), "{refusal}");
+        assert!(refusal.to_string().contains(&format!("{field} names pin flag")), "{refusal}");
+        assert_eq!(crossing(field, 0), None, "{field} names a real");
+    }
+    for (field, shape) in of_term(0) {
+        assert_ne!(shape.refusal().map(|refusal| refusal.rule), Some(Rule::ValueNotAsRequired), "{field} names a real");
+    }
+}
+
+#[test]
 fn a_session_net_linked_from_the_wrong_table_is_refused() {
     for kind in [linkage_kind::TEMPERATURE, linkage_kind::ANALYSIS_DC, linkage_kind::SESSION_PARAMETER, linkage_kind::PARAMETER] {
         let mut shape = SpecifiedShape::valid();

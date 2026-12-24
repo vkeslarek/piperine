@@ -1,0 +1,23 @@
+//! items: 3/14
+//! expect: run op
+//! checks: 3/14
+
+fn square(x: f64) -> f64 { x * x }
+
+module Top() {
+    signal node: Electrical;
+    signal value: Electrical;
+    signal slope: Electrical;
+}
+
+analog for Top {
+    v(node, gnd) +> 3.0;
+    v(value, gnd) +> square(v(node));
+    v(slope, gnd) +> ddx(square(v(node)), v(node));
+}
+
+digital for Top {
+    on settle() {
+        require("3/14", (v(value) - v(node) * v(node)).abs() < 1.0e-6 && (v(slope) - 2.0 * v(node)).abs() < 1.0e-6);
+    }
+}

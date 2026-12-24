@@ -1,0 +1,7 @@
+//! items: 5.1.5
+//! expect: refuse E0210 at 6:26
+
+module Top() {
+    signal n: Electrical;
+    signal x: Bit<f64> = v(n);
+}

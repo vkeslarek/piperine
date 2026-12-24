@@ -1,0 +1,9 @@
+//! items: 8.4.2
+//! expect: accept
+
+module Cell(a: Electrical) { r: f64; s: f64 = 2.0; o: Option<f64>; }
+module Top() {
+    signal n: Electrical;
+    let t = Cell { r: 1.0 };
+    let c = t(n);
+}

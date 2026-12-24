@@ -1,0 +1,17 @@
+//! items: 14.14.8
+//! expect: run noise top=Top output=Top.w from=1k to=10k per_decade=1
+//! row: 14.14.8: onoise at 1k is 8.467330159648303e-7 within NOISE
+//! row: 14.14.8: onoise at 10k is 1.5717672547758983e-7 within NOISE
+
+// A current noise of 1e-18 A^2/Hz into 1 kohm is 1e-6 V/sqrt(Hz) at `n`. The convolution is a first-order low-pass of 100 us, so the density at `w` is
+// 1e-6 / sqrt(1 + (2 pi f 1e-4)^2).
+module Resistor(p: Electrical) {}
+analog for Resistor { i(p) +> v(p) / 1k + noise(1.0e-18, "n"); }
+
+module Top() {
+    signal n: Electrical;
+    signal w: Electrical;
+    let r = Resistor(n);
+    let y = convolve(n, |lag| lag - 1.0e-4 * (1.0 - (-lag / 1.0e-4).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1.0e-4; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+analog for Top { v(w) +> y; }

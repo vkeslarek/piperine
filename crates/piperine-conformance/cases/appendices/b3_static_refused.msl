@@ -1,0 +1,5 @@
+//! items: note B.3.6/2
+//! expect: refuse E0903 at 4:1
+
+static K: u8 = 1;
+module Top() { }

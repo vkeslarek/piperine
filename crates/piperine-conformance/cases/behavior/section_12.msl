@@ -1,0 +1,85 @@
+//! items: 12/1, 12/2, 12.1.1, 12.1.2, 12.1.3, 12.1.5, 12.1.6, 12.1.7, 12.1.11, 12.1.12, 12.1.16, 12.1.17, 12.1.18, 12.1.20, 12.1.21, 12.1.22
+//! expect: run transient top=Top stop=10n max_step=1n
+//! checks: 12/1, 12/2, 12.1.1, 12.1.2 order, 12.1.3, 12.1.5, 12.1.6, 12.1.7, 12.1.11, 12.1.12, 12.1.16, 12.1.17 next, 12.1.17 later, 12.1.18, 12.1.20, 12.1.21, 12.1.22
+
+module Stage(in go: Bit, out a: Bit<u8> = 0) {}
+digital for Stage {
+    on go.rise() {
+        a <- 7;
+    }
+}
+
+module Top() {
+    signal x: Electrical;
+    signal seen: Electrical;
+    signal go: Bit = false;
+    signal held: Bit<f64> = 0.0;
+    signal a: Bit<u8> = 1;
+    signal b: Bit<u8> = 2;
+    signal order: Bit<u8> = 0;
+    signal lanes: [Bit<u8>; 3] = [0; 3];
+    signal forever: Bit = false;
+    signal late: Bit = false;
+    signal immediate: Bit = false;
+    signal changes: Bit<u8> = 0;
+    signal looped: Bit<u8> = 0;
+    signal first: Bit<u8> = 0;
+    signal second: Bit<u8> = 0;
+    signal probed: Bit<f64> = 0.0;
+    signal driven: Bit<u8>;
+    let stage = Stage(go, driven);
+}
+analog for Top {
+    v(x) +> now() * 1.0e9;
+    v(seen) +> held;
+}
+digital for Top {
+    for k in 0..3 {
+        on go.rise() {
+            lanes[k] <- k as u8 + 1;
+        }
+    }
+    on at(1n) {
+        a <- b;
+        b <- a;
+        go <- true;
+        order <- 1;
+        order <- 2;
+        forever <- true after 1.0 / 0.0;
+        late <- true after 2n;
+        immediate <- true after 0.0;
+        let n: u8 = 0;
+        for i in 0..3 {
+            n += 1;
+        }
+        looped <- n;
+        first <- 1;
+        probed <- v(x) + temperature().unwrap_or(300.0) - 300.0;
+    }
+    on immediate.changed() {
+        changes <- changes + 1;
+    }
+    on at(2n) {
+        second <- first + 1;
+        held <- 2.5;
+    }
+    on at(5n) {
+        require("12/1", lanes[0] == 1 && lanes[1] == 2 && lanes[2] == 3);
+        require("12/2", looped == 3);
+        require("12.1.1", a == 2 && b == 1);
+        require("12.1.2 order", order == 2);
+        require("12.1.3", driven == 7);
+        require("12.1.5", (probed - 1.0).abs() < 1.0e-9);
+        require("12.1.6", looped == 3);
+        require("12.1.7", a == 2);
+        require("12.1.11", looped == 3);
+        require("12.1.12", (probed - 1.0).abs() < 1.0e-9);
+        require("12.1.16", first == 1 && second == 2);
+        require("12.1.17 next", immediate);
+        require("12.1.17 later", late);
+        require("12.1.18", changes == 2);
+        require("12.1.20", !forever);
+        require("12.1.21", late);
+        require("12.1.22", (v(seen) - 2.5).abs() < 1.0e-9);
+    }
+}

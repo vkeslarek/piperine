@@ -1,0 +1,6 @@
+//! items: 4/1
+//! expect: refuse E0201 at 4:8
+
+nature Neither;
+
+module Top() { signal a: Neither; }

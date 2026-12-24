@@ -53,10 +53,12 @@ A digital-only domain of a design may run as one device instead of one device pe
 | --- | --- |
 | `piperine` | Root package: re-exports `piperine-api` unchanged. |
 | `piperine-abi` | The device ABI; a leaf crate. |
+| `piperine-abi-conformance` | The checks a device library is held to from outside, over a library a loader opened. |
 | `piperine-abi-macros` | The attributes that write the bookkeeping of a device; the one crate that may define macros. |
 | `piperine-analog-solver` | The continuous side: MNA, Newton, TR-BDF2, crossings. |
 | `piperine-api` | The host library; every rule of what a run prints or judges. |
 | `piperine-cli` | The `piperine` binary, a shell over the api. |
+| `piperine-conformance` | Test-only: the conformance suite of the specification: the ledger of its rules, the cases and the oracles. |
 | `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end suites share. |
 | `piperine-digital-solver` | The discrete side: byte nets, commit queue, instants, microsteps. |
 | `piperine-heap-fixtures` | Test-only: the counting allocator that bounds a run's memory. |

@@ -1,0 +1,8 @@
+//! items: 7/1
+//! expect: refuse E0260 at 4:32
+
+struct Mixed { out valid: Bit, depth: u8 }
+
+module Top() {
+    signal m: Mixed;
+}

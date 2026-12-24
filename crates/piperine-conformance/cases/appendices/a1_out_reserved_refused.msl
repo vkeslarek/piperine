@@ -1,0 +1,8 @@
+//! items: note A.1/2
+//! expect: refuse E0903 at 7:12
+
+nature Bit;
+impl Discrete<bool> for Bit {}
+module Gate() {
+    signal out: Bit = false;
+}

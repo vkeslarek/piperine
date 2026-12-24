@@ -1,0 +1,4 @@
+//! items: 22.1.9/3
+//! expect: refuse E0180 at 4:33
+// §22.1.9 rule 3: `Div` is not declared.
+module Top() { p: SFix<16, 4> = SFix::<16, 4>::from(1.0) / SFix::<16, 4>::from(2.0); }

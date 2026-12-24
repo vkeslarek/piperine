@@ -1,0 +1,8 @@
+//! items: 8/4
+//! expect: accept
+
+module Depth<const N: u32>(a: Electrical) where N >= 2 { }
+module Top() {
+    signal a: Electrical;
+    let d = Depth::<4>(a);
+}

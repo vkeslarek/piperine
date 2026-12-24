@@ -1,0 +1,8 @@
+//! items: 8.1.1
+//! expect: refuse E0318 at 5:30
+
+module Cell() {
+    lo: f64 = 0.0 where lo < hi;
+    hi: f64 = 1.0;
+}
+module Top() { }

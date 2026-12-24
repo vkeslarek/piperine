@@ -1,0 +1,106 @@
+//! items: 12/1, 12.1.2, 12.1.3, 12.1.16, 12.1.17, 13/15
+//! expect: run transient top=Top stop=10n max_step=1n
+//! checks: 12/1, 12.1.2 made, 12.1.2 statement, 12.1.2 reaction, 12.1.2 levels, 12.1.3, 12.1.16, 12.1.17 next, 12.1.17 tick, 12.1.17 settle, 13/15 definition, 13/15 resolved
+
+// Takes the other's value on the edge: two of them on one edge exchange their values, whichever is written first.
+module Take(in go: Bit, in other: Bit<u8>, out mine: Bit<u8> = 0) { start: u8; }
+digital for Take {
+    on init() { mine <- start; }
+    on go.rise() { mine <- other; }
+}
+
+// A resolved net of numbers that add up: two drives of 1 that commit in one microstep change its value once, from 0 to 2.
+nature Total;
+impl Discrete<f64> for Total {}
+impl Resolve<f64> for Total {
+    fn resolve<const N: usize>(drives: [f64; N]) -> f64 { drives.iter().sum() }
+}
+
+module Pull(in go: Bit, line: Total = 0.0) {}
+digital for Pull {
+    on go.rise() { line <- 1.0; }
+}
+
+module Top() {
+    signal x: Electrical;
+    signal go: Bit = false;
+    // generated reactions, one per iteration in the order of the unrolling
+    signal unrolled: Bit<u8> = 0;
+    // made at 2 ns after 3 ns, written first; made at 1 ns after 4 ns: both apply at 5 ns
+    signal made: Bit<u8> = 0;
+    signal looped: Bit<u8> = 0;
+    signal later: Bit<u8> = 0;
+    signal lanes: [Bit<u8>; 2] = [0; 2];
+    signal p: Bit<u8>;
+    signal q: Bit<u8>;
+    signal r: Bit<u8>;
+    signal s: Bit<u8>;
+    let first = Take(go, q, p) { start: 1 };
+    let second = Take(go, p, q) { start: 2 };
+    // the same pair, the instances written the other way round
+    let fourth = Take(go, r, s) { start: 2 };
+    let third = Take(go, s, r) { start: 1 };
+    // two reactions of one module on one event, in both source orders
+    signal a: Bit<u8> = 1;
+    signal b: Bit<u8> = 2;
+    signal c: Bit<u8> = 1;
+    signal d: Bit<u8> = 2;
+    signal near: Bit = false;
+    signal near_at: Bit<f64> = 0.0;
+    signal rounded: Bit = false;
+    signal rounded_at: Bit<f64> = 0.0;
+    signal settled: Bit = false;
+    signal settled_at: Bit<f64> = 0.0;
+    signal doubled: Bit<u8>;
+    signal doubles: Bit<u8> = 0;
+    signal line: Total;
+    signal pulls: Bit<u8> = 0;
+    signal level: Bit<f64> = 0.0;
+    let pull = Pull(go, line);
+    let other = Pull(go, line);
+    doubled = unrolled + unrolled;
+}
+analog for Top {
+    v(x) +> unrolled as f64 + now() * 1.0e9;
+}
+digital for Top {
+    on at(1n) {
+        go <- true;
+        made <- 1 after 4n;
+        for i in 0..3 {
+            looped <- i as u8 + 1;
+        }
+        near <- true;
+        rounded <- true after 1.0000004n;
+    }
+    on at(2n) { made <- 2 after 3n; }
+    on at(1n) { later <- 1; lanes[0] <- 7; }
+    on at(1n) { later <- 2; lanes[1] <- 8; }
+    for k in 0..3 {
+        on go.rise() { unrolled <- k as u8 + 1; }
+    }
+    on go.rise() { a <- b; }
+    on go.rise() { b <- a; }
+    on go.rise() { d <- c; }
+    on go.rise() { c <- d; }
+    on near.rise() { near_at <- now(); }
+    on rounded.rise() { rounded_at <- now(); }
+    on settle() && (now() - 1.0n).abs() < 1.0e-18 { settled <- true; }
+    on settled.rise() { settled_at <- now(); }
+    on doubled.changed() && now() > 0.0 { doubles <- doubles + 1; }
+    on line.changed() && now() > 0.0 { pulls <- pulls + 1; level <- line; }
+    on at(9n) {
+        require("12/1", unrolled == 3);
+        require("12.1.2 made", made == 2);
+        require("12.1.2 statement", looped == 3);
+        require("12.1.2 reaction", later == 2);
+        require("12.1.2 levels", lanes[0] == 7 && lanes[1] == 8);
+        require("12.1.3", p == 2 && q == 1 && r == 2 && s == 1);
+        require("12.1.16", a == 2 && b == 1 && c == 2 && d == 1);
+        require("12.1.17 next", near && near_at == 1.0n);
+        require("12.1.17 tick", (rounded_at - 2.0n).abs() < 1.0e-18);
+        require("12.1.17 settle", settled && settled_at > 1.0n);
+        require("13/15 definition", doubles == 1);
+        require("13/15 resolved", pulls == 1 && level == 2.0);
+    }
+}

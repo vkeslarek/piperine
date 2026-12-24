@@ -227,6 +227,32 @@ fn setup_hold_and_stable_fail_exactly_on_their_violations() {
     assert!(MonitorSchedule::hold_checks().iter().any(|(_, pass)| !pass) && MonitorSchedule::hold_checks().iter().any(|(_, pass)| *pass));
 }
 
+#[test]
+fn setup_hold_and_min_pulse_at_the_edges_of_their_rules() {
+    // §22.5.5 rule 2, §22.5.6 rule 2, §22.5.7 rule 2. By hand, with `ts` = `th` = 5 ns and `w` = 1.5 ns, `clk` rising at 20
+    // and 40 ns and `d` changing at 1, 20, 38 and 40 ns (20 and 40 in the microstep of a rise):
+    // `Setup`: at 20 `since(d)` has not recorded that change, so `d` was stable for 20 - 1 = 19 ns: a pass (recorded, it
+    // would be 0); at 40 it was stable for 40 - 38 = 2 ns: a failure.
+    // `Hold`: a change in the edge's own microstep is a violation, at 20 and at 40, although `since(clk)` there still reads
+    // 20 and 10 ns, both over `th`; the changes at 1 and 38 come while `clk` is low and are no check.
+    // `MinPulse`: the change at 1 ns is 1 ns after time 0, under `w`: a failure; the first commit passes (`since` is
+    // `inf`), and so do 19, 18 and 2 ns.
+    let records = StdModels::records("monitor_edges.msl", "EdgeBench", 60e-9, 1e-9);
+    let expected: [(&str, &[(f64, bool)]); 3] = [
+        ("setup", &[(20e-9, true), (40e-9, false)]),
+        ("hold", &[(20e-9, false), (40e-9, false)]),
+        ("min_pulse", &[(0.0, true), (1e-9, false), (20e-9, true), (38e-9, true), (40e-9, true)]),
+    ];
+    for (name, wanted) in expected {
+        let seen = StdModels::checks_named(&records, name);
+        assert_eq!(seen.len(), wanted.len(), "{name}: {seen:?}");
+        for ((time, pass), (instant, expected)) in seen.iter().zip(wanted) {
+            assert!(Section22::same_reading(*time, *instant), "{name} checked at {instant}: {time}");
+            assert_eq!(pass, expected, "{name} at {instant}");
+        }
+    }
+}
+
 /// What the benches of `inertial.msl` record, as the variant names Rust writes for its own values.
 struct InertialLabels;
 

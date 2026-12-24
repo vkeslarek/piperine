@@ -1,0 +1,13 @@
+//! items: H.10/2
+//! expect: refuse E0187 at 9:1
+
+struct Grams { count: u8 }
+
+impl Add for Grams {
+    fn add(self, rhs: Grams) -> Grams { self }
+}
+impl Add<Grams, u8> for Grams {
+    fn add(self, rhs: Grams) -> u8 { self.count }
+}
+
+module Top() { }

@@ -1,0 +1,9 @@
+//! items: 6/9
+//! expect: refuse E0241 at 8:5
+
+module Top() {
+    signal n: Electrical;
+}
+analog for Top {
+    i(n, n) +> 1.0;
+}

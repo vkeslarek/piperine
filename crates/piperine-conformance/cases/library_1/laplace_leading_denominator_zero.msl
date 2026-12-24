@@ -1,0 +1,4 @@
+//! items: 22.2.14/3
+//! expect: refuse E0317 at 4:24
+// §22.2.14 rule 3: `den[D - 1]` must be non-zero.
+module Top() { let y = laplace_nd::<1, 2>(1.0) { num: [1.0], den: [1.0, 0.0] }; }

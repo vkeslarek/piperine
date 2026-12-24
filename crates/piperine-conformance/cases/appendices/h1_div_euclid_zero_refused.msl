@@ -1,0 +1,6 @@
+//! items: H.1/13
+//! expect: refuse E0104 at 5:13
+
+module Top() {
+    k: i8 = 5i8.div_euclid(0i8);
+}

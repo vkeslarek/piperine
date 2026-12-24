@@ -1,0 +1,112 @@
+//! items: 17.2/4, 17.2/5, 17.3/1, 17.3/3, 17.3/4, 17.3/6, 17.3/7, note 17.3/2
+//! expect: run transient stop=100n max_step=25n
+//! checks: 17.2/4, 17.2/5 before, 17.2/5 after, 17.3/1, 17.3/3, 17.3/4 order, 17.3/4 together, 17.3/6, 17.3/7, note 17.3/2
+// The steps may be 25 ns wide, so every time below that is exact is one the solver landed on.
+
+/// 1 V per 100 ns.
+module Ramp(a: Electrical) {}
+analog for Ramp { v(a) +> 1e7 * now(); }
+
+/// Four thresholds of the ramp inside one wide step: 0.51 V, 0.53 V twice, 0.55 V. They are met in the order of time; the two equal ones fire in one
+/// microstep; each fires where the ramp has passed its threshold, within `ttol` (1 ps) and one tick of the exact time.
+module Thresholds(a: Electrical) {
+    signal low: Tracked;
+    signal middle: Tracked;
+    signal twin: Tracked;
+    signal high: Tracked;
+    signal order: Bit<u16> = 0;
+    signal last: Bit<f64> = 0.0;
+}
+analog for Thresholds {
+    potential(low) +> v(a) - 0.51;
+    potential(middle) +> v(a) - 0.53;
+    potential(twin) +> v(a) - 0.53;
+    potential(high) +> v(a) - 0.55;
+}
+digital for Thresholds {
+    on cross(low) {
+        order <- order * 10 + 1;
+        require("17.3/1", (now() - 51n).abs() < 1.1e-12);
+        require("17.3/3", potential(low) > 0.0);
+        require("note 17.3/2", now() - 51n <= 1.001e-12 && now() >= 51n - 1f);
+    }
+    on cross(middle) || cross(twin) {
+        order <- order * 10 + 2;
+        require("17.3/4 together", cross(middle) && cross(twin));
+        require("17.3/1", (now() - 53n).abs() < 1.1e-12);
+    }
+    on cross(high) {
+        order <- order * 10 + 3;
+        require("17.3/1", (now() - 55n).abs() < 1.1e-12);
+    }
+    on settle() && now() > 60n { require("17.3/4 order", order == 123); }
+}
+
+/// `level` jumps through the threshold at 70 ns: the crossing is no located one. It fires at the end of the step that reads the jump, which is no
+/// tick next to 70 ns.
+module Jumped(in power: Bit) {
+    signal one: Electrical;
+    signal over: Tracked;
+    signal high: Bit = false;
+}
+analog for Jumped { v(one) +> 1.0; potential(over) +> if high { v(one) } else { -v(one) }; }
+digital for Jumped {
+    on at(70n) { high <- true; }
+    on cross(over) { require("17.3/7", now() > 70n + 10f && potential(over) == 1.0); }
+}
+
+/// A waveform with its corner written as a carrier change: the corner is a time point, where the value is the corner's.
+module Corner(in power: Bit) {
+    signal level: Electrical;
+    signal falling: Bit = false;
+    signal seen: Bit = false;
+}
+analog for Corner { i(level) +> v(level) - if falling { 0.4 - 1e7 * (now() - 40n) } else { 1e7 * now() }; }
+digital for Corner {
+    on at(40n) { falling <- true; }
+    on settle() && (now() - 40n).abs() < 1e-18 { seen <- true; require("17.3/6", (v(level) - 0.4).abs() < 1e-9); }
+    on at(41n) { require("17.3/6", seen && (v(level) - 0.39).abs() < 1e-9); }
+}
+
+/// `bound_step` caps the steps while the call is executed: none under 30 ns, 1 ns from 80 ns on.
+module Capped(in power: Bit) {
+    signal level: Tracked;
+    signal fine: Bit = false;
+    signal before: Bit<f64> = 0.0;
+    signal widest: Bit<f64> = 0.0;
+}
+analog for Capped {
+    potential(level) +> 0.0;
+    if fine { bound_step(1n); }
+}
+digital for Capped {
+    on at(80n) { fine <- true; }
+    on settle() {
+        before <- now();
+        // the step that arrives at the first point after 80 ns was chosen before a time point had executed the call
+        if now() > 85n { require("17.2/5 after", now() - before <= 1n + 2f); }
+        if now() < 50n { widest <- widest.max(now() - before); }
+        if now() > 60n { require("17.2/5 before", widest > 2n); }
+    }
+}
+
+/// The state of a `ddt` moves with accepted steps alone: a charge fed by 1 mA for 100 ns is 1 mA times the time at every time point.
+module Integral(in power: Bit) { signal top: Electrical; signal q: Charge; }
+analog for Integral {
+    charge(q) +> 1n * v(top);
+    if is_static() { v(top) +> 0.0; } else { i(top) +> ddt(q) - 1m; }
+}
+digital for Integral {
+    on settle() { require("17.2/4", (v(top) - 1e6 * now()).abs() < 1e-6); }
+}
+
+module Top() {
+    signal power: Bit = true;
+    signal ramp: Electrical;
+    let source = Ramp(ramp);
+    let thresholds = Thresholds(ramp);
+    let jumped = Jumped(power);
+    let corner = Corner(power);
+    let capped = Capped(power);
+    let integral = Integral(power);
+}

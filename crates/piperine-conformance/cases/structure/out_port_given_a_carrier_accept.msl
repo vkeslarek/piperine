@@ -1,0 +1,13 @@
+//! items: 8.1.11
+//! expect: accept
+
+module One(out y: Bit) { y = true; }
+module Wrap(out q: Bit) {
+    signal s: Bit;
+    let a = One(s);
+    let b = One(q);
+}
+module Top() {
+    signal x: Bit;
+    let w = Wrap(x);
+}

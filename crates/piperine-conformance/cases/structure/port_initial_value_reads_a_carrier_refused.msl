@@ -1,0 +1,5 @@
+//! items: 8.1.7
+//! expect: refuse E0210 at 4:37
+
+module Cell(in a: Bit, out q: Bit = a) { }
+module Top() { }

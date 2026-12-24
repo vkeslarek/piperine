@@ -1,0 +1,7 @@
+//! items: 8.1.9
+//! expect: refuse E0140 at 6:22
+
+module Mix(x: f64, y: f64) -> f64 { x + y }
+module Top() {
+    let z = Mix(1.0, y: 2.0);
+}

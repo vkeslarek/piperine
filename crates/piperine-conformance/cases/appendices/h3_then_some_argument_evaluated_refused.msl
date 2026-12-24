@@ -1,0 +1,6 @@
+//! items: H.3/2
+//! expect: refuse E0104 at 5:37
+
+module Top() {
+    k: Option<u8> = false.then_some(1u8 / 0u8);
+}

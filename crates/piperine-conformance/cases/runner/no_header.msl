@@ -1,0 +1,3 @@
+module Top() {
+    signal a: Bit<u8> = 3;
+}

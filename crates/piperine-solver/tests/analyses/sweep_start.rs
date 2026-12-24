@@ -144,3 +144,48 @@ fn a_point_newton_does_not_reach_from_the_one_before_is_solved_as_a_first_point(
     assert_eq!(voltage.to_bits(), alone.to_bits(), "the solution of the point alone");
     assert_eq!(taken, iterations + 1, "the one iteration given up, then those of the point alone");
 }
+
+impl SweptCircuit {
+    /// The current through 1 ohm into the limited diode, whose junction voltage the first iterations put far from the solution.
+    fn driven_hard() -> SweptCircuit {
+        SweptCircuit::with(1.0, |builder, mid, ground| {
+            let ends = [BindPort::Node(mid.clone()), BindPort::Node(ground.clone())];
+            builder.device(LimitedDiode::module(), "d1", &[("is_sat", ParamValue::Real(1.0e-14))], &ends);
+        })
+    }
+
+    /// Whether `strategy` takes a node that moved from 0 V to `update` volts, with an imbalance of `residual`, as converged.
+    fn accepts(strategy: &dyn NewtonStrategy, update: f64, residual: f64) -> bool {
+        let mut netlist = AnalogNetlist::new();
+        netlist.connect_node(piperine_analog_solver::netlist::NodeIdentifier::Anonymous(0));
+        let mut state = CircularArrayBuffer2::new(2, 1);
+        state.push(&ndarray::Array1::from(vec![0.0]).view());
+        let guess = ndarray::Array1::from(vec![update]);
+        strategy.is_converged(&state, &guess.view(), &[residual], &[0.0], &netlist, &Tolerances::default())
+    }
+}
+
+#[test]
+fn damping_changes_the_path_and_not_what_counts_as_converged() {
+    // §17.1 rule 5: 30 V through 1 ohm into a limited diode. The damping of Appendix C.2 shortens the steps over 10 V, so the solve takes another
+    // number of iterations, and both end within the default tolerances of `v + is (exp(v / vt) - 1) = 30`, solved here by bisection
+    let damped = ConvergencePlan::default().with_newton(Box::new(piperine_analog_solver::convergence::NodeDamping));
+    let (without, straight) = SweptCircuit::driven_hard().point(30.0, false, ConvergencePlan::default());
+    let (with, shortened) = SweptCircuit::driven_hard().point(30.0, false, damped);
+    assert_ne!(straight, shortened, "the damping took part");
+    let (mut low, mut high) = (0.0_f64, 1.0_f64);
+    for _ in 0..100 {
+        let middle = 0.5 * (low + high);
+        if middle + 1.0e-14 * ((middle / 0.02585).exp() - 1.0) > 30.0 { high = middle } else { low = middle }
+    }
+    let tolerances = Tolerances::default();
+    let allowed = tolerances.vntol + tolerances.reltol * low;
+    for (name, voltage) in [("without", without), ("with", with)] {
+        assert!((voltage - low).abs() <= allowed, "{name} damping: {voltage}, not {low}");
+    }
+    // and the criterion itself, on both sides of the default 1 uV of rules 1 and 2
+    for (update, residual, wanted) in [(9.0e-7, 9.0e-7, true), (1.1e-6, 0.0, false), (0.0, 1.1e-6, false)] {
+        let strategies: [&dyn NewtonStrategy; 2] = [&NoDamping, &piperine_analog_solver::convergence::NodeDamping];
+        assert_eq!(strategies.map(|strategy| SweptCircuit::accepts(strategy, update, residual)), [wanted; 2], "{update} V, {residual}");
+    }
+}

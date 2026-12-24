@@ -1,0 +1,12 @@
+//! items: 8.1.4
+//! expect: accept
+
+module Buf(in a: Bit, out y: Bit) { y = a; }
+module Gain(n: Electrical, x: f64) -> f64 { v(n) * x }
+module Top() {
+    signal a: Bit = false;
+    signal y: Bit;
+    signal m: Electrical;
+    let b = Buf(a, y);
+    let g = Gain(m, 2.0);
+}

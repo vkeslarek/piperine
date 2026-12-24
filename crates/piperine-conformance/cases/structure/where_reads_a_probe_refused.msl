@@ -1,0 +1,7 @@
+//! items: 8.1.1
+//! expect: refuse E0318 at 5:24
+
+module Cell(p: Electrical) {
+    r: f64 = 1.0 where r > v(p);
+}
+module Top() { }

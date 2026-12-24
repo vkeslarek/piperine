@@ -1,0 +1,14 @@
+//! items: 17.1/4
+//! expect: run op
+//! checks: 17.1/4
+// From zero, the first guess, the root of a negative number is no number, so Newton alone fails. The solve with the sources scaled passes by it: the
+// potential is already near 1 V when the scale reaches 1. The failed attempt is no failure of the run.
+
+module Top() { signal a: Electrical; }
+analog for Top {
+    let excess = if source_scale() == 1.0 { (v(a) - 0.5).sqrt() } else { 0.0 };
+    i(a) +> v(a) - source_scale() + 1p * excess;
+}
+digital for Top {
+    on settle() { require("17.1/4", (v(a) - 1.0).abs() < 1e-6); }
+}

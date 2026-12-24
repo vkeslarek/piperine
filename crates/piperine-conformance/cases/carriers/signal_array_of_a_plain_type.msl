@@ -1,0 +1,6 @@
+//! items: 5.1.4
+//! expect: refuse E0187 at 5:15
+
+module Top() {
+    signal x: [f64; 2];
+}

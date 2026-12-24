@@ -1,0 +1,5 @@
+//! items: 14/4
+//! expect: refuse E0188 at 4:20
+
+const START: f64 = now();
+module Top() {}

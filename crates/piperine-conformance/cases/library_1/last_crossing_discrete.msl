@@ -1,0 +1,31 @@
+//! items: 22.2.7/1, 22.2.7/2, 22.2.7/5
+//! expect: run transient stop=10n max_step=1n resolution=1n
+//! checks: 22.2.7/1 before, 22.2.7/1, 22.2.7/2, 22.2.7/5, 22.2.7/5 state
+
+module Top() {
+    signal r: Electrical;
+    signal held: Electrical;
+    signal total: Electrical;
+    // rises through 0 at 3.14159 ns, which a tick of 1 ns rounds up to 4 ns
+    let crossed = last_crossing(r);
+    // 0 before the recorded crossing, 1 after it, integrated in ns: a state the jump does not move
+    let area = idt(v(held) * 1G, Some(0.0));
+}
+analog for Top {
+    v(r) +> now() * 1G - 3.14159;
+    v(held) +> if crossed < 0.0 { 0.0 } else { 1.0 };
+    v(total) +> area;
+}
+digital for Top {
+    // the record applies one microstep after the located crossing
+    on cross(r) { require("22.2.7/1 before", crossed == -1.0); }
+    on settle() && now() == 4n {
+        require("22.2.7/1", crossed > 0.0);
+        require("22.2.7/2", (crossed - 4n).abs() < 1f);
+    }
+    // the update is a jump: `analog` reads the new value after it, and the integral, a state, starts from 0 there
+    on at(8n) {
+        require("22.2.7/5", (v(held) - 1.0).abs() < 1u);
+        require("22.2.7/5 state", (v(total) - 4.0).abs() < 0.01);
+    }
+}
