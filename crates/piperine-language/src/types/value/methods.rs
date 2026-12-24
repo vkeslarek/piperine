@@ -847,7 +847,10 @@ impl ExpressionTyping<'_, '_> {
     fn iterator_runs_forward_only(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType) -> Option<CheckedType> {
         let design = self.state.design;
         let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let trait_name = design.declaration_data(function).parent.and_then(|owner| self.state.traits.trait_of_impl(owner).or(Some(owner))).map_or_else(String::new, named);
+        // the trait the `impl` is of, or the trait that declares the method
+        let owner = design.declaration_data(function).parent.map(|owner| design.declaration(owner))?;
+        let of_impl = owner.as_impl().and_then(|written| written.trait_path()).and_then(|path| path.target());
+        let trait_name = named(of_impl.unwrap_or(owner).id());
         let CheckedType::Iterator { element, .. } = recv_ty else { return None };
         let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
         // at the name, as every refusal of a method is
