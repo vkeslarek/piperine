@@ -27,15 +27,15 @@ A run case fails on any `require` whose name is not in `checks:` (`CaseRunner::u
 
 Each of these rows says so in its note.
 
-- 22.3.6/2: "never records itself" is not observable.
-- 22.5.1/4: the injection of X from a monitor's output is not run.
-- 22.5.1/7: no test places a monitor in a sweep; the proof is of reactions.
+- 22.3.6/2: "never records itself" cannot be observed; the row is a `definition` (the specification classes have no "unobservable").
 - 22.6.1/5: the sentence as written (see above).
-- 22.13/12: "`off` changes the path, never the answer".
-- 23.1/11: "otherwise it is an initial value of the next analysis".
-- 23.1/W4: a wait that makes no time point.
-- 23.1/W6: the host commit comes after a reaction's commit to the same carrier.
-- 23.2/1: a `require` as a constraint of an optimization.
 - 23.2/6: "it has no gradient" waits for H8.
-- 23.2/7: no test drives a search whose best yield is 0, which the rule says fails.
-- 22.6.3/4: the last record of a `target` kept is proved by the unit test of `verdict.rs`, not by a run.
+
+## Sides proved in part (low)
+
+The tests are in `crates/piperine-api/tests/library_rules.rs`.
+
+- 23.1/11, "otherwise it is an initial value of the next analysis": a session of this base runs one analysis (a second one is `P0012`), so the only analysis a drive can be an
+  initial value of is the session's first.
+- 23.1/W6, the host's value is the last: a param is written by `set` alone, an `in` port of the top by the host alone, and a resolved port has a drive of its own for the host.
+  The test uses a `force`, which holds against a reaction whatever the order; it fails only if the reaction's commit displaces the force.
