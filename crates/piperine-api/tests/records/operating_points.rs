@@ -150,7 +150,7 @@ fn a_finish_in_an_operating_point_performs_no_sweep() {
     // §19 rule 5, Resolution: in the operating point of a small-signal analysis no sweep is performed: a table with its columns
     // and no row, and no band total. The record of the `finish` is delivered
     let source = CONDUCTANCE.replace("on settle() { g <- 2.0; }", "on init() { finish(failed: false, msg: \"done\"); }");
-    for (analysis, columns) in [("ac", vec!["freq", "mag(a)", "phase(a)"]), ("noise", vec!["freq", "onoise"])] {
+    for (analysis, columns) in [("ac", vec!["freq", "mag(Top.a)", "phase(Top.a)"]), ("noise", vec!["freq", "onoise"])] {
         let run = PointRun::of(&source, PointRun::frequencies(analysis));
         assert_eq!(run.table.columns, columns, "{analysis}");
         assert!(run.table.rows.is_empty(), "{analysis}: {:?}", run.table);
