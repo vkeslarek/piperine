@@ -3,7 +3,7 @@
 //! integration targets of this crate and, for part of it, those of the host and transpiler crates.
 //!
 //! - Parity: `ngspice` (locating and running it), `golden` (what one run produced), `corpus` (where the twins live), `contract`
-//!   (the tolerance contracts), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
+//!   (the tolerance contracts), `observed_variable` (the named `let` a comparison reads), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
 //! - Running a design: `bench`, `host` (a twin run as a user runs it),
 //!   `spice` (the matrices of the SPICE model library and the walker that runs them), `source` (the model-file runners), `digital_cases` and `digital_session` (the digital bench's designs and one run of them), `project`, `buck_fixture`, `probe`, `mixed_design`, `fused_run` (the same design run fused and unfused), `compiled` (one body compiled and
 //!   called through the ABI).
