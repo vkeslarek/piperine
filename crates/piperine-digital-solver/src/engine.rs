@@ -192,6 +192,13 @@ impl EngineCheckpoint {
     pub fn now(&self) -> DigitalTick {
         self.position.now
     }
+
+    /// The bytes of every element of array net `net`, one after another, an element never committed at its initial value; `None`
+    /// for a net that is no array.
+    pub fn array_value(&self, net: DigitalNetId) -> Option<Vec<u8>> {
+        let array = self.store.array(net)?;
+        Some((0..array.count()).flat_map(|element| array.value(element).iter().copied()).collect())
+    }
 }
 
 /// What the host asks of a net: a commit, a force or a release.
