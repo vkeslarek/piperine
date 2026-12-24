@@ -11,8 +11,7 @@
 //!
 //! - `vth` 5e-7 V over the peak, `before = 0`: `E0808`.
 //! - `vth` 5e-7 V under the valley, `before = 2`: `E0808`.
-//! - `vth` 3.5 V over the peak or under the valley: a true 0. Nearer than about 3 V the run may say `E0808` where the true answer is 0: it bounds the error of
-//!   its two stages by the cubic term, 3.05 V at the jump (design D55).
+//! - `vth` 1 mV over the peak or under the valley: a true 0.
 //!
 //! The record `seen`, at 502.5 us, holds the carrier the crossing writes, which is 0 in each.
 
