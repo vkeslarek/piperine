@@ -3,9 +3,11 @@
 //! - `shape_checks`: the library, its shapes and `create`.
 //! - `evaluate_checks`: the rules common to every entry, and `evaluate`.
 //! - `reaction_checks`: `react`, `destroy` and threads.
+//! - `frame_rules`: how the rules common to every entry are judged, for functions and reactions alike.
 //! - `operands`: the bytes the checks give the entries.
 //! - `parameter_cone`: which values of a parameter the device admits, and the points an entry is called at.
 //! - `instance`: making instances, and why `create` gave none.
+//! - `entry_trial`: one entry called many times on one instance.
 //! - `guarded_call`: one call over buffers whose surroundings are watched.
 //!
 //! The host opens the library and hands its device types to `LibraryConformance`, which runs the checks of the three modules in order and tells a
@@ -15,11 +17,13 @@
 //! The kit calls a device through `DeviceHandle`, as the solvers do, and holds no `unsafe`. A check that needs a section another check judges answers
 //! `NotExercised` and names that section, so a device broken in one way fails one section.
 //!
-//! Data path: `RawDeviceType` → `InstanceRecipe` → `EntryAnswer` → `ConformanceLine`.
+//! Data path: `RawDeviceType` → `InstanceRecipe` → `EntryTrial` → `EntryAnswer` → `ConformanceLine`.
 
 #![deny(missing_docs)]
 
+mod entry_trial;
 pub mod evaluate_checks;
+mod frame_rules;
 mod guarded_call;
 mod instance;
 pub mod operands;
