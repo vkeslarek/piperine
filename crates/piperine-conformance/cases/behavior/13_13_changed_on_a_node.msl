@@ -1,0 +1,11 @@
+//! items: 13/13
+//! expect: refuse E0230 at 8:8
+
+module Top(p: Electrical) {
+    signal q: Bit = false;
+}
+digital for Top {
+    on p.changed() {
+        q <- true;
+    }
+}

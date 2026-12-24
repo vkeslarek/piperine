@@ -1,0 +1,9 @@
+//! items: 12.1.7
+//! expect: refuse E0222 at 7:9
+
+module Top(in d: Bit) {}
+digital for Top {
+    on d.changed() {
+        d <- true;
+    }
+}

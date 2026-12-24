@@ -1,0 +1,94 @@
+//! items: 11/1, 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19
+//! expect: run op top=Top
+//! checks: 11/1, 11/2 short, 11/2 open, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19
+
+module Child() {}
+analog for Child {
+    let gain = 2.0;
+}
+
+module Node(p: Electrical) {
+    pub signal inner: Electrical;
+}
+
+module Sw(a: Electrical) {
+    closed: bool = true;
+}
+analog for Sw {
+    if closed { v(a) +> 0.0; } else { i(a) +> 0.0; }
+}
+
+module Top() {
+    signal sum: Electrical;
+    signal shorted: Electrical;
+    signal opened: Electrical;
+    signal idle: Electrical;
+    signal ratio: Electrical;
+    signal reversed: Electrical;
+    signal flowed: Electrical;
+    signal looped: Electrical;
+    signal carried: Electrical;
+    signal implicit: Electrical;
+    signal local: Electrical;
+    signal equations: Electrical;
+    signal follower: VSignal;
+    signal held: Bit<f64> = 3.0;
+    let c = Child();
+    let node = Node(sum);
+    let s0 = Sw { closed: true }(shorted);
+    let s1 = Sw { closed: false }(opened);
+}
+analog for Top {
+    // two flow contributions add; the flow of the branch is their sum
+    i(sum, gnd) +> 1m;
+    i(sum, gnd) +> 2m;
+    i(sum, gnd) +> v(sum) / 1k;
+    // a short is v = 0 whatever current is pushed; an open leaves the branch with no flow from it
+    i(shorted, gnd) +> -1m;
+    i(opened, gnd) +> -1m;
+    i(opened, gnd) +> v(opened) / 1k;
+    // no contribution at all: zero flow, so the node sits where the source puts it
+    i(idle, gnd) +> -1m;
+    i(idle, gnd) +> v(idle) / 2k;
+    // (b, a) is (a, b) reversed
+    i(reversed, gnd) +> v(reversed) / 1k;
+    i(gnd, reversed) +> 1m;
+    v(flowed) +> 1.0;
+    let part = 1.0;
+    let total = c.analog.gain + part;
+    v(ratio) +> total;
+    v(local) +> { let n = 0.0; n + 1.0 };
+    for k in 0..3 {
+        i(looped, gnd) +> -1m;
+    }
+    i(looped, gnd) +> v(looped) / 1k;
+    v(carried) +> held;
+    // an implicit equation is the row of an internal node
+    i(implicit, gnd) +> v(implicit) * v(implicit) - 4.0;
+    v(node.inner) +> 1.5;
+    v(follower) +> v(sum);
+    i(equations, gnd) +> -1m;
+    i(equations, gnd) +> v(equations) / 4k;
+}
+digital for Top {
+    on settle() {
+        require("11/1", (v(sum) + 3.0).abs() < 1.0e-9);
+        require("11/2 short", v(shorted).abs() < 1.0e-12);
+        require("11/2 open", (v(opened) - 1.0).abs() < 1.0e-9);
+        require("11/3", (v(opened) - 1.0).abs() < 1.0e-9);
+        require("11/4", (v(idle) - 2.0).abs() < 1.0e-9);
+        require("11/6", c.analog.gain == 2.0);
+        require("11/7", v(flowed) == 1.0);
+        require("11/8", v(flowed) == 1.0);
+        require("11/9", v(node.inner) == 1.5);
+        require("11/10", (v(reversed) - 1.0).abs() < 1.0e-9);
+        require("11/11", v(follower) == v(sum));
+        require("11/12", (v(looped) - 3.0).abs() < 1.0e-9);
+        require("11/13", v(carried) == 3.0);
+        require("11/14", (v(implicit) * v(implicit) - 4.0).abs() < 1.0e-6);
+        require("11/15", v(local) == 1.0);
+        require("11/16", (v(equations) - 4.0).abs() < 1.0e-9);
+        require("11/17", (v(equations) - 4.0).abs() < 1.0e-9);
+        require("11/19", (v(implicit) - 2.0).abs() < 1.0e-6);
+    }
+}

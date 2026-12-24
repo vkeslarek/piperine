@@ -1,0 +1,7 @@
+//! items: 14.15.1
+//! expect: refuse E0336 at 6:9
+
+fn past(x: Electrical) -> f64 { last_accepted(x).unwrap_or(0.0) }
+module Top(out f: Bit<f64>, a: Electrical) {
+    f = past(a);
+}

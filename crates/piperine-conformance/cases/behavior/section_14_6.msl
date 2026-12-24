@@ -1,0 +1,50 @@
+//! items: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.14.9, 14.14.10, 14.15.5
+//! expect: run transient top=Top stop=3m max_step=0.3m
+//! checks: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.14.9, 14.14.10, 14.15.5
+
+module Top() {
+    signal late: Electrical;
+    signal quiet: Bit = false;
+    signal hit_quiet: Bit = false;
+    let behind = convolve(x, |lag| if lag > 1.0e-3 { lag - 1.0e-3 } else { 0.0 }, 1.0, |f| (1.0, 0.0));
+    signal x: Electrical;
+    signal y: Electrical;
+    signal ramp: Electrical;
+    signal over: Tracked;
+    signal one: Electrical;
+    signal filtered: Electrical;
+    signal stepped: Bit = false;
+    signal hit: Bit = false;
+    let through = convolve(one, |lag| lag - 1.0e-4 * (1.0 - (-lag / 1.0e-4).exp()), 1.0, |f| (1.0, 0.0));
+}
+analog for Top {
+    v(x) +> if stepped { 1.0 } else { 0.0 };
+    v(y) +> delay(x, 1.0m);
+    v(ramp) +> 1000.0 * now();
+    potential(over) +> v(ramp) - 1.55;
+    v(one) +> 1.0;
+    v(filtered) +> through;
+    v(late) +> behind;
+}
+digital for Top {
+    on init() {
+        require("14.15.5", last_accepted(one).is_none());
+    }
+    on at(1.0m) { stepped <- true; }
+    on settle() && (now() - 2.0m).abs() < 1.0e-9 { hit <- true; }
+    on at(0.45m) {
+        quiet <- true;
+        require("14.9.2", (now() - 0.45m).abs() < 1.0e-12);
+    }
+    on settle() && (now() - 0.45m).abs() < 1.0e-9 { hit_quiet <- true; }
+    on cross(over) {
+        require("14.9.1", (v(ramp) - 1.55).abs() < 1.0e-6 && (now() - 1.55m).abs() < 1.0e-9);
+    }
+    on at(2.5m) {
+        require("14.6.3", v(y) == 1.0);
+        require("14.6.5", !hit);
+        require("14.9.2 no point at an at that analog reads nothing of", !hit_quiet);
+        require("14.14.10", !hit && (v(late) - 1.0).abs() < 1.0e-3);
+        require("14.14.9", (through - 1.0).abs() < 1.0e-9);
+    }
+}

@@ -1,0 +1,76 @@
+//! items: 10/1, 10/2, 10/4, 10/5, 10/6, 10/7, 10/8, 10/9, 10/10, 10/11
+//! expect: run transient stop=5n max_step=1n
+//! checks: 10/1, 10/2, 10/4 sum, 10/4 order, 10/5, 10/6, 10/7, 10/8, 10/9, 10/10, 10/11
+
+module Scaled<const K: usize>(o: Electrical) {}
+analog<K> for Scaled<K> {
+    v(o) +> K as f64;
+}
+
+module Inner(p: Electrical) {
+    pub signal q: Bit<u8> = 9;
+}
+
+module Plain(in a: Bit<u8>, out b: Bit<u8>) {
+    b = a + 1;
+}
+
+module Top() {
+    k: f64 = 3.0;
+    signal node: Electrical;
+    signal scaled: Electrical;
+    signal placed: Electrical;
+    signal d: Bit<u8> = 4;
+    signal e: Bit<u8>;
+    signal order: Bit<u8> = 0;
+    signal twice: Bit<u8> = 0;
+    let shared = k + 1.0;
+    let s = Scaled::<5>(scaled);
+    let inner = Inner(node);
+    let plain = Plain(d, e);
+}
+
+analog for Top {
+    let x = shared + 1.0;
+    v(node) +> x;
+}
+
+analog for Top {
+    let x = shared * 10.0;
+    i(placed, gnd) +> -x * 1m;
+    i(placed, gnd) +> v(placed) / 1k;
+}
+
+digital for Top {
+    on init() {
+        order <- 1;
+    }
+    on at(1n) {
+        if order > 0 {
+            for i in 0..2 {
+                twice <- i as u8;
+            }
+        }
+    }
+}
+
+digital for Top {
+    on init() {
+        order <- 2;
+    }
+    on settle() {
+        require("10/1", v(scaled) == 5.0);
+        require("10/5", v(scaled) == 5.0);
+        require("10/6", v(scaled) == 5.0);
+        require("10/2", inner.q == 9 && d == 4 && shared == 4.0 && v(node) == 5.0);
+        require("10/7", v(node) == 5.0 && v(placed) == 40.0);
+        require("10/4 sum", v(node) == 5.0);
+        require("10/11", e == 5);
+    }
+    on at(2n) {
+        require("10/4 order", order == 2);
+        require("10/8", twice == 1);
+        require("10/10", v(node) == 5.0);
+        require("10/9", v(node) == 5.0);
+    }
+}

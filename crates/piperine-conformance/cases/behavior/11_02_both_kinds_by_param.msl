@@ -1,0 +1,14 @@
+//! items: 11/2
+//! expect: refuse E0415 at 9:18
+
+module Mixed(a: Electrical) {
+    k: f64 = 1.0;
+}
+analog for Mixed {
+    if k > 0.5 { v(a) +> 1.0; }
+    if k > 0.5 { i(a) +> 1.0; }
+}
+module Top() {
+    signal a: Electrical;
+    let m = Mixed(a);
+}

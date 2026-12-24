@@ -1,0 +1,6 @@
+//! items: 13/22
+//! expect: refuse E0441 at 5:9
+
+module Top(p: Electrical, out q: Bit) {
+    q = cross(p);
+}

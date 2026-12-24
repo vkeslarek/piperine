@@ -1,0 +1,8 @@
+//! items: 14.2.2
+//! expect: refuse E0451 at 7:23
+
+module Top(p: Electrical) {}
+analog for Top {
+    let x = v(p);
+    i(p) +> ddx(v(p), x);
+}

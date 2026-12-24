@@ -1,0 +1,7 @@
+//! items: 14.8.1
+//! expect: refuse E0188 at 6:28
+
+module Top(a: Electrical, b: Electrical) {}
+analog for Top {
+    v(b) +> noise(1.0e-18, if v(a) > 0.0 { "up" } else { "down" });
+}

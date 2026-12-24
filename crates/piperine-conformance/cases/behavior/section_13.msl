@@ -1,0 +1,80 @@
+//! items: 13/1, 13/2, 13/4, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
+//! expect: run transient top=Top stop=10n max_step=1n
+//! checks: 13/1, 13/2, 13/4 past, 13/4 rearm, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
+
+module Top() {
+    signal x: Electrical;
+    signal down: Electrical;
+    signal when: Bit<f64> = 3.0n;
+    signal fired_at: Bit<u8> = 0;
+    signal past: Bit = false;
+    signal crossings: Bit<u8> = 0;
+    signal falls: Bit<u8> = 0;
+    signal starts: Bit<u8> = 0;
+    signal rose: Bit = false;
+    signal lanes: [Bit; 2] = [false; 2];
+    signal element: Bit<u8> = 0;
+    signal gated: Bit<u8> = 0;
+    signal gate: Bit = false;
+    signal pair: Bit<u8> = 0;
+    signal quiet: Bit<u8> = 0;
+    signal poke: Bit = false;
+}
+analog for Top {
+    v(x) +> now() * 1.0e9;
+    v(down) +> 6.0 - now() * 1.0e9;
+}
+digital for Top {
+    on init() {
+        starts <- 1;
+    }
+    on poke.changed() || settle() {
+        quiet <- 1;
+    }
+    on at(when) {
+        fired_at <- fired_at + 1;
+        when <- 6.0n;
+        poke <- true;
+    }
+    on at(0.5n) && false {
+        gated <- 100;
+    }
+    on at(1n) && gate {
+        gated <- gated + 10;
+    }
+    on at(1n) {
+        lanes[1] <- true;
+    }
+    on at(1n) {
+        gate <- true;
+    }
+    on lanes[1].changed() {
+        element <- element + 1;
+    }
+    on rose.rise() {
+        past <- true;
+    }
+    on cross(x, down) {
+        crossings <- crossings + 1;
+    }
+    on cross(down, x) {
+        falls <- falls + 1;
+    }
+    on lanes[0].changed() || lanes[1].rise() {
+        pair <- pair + 1;
+    }
+    on at(9n) {
+        require("13/1", gated == 0);
+        require("13/2", pair == 2);
+        require("13/4 past", fired_at == 2);
+        require("13/4 rearm", fired_at == 2);
+        require("13/5", crossings == 1 && falls == 0);
+        require("13/6", starts == 1 && !past);
+        require("13/12", crossings == 1);
+        require("13/13", element == 2);
+        require("13/14", quiet == 1);
+        require("13/15", element == 2);
+        require("13/18", pair == 2);
+        require("13/19", starts == 1);
+    }
+}

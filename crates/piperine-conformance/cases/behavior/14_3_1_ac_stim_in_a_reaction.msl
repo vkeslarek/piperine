@@ -1,0 +1,11 @@
+//! items: 14.3.1
+//! expect: refuse E0450 at 9:14
+
+module Top() {
+    signal q: Bit<f64> = 0.0;
+}
+digital for Top {
+    on init() {
+        q <- ac_stim(1.0);
+    }
+}

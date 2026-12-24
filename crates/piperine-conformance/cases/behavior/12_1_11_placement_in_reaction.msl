@@ -1,0 +1,12 @@
+//! items: 12.1.11
+//! expect: refuse E0350 at 10:20
+
+module Leaf() {}
+module Top() {
+    signal q: Bit = false;
+}
+digital for Top {
+    on init() {
+        let leaf = Leaf();
+    }
+}
