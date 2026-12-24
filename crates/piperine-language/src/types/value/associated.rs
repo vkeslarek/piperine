@@ -53,6 +53,53 @@ impl ExpressionTyping<'_, '_> {
         self.finish_call(expr, callee, function, params, ret, args)
     }
 
+    /// `Range::contains(r, x)` and `Option::unwrap(o)`: a method of an inherent `impl` whose body the engine gives, `function`, called
+    /// by the path of the type it is written for, is the method call of its first argument, `r.contains(x)` (§3.7.8). A first
+    /// argument of another type, or of other arguments than the path writes on it, is `E0180`. `None` when `function` is no such
+    /// method, or the call gives it no receiver.
+    pub(super) fn engine_method_by_path(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        self.engine_row(function)?;
+        let design = self.state.design;
+        let name = design.declaration_data(function).name.as_ref()?.text.as_str();
+        let DeclarationKind::Impl(owner) = &design.declaration_data(design.declaration_data(function).parent?).kind else { return None };
+        let (first, rest) = args.split_first()?;
+        let Some(inferred) = self.infer(first.value) else { return Some(None) };
+        // an open float width in the receiver is chosen as the dot form chooses it (`method_of_open_float`, §1.4.2)
+        let Ok(received) = self.method_of_open_float(expr, &inferred, name, rest) else { return Some(None) };
+        let item = design.language_items().item(function);
+        let found = self.method_of(expr, &received, name).filter(|(found, _)| design.language_items().item(*found) == item);
+        if let Some((found, receiver)) = found
+            && self.takes_written_arguments(callee, &receiver)
+        {
+            return Some(self.found_method_call(expr, (first.value, &receiver), found, rest));
+        }
+        let (file, span) = (self.file_of_expression(first.value), design.expression_node(first.value).span);
+        let written = !self.type_segment_arguments(callee).is_empty();
+        let expected = if written { self.path_owner_type(callee) } else { self.lower_type_quietly(owner.self_value_type) };
+        if let Some(expected) = expected {
+            self.mismatch(file, span, &expected, &received);
+        }
+        for argument in rest {
+            self.infer_refused_argument(argument.value);
+        }
+        Some(None)
+    }
+
+    /// Whether the generic arguments the callee path `callee` writes on its type (`Range::<u8>::contains`) are those of `receiver`, an
+    /// open literal's type meeting the one written. A path that writes none takes any.
+    fn takes_written_arguments(&mut self, callee: BodyExpressionId, receiver: &CheckedType) -> bool {
+        let own: Vec<GenericValue> = match receiver {
+            CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. } => vec![GenericValue::Type((**element).clone())],
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => nominal.arguments.clone(),
+            _ => Vec::new(),
+        };
+        self.type_segment_arguments(callee).into_iter().zip(own).all(|(written, own)| match (written, own) {
+            (Some(GenericValue::Type(written)), GenericValue::Type(own)) => self.state.literals.takes(&own, &written),
+            (Some(written), own) => written == own,
+            (None, _) => true,
+        })
+    }
+
     /// What the type segment of the callee path writes (`Mine::<u8>::default()`, `W::<16>::mk(..)`): its generic arguments are the arguments of the
     /// type the `impl` `owner` is written for, so each one, a type or a const, gives its parameter. `Self::k(..)` in an `impl`
     /// names the type that `impl` is written for, with its own parameters (§3.7.9): `Self` in `impl<T> G<T>` is `G<T>`, so the

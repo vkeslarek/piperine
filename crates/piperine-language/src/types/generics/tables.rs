@@ -82,6 +82,11 @@ impl GenericsTables {
         std::mem::replace(&mut self.length_under, terms)
     }
 
+    /// Set the arguments a bound writes for its trait, for the call through it that is typed next.
+    pub(in crate::types) fn give_bound_substitution(&mut self, arguments: Substitution) {
+        self.bound_substitution = Some(arguments);
+    }
+
     /// Take the arguments a bound writes for its trait, once.
     pub(in crate::types) fn take_bound_substitution(&mut self) -> Option<Substitution> {
         self.bound_substitution.take()

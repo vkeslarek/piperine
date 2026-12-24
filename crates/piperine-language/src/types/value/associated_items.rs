@@ -416,7 +416,7 @@ impl ExpressionTyping<'_, '_> {
             _ => false,
         };
         match self.method_of(receiver, &received, name.text).filter(|_| same_owner) {
-            Some((item, _)) => self.method_call_of(expr, receiver, &received, item, rest),
+            Some((item, _)) => self.found_method_call(expr, (receiver, &received), item, rest),
             None => {
                 let (file, span) = (self.file_of_expression(receiver), self.state.design.expression_node(receiver).span);
                 self.mismatch(file, span, owner_type, &received);

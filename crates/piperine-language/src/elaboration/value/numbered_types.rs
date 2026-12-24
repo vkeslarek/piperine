@@ -235,18 +235,17 @@ impl ValueLowering<'_, '_, '_> {
             // the argument of a core form or of a placement is read at elaboration
             Some(Callee::Core(_) | Callee::Module(_)) => false,
             // a row of Appendix H runs a closure written in it where the row stands (`iterators.rs`)
-            None => !matches!((&self.state.design.expression_node(call).kind, &self.state.design.expression_node(argument).kind), (BodyExpressionKind::MethodCall { .. }, BodyExpressionKind::Closure { .. })),
+            None => {
+                let is_method = matches!(self.state.design.expression_node(call).kind, BodyExpressionKind::MethodCall { .. }) || self.state.types.method(call).is_some();
+                !(is_method && matches!(self.state.design.expression_node(argument).kind, BodyExpressionKind::Closure { .. }))
+            }
         }
     }
 
     /// Whether the parameter of `function` that takes `argument` in the call `call` is a value of the run somewhere.
     fn parameter_stands_as_a_value(&self, search: &mut StandingFunctions, function: DeclarationId, (call, argument): (BodyExpressionId, BodyExpressionId)) -> bool {
         let design = self.state.design;
-        let written: Vec<BodyExpressionId> = match &design.expression_node(call).kind {
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } => std::iter::once(*receiver).chain(arguments.iter().map(|given| given.value)).collect(),
-            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|given| given.value).collect(),
-            _ => Vec::new(),
-        };
+        let written = design.called_operands(call);
         let bound = self.state.types.binding(call).and_then(|slots| slots.iter().position(|slot| *slot == Some(argument)));
         let Some(position) = bound.or_else(|| written.iter().position(|given| *given == argument)) else { return true };
         let parameter = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).nth(position);

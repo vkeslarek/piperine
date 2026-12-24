@@ -47,21 +47,38 @@ fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
 }
 
 #[test]
+fn a_handle_handed_back_as_a_value_is_e0112() {
+    // §3 rule 7 (P2.9): a reference handed back as a value of a type with `Repr` is `E0112` at each place that gives it, the tail and
+    // a `return` alike, and nothing else is said there
+    for (function, count) in [
+        ("fn f(a: Electrical) -> f64 { a }", 1),
+        ("fn f(a: Electrical) -> f64 { return a; }", 1),
+        ("fn f(a: Electrical) -> f64 { return { a }; }", 1),
+        ("fn f(a: Electrical, k: bool) -> f64 { if k { a } else { 1.0 } }", 1),
+        ("fn f(a: Electrical, k: bool) -> f64 { if k { return a; } a }", 2),
+    ] {
+        let found = CheckedSource::standard_findings(&format!("{function}\nmodule Top() {{ }}\n"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), vec!["E0112"; count], "{function}: {found:?}");
+    }
+    let kept = "fn f(a: Electrical) -> Electrical { a }\nfn g(a: Bit<f64>) -> f64 { a }\nmodule Top() { }\n";
+    assert_eq!(CheckedSource::standard_findings(kept), [], "a reference as a reference, and the value a carrier holds");
+}
+
+#[test]
 fn a_handle_returned_stored_or_written_is_e0133() {
-    // GN-11 AC 2, D12, re-pinned by T282 (§3.1.5, §3.1.6): a handle returned where the result is no reference, stored in a
+    // GN-11 AC 2, D12, re-pinned by T282 (§3.1.5, §3.1.6) and by the conformance lane (§3 rule 7: a node returned as an `f64` is
+    // `E0112`, `a_handle_handed_back_as_a_value_is_e0112`): a handle returned in a closure, stored in a
     // struct field, a tuple or array element, or written through is `E0133` naming the handle; passing it on, returning it as a
     // reference and binding it to a `let` keep it a reference. A closure may capture it (§1.5.14, §3 rule 7; PARA REVISAO, the
     // closure capture was refused before): one the function returns, itself, by a name or in a part of the result, carries it out
     // of its call, and so does one whose own value it is
     let tail = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> call(o); }\n";
     for (function, how) in [
-        ("fn pick(a: Electrical) -> f64 { return a; }", "returned"),
         ("struct Hold { n: f64 }\nfn pick(a: Electrical) -> f64 { let h = (a, 1.0); 1.0 }", "stored in a tuple element"),
         ("fn pick(a: Electrical) -> f64 { let h = [a, a]; 1.0 }", "stored in an array element"),
         ("fn pick(a: Electrical) -> f64 { let f = |x: f64| a; 1.0 }", "returned by a closure"),
         ("fn pick(a: Bit) -> bool { a = true; true }", "written through"),
         ("fn pick(a: Electrical) -> f64 { let h = ({ a }, 1.0); 1.0 }", "stored in a tuple element"),
-        ("fn pick(a: Electrical) -> f64 { return { a }; }", "returned"),
     ] {
         let found = CheckedSource::standard_findings(&format!("{function}\nfn call(x: Electrical) -> f64 {{ pick(x) }}\n{tail}"));
         let e0133: Vec<&String> = found.iter().filter(|(code, _)| code == "E0133").map(|(_, message)| message).collect();

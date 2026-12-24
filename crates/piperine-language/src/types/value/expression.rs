@@ -165,26 +165,29 @@ impl ExpressionTyping<'_, '_> {
             // `-256` where an `i16` is expected: the minus takes the expected type, and a literal
             // operand may reach the magnitude of the type's minimum.
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } if expected.is_integer() => {
-                self.negated_integer_as(file, *operand, expected);
-                Some(expected.clone())
+                self.negated_integer_as(file, expr, *operand, expected)
             }
             // An operator whose result has its operands' type passes the expected integer type
             // down to both, with the rule's code (`count <- count + 1.0` is `E0432`); a shift
             // passes it to its left operand only.
-            BodyExpressionKind::Binary { op: BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::Rem | BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor, left: lhs, right: rhs } if expected.is_integer() || expected.is_other_float() => {
-                self.check_as(*lhs, expected, code);
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::Rem | BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor), left: lhs, right: rhs } if (expected.is_integer() || expected.is_other_float()) && let Some(operator) = OperatorTrait::of_binary(*op) => {
+                if let Some(own) = self.operand_of_an_impl(operator, *lhs, Some(*rhs), expected, code) {
+                    return self.operator_call(expr, operator, *lhs, &own, Some(*rhs));
+                }
                 self.check_as(*rhs, expected, code);
                 Some(expected.clone())
             }
-            BodyExpressionKind::Binary { op: BinaryOperator::Shl | BinaryOperator::Shr, left: lhs, right: rhs } if expected.is_integer() => {
-                self.check_as(*lhs, expected, code);
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Shl | BinaryOperator::Shr), left: lhs, right: rhs } if expected.is_integer() && let Some(operator) = OperatorTrait::of_binary(*op) => {
+                if let Some(own) = self.operand_of_an_impl(operator, *lhs, Some(*rhs), expected, code) {
+                    return self.operator_call(expr, operator, *lhs, &own, Some(*rhs));
+                }
                 self.shift_amount(*rhs);
                 Some(expected.clone())
             }
-            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } if expected.is_integer() => {
-                self.check_as(*operand, expected, code);
-                Some(expected.clone())
-            }
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } if expected.is_integer() => match self.operand_of_an_impl(OperatorTrait::Not, *operand, None, expected, code) {
+                Some(own) => self.operator_call(expr, OperatorTrait::Not, *operand, &own, None),
+                None => Some(expected.clone()),
+            },
             // a call, a method call, a struct expression and a constructor name may take the arguments of a generic type from the
             // type expected (`let total: u8 = xs.iter().fold(0, f)` gives `A = u8`, H.7)
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
@@ -208,8 +211,8 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `-256` where an `i16` is expected: the minus takes the expected type, and a literal operand may reach the magnitude of the
-    /// type's minimum.
-    fn negated_integer_as(&mut self, file: FileId, operand: BodyExpressionId, expected: &CheckedType) {
+    /// type's minimum. An operand that takes `-` from an `impl` of its own type makes `whole` the call of it, of the `Out` it gives.
+    fn negated_integer_as(&mut self, file: FileId, whole: BodyExpressionId, operand: BodyExpressionId, expected: &CheckedType) -> Option<CheckedType> {
         match self.integer_literal_text(operand) {
             Some(text) => {
                 let span = self.state.design.expression_node(operand).span;
@@ -221,8 +224,13 @@ impl ExpressionTyping<'_, '_> {
                 }
                 self.state.result.expressions[operand.index()] = Some(expected.clone());
             }
-            None => self.check(operand, expected),
+            None => {
+                if let Some(own) = self.operand_of_an_impl(OperatorTrait::Neg, operand, None, expected, "E0180") {
+                    return self.operator_call(whole, OperatorTrait::Neg, operand, &own, None);
+                }
+            }
         }
+        Some(expected.clone())
     }
 
     /// The code of a committed value: the one place the mismatch of an elaboration value is worded by its missing `Repr`.

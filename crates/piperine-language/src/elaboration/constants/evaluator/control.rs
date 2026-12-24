@@ -815,9 +815,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             self.set_substitution(outer);
             return result;
         }
-        // `Tr::f(x, ..)` by path: the checker chose the `impl` function for the first argument, the receiver, which runs as the
-        // method call `x.f(..)` does, as a body lowers it (§3.7.8)
-        if let (Some(Callee::Method(_) | Callee::Bound { .. }), Some((receiver, rest))) = (self.types.callee(expr), args.split_first()) {
+        // `Tr::f(x, ..)` by path: the checker chose the `impl` function or the engine's row for the first argument, the receiver,
+        // which runs as the method call `x.f(..)` does, as a body lowers it (§3.7.8)
+        let is_method = matches!(self.types.callee(expr), Some(Callee::Method(_) | Callee::Bound { .. })) || self.types.method(expr).is_some();
+        if is_method && let Some((receiver, rest)) = args.split_first() {
             return self.method(expr, *receiver, rest, bindings);
         }
         // `panic` on a path that runs at elaboration is the `E0104` of that path, with the text it names (§1 rule 11)

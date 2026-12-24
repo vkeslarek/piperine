@@ -22,7 +22,7 @@ use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::callables::EnvironmentKey;
 use crate::refusal::forms::ValueForm;
-use crate::elaboration::constants::OperatorImplementation;
+use crate::elaboration::constants::{CalledOperator, OperatorImplementation};
 use crate::msl::Span;
 use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, BodyWalk, SyntaxUnaryOperator};
 use crate::types::{Callee, CalleeMethod, CheckedType};
@@ -296,6 +296,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Literal(_) => self.lower_literal(expr, ty, origin),
             BodyExpressionKind::Parenthesized(inner) => self.lower_expression(scope, *inner),
             BodyExpressionKind::Path(_) => self.lower_path(scope, expr, ty, origin),
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if self.digital().may_reach_no_element(scope, expr) => Some(self.digital().fault_of_no_element(&ty, &origin)),
             BodyExpressionKind::Field { expression: recv, name, .. } => self.lower_field_expression(scope, expr, *recv, &name.text, ty, origin),
             BodyExpressionKind::Struct { path, fields, .. } => self.lower_struct_expression(scope, expr, *path, fields, ty, origin),
             BodyExpressionKind::Tuple(items) => self.lower_tuple(scope, items, ty, origin),
@@ -317,8 +318,6 @@ impl ValueLowering<'_, '_, '_> {
                 self.internal_error("the checker met this bound with an impl the instance does not have");
                 None
             }
-            // `==` and `!=` over a derive whose parts some written impl compares: each part through its own impl (H.8 rule 2)
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne), left: lhs, right: rhs } if self.equality_compares_by_parts(*lhs) => self.lower_equality_by_parts(scope, expr, *op, (*lhs, *rhs), origin),
             // `||` and `&&` of a struct or an enum with no chosen `impl` is never lowered as the `bool` operator: refused by name
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
                 let span = self.state.design.expression_node(expr).span;
@@ -326,8 +325,7 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, *lhs) && self.digital().is_text_known(scope, *rhs) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
-            BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
+            BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_engine_binary(scope, (expr, *op), (*lhs, *rhs), ty, origin),
             // an `if let` over a value known at elaboration whose arm makes structure: the arm it takes (`choices.rs`)
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => match self.structure().reduced_arm_of(scope, expr) {
                 Some(arm) => {
@@ -360,8 +358,13 @@ impl ValueLowering<'_, '_, '_> {
                 self.internal_error("a `?` whose `Try` impl the checker did not record");
                 None
             }
+            // an operator written by its trait's function (`Add::add(a, b)`, `a.add(b)`) that the engine runs is that operator (H.10 rule 5)
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(operator) = self.state.constants.called_operator(expr) => match operator {
+                CalledOperator::Unary(op, operand) => self.lower_unary(scope, op, operand, ty, origin),
+                CalledOperator::Binary(op, lhs, rhs) => self.lower_engine_binary(scope, (expr, op), (lhs, rhs), ty, origin),
+            },
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
-            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
+            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
             BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).map(ReducedArm::at).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
@@ -433,6 +436,21 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::Unary { operator: op, expression: operand }, ty, origin))
     }
 
+    /// The binary operator `op` at `expr` that the engine runs, over the operands `lhs` and `rhs`: a comparison of two texts known here is its
+    /// answer, `==` and `!=` over a derive whose parts some written impl compares go part by part, each through its own impl (H.8
+    /// rule 2), and any other is the operator of the values.
+    fn lower_engine_binary(&mut self, scope: &mut ElaboratorScope, (expr, op): (BodyExpressionId, BinaryOperator), (lhs, rhs): (BodyExpressionId, BodyExpressionId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let is_equality = matches!(op, BinaryOperator::Eq | BinaryOperator::Ne);
+        let is_ordering = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
+        if is_equality && self.equality_compares_by_parts(lhs) {
+            return self.lower_equality_by_parts(scope, expr, op, (lhs, rhs), origin);
+        }
+        if (is_equality || is_ordering) && matches!(self.typed(lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, lhs) && self.digital().is_text_known(scope, rhs) {
+            return self.digital().lower_text_comparison(scope, op, lhs, rhs, origin);
+        }
+        self.lower_binary(scope, op, lhs, rhs, ty, origin)
+    }
+
     /// A binary operator of two values; the right operand of `&&` and `||` is conditional exactly like an `if` arm.
     fn lower_binary(&mut self, scope: &mut ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // The right operand of `&&`/`||` runs only when the left does not decide: it is
@@ -487,19 +505,13 @@ impl ValueLowering<'_, '_, '_> {
         Some(whole)
     }
 
-    /// A method call the checker typed by a row of Appendix H that lowers to a math function or an IR method.
-    fn lower_numeric_method(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let node = self.state.design.expression_node(expr);
-        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-        let Some(method) = self.state.types.method(expr) else {
-            // `x.encode()` of a `T: Repr` parameter has no method row: its levels are written out per instance
-            if args.is_empty() && let Some(levels) = self.lower_parameter_encode(scope, expr, recv, name, origin.clone()) {
-                return levels;
-            }
-            self.broken_invariant(file, span, "a method outside the catalogue reached lowering");
-            return None;
-        };
-        let f = match method {
+    /// The call `expr` of the engine's row `row` of Appendix H on `recv`, by the dot or by the method's path: a loop over a
+    /// sequence, a math function, an IR method, or a row whose result is an `Option`.
+    fn lower_method_row(&mut self, scope: &mut ElaboratorScope, (expr, row): (BodyExpressionId, CalleeMethod), recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if row.is_sequence_row() {
+            return self.lower_sequence_method(scope, expr, row, recv, args, ty, origin);
+        }
+        let f = match row {
             CalleeMethod::Exp => MathFn::Exp,
             CalleeMethod::Ln => MathFn::Ln,
             CalleeMethod::Sqrt => MathFn::Sqrt,
@@ -509,17 +521,14 @@ impl ValueLowering<'_, '_, '_> {
                 let receiver = self.lower_expression(scope, recv);
                 let mut lowered = Vec::new();
                 for arg in args {
-                    lowered.push(self.lower_expression(scope, arg.value));
+                    lowered.push(self.lower_expression(scope, *arg));
                 }
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
                 return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
             }
             CalleeMethod::Unwrap => return self.lower_unwrap(scope, recv, ty, origin),
             // the rows whose result is a `T?` (`checked_*`, `then`, `then_some`, `first`, `last`, `get`)
-            _ => {
-                let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-                return self.lower_option_row(scope, expr, method, recv, &args, ty, origin);
-            }
+            _ => return self.lower_option_row(scope, expr, row, recv, args, ty, origin),
         };
         let recv = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Math { function: f, arguments: vec![recv] }, ty, origin))
@@ -543,25 +552,26 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A method call, by what the checker resolved it to: a method of the project, a method through a bound, a row of the
     /// sequence methods, a read of a built-in, or a row of Appendix H.
-    fn lower_method_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_method_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(row) = self.state.constants.called_row(expr) {
+            return self.lower_method_row(scope, (expr, row), recv, args, ty, origin);
+        }
         if let Some(Callee::Method(function)) = self.state.types.callee(expr) {
-            let arguments: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-            return self.lower_method_call(scope, expr, function, recv, &arguments, origin);
+            return self.lower_method_call(scope, expr, function, recv, args, origin);
         }
         if let Some(Callee::Bound { item }) = self.state.types.callee(expr) {
-            let arguments: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-            return self.lower_bound_call(scope, expr, item, recv, &arguments, origin);
+            return self.lower_bound_call(scope, expr, item, recv, args, origin);
         }
-        if self.state.types.method(expr).is_some_and(CalleeMethod::is_sequence_row) {
-            let method = self.state.types.method(expr)?;
-            let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-            return self.lower_sequence_method(scope, expr, method, recv, &args, ty, origin);
-        }
-        if self.state.types.builtin(expr).is_some() {
-            let builtin = self.state.types.builtin(expr)?;
+        if let Some(builtin) = self.state.types.builtin(expr) {
             return self.digital().lower_builtin_read(scope, expr, builtin, recv, ty, origin);
         }
-        self.lower_numeric_method(scope, expr, recv, args, name, ty, origin)
+        // `x.encode()` of a `T: Repr` parameter has no method row: its levels are written out per instance
+        if args.is_empty() && let Some(levels) = self.lower_parameter_encode(scope, expr, recv, name, origin) {
+            return levels;
+        }
+        let node = self.state.design.expression_node(expr);
+        self.broken_invariant(self.state.design.declaration_data(node.owner).file, node.span, "a method outside the catalogue reached lowering");
+        None
     }
 
     /// A literal, folded to its constant as written: `lower_expression` lifts the value it lowered, so a lifted argument is not
@@ -750,6 +760,12 @@ impl ValueLowering<'_, '_, '_> {
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // `Reversible::rev(r)`, `Range::contains(r, x)` (§3.7.8): a method of the engine called by its path is the method call
+        if let Some(row) = self.state.constants.called_row(expr)
+            && let Some((receiver, rest)) = args.split_first()
+        {
+            return self.lower_method_row(scope, (expr, row), *receiver, rest, ty, origin);
+        }
         // `logic`, `matches_bits`, `table_model`, `parse_table` and `parse_hex` read the characters of a `str`: typed as any generic
         // function, lowered by their §22 contract (`intrinsics.rs`)
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)

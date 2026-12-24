@@ -618,6 +618,16 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// The connection `arg` of a carrier, a node or an array of them to a discrete port of type `port` and direction `dir`,
+    /// judged as [`ModuleTyping::connections`] judges it, for a placement whose generic arguments it left open.
+    pub(in crate::types) fn connect_reference(&mut self, arg: BodyExpressionId, dir: Option<Direction>, port: &CheckedType) {
+        match port {
+            CheckedType::Carrier { .. } => self.connect_carrier(arg, dir, port),
+            CheckedType::Array(..) if port.is_carrier_element() => self.connect_array(arg, dir, port),
+            _ => {}
+        }
+    }
+
     /// One argument at a carrier port holding `value`. At an `in` port a carrier of the same
     /// type or a discrete expression (an anonymous definition, §8.2.9); at an `out` port a
     /// carrier the parent may hand to one driver, and nothing else (§8.1.11).

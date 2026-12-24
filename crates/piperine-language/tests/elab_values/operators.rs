@@ -41,3 +41,102 @@ fn a_user_operator_impl_folds_in_a_const() {
     let values = IrReading::param_values(&ElaborationForms::with_params(&items, "c: f64 = C; q: f64 = Q; t: f64 = (P { x: 2.0 } + P { x: 5.0 }).x;"));
     assert_eq!(values, ["12.0", "12.0", "25.0"]);
 }
+
+/// An operator of the engine written by its trait's function, by path or by the dot, is that operator (H.10 rule 5): in a reaction
+/// each form lowers to the IR of the symbol, and calls no function.
+#[test]
+fn a_trait_function_on_a_number_lowers_as_its_operator() {
+    let printed = |value: &str| SourceElaboration::ir(&ElaborationForms::reacting("", &format!("let n = 5u8; let k = 3i8; let t = true; q <- {value};")), "Top").print_structural();
+    for (symbol, forms) in [
+        ("n + 3u8", ["Add::add(n, 3u8)", "n.add(3u8)"]),
+        ("n % 3u8", ["Rem::rem(n, 3u8)", "n.rem(3u8)"]),
+        ("n ^ 3u8", ["BitXor::bitxor(n, 3u8)", "n.bitxor(3u8)"]),
+        ("!n", ["Not::not(n)", "n.not()"]),
+        ("(-k) as u8", ["Neg::neg(k) as u8", "k.neg() as u8"]),
+        ("(n <= 3u8) as u8", ["PartialOrd::le(n, 3u8) as u8", "n.le(3u8) as u8"]),
+        ("(t != false) as u8", ["PartialEq::ne(t, false) as u8", "t.ne(false) as u8"]),
+    ] {
+        let expected = printed(symbol);
+        for form in forms {
+            assert_eq!(printed(form), expected, "{form}");
+        }
+    }
+}
+
+/// The same call in a const context, on a text, and through a bound: a bare `T: Add` is `Add<T, T>` for the path as it is for the
+/// dot, and a type that derives the trait runs the derived operator.
+#[test]
+fn a_trait_function_on_a_number_folds_as_its_operator() {
+    let items = "#[derive(PartialEq)] struct S { a: u8 }\n\
+                 fn path<T: Add>(a: T, b: T) -> T { Add::add(a, b) }\nfn dot<T: Add>(a: T, b: T) -> T { a.add(b) }\n\
+                 fn same<T: PartialEq>(a: T, b: T) -> bool { PartialEq::eq(a, b) && a.eq(b) }\n\
+                 trait Scale<A> { fn scaled(self, by: A) -> A; }\nimpl Scale<u8> for S { fn scaled(self, by: u8) -> u8 { self.a * by } }\n\
+                 fn by_two<T: Scale<u8>>(x: T) -> u8 { Scale::scaled(x, 2u8) }";
+    let params = "f: f64 = Add::add(1.0, 2.5); u: u8 = 250u8.add(10u8); i: i8 = Neg::neg(3i8); less: bool = PartialOrd::lt(\"a\", \"b\");\n\
+                  g: u8 = path(1u8, 2u8) + dot(3u8, 4u8); s: bool = same(S { a: 1 }, S { a: 1 }); d: bool = same(S { a: 1 }, S { a: 2 }); b: u8 = by_two(S { a: 4 });";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["3.5", "4", "-3", "true", "10", "true", "false", "8"]);
+}
+
+/// An operator whose `Out` is another type meets the type expected of it with its result, never with its operand (H.10 rules 1 and 5):
+/// a unary and a binary operator, a shift, a struct on the right of a number, an operand in parentheses, and one through a bound.
+#[test]
+fn an_operator_with_another_out_meets_the_expected_type_with_its_result() {
+    let items = "struct G { count: u8 }\n\
+                 impl Neg<u8> for G { fn neg(self) -> u8 { self.count + 1 } }\nimpl Not<u8> for G { fn not(self) -> u8 { self.count + 2 } }\n\
+                 impl Add<G, u8> for G { fn add(self, rhs: G) -> u8 { self.count + rhs.count } }\n\
+                 impl Shl<usize, u8> for G { fn shl(self, rhs: usize) -> u8 { self.count << rhs } }\n\
+                 impl Mul<G, u8> for u8 { fn mul(self, rhs: G) -> u8 { self * rhs.count } }\n\
+                 fn negated<T: Neg<u8>>(x: T) -> u8 { -x }\nfn g(count: u8) -> G { G { count: count } }";
+    let params = "a: u8 = -G { count: 2u8 }; b: u8 = !g(2); c: u8 = g(2) + g(3); d: u8 = g(3) << 2; e: u8 = 4u8 * g(3); f: u8 = -(g(6)) + 1; h: u8 = negated(g(8));";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["3", "4", "5", "12", "12", "8", "9"]);
+    let mismatched = SourceElaboration::run(&ElaborationForms::with_params(items, "a: u16 = -G { count: 2u8 };"), "Top").expect_err("`Out` is `u8`");
+    assert_eq!(SourceElaboration::codes(&mismatched), ["E0180"], "{mismatched:?}");
+}
+
+/// The items of the derived comparisons: a struct, an enum with a payload, a generic struct and one whose field writes its own `eq`.
+const DERIVED: &str = "#[derive(PartialEq, PartialOrd)] struct S { a: u8, b: u8 }\n#[derive(PartialEq)] enum E { A, B(u8) }\n\
+                       #[derive(PartialEq)] struct W<T> { v: T }\n#[derive(PartialEq)] struct Plain { a: u8 }\nstruct Bare { a: u8 }\n\
+                       struct Low { a: u8 }\nimpl PartialEq for Low { fn eq(self, other: Low) -> bool { self.a % 4 == other.a % 4 } fn ne(self, other: Low) -> bool { self.a % 4 != other.a % 4 } }\n\
+                       #[derive(PartialEq)] struct Holds { low: Low }\nfn s(a: u8, b: u8) -> S { S { a: a, b: b } }\nfn holds(a: u8) -> Holds { Holds { low: Low { a: a } } }\n";
+
+/// A comparison a type has by its derive or by its parts is called by its name as one an `impl` writes is (H.8 rules 2, 3 and 7,
+/// H.10 rule 5): each form lowers to the IR of the symbol.
+#[test]
+fn a_derived_comparison_called_by_its_name_lowers_as_its_operator() {
+    let printed = |value: &str| SourceElaboration::ir(&ElaborationForms::reacting(DERIVED, &format!("let n = 5u8; let p = s(n, 1); let r = s(1, n); let t = (n, true); let l = [n, 2]; q <- ({value}) as u8;")), "Top").print_structural();
+    for (symbol, forms) in [
+        ("p == r", &["p.eq(r)", "PartialEq::eq(p, r)", "S::eq(p, r)"][..]),
+        ("p != r", &["p.ne(r)", "PartialEq::ne(p, r)"]),
+        ("p < r", &["p.lt(r)", "PartialOrd::lt(p, r)", "S::lt(p, r)"]),
+        ("t == (3u8, true)", &["t.eq((3u8, true))", "PartialEq::eq(t, (3u8, true))"]),
+        ("l != [1u8, 2]", &["l.ne([1u8, 2])", "PartialEq::ne(l, [1u8, 2])"]),
+    ] {
+        let expected = printed(symbol);
+        for form in forms {
+            assert_eq!(printed(form), expected, "{form}");
+        }
+    }
+}
+
+/// The same calls in a const context: on an enum, an `Option`, a generic struct in a generic function and `()`, and through a field
+/// that writes its own `eq`. A type without the trait has no such method, and its path is `E0187`.
+#[test]
+fn a_derived_comparison_called_by_its_name_folds_as_its_operator() {
+    let items = format!("{DERIVED}fn wrapped<T: PartialEq>(a: T, b: T) -> bool {{ W::<T> {{ v: a }}.eq(W::<T> {{ v: b }}) }}\n");
+    let params = "a: bool = s(1, 2).eq(s(1, 2)); b: bool = PartialOrd::ge(s(1, 2), s(1, 3)); c: bool = E::B(2).eq(E::B(3)); d: bool = PartialEq::ne(E::A, E::B(0));\n\
+                  e: bool = Some(1u8).eq(None); f: bool = wrapped(4u8, 4u8); g: bool = ().eq(()); h: bool = holds(1).eq(holds(5)); i: bool = Holds::ne(holds(1), holds(5));";
+    let values = IrReading::param_values(&ElaborationForms::with_params(&items, params));
+    assert_eq!(values, ["true", "false", "false", "true", "false", "true", "true", "true", "false"]);
+    for (value, code) in [
+        ("Plain { a: 1 }.lt(Plain { a: 2 })", "E0161"),
+        ("PartialOrd::lt(Plain { a: 1 }, Plain { a: 2 })", "E0187"),
+        ("Plain::lt(Plain { a: 1 }, Plain { a: 2 })", "E0187"),
+        ("(Bare { a: 1 }, 1u8).eq((Bare { a: 1 }, 1u8))", "E0161"),
+        ("s(1, 2).eq(3u8)", "E0180"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(&items, &format!("x: bool = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
+    }
+}

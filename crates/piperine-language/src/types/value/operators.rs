@@ -5,7 +5,7 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
@@ -193,6 +193,45 @@ impl ExpressionTyping<'_, '_> {
     /// Whether a project's own `impl` of the trait of `operator` is written for `ty`.
     pub(super) fn has_operator_impl(&self, operator: OperatorTrait, ty: &CheckedType) -> bool {
         !self.state.traits.library_functions(operator.function_item(), ty).is_empty()
+    }
+
+    /// Checks `operand`, the left or only one of the operator `whole`, where a number of the type `expected` is wanted of the operator, with
+    /// the operand on its right in `rhs`. `None` when it is a number the operator computes with, or its mismatch is reported; else the
+    /// type the operand has of its own and that takes the operator from an `impl` or a bound (`impl Neg<u8> for Grams`): the operator is
+    /// then the call of it, whose `Out`, never the operand, meets what is expected (H.10 rules 1 and 5).
+    pub(super) fn operand_of_an_impl(&mut self, operator: OperatorTrait, operand: BodyExpressionId, rhs: Option<BodyExpressionId>, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
+        let node = self.state.design.expression_node(operand).clone();
+        if let BodyExpressionKind::Parenthesized(inner) = node.kind {
+            let own = self.operand_of_an_impl(operator, inner, rhs, expected, code);
+            match &own {
+                Some(own) => self.state.result.expressions[operand.index()] = Some(own.clone()),
+                None => self.settle_checked(operand, Some(expected.clone()), expected),
+            }
+            return own;
+        }
+        if self.modules().template_read_of(operand).is_some() {
+            self.check_as(operand, expected, code);
+            return None;
+        }
+        let file = self.file_of_expression(operand);
+        let found = self.expected_flow(operand, &node, file, expected, code);
+        if let Some(own) = found.as_ref().filter(|own| self.takes_operator_from_an_impl(operator, own, rhs)) {
+            self.state.result.expressions[operand.index()] = Some(own.clone());
+            return Some(own.clone());
+        }
+        self.report_found_mismatch(operand, file, node.span, found.clone(), expected, code);
+        self.settle_checked(operand, found, expected);
+        None
+    }
+
+    /// Whether `operator` on a left operand of the type `own` is the function of an `impl` or of a bound: one is written for a struct or an
+    /// enum, a bound of a type parameter gives it, or one for a built-in type takes the operand on its right, `rhs`.
+    fn takes_operator_from_an_impl(&mut self, operator: OperatorTrait, own: &CheckedType, rhs: Option<BodyExpressionId>) -> bool {
+        match own {
+            CheckedType::Param(param) => self.bound_gives_operator(*param, operator),
+            CheckedType::Struct(_) | CheckedType::Enum(_) => self.has_operator_impl(operator, own),
+            _ => self.has_composite_right_operand(operator, own) && rhs.is_some_and(|rhs| self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found))),
+        }
     }
 
     /// `Some` of the type of `whole` when its binary operator `op` is the call of its trait: the left operand is a struct, an enum or a

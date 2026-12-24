@@ -4,7 +4,7 @@
 
 use super::ConstEval;
 use super::dispatch::AssociatedItem;
-use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, LanguageItem};
+use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind, LanguageItem, SyntaxUnaryOperator};
 use crate::types::{Callee, CheckedType};
 
 /// What the instance runs for the operator at one expression.
@@ -15,6 +15,52 @@ pub(in crate::elaboration) enum OperatorImplementation {
     Structural,
     /// No impl and no derive gives the operator for the type: refused by name, never read as the structural one.
     Missing,
+}
+
+/// An operator a call writes by the name of its trait's function, `Add::add(a, b)` or `a.add(b)` (H.10 rule 5), and that the instance
+/// runs as the engine's own: the operator and its operands.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) enum CalledOperator {
+    /// `-a` or `!a`.
+    Unary(SyntaxUnaryOperator, BodyExpressionId),
+    /// `a + b` and the like.
+    Binary(BinaryOperator, BodyExpressionId, BodyExpressionId),
+}
+
+impl CalledOperator {
+    /// The operator the trait function `item` is of, over `operands`; `None` for a function of no operator, or other operands than it
+    /// takes. `||` and `&&` are no such function: the impls of `bool` are MSL.
+    fn of(item: LanguageItem, operands: &[BodyExpressionId]) -> Option<CalledOperator> {
+        match (item, operands) {
+            (LanguageItem::NegFunction, [operand]) => Some(CalledOperator::Unary(SyntaxUnaryOperator::Neg, *operand)),
+            (LanguageItem::NotFunction, [operand]) => Some(CalledOperator::Unary(SyntaxUnaryOperator::Not, *operand)),
+            (_, [left, right]) => Self::binary(item).map(|operator| CalledOperator::Binary(operator, *left, *right)),
+            _ => None,
+        }
+    }
+
+    /// The binary operator the trait function `item` is of.
+    fn binary(item: LanguageItem) -> Option<BinaryOperator> {
+        Some(match item {
+            LanguageItem::AddFunction => BinaryOperator::Add,
+            LanguageItem::SubFunction => BinaryOperator::Sub,
+            LanguageItem::MulFunction => BinaryOperator::Mul,
+            LanguageItem::DivFunction => BinaryOperator::Div,
+            LanguageItem::RemFunction => BinaryOperator::Rem,
+            LanguageItem::BitAndFunction => BinaryOperator::BitAnd,
+            LanguageItem::BitOrFunction => BinaryOperator::BitOr,
+            LanguageItem::BitXorFunction => BinaryOperator::BitXor,
+            LanguageItem::ShlFunction => BinaryOperator::Shl,
+            LanguageItem::ShrFunction => BinaryOperator::Shr,
+            LanguageItem::EqualFunction => BinaryOperator::Eq,
+            LanguageItem::NotEqualFunction => BinaryOperator::Ne,
+            LanguageItem::LessThanFunction => BinaryOperator::LessThan,
+            LanguageItem::LessEqualFunction => BinaryOperator::LessEqual,
+            LanguageItem::GreaterThanFunction => BinaryOperator::GreaterThan,
+            LanguageItem::GreaterEqualFunction => BinaryOperator::GreaterEqual,
+            _ => return None,
+        })
+    }
 }
 
 /// How `==` compares two values of one type.
@@ -48,6 +94,31 @@ impl ConstEval<'_, '_> {
                 _ => OperatorImplementation::Missing,
             },
         })
+    }
+
+    /// The operator the call `expr` writes by its trait's function (`Add::add(a, b)`, `a.add(b)`) when the instance runs the engine's own
+    /// for it, whose function has no body to call: an `extern "intrinsic"` one of `std`, or a derive. `None` for any other expression.
+    pub(in crate::elaboration) fn called_operator(&mut self, expr: BodyExpressionId) -> Option<CalledOperator> {
+        let written = self.design.called_operands(expr);
+        if written.is_empty() {
+            return None;
+        }
+        let (Callee::Method(function) | Callee::Bound { item: function }) = self.types.callee(expr)? else { return None };
+        let item = self.design.language_items().item(self.trait_function(function)?)?;
+        // the operands in the order of the function's parameters, as the call binds them (§3.2)
+        let operands = self.types.binding(expr).map_or(Some(written), |slots| slots.iter().copied().collect())?;
+        let operator = CalledOperator::of(item, &operands)?;
+        matches!(self.operator_implementation(expr, *operands.first()?), Some(OperatorImplementation::Structural)).then_some(operator)
+    }
+
+    /// The function of the trait that `function` is, or that it gives in an `impl` of the trait; `None` for an inherent one.
+    fn trait_function(&self, function: DeclarationId) -> Option<DeclarationId> {
+        let data = self.design.declaration_data(function);
+        let owner = data.parent?;
+        if matches!(self.design.declaration_data(owner).kind, DeclarationKind::Trait(_)) {
+            return Some(function);
+        }
+        self.impls.item(self.impls.trait_of_impl(owner)?, &data.name.as_ref()?.text)
     }
 
     /// The function the operator `expr` whose left operand is `lhs` calls: the `impl` function the check resolved it to, or the one

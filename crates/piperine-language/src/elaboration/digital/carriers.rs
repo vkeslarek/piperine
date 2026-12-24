@@ -56,7 +56,8 @@ pub(in crate::elaboration) struct Structure {
     /// The table of locals the drives of the body share (`piperine_ir::Body::drive_locals`): it is a table apart because a placement
     /// hoisted while the `analog` block is lowered makes drives, when the body's own table is still growing.
     pub(in crate::elaboration) drive_locals: Vec<piperine_ir::Local>,
-    /// The locals of the body while a reaction, which has a table of its own, is lowered (`site_inputs.rs`).
+    /// The locals of the body while code with a table of its own (a reaction, a drive, what a hoisted placement holds) is lowered
+    /// (`site_inputs.rs`).
     pub(in crate::elaboration) parked_locals: Option<Vec<piperine_ir::Local>>,
     /// The carriers of the body (with the window of an array of them) that children hold at an `out` port: the part
     /// of each the instance drives (`element_coverage.rs`).

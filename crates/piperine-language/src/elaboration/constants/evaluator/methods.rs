@@ -5,6 +5,7 @@ use piperine_ir::TypeConstant;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
+use super::operator_plan::CalledOperator;
 
 impl ConstEval<'_, '_> {
     /// The function the method call `expr` on `recv` runs: a method of the project, or the `impl` a bound picks for the concrete
@@ -40,15 +41,24 @@ impl ConstEval<'_, '_> {
     /// A method call: a row of the Appendix H catalogue applied to
     /// its receiver and arguments.
     pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // an operator written by its trait's function that the engine runs is that operator (H.10 rule 5, `operator_plan.rs`)
+        match self.called_operator(expr) {
+            Some(CalledOperator::Unary(operator, operand)) => return self.unary(expr, operator, operand, bindings),
+            Some(CalledOperator::Binary(operator, left, right)) => return self.binary(expr, operator, left, right, bindings),
+            None => {}
+        }
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
-        if let Some(function) = self.called_method(expr, recv) {
+        let row = self.called_row(expr);
+        if row.is_none()
+            && let Some(function) = self.called_method(expr, recv)
+        {
             return self.in_method_instance(expr, function, recv, |this| {
                 let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
                 this.bound_arguments(expr, &operands, bindings).and_then(|arguments| this.apply_value(expr, FnValue::Named(function), arguments, bindings))
             });
         }
-        if let Some(method) = self.types.method(expr) {
+        if let Some(method) = row {
             // the rows over arrays, ranges, iterators and `Option`s take closures and composites (`composite.rs`)
             if let Some(result) = self.sequence_row(expr, method, recv, args, bindings) {
                 return result;
@@ -71,7 +81,7 @@ impl ConstEval<'_, '_> {
         if self.types.builtin(expr).is_some() {
             return Err(ConstFault::without_row(expr, "this method in a const expression"));
         }
-        let Some(method) = self.types.method(expr) else {
+        let Some(method) = row else {
             return Err(ConstFault::internal(expr, "a method outside the catalogue reached lowering"));
         };
         let (receiver, values) = (receiver?, values.into_iter().collect::<Result<Vec<_>, _>>()?);
