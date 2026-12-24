@@ -1,1 +1,76 @@
-//! Interrupts, critical sections, polled calls, futures and resets through `Session`.
+//! Interrupts, critical sections, polled calls, futures and resets through `Session`: a firmware on the generic chip in an
+//! electrical bench. Each library of the styles chooses its case by the pads 8 and 9 at its start: both low is the echo.
+
+use piperine_api::{Project, Record, RequestOverrides, Session};
+use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// The bench of a firmware of the styles, written to a directory of its own.
+struct StylesBench {
+    /// The directory the source is written to, removed when the test ends.
+    directory: tempfile::TempDir,
+}
+
+impl StylesBench {
+    /// `library` on the generic chip of 18 pads at 3.3 V. Pads 8 and 9 are at the levels `case` gives; pad 10 is a square
+    /// wave that rises at 2.5 ms and falls at 5 ms. The watchdog of the lockstep is 0.5 s.
+    fn of(library: &str, case: [bool; 2]) -> StylesBench {
+        let rail = |high: bool| if high { "vdd" } else { "gnd" };
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n\
+             module Resistor(p: Electrical, n: Electrical) {{ r: f64; }}\n\
+             analog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
+             module Supply(p: Electrical) {{ volts: f64; }}\n\
+             analog for Supply {{ v(p) +> volts; }}\n\
+             module Square(p: Electrical) {{ half: f64; high: f64; signal up: Bit = false; }}\n\
+             digital for Square {{ on every(half, half) {{ up <- !up; }} }}\n\
+             analog for Square {{ v(p) +> if up {{ high }} else {{ 0.0 }}; }}\n\
+             #[link(\"{}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 0.5; }}\n\
+             module Top() {{\n    signal gpio: [Electrical; 18];\n    signal adc: [Electrical; 4];\n    signal dac: [Electrical; 2];\n    \
+             signal vdd: Electrical;\n    let supply = Supply(vdd) {{ volts: 3.3 }};\n    \
+             let mcu = Mcu(gpio, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
+             let first = Resistor({}, gpio[8]) {{ r: 1k }};\n    let second = Resistor({}, gpio[9]) {{ r: 1k }};\n    \
+             let square = Square(gpio[10]) {{ half: 2.5m, high: 3.3 }};\n}}\n",
+            McuFixtureLibrary::path(library).display(),
+            rail(case[0]),
+            rail(case[1]),
+        );
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
+        StylesBench { directory }
+    }
+
+    /// Runs a transient to `stop` seconds: its records, or the report of the failure that ended it.
+    fn run(&self, stop: f64) -> Result<Vec<Record>, String> {
+        let project = Project::file(&self.directory.path().join("top.msl")).map_err(|failure| failure.report())?;
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).map_err(|failure| failure.report())?;
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).map_err(|failure| failure.report())?;
+        let mut kept = Kept::default();
+        session.run(&mut kept).map_err(|failure| failure.report())?;
+        Ok(kept.0)
+    }
+
+    /// The report of the failure the firmware ends a transient of 4 ms with.
+    fn failure(&self) -> String {
+        self.run(4e-3).expect_err("the firmware fails the run")
+    }
+}
+
+#[test]
+fn a_panic_in_a_handler_or_a_task_is_the_firmwares() {
+    // the handler of the rise of pad 10, at 2.5 ms, panics with the firmware asleep
+    let report = StylesBench::of(McuFixtureLibrary::ECHO_INTERRUPT, [true, false]).failure();
+    assert!(report.contains("`Top.mcu.core`"), "the instance: {report}");
+    assert!(report.contains("the firmware panicked at t = 2.5"), "the instant: {report}");
+    assert!(report.contains("the handler of the fixture panics"), "the message: {report}");
+}
+
+#[test]
+fn a_handler_that_never_returns_names_its_interrupt() {
+    // the handler of the rise of pad 10 spins with no call to the chip: the watchdog of 0.5 s ends the run
+    let report = StylesBench::of(McuFixtureLibrary::ECHO_INTERRUPT, [false, true]).failure();
+    assert!(report.contains("the firmware made no HAL call for 0.5 s"), "the watchdog: {report}");
+    assert!(report.contains("inside the handler of the interrupt Pin(PinId(10), Rising)"), "the interrupt: {report}");
+}
