@@ -140,7 +140,10 @@ impl Names<'_, '_> {
                 self.frames.pop();
             }
             DeclarationKind::FnParam(FnParamData::Named { value_type: ty } | FnParamData::Variadic { value_type: ty }) => self.value_type(*ty),
-            DeclarationKind::Field(f) => self.value_type(f.value_type),
+            DeclarationKind::Field(f) => {
+                self.value_type(f.value_type);
+                self.optional_expression(f.initial_value);
+            }
             DeclarationKind::Trait(t) => {
                 for p in &t.supertraits {
                     self.path(*p, Prefer::Types);

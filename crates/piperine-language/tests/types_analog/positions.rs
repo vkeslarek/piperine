@@ -1613,3 +1613,24 @@ mod placements {
         CheckedSource::assert_standard_top_clean("fn soon() -> Event { at(1n) }\nmodule Top(out q: Bit) { }\ndigital for Top { on soon() { q <- true; } }", "Top");
     }
 }
+
+/// Row 10 of T1 at a bundle field (§7 rule 10): the initial value is judged as one of a signal is.
+mod bundle_fields {
+    use super::PositionSource;
+
+    #[test]
+    fn the_initial_value_of_a_bundle_field_is_row_10() {
+        // it admits `param`, emits nothing and places none: `E0210`, `E0323` for an `analysis`-stage read, `E0601` for an `emit`;
+        // each was an internal error, since the name it reads was never resolved
+        let items = "module Twice(x: f64) -> f64 { x * 2.0 }\nfn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\n";
+        for (value, code, at) in [
+            ("temperature().unwrap_or(300.0)", "E0323", "temperature().unwrap_or(300.0)"),
+            ("now()", "E0210", "now()"),
+            ("ac_stim(1.0)", "E0210", "ac_stim(1.0)"),
+            ("note(1.0)", "E0601", "note(1.0)"),
+            ("Twice(1.0)", "E0210", "Twice(1.0)"),
+        ] {
+            PositionSource::assert_refused(&format!("{items}struct Wires {{ out level: Bit<f64> = {value} }}\nmodule Top() {{ signal wires: Wires; }}"), code, at, &[]);
+        }
+    }
+}
