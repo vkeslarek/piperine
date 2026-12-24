@@ -255,7 +255,7 @@ impl ExpressionTyping<'_, '_> {
         }
         self.modules().emitting_call(expr, function);
         if self.state.design.is_trait_function(function) {
-            return self.trait_path_call(expr, function, args);
+            return self.trait_path_call(expr, callee, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
         if self.state.design.language_items().item(function) == Some(LanguageItem::Emit) {

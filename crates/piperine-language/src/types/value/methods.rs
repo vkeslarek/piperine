@@ -115,8 +115,9 @@ impl ExpressionTyping<'_, '_> {
 
     /// `Tr::f(x, ..)` and `T::f(x, ..)`: a trait's function called by its path (§3.7.8). The first
     /// argument is the `self`; the implementation is the one of its type, or, for a value of a type
-    /// parameter, the trait's own function. `E0187` when the type does not implement the trait.
-    pub(super) fn trait_path_call(&mut self, expr: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+    /// parameter, the trait's own function. `E0187` when the type does not implement the trait. `callee` is the path: the type it
+    /// names is the receiver's.
+    pub(super) fn trait_path_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         // the first argument is the `self`, so a call with none misses it (a function with no `self` is called through a type,
@@ -130,6 +131,12 @@ impl ExpressionTyping<'_, '_> {
             return read;
         }
         let read_ty = self.infer(first.value)?;
+        if !self.receiver_is_of_the_owner(callee, first.value, &read_ty) {
+            for arg in rest {
+                self.infer_refused_argument(arg.value);
+            }
+            return None;
+        }
         if let CheckedType::Param(parameter) = read_ty {
             return self.generics().parameter_trait_path_call(parameter, function, rest, (expr, first.value));
         }
@@ -164,6 +171,25 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         self.found_method_call(expr, (first.value, &recv_ty), item, rest)
+    }
+
+    /// Whether `receiver`, of type `read`, is of the type the callee path `callee` names: `S::f(x)` and `T::f(x)` call the function on
+    /// an `S` or a `T` (§3.7.8), so an `x` of another type is `E0180`, never the call of that type's own `impl`. A path through the
+    /// trait names no type and takes any; `G::f(x)` with no arguments written takes any `G`.
+    fn receiver_is_of_the_owner(&mut self, callee: BodyExpressionId, receiver: BodyExpressionId, read: &CheckedType) -> bool {
+        let Some(owner) = self.path_owner_type(callee) else { return true };
+        let fits = match (&owner, read) {
+            (_, CheckedType::Never) | (CheckedType::Bool, CheckedType::Event) => true,
+            (CheckedType::Struct(named) | CheckedType::Enum(named), CheckedType::Struct(own) | CheckedType::Enum(own)) if named.arguments.is_empty() => named.declaration == own.declaration,
+            // a type the checker holds as its own (`Range`, `Iterator`) is judged by the `impl` its values choose
+            (CheckedType::Struct(named), _) if self.state.design.declaration_data(named.declaration).kind.is_intrinsic() => true,
+            _ => self.state.literals.takes(read, &owner),
+        };
+        if !fits {
+            let (file, span) = (self.file_of_expression(receiver), self.state.design.expression_node(receiver).span);
+            self.mismatch(file, span, &owner, read);
+        }
+        fits
     }
 
     /// The call `expr` of the method `function` the lookup of §3.7.8 found, on `recv` of type `recv_ty`: a method whose body the
@@ -350,7 +376,7 @@ impl ExpressionTyping<'_, '_> {
         let trait_declaration = self.trait_of_function(function)?;
         let declared = self.state.traits.item(trait_declaration, &last.name.text)?;
         if self.takes_self(declared) {
-            return Some(self.trait_path_call(expr, declared, args));
+            return Some(self.trait_path_call(expr, callee, declared, args));
         }
         // a function with no `self` is called through the primitive as through any type (`associated_items.rs`)
         Some(self.function_call(expr, callee, declared, args))
