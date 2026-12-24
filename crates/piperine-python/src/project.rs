@@ -10,7 +10,7 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 
-use crate::batch::{NativeMonteCarloReport, NativeOptimizeReport, PyBatch};
+use crate::batch::{NativeOptimizeReport, PyBatch};
 use crate::failure::{FailureMap, MappedFailure};
 use crate::table::NativeTable;
 
