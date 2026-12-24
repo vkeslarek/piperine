@@ -1,0 +1,13 @@
+//! items: 11/3
+//! expect: refuse E0414 in 11_03_result_reads_a_node.msl
+
+module High(x: Electrical) -> bool { v(x) > 0.5 }
+module Top() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let high = High(a);
+}
+analog for Top {
+    v(a) +> 1.0;
+    if high { v(o) +> 1.0; }
+}

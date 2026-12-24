@@ -1,0 +1,14 @@
+//! items: 14.2.3
+//! expect: refuse E0459 in 14_2_3_pointer_with_a_moving_argument.msl
+
+fn square(x: f64) -> f64 { x * x }
+fn cube(x: f64) -> f64 { x * x * x }
+module Top() {
+    signal a: Electrical;
+    signal o: Electrical;
+}
+analog for Top {
+    v(a) +> 3.0;
+    let f = if v(a) > 0.0 { square } else { cube };
+    v(o) +> ddx(f(v(a)), v(a));
+}

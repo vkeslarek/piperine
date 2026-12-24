@@ -1,6 +1,6 @@
-//! items: 14.15.5
+//! items: 14.15.5, 11.1.1
 //! expect: run noise top=Top output=Top.a from=1k to=10k per_decade=1
-//! checks: 14.15.5
+//! checks: 14.15.5, 11.1.1
 //! row: 14.15.5: onoise at 1k is 1.0e-9 within NOISE
 
 // A `Some` in the operating point or in the linearization the sweep solves makes a contribution that is not finite.
@@ -14,6 +14,7 @@ analog for Top {
 }
 digital for Top {
     on settle() {
+        require("11.1.1", analysis(Analysis::Noise) && !analysis(Analysis::Ac) && is_static() && is_operating_point());
         require("14.15.5", last_accepted(a).is_none());
     }
 }

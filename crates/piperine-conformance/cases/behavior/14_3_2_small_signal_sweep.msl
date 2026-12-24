@@ -1,5 +1,5 @@
-//! items: 11.1.4, 11.1.5, 13/19, 14.3.2
-//! expect: run ac top=Top from=1k to=10k per_decade=1 print=Top.p print=Top.d print=Top.s print=Top.g print=Top.h print=Top.n
+//! items: 11.1.4, 11.1.5, 13/19, 14.3.2, 11/17
+//! expect: run ac top=Top from=1k to=10k per_decade=1 print=Top.p print=Top.d print=Top.s print=Top.g print=Top.h print=Top.n print=Top.weighted
 //! row: 14.3.2: mag(Top.p) at 1k is 1.7320508075688772 within AC_MAGNITUDE
 //! row: 14.3.2: phase(Top.p) at 1k is 60 within AC_PHASE
 //! row: 11.1.4: mag(Top.d) at 1k is 0.6283185307179586 within AC_MAGNITUDE
@@ -11,6 +11,8 @@
 //! row: 11.1.5: mag(Top.h) at 1k is 0 within AC_MAGNITUDE
 //! record: 13/19: settled count 1
 //! record: 13/19: timed count 0
+//! checks: 11.1.5 held, 11/17
+//! row: 14.3.2 operating point: mag(Top.weighted) at 1k is 2 within AC_MAGNITUDE
 
 // p: 1 at 30 degrees and 1 at 90 degrees add to sqrt(3) at 60. d: 100 us times `ddt` is j 2 pi 1000 1e-4. s: the arm of the sweep, where
 // `is_static()` is false (the equilibrium's arm would give 5). g: the discrete state the sweep is taken around, 2 since (0, 0). n: `idt`
@@ -23,6 +25,9 @@ module Top() {
     signal g: Electrical;
     signal h: Electrical;
     signal n: Electrical;
+    signal two: Electrical;
+    signal weighted: Electrical;
+    signal slope: Electrical;
     signal gain: Bit<f64> = 1.0;
 }
 analog for Top {
@@ -33,9 +38,17 @@ analog for Top {
     v(g) +> gain * v(a);
     v(h) +> gain;
     v(n) +> idt(v(a), 0.5);
+    // the magnitude is the value at the operating point; in that solve a `ddt` term is 0
+    v(two) +> 2.0;
+    v(weighted) +> ac_stim(v(two));
+    v(slope) +> 5.0 + ddt(two);
 }
 digital for Top {
     on init() { gain <- 2.0; }
     on at(0.0) { emit("timed"); }
     on settle() { emit("settled"); }
+    on settle() {
+        require("11.1.5 held", v(n) == 0.5 && v(h) == gain && gain == 2.0);
+        require("11/17", v(slope) == 5.0);
+    }
 }

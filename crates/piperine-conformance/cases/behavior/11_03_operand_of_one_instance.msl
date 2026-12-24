@@ -1,0 +1,17 @@
+//! items: 11/3
+//! expect: refuse E0414 in 11_03_operand_of_one_instance.msl
+
+// The check is per instance: the first gives the selector a param and stands, the second gives it what a probe reads.
+module Branch(a: Electrical, sel: bool) -> f64 { 0.0 }
+analog for Branch {
+    if sel { v(a) +> 1.0; }
+}
+module Top() {
+    on_param: bool = true;
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let fixed = Branch(a, on_param);
+    let probed = Branch(b, v(c) > 0.5);
+}
+analog for Top { v(c) +> 1.0; }

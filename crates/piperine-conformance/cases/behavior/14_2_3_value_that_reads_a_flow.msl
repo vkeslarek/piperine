@@ -1,0 +1,17 @@
+//! items: 14.2.3
+//! expect: refuse E0459 in 14_2_3_value_that_reads_a_flow.msl
+
+module Load(a: Electrical) {}
+analog for Load {
+    i(a) +> 1.0e-3 * v(a);
+    let drawn = i(a);
+}
+module Top() {
+    signal s: Electrical;
+    signal o: Electrical;
+    let load = Load(s);
+}
+analog for Top {
+    v(s) +> 1.0;
+    v(o) +> ddx(load.analog.drawn, v(s));
+}

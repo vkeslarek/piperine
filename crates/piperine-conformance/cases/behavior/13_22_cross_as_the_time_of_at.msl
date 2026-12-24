@@ -1,0 +1,8 @@
+//! items: 13/22
+//! expect: refuse E0441 in 13_22_cross_as_the_time_of_at.msl
+//! expect: refuse E0442 in 13_22_cross_as_the_time_of_at.msl
+
+// The argument of `at` admits `discrete`: an edge stands there, `cross` is `continuous`. It is also read as a `bool` outside a guard.
+module Top(p: Electrical) {
+    let t = at(if cross(p) { 1n } else { 2n });
+}

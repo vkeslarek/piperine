@@ -1,0 +1,22 @@
+//! items: 14/3a, 14.2.1
+//! expect: accept
+
+// A function over a carrier stands in a `fn`, a closure and a reaction body; a `let` that `last_accepted` carries may read a `ddx`.
+fn rate(x: Electrical) -> f64 { ddt(x) }
+
+module Top() {
+    signal q: Bit = false;
+    signal a: Electrical;
+    signal o: Electrical;
+    signal held: Electrical;
+    let slope = ddx(v(a) * v(a), v(a));
+}
+analog for Top {
+    let past = |x: f64| ddt(a) + x;
+    v(a) +> 1.0;
+    v(o) +> rate(a) + past(1.0);
+    v(held) +> slope;
+}
+digital for Top {
+    on at(1n) { q <- ddt(a) > 0.0 || rate(a) > 0.0 || last_accepted(held).is_some(); }
+}
