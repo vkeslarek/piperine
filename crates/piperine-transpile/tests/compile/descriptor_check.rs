@@ -12,15 +12,23 @@ use piperine_transpile::{DescriptorCheck, ExternalLibrary, TranspileError};
 /// The interface of the firmware core over `McuIo`, its `drive` starting at 2 written for each element.
 const CORE: &str = "\
 struct McuIo {
-    out drive: [Bit<u8>; 16] = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
-    out pull: [Bit<u8>; 16] = [0; 16],
-    in level: [Bit<u8>; 16] = [0; 16],
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    out dac_code: [Bit<u32>; 2] = [0; 2],
+    out drive: [Bit<u8>; 64] = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+    out pull: [Bit<u8>; 64] = [0; 64],
+    out sense: [Bit<u8>; 64] = [1; 64],
+    out watch: [Bit<u8>; 64] = [0; 64],
+    in level: [Bit<u8>; 64] = [2; 64],
+    in edge: [Bit<u32>; 64] = [0; 64],
+    out adc_sample: [Bit<u8>; 16] = [0; 16],
+    out adc_convert: [Bit<u32>; 16] = [0; 16],
+    in adc_done: [Bit<u32>; 16] = [0; 16],
+    in adc_code: [Bit<u32>; 16] = [0; 16],
+    out dac_code: [Bit<u32>; 4] = [0; 4],
+    in pads: Bit<u8> = 64,
+    in adc_channels: Bit<u8> = 16,
+    in dac_channels: Bit<u8> = 4,
     in adc_bits: Bit<u8> = 12,
     in dac_bits: Bit<u8> = 8,
+    in brown_out: Bit<u8> = 0,
 }
 ";
 
@@ -38,7 +46,7 @@ impl DescriptorCase {
     fn check_against(bundle: &str, difference: McuIoDifference) -> Result<(), TranspileError> {
         let library = McuFixtureLibrary::path(McuFixtureLibrary::DEVICES);
         let source = format!(
-            "{bundle}#[link(\"{}\", model = \"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ call_cost: f64 = 1u; loop_cost: f64 = 1u; lookahead: f64 = 1m; watchdog: f64 = 10.0; }}\n\
+            "{bundle}#[link(\"{}\", model = \"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ lookahead: f64 = 1m; watchdog: f64 = 10.0; isolated: bool = false; enforce_limits: bool = false; }}\n\
              module Top() {{ signal io: McuIo; let core = Core(io); }}\n",
             library.display(),
             difference.device_name()
@@ -75,38 +83,38 @@ impl DescriptorCase {
 
 #[test]
 fn port_difference_is_e0373_naming_the_port() {
-    assert_eq!(DescriptorCase::refusal(McuIoDifference::PortCount), "lacks port 8 `io.dac_bits` (the library has 8 ports, the interface 9)");
+    assert_eq!(DescriptorCase::refusal(McuIoDifference::PortCount), "lacks port 16 `io.brown_out` (the library has 16 ports, the interface 17)");
     assert_eq!(
         DescriptorCase::refusal(McuIoDifference::Layout),
         "lays out port 0 `io.drive` as 2 bytes aligned to 2 [leaf 3 at 0 x1], the interface as 1 bytes aligned to 1 [leaf 2 at 0 x1]"
     );
-    assert_eq!(DescriptorCase::refusal(McuIoDifference::ElementCount), "gives port 0 `io.drive` 8 elements, the interface 16");
+    assert_eq!(DescriptorCase::refusal(McuIoDifference::ElementCount), "gives port 0 `io.drive` 8 elements, the interface 64");
     let cause = DescriptorCase::refusal(McuIoDifference::InitialValue);
-    assert_eq!(cause, format!("starts port 0 `io.drive` at {:?}, the interface at {:?}", [0u8; 16], [2u8; 16]));
+    assert_eq!(cause, format!("starts port 0 `io.drive` at {:?}, the interface at {:?}", [0u8; 64], [2u8; 64]));
     // the device of `McuIo`'s shape against an interface with one port fewer, and against one in another order
-    let fewer = CORE.replace("    in dac_bits: Bit<u8> = 8,\n", "");
-    assert_eq!(DescriptorCase::refusal_against(&fewer, McuIoDifference::None), "has port 8 `dac_bits` that the interface lacks (the library has 9 ports, the interface 8)");
-    let (pull, level) = ("    out pull: [Bit<u8>; 16] = [0; 16],\n", "    in level: [Bit<u8>; 16] = [0; 16],\n");
-    let reordered = CORE.replace(pull, "").replace(level, &format!("{level}{pull}"));
-    assert_ne!(reordered, CORE, "`level` before `pull`");
-    assert_eq!(DescriptorCase::refusal_against(&reordered, McuIoDifference::None), "commits port 1 `io.level`, an `in` port, in its reaction `run`");
+    let fewer = CORE.replace("    in brown_out: Bit<u8> = 0,\n", "");
+    assert_eq!(DescriptorCase::refusal_against(&fewer, McuIoDifference::None), "has port 16 `brown_out` that the interface lacks (the library has 17 ports, the interface 16)");
+    let (watch, level) = ("    out watch: [Bit<u8>; 64] = [0; 64],\n", "    in level: [Bit<u8>; 64] = [2; 64],\n");
+    let reordered = CORE.replace(watch, "").replace(level, &format!("{level}{watch}"));
+    assert_ne!(reordered, CORE, "`level` before `watch`");
+    assert_eq!(DescriptorCase::refusal_against(&reordered, McuIoDifference::None), "commits port 3 `io.level`, an `in` port, in its reaction `run`");
 }
 
 #[test]
 fn direction_difference_is_e0373() {
     assert_eq!(DescriptorCase::refusal(McuIoDifference::OutPortNeverCommitted), "never commits port 0 `io.drive`, an `out` port");
-    assert_eq!(DescriptorCase::refusal(McuIoDifference::InPortCommitted), "commits port 2 `io.level`, an `in` port, in its reaction `run`");
+    assert_eq!(DescriptorCase::refusal(McuIoDifference::InPortCommitted), "commits port 4 `io.level`, an `in` port, in its reaction `run`");
 }
 
 #[test]
 fn listed_param_difference_is_e0373() {
     assert_eq!(
         DescriptorCase::refusal(McuIoDifference::ParameterName),
-        "has no parameter `call_cost` (it has [\"call_time\", \"loop_cost\", \"lookahead\", \"watchdog\"])"
+        "has no parameter `lookahead` (it has [\"look_ahead\", \"watchdog\", \"isolated\", \"enforce_limits\"])"
     );
     assert_eq!(
         DescriptorCase::refusal(McuIoDifference::ParameterLayout),
-        "lays out the parameter `call_cost` as 4 bytes aligned to 4 [leaf 10 at 0 x1], the module as 8 bytes aligned to 8 [leaf 11 at 0 x1]"
+        "lays out the parameter `lookahead` as 4 bytes aligned to 4 [leaf 10 at 0 x1], the module as 8 bytes aligned to 8 [leaf 11 at 0 x1]"
     );
 }
 
@@ -117,11 +125,11 @@ fn reaction_without_irreversible_is_e0373() {
 
 #[test]
 fn continuous_port_is_e0373() {
-    assert_eq!(DescriptorCase::refusal(McuIoDifference::ContinuousPort), "makes port 8 `io.dac_bits` the continuous pin `dac_bits`, not a discrete pin");
+    assert_eq!(DescriptorCase::refusal(McuIoDifference::ContinuousPort), "makes port 16 `io.brown_out` the continuous pin `brown_out`, not a discrete pin");
 }
 
 #[test]
 fn good_descriptor_passes() {
-    // the library writes `drive`'s initial value as one element, the interface as sixteen
+    // the library writes `drive`'s initial value as one element, the interface as sixty-four
     assert_eq!(DescriptorCase::check(McuIoDifference::None), Ok(()));
 }

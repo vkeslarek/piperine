@@ -78,7 +78,11 @@ A test is ported with its assertion. Where the new design changes a number (a co
 
 They build MSL text and libraries by name, so they compile; they are red until their owner ports them.
 
+The label of the ADC in the line of `mcu_reader` is now `adc2` (channel 2, on GPIO 2: channel k is on pin k, and GPIO 0 is the output), and its `BenchDesigns::reader` places `Mcu` with 18 pads, 4 ADC and 2 DAC channels. The fixture devices of `McuIo`'s shape, `descriptor_check.rs` and `external_library.rs` follow the new `McuIo` since T7.
+
 | File | Owner |
 | --- | --- |
 | `crates/piperine-language/tests/std/mcu.rs`, `crates/piperine-api/tests/session/generic_mcu.rs` (`GenericMcu`: ports, params, `where`, and the formulas of the pins) | T24 |
-| `tests/integrated/mcu_cosim.rs`, `crates/piperine-api/tests/session/cosim.rs`, `crates/piperine-api/tests/host/{sequencing,batch_engine}.rs`, `crates/piperine-api/tests/records/extern_records.rs`, `crates/piperine-cli/tests/commands/cosim.rs`, `crates/piperine-transpile/tests/compile/descriptor_check.rs` | T17 |
+| `tests/integrated/mcu_cosim.rs`, `crates/piperine-api/tests/session/cosim.rs`, `crates/piperine-api/tests/host/{sequencing,batch_engine}.rs`, `crates/piperine-api/tests/records/extern_records.rs`, `crates/piperine-cli/tests/commands/cosim.rs` | T17 |
+
+`crates/piperine-mcu/tests/device/bench.rs` has one test of the bench itself, `a_tied_pad_and_a_level_of_the_test_read_the_same`: it is red until the kernel (T12), the pins (T22) and the ADC (T27) are merged.

@@ -160,15 +160,23 @@ impl CompiledExternal {
     /// `McuIo`, as the fixture devices' ports lay it out.
     const MCU_IO: &'static str = "\
 struct McuIo {
-    out drive: [Bit<u8>; 16] = [2; 16],
-    out pull: [Bit<u8>; 16] = [0; 16],
-    in level: [Bit<u8>; 16] = [0; 16],
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    out dac_code: [Bit<u32>; 2] = [0; 2],
+    out drive: [Bit<u8>; 64] = [2; 64],
+    out pull: [Bit<u8>; 64] = [0; 64],
+    out sense: [Bit<u8>; 64] = [1; 64],
+    out watch: [Bit<u8>; 64] = [0; 64],
+    in level: [Bit<u8>; 64] = [2; 64],
+    in edge: [Bit<u32>; 64] = [0; 64],
+    out adc_sample: [Bit<u8>; 16] = [0; 16],
+    out adc_convert: [Bit<u32>; 16] = [0; 16],
+    in adc_done: [Bit<u32>; 16] = [0; 16],
+    in adc_code: [Bit<u32>; 16] = [0; 16],
+    out dac_code: [Bit<u32>; 4] = [0; 4],
+    in pads: Bit<u8> = 64,
+    in adc_channels: Bit<u8> = 16,
+    in dac_channels: Bit<u8> = 4,
     in adc_bits: Bit<u8> = 12,
     in dac_bits: Bit<u8> = 8,
+    in brown_out: Bit<u8> = 0,
 }
 ";
 

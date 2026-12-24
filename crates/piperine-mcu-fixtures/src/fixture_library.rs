@@ -35,7 +35,7 @@ impl McuFixtureLibrary {
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
     pub const BLINK: &'static str = "mcu_blink";
-    /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints both.
+    /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and the ADC on GPIO 2 and prints both.
     pub const READER: &'static str = "mcu_reader";
     /// The firmware library `mcu_pwm`: a 1 kHz PWM on GPIO 2 whose duty steps.
     pub const PWM: &'static str = "mcu_pwm";
@@ -43,11 +43,11 @@ impl McuFixtureLibrary {
     pub const SERIAL: &'static str = "mcu_serial";
     /// The firmware library `mcu_flex`: GPIO 3 through the modes of a flex pin.
     pub const FLEX: &'static str = "mcu_flex";
-    /// The firmware library `mcu_dac`: a ramp on DAC 0.
+    /// The firmware library `mcu_dac`: a ramp of the DAC on GPIO 16.
     pub const DAC: &'static str = "mcu_dac";
     /// The firmware library `mcu_panic`: panics in its third pass.
     pub const PANIC: &'static str = "mcu_panic";
-    /// The firmware library `mcu_spin`: spins with no HAL call.
+    /// The firmware library `mcu_spin`: spins with no call to the chip.
     pub const SPIN: &'static str = "mcu_spin";
     /// The firmware library `mcu_abort`: `Blink`, built with `panic = "abort"` by `McuFixtureLibrary`.
     pub const ABORT: &'static str = "mcu_abort";
@@ -55,9 +55,46 @@ impl McuFixtureLibrary {
     pub const HEARTBEAT: &'static str = "mcu_heartbeat";
     /// The firmware library `mcu_live`: prints how many firmwares of the library are alive in the process.
     pub const LIVE: &'static str = "mcu_live";
+    /// The firmware library `mcu_buck`: the control of a synchronous buck: a power PWM with a dead time and a break input, its ADC triggered at the centre.
+    pub const BUCK: &'static str = "mcu_buck";
+    /// The firmware library `mcu_shared_bus`: devices that share a bus through `embedded-hal-bus`.
+    pub const SHARED_BUS: &'static str = "mcu_shared_bus";
+    /// The firmware library `mcu_sensor`: a chip that is a sensor: the target side of I2C and of SPI.
+    pub const SENSOR: &'static str = "mcu_sensor";
+    /// The firmware library `mcu_sht4x`: the crate `sht4x`, unmodified, over I2C.
+    pub const SHT4X: &'static str = "mcu_sht4x";
+    /// The firmware library `mcu_ina219`: the crate `ina219`, unmodified, over I2C.
+    pub const INA219: &'static str = "mcu_ina219";
+    /// The firmware library `mcu_w25q32`: the crate `w25q32jv`, unmodified, over SPI.
+    pub const W25Q32: &'static str = "mcu_w25q32";
+    /// The firmware library `mcu_ds18b20`: the crates `one-wire-bus` and `ds18b20`, unmodified, on one open-drain pin.
+    pub const DS18B20: &'static str = "mcu_ds18b20";
+    /// The firmware library `mcu_pmsx003`: the crate `pmsx003`, unmodified, over `embedded-io` 0.6.
+    pub const PMSX003: &'static str = "mcu_pmsx003";
+    /// The firmware library `mcu_legacy`: a driver of `embedded-hal` 0.2 alone, through `embedded-hal-compat`.
+    pub const LEGACY: &'static str = "mcu_legacy";
+    /// The firmware library `mcu_echo_interrupt`: the serial echo by interrupts.
+    pub const ECHO_INTERRUPT: &'static str = "mcu_echo_interrupt";
+    /// The firmware library `mcu_echo_polled`: the serial echo by polled calls.
+    pub const ECHO_POLLED: &'static str = "mcu_echo_polled";
+    /// The firmware library `mcu_echo_async`: the serial echo by futures.
+    pub const ECHO_ASYNC: &'static str = "mcu_echo_async";
+    /// The firmware library `mcu_conformance`: the conformance suite on the simulated chip.
+    pub const CONFORMANCE: &'static str = "mcu_conformance";
+    /// The firmware library `mcu_all`: the cases of the kernel, chosen by the levels of the pads at the start, with a peripheral of each kind.
+    pub const ALL: &'static str = "mcu_all";
+    /// The firmware library `mcu_pins`: the cases of the pins, chosen by the levels of the pads at the start.
+    pub const PINS: &'static str = "mcu_pins";
+    /// The firmware library `mcu_converters`: the cases of the converters, chosen by the levels of the pads at the start.
+    pub const CONVERTERS: &'static str = "mcu_converters";
     /// Every firmware library.
-    pub const FIRMWARES: [&'static str; 11] =
-        [Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC, Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT, Self::LIVE];
+    pub const FIRMWARES: [&'static str; 27] = [
+        Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC,
+        Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT, Self::LIVE, Self::BUCK,
+        Self::SHARED_BUS, Self::SENSOR, Self::SHT4X, Self::INA219, Self::W25Q32, Self::DS18B20,
+        Self::PMSX003, Self::LEGACY, Self::ECHO_INTERRUPT, Self::ECHO_POLLED, Self::ECHO_ASYNC, Self::CONFORMANCE,
+        Self::ALL, Self::PINS, Self::CONVERTERS,
+    ];
 
     /// The built file of the library `name` (an example of this package), built once per process. A build that fails
     /// panics with cargo's output: the fixture is broken, and a test of it cannot run.

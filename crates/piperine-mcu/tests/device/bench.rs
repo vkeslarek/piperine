@@ -1,5 +1,5 @@
-//! `Bench`, the digital engine around one or more MCU cores, each with an `AdcEcho` on its converter ports: the
-//! analyses start and run as the solver runs them (every `IRREVERSIBLE` instant lands and runs whole), and what the
+//! `Bench`, the digital engine around one or more cores, each with a `CoreEcho` on its converter ports and, where asked, a
+//! `PadLoop` that ties its pads in pairs: the analyses start and run as the solver runs them (every `IRREVERSIBLE` instant lands and runs whole), and what the
 //! cores commit is read back from the engine's observations.
 
 use piperine_abi::caller::{CallError, DeviceHandle};
@@ -14,21 +14,46 @@ use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
-use piperine_mcu::firmware::{Firmware, McuLibraries};
+use piperine_embedded::description::{ChipDescription, CostTable};
+use piperine_mcu::firmware::{McuLibraries, SimulatedFirmware};
 use piperine_mcu::piperine_abi;
 use piperine_mcu::shape::McuShape;
 
-use crate::adc_echo::AdcEcho;
+use std::fmt::Write;
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
+use piperine_embedded::chip::{ProvidesAdc, ProvidesGpio};
+use piperine_embedded::configuration::{Level, Pull};
+use piperine_embedded::description::PinId;
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::digital::{InputPin, OutputPin};
+use piperine_mcu::simulated::Simulated;
+
+use crate::core_echo::{CoreEcho, PadLoop};
 
 /// The seconds per tick of every bench: 1 ns.
 pub(crate) const RESOLUTION: f64 = 1e-9;
 
-/// The params of the bench's cores, in seconds: `call_cost` 10 ticks, `loop_cost` 3, `lookahead` 100, `watchdog`
-/// 10 s.
-pub(crate) const PARAMS: [(&str, f64); 4] = [("call_cost", 10e-9), ("loop_cost", 3e-9), ("lookahead", 100e-9), ("watchdog", 10.0)];
+/// The chip of the bench's firmwares: the generic one, a call of 10 ticks and a pass of the loop of 3.
+pub(crate) const CHIP: ChipDescription = ChipDescription { costs: CostTable { loop_pass: 3, ..CostTable::uniform(10) }, ..ChipDescription::GENERIC };
+
+/// The params of the bench's cores, in seconds: `lookahead` 100 ticks, `watchdog` 10 s.
+pub(crate) const PARAMS: [(&str, f64); 2] = [("lookahead", 100e-9), ("watchdog", 10.0)];
 
 /// The array ports of a core and their element counts: the bench gives their nets the count.
-const ARRAYS: [(&str, u64); 7] = [("drive", 16), ("pull", 16), ("level", 16), ("adc_request", 4), ("adc_reply", 4), ("adc_code", 4), ("dac_code", 2)];
+const ARRAYS: [(&str, u64); 11] = [
+    ("drive", 64),
+    ("pull", 64),
+    ("sense", 64),
+    ("watch", 64),
+    ("level", 64),
+    ("edge", 64),
+    ("adc_sample", 16),
+    ("adc_convert", 16),
+    ("adc_done", 16),
+    ("adc_code", 16),
+    ("dac_code", 4),
+];
 
 /// One core to place: its path and its live instance.
 pub(crate) struct Core {
@@ -36,30 +61,38 @@ pub(crate) struct Core {
     path: String,
     /// The instance.
     handle: DeviceHandle,
+    /// The chip of its firmware.
+    description: &'static ChipDescription,
+    /// The pads tied in pairs: how many, and how far apart; `None` leaves the levels to the test.
+    tied: Option<(u32, u32)>,
 }
 
 impl Core {
     /// An instance of the core running `F` at `path`, with the bench's params changed by `params`.
-    pub(crate) fn of<F: Firmware>(path: &str, params: &[(&str, f64)]) -> Result<Core, CallError> {
-        let timing = McuShape::get().pins.timing;
+    pub(crate) fn of<F: SimulatedFirmware>(path: &str, params: &[(&str, f64)]) -> Result<Core, CallError> {
+        let known = McuShape::get().pins.params;
         let mut values: Vec<(u32, Vec<u8>)> = Vec::new();
         for (name, value) in PARAMS.iter().filter(|(name, _)| !params.iter().any(|(given, _)| given == name)).chain(params) {
             let pin = match *name {
-                "call_cost" => timing.call_cost,
-                "loop_cost" => timing.loop_cost,
-                "lookahead" => timing.lookahead,
-                "watchdog" => timing.watchdog,
+                "lookahead" => known.lookahead,
+                "watchdog" => known.watchdog,
                 other => panic!("no timing param `{other}`"),
             };
             values.push((pin.position(), value.to_le_bytes().to_vec()));
         }
         let values: Vec<(u32, &[u8])> = values.iter().map(|(pin, bytes)| (*pin, bytes.as_slice())).collect();
         let handle = DeviceHandle::create(Core::device_type::<F>(), &values)?;
-        Ok(Core { path: path.to_string(), handle })
+        Ok(Core { path: path.to_string(), handle, description: F::DESCRIPTION, tied: None })
     }
 
-    /// The device type of the core running `F`: the one of the library `F::export()` returns.
-    fn device_type<F: Firmware>() -> &'static RawDeviceType {
+    /// This core with its pads `0..count` tied each to the pad `offset` above it.
+    pub(crate) fn tied(mut self, count: u32, offset: u32) -> Core {
+        self.tied = Some((count, offset));
+        self
+    }
+
+    /// The device type of the core running `F`: the one of the library `Simulated::export` returns for it.
+    fn device_type<F: SimulatedFirmware>() -> &'static RawDeviceType {
         McuLibraries::of::<F>().device_types.iter().next().expect("the library of a firmware holds the device type mcu")
     }
 }
@@ -74,7 +107,7 @@ pub(crate) struct Bench {
 
 impl Bench {
     /// One core `top.mcu` running `F` with the bench's params.
-    pub(crate) fn of<F: Firmware>() -> Bench {
+    pub(crate) fn of<F: SimulatedFirmware>() -> Bench {
         Bench::with(vec![Core::of::<F>("top.mcu", &[]).expect("the core creates")])
     }
 
@@ -83,37 +116,55 @@ impl Bench {
         Bench::at(RESOLUTION, cores)
     }
 
-    /// The engine around `cores`, each with an echo `<path>.echo` on its converter ports, at `resolution` seconds
-    /// per tick.
+    /// The engine around `cores`, each with an echo `<path>.echo` on its converter ports, and `<path>.ties` on its pads
+    /// where they are tied, at `resolution` seconds per tick.
     pub(crate) fn at(resolution: f64, cores: Vec<Core>) -> Bench {
-        let paths: Vec<String> = cores.iter().map(|core| core.path.clone()).collect();
-        let echo_paths: Vec<String> = paths.iter().map(|path| format!("{path}.echo")).collect();
-        let wires: Vec<Vec<(String, String)>> =
-            paths.iter().map(|path| ["adc_request", "adc_reply", "adc_code"].iter().map(|port| (port.to_string(), format!("{path}.{port}"))).collect()).collect();
+        let chips: Vec<(String, &'static ChipDescription)> = cores.iter().map(|core| (core.path.clone(), core.description)).collect();
         let mut placed: Vec<Placed<'_>> = Vec::new();
-        for (core, (echo_path, wires)) in cores.into_iter().zip(echo_paths.iter().zip(&wires)) {
-            let echo = DeviceHandle::create(AdcEcho::device_type(), &[]).expect("the echo creates");
-            let wired: Vec<(&str, &str)> = wires.iter().map(|(pin, net)| (pin.as_str(), net.as_str())).collect();
-            placed.push((echo_path.as_str(), echo, wired));
-            placed.push((Box::leak(core.path.into_boxed_str()), core.handle, Vec::new()));
+        for core in cores {
+            let path: &'static str = Box::leak(core.path.into_boxed_str());
+            let echo = DeviceHandle::create(CoreEcho::device_type(), &[]).expect("the echo creates");
+            placed.push(Bench::beside(path, "echo", echo, &["adc_convert", "adc_done", "adc_code"]));
+            if let Some((count, offset)) = core.tied {
+                let ties = PadLoop::tying(count, offset).expect("the ties create");
+                placed.push(Bench::beside(path, "ties", ties, &["drive", "pull", "watch", "level", "edge"]));
+            }
+            placed.push((path, core.handle, Vec::new()));
         }
-        let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: resolution }, |nets| Bench::adjust(nets, &paths, resolution))
+        let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: resolution }, |nets| Bench::adjust(nets, &chips, resolution))
             .expect("the bench binds");
         Bench { engine: EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()), observed: Vec::new() }
     }
 
-    /// Gives the array nets of each core their count, its converters 12 and 8 bits, and the resolution net its value.
-    fn adjust(nets: &mut [DigitalNetSpec], paths: &[String], resolution: f64) {
+    /// The device `handle` at `<path>.<name>`, its `ports` on the nets of the core at `path`.
+    fn beside(path: &'static str, name: &str, handle: DeviceHandle, ports: &[&'static str]) -> Placed<'static> {
+        let instance: &'static str = Box::leak(format!("{path}.{name}").into_boxed_str());
+        let wired = ports
+            .iter()
+            .map(|port| {
+                let net: &'static str = Box::leak(format!("{path}.{port}").into_boxed_str());
+                (*port, net)
+            })
+            .collect();
+        (instance, handle, wired)
+    }
+
+    /// Gives the array nets of each core their count, what its electrical side is from its chip, and the resolution net
+    /// its value.
+    fn adjust(nets: &mut [DigitalNetSpec], chips: &[(String, &'static ChipDescription)], resolution: f64) {
         for net in nets.iter_mut() {
-            for path in paths {
-                if let Some((_, count)) = ARRAYS.iter().find(|(port, _)| net.name == format!("{path}.{port}")) {
+            for (path, chip) in chips {
+                let Some(port) = net.name.strip_prefix(path.as_str()).and_then(|rest| rest.strip_prefix('.')) else { continue };
+                if let Some((_, count)) = ARRAYS.iter().find(|(name, _)| *name == port) {
                     net.count = *count;
                 }
-                if net.name == format!("{path}.adc_bits") {
-                    net.initial_value = vec![12];
-                }
-                if net.name == format!("{path}.dac_bits") {
-                    net.initial_value = vec![8];
+                match port {
+                    "pads" => net.initial_value = vec![chip.pads],
+                    "adc_channels" => net.initial_value = vec![chip.peripherals.adc_channels],
+                    "dac_channels" => net.initial_value = vec![chip.peripherals.dac_channels],
+                    "adc_bits" => net.initial_value = vec![chip.adc.bits],
+                    "dac_bits" => net.initial_value = vec![chip.dac.bits],
+                    _ => {}
                 }
             }
             if net.name == "global:6" {
@@ -227,4 +278,49 @@ impl Bench {
     pub(crate) fn observed(&self) -> &[ObserveObservation] {
         &self.observed
     }
+}
+
+/// A firmware that drives pad 0 high, prints the level of pad 1 and one code of the ADC, and idles.
+struct PadPrinter;
+
+impl SimulatedFirmware for PadPrinter {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut output = chip.output(PinId(0), Level::Low).expect("pad 0 is an output");
+        let mut input = chip.input(PinId(1), Pull::None).expect("pad 1 is an input");
+        let mut adc = chip.adc(CHIP.adc_pin(2), &AdcConfig::default()).expect("pad 2 is an ADC input");
+        output.set_high().expect("a write cannot fail");
+        let high = input.is_high().expect("the level is known");
+        let converted = adc.read().is_ok();
+        writeln!(chip.console(), "high={high} converted={converted}").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+#[test]
+fn a_tied_pad_and_a_level_of_the_test_read_the_same() {
+    let tied = Core::of::<PadPrinter>("top.tied", &[]).expect("the core creates").tied(1, 1);
+    let alone = Core::of::<PadPrinter>("top.alone", &[("lookahead", 50e-9)]).expect("the core creates");
+    let mut bench = Bench::with(vec![tied, alone]);
+    bench.set_level("top.alone", 1, 1, 0);
+    bench.start(true).expect("the transient starts");
+    bench.run_until(100_000).expect("the cores run");
+    let wake = McuShape::get().pins.sites.wake.position();
+    for path in ["top.tied", "top.alone"] {
+        let lines: Vec<String> = bench.lines(path).into_iter().map(|(_, text)| text).collect();
+        assert_eq!(lines, ["high=true converted=true"], "{path}");
+        assert_eq!(bench.drive(path, 0).last().map(|(_, code)| *code), Some(1), "{path} drives pad 0 high");
+        assert_eq!(bench.element(&format!("{path}.drive"), 0), [1], "{path} holds pad 0 high");
+        assert!(bench.commits(path).iter().all(|(made, due)| due.is_none_or(|due| due >= *made)), "{path} commits nothing in its past");
+        assert!(!bench.commits_through(path, wake).is_empty(), "{path} asks for its wakes");
+    }
+    let first = bench.observed().to_vec();
+    let mut again = Bench::of::<PadPrinter>();
+    again.start(false).expect("the operating point starts");
+    again.run_until(100).expect("nothing runs");
+    assert!(again.commits("top.mcu").is_empty(), "outside a transient nothing is committed");
+    assert!(!first.is_empty(), "the bench observes the cores");
 }

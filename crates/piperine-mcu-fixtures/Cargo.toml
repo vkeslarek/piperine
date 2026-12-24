@@ -94,5 +94,69 @@ crate-type = ["cdylib"]
 name = "mcu_heartbeat"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "mcu_buck"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_shared_bus"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_sensor"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_sht4x"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_ina219"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_w25q32"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_ds18b20"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_pmsx003"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_legacy"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_echo_interrupt"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_echo_polled"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_echo_async"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_conformance"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_all"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_pins"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_converters"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true

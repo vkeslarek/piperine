@@ -8,14 +8,15 @@
 //! - `cosim_device`: `CosimDevice`, the one factory type of every device, whose reaction commits one serial record.
 //! - `fixture_libraries`: `FixtureLibraries`, the `Library` each example exports.
 //! - `fixture_library`: `McuFixtureLibrary`, the path of a built library.
-//! - `firmwares`: the test firmwares for the generic MCU (`Blink`, `InputReport`, `PwmSweep`, `SerialHello`,
+//! - `firmwares`: the test firmwares for the generic chip `FixtureChip` (`Blink`, `InputReport`, `PwmSweep`, `SerialHello`,
 //!   `FlexToggle`, `DacRamp`, `PanicAtPass`, `Spinner`), each exported by an example `mcu_<name>`.
 //! - `heartbeat`: `Heartbeat`, a firmware generic over the `embedded-hal` traits, run against a mock in its tests.
+//! - `trait_table`: `TraitTable`, the one list of the traits a driver may ask for, each with the handle that has it.
 //! - `bench_designs`: `BenchDesigns`, the MSL sources of the end-to-end designs over a firmware library.
 //!
 //! Data path: `McuIoShape` (one difference) → `CosimDevice` (its factory) → `FixtureLibraries` (the exported library)
 //! → an example's `piperine_abi_1` → `McuFixtureLibrary::path` (the built file a test opens). A test firmware (one of
-//! `firmwares`, or `Heartbeat`) → `Firmware::export()` → an example's `piperine_abi_1` → `McuFixtureLibrary::path`.
+//! `firmwares`, or `Heartbeat`) → `Simulated::export` → an example's `piperine_abi_1` → `McuFixtureLibrary::path`.
 
 #![deny(missing_docs)]
 
@@ -26,3 +27,4 @@ pub mod firmwares;
 pub mod fixture_library;
 pub mod heartbeat;
 pub mod mcu_io_shape;
+pub mod trait_table;
