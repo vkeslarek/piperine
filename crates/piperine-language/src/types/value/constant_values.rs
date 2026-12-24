@@ -7,54 +7,83 @@ use crate::elaboration::{ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, ConstData, DeclarationId, DeclarationKind};
 
 use super::ExpressionTyping;
-use crate::types::generics::constant_reads::ConstantReads;
+use crate::types::check::Checker;
 
 impl ExpressionTyping<'_, '_> {
-    /// Evaluates every `const` written outside `std` once the design is typed, and reports the evaluations that fail: a panic
-    /// (`E0104`, §3.9.7) and a value that depends on itself (`E0188`, §3.9.5), once for the constants of one chain. A design with another
-    /// error has no value to ask for.
+    /// Every `const` written outside `std` that has one value: one of a trait or of a generic `impl` has a value for each instance alone
+    /// (§3.7.1). In the order of their declarations.
+    pub(in crate::types) fn constants_with_one_value(&self) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let engine = ConstEval::new(design, &self.state.result);
+        let constants = (0..design.declaration_count()).map(|index| DeclarationId(index as u32)).filter(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Const(_)));
+        constants.filter(|constant| !design.is_declared_in_std(*constant) && !engine.reads_instance(*constant)).collect()
+    }
+
+    /// Evaluates every `const` of [`Self::constants_with_one_value`], each typed already, and reports the evaluations that fail: a panic
+    /// (`E0104`, §3.9.7), a value that depends on itself (`E0188`, §3.9.5), once for the constants of one chain, and an evaluation
+    /// past a bound of Appendix C.2 (`E0106`). A design with another error has no value to ask for.
     pub(in crate::types) fn judge_constant_values(&mut self) {
-        if self.state.diagnostics.count() > 0 {
+        let constants = self.constants_with_one_value();
+        if constants.is_empty() || self.state.diagnostics.count() > 0 {
             return;
         }
         let settled = self.state.literals.settled();
         self.state.result.settle_float_widths(&settled);
         self.state.result.settled_literals = settled;
+        // the evaluator chooses among all the `impl`s that apply to a type, reached here or not
+        let headers = Checker::new(self.state.design).every_impl_header();
+        self.state.result.adopt_impl_headers(headers);
         let mut chained: BTreeSet<DeclarationId> = BTreeSet::new();
-        for (constant, value, fault) in self.failed_constants() {
+        for (constant, value, fault) in self.failed_constants(&constants) {
             if let ConstFault::Cyclic { chain, .. } = &fault {
                 if chained.contains(&constant) {
                     continue;
                 }
                 chained.extend(chain.links());
             }
-            self.report_failed_evaluation(value, &fault);
+            self.report_constant_fault(value, &fault);
         }
     }
 
-    /// The constants whose evaluation fails, each with its initializer and the fault, in the order of their declarations.
-    fn failed_constants(&self) -> Vec<(DeclarationId, BodyExpressionId, ConstFault)> {
+    /// The `constants` whose evaluation fails, each with its initializer and the fault. A value the evaluator holds no constant for (a
+    /// function, a template, the text of a file) is no failure: it is judged where it is read.
+    fn failed_constants(&self, constants: &[DeclarationId]) -> Vec<(DeclarationId, BodyExpressionId, ConstFault)> {
         let design = self.state.design;
         let mut engine = ConstEval::new(design, &self.state.result);
         engine.set_substitution(self.state.result.settled_literals().clone());
         let mut failed = Vec::new();
-        for constant in (0..design.declaration_count()).map(|index| DeclarationId(index as u32)) {
-            let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &design.declaration_data(constant).kind else { continue };
-            // a constant of a generic item has a value for each instance of it alone (§3.7.1)
-            if design.is_declared_in_std(constant) || engine.reads_instance(constant) || ConstantReads::of(design, *value).reads_a_generic_parameter() {
-                continue;
-            }
-            match engine.fold_constant(constant) {
-                Err(fault) if Self::is_a_failed_evaluation(&fault) => failed.push((constant, *value, fault)),
-                // a value the evaluator holds no constant for (a function, a template, the text of a file) is read as it is written
+        for constant in constants {
+            let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &design.declaration_data(*constant).kind else { continue };
+            match engine.fold_constant(*constant) {
+                Err(fault @ (ConstFault::Panic { .. } | ConstFault::Cyclic { .. } | ConstFault::Coded { code: "E0104" | "E0106", .. })) => failed.push((*constant, *value, fault)),
                 _ => {}
             }
         }
         failed
     }
 
-    /// Whether `fault` is a panic, a value that depends on itself, or an evaluation past a bound of Appendix C.2.
-    fn is_a_failed_evaluation(fault: &ConstFault) -> bool {
-        matches!(fault, ConstFault::Panic { .. } | ConstFault::Cyclic { .. } | ConstFault::Coded { code: "E0104" | "E0106", .. })
+    /// Reports the `fault` of the evaluation of the `const` whose initializer is `value`, in the words the elaborator has for one that is
+    /// read.
+    fn report_constant_fault(&mut self, value: BodyExpressionId, fault: &ConstFault) {
+        let design = self.state.design;
+        let place = |expression: BodyExpressionId| {
+            let node = design.expression_node(expression);
+            (design.declaration_data(node.owner).file, node.span)
+        };
+        match fault {
+            ConstFault::Cyclic { expression, constant, chain } => {
+                let (file, span) = place(*expression);
+                let name = design.declaration_data(*constant).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                let message = format!("the `const` `{name}` is not a const expression: it depends on itself, {} (§3.9.5)", chain.spelled(design));
+                self.coded(file, "E0188", span, message, "not a const expression");
+            }
+            ConstFault::Panic { expression, what } => {
+                let (file, span) = place(*expression);
+                self.coded(file, "E0104", span, format!("a constant expression panics while it is evaluated at elaboration: {what}"), "panics");
+            }
+            other => {
+                self.report_failed_evaluation(value, other);
+            }
+        }
     }
 }

@@ -879,6 +879,9 @@ fn a_fault_of_a_declaration_nothing_uses_is_reported() {
     ] {
         let found = GenericSources::standard_found(&format!("{items}\nmodule Top() {{ }}"));
         assert_eq!(GenericSources::codes_of(&found), [code], "{items}: {found:?}");
+        // the check of a top that reaches none of them says the same: the fault is the design's
+        let reached = GenericSources::reached_found(&format!("{items}\nmodule Top() {{ }}"), "Top");
+        assert_eq!(GenericSources::codes_of(&reached), [code], "{items}: {reached:?}");
     }
     let sound = "struct P<T, U = u8> { a: T, b: U }\nconst XS: [u8; 2] = [1, 2];\nconst LAST: u8 = XS[1];\nmodule Top() { }";
     assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(sound)), Vec::<String>::new());
