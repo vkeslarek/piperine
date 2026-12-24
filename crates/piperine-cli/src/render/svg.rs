@@ -83,7 +83,8 @@ impl SvgPlot {
         let level = |cell: &TableCell| -> Option<f64> {
             let unit = match cell {
                 TableCell::Bool(b) => f64::from(u8::from(*b)),
-                TableCell::Integer(v) if hi > lo => (*v - lo) as f64 / (hi - lo) as f64,
+                // the distances from the smallest, which `u128` holds however wide the lane
+                TableCell::Integer(v) if hi > lo => v.abs_diff(lo) as f64 / hi.abs_diff(lo) as f64,
                 TableCell::Integer(_) => 0.5,
                 _ => return None,
             };
@@ -201,6 +202,14 @@ mod tests {
         // then, and the path starts again at t = 3
         let cells = vec![TableCell::Integer(0), TableCell::Integer(10), TableCell::Text("x".into()), TableCell::Integer(5)];
         assert_eq!(SampleLane::path(cells), "M70.00 426.00 L306.67 426.00 L306.67 406.00 L543.33 406.00 M780.00 416.00");
+    }
+
+    #[test]
+    fn a_lane_of_the_widest_integers_is_drawn() {
+        // the span from the smallest to the largest `i128` is past `i128::MAX`: the ends are the lane's low and high, and
+        // 0 is half way, at 416
+        let cells = vec![TableCell::Integer(i128::MIN), TableCell::Integer(i128::MAX), TableCell::Integer(0)];
+        assert_eq!(SampleLane::path(cells), "M70.00 426.00 L425.00 426.00 L425.00 406.00 L780.00 406.00 L780.00 416.00");
     }
 
     #[test]

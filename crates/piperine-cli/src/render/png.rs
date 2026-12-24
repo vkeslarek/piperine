@@ -108,7 +108,8 @@ impl PngPlot {
         let level = |cell: &TableCell| -> Option<f64> {
             let unit = match cell {
                 TableCell::Bool(b) => f64::from(u8::from(*b)),
-                TableCell::Integer(v) if hi > lo => v.saturating_sub(lo) as f64 / hi.saturating_sub(lo) as f64,
+                // the distances from the smallest, which `u128` holds however wide the lane
+                TableCell::Integer(v) if hi > lo => v.abs_diff(lo) as f64 / hi.abs_diff(lo) as f64,
                 TableCell::Integer(_) => 0.5,
                 _ => return None,
             };
@@ -246,6 +247,12 @@ mod tests {
         assert_ne!(raster.pixel(500, 416), red, "nothing is drawn of the unknown");
         assert_ne!(raster.pixel(500, 406), red);
         assert_eq!(raster.pixel(700, 406), red);
+        // the widest integers: the ends are low and high
+        let cells = vec![row(0.0, TableCell::Integer(i128::MIN)), row(2.0, TableCell::Integer(i128::MAX)), row(4.0, TableCell::Integer(0))];
+        let raster = PngPlot::draw(&SamplePlot::transient(&["time", "v", "n"], cells));
+        assert_eq!(raster.pixel(200, 426), red);
+        assert_eq!(raster.pixel(600, 406), red);
+        assert_eq!(raster.pixel(780, 416), red);
     }
 
     #[test]
