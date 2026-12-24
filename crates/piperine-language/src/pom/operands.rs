@@ -41,6 +41,16 @@ impl Design {
         self.resolution_named_by(expression).declaration()
     }
 
+    /// The values the call `expression` is given in the order written, the receiver of a method first: `x.f(a)` and `Tr::f(x, a)`
+    /// alike (§3.7.8). Empty for any other expression.
+    pub(crate) fn called_operands(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match &self.expression_node(expression).kind {
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } => std::iter::once(*receiver).chain(arguments.iter().map(|argument| argument.value)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// `expression` without the parentheses around it.
     pub(crate) fn inside_parentheses(&self, mut expression: BodyExpressionId) -> BodyExpressionId {
         while let BodyExpressionKind::Parenthesized(inner) = self.expression_node(expression).kind {

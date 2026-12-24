@@ -15,7 +15,7 @@ use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{TraitArguments, GenericSignature};
-use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
+use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
 
 /// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
 /// (`the method \`f\` is given to`, `the trait function \`eq\` is given`) and the label at the call.
@@ -163,7 +163,38 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        self.method_call_of(expr, first.value, &recv_ty, item, rest)
+        self.found_method_call(expr, (first.value, &recv_ty), item, rest)
+    }
+
+    /// The call `expr` of the method `function` the lookup of §3.7.8 found, on `recv` of type `recv_ty`: a method whose body the
+    /// engine gives records the row its lowering is (`intrinsic_method_call`), any other is a call of its function. The dot and the
+    /// path end here alike, so `Reversible::rev(r)` is `r.rev()`.
+    pub(super) fn found_method_call(&mut self, expr: BodyExpressionId, (recv, recv_ty): (BodyExpressionId, &CheckedType), function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        match self.engine_row(function) {
+            Some(row) => self.intrinsic_method_call(expr, recv, recv_ty, function, row, args),
+            None => self.method_call_of(expr, recv, recv_ty, function, args),
+        }
+    }
+
+    /// The row of the engine the method `function` is, `None` for a function that has a body of its own.
+    pub(super) fn engine_row(&self, function: DeclarationId) -> Option<CalleeMethod> {
+        self.state.design.language_items().item(function).and_then(IntrinsicBinding::method)
+    }
+
+    /// The name and the span a refusal of the method the call `expr` calls is put at, with the arguments after the receiver: the
+    /// method's name in `x.f(..)`, the whole call in `Tr::f(x, ..)`. `None` for an expression that is no call of a name.
+    pub(super) fn called_name(&self, expr: BodyExpressionId) -> Option<(String, Span, Vec<BodyArgument>)> {
+        let design = self.state.design;
+        let node = design.expression_node(expr);
+        match &node.kind {
+            BodyExpressionKind::MethodCall { method, arguments, .. } => Some((method.text.clone(), method.span, arguments.clone())),
+            BodyExpressionKind::Call { callee, arguments, .. } => {
+                let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { return None };
+                let name = design.path_node(*path).segments.last()?.name.text.clone();
+                Some((name, node.span, arguments.iter().skip(1).cloned().collect()))
+            }
+            _ => None,
+        }
     }
 
     /// What the arguments `rest` of a trait function called by its path choose among the `impl` functions `items` for the
@@ -676,9 +707,8 @@ impl ExpressionTyping<'_, '_> {
         let trait_name = design.declaration_data(function).parent.and_then(|owner| self.state.traits.trait_of_impl(owner).or(Some(owner))).map_or_else(String::new, named);
         let CheckedType::Iterator { element, .. } = recv_ty else { return None };
         let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
-        let node = design.expression_node(expr);
         // at the name, as every refusal of a method is
-        let span = if let BodyExpressionKind::MethodCall { method, .. } = &node.kind { method.span } else { node.span };
+        let (_, span, _) = self.called_name(expr)?;
         let file = self.file_of_expression(expr);
         let message = format!("mismatched types: this `{iterator}` has no `impl {trait_name}<{element}>`, so `{}` does not apply to it: the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those have one (Appendix H.7 rule 3)", named(function));
         self.coded(file, "E0180", span, message, "an iterator that only runs forward");
@@ -693,9 +723,7 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: CalleeMethod, args: &[BodyArgument]) -> Option<CheckedType> {
         // H.6 rule 3: a range without both bounds is no iterator, so no method of one is its own
         if row.is_iterator_row() && matches!(recv_ty, CheckedType::Range { iterable: false, .. }) {
-            let node = self.state.design.expression_node(expr).clone();
-            let file = self.file_of_expression(expr);
-            return self.method_not_found(&node, recv_ty, file);
+            return self.method_not_found(expr, recv_ty);
         }
         if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
             return self.iterator_runs_forward_only(expr, function, recv_ty);

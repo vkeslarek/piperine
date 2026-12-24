@@ -15,7 +15,7 @@ use super::GenericsSolver;
 use super::inference::Inference;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature, ParameterDefault};
-use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MatchContext, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType, Types};
+use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, IntrinsicBinding, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MatchContext, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType, Types};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -180,7 +180,14 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
         };
         let asked = self.asked(decl, wanted, ty);
-        entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
+        entries.into_iter().filter(|entry| self.engine_admits(*entry, ty) && self.impl_fits(*entry, decl, ty, &asked)).collect()
+    }
+
+    /// Whether every method the `impl` `entry` leaves to the engine applies to `ty`: `impl<T> Reversible<T> for Iterator<T>` gives
+    /// the trait to the iterators `rev` runs on alone, so a filtered one does not meet `T: Reversible<u8>` (H.7 rule 3).
+    fn engine_admits(&self, entry: DeclarationId, ty: &CheckedType) -> bool {
+        let design = self.checker.state.design;
+        design.declaration_data(entry).children.iter().filter_map(|item| design.language_items().item(*item).and_then(IntrinsicBinding::method)).all(|row| ty.admits_row(row))
     }
 
     /// The `impl`s of the trait `bound` names that give it to any of `readings` (`LiteralVariables::lookup_readings`), the bound's

@@ -1025,10 +1025,14 @@ impl LanguageItems {
     pub(crate) fn of(design: &Design) -> LanguageItems {
         let standard = design.std_crate();
         let mut items = LanguageItems::default();
-        for (item, path, _) in LanguageItem::PATHS {
+        for (item, path, shape) in LanguageItem::PATHS {
             let Some(declaration) = standard.find(path).filter(|declaration| item.is_declared_by(declaration.kind())) else { continue };
             items.by_item.insert(item, declaration.id());
             items.by_declaration.insert(declaration.id(), item);
+            // a trait `impl` of `std` that leaves the same method to the core gives the same item: `Reversible::rev(r)` is `r.rev()`
+            if shape == ItemShape::Method {
+                items.by_declaration.extend(standard.intrinsic_trait_methods(path).into_iter().map(|given| (given.id(), item)));
+            }
         }
         items
     }
