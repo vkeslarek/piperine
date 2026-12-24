@@ -10,6 +10,7 @@ use crate::settle::SettleCommits;
 use crate::store::Store;
 
 use super::commit::CommitTangents;
+use super::definition::HeldPlace;
 use super::held::{DifferenceRounding, HeldReals, ParamTangents, WrittenPlace};
 use super::reaction::ReactionDifference;
 use super::{CarrierTangents, Tangent, TangentCause};
@@ -76,12 +77,32 @@ impl CarrierTangents {
         for &(net, element) in landed.changed {
             self.keep_previous(net, element);
         }
+        let unchanged = self.unchanged(plan, landed);
         for commit in landed.commits.iter().filter(|commit| commit.kind == PendingKind::Commit) {
             self.land_commit(plan, landed, commit);
+        }
+        for (param, place, before) in &unchanged {
+            if self.differs(*param, store, place, before) {
+                self.lose_unseen_change(plan, *param, place.net);
+            }
         }
         for &(net, element) in landed.changed {
             self.begin_previous(store, net, element);
         }
+    }
+
+    /// The carriers the commits `landed` gave the bytes they had, and what each held of the derivatives with respect to each param.
+    fn unchanged(&self, plan: &DigitalPlan, landed: &LandedCommits<'_>) -> Vec<(usize, WrittenPlace, HeldPlace)> {
+        let mut unchanged = Vec::new();
+        for commit in landed.commits.iter().filter(|commit| !landed.changed.contains(&(commit.net, commit.element))) {
+            let spec = &plan.nets[commit.net.0 as usize];
+            if commit.kind != PendingKind::Commit || spec.kind == DigitalNetKind::Event || spec.record {
+                continue;
+            }
+            let place = LandedCommits::written(plan, commit);
+            unchanged.extend((0..self.params()).map(|param| (param, place.clone(), self.held_at(param, &place))));
+        }
+        unchanged
     }
 
     /// The instant has no derivative when a commit due at it moves otherwise than it does.

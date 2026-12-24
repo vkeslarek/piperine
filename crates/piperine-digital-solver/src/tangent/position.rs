@@ -31,6 +31,8 @@ pub(crate) struct TangentState {
     pub(super) instant: Vec<Tangent>,
     /// The positions of the order whose functions read what moves otherwise than when they were last differentiated.
     pub(super) stale: BTreeSet<u32>,
+    /// The nets whose seeds were replaced since the last walk of the order: their readers are stale.
+    pub(super) reseeded: Vec<DigitalNetId>,
 }
 
 /// The derivatives of the values the analog-read nets passed through within one instant: `PassingValues`, for the tangents.

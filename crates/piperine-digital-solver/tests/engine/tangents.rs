@@ -183,9 +183,9 @@ impl DeviceImplementation for Sender {
 }
 
 /// An engine over one device `m`, and what a test asks of its tangents with respect to `m.p`.
-struct TangentRun {
+pub(crate) struct TangentRun {
     /// The engine.
-    engine: EngineDigital,
+    pub(crate) engine: EngineDigital,
 }
 
 impl TangentRun {
@@ -199,7 +199,7 @@ impl TangentRun {
     }
 
     /// The engine over `device`, started and past its first instant, which carries the tangents of its net `m.p`.
-    fn of(device: DeviceHandle) -> TangentRun {
+    pub(crate) fn of(device: DeviceHandle) -> TangentRun {
         TangentRun::carrying(device).unwrap_or_else(|refused| panic!("the design carries tangents: {refused}"))
     }
 
@@ -220,7 +220,7 @@ impl TangentRun {
     }
 
     /// Runs the instant `at`, which moves by `time`.
-    fn instant(&mut self, at: DigitalTick, time: f64) -> Result<(), DigitalError> {
+    pub(crate) fn instant(&mut self, at: DigitalTick, time: f64) -> Result<(), DigitalError> {
         if let Some(tangents) = self.engine.tangents_mut() {
             tangents.give_samples(SampleTangents { scales: vec![2.0], time: vec![Tangent::Known(time)], samples: vec![Vec::new()] });
         }
@@ -228,32 +228,32 @@ impl TangentRun {
     }
 
     /// Fires the event `m.<event>` at tick `at` and runs that instant, which does not move.
-    fn fire(&mut self, event: &str, at: i64) {
+    pub(crate) fn fire(&mut self, event: &str, at: i64) {
         let net = EngineBinding::net(&self.engine, &format!("m.{event}"));
         self.engine.fire(net, DigitalTick(at)).expect("an event fires");
         self.instant(DigitalTick(at), 0.0).expect("the instant runs");
     }
 
     /// Commits `value` to the real net `m.<net>` at tick `at`, as the host.
-    fn set(&mut self, net: &str, value: f64, at: i64) {
+    pub(crate) fn set(&mut self, net: &str, value: f64, at: i64) {
         let net = EngineBinding::net(&self.engine, &format!("m.{net}"));
         self.engine.host_commit(net, 0, &value.to_le_bytes(), DigitalTick(at)).expect("the host commits");
     }
 
     /// The derivative of the real `m.<net>` holds.
-    fn tangent(&self, net: &str) -> Tangent {
+    pub(crate) fn tangent(&self, net: &str) -> Tangent {
         let net = EngineBinding::net(&self.engine, &format!("m.{net}"));
         self.engine.tangents().expect("a run with gradients").carrier(0, net, 0)
     }
 
     /// The real `m.<net>` holds.
-    fn value(&self, net: &str) -> f64 {
+    pub(crate) fn value(&self, net: &str) -> f64 {
         let net = EngineBinding::net(&self.engine, &format!("m.{net}"));
         f64::from_le_bytes(self.engine.read(net).try_into().expect("a real is 8 bytes"))
     }
 
     /// Asserts that `tangent` is `expected` to 1e-8 of it.
-    fn assert_near(tangent: Tangent, expected: f64) {
+    pub(crate) fn assert_near(tangent: Tangent, expected: f64) {
         match tangent {
             Tangent::Known(known) => assert!((known - expected).abs() <= 1e-8 * expected.abs(), "{known} is not {expected}"),
             Tangent::Missing(cause) => panic!("missing for {cause:?}, expected {expected}"),

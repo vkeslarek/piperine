@@ -14,6 +14,7 @@ use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
 use crate::queue::{Instant, Pending, PendingKind, QueueWriter};
 use crate::run::{Fired, InstantEnvironment, FunctionRun, Phase, ReactionRun};
+use crate::tangent::definition::SettledWalk;
 use crate::tangent::landing::LandedCommits;
 use crate::tangent::reaction::ReactionReads;
 use crate::tick::DigitalTick;
@@ -197,6 +198,18 @@ impl EngineDigital {
         FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation)
     }
 
+    /// Runs the dirty functions at the microstep `here`, and in a run with gradients gives what they wrote its derivatives.
+    fn run_definitions(&mut self, here: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
+        if self.tangents.is_some() {
+            self.dirty.log_walk();
+        }
+        let ran = self.function_run().run(here, ambient);
+        let Some(tangents) = &mut self.tangents else { return ran };
+        let log = self.dirty.take_log();
+        ran?;
+        tangents.follow_definitions(SettledWalk { plan: &self.plan, store: &mut self.store, ambient, log })
+    }
+
     /// The reactions of the engine's microstep `here`, reading `samples` and `ambient`.
     pub(crate) fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a InstantEnvironment, here: Instant) -> ReactionRun<'a> {
         ReactionRun {
@@ -377,7 +390,7 @@ impl EngineDigital {
         self.reached.begin(self.plan.nets.len());
         let here = (at, self.resume_microstep(at, false));
         let ambient = self.begin_microstep(here, limit, mode, &mut out);
-        self.function_run().run(here, &ambient)?;
+        self.run_definitions(here, &ambient)?;
         self.scan_nets(false);
         self.opened_by_settle = Some((at, out.host_param_write));
         self.refresh_tangents();
@@ -417,7 +430,7 @@ impl EngineDigital {
         while !quiet {
             let here = (at, n);
             let ambient = self.enter_microstep(opened.take(), here, limit, mode, &mut out);
-            self.function_run().run(here, &ambient)?;
+            self.run_definitions(here, &ambient)?;
             let analog_now = self.scan_nets(tracks_passing);
             self.plan.list_firings(Phase::Microstep, &self.store);
             if let Some(cause) = self.landing_after_functions(lookahead, analog_now) {
@@ -648,6 +661,9 @@ impl EngineDigital {
                 // an array net is recorded as the analog side reads it, its windows (`Store::value` holds no array)
                 if tracks_passing && self.store.analog_changed(id, spec) {
                     self.passing.changed(id, &self.store.analog_value(id, spec));
+                    if let Some(tangents) = &mut self.tangents {
+                        tangents.note_passing(id);
+                    }
                 }
             }
         }
@@ -686,7 +702,7 @@ impl EngineDigital {
             self.function_run().fire_net(net, here);
         }
         let ambient = self.microstep_ambient(at, limit, mode);
-        self.function_run().run(here, &ambient)?;
+        self.run_definitions(here, &ambient)?;
         // the nets the phase fired and the analog-read nets it changed join the instant's; no value passes through here
         self.scan_nets(false);
         self.plan.list_firings(Phase::Settle, &self.store);
