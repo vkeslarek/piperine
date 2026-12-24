@@ -16,10 +16,8 @@ pub(super) struct CrossedPoint {
     pub(super) slope: CrossingSlope,
     /// Its value, which the run compares the next one with.
     pub(super) value: f64,
-    /// By param: its derivative at the fixed time of the point; `None` for a value that was not on its way to the level.
-    pub(super) fixed: Vec<Option<f64>>,
-    /// Whether a zero-width solve gave the value, which the derivatives are not of.
-    pub(super) replaced: bool,
+    /// By param: its derivative at the fixed time of the point; 0 for a value that was not on its way to the level.
+    pub(super) fixed: Vec<f64>,
 }
 
 impl CrossedPoint {
@@ -30,12 +28,7 @@ impl CrossedPoint {
 
     /// How the value at the point moves with the param `param`, by which the time of the point moves by `time`.
     pub(super) fn moves_by(&self, param: usize, time: f64) -> f64 {
-        self.fixed[param].unwrap_or(0.0) + self.slope.slope * time
-    }
-
-    /// The same where the derivative is that of the value; `None` where it is not known.
-    pub(super) fn known_to_move_by(&self, param: usize, time: f64) -> Option<f64> {
-        self.fixed[param].filter(|_| !self.replaced).map(|fixed| fixed + self.slope.slope * time)
+        self.fixed[param] + self.slope.slope * time
     }
 
     /// Whether the value rose to the point and stands under its level by no more than `reach`: a step that falls from there makes the point a
@@ -94,27 +87,15 @@ pub(super) struct Rise {
     /// The time since the start, as a part of the step.
     pub(super) at: f64,
     /// The slope of the interpolant there, per second.
-    pub(super) slope: f64,
+    slope: f64,
     /// Its second derivative there, per second squared.
     curvature: f64,
-    /// The estimate of the error of the slope: of the interpolant itself, and of the place it is read at.
-    slope_error: f64,
 }
 
 impl Rise {
-    /// The largest part of a derivative its error may be: what a derivative is right to, or refused.
-    pub(super) const RESOLVED: f64 = 1e-4;
-
     /// Whether the rise lies within `ttol` seconds of an extremum of the expression.
     pub(super) fn grazes(&self, ttol: f64) -> bool {
         self.slope.abs() <= self.curvature.abs() * ttol
-    }
-
-    /// How the time of the rise moves with a param the expression moves with by `fixed`, known to within `error`, at a fixed time; `None` where the step does not
-    /// resolve it. What is no number is not resolved.
-    pub(super) fn time_motion(&self, (fixed, error): (f64, f64)) -> Option<f64> {
-        let unresolved = error * self.slope + self.slope_error * fixed.abs();
-        (self.slope > 0.0 && unresolved <= Self::RESOLVED * self.slope * fixed.abs()).then_some(-fixed / self.slope)
     }
 }
 
@@ -255,20 +236,10 @@ impl CrossedPath {
 
     /// The rise at `w`, the time from the end of the step in lengths of it.
     fn rise_at(&self, w: f64) -> Rise {
-        let (length, first) = (self.stages[1].elapsed, self.first());
+        let length = self.stages[1].elapsed;
         let slopes = Self::derivative(&self.powers);
-        let slope = Self::at(&slopes, w) / length;
         let curvature = Self::at(&Self::derivative(&slopes), w) / (length * length);
-        // the value at the start is none of the four the cubic is drawn through, so how far off the cubic is there tells of all it leaves out, of the
-        // stages too: the most the highest term and its slope are in the step. Without that value the cubic tells only of itself
-        let (value_error, slope_error) = if self.start.is_some() {
-            (self.highest.abs(), 2.0 * self.highest.abs())
-        } else {
-            (self.turn(w + 1.0).error, (self.highest * w * (3.0 * w - 2.0 * first)).abs() + self.left_out())
-        };
-        let of_the_interpolant = slope_error / length;
-        let of_the_place = (curvature / slope).abs() * value_error;
-        Rise { at: w + 1.0, slope, curvature, slope_error: of_the_interpolant + of_the_place }
+        Rise { at: w + 1.0, slope: Self::at(&slopes, w) / length, curvature }
     }
 
     /// The extrema of the interpolant inside the step, in order.
@@ -279,15 +250,6 @@ impl CrossedPath {
     /// The derivative of the expression at `at` by a param, at a fixed time, from those at the two stages.
     pub(super) fn fixed_at(&self, at: f64, [first, last]: [f64; 2]) -> f64 {
         last + (last - first) * (at - 1.0) / -self.first()
-    }
-
-    /// The derivative at `at` as [`fixed_at`](Self::fixed_at), with the estimate of its error, where `start` is that just after the start of the step: the parabola
-    /// through the three, whose highest term is the most the stages and the parabola are off by. Without that at the start, what it changes by over the step.
-    pub(super) fn fixed_with_error(&self, at: f64, stages: [f64; 2], start: Option<f64>) -> (f64, f64) {
-        let (line, first, w) = (self.fixed_at(at, stages), self.first(), at - 1.0);
-        let Some(start) = start else { return (line, ((stages[1] - stages[0]) / first).abs()) };
-        let square = (start - self.fixed_at(0.0, stages)) / (1.0 + first);
-        (line + square * w * (w - first), square.abs())
     }
 
     /// The value at the first stage.
@@ -319,11 +281,6 @@ impl CrossedPath {
     /// What is nothing beside the motion of the expression in the step: a reach under it is the rounding of a derivative that is 0.
     pub(super) fn nothing(&self) -> f64 {
         Self::NOTHING * self.sweep().0
-    }
-
-    /// Whether a solve gave the value just after the start.
-    pub(super) fn has_start(&self) -> bool {
-        self.start.is_some()
     }
 
     /// Whether the turn at the start is the value of the accepted point before the step, which no jump changed.
@@ -449,36 +406,10 @@ mod tests {
         for peak in [0.15e-6, 0.25e-6, 0.26e-6, 0.27e-6, 0.299e-6] {
             let rise = Paths::parabola(2.5e-3, peak).rise().expect("it rises in the step");
             assert!((rise.at * LENGTH - (peak - 50e-9)).abs() < 1e-14, "a peak at {peak}: {rise:?}");
-            assert!((rise.slope - 1e5).abs() < 1e-3 && rise.time_motion((-1.0, 0.0)).is_some_and(|time| (time - 1e-5).abs() < 1e-12), "a peak at {peak}: {rise:?}");
+            assert!((rise.slope - 1e5).abs() < 1e-3, "a peak at {peak}: {rise:?}");
             assert!(rise.grazes(51e-9) && !rise.grazes(49e-9), "a peak at {peak}: {rise:?}");
         }
         assert_eq!(Paths::parabola(-1e-3, 0.15e-6).rise(), None);
-    }
-
-    #[test]
-    fn a_rise_the_step_does_not_resolve_has_no_sound_slope() {
-        // five radians of a sine in one step
-        let rate = 5.0 / LENGTH;
-        let coarse = Paths::path(|time| (rate * time).sin() - 0.9, |time| rate * (rate * time).cos(), -1.0);
-        assert!(coarse.rise().is_none_or(|rise| rise.time_motion((-1.0, 0.0)).is_none()), "{coarse:?}");
-    }
-
-    #[test]
-    fn a_derivative_that_changes_in_the_step_is_right_or_refused() {
-        // `A sin(w t + 0.5)` by `A`, at the level it has a tenth of the step after the start: the line through the stages is 1 % off at w h = 0.2
-        let given = |turned: f64, from_start: bool| {
-            let (rate, sine) = (turned / LENGTH, |time: f64| (turned * time / LENGTH + 0.5).sin());
-            let level = sine(0.1 * LENGTH);
-            let path = Paths::path(|time| sine(time) - level, |time| rate * (rate * time + 0.5).cos(), -1.0);
-            let right = -level / (rate * (0.1 * turned + 0.5).cos());
-            let fixed = path.fixed_with_error(path.rise().expect("it rises").at, [sine(FIRST * LENGTH), sine(LENGTH)], from_start.then(|| sine(0.0)));
-            path.rise().and_then(|rise| rise.time_motion(fixed)).map(|time| time / right - 1.0)
-        };
-        for turned in [0.4, 0.2, 0.1, 0.05] {
-            assert_eq!((given(turned, true), given(turned, false)), (None, None), "{turned}");
-        }
-        assert!(given(0.01, true).is_some_and(|error| error.abs() < 1e-6), "{:?}", given(0.01, true));
-        assert_eq!(given(0.01, false), None);
     }
 
     #[test]

@@ -334,6 +334,14 @@ max_step = 1e-6
 print = ["GradientChained.cap"]
 streams = ["one", "two", "three", "end"]
 
+[run.turning]
+top = "GradientTurning"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 4e-5
+print = ["GradientTurning.cap"]
+streams = ["seen"]
+
 [run.wave]
 top = "GradientWave"
 analysis = "transient"

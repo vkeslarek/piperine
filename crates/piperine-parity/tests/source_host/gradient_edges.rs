@@ -127,21 +127,46 @@ fn an_edge_in_a_step_that_does_not_resolve_it_is_e0808() {
 }
 
 #[test]
-fn a_crossing_of_a_wave_is_right_by_each_of_its_params_or_refused() {
-    // t = 1 ms + ln(1.05/amp)/rate, in a step a tenth of the one before it: 0.4 of the time constant of the wave at the 40 us of the run, 0.01 at 1 us
+fn a_crossing_of_a_wave_is_right_by_each_of_its_params_however_long_the_step_is() {
+    // t = 1 ms + ln(1.05/amp)/rate, in a step a tenth of the one before it: 0.4 of the time constant of the wave at the 40 us of the run, 0.01 at 1 us. The
+    // wave reads the time and its params alone, so the crossing is that of the circuit
     let [amplitude, rate, level] = ["GradientWave.source.amp", "GradientWave.source.rate", "GradientWave.watch.vth"];
     let seen = RealField::new("GradientWave", "seen", "t");
-    let coarse = GradientRun::new("wave").by(&[amplitude, rate, level]).finish();
-    for param in [amplitude, rate] {
-        let reason = coarse.missing(seen, param);
-        assert_eq!(reason.code(), "E0808", "{param}: {reason}");
+    let result = GradientRun::new("wave").by(&[amplitude, rate, level]).finish();
+    for (param, value) in [(amplitude, -1e-5), (rate, -1.05f64.ln() / 1e10), (level, 1e-5 / 1.05)] {
+        result.holds(seen, param, value);
     }
     for step in [4e-5, 2e-5, 1e-5, 4e-6, 1e-6] {
         // the crossing at 0.3 of the step that reads the jump
         let height = f64::exp(0.03 * step * 1e5);
         let result = GradientRun::new("wave").with(level, height).stepped(step).by(&[amplitude, rate, level]).finish();
-        for (param, value, resolved) in [(amplitude, -1e-5, step <= 1e-6), (rate, -0.03 * step / 1e5, false), (level, 1e-5 / height, step <= 1e-6)] {
-            result.holds_or_is_refused(seen, param, value, resolved);
+        for (param, value) in [(amplitude, -1e-5), (rate, -0.03 * step / 1e5), (level, 1e-5 / height)] {
+            result.holds(seen, param, value);
+        }
+    }
+}
+
+#[test]
+fn a_derivative_that_turns_inside_the_step_is_that_of_the_crossing() {
+    // each row: the longest step, the radians of the sine in the step that reads the jump, its phase where that starts, and the crossing as a part of it. A
+    // parabola through the start and the two stages has no error to show at such places, and is 2e-3 off
+    let [amplitude, rate, level] = ["GradientTurning.source.amp", "GradientTurning.source.w", "GradientTurning.watch.vth"];
+    let seen = RealField::new("GradientTurning", "seen", "t");
+    for (step, turned, start, part) in [
+        (4e-5, 0.2, -0.18843483506603276, 0.12243444027081363),
+        (1e-5, 0.2, -0.18843483506603276, 0.12243444027081363),
+        (1e-5, 0.1, -0.09415601069158575, 0.3300550440458855),
+        (1e-5, 1.0, -0.6343987024268378, 0.3222665039458812),
+        (1e-5, 0.4, -0.38, 0.12),
+    ] {
+        let length = 0.1 * step;
+        let (turns, lead, phase) = (turned / length, 0.3 * length, start + turned * part);
+        let shift = start - turned * 0.3;
+        let run = [(rate, turns), ("GradientTurning.source.ph", shift), ("GradientTurning.source.lead", lead), (level, phase.sin())];
+        let run = run.into_iter().fold(GradientRun::new("turning"), |run, (param, value)| run.with(param, value));
+        let result = run.stepped(step).by(&[amplitude, rate, level]).finish();
+        for (param, value) in [(amplitude, -phase.tan() / turns), (rate, -(phase - shift) / (turns * turns)), (level, 1.0 / (turns * phase.cos()))] {
+            result.holds(seen, param, value);
         }
     }
 }

@@ -71,7 +71,7 @@ pub use crate::gradient_divider::GradientDivider;
 
 pub use crate::gradient_edge::GradientEdge;
 
-pub use crate::gradient_edges::{GradientChained, GradientEdges, GradientWave};
+pub use crate::gradient_edges::{GradientChained, GradientEdges, GradientTurning, GradientWave};
 
 pub use crate::gradient_graze::GradientGraze;
 

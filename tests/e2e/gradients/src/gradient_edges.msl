@@ -29,6 +29,13 @@
 //! ```text
 //! t = 1 ms + ln(1.05/amp)/rate      dt/damp = -1/(amp rate)      dt/drate = -ln(1.05/amp)/rate^2
 //! ```
+//!
+//! `GradientTurning`: `amp sin(w (t - 1 ms + lead) + ph)` over the level `vth` in that step, with the tangent of the sine before 1 ms, so that the slope goes on.
+//! With `s = asin(vth/amp)` the phase of the crossing:
+//!
+//! ```text
+//! dt/damp = -tan(s)/(amp w)      dt/dw = -(s - ph)/w^2      dt/dvth = 1/(amp w cos(s))
+//! ```
 
 use crate::{Capacitor, Detector, Ramp, Resistor};
 
@@ -150,6 +157,45 @@ pub module GradientWave() {
     pub let driver = LevelSum(level_one, nothing, nothing, drive);
     pub let series = Resistor(drive, cap) { r: 1k };
     pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+/// The sine from 1 ms on, and its tangent there before.
+pub module TurningSine(p: Electrical) {
+    amp: f64 = 1.0;
+    w: f64 = 1e5;
+    ph: f64 = 0.0;
+    /// In seconds.
+    lead: f64 = 0.0;
+}
+
+analog for TurningSine {
+    let start = w * lead + ph;
+    let later = now() - 1m;
+    v(p) +> if later > 0.0 { amp * (w * later + start).sin() } else { amp * (start.sin() + start.cos() * w * later) };
+}
+
+/// A sine over a level inside the step that reads a jump of another circuit.
+pub module GradientTurning() {
+    signal wave: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal seen: Bit;
+    signal level_one: Bit<f64> = 0.0;
+    signal nothing: Bit<f64> = 0.0;
+    pub let source = TurningSine(wave);
+    pub let watch = Detector(wave, seen) { vth: 0.5 };
+    pub let driver = LevelSum(level_one, nothing, nothing, drive);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientTurning {
+    on at(1m) {
+        level_one <- 1.0;
+    }
+    on seen.rise() {
+        emit("seen", t: now());
+    }
 }
 
 digital for GradientWave {

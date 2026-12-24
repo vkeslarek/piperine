@@ -111,15 +111,23 @@ impl SolvedStep {
         Ok(self.end()?.1.time - self.time_step)
     }
 
-    /// The step's first order stage of `width` seconds after its start, at `solution`, in the place of its own stages.
-    pub(crate) fn just_after_the_start(&self, width: f64, solution: Vec<f64>) -> Result<SolvedStage> {
-        Ok(SolvedStage { phase: TrBdf2Phase::Trapezoidal, time: self.start()? + width, solution })
+    /// A first-order step of its own from `from` to `from + width` seconds after the start of this one, not solved yet: it holds the solution of the first stage.
+    /// The assembly stands where the part starts.
+    pub(crate) fn part(&self, from: f64, width: f64, analog: &Assembly) -> Result<SolvedStep> {
+        let (time, solution) = (self.start()? + from + width, self.stages.first().map(|first| first.solution.clone()).unwrap_or_default());
+        Ok(SolvedStep {
+            before: analog.snapshot(),
+            time_step: width / TrBdf2::GAMMA,
+            prev_time_step: 0.0,
+            jump: if from > 0.0 { JumpPosition::None } else { JumpPosition::Reads },
+            ambient: self.ambient,
+            stages: vec![SolvedStage { phase: TrBdf2Phase::Trapezoidal, time, solution }],
+        })
     }
 
-    /// The device stamps of the stage `solved`, `width` seconds wide, at its solution. The assembly stands before the step.
-    pub(crate) fn assembled_after_the_start(&self, width: f64, solved: &SolvedStage, analog: &mut Assembly) -> Result<Vec<Stamp<AnalogReference, f64>>> {
-        let stage = DdtStage { phase: solved.phase, time_step: width / TrBdf2::GAMMA, prev_time_step: 0.0, jump: JumpPosition::Reads };
-        self.stamped((solved, stage), analog)
+    /// How the ends of a [part](Self::part) move as its stage reads it, where its start moves by `from` and the time it ends at by `to`.
+    pub(crate) fn part_motion(from: f64, to: f64) -> StepMotion {
+        StepMotion { start: from, end: from + (to - from) / TrBdf2::GAMMA }
     }
 
     /// The device stamps of the stage `solved` at its solution. The assembly stands before the stage.
