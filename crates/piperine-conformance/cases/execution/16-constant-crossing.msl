@@ -1,0 +1,26 @@
+//! items: 16/O1, 17.3/3
+//! expect: run transient stop=2n max_step=1n
+//! checks: 16/O1 a constant, 17.3/3 a carrier alone
+// The expression of a crossing need not read an unknown of the solve: a constant one is positive in the first solution and fires nothing, and one that a
+// carrier alone gives fires when the carrier takes it through zero.
+
+module Top() {
+    signal x: Tracked;
+    signal y: Tracked;
+    signal high: Bit = false;
+    signal crossed: Bit = false;
+    signal carried: Bit = false;
+}
+analog for Top {
+    potential(x) +> 1.0;
+    potential(y) +> if high { 1.0 } else { -1.0 };
+}
+digital for Top {
+    on at(0.5n) { high <- true; }
+    on cross(x) { crossed <- true; }
+    on cross(y) { carried <- true; }
+    on at(1.5n) {
+        require("16/O1 a constant", !crossed);
+        require("17.3/3 a carrier alone", carried);
+    }
+}
