@@ -5,6 +5,8 @@
 //! workspace crate: it is a repository-policy proof over the Book's text, the shape
 //! `ROOT_TARGET_EXEMPTIONS` of `suite_hygiene.rs` registers.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::support;
 
 use support::book::{Book, Sentence};
@@ -114,14 +116,18 @@ impl ClaimGuard<'_> {
     /// flagged) and carries a verdict a claim can have.
     fn rows_that_are_no_sentence(&self) -> Vec<String> {
         let mut offences = Vec::new();
+        // each chapter is read into its sentences once, however many rows name it
+        let chapters: BTreeMap<String, BTreeSet<(String, String)>> = self.book.chapters().into_iter().map(|chapter| {
+            let sentences = self.book.sentences(&chapter).iter().map(|sentence| (Row::claim_id(&chapter, sentence), sentence.fingerprint().to_string())).collect();
+            (chapter, sentences)
+        }).collect();
         for row in self.inventory.claims() {
             let chapter = row.id.split_once('~').map_or("", |(chapter, _)| chapter);
-            if !self.book.chapters().iter().any(|known| known == chapter) {
+            let Some(sentences) = chapters.get(chapter) else {
                 offences.push(format!("{}: the row names no chapter of the Book; remove it", row.id));
                 continue;
-            }
-            let sentences = self.book.sentences(chapter);
-            if !sentences.iter().any(|sentence| sentence.fingerprint().to_string() == row.fingerprint && Row::claim_id(chapter, sentence) == row.id) {
+            };
+            if !sentences.contains(&(row.id.clone(), row.fingerprint.clone())) {
                 offences.push(format!("{}: the chapter no longer has this sentence; remove or move the row", row.id));
             }
             if !Self::CLAIM_VERDICTS.contains(&row.verdict) {
