@@ -354,8 +354,13 @@ fn piperine_embedded_depends_on_the_embedded_hal_family_only() {
 #[test]
 fn piperine_mcu_depends_on_the_embedded_crate_and_the_abi_in_the_tree() {
     let manifest = SourceTree::crate_manifest(MCU);
-    let named = ["critical-section", "object", ABI, EMBEDDED, "rustc-demangle"];
+    let named = ["critical-section", "libloading", "object", ABI, EMBEDDED, "rustc-demangle"];
     assert_eq!(ProductDependencies::names(&manifest), named, "{MCU} names other dependencies");
+    // The loader is the program's alone: no firmware's library links it.
+    assert_eq!(ProductDependencies::optional_switches(&manifest), vec![("runner".to_string(), "libloading".to_string())], "only `runner` turns the loader on");
+    assert!(!ProductDependencies::always(&manifest).contains(&"libloading".to_string()), "without features {MCU} opens no library");
+    let defaults = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "default").map(|(_, entries)| entries);
+    assert_eq!(defaults, Some(Vec::new()), "no feature of {MCU} is on by default");
     // The reader catches a dependency added in any product table form, and leaves dev-dependencies out.
     let planted = "[dependencies]\nembedded-hal = \"1\"\n[dev-dependencies]\npiperine-solver = { path = \"../piperine-solver\" }\n[target.'cfg(unix)'.dependencies.piperine-ir]\npath = \"../piperine-ir\"\n[build-dependencies]\ncc = \"1\"\n";
     assert_eq!(ProductDependencies::names(planted), vec!["cc".to_string(), "embedded-hal".to_string(), "piperine-ir".to_string()]);

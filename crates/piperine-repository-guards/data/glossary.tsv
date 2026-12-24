@@ -479,3 +479,100 @@ uptime	the time since the firmware started
 wires	the lines between a chip and what is beside it
 wiring	which pin of a chip goes where on a board
 xtensa	the processor of the ESP32
+acknowledged	of a word or a frame a receiver took and answered
+acknowledges	answers that a word or an address was taken
+acknowledging	answering that a word was taken
+alignments	where the pulses of a PWM sit in its period
+arbitration	who keeps a bus that two controllers start at once
+asleep	of a firmware that waits and takes no time of the machine
+blocking	of a call that returns when its work ended
+boots	starts of the firmware
+chips	the parts a firmware runs on
+claimed	of a pin or a peripheral a driver holds
+coalesced	of two events told as one
+coarser	of a time step longer than another
+complementary	of two outputs that are never on together
+contested	of a bus two controllers start at once
+controllers	the sides that start the transfers of a bus
+converting	of an ADC between the sample and the code
+cores	the instances of the firmware
+crc	the cyclic redundancy check of a frame
+deadline	the instant something must have happened by
+deselects	releases the select line of a device
+destuffer	what takes the stuffed bits out of a CAN frame
+diary	the test's list of what ran, in order
+disarm	to stop watching a pad
+dozer	a firmware that sleeps in short steps
+duties	the fractions of a period the channels are on
+echoes	sends back what it received
+endian	the order of the bytes of a word
+fight	two outputs that drive one net to two levels
+filters	drops pulses shorter than a time
+future	a computation that ends later, polled until it does
+handlers	the functions run at an interrupt
+hung	of a firmware that never yields
+idler	a firmware that does nothing
+impossible	of a configuration no chip can take
+isolation	running the firmware in a process of its own
+launch	to start the firmware
+launcher	what starts the firmware, here or in a process
+listeners	what is told of the events of a counter
+little	of the byte order that puts the low byte first
+loan	what lends a lock for the time of a yield
+lockstep	the firmware and the solver one at a time
+lose	to give up a bus to another controller
+loser	the controller that gives up the bus
+moment	an instant at which a test writes a duty
+notes	writes an event down in the test's list
+park	to hold a clock line at its resting level
+particle	what an air-quality sensor counts
+passage	one frame on its way over a CAN bus
+peeked	of a byte read and left in the buffer
+prescaled	of a counter whose clock is divided
+priority	what decides which frame goes first
+quantised	of a value rounded to a step of its counter
+rebooter	a firmware that starts itself again
+reception	a byte or a frame while it is received
+recessive	the level of a CAN bus nobody drives
+reconfigured	of a counter given a new period
+recovering	of a CAN node that waits after a fault
+resets	starts of the firmware after the first
+restarter	a firmware that asks for a restart
+restarting	starting the firmware again
+roff	the resistance of a switch that is off
+roomy	of a buffer with place for a byte
+sectioned	of work done inside a critical section
+sending	of a transfer going out
+sensors	the parts that measure
+serve	to answer the other side of a link
+served	of an interrupt or a request that was answered
+sleep	to wait with no use of the processor
+sleeper	a firmware that sleeps
+speaker	a firmware that sends on a serial line
+speaks	implements the traits of a line
+spender	a firmware that uses the processor's time
+spins	loops without a yield
+starve	to leave a buffer with nothing to send
+stock	of the peripherals the toolkit brings
+strap	a resistor that sets a pad at the start
+strapped	of a bench whose pads are set by resistors
+stretched	of a clock a target holds low
+stretches	holds the clock low to win time
+taker	a firmware that takes the edges of a pad
+tell	to call a listener
+terminators	the resistors at the ends of a bus
+thermometer	a sensor of temperature
+toggler	a firmware that changes a pad at a period
+transceiver	the part between a controller and a CAN pair
+transfers	the exchanges on a bus
+unfinished	of awaited work dropped before its end
+unserved	of an interrupt nobody answered
+unstuffed	of a CAN frame without its stuffed bits
+updated	of a duty written after the start
+vth	the threshold voltage of a switch
+waker	what tells an executor to poll again
+wakes	resumes a firmware that waits
+watcher	a firmware that watches a pad
+watching	of a firmware that waits for a pad
+withdraw	to take back a frame not sent yet
+woken	of a task told to be polled again
