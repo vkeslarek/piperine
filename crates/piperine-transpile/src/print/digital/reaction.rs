@@ -14,10 +14,11 @@
 //! pin holds to the carrier after the delay.
 //! The arming reaction of an `at(t)` event (msl-digital A3) evaluates `t` and hands it to
 //! `Commits::arm` with the instant's `TIME`: one `REPLACE` firing of the timer's pin, `t - now`
-//! later, at the next microstep when `t` is now, never when `t` is past.
+//! later, at the next microstep when `t` is now, never when `t` is past. One whose time reads a carrier goes to
+//! `Commits::rearm` instead, which arms no time its timer fired for already and keeps the time it fires for.
 
 use piperine_ir::{ValueAnalysisKind, ValueEnvironment, EventSource};
-use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, StatementPlan};
+use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, PlanTarget, StatementPlan};
 
 use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
@@ -147,7 +148,19 @@ impl<'a> DigitalPrinter<'a> {
         // the time is compared with the instant's own `TIME` (ABI §7.1); outside a transient nothing is armed (§16.1)
         let now = self.names.read_name(PlanSource::Time);
         let timed = self.names.read_name(PlanSource::Analysis(ValueAnalysisKind::Transient));
-        Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now}, {timed});")], origin: event.origin.clone() })
+        // a time a carrier moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
+        let line = if self.is_rearmed(e) {
+            let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
+            format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
+        } else {
+            format!("commits_.arm(0, {at}, {now}, {timed});")
+        };
+        Ok(ReactionLines { values, lines: vec![line], origin: event.origin.clone() })
+    }
+
+    /// Whether something re-arms the timer of `at` event `e`: its arming reaction commits the time it fires for.
+    fn is_rearmed(&self, e: u32) -> bool {
+        StatementPlan::arm(self.body, e).iter().any(|statement| statement.target == PlanTarget::Reached(e))
     }
 
     /// The statements `plan`'s reaction commits through, as the printer numbered them.
@@ -155,7 +168,7 @@ impl<'a> DigitalPrinter<'a> {
         match plan.mode {
             ReactionMode::Reaction(_) => values.records().committed(),
             ReactionMode::Delayed(d) => vec![StatementPlan::of_delayed(self.body, d)],
-            ReactionMode::Arm(e) => vec![StatementPlan::arm(self.body, e)],
+            ReactionMode::Arm(e) => StatementPlan::arm(self.body, e),
         }
     }
 
@@ -173,11 +186,11 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The sources the reaction binds whatever its statements read: a drive's `.now` pin, an
-    /// arming's `TIME` and whether a transient is running.
+    /// arming's `TIME` and whether a transient is running, and the time its timer fired for and the tick.
     pub(crate) fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
             ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
-            ReactionMode::Arm(_) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient)],
+            ReactionMode::Arm(e) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient), PlanSource::Reached(e), PlanSource::Resolution],
             ReactionMode::Reaction(_) => Vec::new(),
         }
     }

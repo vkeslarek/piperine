@@ -164,6 +164,34 @@ impl PlanDigital {
         })
     }
 
+    /// Whether something re-arms `at` event `k` of `body`: its time reads a carrier.
+    pub(crate) fn is_rearmed(body: Body<'_>, k: u32) -> bool {
+        body.events().get(k as usize).is_some_and(|e| matches!(e.source, EventSource::At(_))) && !body.carrier_reads(Query::At(k)).is_empty()
+    }
+
+    /// Adds the private pin `at:<k>:reached` of each `at` event something re-arms, before every instant until its timer fires;
+    /// `None` for every other event.
+    pub(crate) fn reached_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<u32>> {
+        let never = f64::NEG_INFINITY.to_le_bytes();
+        body.events()
+            .iter()
+            .enumerate()
+            .map(|(k, e)| {
+                Self::is_rearmed(body, k as u32).then(|| {
+                    s.discrete_pin(DiscretePinSpecification::new(&format!("at:{k}:reached"), &F64, Linkage::private()).initial_value(&never).origin(&Self::at(&e.origin)))
+                })
+            })
+            .collect()
+    }
+
+    /// Adds the `GLOBAL` `RESOLUTION` pin when one of `reached` is a pin: a time is told from another by its tick.
+    pub(crate) fn resolution_pin(s: &mut PlanShape, body: Body<'_>, reached: &[Option<u32>]) -> Option<u32> {
+        reached
+            .iter()
+            .any(Option::is_some)
+            .then(|| s.discrete_pin(DiscretePinSpecification::new("at:resolution", &F64, Linkage::resolution()).origin(&Self::at(body.origin()))))
+    }
+
     /// Adds, per `at` event, one event pin `at:<k>.<carrier>` per carrier its time reads.
     pub(crate) fn rearm_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Vec<(u32, u32)>> {
         body.events()
