@@ -17,10 +17,12 @@ impl EventValueSource {
         }
     }
 
-    /// The print of the module reacting on `head`, with `items` before it, without the types it lists: an aggregate a function returns
-    /// is one of them, and no part of the reaction.
+    /// The print of the module reacting on `head`, with `items` before it, without the entry of `Pair`. The design lists every struct the
+    /// check reached, used or not (`Types::aggregate_types`), before any body is lowered; the check reaches `Pair` through the
+    /// signature of `paired` and `second`. The entry is no error for a struct of events: one held in a reaction body is a value of this type,
+    /// whose fields are the `bool`s its events read as (§13 rule 2, `an_event_held_in_a_reaction_is_whether_it_fired`).
     fn reaction(items: &str, head: &str) -> String {
-        Head::reaction(items, head).lines().filter(|line| !line.starts_with("type ")).map(|line| format!("{line}\n")).collect()
+        Head::reaction(items, head).lines().filter(|line| !(line.starts_with("type ") && line.contains("Pair"))).map(|line| format!("{line}\n")).collect()
     }
 
     /// The lines of `printed` that declare an event, trimmed.
