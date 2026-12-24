@@ -76,12 +76,14 @@ impl DigitalLowering<'_, '_, '_> {
             }
             entry = self.emit(Expression::Index { expression: entry, index: *index }, ty.clone(), origin.clone());
         }
-        // the entry is read by the test and by the value, and no local holds it: a guard and an event's argument bind none
+        // the entry is read by the test and by the value, each over a read of its own, and no local holds it: a guard and an event's
+        // argument bind none
+        let taken = self.read_again(entry);
         let absent = self.emit(Expression::Integer(i128::from(NO_ELEMENT)), wide.clone(), origin.clone());
         let exists = self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::Ne, left: entry, right: absent }, ValueType::Bool, origin.clone());
         let name = self.state.design.declaration_data(places.declaration).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
         let fault = self.fault_of(&format!("the generated array `{name}` has no element at that index: its iteration did not declare it (§8.2.24)"), &wide, origin);
-        self.emit(Expression::If { condition: exists, then: entry, otherwise: fault }, wide, origin.clone())
+        self.emit(Expression::If { condition: exists, then: taken, otherwise: fault }, wide, origin.clone())
     }
 
     /// The table of the stored places below the place `above` of the level `level`: nested arrays, one level per `for`.
@@ -104,9 +106,10 @@ impl DigitalLowering<'_, '_, '_> {
         let wide = ValueType::UnsignedInteger(64);
         let value = self.emit(Expression::Cast { expression: index, to: wide.clone() }, wide.clone(), origin.clone());
         let end = self.emit(Expression::Integer(i128::from(length)), wide.clone(), origin.clone());
+        let taken = self.read_again(value);
         let inside = self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::LessThan, left: value, right: end }, ValueType::Bool, origin.clone());
         let fault = self.fault_of(&format!("the index is out of range for a level of {length} elements (§1 rule 11)"), &wide, origin);
-        self.emit(Expression::If { condition: inside, then: value, otherwise: fault }, wide, origin.clone())
+        self.emit(Expression::If { condition: inside, then: taken, otherwise: fault }, wide, origin.clone())
     }
 
     /// The fault of a run with the text `text`, where a value of type `ty` is expected.

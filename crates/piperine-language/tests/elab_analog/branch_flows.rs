@@ -55,10 +55,10 @@ fn a_flow_sum_adds_contributions_in_a_loop_a_match_or_holding_a_site() {
     let matched = SourceElaboration::ir(&Sources::design("match k > 1.0 { true => { i(a, gnd) +> 5.0; }, false => { i(a, gnd) +> 7.0; } } v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd), i(a, gnd));"), "Top");
     let text = matched.to_string();
     assert!(text.contains("flow$0 += 5.0") && text.contains("flow$0 += 7.0"), "{text}");
-    // a contribution that holds a `ddt` makes its site once: the local adds the rate the contribution adds
+    // a contribution that holds a `ddt` makes its site once: the sum and the contribution read the rate of the branch (§14 rule 3a)
     let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(a, gnd); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
     let text = ddt.to_string();
-    assert!(text.contains("let term = rate(D0)") && text.contains("flow$0 += term") && !text.contains("D1"), "{text}");
+    assert!(text.contains("flow$0 += rate(D0)") && text.contains("b0.flow +> direct rate(D0)") && !text.contains("D1"), "{text}");
     assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
 }
 

@@ -28,7 +28,7 @@ use crate::recorder::Recorder;
 use crate::render_number::RenderNumber;
 use crate::run_sink::RunSink;
 use crate::table::TableCell;
-use crate::verdict::Verdict;
+use crate::verdict::{RunVerdict, Verdict};
 
 /// The point of a `dc` sweep a record was written at (§19 rule 1): the swept param and its value there.
 #[derive(Debug, Clone, PartialEq)]
@@ -563,7 +563,7 @@ pub(crate) struct RecordDelivery<'s> {
     /// The records of the extern devices, each stamped at the instant its commit comes due.
     pub(crate) external: ExternalDelivery,
     /// The verdict of the run, which reads every check and every `fatal`, those the host is not shown included.
-    pub(crate) verdict: Rc<RefCell<Verdict>>,
+    pub(crate) verdict: RunVerdict,
 }
 
 impl RecordDelivery<'_> {
@@ -574,7 +574,7 @@ impl RecordDelivery<'_> {
             self.decoded.time = None;
             self.decoded.point = Some(point.clone());
         }
-        self.verdict.borrow_mut().record(&self.decoded);
+        self.verdict.record(&self.decoded);
         if shown {
             self.sink.record(&self.decoded);
         }

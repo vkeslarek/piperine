@@ -77,7 +77,8 @@ fn hist01_ac4_two_reads_ddt_q_one_history() {
     let ir = Histories::design("fn rate_of(n: Electrical) -> f64 { ddt(n) }", "let slope = ddt(a);", "i(o, gnd) +> 2.0 * ddt(a) + v(o) * ddt(a) + 3.0 * rate_of(a) + 4.0 * slope;");
     assert_eq!(Histories::derivative_states(&ir).len(), 1, "{ir}");
     let ir = Histories::design("", "signal q: Charge;", "charge(q) +> c * v(a, o); i(a, o) +> 2.0 * ddt(q) + v(o) * ddt(q);");
-    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"], "the state is the expression of the explicit node, with the tolerance of the session");
+    assert_eq!(Histories::derivative_states(&ir), ["q"], "the state is the local that holds the explicit node (T777), with the tolerance of the session");
+    assert!(ir.print_structural().contains("let q = (c * probe(a, o))"), "{ir}");
     // another branch is another history
     let ir = Histories::design("", "", "i(o, gnd) +> 2.0 * ddt(a) + 3.0 * ddt(a, o);");
     assert_eq!(Histories::derivative_states(&ir).len(), 2);
@@ -97,7 +98,7 @@ fn hist01_ac5_truncation_abstol_nature_no_tolerance_argument() {
     let node = Histories::design("", "", "i(a, o) +> ddt(a, o);");
     assert_eq!(Histories::whole_tolerances(&node), [Some(1e-6)], "the potential of an electrical branch");
     let site = Histories::design(fine, "signal q: Fine;", "charge(q) +> c * v(a, o); i(a, o) +> 2.0 * ddt(q);");
-    assert_eq!(Histories::derivative_states(&site), ["(c * probe(a, o)) abstol 1e-18"]);
+    assert_eq!(Histories::derivative_states(&site), ["q abstol 1e-18"]);
 }
 
 #[test]
@@ -112,12 +113,12 @@ fn hist01_ac6_cross_limit_over_carrier_ir_equals_main() {
     let through = "fn crossed<N: Continuous>(n: N) -> Event { cross(n) }";
     let ir = Histories::design(&format!("{through}\ndigital for M {{ on crossed(over) {{ hit <- true; }} }}"), &format!("signal hit: Bit = false; {}", over.0), over.1);
     assert_eq!(Histories::crossings(&ir), ["(c * probe(a, o))"]);
-    // the limit of a branch and of an explicit node
+    // the limit of a branch and of an explicit node, which the block holds in the local of its name (T777)
     assert_eq!(Histories::limited(&Histories::design("", "", "i(a, o) +> limit(a, |new, old| new, b: o);")), "probe(a, o)");
     let ir = Histories::design("", "signal vbe: Tracked;", "potential(vbe) +> c * v(a, o); i(a, o) +> limit(vbe, |new, old| new);");
-    assert_eq!(Histories::limited(&ir), "(c * probe(a, o))");
+    assert_eq!(Histories::limited(&ir), "vbe");
     let ir = Histories::design("fn bounded<N: Continuous>(n: N) -> f64 { limit(n, |new, old| new) }", "signal vbe: Tracked;", "potential(vbe) +> c * v(a, o); i(a, o) +> bounded(vbe);");
-    assert_eq!(Histories::limited(&ir), "(c * probe(a, o))");
+    assert_eq!(Histories::limited(&ir), "vbe");
 
     // an `f64` in the place of the carrier
     for block in [
@@ -151,10 +152,11 @@ fn a_reaction_reads_the_derivative_site_of_the_carrier() {
     let held = "charge(q) +> c * v(a, o); potential(over) +> v(a) - 0.5;";
     let reaction = "digital for M { on cross(over) { let floor = v(o); let rate = ddt(q); r <- rate - floor; } }";
     let ir = Histories::design(reaction, items, held);
-    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+    // outside the `analog` block the state is a root of its own, which binds the node it reads (T777)
+    assert_eq!(Histories::derivative_states(&ir), ["{ let q = (c * probe(a, o)); q }"]);
     let twice = "digital for M { on cross(over) { r <- ddt(q); } on cross(a) && ddt(q) > 0.0 { r <- 0.0; } }";
     let ir = Histories::design(twice, items, &format!("{held} i(a, o) +> 2.0 * ddt(q);"));
-    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+    assert_eq!(Histories::derivative_states(&ir), ["q"], "the block binds the node, and the site is of the block");
 }
 
 #[test]

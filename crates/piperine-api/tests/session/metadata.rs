@@ -2,7 +2,7 @@
 //! instance with no potential contribution and one flow contribution prints that flow at each
 //! solution; several flow contributions are `E0801`. The designs are written here from their parts.
 
-use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
+use piperine_api::{At, HostValue, TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
