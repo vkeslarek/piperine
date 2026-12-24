@@ -27672,7 +27672,7 @@ stopped: converged after 655 candidates
 <pre data-lang="text" data-cli-output="piperine run frugal --param goal=15" data-cli-project="stage" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `frugal` (top Stage) with rustc
 error: no candidate meets every constraint: `gain` is -0.20948286087862833 at the best one (Stage.vg = 0.8546884697145107, Stage.rd = 16692.48305239586)</pre>
 
-<p>The command exits with status 1, and a Python or Rust host gets the failure <code>Infeasible</code>. Read the message as a measurement. With no feasible candidate, the search spent all its runs making the total miss smaller, so the candidate it names is the closest the circuit gets. The gain margin there is −0.21 against a goal of 15: a gain of 11.9, the most this stage can give within the other limits, as you found above. The message has told you which wish to relax, and by how much.</p>
+<p>The command exits with status 1, and a host in Python or in Rust gets the failure <code>Infeasible</code>. Read the message as a measurement. With no feasible candidate, the search spent all its runs making the total miss smaller, so the candidate it names is the closest the circuit gets. The gain margin there is −0.21 against a goal of 15: a gain of 11.9, the most this stage can give within the other limits, as you found above. The message has told you which wish to relax, and by how much.</p>
 
 <h4>When a fence decides</h4>
 
