@@ -20,6 +20,7 @@ use crate::commands::run::{CommandRunStop, RunCommand};
 use crate::exit::CliExit;
 use crate::render::batch::{BatchLines, CandidateState};
 use crate::render::diagnostic::DiagnosticReport;
+use crate::render::gradients::GradientTable;
 use crate::render::record::RecordLine;
 use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
@@ -80,6 +81,8 @@ impl BatchCommand<'_> {
             // the rows of each point are kept for the plot alone
             printer.family = self.spec.plot.as_ref().map(|_| Vec::new());
             printer.summaries = self.spec.csv.is_none();
+            // a search by gradients takes them of its own params too: the tables are of a request that names some
+            printer.gradients = !self.spec.gradients.is_empty();
         }
         let options = BatchOptions { jobs: self.spec.jobs, cancel: None };
         let report = self.batch.run(&design, self.spec, &options, &mut printer);
@@ -325,6 +328,8 @@ struct BatchPrinter {
     file_error: Option<io::Error>,
     /// Whether the summary of a noise point is written, as `run` writes a run's under its text table.
     summaries: bool,
+    /// Whether each point writes its gradient table: the request names params to differentiate by.
+    gradients: bool,
     /// The values and rows of each point that ran, kept when the run plots them.
     family: Option<Vec<(Vec<(String, HostValue)>, Table)>>,
 }
@@ -358,6 +363,7 @@ impl BatchPrinter {
             file: None,
             file_error: None,
             summaries: false,
+            gradients: false,
             family: None,
         }
     }
@@ -386,7 +392,7 @@ impl BatchPrinter {
     }
 
     /// What a shown point carries beside its rows: its records, to the file when one is named and else under `header` on
-    /// the terminal, the summary of a noise run under them and the Fourier tables after both.
+    /// the terminal, the summary of a noise run under them, then the gradient table and the Fourier tables.
     fn attached(&mut self, header: Option<String>, point: &PointResult) {
         if self.judge {
             return;
@@ -407,6 +413,10 @@ impl BatchPrinter {
         if let (true, Some(report)) = (self.summaries, &point.outcome.noise) {
             // a vector takes every write
             let _ = TextTable::write_summary(&Table::summary(report), &mut text);
+        }
+        if let (true, Some(gradients)) = (self.gradients, &point.outcome.gradients) {
+            // a vector takes every write
+            let _ = GradientTable::write(gradients, &mut text);
         }
         // a vector takes every write; as `run` does, the blocks are printed whether the table goes to a file or not
         let _ = RunCommand::write_fourier(&point.outcome.fourier, &mut text);

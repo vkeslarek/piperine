@@ -101,6 +101,25 @@ fn a_grazing_crossing_prints_its_code_in_place_of_a_value() {
 }
 
 #[test]
+fn each_point_of_a_sweep_writes_its_own_gradient_table() {
+    // GRD-12 AC 2 on a batch: `mid = dc r2 / (r1 + r2)` at dc = 1 V and r1 = 1k, so d(mid)/d(r1) = -dc r2 / (r1 + r2)^2 is
+    // -3000/1.6e7 = -1.875e-4 at r2 = 3k and -1000/4e6 = -2.5e-4 at r2 = 1k
+    let stdout = GradientRun::stdout(&["divider", "--gradients", "r1.r", "--sweeps", "r2.r=3e3,1e3", "--jobs", "1"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let tables: Vec<usize> = lines.iter().enumerate().filter(|(_, line)| **line == "gradients").map(|(at, _)| at).collect();
+    assert_eq!(tables.len(), 2, "one table for each point:\n{stdout}");
+    let points: Vec<&str> = lines.iter().copied().filter(|line| line.starts_with("point ")).collect();
+    assert_eq!(points.len(), 2, "each table is under the line of its point:\n{stdout}");
+    assert!(points[0].starts_with("point 0 (") && points[1].starts_with("point 1 ("), "{stdout}");
+    for (at, value) in tables.into_iter().zip([-1.875e-4, -2.5e-4]) {
+        let line = lines[at + 2];
+        let cells = PiperineProcess::cells(line);
+        assert_eq!(&cells[1..5], ["GradientDivider", "ratio", "value", "GradientDivider.r1.r"], "{stdout}");
+        GradientRun::holds(cells[5], value, line);
+    }
+}
+
+#[test]
 fn a_run_without_gradients_prints_no_gradient_table() {
     // GRD-11 AC 2: nothing is added to a run that names no param
     let stdout = GradientRun::stdout(&["edge"]);

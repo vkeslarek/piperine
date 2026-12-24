@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use piperine_api::{GradientEntry, Gradients, RenderNumber, Table, TableCell};
+use piperine_api::{GradientEntry, Gradients, Table, TableCell};
 
 use crate::render::table::TextTable;
 
@@ -29,10 +29,9 @@ impl GradientTable {
         Table { columns, rows }
     }
 
-    /// The record of an entry, as a record line begins: `@<time> <instance> <stream>`.
+    /// The record of an entry, as a record line begins: `@<stamp> <instance> <stream>`.
     fn record(entry: &GradientEntry) -> TableCell {
-        let time = RenderNumber::text(&TableCell::Real(entry.time));
-        TableCell::Text(format!("@{time} {} {}", entry.instance, entry.stream))
+        TableCell::Text(format!("@{} {} {}", entry.stamp(), entry.instance, entry.stream))
     }
 
     /// The derivative, or the diagnostic that stands in its place.
@@ -54,7 +53,7 @@ mod tests {
 
     impl SampleGradients {
         fn entry(field: &str, value: Result<f64, NoGradient>) -> GradientEntry {
-            GradientEntry { stream: "edge".into(), instance: "Top".into(), time: 6e-4, field: field.into(), param: "Top.c.vth".into(), value }
+            GradientEntry { stream: "edge".into(), instance: "Top".into(), time: Some(6e-4), point: None, field: field.into(), param: "Top.c.vth".into(), value }
         }
 
         fn laid_out(gradients: &Gradients) -> String {
