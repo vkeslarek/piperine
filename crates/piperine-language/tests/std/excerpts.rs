@@ -306,7 +306,7 @@ const AHEAD_OF_STD: [&str; 3] = ["        ys[0] <- acc;", "    potential(climb) 
 /// `PartialOrd`, whose text in Part VII is a fence marked `msl` until `std` holds the new form (phase 4c); each leaves with it.
 /// The entries are the items of the entries of `AHEAD_OF_STD`: the `digital` block of `zi_nd`, the `analog` block of `slew` and the
 /// constants of `Int<N>`.
-const BEHIND_SPEC: [(&str, usize, &str); 3] = [("analog.msl", 396, "Digital block"), ("analog.msl", 320, "Analog block"), ("numbers.msl", 594, "impl")];
+const BEHIND_SPEC: [(&str, usize, &str); 3] = [("analog.msl", 396, "Digital block"), ("analog.msl", 320, "Analog block"), ("numbers.msl", 599, "impl")];
 
 #[test]
 fn the_ahead_lists_hold_only_what_still_differs() {

@@ -52,6 +52,7 @@ fn a_trait_function_on_a_number_lowers_as_its_operator() {
         ("n % 3u8", ["Rem::rem(n, 3u8)", "n.rem(3u8)"]),
         ("n ^ 3u8", ["BitXor::bitxor(n, 3u8)", "n.bitxor(3u8)"]),
         ("!n", ["Not::not(n)", "n.not()"]),
+        ("-n", ["Neg::neg(n)", "n.neg()"]),
         ("(-k) as u8", ["Neg::neg(k) as u8", "k.neg() as u8"]),
         ("(n <= 3u8) as u8", ["PartialOrd::le(n, 3u8) as u8", "n.le(3u8) as u8"]),
         ("(t != false) as u8", ["PartialEq::ne(t, false) as u8", "t.ne(false) as u8"]),
@@ -71,11 +72,13 @@ fn a_trait_function_on_a_number_folds_as_its_operator() {
                  fn path<T: Add>(a: T, b: T) -> T { Add::add(a, b) }\nfn dot<T: Add>(a: T, b: T) -> T { a.add(b) }\n\
                  fn same<T: PartialEq>(a: T, b: T) -> bool { PartialEq::eq(a, b) && a.eq(b) }\n\
                  trait Scale<A> { fn scaled(self, by: A) -> A; }\nimpl Scale<u8> for S { fn scaled(self, by: u8) -> u8 { self.a * by } }\n\
-                 fn by_two<T: Scale<u8>>(x: T) -> u8 { Scale::scaled(x, 2u8) }";
+                 fn by_two<T: Scale<u8>>(x: T) -> u8 { Scale::scaled(x, 2u8) }\n\
+                 fn opposite<T: Neg>(x: T) -> T { -x }";
     let params = "f: f64 = Add::add(1.0, 2.5); u: u8 = 250u8.add(10u8); i: i8 = Neg::neg(3i8); less: bool = PartialOrd::lt(\"a\", \"b\");\n\
-                  g: u8 = path(1u8, 2u8) + dot(3u8, 4u8); s: bool = same(S { a: 1 }, S { a: 1 }); d: bool = same(S { a: 1 }, S { a: 2 }); b: u8 = by_two(S { a: 4 });";
+                  g: u8 = path(1u8, 2u8) + dot(3u8, 4u8); s: bool = same(S { a: 1 }, S { a: 1 }); d: bool = same(S { a: 1 }, S { a: 2 }); b: u8 = by_two(S { a: 4 });\n\
+                  w: u8 = opposite(1u8); v: i8 = opposite(1i8);";
     let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
-    assert_eq!(values, ["3.5", "4", "-3", "true", "10", "true", "false", "8"]);
+    assert_eq!(values, ["3.5", "4", "-3", "true", "10", "true", "false", "8", "255", "-1"]);
 }
 
 /// An operator whose `Out` is another type meets the type expected of it with its result, never with its operand (H.10 rules 1 and 5):

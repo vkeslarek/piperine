@@ -2684,7 +2684,7 @@ pub trait Neg<Out = Self> {
 }
 ```
 
-The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
+The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `UInt<N>`, `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
 
 `||` and `&&` are the functions of two traits whose right operand is a closure, so a body written in MSL evaluates it only when the left operand does not decide (§13 rule 1):
 
@@ -3857,6 +3857,11 @@ impl<const N: usize> Div for UInt<N> {
 /// `a % b` on `UInt<N>` (H.10): the arithmetic of the format.
 impl<const N: usize> Rem for UInt<N> {
     extern "intrinsic" fn rem(self, rhs: Self) -> Self;
+}
+
+/// `-a` on `UInt<N>` (H.10, §1.5.20): `0 - a` modulo `2^N`.
+impl<const N: usize> Neg for UInt<N> {
+    extern "intrinsic" fn neg(self) -> Self;
 }
 
 /// `==` and `!=` on `UInt<N>` (H.8 rule 2).
