@@ -159,13 +159,13 @@ fn a_derivative_by_a_param_an_initial_value_reads_is_refused_and_never_given_wit
         assert_eq!(code, "P0010", "{message}");
         assert!(message.contains("`wrt` names `Top.v0`, which an initial value reads"), "{message}");
     }
-    // through a param a child or an operator derives from it
-    for source in [CHILD, OPERATOR] {
+    // through a param a child or an operator derives from it; the operator's own param is fixed at elaboration
+    for (source, paths) in [(CHILD, &["Top.p", "Top.c.q"][..]), (OPERATOR, &["Top.p"])] {
         let session = InitialParam::open(source, analysis("op")).unwrap_or_else(|f| panic!("{f}"));
         let params = session.metadata().params;
-        assert!(params.iter().any(|param| param.path == "Top.p"), "{source}");
-        for param in params {
-            assert_eq!(param.gradient.to_string(), "initial value", "{}", param.path);
+        for path in paths {
+            let param = params.iter().find(|param| param.path == *path).unwrap_or_else(|| panic!("no param `{path}`"));
+            assert_eq!(param.gradient.to_string(), "initial value", "{path}");
         }
     }
 }
