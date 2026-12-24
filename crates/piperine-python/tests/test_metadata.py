@@ -239,3 +239,40 @@ def test_metadata_lists_the_public_items_and_the_sites(tmp_path: Path) -> None:
     ]
     assert all(isinstance(site, piperine.SiteInfo) for site in metadata.sites)
     assert [(site.stream, site.fields) for site in metadata.sites] == [("Top.d.tick", (("n", "u8"), ("note", "str")))]
+
+
+DOCUMENTED_SOURCE = """
+/// The resistor.
+module Res(a: Electrical, b: Electrical) {
+    /// Resistance in ohms.
+    r: f64 = 1.0 where r > 0.0;
+}
+analog for Res { i(a, b) +> v(a, b) / r; }
+module Top() {
+    /// The output node.
+    signal mid: Electrical;
+    /// The load.
+    let load = Res(mid, gnd);
+}
+"""
+
+DOCUMENTED_RUN = """
+[run.main]
+analysis = "op"
+top = "Top"
+print = ["mid"]
+"""
+
+
+def test_metadata_keeps_doc_comments_and_lists_the_netlist(tmp_path: Path) -> None:
+    """§21, A.4 rule 2: each item carries its doc comments as written, and the netlist is listed."""
+    package = write_project(tmp_path, "documented", DOCUMENTED_RUN, {"src/lib.msl": DOCUMENTED_SOURCE})
+    metadata = piperine.Project.open(package).session("main").metadata()
+    param = next(param for param in metadata.params if param.path == "Top.load.r")
+    assert (param.default, param.docs) == ("1.0", (" Resistance in ohms.",))
+    assert next(node for node in metadata.nodes if node.path == "Top.mid").docs == (" The output node.",)
+    assert next(instance for instance in metadata.instances if instance.path == "Top.load") == piperine.InstanceInfo("Top.load", "Res", (" The load.",))
+    assert [(branch.plus, branch.minus, branch.kind) for branch in metadata.branches] == [("Top.mid", "gnd", "flow")]
+    assert metadata.carriers == ()
+    assert metadata.drives == ()
+    assert next(item for item in metadata.documentation if item.kind == "Module").docs == (" The resistor.",)
