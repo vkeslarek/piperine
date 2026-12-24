@@ -42,6 +42,23 @@ impl StdFiles {
             .collect()
     }
 
+    /// The `.msl` files of the directories `names` of `std`, as (path under `std`, text), in order.
+    fn directory_files(names: &[&str]) -> Vec<(String, String)> {
+        let mut files = Vec::new();
+        for name in names {
+            let entries = std::fs::read_dir(StdFiles::std_directory().join(name)).expect("the namespace's directory exists");
+            for entry in entries {
+                let path = entry.expect("directory entry").path();
+                if path.extension().is_some_and(|extension| extension == "msl") {
+                    let file = path.file_name().expect("a file has a name").to_string_lossy().into_owned();
+                    files.push((format!("{name}/{file}"), std::fs::read_to_string(&path).expect("a std file is UTF-8")));
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
     /// The lines of the fences of `file` that declare `<keyword> <name>` (after an optional `pub `).
     fn declaring_lines(file: &str, keyword: &str, name: &str) -> Vec<String> {
         let at_name = |l: &str| {
@@ -363,6 +380,23 @@ fn a_fence_one_character_off_is_not_found() {
 fn every_std_item_is_in_a_fence() {
     let failures = StdItems::behind_filtered(StdItems::item_failures(&StdFiles::std_files(), &SpecFences::all_fence_texts(), false));
     assert!(failures.is_empty(), "std items in no fence of docs/spec: {failures:#?}");
+}
+
+#[test]
+fn every_item_of_the_mcu_and_bus_directories_is_in_a_fence() {
+    // Both ways: an item with no fence, and a fence under §22.15 or §22.16 that is not the file's text.
+    let files = StdFiles::directory_files(&["mcu", "bus"]);
+    let fences = SpecFences::all_fence_texts();
+    let mut missing = StdItems::item_failures(&files, &fences, false);
+    missing.extend(StdItems::item_failures(&files, &fences, true));
+    assert!(missing.is_empty(), "items of `std::mcu` and `std::bus` in no fence of docs/spec: {missing:#?}");
+    let sections: Vec<(String, String)> =
+        files.into_iter().map(|(name, text)| (if name.starts_with("mcu/") { "22.15" } else { "22.16" }.to_string(), text)).collect();
+    let part = SpecFences::part_seven();
+    let changed = SpecFences::fence_failures(&part, &sections);
+    assert!(changed.is_empty(), "fences of §22.15 and §22.16 not in their files: {changed:#?}");
+    // The guard has something to read: a fence for each of the sixteen files at least.
+    assert_eq!(CoverageFloor::under_floor("fences", SpecFences::fences_checked(&part, &sections), 16), None);
 }
 
 #[test]

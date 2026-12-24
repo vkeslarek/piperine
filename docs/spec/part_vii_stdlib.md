@@ -4924,20 +4924,1641 @@ pub fn matrix_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Comple
 }
 ```
 
-### 22.15 The generic MCU
+### 22.15 The microcontroller
 
 *(PARA REVISÃO, pending user review)*
 
-`std::mcu` is the namespace of a microcontroller with no architecture of its own, whose firmware runs outside the language: a library of one device type (an `extern "cosim"` module, §8.5.9) speaks to the design through one bundle, `McuIo`, and `GenericMcu` turns that bundle into pins. It is outside the prelude: no item of it is visible without its path (`use std::mcu::GenericMcu;`), and its file is read only when a design names `std::mcu` (§22 rule 6). Every item is an ordinary item of the language: the module of the firmware is a template param, and the pads, the ADC and the DACs are built from `Bidir` (§22.4.3), `transition` (§22.2.11) and branch contributions.
+`std::mcu` is the namespace of a microcontroller whose firmware runs outside the language: a library of one device type (an `extern "cosim"` module, §8.5.9, whose `static` values are those of §8.5.18) speaks to the design through one bundle, `McuIo`, and a chip turns that bundle into pins. It is outside the prelude: no item of it is visible without its path (`use std::mcu::{Mcu, McuIo};`), and its files are read only when a design names `std::mcu` (§22 rule 6). Every item is an ordinary item of the language. The items of each file but `esp32.msl` are also at `std::mcu` by name; those of a package of a real part stay under its path (`std::mcu::esp32`).
 
-1. **The bundle.** `McuIo` is the port of a firmware module. Each of its fields is one-driver and discrete. Its byte codes, seen from the core: `drive` 0 low, 1 high, 2 released; `pull` 0 none, 1 up, 2 down; `level` 0, 1, or 2 when the pad is X or Z. `adc_bits` and `dac_bits` are the converters' bits, given by `GenericMcu`.
-2. **The pins.** `GenericMcu` has sixteen GPIO pads `gpio`, four ADC inputs `adc`, two DAC outputs `dac`, the supply `vdd` and the reference `vss`. Its params are `ron` (25 Ω), `rpull` (45 kΩ), `vth` (1.65 V), `hyst` (0.33 V), `tr` (10 ns), `vref` (3.3 V), `adc_bits` (12), `dac_bits` (8), `rdac` (1 kΩ) and `rleak` (1 TΩ); a resistance that is not positive, a `tr` that is not positive, a `vref` that is not positive and bits outside 1 to 16 are refused by their `where` (§8.1.1). The firmware instance is `core`, so its records are at `<path>.core.serial`: the instance `<path>.core`, the stream `serial`.
-3. **A driven pad.** While the core drives a pad high, the pad is `v(vdd)` behind `ron`; driving low, `0` behind `ron`; through `Bidir`, which moves the pad in `tr`.
-4. **A released pad.** While the core releases a pad, the pad draws no current but its pull and its leakage: `rleak` to `vss`, which every pad and ADC input has so that an unconnected pin is not a node without conductance.
-5. **The pull.** While a pad's pull is up (down), the pad has `rpull` to `vdd` (`vss`), whether it drives or not.
-6. **The level.** The level read back is the pad's resolved `McuPad` net: while the core drives, the level it drives; while it is released, the pad thresholded by `Bidir` with `vth` and `hyst`; X or Z is code 2.
-7. **An ADC read.** A read is a handshake on channel `k`: the core commits a new sequence (from 1) on `adc_request[k]`; in the same tick, a microstep later, `McuAdc` commits `round(clamp(v(adc[k], vss) / vref, 0, 1) · (2^adc_bits − 1))` on `adc_code[k]` and echoes the sequence on `adc_reply[k]`. The voltage is the one of the solution accepted at the request's instant (§13): a discrete change committed at that same instant moves the node only after the read.
-8. **A DAC.** While `dac_code[k]` is `c`, `dac[k]` is a source of `c / (2^dac_bits − 1) · vref` over `vss` behind `rdac`, moving in `tr`.
-9. **Behind the pins.** The ranges, the PWM schedule and the timing of the firmware's calls are the firmware library's, not the language's: what the core commits on `McuIo` is all the design sees.
+```rust
+pub mod io;
 
-The text of the namespace is `std/mcu/` and `std/bus/` of the library: its definitions and the rules of the new pins, converters and buses are written here when the toolkit is closed (mcu-toolkit T69); until then rules 1 to 9 describe the module `GenericMcu` that `Mcu` replaces.
+pub mod pad;
+
+pub mod adc;
+
+pub mod dac;
+
+pub mod supervisor;
+
+pub mod chip;
+
+pub mod logic;
+
+pub mod esp32;
+
+pub use crate::mcu::io::*;
+
+pub use crate::mcu::pad::*;
+
+pub use crate::mcu::adc::*;
+
+pub use crate::mcu::dac::*;
+
+pub use crate::mcu::supervisor::*;
+
+pub use crate::mcu::chip::*;
+
+pub use crate::mcu::logic::*;
+```
+
+#### 22.15.1 The bundle
+
+1. `McuIo` is the port of a firmware module. Its directions are those of the firmware: it writes an `out` field and reads an `in` one. Each field has one driver and is discrete.
+2. The shape is fixed: 64 pads, 16 ADC channels and 4 DAC channels, whatever the chip has. An element past what the chip has keeps its initial value.
+3. A chip writes what it is on `pads`, `adc_channels`, `dac_channels`, `adc_bits` and `dac_bits`. The firmware is refused at the start of the run when these differ from its own description.
+4. A field nothing has written yet has the initial value of the bundle: every pad released, no pull, its digital input enabled, and no DAC channel taken.
+5. What the firmware does beyond this bundle (the duty of a PWM, the schedule of a bus, the time its calls take) is its library's, not the language's.
+
+```rust
+/// The link between the core and the cells: one fixed shape, bytes and counters on discrete carriers.
+pub struct McuIo {
+    /// What the core drives on each pad: 0 low, 1 high, 2 released.
+    out drive: [Bit<u8>; 64] = [2; 64],
+    /// The pull of each pad: 0 none, 1 up, 2 down.
+    out pull: [Bit<u8>; 64] = [0; 64],
+    /// 1 while the pad's digital input is enabled.
+    out sense: [Bit<u8>; 64] = [1; 64],
+    /// 1 while the core wants every crossing of the pad counted in `edge`.
+    out watch: [Bit<u8>; 64] = [0; 64],
+    /// The thresholded pad: 0 low, 1 high, 2 never crossed.
+    in level: [Bit<u8>; 64] = [2; 64],
+    /// A count of the crossings seen while `watch` is 1.
+    in edge: [Bit<u32>; 64] = [0; 64],
+    /// 1 while a channel's sampling switch is closed.
+    out adc_sample: [Bit<u8>; 16] = [0; 16],
+    /// A conversion's number; a change converts the held voltage.
+    out adc_convert: [Bit<u32>; 16] = [0; 16],
+    /// The number of the conversion `adc_code` belongs to.
+    in adc_done: [Bit<u32>; 16] = [0; 16],
+    /// The code of the last conversion.
+    in adc_code: [Bit<u32>; 16] = [0; 16],
+    /// The code each DAC channel holds, with 2^31 added while the firmware has the channel; without it the output is off its
+    /// pad.
+    out dac_code: [Bit<u32>; 4] = [0; 4],
+    /// What the electrical side is, for the core to compare with the firmware's description.
+    in pads: Bit<u8>,
+    in adc_channels: Bit<u8>,
+    in dac_channels: Bit<u8>,
+    in adc_bits: Bit<u8>,
+    in dac_bits: Bit<u8>,
+    /// 1 while the supply is under the brown-out level.
+    in brown_out: Bit<u8> = 0,
+}
+
+/// The arithmetic the cells share.
+pub struct McuCode {}
+
+impl McuCode {
+    /// The code of a held voltage over a reference.
+    pub fn quantize(volts: f64, vref: f64, bits: u8) -> u32 {
+        let full = McuCode::full_scale(bits);
+        ((volts / vref).clamp(0.0, 1.0) * (full as f64)).round() as u32
+    }
+
+    /// The voltage a DAC code asks for.
+    pub fn volts(code: u32, vref: f64, bits: u8) -> f64 {
+        (code as f64) / (McuCode::full_scale(bits) as f64) * vref
+    }
+
+    /// Whether the word of a DAC channel says that the firmware has it: bit 31.
+    pub fn is_taken(word: u32) -> bool {
+        word >= 0x8000_0000
+    }
+
+    /// The code in the word of a DAC channel: its bits under bit 31.
+    pub fn level(word: u32) -> u32 {
+        word % 0x8000_0000
+    }
+
+    /// The largest code of a width.
+    pub fn full_scale(bits: u8) -> u32 {
+        (1u32 << (bits as u32)) - 1
+    }
+}
+```
+
+#### 22.15.2 A pad
+
+1. While `drive` is 0 or 1 the pad is `vss` or the supply behind `ron`, moved in `tr`. While it is 2 the driver draws no current. A driver that takes over a pad starts from the pad's own level, so a pad that is already there does not move.
+2. While `pull` is 1 the pad has `rpull` to the supply, while it is 2 `rpull` to `vss`, whether it drives or not. It always has `rleak` to `vss`, so an unconnected pin is no floating node.
+3. `level` becomes 1 when the pad passes `vih` of the supply and 0 when it passes `vil` of it; between the two it keeps what it was. It is 2 until the pad first crosses one, and while `sense` is 0.
+4. `edge` counts the crossings seen while `watch` is 1. The return of `sense` to 1 sets the level from the pad and counts nothing.
+5. A current of the driver over `imax` that lasts `timax` is a failed `require` and a record `overcurrent`. A shorter one is not reported.
+6. `McuPinLeak` is a package pin with no pad behind it.
+
+```rust
+/// One pad: driver, pulls, leak, thresholds from the supply, a watched edge count, a current limit check.
+pub module McuPadCell(
+    in drive: Bit<u8>,
+    in pull: Bit<u8>,
+    in sense: Bit<u8>,
+    in watch: Bit<u8>,
+    out level: Bit<u8> = 2,
+    out edge: Bit<u32> = 0,
+    pad: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    ron: f64 = 25.0 where ron > 0.0;
+    rpull: f64 = 45k where rpull > 0.0;
+    rleak: f64 = 1e12 where rleak > 0.0;
+    vil: f64 = 0.3 where vil > 0.0 && vil < 1.0;
+    vih: f64 = 0.7 where vih > vil && vih < 1.0;
+    tr: f64 = 10n where tr > 0.0;
+    imax: f64 = 20m where imax > 0.0;
+    /// How long the current must stay over `imax` before it is reported, in seconds.
+    timax: f64 = 1u where timax > 0.0;
+    /// The driver's target as a fraction of the supply, with its slew. While the pad is released it is the pad's own level, so
+    /// that a pad a pull-up holds high does not dip when the driver takes it over at the same level.
+    let ramp = transition(
+        if drive == 1 || (drive == 2 && level == 1) {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+    let supply = v(vdd, vss);
+    /// The driver's current; none while the pad is released, whatever its net does.
+    let driven = if drive == 2 {
+        0.0
+    } else {
+        (v(pad, vss) - ramp * supply) / ron
+    };
+    /// What the pad is over each threshold and over its current limit: an event reads a carrier (§13 rule 12).
+    signal rising: Tracked;
+    signal falling: Tracked;
+    signal excess: Tracked;
+    /// 1 while the digital input was turned off, the analog mode, and has not been turned on again.
+    signal analog_mode: Bit = false;
+    /// The number of the last time the current passed `imax`.
+    signal episode: Bit<u32> = 0;
+    /// `episode`, `timax` after the current passed `imax`.
+    signal due: Bit<u32> = 0;
+}
+
+analog for McuPadCell {
+    potential(rising) +> v(pad, vss) - vih * supply;
+    potential(falling) +> vil * supply - v(pad, vss);
+    potential(excess) +> driven.abs() - imax;
+    i(pad, vss) +> v(pad, vss) / rleak;
+    i(pad, vss) +> driven;
+    if pull == 1 {
+        i(pad, vdd) +> v(pad, vdd) / rpull;
+    }
+    if pull == 2 {
+        i(pad, vss) +> v(pad, vss) / rpull;
+    }
+}
+
+digital for McuPadCell {
+    on above(rising) {
+        if sense == 1 && level != 1 {
+            level <- 1;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    on above(falling) {
+        if sense == 1 && level != 0 {
+            level <- 0;
+            if watch == 1 {
+                edge <- edge + 1;
+            }
+        }
+    }
+    // Analog mode reads unknown (PAD-05); on return the level is the pad's, with no edge counted.
+    on sense.changed() {
+        if sense == 0 {
+            level <- 2;
+            analog_mode <- true;
+        } else if analog_mode {
+            analog_mode <- false;
+            if v(pad, vss) > vih * v(vdd, vss) {
+                level <- 1;
+            } else if v(pad, vss) < vil * v(vdd, vss) {
+                level <- 0;
+            }
+        }
+    }
+    // An excess is reported once it has lasted `timax`: a new one starts a new count, and one that ended is not over
+    // the limit when its time comes.
+    on above(excess) {
+        episode <- episode + 1;
+        due <- episode + 1 after timax;
+    }
+    on due.changed() && due != 0 && due == episode {
+        if driven.abs() > imax {
+            require("overcurrent", false);
+            emit("overcurrent", amperes: driven, limit: imax);
+        }
+    }
+}
+
+/// A package pin with no pad behind it (an enable, a strap): its leakage alone, so that it is not a floating node.
+pub module McuPinLeak(pin: Electrical, vss: Electrical) {
+    rleak: f64 = 1e12 where rleak > 0.0;
+}
+
+analog for McuPinLeak {
+    i(pin, vss) +> v(pin, vss) / rleak;
+}
+```
+
+#### 22.15.3 An ADC input
+
+1. While `sample` is 1 the capacitor `csample` is on the pad behind `rsample`; while it is 0 it holds its charge behind `roff`. At the operating point it is empty.
+2. A change of `convert` to a number that is not 0 converts the voltage held: the code is on `code` and the number on `done` in the next microstep.
+3. The code is the held voltage times `gain`, plus a draw of the normal distribution of mean `offset` and deviation `noise`, over the reference, clamped to 0 to 1, times `2^bits - 1`, bent by `inl` and rounded. The draws come from `seed`, so a run repeats them.
+4. A conversion with a reference of 0 V or less ends the run with a record `adc_reference`.
+5. A channel nothing is wired to reads `vss`, through `roff`.
+
+```rust
+use crate::mcu::io::McuCode;
+
+/// The transfer curve of an ADC with an integral nonlinearity.
+struct McuTransfer {}
+
+impl McuTransfer {
+    /// The code of a voltage over a reference: the ideal count of the clamped ratio, bent by the nonlinearity (in codes,
+    /// given at a quarter, a half and three quarters of the scale, zero at both ends, straight between), kept in the
+    /// range and rounded.
+    pub fn code(volts: f64, vref: f64, bits: u8, inl: [f64; 3]) -> u32 {
+        let full = McuCode::full_scale(bits) as f64;
+        let ratio = (volts / vref).clamp(0.0, 1.0);
+        let quarters = ratio * 4.0;
+        let bend = if quarters < 1.0 {
+            quarters * inl[0]
+        } else if quarters < 2.0 {
+            inl[0] + (quarters - 1.0) * (inl[1] - inl[0])
+        } else if quarters < 3.0 {
+            inl[1] + (quarters - 2.0) * (inl[2] - inl[1])
+        } else {
+            (4.0 - quarters) * inl[2]
+        };
+        (ratio * full + bend).clamp(0.0, full).round() as u32
+    }
+}
+
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser. The input leaks to `vss`
+/// through `roff`, as a real one does, so a channel nothing is wired to has a voltage; a source of `r` ohms reads `r / roff`
+/// of its voltage low: behind 50 kOhm one part in 20 million, or 0.0002 of a 12-bit code at full scale.
+pub module McuAdcInput(
+    in sample: Bit<u8>,
+    in convert: Bit<u32>,
+    out done: Bit<u32> = 0,
+    out code: Bit<u32> = 0,
+    pad: Electrical,
+    reference: Electrical,
+    vss: Electrical,
+) {
+    bits: u8 = 12 where bits >= 1 && bits <= 16;
+    csample: f64 = 10p where csample > 0.0;
+    rsample: f64 = 500.0 where rsample > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    offset: f64 = 0.0;
+    gain: f64 = 1.0 where gain > 0.0;
+    /// The integral nonlinearity at a quarter, a half and three quarters of the scale, in codes.
+    inl: [f64; 3] = [0.0, 0.0, 0.0];
+    noise: f64 = 0.0 where noise >= 0.0;
+    seed: u64 = 1;
+    signal held: Electrical;
+    /// The charge of the sampling capacitor.
+    signal q: Charge;
+    signal generator: Bit<u64> = seed;
+}
+
+analog for McuAdcInput {
+    i(pad, vss) +> v(pad, vss) / roff;
+    charge(q) +> csample * v(held, vss);
+    i(held, vss) +> ddt(q);
+    if is_static() {
+        // The capacitor starts empty: at the operating point an open switch would charge it to the pad through `roff`.
+        i(held, vss) +> v(held, vss) / rsample;
+    } else if sample == 1 {
+        i(pad, held) +> v(pad, held) / rsample;
+    } else {
+        i(pad, held) +> v(pad, held) / roff;
+    }
+}
+
+digital for McuAdcInput {
+    on convert.changed() {
+        if convert != 0 {
+            if v(reference, vss) <= 0.0 {
+                // A message holds no number (§22.6): the volts are the field of the record, its instance the converter.
+                emit("adc_reference", volts: v(reference, vss));
+                fatal("the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter");
+            } else {
+                let (error, next) = normal(generator, offset, noise);
+                generator <- next;
+                code <- McuTransfer::code(gain * v(held, vss) + error, v(reference, vss), bits, inl);
+                done <- convert;
+            }
+        }
+    }
+}
+```
+
+#### 22.15.4 A DAC output
+
+1. Bit 31 of the word says that the firmware has the channel; the bits under it are the code. With the channel, the pad is `code / (2^bits - 1)` of the reference behind `rdac`, moved in `tr`. Without it, the output is off the pad, `roff` to `vss`.
+
+```rust
+use crate::mcu::io::McuCode;
+
+/// One DAC channel: a level behind an output resistance while the firmware has the channel, and off its pad, `roff` to
+/// `vss`, while it has not.
+pub module McuDacOutput(in code: Bit<u32>, pad: Electrical, reference: Electrical, vss: Electrical) {
+    bits: u8 = 8 where bits >= 1 && bits <= 16;
+    rdac: f64 = 1k where rdac > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    tr: f64 = 10n where tr > 0.0;
+    let taken = McuCode::is_taken(code);
+    let fraction = transition((McuCode::level(code) as f64) / (McuCode::full_scale(bits) as f64), 0.0, tr, tr);
+}
+
+analog for McuDacOutput {
+    if taken {
+        i(pad, vss) +> (v(pad, vss) - fraction * v(reference, vss)) / rdac;
+    } else {
+        i(pad, vss) +> v(pad, vss) / roff;
+    }
+}
+```
+
+#### 22.15.5 The supply supervisor
+
+1. `brown_out` becomes 1 when the supply falls under `level`, and 0 when it rises over `level + hysteresis`. While it is 1 the firmware is stopped and every pad released; when it returns to 0 the firmware starts again from its entry.
+
+```rust
+/// The supply supervisor: the brown-out flag the core holds the firmware in reset on.
+pub module McuSupervisor(out brown_out: Bit<u8> = 0, vdd: Electrical, vss: Electrical) {
+    level: f64 = 2.4;
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+    signal under: Tracked;
+    signal over: Tracked;
+}
+
+analog for McuSupervisor {
+    potential(under) +> level - v(vdd, vss);
+    potential(over) +> v(vdd, vss) - level - hysteresis;
+}
+
+digital for McuSupervisor {
+    on above(under) {
+        brown_out <- 1;
+    }
+    on above(over) {
+        brown_out <- 0;
+    }
+}
+```
+
+#### 22.15.6 The generic chip
+
+1. `Mcu` has as many pads and channels as its ports have elements. A channel sits on the node its package gives it; `reference` is the full scale of both converters.
+2. The instance of the firmware is `core`, so its records are at `<path>.core`; the pads are `cells`, the converters `inputs` and `outputs`, by index.
+3. `GenericPackage` is the chip of the description `GENERIC` with its 64 pins by name: ADC input `k` on pin `k`, DAC output `k` on pin `16 + k`, and the supply as the reference.
+
+```rust
+use crate::mcu::adc::McuAdcInput;
+
+use crate::mcu::dac::McuDacOutput;
+
+use crate::mcu::io::McuIo;
+
+use crate::mcu::pad::McuPadCell;
+
+use crate::mcu::supervisor::McuSupervisor;
+
+/// The generic chip: `N` pads, every one electrical; `adc` and `dac` are the nodes the channels sit on (a package ties them
+/// to pads; an index of a node array must fold at elaboration, so it is not a param). `reference` is the full scale of both
+/// converters: the supply, a pin, or a source the package places. The firmware `firmware` is a module over `McuIo`,
+/// usually an `extern "cosim"` one; its instance is `core`, so its records are at `<path>.core`.
+pub module Mcu<F: Fn(McuIo), const N: usize, const A: usize, const D: usize>(
+    pad: [Electrical; N],
+    adc: [Electrical; A],
+    dac: [Electrical; D],
+    reference: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    /// The firmware.
+    firmware: F;
+    /// The bits of the ADC, 1 to 16.
+    adc_bits: u8 = 12 where adc_bits >= 1 && adc_bits <= 16;
+    /// The bits of the DAC, 1 to 16.
+    dac_bits: u8 = 8 where dac_bits >= 1 && dac_bits <= 16;
+    /// The sampling capacitor of an ADC channel, in farads.
+    csample: f64 = 10p where csample > 0.0;
+    /// The resistance of the switch before it, in ohms.
+    rsample: f64 = 500.0 where rsample > 0.0;
+    /// The offset of the ADC, in volts.
+    offset: f64 = 0.0;
+    /// The gain of the ADC.
+    gain: f64 = 1.0 where gain > 0.0;
+    /// The integral nonlinearity of the ADC at a quarter, a half and three quarters of the scale, in codes.
+    inl: [f64; 3] = [0.0, 0.0, 0.0];
+    /// The noise of a conversion, in volts, one standard deviation.
+    noise: f64 = 0.0 where noise >= 0.0;
+    /// The seed of the noise; channel `k` draws from `seed + k`.
+    seed: u64 = 1;
+    /// The output resistance of a DAC channel, in ohms.
+    rdac: f64 = 1k where rdac > 0.0;
+    /// The resistance of a pad driving high or low, in ohms.
+    ron: f64 = 25.0 where ron > 0.0;
+    /// The resistance of a pull, in ohms.
+    rpull: f64 = 45k where rpull > 0.0;
+    /// The leakage of a pad to `vss`, in ohms.
+    rleak: f64 = 1e12 where rleak > 0.0;
+    /// The threshold of a falling pad, as a fraction of the supply.
+    vil: f64 = 0.3 where vil > 0.0 && vil < 1.0;
+    /// The threshold of a rising pad, as a fraction of the supply.
+    vih: f64 = 0.7 where vih > vil && vih < 1.0;
+    /// The rise and fall time of a pad and of a DAC channel, in seconds.
+    tr: f64 = 10n where tr > 0.0;
+    /// The largest current of a pad, in amperes.
+    imax: f64 = 20m where imax > 0.0;
+    /// How long a pad's current must stay over `imax` before it is reported, in seconds.
+    timax: f64 = 1u where timax > 0.0;
+    /// The supply under which the firmware is held in reset, in volts.
+    brown_out: f64 = 2.4;
+    /// How far over `brown_out` the supply must rise to release it, in volts.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+    signal io: McuIo;
+    pub let core = firmware(io);
+    for k in 0..N {
+        pub let cells = McuPadCell(
+            io.drive[k],
+            io.pull[k],
+            io.sense[k],
+            io.watch[k],
+            io.level[k],
+            io.edge[k],
+            pad[k],
+            vdd,
+            vss,
+        ) {
+            ron: ron,
+            rpull: rpull,
+            rleak: rleak,
+            vil: vil,
+            vih: vih,
+            tr: tr,
+            imax: imax,
+            timax: timax,
+        };
+    }
+    for k in 0..A {
+        pub let inputs = McuAdcInput(
+            io.adc_sample[k],
+            io.adc_convert[k],
+            io.adc_done[k],
+            io.adc_code[k],
+            adc[k],
+            reference,
+            vss,
+        ) {
+            bits: adc_bits,
+            csample: csample,
+            rsample: rsample,
+            offset: offset,
+            gain: gain,
+            inl: inl,
+            noise: noise,
+            seed: seed + k,
+        };
+    }
+    for k in 0..D {
+        pub let outputs = McuDacOutput(io.dac_code[k], dac[k], reference, vss) { bits: dac_bits, rdac: rdac, tr: tr };
+    }
+    pub let supervisor = McuSupervisor(io.brown_out, vdd, vss) { level: brown_out, hysteresis: hysteresis };
+    io.pads = N as u8;
+    io.adc_channels = A as u8;
+    io.dac_channels = D as u8;
+    io.adc_bits = adc_bits;
+    io.dac_bits = dac_bits;
+}
+
+/// The pins of the generic chip by name, those of `ChipDescription::GENERIC` in lower case: connections are positional, so
+/// the names are the fields of a struct of nets.
+pub struct GenericPins {
+    pub gpio0: Electrical,
+    pub gpio1: Electrical,
+    pub gpio2: Electrical,
+    pub gpio3: Electrical,
+    pub gpio4: Electrical,
+    pub gpio5: Electrical,
+    pub gpio6: Electrical,
+    pub gpio7: Electrical,
+    pub gpio8: Electrical,
+    pub gpio9: Electrical,
+    pub gpio10: Electrical,
+    pub gpio11: Electrical,
+    pub gpio12: Electrical,
+    pub gpio13: Electrical,
+    pub gpio14: Electrical,
+    pub gpio15: Electrical,
+    pub gpio16: Electrical,
+    pub gpio17: Electrical,
+    pub gpio18: Electrical,
+    pub gpio19: Electrical,
+    pub gpio20: Electrical,
+    pub gpio21: Electrical,
+    pub gpio22: Electrical,
+    pub gpio23: Electrical,
+    pub gpio24: Electrical,
+    pub gpio25: Electrical,
+    pub gpio26: Electrical,
+    pub gpio27: Electrical,
+    pub gpio28: Electrical,
+    pub gpio29: Electrical,
+    pub gpio30: Electrical,
+    pub gpio31: Electrical,
+    pub gpio32: Electrical,
+    pub gpio33: Electrical,
+    pub gpio34: Electrical,
+    pub gpio35: Electrical,
+    pub gpio36: Electrical,
+    pub gpio37: Electrical,
+    pub gpio38: Electrical,
+    pub gpio39: Electrical,
+    pub gpio40: Electrical,
+    pub gpio41: Electrical,
+    pub gpio42: Electrical,
+    pub gpio43: Electrical,
+    pub gpio44: Electrical,
+    pub gpio45: Electrical,
+    pub gpio46: Electrical,
+    pub gpio47: Electrical,
+    pub gpio48: Electrical,
+    pub gpio49: Electrical,
+    pub gpio50: Electrical,
+    pub gpio51: Electrical,
+    pub gpio52: Electrical,
+    pub gpio53: Electrical,
+    pub gpio54: Electrical,
+    pub gpio55: Electrical,
+    pub gpio56: Electrical,
+    pub gpio57: Electrical,
+    pub gpio58: Electrical,
+    pub gpio59: Electrical,
+    pub gpio60: Electrical,
+    pub gpio61: Electrical,
+    pub gpio62: Electrical,
+    pub gpio63: Electrical,
+}
+
+/// The generic chip in its package of 64 named pins: ADC input `k` on pin `k`, DAC output `k` on pin `16 + k`, the supply
+/// as the converters' reference. A chip with other numbers places `Mcu` itself.
+pub module GenericPackage<F: Fn(McuIo)>(pins: GenericPins, vdd: Electrical, vss: Electrical) {
+    /// The firmware.
+    firmware: F;
+    signal pad: [Electrical; 64];
+    pub let chip = Mcu(
+        pad,
+        [
+        pad[0],
+        pad[1],
+        pad[2],
+        pad[3],
+        pad[4],
+        pad[5],
+        pad[6],
+        pad[7],
+        pad[8],
+        pad[9],
+        pad[10],
+        pad[11],
+        pad[12],
+        pad[13],
+        pad[14],
+        pad[15],
+        ],
+        [pad[16], pad[17], pad[18], pad[19]],
+        vdd,
+        vdd,
+        vss,
+    ) { firmware: firmware };
+    let gpio0 = Short(pins.gpio0, pad[0]);
+    let gpio1 = Short(pins.gpio1, pad[1]);
+    let gpio2 = Short(pins.gpio2, pad[2]);
+    let gpio3 = Short(pins.gpio3, pad[3]);
+    let gpio4 = Short(pins.gpio4, pad[4]);
+    let gpio5 = Short(pins.gpio5, pad[5]);
+    let gpio6 = Short(pins.gpio6, pad[6]);
+    let gpio7 = Short(pins.gpio7, pad[7]);
+    let gpio8 = Short(pins.gpio8, pad[8]);
+    let gpio9 = Short(pins.gpio9, pad[9]);
+    let gpio10 = Short(pins.gpio10, pad[10]);
+    let gpio11 = Short(pins.gpio11, pad[11]);
+    let gpio12 = Short(pins.gpio12, pad[12]);
+    let gpio13 = Short(pins.gpio13, pad[13]);
+    let gpio14 = Short(pins.gpio14, pad[14]);
+    let gpio15 = Short(pins.gpio15, pad[15]);
+    let gpio16 = Short(pins.gpio16, pad[16]);
+    let gpio17 = Short(pins.gpio17, pad[17]);
+    let gpio18 = Short(pins.gpio18, pad[18]);
+    let gpio19 = Short(pins.gpio19, pad[19]);
+    let gpio20 = Short(pins.gpio20, pad[20]);
+    let gpio21 = Short(pins.gpio21, pad[21]);
+    let gpio22 = Short(pins.gpio22, pad[22]);
+    let gpio23 = Short(pins.gpio23, pad[23]);
+    let gpio24 = Short(pins.gpio24, pad[24]);
+    let gpio25 = Short(pins.gpio25, pad[25]);
+    let gpio26 = Short(pins.gpio26, pad[26]);
+    let gpio27 = Short(pins.gpio27, pad[27]);
+    let gpio28 = Short(pins.gpio28, pad[28]);
+    let gpio29 = Short(pins.gpio29, pad[29]);
+    let gpio30 = Short(pins.gpio30, pad[30]);
+    let gpio31 = Short(pins.gpio31, pad[31]);
+    let gpio32 = Short(pins.gpio32, pad[32]);
+    let gpio33 = Short(pins.gpio33, pad[33]);
+    let gpio34 = Short(pins.gpio34, pad[34]);
+    let gpio35 = Short(pins.gpio35, pad[35]);
+    let gpio36 = Short(pins.gpio36, pad[36]);
+    let gpio37 = Short(pins.gpio37, pad[37]);
+    let gpio38 = Short(pins.gpio38, pad[38]);
+    let gpio39 = Short(pins.gpio39, pad[39]);
+    let gpio40 = Short(pins.gpio40, pad[40]);
+    let gpio41 = Short(pins.gpio41, pad[41]);
+    let gpio42 = Short(pins.gpio42, pad[42]);
+    let gpio43 = Short(pins.gpio43, pad[43]);
+    let gpio44 = Short(pins.gpio44, pad[44]);
+    let gpio45 = Short(pins.gpio45, pad[45]);
+    let gpio46 = Short(pins.gpio46, pad[46]);
+    let gpio47 = Short(pins.gpio47, pad[47]);
+    let gpio48 = Short(pins.gpio48, pad[48]);
+    let gpio49 = Short(pins.gpio49, pad[49]);
+    let gpio50 = Short(pins.gpio50, pad[50]);
+    let gpio51 = Short(pins.gpio51, pad[51]);
+    let gpio52 = Short(pins.gpio52, pad[52]);
+    let gpio53 = Short(pins.gpio53, pad[53]);
+    let gpio54 = Short(pins.gpio54, pad[54]);
+    let gpio55 = Short(pins.gpio55, pad[55]);
+    let gpio56 = Short(pins.gpio56, pad[56]);
+    let gpio57 = Short(pins.gpio57, pad[57]);
+    let gpio58 = Short(pins.gpio58, pad[58]);
+    let gpio59 = Short(pins.gpio59, pad[59]);
+    let gpio60 = Short(pins.gpio60, pad[60]);
+    let gpio61 = Short(pins.gpio61, pad[61]);
+    let gpio62 = Short(pins.gpio62, pad[62]);
+    let gpio63 = Short(pins.gpio63, pad[63]);
+}
+```
+
+#### 22.15.7 The chip with digital pins
+
+1. `McuLogic` has no analog part: each pin is a net of `Driven`, resolved by strength. A drive is strong, a pull weak, a released pin Z.
+2. The level of a pin is the resolved net, and 2 for X or Z. A net that goes to X or Z and comes back to the same level has crossed nothing.
+
+```rust
+use crate::mcu::io::McuIo;
+
+/// The net of one pin: every drive on it, resolved by strength.
+pub nature McuPad;
+
+impl Discrete<Driven> for McuPad {}
+
+impl Resolve<Driven> for McuPad {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+/// The byte codes of `McuIo` and the values they stand for.
+pub struct PadLevel {}
+
+impl PadLevel {
+    /// The code of the resolved net `pad`: 0 or 1, and 2 for X or Z.
+    pub fn code(pad: Driven) -> u8 {
+        match pad.v.to_bit() {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => 2,
+        }
+    }
+
+    /// The drive of the code `code`: 0 strong low, 1 strong high, anything else released.
+    pub fn driven(code: u8) -> Driven {
+        if code == 0 {
+            Driven::strong(false)
+        } else if code == 1 {
+            Driven::strong(true)
+        } else {
+            Driven::Z
+        }
+    }
+}
+
+/// The generic chip with `N` digital pins and no converter: the drive of each pad on its net, and the net read back. The
+/// firmware's instance is `core`. An electrical pad is placed on one pin with `Bidir`.
+pub module McuLogic<F: Fn(McuIo), const N: usize>(pin: [McuPad; N]) {
+    /// The firmware.
+    firmware: F;
+    signal io: McuIo;
+    pub let core = firmware(io);
+    for k in 0..N {
+        pin[k] = PadLevel::driven(io.drive[k]);
+        pub let cells = McuLogicPin(io.pull[k], io.sense[k], io.watch[k], io.level[k], io.edge[k], pin[k]);
+    }
+    io.pads = N as u8;
+    io.adc_channels = 0;
+    io.dac_channels = 0;
+    io.adc_bits = 0;
+    io.dac_bits = 0;
+}
+
+/// One digital pin: its pull, a weak drive on the net, its level and the count of the crossings watched.
+pub module McuLogicPin(
+    in pull: Bit<u8>,
+    in sense: Bit<u8>,
+    in watch: Bit<u8>,
+    out level: Bit<u8> = 2,
+    out edge: Bit<u32> = 0,
+    pin: McuPad,
+) {
+    /// The last level that was low or high: a net that goes to X or Z and comes back to it has crossed nothing.
+    signal last: Bit<u8> = 2;
+    pin = if pull == 1 {
+        Driven::weak(true)
+    } else if pull == 2 {
+        Driven::weak(false)
+    } else {
+        Driven::Z
+    };
+}
+
+digital for McuLogicPin {
+    on pin.changed() || sense.changed() {
+        if sense == 0 {
+            level <- 2;
+        } else {
+            let code = PadLevel::code(pin);
+            level <- code;
+            if code != 2 && code != last {
+                last <- code;
+                if watch == 1 {
+                    edge <- edge + 1;
+                }
+            }
+        }
+    }
+}
+```
+
+#### 22.15.8 The ESP32-WROOM-32E
+
+1. `Esp32Wroom32E` is `Mcu` with the numbers of the module's data sheets, each with its source in its doc comment; a number marked provisional is in none of them and was not measured.
+
+```rust
+use crate::mcu::chip::Mcu;
+
+use crate::mcu::io::McuIo;
+
+use crate::mcu::pad::McuPinLeak;
+
+/// The pins of the module by name: connections are positional, so the names are the fields of a struct of nets. One field
+/// per signal pin of the module (module datasheet, table 3); the supply pins are `vdd` and `vss` of the module.
+pub struct Esp32Wroom32EPins {
+    pub en: Electrical,
+    pub gpio0: Electrical,
+    pub gpio1: Electrical,
+    pub gpio2: Electrical,
+    pub gpio3: Electrical,
+    pub gpio4: Electrical,
+    pub gpio5: Electrical,
+    pub gpio12: Electrical,
+    pub gpio13: Electrical,
+    pub gpio14: Electrical,
+    pub gpio15: Electrical,
+    pub gpio16: Electrical,
+    pub gpio17: Electrical,
+    pub gpio18: Electrical,
+    pub gpio19: Electrical,
+    pub gpio21: Electrical,
+    pub gpio22: Electrical,
+    pub gpio23: Electrical,
+    pub gpio25: Electrical,
+    pub gpio26: Electrical,
+    pub gpio27: Electrical,
+    pub gpio32: Electrical,
+    pub gpio33: Electrical,
+    pub gpio34: Electrical,
+    pub gpio35: Electrical,
+    pub gpio36: Electrical,
+    pub gpio39: Electrical,
+}
+
+/// The module: the generic chip with the ESP32's numbers, and each name tied to its pad. The strapping pins (GPIO0, 2, 5,
+/// 12 and 15) are ordinary pads: their resistors at reset are not modelled.
+///
+/// - `adc_bits` 12 (module datasheet, section 5.3.1); 8 bits of DAC (chip datasheet, section 4.9.2), the default.
+/// - `vil` 0.25 and `vih` 0.75 of the supply, `rpull` 45 kΩ (module datasheet, table 15).
+/// - `rleak` 66 MΩ: the input current is at most 50 nA (table 15), here taken at 3.3 V.
+/// - `imax` 20 mA: the default drive strength (chip datasheet, appendix, notes on the pin lists).
+/// - `ron` 33 Ω, an estimate: table 15 gives 40 mA with 2.64 V out of 3.3 V at the strongest setting (16.5 Ω), and the
+///   default setting has half that strength.
+/// - `tr` 5 ns, provisional.
+/// - Provisional too, and left at the generic chip's defaults: the sampling capacitor and switch of the ADC, its offset,
+///   gain and noise, the output resistance of the DAC, and the brown-out level.
+/// - The full scale of both converters is the supply. The DAC's reference is the supply (chip datasheet, section 4.9.2);
+///   the ADC's is internal, and no datasheet gives its full scale, so the supply stands in for it, provisionally.
+pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical, vss: Electrical) {
+    firmware: F;
+    signal pad: [Electrical; 40];
+    pub let chip = Mcu(
+        pad,
+        [pad[36], pad[37], pad[38], pad[39], pad[32], pad[33], pad[34], pad[35]],
+        [pad[25], pad[26]],
+        vdd,
+        vdd,
+        vss,
+    ) { firmware: firmware, adc_bits: 12, ron: 33.0, rpull: 45k, rleak: 66M, vil: 0.25, vih: 0.75, tr: 5n, imax: 20m };
+    let en = McuPinLeak(pins.en, vss) { rleak: 66M };
+    let gpio0 = Short(pins.gpio0, pad[0]);
+    let gpio1 = Short(pins.gpio1, pad[1]);
+    let gpio2 = Short(pins.gpio2, pad[2]);
+    let gpio3 = Short(pins.gpio3, pad[3]);
+    let gpio4 = Short(pins.gpio4, pad[4]);
+    let gpio5 = Short(pins.gpio5, pad[5]);
+    let gpio12 = Short(pins.gpio12, pad[12]);
+    let gpio13 = Short(pins.gpio13, pad[13]);
+    let gpio14 = Short(pins.gpio14, pad[14]);
+    let gpio15 = Short(pins.gpio15, pad[15]);
+    let gpio16 = Short(pins.gpio16, pad[16]);
+    let gpio17 = Short(pins.gpio17, pad[17]);
+    let gpio18 = Short(pins.gpio18, pad[18]);
+    let gpio19 = Short(pins.gpio19, pad[19]);
+    let gpio21 = Short(pins.gpio21, pad[21]);
+    let gpio22 = Short(pins.gpio22, pad[22]);
+    let gpio23 = Short(pins.gpio23, pad[23]);
+    let gpio25 = Short(pins.gpio25, pad[25]);
+    let gpio26 = Short(pins.gpio26, pad[26]);
+    let gpio27 = Short(pins.gpio27, pad[27]);
+    let gpio32 = Short(pins.gpio32, pad[32]);
+    let gpio33 = Short(pins.gpio33, pad[33]);
+    let gpio34 = Short(pins.gpio34, pad[34]);
+    let gpio35 = Short(pins.gpio35, pad[35]);
+    let gpio36 = Short(pins.gpio36, pad[36]);
+    let gpio39 = Short(pins.gpio39, pad[39]);
+}
+```
+
+### 22.16 The far ends of a bus
+
+*(PARA REVISÃO, pending user review)*
+
+`std::bus` holds what stands at the other end of a microcontroller's wires: the ends of a line, a target of each bus, and a monitor of each bus that turns what it sees into records. It is outside the prelude, as `std::mcu` is (§22.15), and it needs no microcontroller. Every item is also at `std::bus` by name.
+
+```rust
+pub mod line;
+
+pub mod i2c;
+
+pub mod spi;
+
+pub mod uart;
+
+pub mod can;
+
+pub mod monitor;
+
+pub use crate::bus::line::*;
+
+pub use crate::bus::i2c::*;
+
+pub use crate::bus::spi::*;
+
+pub use crate::bus::uart::*;
+
+pub use crate::bus::can::*;
+
+pub use crate::bus::monitor::*;
+```
+
+#### 22.16.1 The ends of a line
+
+1. `OpenDrain` pulls its line to `vss` through `ron` while `low` is true, and lets it go otherwise: the line needs a pull-up of the design's.
+2. `LineReceiver` has the hysteresis of a pad (§22.15.2 rule 3), with its thresholds as fractions of the supply. `high` is true until the line first crosses a threshold.
+
+```rust
+/// An open-drain line end: pulls the line to `vss` through `ron` while `low` is true.
+pub module OpenDrain(in low: Bit, line: Electrical, vss: Electrical) {
+    ron: f64 = 40.0 where ron > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
+    tf: f64 = 10n where tf > 0.0;
+    let pulling = transition(
+        if low {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tf,
+        tf,
+    );
+}
+
+analog for OpenDrain {
+    i(line, vss) +> v(line, vss) * (pulling / ron + (1.0 - pulling) / roff);
+}
+
+/// A line receiver with thresholds from the supply.
+pub module LineReceiver(line: Electrical, vdd: Electrical, vss: Electrical, out high: Bit = true) {
+    vil: f64 = 0.3;
+    vih: f64 = 0.7;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for LineReceiver {
+    potential(rising) +> v(line, vss) - vih * v(vdd, vss);
+    potential(falling) +> vil * v(vdd, vss) - v(line, vss);
+}
+
+digital for LineReceiver {
+    on above(rising) {
+        high <- true;
+    }
+    on above(falling) {
+        high <- false;
+    }
+}
+```
+
+#### 22.16.2 I2C
+
+1. A start is a fall of SDA while SCL is high, a stop a rise. A bit is sampled at the rising edge of SCL.
+2. `I2cTarget` acknowledges its address, of seven bits or of ten with `ten_bit`, and each byte written to it, which it gives on `received` with `written` counting. A read gives `reply[0]`, `reply[1]` and so on until the controller does not acknowledge, and `0xFF` past the last one.
+3. A read while `ready` is false is not acknowledged. In ten bits a read follows a repeated start of a transaction that wrote the address.
+4. With `stretch` over 0 the target holds SCL low for that time after each acknowledge of a transaction that is its own.
+
+```rust
+use crate::bus::line::{LineReceiver, OpenDrain};
+
+/// Where an I2C target is in a transaction: not addressed, at the address byte after a start, at the low byte of a
+/// ten-bit address, taking the controller's bytes, or giving its own.
+#[derive(Repr, PartialEq)]
+enum I2cTargetPhase {
+    Idle,
+    Address,
+    AddressLow,
+    Write,
+    Read,
+}
+
+/// An I2C target at one address: the wire protocol; the part behind it gives the bytes. It acknowledges its address and
+/// each byte written to it, gives `reply[0]`, `reply[1]`, ... of a read until the controller does not acknowledge
+/// (`0xFF` past the last one), and holds SCL low for `stretch` seconds after the acknowledge of each byte of a
+/// transaction that is its own. A read while `ready` is low is not acknowledged.
+pub module I2cTarget<const N: usize>(
+    sda: Electrical,
+    scl: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+    in ready: Bit,
+    in reply: [Bit<u8>; N],
+    out received: Bit<u8> = 0,
+    out written: Bit<u32> = 0,
+) {
+    /// Seven bits, or ten with `ten_bit`.
+    address: u16 = 0x44 where address <= 0x3FF;
+    /// Whether the address is a ten-bit one.
+    ten_bit: bool = false;
+    ron: f64 = 40.0 where ron > 0.0;
+    /// How long SCL is held low after each acknowledge, in seconds; 0 holds it not at all.
+    stretch: f64 = 0.0 where stretch >= 0.0;
+    signal sda_high: Bit;
+    signal scl_high: Bit;
+    signal pull_sda: Bit = false;
+    signal pull_scl: Bit = false;
+    signal shift: Bit<u8> = 0;
+    signal sending: Bit<u8> = 0;
+    signal count: Bit<u8> = 0;
+    signal index: Bit<u32> = 0;
+    signal phase: Bit<I2cTargetPhase> = I2cTargetPhase::Idle;
+    /// Whether the ten-bit address was written since the last stop: a read after a repeated start is then this target's.
+    signal selected: Bit = false;
+    let data_in = LineReceiver(sda, vdd, vss, sda_high);
+    let clock_in = LineReceiver(scl, vdd, vss, scl_high);
+    let data_out = OpenDrain(pull_sda, sda, vss) { ron: ron };
+    let clock_out = OpenDrain(pull_scl, scl, vss) { ron: ron };
+}
+
+digital<N> for I2cTarget<N> {
+    // A start: SDA falls while SCL is high. A stop: it rises.
+    on sda_high.changed() {
+        if scl_high && !sda_high {
+            phase <- I2cTargetPhase::Address;
+            count <- 0;
+            shift <- 0;
+        }
+        if scl_high && sda_high {
+            phase <- I2cTargetPhase::Idle;
+            count <- 0;
+            selected <- false;
+        }
+    }
+    // A bit is sampled at the rising edge of SCL; SDA changes only at its falling edge. The ninth clock is the
+    // acknowledge: this target's after a byte it takes, the controller's after a byte it gives.
+    on scl_high.changed() {
+        if phase != I2cTargetPhase::Idle {
+            if scl_high {
+                if count < 8 {
+                    shift <- (shift << 1) | (if sda_high {
+                        1
+                    } else {
+                        0
+                    });
+                    count <- count + 1;
+                } else if count == 9 && phase == I2cTargetPhase::Read && sda_high {
+                    phase <- I2cTargetPhase::Idle;
+                }
+            } else if count == 8 {
+                count <- 9;
+                if phase == I2cTargetPhase::Address {
+                    let read = (shift & 1) == 1;
+                    if ten_bit {
+                        if (shift >> 3) == 0x1E && ((shift >> 1) & 3) as u16 == (address >> 8) {
+                            if !read {
+                                phase <- I2cTargetPhase::AddressLow;
+                                pull_sda <- true;
+                            } else if selected && ready {
+                                phase <- I2cTargetPhase::Read;
+                                index <- 0;
+                                pull_sda <- true;
+                            } else {
+                                phase <- I2cTargetPhase::Idle;
+                            }
+                        } else {
+                            phase <- I2cTargetPhase::Idle;
+                            selected <- false;
+                        }
+                    } else if (shift >> 1) as u16 == address && (ready || !read) {
+                        phase <- if read {
+                            I2cTargetPhase::Read
+                        } else {
+                            I2cTargetPhase::Write
+                        };
+                        index <- 0;
+                        pull_sda <- true;
+                    } else {
+                        phase <- I2cTargetPhase::Idle;
+                    }
+                } else if phase == I2cTargetPhase::AddressLow {
+                    if shift as u16 == (address & 0xFF) {
+                        phase <- I2cTargetPhase::Write;
+                        selected <- true;
+                        pull_sda <- true;
+                    } else {
+                        phase <- I2cTargetPhase::Idle;
+                        selected <- false;
+                    }
+                } else if phase == I2cTargetPhase::Write {
+                    received <- shift;
+                    written <- written + 1;
+                    pull_sda <- true;
+                } else {
+                    pull_sda <- false;
+                }
+            } else if count == 9 {
+                // The acknowledge is over: the next byte begins.
+                if phase == I2cTargetPhase::Read {
+                    let byte: u8 = if index < N as u32 {
+                        reply[index]
+                    } else {
+                        0xFF
+                    };
+                    pull_sda <- (byte & 0x80) == 0;
+                    sending <- byte << 1;
+                    index <- index + 1;
+                } else {
+                    pull_sda <- false;
+                }
+                count <- 0;
+                shift <- 0;
+                if stretch > 0.0 {
+                    pull_scl <- true;
+                    pull_scl <- false after stretch;
+                }
+            } else if phase == I2cTargetPhase::Read && count > 0 {
+                pull_sda <- (sending & 0x80) == 0;
+                sending <- sending << 1;
+            }
+        }
+    }
+}
+```
+
+#### 22.16.3 SPI
+
+1. `SpiTarget` takes eight bits, most significant first, in the mode `mode`: modes 0 and 3 sample at the rising edge, 1 and 2 at the falling one. MISO is driven only while `select` is low.
+2. `reply` is read when the target is selected and at the first shifting edge of each further byte. A byte received is on `received` at its eighth sampling edge, with `count` counting.
+
+```rust
+use crate::bus::line::{LineReceiver};
+
+/// An SPI target of eight bits, most significant first, in one of the four modes: `reply` is shifted out on MISO while
+/// `select` is low, and each byte received is committed at its eighth sampling edge. `reply` is read again at the first
+/// edge of each further byte. A deselected target leaves MISO free.
+pub module SpiTarget(
+    sck: Electrical,
+    mosi: Electrical,
+    miso: Electrical,
+    select: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+    in reply: Bit<u8>,
+    out received: Bit<u8> = 0,
+    out count: Bit<u32> = 0,
+) {
+    /// The clock's polarity and phase, 0 to 3.
+    mode: u8 = 0 where mode <= 3;
+    rout: f64 = 40.0 where rout > 0.0;
+    tr: f64 = 5n where tr > 0.0;
+    /// Whether the sampling edge is the rising one: modes 0 and 3.
+    let sample_on_rise = mode == 0 || mode == 3;
+    signal sck_high: Bit;
+    signal mosi_high: Bit;
+    signal selected_high: Bit;
+    signal shift_in: Bit<u8> = 0;
+    signal shift_out: Bit<u8> = 0;
+    signal bits: Bit<u8> = 0;
+    let clock_in = LineReceiver(sck, vdd, vss, sck_high);
+    let data_in = LineReceiver(mosi, vdd, vss, mosi_high);
+    let select_in = LineReceiver(select, vdd, vss, selected_high);
+    let level = transition(
+        if (shift_out & 0x80) != 0 {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+}
+
+analog for SpiTarget {
+    // MISO is driven only while selected.
+    if !selected_high {
+        i(miso, vss) +> (v(miso, vss) - level * v(vdd, vss)) / rout;
+    }
+}
+
+digital for SpiTarget {
+    on selected_high.changed() {
+        if !selected_high {
+            bits <- 0;
+            shift_out <- reply;
+        }
+    }
+    // One edge samples, the other shifts; the shift at the start of a byte loads `reply` instead.
+    on sck_high.changed() {
+        if !selected_high {
+            if sck_high == sample_on_rise {
+                let value: u8 = (shift_in << 1) | (if mosi_high {
+                    1
+                } else {
+                    0
+                });
+                shift_in <- value;
+                if bits == 7 {
+                    received <- value;
+                    count <- count + 1;
+                    bits <- 0;
+                } else {
+                    bits <- bits + 1;
+                }
+            } else if bits == 0 {
+                shift_out <- reply;
+            } else {
+                shift_out <- shift_out << 1;
+            }
+        }
+    }
+}
+```
+
+#### 22.16.4 A serial line
+
+1. `UartReceiver` reads a line that is already a level: a start bit, `data_bits` bits from the least significant, a parity bit where `parity` is not 0, and one stop bit, each at its centre. A fall before the first settling is no start.
+2. `UartEnd` is the far end of the pins TX and RX of a chip. Each frame of the chip is a record `rx`; one whose stop bit and parity hold is also on `received`, with `count` counting.
+3. Each change of `host_count` sends `host_tx` to the chip. The end only pulls the line low, so the line needs a pull-up. A byte driven while the one before it is on the line ends the run (§22.6.2).
+
+```rust
+use crate::bus::line::{LineReceiver, OpenDrain};
+
+/// The frames of a serial line, from its level: a start bit, `data_bits` bits from the least significant, the parity bit
+/// when `parity` is not 0, and one stop bit, each sampled at its centre. Each frame changes `count`, with its `byte` (the
+/// data right aligned), whether the stop bit was high (`framed`) and whether the parity held (`parity_ok`). Edges before
+/// the first settling are not starts.
+pub module UartReceiver(
+    in line_high: Bit,
+    out byte: Bit<u8> = 0,
+    out framed: Bit = true,
+    out parity_ok: Bit = true,
+    out count: Bit<u32> = 0,
+) {
+    /// The bits per second.
+    baud: f64 = 115200.0 where baud > 0.0;
+    data_bits: u8 = 8 where data_bits >= 5 && data_bits <= 8;
+    /// 0 none, 1 even, 2 odd.
+    parity: u8 = 0 where parity <= 2;
+    let bit = 1.0 / baud;
+    signal settled: Bit = false;
+    signal receiving: Bit = false;
+    signal tick: Bit<u32> = 0;
+    signal bits: Bit<u8> = 0;
+    signal shift: Bit<u8> = 0;
+    signal ones: Bit = false;
+    signal matched: Bit = true;
+}
+
+digital for UartReceiver {
+    on settle() && !settled {
+        settled <- true;
+    }
+    on line_high.changed() {
+        if settled && !line_high && !receiving {
+            receiving <- true;
+            bits <- 0;
+            shift <- 0;
+            ones <- false;
+            matched <- true;
+            tick <- tick + 1 after 1.5 * bit;
+        }
+    }
+    // The counters start at 0, which is a change at the operating point: only a frame in course counts.
+    on tick.changed() && receiving {
+        if bits < data_bits {
+            if line_high {
+                shift <- shift | ((1 as u8) << bits);
+                ones <- !ones;
+            }
+            bits <- bits + 1;
+            tick <- tick + 1 after bit;
+        } else if parity != 0 && bits == data_bits {
+            // Even parity: the bit is the parity of the data's ones; odd: its inverse.
+            matched <- line_high == (ones != (parity == 2));
+            bits <- bits + 1;
+            tick <- tick + 1 after bit;
+        } else {
+            byte <- shift;
+            framed <- line_high;
+            parity_ok <- matched;
+            count <- count + 1;
+            receiving <- false;
+        }
+    }
+}
+
+/// The far end of a UART: each frame of the chip's TX is one record (`rx`) and, when its stop bit and parity hold, a byte
+/// given to the part behind (`received`, `count`). Each change of `host_count` sends the frame of `host_tx` on the chip's
+/// RX, which the end only pulls low: the line needs a pull-up. A byte driven while the frame before it is on the line
+/// fails the run.
+pub module UartEnd(
+    tx: Electrical,
+    rx: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+    in host_tx: Bit<u8>,
+    in host_count: Bit<u32>,
+    out received: Bit<u8> = 0,
+    out count: Bit<u32> = 0,
+) {
+    /// The bits per second.
+    baud: f64 = 115200.0 where baud > 0.0;
+    data_bits: u8 = 8 where data_bits >= 5 && data_bits <= 8;
+    /// 0 none, 1 even, 2 odd.
+    parity: u8 = 0 where parity <= 2;
+    stop_bits: u8 = 1 where stop_bits >= 1 && stop_bits <= 2;
+    let bit = 1.0 / baud;
+    signal tx_high: Bit;
+    signal byte: Bit<u8>;
+    signal framed: Bit;
+    signal parity_ok: Bit;
+    signal frames: Bit<u32>;
+    signal rx_low: Bit = false;
+    signal frame: Bit<u16> = 0;
+    signal left: Bit<u8> = 0;
+    signal busy: Bit = false;
+    signal clock: Bit<u32> = 0;
+    /// The `host_count` of the last frame sent.
+    signal sent: Bit<u32> = 0;
+    let line = LineReceiver(tx, vdd, vss, tx_high);
+    let receiver = UartReceiver(tx_high, byte, framed, parity_ok, frames) { baud: baud, data_bits: data_bits, parity: parity };
+    let driver = OpenDrain(rx_low, rx, vss);
+}
+
+digital for UartEnd {
+    // A count starts at 0, which is a change at the operating point and no frame.
+    on frames.changed() && frames != 0 {
+        emit("rx", byte: byte, framed: framed, parity_ok: parity_ok);
+        if framed && parity_ok {
+            received <- byte;
+            count <- count + 1;
+        }
+    }
+    // A byte from the host: the frame from its start bit, least significant first.
+    on host_count.changed() && host_count != sent {
+        sent <- host_count;
+        if busy {
+            fatal("UartEnd: a byte driven while the frame before it is on the line");
+        }
+        let data: u16 = (host_tx as u16) & (((1 as u16) << data_bits) - 1);
+        let ones = false;
+        for k in 0..8 {
+            if ((data >> k) & 1) == 1 {
+                ones = !ones;
+            }
+        }
+        let parity_bits: u8 = if parity == 0 {
+            0
+        } else {
+            1
+        };
+        let check: u16 = if parity != 0 && (ones != (parity == 2)) {
+            1
+        } else {
+            0
+        };
+        let stops: u16 = ((1 as u16) << stop_bits) - 1;
+        frame <- (data << 1) | (check << (data_bits + 1)) | (stops << (data_bits + 1 + parity_bits));
+        left <- 1 + data_bits + parity_bits + stop_bits;
+        busy <- true;
+        clock <- clock + 1;
+    }
+    on clock.changed() && busy {
+        if left > 0 {
+            rx_low <- (frame & 1) == 0;
+            frame <- frame >> 1;
+            left <- left - 1;
+            clock <- clock + 1 after bit;
+        } else {
+            busy <- false;
+        }
+    }
+}
+```
+
+#### 22.16.5 CAN
+
+1. `CanTransceiver` drives the pair dominant while `txd` is false. `rxd` is false when the voltage of the pair rises over `threshold + hysteresis / 2` and true when it falls under `threshold - hysteresis / 2`.
+
+```rust
+/// A CAN transceiver: TXD low pulls the pair dominant; RXD follows the differential voltage, low above
+/// `threshold + hysteresis / 2` and high below `threshold - hysteresis / 2`.
+pub module CanTransceiver(
+    in txd: Bit,
+    out rxd: Bit = true,
+    can_high: Electrical,
+    can_low: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    rdominant: f64 = 30.0 where rdominant > 0.0;
+    roff: f64 = 1e9 where roff > 0.0;
+    threshold: f64 = 0.7;
+    /// The width of the receiver's hysteresis, in volts, centred on `threshold`.
+    hysteresis: f64 = 0.2 where hysteresis >= 0.0 && hysteresis < 2.0 * threshold;
+    tr: f64 = 20n where tr > 0.0;
+    signal driven: Tracked;
+    signal idle: Tracked;
+    let dominant = transition(
+        if txd {
+            0.0
+        } else {
+            1.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+}
+
+analog for CanTransceiver {
+    potential(driven) +> v(can_high, can_low) - (threshold + 0.5 * hysteresis);
+    potential(idle) +> threshold - 0.5 * hysteresis - v(can_high, can_low);
+    i(vdd, can_high) +> v(vdd, can_high) * (dominant / rdominant + (1.0 - dominant) / roff);
+    i(can_low, vss) +> v(can_low, vss) * (dominant / rdominant + (1.0 - dominant) / roff);
+}
+
+digital for CanTransceiver {
+    on above(driven) {
+        rxd <- false;
+    }
+    on above(idle) {
+        rxd <- true;
+    }
+}
+```
+
+#### 22.16.6 The monitors
+
+1. A monitor only listens: it has no contribution to its lines but those of its receivers, which have none.
+2. `I2cMonitor` writes a record `i2c.transaction` at each stop and repeated start, and one each 32 bytes of a longer transaction, with `more` true.
+3. `SpiMonitor` writes a record `spi.byte` for each byte, both directions together, and `spi.partial` when a selection ends within one.
+4. `UartMonitor` writes a record `uart.byte` for each frame.
+
+```rust
+use crate::bus::line::{LineReceiver};
+use crate::bus::uart::{UartReceiver};
+
+/// An I2C analyser: one record (`i2c.transaction`) at each stop and repeated start, with the address, the direction,
+/// whether the address was acknowledged, the data bytes (`count` of `bytes`, each with its acknowledge in `acks`), when the
+/// transaction started, `more` when it goes on in the next record (every 32 bytes) and `incomplete` when it ends within a
+/// byte. Nothing is recorded before the first settling.
+pub module I2cMonitor(sda: Electrical, scl: Electrical, vdd: Electrical, vss: Electrical) {
+    signal sda_high: Bit;
+    signal scl_high: Bit;
+    signal settled: Bit = false;
+    signal shift: Bit<u8> = 0;
+    signal count: Bit<u8> = 0;
+    signal addressed: Bit = false;
+    signal low_next: Bit = false;
+    signal address: Bit<u16> = 0;
+    signal low: Bit<u8> = 0;
+    signal ten_bit: Bit = false;
+    signal read: Bit = false;
+    signal acknowledged: Bit = false;
+    signal length: Bit<u32> = 0;
+    signal bytes: [Bit<u8>; 32] = [0; 32];
+    signal acks: [Bit; 32] = [false; 32];
+    signal started: Bit<f64> = 0.0;
+    let data_in = LineReceiver(sda, vdd, vss, sda_high);
+    let clock_in = LineReceiver(scl, vdd, vss, scl_high);
+}
+
+digital for I2cMonitor {
+    on settle() && !settled {
+        settled <- true;
+    }
+    on sda_high.changed() {
+        if settled && scl_high {
+            // The clock that precedes a stop or a repeated start samples one bit of no byte.
+            if addressed {
+                emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
+                    count: length, bytes: bytes, acks: acks, started: started, more: false, incomplete: count > 1);
+            }
+            count <- 0;
+            shift <- 0;
+            addressed <- false;
+            low_next <- false;
+            length <- 0;
+            bytes <- [0; 32];
+            acks <- [false; 32];
+            if !sda_high {
+                started <- now();
+            }
+        }
+    }
+    on scl_high.changed() {
+        if settled && scl_high {
+            if count < 8 {
+                shift <- (shift << 1) | (if sda_high {
+                    1
+                } else {
+                    0
+                });
+                count <- count + 1;
+            } else {
+                let acked = !sda_high;
+                if !addressed {
+                    addressed <- true;
+                    acknowledged <- acked;
+                    read <- (shift & 1) == 1;
+                    if (shift >> 3) == 0x1E {
+                        ten_bit <- true;
+                        address <- ((((shift >> 1) & 3) as u16) << 8) | (if (shift & 1) == 1 {
+                            low as u16
+                        } else {
+                            0
+                        });
+                        low_next <- (shift & 1) == 0;
+                    } else {
+                        ten_bit <- false;
+                        address <- (shift >> 1) as u16;
+                    }
+                } else if low_next {
+                    low <- shift;
+                    address <- address | (shift as u16);
+                    acknowledged <- acknowledged && acked;
+                    low_next <- false;
+                } else if length == 32 {
+                    emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
+                        count: length, bytes: bytes, acks: acks, started: started, more: true, incomplete: false);
+                    bytes[0] <- shift;
+                    acks[0] <- acked;
+                    length <- 1;
+                } else {
+                    bytes[length] <- shift;
+                    acks[length] <- acked;
+                    length <- length + 1;
+                }
+                count <- 0;
+                shift <- 0;
+            }
+        }
+    }
+}
+
+/// An SPI analyser: one record (`spi.byte`) of both directions per eight sampling edges while `select` is low, with its
+/// place in the selection; a selection that ends within a byte is a record `spi.partial`. Nothing is recorded before the
+/// first settling.
+pub module SpiMonitor(
+    sck: Electrical,
+    mosi: Electrical,
+    miso: Electrical,
+    select: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    /// The clock's polarity and phase, 0 to 3.
+    mode: u8 = 0 where mode <= 3;
+    /// Whether the sampling edge is the rising one: modes 0 and 3.
+    let sample_on_rise = mode == 0 || mode == 3;
+    signal sck_high: Bit;
+    signal mosi_high: Bit;
+    signal miso_high: Bit;
+    signal selected_high: Bit;
+    signal settled: Bit = false;
+    signal bits: Bit<u8> = 0;
+    signal out_shift: Bit<u8> = 0;
+    signal in_shift: Bit<u8> = 0;
+    signal index: Bit<u32> = 0;
+    let clock_in = LineReceiver(sck, vdd, vss, sck_high);
+    let out_in = LineReceiver(mosi, vdd, vss, mosi_high);
+    let in_in = LineReceiver(miso, vdd, vss, miso_high);
+    let select_in = LineReceiver(select, vdd, vss, selected_high);
+}
+
+digital for SpiMonitor {
+    on settle() && !settled {
+        settled <- true;
+    }
+    on selected_high.changed() {
+        if settled {
+            if !selected_high {
+                bits <- 0;
+                index <- 0;
+            } else if bits != 0 {
+                emit("spi.partial", index: index, bits: bits);
+                bits <- 0;
+            }
+        }
+    }
+    on sck_high.changed() {
+        if settled && !selected_high && sck_high == sample_on_rise {
+            let out_value: u8 = (out_shift << 1) | (if mosi_high {
+                1
+            } else {
+                0
+            });
+            let in_value: u8 = (in_shift << 1) | (if miso_high {
+                1
+            } else {
+                0
+            });
+            out_shift <- out_value;
+            in_shift <- in_value;
+            if bits == 7 {
+                emit("spi.byte", index: index, mosi: out_value, miso: in_value);
+                index <- index + 1;
+                bits <- 0;
+            } else {
+                bits <- bits + 1;
+            }
+        }
+    }
+}
+
+/// A serial analyser: one record (`uart.byte`) per frame seen on `line`, with its data, whether its stop bit was high and
+/// whether its parity held.
+pub module UartMonitor(line: Electrical, vdd: Electrical, vss: Electrical) {
+    /// The bits per second.
+    baud: f64 = 115200.0 where baud > 0.0;
+    data_bits: u8 = 8 where data_bits >= 5 && data_bits <= 8;
+    /// 0 none, 1 even, 2 odd.
+    parity: u8 = 0 where parity <= 2;
+    signal line_high: Bit;
+    signal byte: Bit<u8>;
+    signal framed: Bit;
+    signal parity_ok: Bit;
+    signal frames: Bit<u32>;
+    let level = LineReceiver(line, vdd, vss, line_high);
+    let receiver = UartReceiver(line_high, byte, framed, parity_ok, frames) { baud: baud, data_bits: data_bits, parity: parity };
+}
+
+digital for UartMonitor {
+    on frames.changed() && frames != 0 {
+        emit("uart.byte", byte: byte, framed: framed, parity_ok: parity_ok);
+    }
+}
+```
