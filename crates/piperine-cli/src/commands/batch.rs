@@ -21,7 +21,7 @@ use crate::exit::CliExit;
 use crate::render::batch::{BatchLines, CandidateState};
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
-use crate::render::svg::SvgPlot;
+use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
 
 /// A batch of one run of a project.
@@ -116,13 +116,12 @@ impl BatchCommand<'_> {
         }
     }
 
-    /// The plot of the family of `points` written to the file `plot` names, and the line that says so.
+    /// The plot of the family of `points`, written where `plot` says.
     fn plot(&self, points: &[(Vec<(String, HostValue)>, Table)], out: &Out) -> Result<(), CommandRunStop> {
-        let Some(file) = &self.spec.plot else { return Ok(()) };
-        let mut svg = Vec::new();
-        SvgPlot::write(&Plot::family(points, &self.spec.analysis)?, &mut svg)?;
-        RunCommand::replace(self.base, file, &svg)?;
-        Self::print(out, &format!("wrote {}\n", file.display()))?;
+        let Some(target) = self.spec.plot_target() else { return Ok(()) };
+        let mut out = out.borrow_mut();
+        PlotOutput::write(&Plot::family(points, &self.spec.analysis)?, &target, self.base, &mut *out)?;
+        out.flush()?;
         Ok(())
     }
 

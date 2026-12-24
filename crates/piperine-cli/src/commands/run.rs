@@ -5,8 +5,9 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
-use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -14,7 +15,7 @@ use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
-use crate::render::svg::SvgPlot;
+use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
 
 
@@ -169,8 +170,8 @@ impl RunCommand {
         if let Some(batch) = Batch::of(&spec)? {
             return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false }.run(out, err));
         }
-        // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot needs the rows kept
-        if let (Some(file), None) = (&spec.csv, &spec.plot) {
+        // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot or a raw file needs the rows kept
+        if let (Some(file), None, None) = (&spec.csv, &spec.plot, &spec.raw) {
             spec.options.table_file = Some(base.join(file));
         }
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
@@ -206,7 +207,7 @@ impl RunCommand {
     }
 
     /// The table of the run as the request asks: the CSV file (already written as the run went when the options named it), else
-    /// the text table, then the plot.
+    /// the text table, then the plot, then the raw file.
     fn write_result(spec: &RunSpec, session: &Session, table: &Table, base: &Path, out: &Out) -> Result<(), CommandRunStop> {
         let mut out = out.borrow_mut();
         writeln!(out)?;
@@ -227,10 +228,14 @@ impl RunCommand {
         }
         // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
         Self::write_fourier(&session.outcome().fourier, &mut *out)?;
-        if let Some(file) = &spec.plot {
-            let mut text = Vec::new();
-            SvgPlot::write(&session.plot()?, &mut text)?;
-            Self::replace(base, file, &text)?;
+        if let Some(target) = spec.plot_target() {
+            PlotOutput::write(&session.plot()?, &target, base, &mut *out)?;
+        }
+        if let Some(file) = &spec.raw {
+            let mut bytes = Vec::new();
+            let date = RawDate::utc(SystemTime::now());
+            RawPlot::of(session)?.write(spec.raw_format, &date, &mut bytes).map_err(|error| Failure::Io { path: file.clone(), error })?;
+            Self::replace(base, file, &bytes)?;
             writeln!(out, "wrote {}", file.display())?;
         }
         out.flush()?;

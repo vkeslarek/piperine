@@ -117,6 +117,7 @@ impl TestCommand {
         spec.csv = None;
         spec.records = None;
         spec.plot = None;
+        spec.raw = None;
         spec.streams = Vec::new();
         spec
     }

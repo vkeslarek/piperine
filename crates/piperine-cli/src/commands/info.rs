@@ -2,7 +2,7 @@
 //! then the tables `params`, `ports`, `streams`, `aliases`, `opvars`, `items` and `sites`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use piperine_api::{Resolution, TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
@@ -62,12 +62,18 @@ impl InfoCommand {
         let (top, metadata) = Session::describe(&project, &spec, &|| Settings::from_environment().map_err(|error| Failure::Backend(error.to_string())))?;
         let mut out = out.borrow_mut();
         writeln!(out, "info {}: top {top}", spec.name)?;
-        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata)), ("aliases", Self::aliases(&metadata)), ("opvars", Self::operating_point_variables(&metadata)), ("items", Self::items(&metadata)), ("sites", Self::sites(&metadata))] {
+        Self::write_tables(&metadata, &mut *out)?;
+        out.flush()?;
+        Ok(())
+    }
+
+    /// The seven tables of `metadata`, each after an empty line and its title.
+    pub(crate) fn write_tables(metadata: &Metadata, out: &mut dyn Write) -> io::Result<()> {
+        for (title, table) in [("params", Self::params(metadata)), ("ports", Self::ports(metadata)), ("streams", Self::streams(metadata)), ("aliases", Self::aliases(metadata)), ("opvars", Self::operating_point_variables(metadata)), ("items", Self::items(metadata)), ("sites", Self::sites(metadata))] {
             writeln!(out)?;
             writeln!(out, "{title}")?;
-            TextTable::write(&table, &mut *out)?;
+            TextTable::write(&table, out)?;
         }
-        out.flush()?;
         Ok(())
     }
 
