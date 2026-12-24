@@ -322,11 +322,15 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The `let` item of a module body that binds `binding` and is not typed yet, outside generation (generation types its own).
+    /// The `let` item of a module body that binds `binding` and is not typed yet, one inside a generation included: the type of a signal of
+    /// the loop reads it before the `let`s are typed.
     pub(super) fn untyped_module_let(&self, binding: DeclarationId) -> Option<DeclarationId> {
         let item = self.state.design.declaration_data(binding).parent?;
         let DeclarationKind::Let(_) = self.state.design.declaration_data(item).kind else { return None };
-        let owner = self.state.design.declaration_data(item).parent?;
+        let mut owner = self.state.design.declaration_data(item).parent?;
+        while let DeclarationKind::Generation(_) = self.state.design.declaration_data(owner).kind {
+            owner = self.state.design.declaration_data(owner).parent?;
+        }
         (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Module(_)) && !self.state.modules.lets_typed.contains(&item)).then_some(item)
     }
 

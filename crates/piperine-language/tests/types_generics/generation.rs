@@ -90,6 +90,7 @@ fn a_signal_whose_type_reads_the_index_of_its_loop_is_refused_naming_why() {
     for clean in [
         "for i in 1..3 { signal s: Bit<u8> = i as u8; }",
         "n: usize = 3; for i in 1..3 { signal s: [Bit<UInt<{ n }>>; n] = [0; n]; }",
+        "for i in 1..3 { let half = 4; signal s: [Bit; half] = [false; half]; }",
         "for i in 0..2 { let width = i + 2; } for j in 0..2 { signal s: Bit<UInt<{ width[1] }>> = 0; }",
     ] {
         assert_eq!(GeneratedTypes::pairs(&top(clean)), vec![], "{clean}");
