@@ -13,7 +13,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital::Setter;
 use piperine_device_fixtures::mixed_design::Delay;
 use piperine_device_fixtures::solver_devices::jump_retake::Gate;
-use piperine_device_fixtures::solver_devices::parity_baseline::DigitalSource;
+use piperine_device_fixtures::solver_devices::parity_baseline::{DigitalSource, ThresholdComparator};
 use piperine_device_fixtures::solver_devices::protocol_crossings::ToleranceComparator;
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
@@ -484,6 +484,48 @@ fn a_capacitor_that_touches_a_level_just_after_a_jump_has_no_derivative_by_the_l
     let is_told = matches!(&reason, Err(MissingGradient::EventAppears { event } | MissingGradient::EventUndecided { event }) if event == "cmp.rise");
     assert!(is_told, "the first-order stages of the step leave out 50 uV, so it cannot tell 5 uV: {reason:?}");
     assert_eq!(charge.by_the_level(top + 1.0e-2), Ok(0.0), "a peak 10 mV under the level is no near miss");
+}
+
+/// A sine of 1 V and 1 kHz against a level, whose comparator switches the source of an RC on above the level and off below it: at every
+/// crossing the reaction changes what the circuit reads, and the sine goes on.
+struct SwitchedBySine;
+
+impl SwitchedBySine {
+    /// The level, in volts.
+    const LEVEL: f64 = 0.3;
+    /// The periods of a run, of 1 ms each.
+    const PERIODS: u32 = 6;
+
+    /// The derivative of the capacitor by the level at `time`. An edge at `t` that adds the step `s` adds `s (1 - exp(-(time - t)/tau))`, whose
+    /// derivative is `-s exp(-(time - t)/tau) / tau * dt/dlevel`, and the edges move by `1 / (w sqrt(1 - level^2))` one way and the other.
+    fn by_the_level(time: f64) -> f64 {
+        let rate = 2.0e3 * std::f64::consts::PI;
+        let (delay, moves) = (Self::LEVEL.asin() / rate, 1.0 / (rate * (1.0 - Self::LEVEL * Self::LEVEL).sqrt()));
+        let edges = (0..Self::PERIODS).flat_map(|period| [f64::from(period) * 1.0e-3 + delay, f64::from(period) * 1.0e-3 + 5.0e-4 - delay]);
+        // the step and the motion of an edge both change sign with it, so every edge adds the same way
+        edges.filter(|edge| *edge < time).map(|edge| -SUPPLY * (-(time - edge) / TAU).exp() / TAU * moves).sum()
+    }
+}
+
+#[test]
+fn a_comparator_on_a_wave_that_goes_on_keeps_its_derivatives_at_every_crossing() {
+    let mut bench = Bench::new();
+    let (ground, sine) = (bench.builder.ground(), bench.builder.node("sine"));
+    let wave = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))];
+    bench.builder.device(SineSource::module(), "wave", &wave, &[BindPort::Node(sine.clone()), BindPort::Node(ground)]);
+    let ports = [BindPort::Node(sine), Bench::net("above")];
+    bench.builder.device(ThresholdComparator::module(), "cmp", &[("threshold", ParamValue::Real(SwitchedBySine::LEVEL))], &ports);
+    let drive = bench.gate(SUPPLY, ["above", "off", "idle"]);
+    let charged = bench.rc("", &drive);
+    let run = bench.run(f64::from(SwitchedBySine::PERIODS) * 1.0e-3, 1.0e-5, &[Bench::param("cmp", "threshold", SwitchedBySine::LEVEL)]);
+    let largest = SwitchedBySine::by_the_level(4.8e-4).abs();
+    for point in 0..run.points.len() {
+        let time = run.points[point].time;
+        let (given, expected) = (run.gradient(point, 0, &charged), SwitchedBySine::by_the_level(time));
+        // the point of a crossing holds the solution before it
+        let at_an_edge = (SwitchedBySine::by_the_level(time + 1.0e-8) - SwitchedBySine::by_the_level(time - 1.0e-8)).abs() > 1.0e-2 * largest;
+        assert!(at_an_edge || (given - expected).abs() < 5.0e-3 * largest, "t = {time}: {given} against {expected}");
+    }
 }
 
 #[test]
