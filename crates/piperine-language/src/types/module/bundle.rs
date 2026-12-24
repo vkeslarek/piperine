@@ -286,7 +286,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The `struct` a literal's path names.
-    fn literal_names(&self, path: crate::pom::PathId) -> Option<DeclarationId> {
+    pub(in crate::types) fn literal_names(&self, path: crate::pom::PathId) -> Option<DeclarationId> {
         match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
             _ => None,

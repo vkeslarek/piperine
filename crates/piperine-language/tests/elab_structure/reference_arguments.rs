@@ -233,3 +233,101 @@ fn the_receiver_of_an_impl_for_a_discrete_nature_parameter_is_its_carrier() {
     let same = "trait Same<T> { fn first(self, other: Self) -> T; }\nimpl<T: Repr, N: Discrete<T>> Same<T> for N { fn first(self, other: N) -> T { other } }";
     ReferenceArguments::gives(same, "b.first(c)", "u8");
 }
+
+#[test]
+fn an_array_at_a_port_of_a_module_with_a_result_is_defined_element_by_element() {
+    // §8.2.9: the module placed as a value is hoisted, and its port is a carrier of the parent as any other is
+    for (items, call) in [
+        ("module R(in a: [Bit<u8>; 2]) -> u8 { a[0] }", "R([b, c])"),
+        ("module R(in a: [Bit<u8>; 3]) -> u8 { a[0] }", "R(m)"),
+        ("module R<T: Repr, const N: usize>(in a: [Bit<T>; N]) -> T { a[0] }", "R([b, c])"),
+        ("module R(in a: [[Bit<u8>; 2]; 2]) -> u8 { a[1][0] }", "R([[b, c], [c, b]])"),
+    ] {
+        ReferenceArguments::gives(items, call, "u8");
+    }
+    // each element is driven by its own item
+    let source = format!("module R(in a: [Bit<u8>; 2]) -> u8 {{ a[0] }}\nmodule Top() {{ {} signal q: Bit<u8>; q = R([b, c]); }}\n", ReferenceArguments::SIGNALS);
+    let design = Design::builder().source("top.msl", &source).build();
+    let ir = Elaborator::new(&design).run("Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the top");
+    let port = top.carriers().iter().position(|carrier| carrier.name == "R#[0].a").expect("the carrier of the port") as u32;
+    let driven: Vec<Option<u64>> = top.drives().iter().filter(|drive| drive.carrier == port).map(|drive| drive.element).collect();
+    assert_eq!(driven, [Some(0), Some(1)]);
+}
+
+#[test]
+fn a_bundle_literal_at_a_port_gives_the_arguments_of_the_bundle() {
+    // §3.8.7 with §7 rule 8: a literal teaches what a bundle carrier of the same `struct` does
+    let pair = "struct P<T: Repr> { in a: Bit<T> }\nmodule M<T: Repr>(p: P<T>, out q: Bit<T>) { q = p.a; }";
+    let nested = "struct I<T: Repr> { in a: Bit<T> }\nstruct P<T: Repr, const N: usize> { i: I<T>, in d: [Bit<T>; N] }\nmodule M<T: Repr, const N: usize>(p: P<T, N>, out q: Bit<T>) { q = p.d[0]; }";
+    for (items, placed) in [
+        (pair, "M(P { a: b }, q)"),
+        (pair, "M((P { a: b }), q)"),
+        (pair, "M(P::<u8> { a: b }, q)"),
+        (nested, "M(P { i: I { a: b }, d: m }, q)"),
+    ] {
+        assert_eq!(ReferenceArguments::found(items, &format!("signal q: Bit<u8>; let k = {placed};")), [], "{items} {placed}");
+    }
+    // the head and the field, and two fields, give one `T`
+    let two = "struct P<T: Repr> { in a: Bit<T>, in d: Bit<T> }\nmodule M<T: Repr>(p: P<T>) { }";
+    ReferenceArguments::refused(two, "M(P { a: b, d: w })", "E0263");
+    ReferenceArguments::refused(two, "M(P::<u16> { a: w, d: b })", "E0263");
+}
+
+#[test]
+fn a_function_value_that_takes_a_carrier_that_may_be_left_out_is_called_where_a_call_names_one() {
+    // §3.2.8: the body reads the optional of the value
+    let function = "fn f(a: Bit<u8>?) -> bool { match a { Some(x) => x == 3, None => false } }";
+    let caller = "fn g<F: Fn(Bit<u8>?) -> bool>(h: F, a: Bit<u8>) -> bool { h(a) }";
+    let written = "fn g(h: fn(Bit<u8>?) -> bool, a: Bit<u8>) -> bool { h(a) }";
+    for (items, call) in [
+        (format!("{function}\n{caller}"), "g(f, b)"),
+        (format!("{function}\n{written}"), "g(f, b)"),
+        (caller.to_string(), "g(|a| match a { Some(x) => x == 3, None => false }, b)"),
+    ] {
+        ReferenceArguments::gives(&items, call, "bool");
+    }
+}
+
+#[test]
+fn a_parameter_bounded_by_shared_alone_has_the_other_drives() {
+    // §5.2.7, §3 rule 9: the bound gives `others`, by the dot and by the path
+    let total = "nature Total;\nimpl Discrete<f64> for Total { }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }";
+    for items in [
+        "fn f<N: Shared<f64>>(a: N) -> f64 { a.others() }",
+        "fn f<N: Shared<f64>>(a: N) -> f64 { Shared::others(a) }",
+        "fn f<T: Repr, N: Shared<T>>(a: N) -> T { a.others() }",
+        "fn g<T: Repr, M: Shared<T>>(a: M) -> T { a.others() }\nfn f<T: Repr, N: Shared<T>>(a: N) -> T { g(a) }",
+        "fn f<T: Repr, N: Discrete<T> + Shared<T>>(a: N) -> T { a.others() }",
+    ] {
+        assert_eq!(ReferenceArguments::found(&format!("{total}\n{items}"), "signal s: Total; signal q: Bit<f64>; s = 1.0; q = f(s);"), [], "{items}");
+    }
+    // a carrier of one drive has no other, and the bound says nothing of a history or of a value
+    ReferenceArguments::refused("fn f<T: Repr, N: Shared<T>>(a: N) -> T { a.others() }", "f(b)", "E0187");
+    ReferenceArguments::refused("fn f<N: Shared<u8>>(a: N) -> u8 { a }", "true", "E0112");
+}
+
+#[test]
+fn a_param_name_is_a_reference_with_the_history_of_its_type() {
+    // §3.1.6, §3.7.7, §5.3.1: the engine gives a param name `Changes<V>`
+    let within = |items: &str, call: &str| {
+        let source = format!("{items}\nmodule Top() {{ x: f64 = 1.0; y: bool = true; {} signal q: Bit<f64> = 0.0; }}\ndigital for Top {{ on clk.rise() {{ let local = 2.0f64; q <- {call}; }} }}\n", ReferenceArguments::SIGNALS);
+        let design = Design::builder().source("top.msl", &source).build();
+        let mut found: Vec<String> = design.diagnostics().iter().map(|found| found.diagnostic.code.to_string()).collect();
+        if found.is_empty() {
+            found.extend(Elaborator::new(&design).run("Top").err().into_iter().flatten().map(|found| format!("{} {}", found.diagnostic.code, found.diagnostic.message)));
+        }
+        found
+    };
+    let plain = "fn f<N: Changes<f64>>(a: N) -> f64 { a.prev() }";
+    let open = "fn f<T: Repr, N: Changes<T>>(a: N) -> T { a.prev() }";
+    let handed = "fn g<T: Repr, M: Changes<T>>(a: M) -> T { a.prev() }\nfn f<T: Repr, N: Changes<T>>(a: N) -> T { g(a) }";
+    for items in [plain, open, handed] {
+        assert_eq!(within(items, "f(x)"), Vec::<String>::new(), "{items}");
+    }
+    // a value is no param, a param holds the type it is declared with, and has no other trait of a nature
+    assert_eq!(within(plain, "f(x + 1.0)"), ["E0187"]);
+    assert_eq!(within(plain, "f(local)"), ["E0187"]);
+    assert_eq!(within("fn f<N: Changes<f64>>(a: N) -> f64 { 1.0 }", "f(y)"), ["E0187"]);
+    assert_eq!(within("fn f<N: Discrete<f64>>(a: N) -> f64 { a }", "f(x)"), ["E0187"]);
+}

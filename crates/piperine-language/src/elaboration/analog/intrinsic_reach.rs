@@ -99,8 +99,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// Whether the closure `closure` takes a reference: by the type a call gives a parameter, or by a name of its patterns.
     fn closure_takes_a_reference(&self, closure: BodyExpressionId) -> bool {
         let BodyExpressionKind::Closure { params, .. } = &self.state.design.expression_node(closure).kind else { return false };
-        let is_given = matches!(self.typed(closure), Some(CheckedType::Fn(taken, ..)) if taken.iter().any(|taken| matches!(taken.innermost(), CheckedType::Carrier { .. }) || self.is_no_value_of_a_run(taken)));
+        let is_given = matches!(self.typed(closure), Some(CheckedType::Fn(taken, ..)) if taken.iter().any(|taken| self.is_a_discrete_reference(taken) || self.is_no_value_of_a_run(taken)));
         is_given || params.iter().flat_map(|param| self.state.design.pattern_bindings(param.pattern)).any(|name| self.names_a_reference(name))
+    }
+
+    /// Whether a parameter of type `taken` takes a discrete carrier or an array of them, one that may be left out included (§3.2.8).
+    fn is_a_discrete_reference(&self, taken: &CheckedType) -> bool {
+        matches!(taken.optional_payload(self.state.design).unwrap_or(taken).innermost(), CheckedType::Carrier { .. })
     }
 
     /// Whether the function `function` takes a reference.
@@ -109,9 +114,9 @@ impl AnalogLowering<'_, '_, '_> {
         design.declaration_data(function).children.iter().any(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && self.names_a_reference(*child))
     }
 
-    /// Whether the parameter `name` stands for a node, an optional one, a discrete carrier or a bundle.
+    /// Whether the parameter `name` stands for a node or a discrete carrier, an optional one of either, or a bundle.
     fn names_a_reference(&self, name: DeclarationId) -> bool {
-        self.state.types.handle(name) || self.typed_local(name).is_some_and(|held| self.is_no_value_of_a_run(&held))
+        self.state.types.handle(name) || self.state.types.optional_reference(name) || self.typed_local(name).is_some_and(|held| self.is_no_value_of_a_run(&held))
     }
 
     /// Whether `ty` is the type of a node, an array of them, a value with an optional node in a part, or a bundle.

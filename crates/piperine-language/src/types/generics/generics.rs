@@ -4,6 +4,8 @@
 //! bound names a trait (§3.8.6, `E0161`), and a use writes as many arguments as the list takes
 //! (§3.8.7, `E0187`).
 
+use std::collections::BTreeSet;
+
 use crate::msl::Span;
 use crate::pom::{DeclarationId, NumberFamily, PrimitiveType, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 use crate::types::traits::derives::DerivedTrait;
@@ -164,6 +166,15 @@ impl GenericSignature {
             },
             _ => None,
         })
+    }
+
+    /// The list with the bounds by the trait `bound` taken from the parameters `parameters`.
+    pub(in crate::types) fn without_bound(&self, parameters: &BTreeSet<DeclarationId>, bound: DeclarationId) -> GenericSignature {
+        let mut signature = self.clone();
+        for parameter in signature.parameters.iter_mut().filter(|parameter| parameters.contains(&parameter.declaration)) {
+            parameter.bounds.retain(|written| !matches!(written, GenericBound::Trait { declaration, .. } if *declaration == bound));
+        }
+        signature
     }
 
     /// The parameters, in source order.

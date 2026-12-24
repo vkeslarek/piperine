@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::DigitalLowering;
-use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
+use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use super::carrier_arrays::ArrayShape;
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
@@ -232,15 +232,23 @@ impl DigitalLowering<'_, '_, '_> {
         let (lowered, _) = self.lower_drive_value(scope, value, None)?;
         let name = format!("{}{}.{port_name}", self.state.structure.frames[scope.values.frame].prefix, placed.name);
         let lengths = self.state.types.carrier_array(port).map(|_| self.lengths_over(self.type_of(lowered), &ty));
-        let shape = lengths.map(ArrayShape::dense);
-        let count = shape.as_ref().map(ArrayShape::count);
+        let count = lengths.map(|lengths| ArrayShape::dense(lengths).count());
         let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count });
-        match &shape {
-            // an array of carriers is defined element by element, as `place = expr;` of one is
-            Some(shape) => self.define_run(&PlaceTarget::of_carrier(carrier), shape, (lowered, None), &origin),
-            None => self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] }),
-        }
+        self.define_whole(carrier, lowered, origin);
         Some(carrier)
+    }
+
+    /// The undelayed definition of the whole of `carrier` by `value`: one drive, or one per element of an array of carriers, which is
+    /// defined element by element as `place = expr;` of one is.
+    pub(in crate::elaboration) fn define_whole(&mut self, carrier: u32, value: LoweredExpr, origin: IrOrigin) {
+        let defined = &self.state.digital.structure.carriers[carrier as usize];
+        if defined.count.is_none() {
+            self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });
+            return;
+        }
+        let element = defined.value_type.clone();
+        let shape = ArrayShape::dense(self.lengths_over(self.type_of(value), &element));
+        self.define_run(&PlaceTarget::of_carrier(carrier), &shape, (value, None), &origin);
     }
 
     /// The lengths of the array type `array` down to its elements of type `element`, the outermost first.

@@ -493,7 +493,7 @@ impl StructureLowering<'_, '_, '_> {
             let value = self.digital().lower_drive_value(scope, arg, None);
             self.state.constants.set_substitution(callee);
             if let Some((value, _)) = value {
-                self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });
+                self.digital().define_whole(carrier, value, origin);
             }
         }
         let mut inner = ElaboratorScope::sub_scope(scope);

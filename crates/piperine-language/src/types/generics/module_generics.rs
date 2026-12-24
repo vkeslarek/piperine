@@ -160,6 +160,9 @@ impl GenericsSolver<'_, '_> {
             if Self::closed(port, &known) {
                 continue;
             }
+            if self.learn_from_bundle_literal(inference, &mut natures, port, value)? {
+                continue;
+            }
             let Some(given) = self.reference_connected(values, port, value) else { continue };
             self.learn_from_reference(inference, &mut natures, port, &given, value)?;
             references.push(ReferenceConnection { port: port.clone(), direction, given, value });
@@ -206,7 +209,7 @@ impl GenericsSolver<'_, '_> {
     /// Learns the open parameters from the connection `value`, which names a carrier, a node, a bundle or an array of them of
     /// type `given`, meeting its `port`. `natures` holds the nature each nature parameter met first; one met by another that
     /// does not agree is `E0180`, `None` after it.
-    fn learn_from_reference(&mut self, inference: &mut Inference<'_>, natures: &mut Vec<(DeclarationId, DeclarationId)>, port: &CheckedType, given: &CheckedType, value: BodyExpressionId) -> Option<()> {
+    pub(super) fn learn_from_reference(&mut self, inference: &mut Inference<'_>, natures: &mut Vec<(DeclarationId, DeclarationId)>, port: &CheckedType, given: &CheckedType, value: BodyExpressionId) -> Option<()> {
         // `gnd` is a node of any nature: it names none, so it teaches nothing
         if *given == CheckedType::AnyNode {
             return Some(());

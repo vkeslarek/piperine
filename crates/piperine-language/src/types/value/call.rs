@@ -627,9 +627,10 @@ impl ExpressionTyping<'_, '_> {
             self.array_of_carriers_method(expr, method);
             return ControlFlow::Break(());
         }
-        // a parameter bounded by `Changes<V>` alone has the two methods of its history (§3 rule 9)
+        // a parameter bounded by `Changes<V>` alone has the two methods of its history, one by `Shared<V>` alone `others()` (§3 rule 9)
         ControlFlow::Continue(match missed {
             Some(builtin @ (Builtin::Changed | Builtin::Prev)) if self.carriers().history_of_parameter(&carrier).is_some() => CarrierCall::Found(builtin),
+            Some(Builtin::Others) if self.carriers().shared_value(&carrier).is_some() => CarrierCall::Found(Builtin::Others),
             Some(builtin) => CarrierCall::Missed(builtin),
             None => CarrierCall::NoCarrier,
         })
@@ -877,6 +878,7 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             };
             let ty = self.resolved(ty);
+            let ty = self.parameter_in_the_body(*binding, ty);
             self.state.result.locals.insert(*binding, ty);
             self.note_closure_handles(param.pattern);
         }

@@ -155,7 +155,7 @@ impl ExpressionTyping<'_, '_> {
             match ty.and_then(|ty| if f.body.is_some() { self.carriers().carrier_of_parameter(ty) } else { Some(ty) }) {
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
-                    let ty = self.read_in_the_body(ty);
+                    let ty = self.parameter_in_the_body(param, ty);
                     self.state.result.locals.insert(param, ty);
                 }
                 None => {
