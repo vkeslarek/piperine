@@ -1,6 +1,6 @@
 //! items: 7/1, 7/2, 7/3, 7/4, 7/5, 7/7, 7/8, 7/9, 7/10, 7/11, 7/12, 7/13, 7/14, 7/15, 7/6
 //! expect: run transient stop=10n max_step=1n
-//! checks: 7/1 a struct of carriers is a bundle, 7/2 one-driver fields carry a direction, 7/3 the producer drives out and reads in, 7/4 a field without direction is the same in every view, 7/5 a nested bundle is flipped whole, 7/7 a bundle signal declares every carrier, 7/8 a literal connects each field, 7/9 a function takes and returns a bundle, 7/10 a field initial value starts its driver, 7/11 generic bundles and arrays of bundles, 7/12 carrier methods apply to a field, 7/13 a function reads through the handle, 7/14 a port connects field by field, 7/15 one producer per element, 7/6 flip applies to a bundle type
+//! checks: 7/1 a struct of carriers is a bundle, 7/2 one-driver fields carry a direction, 7/3 the producer drives out and reads in, 7/4 a field without direction is the same in every view, 7/5 a nested bundle is flipped whole, 7/7 a bundle signal declares every carrier, 7/8 a literal connects each field, 7/9 a function takes and returns a bundle, 7/10 a field initial value starts its driver, 7/11 generic bundles and arrays of bundles, 7/12 carrier methods apply to a field, 7/13 a function reads through the handle, 7/14 a port connects field by field, 7/15 one producer per element, 7/6 flip applies to a bundle type, 7/4 a flipped view and an observer see the field without direction, 7/5 the flipped side drives the nested field back, 7/13 a function reads a true field through the handle
 
 struct Link<T: Repr> { out valid: Bit = false, in ready: Bit = true, out data: Bit<T> }
 struct Cell { in wl: Bit = false, bl: Electrical }
@@ -46,6 +46,21 @@ digital for Sense {
     }
 }
 
+/// Sees the cell flipped and as an observer: the node field is the same node in both.
+module Views(f: flip Cell, in o: Cell) { }
+digital for Views {
+    on at(5n) {
+        require("7/4 a flipped view and an observer see the field without direction", (v(f.bl) - 1.0).abs() < 1e-9 && (v(o.bl) - 1.0).abs() < 1e-9 && !o.wl);
+    }
+}
+
+module Other(p: flip Pair) { }
+digital for Other {
+    on init() {
+        p.back.v <- true;
+    }
+}
+
 module Two(p: Pair) { }
 digital for Two {
     on init() {
@@ -75,6 +90,9 @@ module Top() {
     let again = same(cell);
 
     signal pair: Pair;
+    let other = Other(pair);
+    signal quiet: Bit;
+    let views = Views(Cell { wl: quiet, bl: bitline }, Cell { wl: quiet, bl: bitline });
     let two = Two(pair);
 }
 analog for Top {
@@ -87,12 +105,16 @@ digital for Top {
         require("7/10 a field initial value starts its driver", !link.valid && link.ready);
         require("7/7 a bundle signal declares every carrier", !idle.valid && idle.ready && idle.data == None);
     }
+    on at(2.5n) {
+        require("7/13 a function reads a true field through the handle", link.beat());
+    }
     on at(5n) {
+        require("7/5 the flipped side drives the nested field back", pair.fwd.v && pair.back.v);
         require("7/6 flip applies to a bundle type", consumer.rx.data == 7);
         require("7/1 a struct of carriers is a bundle", link.valid && !link.ready);
         require("7/2 one-driver fields carry a direction", link.data == 7);
         require("7/3 the producer drives out and reads in", link.valid && !producer.seen_ready);
-        require("7/5 a nested bundle is flipped whole", pair.fwd.v && !pair.back.v);
+        require("7/5 a nested bundle is flipped whole", pair.fwd.v && pair.back.v);
         require("7/8 a literal connects each field", sense.c.wl);
         require("7/9 a function takes and returns a bundle", !again.wl && (v(again.bl) - 2.0).abs() < 1e-9);
         require("7/11 generic bundles and arrays of bundles", link.data == 7 && lanes[1].data == 2);

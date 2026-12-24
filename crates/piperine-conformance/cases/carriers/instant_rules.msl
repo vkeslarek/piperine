@@ -1,0 +1,44 @@
+//! items: 5.1.10, 5.2.14, 5.3.3
+//! expect: run transient stop=10n max_step=1n
+//! checks: 5.1.10 a reaction reads the values of its microstep, 5.1.10 the next microstep reads the commit, 5.2.14 a commit is not seen in the microstep that makes it, 5.2.14 the last commit to a level wins, 5.2.14 a delayed commit takes effect at its due time, 5.3.3 since is the time from the last change, 5.3.3 a longer memory is a signal a reaction writes
+
+module Top() {
+    signal a: Bit<u8> = 0;
+    signal x: Bit<u8> = 0;
+    signal late: Bit<u8> = 0;
+    signal s: Bit<u8> = 0;
+    signal before_last: Bit<u8> = 0;
+    let age = since(s);
+}
+
+digital for Top {
+    on at(2n) {
+        a <- 1;
+    }
+    on at(2n) {
+        require("5.1.10 a reaction reads the values of its microstep", a == 0);
+    }
+    on a.changed() && a == 1 {
+        require("5.1.10 the next microstep reads the commit", a == 1);
+    }
+    on at(3n) {
+        x <- 1;
+        x <- 2;
+        require("5.2.14 a commit is not seen in the microstep that makes it", x == 0);
+        late <- 7 after 3n;
+        s <- 4;
+    }
+    on at(4n) {
+        require("5.2.14 the last commit to a level wins", x == 2);
+        require("5.2.14 a delayed commit takes effect at its due time", late == 0);
+        s <- 5;
+    }
+    on s.changed() {
+        before_last <- s.prev();
+    }
+    on at(7n) {
+        require("5.2.14 a delayed commit takes effect at its due time", late == 7);
+        require("5.3.3 since is the time from the last change", (age - 3n).abs() < 1e-15);
+        require("5.3.3 a longer memory is a signal a reaction writes", s == 5 && before_last == 4);
+    }
+}

@@ -1,0 +1,23 @@
+//! items: 5.1.9
+//! expect: run dc sweep=p from=1 to=3 step=1
+//! checks: 5.1.9 a later set does not commit the initial value again
+
+module Top() {
+    p: f64 = 1.0;
+    signal a: Bit<f64> = p + 10.0;
+    signal changes: Bit<u8> = 0;
+    signal n: Electrical;
+}
+
+analog for Top {
+    v(n) +> p;
+}
+
+digital for Top {
+    on a.changed() {
+        changes <- changes + 1;
+    }
+    on settle() {
+        require("5.1.9 a later set does not commit the initial value again", a == 11.0 && changes == 1);
+    }
+}
