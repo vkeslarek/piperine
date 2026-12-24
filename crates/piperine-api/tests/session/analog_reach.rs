@@ -662,3 +662,27 @@ fn sm29_a_port_of_a_child_is_the_node_its_placement_connects_for_a_derivative() 
         Bench::assert_close(&format!("{body} {read:?}"), expected, ReadTwice::slope(body, over_the_array, read));
     }
 }
+
+#[test]
+fn sm29_a_contribution_through_a_let_of_a_node_is_the_nodes_for_a_derivative() {
+    // §1.4.7, §14.2.3: a `let` bound to a node names it, so `v(n) +> v(a)²` gives `x` its value: `2s = 10` read in the module, by its
+    // parent and two levels up. A signal of two contributions is an unknown of its own, constant: 0 (every value by hand)
+    for (signals, block, expected) in [
+        ("pub signal x: VSignal;", "let n = x; v(n) +> v(a) * v(a); let seen = v(x);", 10.0),
+        ("pub signal x: VSignal;", "let n = x; let m = n; v(m, gnd) +> v(a) * v(a); let seen = v(n);", 10.0),
+        ("pub signal x: VSignal;", "let g = gnd; v(x, g) +> v(a) * v(a); let seen = v(x);", 10.0),
+        ("pub signal x: VSignal;", "v(x) +> v(a) * v(a); let n = x; v(n) +> 3.0 * v(a); let seen = v(x);", 0.0),
+        // a node chosen at elaboration, where it is contributed and by a `let`
+        ("pub signal x: VSignal; pub signal y: VSignal;", "v(if k > 1.0 { x } else { y }) +> v(a) * v(a); v(if k > 1.0 { y } else { x }) +> 1.0; let seen = v(x);", 10.0),
+        ("pub signal x: VSignal; pub signal y: VSignal;", "let n = if k > 1.0 { x } else { y }; v(n) +> v(a) * v(a); v(if k > 1.0 { y } else { x }) +> 1.0; let seen = v(x);", 10.0),
+        // a node out of an array
+        ("pub signal z: [VSignal; 2];", "let n = z[1]; v(n) +> v(a) * v(a); v(z[0]) +> 1.0; let seen = v(z[1]);", 10.0),
+    ] {
+        let items = format!("module Named(a: Electrical) {{ k: f64 = 2.0; {signals} }}\nanalog for Named {{ {block} let own = ddx(seen, v(a)); }}\nmodule Outer(p: Electrical) {{ pub let c0 = Named(p); }}\n");
+        let read = "    i(s, gnd) +> 1.0e-3 * v(s);\n    let one = ddx(c.analog.seen, v(s));\n    let two = ddx(o.c0.analog.seen, v(s));\n    i(s, gnd) +> 0.0 * (one + two);\n";
+        let values = Bench::new(&items, "    let c = Named(s);\n    let o = Outer(s);\n", read).operating_point(&["Top.c.analog.own", "Top.one", "Top.two"]);
+        for (reader, value) in ["the module", "the parent", "two levels up"].into_iter().zip(values) {
+            Bench::assert_close(&format!("{block} read by {reader}"), expected, value);
+        }
+    }
+}
