@@ -7,6 +7,8 @@
 //! - [`failure`]: every way a request fails, typed, with what a host needs to report it.
 //! - [`probe`]: what a table column shows.
 //! - [`project`]: the package a command works on, its runs and the crate graph of a run.
+//! - [`packages`]: the dependencies of a package added, removed, updated and listed.
+//! - [`raw_file`]: a run's table as an ngspice raw plot and the file of it.
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
@@ -62,6 +64,7 @@ pub mod metadata;
 pub mod noise;
 pub mod number_cell;
 pub mod outcome;
+pub mod packages;
 mod parameters;
 pub mod leaf_input;
 mod json_record;
@@ -71,6 +74,7 @@ pub mod plot;
 mod port_path;
 pub mod probe;
 pub mod project;
+pub mod raw_file;
 pub mod record;
 mod recorder;
 mod record_file;
@@ -109,11 +113,13 @@ pub use piperine_language::types::LogicPattern;
 pub use metadata::{AliasInfo, BranchInfo, CarrierInfo, DeclaredAlias, DocumentationInfo, DriveInfo, InstanceInfo, ItemInfo, Metadata, NodeInfo, OperatingPointVariableInfo, ParamInfo, ParamSource, PortInfo, SiteInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};
-pub use project::{Checked, Project};
+pub use project::{Checked, Project, Resolution};
+pub use packages::{AddedDependency, DependencyTree, GitRef, LockChange, ManifestSource, Packages, TreeLine, TreeSource};
+pub use raw_file::{RawDate, RawKind, RawPlot, RawVariable};
 pub use record::{RecordField, Record, Streams, SweptPoint};
 pub use run_control::{At, Instant, Progress, SessionState, Stop, StopReason, Wait};
 pub use run_sink::{RunSink, Unobserved};
-pub use request::{FourierRequest, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use request::{FourierRequest, PlotTarget, RawFormat, RawTarget, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};

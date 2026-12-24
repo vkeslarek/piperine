@@ -3,10 +3,13 @@
 //! run with `gradients` and one block for each Fourier table of the run.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
+use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::SystemTime;
 
-use piperine_api::{Batch, CsvTable, FourierTable, JsonRecord, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, RawDate, RawPlot, RawTarget, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -15,7 +18,7 @@ use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::gradients::GradientTable;
 use crate::render::record::RecordLine;
-use crate::render::svg::SvgPlot;
+use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
 
 
@@ -23,6 +26,8 @@ use crate::render::table::TextTable;
 pub struct RunCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Run name or source file, when supplied.
     pub target: Option<String>,
     /// Settings supplied by command-line flags.
@@ -168,16 +173,17 @@ impl RunCommand {
         if let Some(batch) = Batch::of(&spec)? {
             return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false }.run(out, err));
         }
-        // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot needs the rows kept
-        if let (Some(file), None) = (&spec.csv, &spec.plot) {
+        // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot or a raw file needs the rows kept
+        if let (Some(file), None, None) = (&spec.csv, &spec.plot, &spec.raw) {
             spec.options.table_file = Some(base.join(file));
         }
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
         Warnings::write(session.warnings(), err);
-        let to = Self::destination(&spec, &base, out)?;
+        let report = Self::report_stream(&spec, out);
+        let to = Self::destination(&spec, &base, &report)?;
         {
-            let mut out = out.borrow_mut();
+            let mut out = report.borrow_mut();
             writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
@@ -186,11 +192,34 @@ impl RunCommand {
         live.finish()?;
         let table = table?;
         let fatal = live.fatal.clone();
-        Self::write_result(&spec, &session, &table, &base, out)?;
+        Self::write_result(&spec, &session, &table, &base, &report)?;
+        if spec.raw_target() == Some(RawTarget::StandardOutput) {
+            let bytes = Self::raw_bytes(&spec, &session, Path::new("-"))?;
+            let mut out = out.borrow_mut();
+            out.write_all(&bytes)?;
+            out.flush()?;
+        }
         let Some(fatal) = fatal else { return Ok(CliExit::Done) };
         // a closed standard error leaves nothing to tell; the command fails either way
         let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
         Ok(CliExit::Failed)
+    }
+
+    /// Where the report of the run goes (its header, records, table and `wrote` lines): `out`, but standard error
+    /// when the raw file takes standard output, which holds nothing else.
+    fn report_stream(spec: &RunSpec, out: &Out) -> Out {
+        match spec.raw_target() {
+            Some(RawTarget::StandardOutput) => Rc::new(RefCell::new(io::stderr())),
+            _ => out.clone(),
+        }
+    }
+
+    /// The raw file of the run; `file` is what a refusal to write it names.
+    fn raw_bytes(spec: &RunSpec, session: &Session, file: &Path) -> Result<Vec<u8>, Failure> {
+        let mut bytes = Vec::new();
+        let date = RawDate::utc(SystemTime::now());
+        RawPlot::of(session)?.write(spec.raw_format, &date, &mut bytes).map_err(|error| Failure::Io { path: file.to_path_buf(), error })?;
+        Ok(bytes)
     }
 
     /// Where the records of the run go: the file `--records` names, else the terminal.
@@ -205,7 +234,7 @@ impl RunCommand {
     }
 
     /// The table of the run as the request asks: the CSV file (already written as the run went when the options named it), else
-    /// the text table; then the gradients, the Fourier tables and the plot.
+    /// the text table; then the gradients, the Fourier tables, the plot, and the raw file when it is a file.
     fn write_result(spec: &RunSpec, session: &Session, table: &Table, base: &Path, out: &Out) -> Result<(), CommandRunStop> {
         let mut out = out.borrow_mut();
         writeln!(out)?;
@@ -231,10 +260,12 @@ impl RunCommand {
         }
         // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
         Self::write_fourier(&session.outcome().fourier, &mut *out)?;
-        if let Some(file) = &spec.plot {
-            let mut text = Vec::new();
-            SvgPlot::write(&session.plot()?, &mut text)?;
-            Self::replace(base, file, &text)?;
+        if let Some(target) = spec.plot_target() {
+            PlotOutput::write(&session.plot()?, &target, base, &mut *out)?;
+        }
+        if let Some(RawTarget::File(file)) = spec.raw_target() {
+            let bytes = Self::raw_bytes(spec, session, &file)?;
+            Self::replace(base, &file, &bytes)?;
             writeln!(out, "wrote {}", file.display())?;
         }
         out.flush()?;
@@ -286,9 +317,9 @@ impl RunCommand {
     /// from here.
     fn discover(&self) -> Result<Project, Failure> {
         if let Some(file) = self.lone() {
-            return Project::file(file);
+            return Project::file_with(file, self.resolution);
         }
-        Locate::package(self.project.as_deref())
+        Locate::package(self.project.as_deref(), self.resolution)
     }
 
     /// The target, when it names a file.

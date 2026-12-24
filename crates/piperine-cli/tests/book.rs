@@ -15,6 +15,22 @@
 //! - `data-cli-exit="1"`: the block is standard output of a command that exits 1 (records printed before a failure stay);
 //! - `data-cli-written="<file>"`: the block is the file the command writes;
 //! - `data-cli-cache="empty"`: the command runs on a cache of its own, empty.
+//! - `data-cli-stdin="<line>|<line>"`: the lines the reader types, given to the command as its standard input;
+//! - `data-cli-path="<directory>"`: that directory of the project is first in the command's `PATH`, and its files
+//!   are executable;
+//! - `data-cli-varies="<start>"`: a line that starts so changes from run to run (the date of a raw file): the listing
+//!   holds that it is there, in its place, and every other line whole.
+//! - `data-cli-session="<name>"`: the listing is one step of a session. Its command runs after the earlier steps of
+//!   that session, in the Book's order, in one family of directories: the project of the session, written once as the
+//!   Book has it at the first step, with the other packages of the session beside it. Listings of one session that
+//!   follow each other with the same command are one step, run once: one shows what it prints, another a file it wrote;
+//! - `data-cli-beside="<project>"` on a step: the Book's project of that name is written beside the session's;
+//! - `data-cli-repository="<project>"` on a step: the Book's project of that name, as the Book has it at the step, is
+//!   committed on `main` of a git repository beside the session's project, the directory `<project>.git`. The Book
+//!   writes its URL as `https://example.com/acme/<project>.git`, and the commands read that address as the local
+//!   directory, by a `url.<directory>.insteadOf` of a git configuration of their own: no listing reaches the network.
+//!   The dates and the author of a commit are fixed, so its hash is the Book's;
+//! - `data-cli-before="<command>"` on a step: a command run right before the step's own, whose output no listing shows.
 //! A source file a listing needs is marked by an HTML comment right before its block,
 //! `<!-- cli-file: <path> -->`: `rc/benches/delayed.msl` is added to the copy of `examples/rc`,
 //! `lowpass/src/lib.msl` belongs to the project `lowpass`, `blinky.msl` is a lone file. Blocks
@@ -25,7 +41,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -195,15 +212,60 @@ impl ListingRun {
         if words.first() != Some(&"piperine") {
             return Err("a listing's command starts with `piperine`".into());
         }
+        if block.attribute("data-cli-session").is_some() {
+            return SessionRun::produce(all, block);
+        }
         let (_tmp, dir) = ListingRun::working_directory(all, block);
         let empty = tempfile::tempdir().expect("tmp");
         let cache = if block.attribute("data-cli-cache") == Some("empty") { empty.path() } else { CompileCache::shared().path() };
-        let out: Output = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
-            .args(&words[1..])
-            .current_dir(&dir)
-            .env("PIPERINE_CACHE_DIR", cache)
-            .output()
-            .unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()));
+        let mut command = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")));
+        command.args(&words[1..]).current_dir(&dir).env("PIPERINE_CACHE_DIR", cache);
+        if let Some(programs) = block.attribute("data-cli-path") {
+            command.env("PATH", ListingRun::path_with(&dir.join(programs))?);
+        }
+        let out = ListingRun::output_of(command, block.attribute("data-cli-stdin"))?;
+        ListingRun::claimed(block, &out, &dir)
+    }
+
+    /// The `PATH` of a listing with `data-cli-path`: the directory `programs` of its project, whose files are made
+    /// executable, in front of the `PATH` of the test.
+    fn path_with(programs: &Path) -> Result<std::ffi::OsString, String> {
+        use std::os::unix::fs::PermissionsExt;
+        let entries = std::fs::read_dir(programs).map_err(|error| format!("no directory {}: {error}", programs.display()))?;
+        for entry in entries {
+            let file = entry.map_err(|error| format!("an entry of {}: {error}", programs.display()))?.path();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).map_err(|error| format!("{}: {error}", file.display()))?;
+        }
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        std::env::join_paths(std::iter::once(programs.to_path_buf()).chain(std::env::split_paths(&rest))).map_err(|error| format!("no PATH: {error}"))
+    }
+
+    /// Runs `command` to its end. `typed` is `data-cli-stdin`: the lines the reader types, separated by `|`, given to
+    /// the command as its standard input; without it the command has none.
+    fn output_of(mut command: Command, typed: Option<&str>) -> Result<Output, String> {
+        let Some(typed) = typed else { return command.output().map_err(|error| format!("the command does not run: {error}")) };
+        let lines: String = typed.split('|').map(|line| format!("{}\n", line.trim())).collect();
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| format!("the command does not run: {error}"))?;
+        // the pipe is closed when the handle is dropped, which ends the input
+        let written = child.stdin.take().ok_or("the command has no standard input")?.write_all(lines.as_bytes());
+        let out = child.wait_with_output().map_err(|error| format!("the command does not end: {error}"))?;
+        written.map_err(|error| format!("the command read only part of its input: {error}"))?;
+        Ok(out)
+    }
+
+    /// `text` with each line that `data-cli-varies` names taken from the listing. The attribute is the start of a line
+    /// whose rest changes from run to run, such as the date of a raw file: the listing holds that such a line is there,
+    /// in its place, and holds every other line whole.
+    fn settled(block: &Block, text: &str) -> String {
+        let Some(start) = block.attribute("data-cli-varies") else { return text.to_string() };
+        let mut shown = block.text.lines().filter(|line| line.starts_with(start));
+        let lines: Vec<&str> = text.lines().map(|line| if line.starts_with(start) { shown.next().unwrap_or(line) } else { line }).collect();
+        lines.join("\n")
+    }
+
+    /// The text the listing `block` claims of the finished command `out`, run in `dir`: standard output, standard
+    /// error or the file written, or why the run is not what the listing claims.
+    fn claimed(block: &Block, out: &Output, dir: &Path) -> Result<String, String> {
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         let refused = block.attribute("data-cli-stream") == Some("stderr");
         let exit: i32 = match block.attribute("data-cli-exit") {
@@ -217,9 +279,9 @@ impl ListingRun {
         let text = match (refused, block.attribute("data-cli-written")) {
             (true, _) => stderr,
             (false, Some(file)) => std::fs::read_to_string(dir.join(file)).map_err(|e| format!("wrote no {file}: {e}"))?,
-            (false, None) => String::from_utf8(out.stdout).map_err(|_| "standard output is not text".to_string())?,
+            (false, None) => String::from_utf8(out.stdout.clone()).map_err(|_| "standard output is not text".to_string())?,
         };
-        Ok(text.trim_end_matches('\n').to_string())
+        Ok(ListingRun::settled(block, text.trim_end_matches('\n')))
     }
 
     /// `data-cli-lines="a-b"` (or `"a"`) of a listing: a range of its own lines, 1-based and
@@ -248,6 +310,122 @@ impl ListingRun {
             .find(|b| b.attribute("data-cli-output").is_some_and(|c| c.starts_with(prefix)))
             .unwrap_or_else(|| panic!("the Book has a listing of `{prefix}`"));
         ListingRun::produce(&all, block).unwrap_or_else(|why| panic!("`{prefix}`: {why}"))
+    }
+}
+
+/// A session of the Book: listings marked `data-cli-session`, whose commands run one after another in one family of
+/// directories under a temporary one.
+struct SessionRun;
+
+impl SessionRun {
+    /// The address the Book writes for the repository of `project`.
+    const ADDRESS: &'static str = "https://example.com/acme/";
+
+    /// The steps of the session of `block`, up to its own: the listings of the session in the Book's order, those
+    /// that follow each other with one command being one step.
+    fn steps<'book>(all: &'book [Block], block: &Block) -> Vec<Vec<&'book Block>> {
+        let session = block.attribute("data-cli-session");
+        let mut steps: Vec<Vec<&Block>> = Vec::new();
+        for listing in all.iter().filter(|b| b.at <= block.at && b.attribute("data-cli-output").is_some() && b.attribute("data-cli-session") == session) {
+            let same = steps.last().is_some_and(|step| step[0].attribute("data-cli-output") == listing.attribute("data-cli-output"));
+            if same {
+                steps.last_mut().expect("a step").push(listing);
+            } else {
+                steps.push(vec![listing]);
+            }
+        }
+        steps
+    }
+
+    /// Writes the Book's project `name`, as the Book has it before the offset `upto`, in `directory`.
+    fn write_project(all: &[Block], upto: usize, name: &str, directory: &Path) {
+        for (path, text) in &BookHtml::files_before(all, upto) {
+            match path.split_once('/') {
+                Some((head, rest)) if head == name => ListingRun::write(directory, rest, text),
+                _ => {}
+            }
+        }
+    }
+
+    /// `git <args>` in `directory`, with the author and the dates of the commit number `count`; its standard output.
+    fn git(directory: &Path, count: usize, args: &[&str]) -> Result<String, String> {
+        let date = format!("2026-01-01T00:00:{count:02}+00:00");
+        let done = Command::new("git")
+            .args(["-c", "user.name=Book", "-c", "user.email=book@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+            .args(args)
+            .current_dir(directory)
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date)
+            .output()
+            .map_err(|error| format!("git does not run: {error}"))?;
+        if !done.status.success() {
+            return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&done.stderr)));
+        }
+        Ok(String::from_utf8_lossy(&done.stdout).into_owned())
+    }
+
+    /// Commits the Book's project `name`, as the Book has it before `upto`, in the repository `<name>.git` of `family`,
+    /// when it differs from what the repository holds.
+    fn commit(all: &[Block], upto: usize, name: &str, family: &Path) -> Result<(), String> {
+        let directory = family.join(format!("{name}.git"));
+        let new = !directory.exists();
+        SessionRun::write_project(all, upto, name, &directory);
+        if new {
+            SessionRun::git(&directory, 0, &["init", "-q", "-b", "main"])?;
+        }
+        SessionRun::git(&directory, 0, &["add", "-A"])?;
+        if SessionRun::git(&directory, 0, &["status", "--porcelain"])?.trim().is_empty() {
+            return Ok(());
+        }
+        let count = if new { 1 } else { SessionRun::git(&directory, 0, &["rev-list", "--count", "HEAD"])?.trim().parse::<usize>().map_err(|error| format!("the count of commits: {error}"))? + 1 };
+        SessionRun::git(&directory, count, &["commit", "-q", "-m", &format!("{name}, commit {count}")]).map(|_| ())
+    }
+
+    /// `<command>` of the Book, run in `directory` with the session's cache and git configuration.
+    fn run(command: &str, directory: &Path, home: &Path) -> Result<Output, String> {
+        let words: Vec<&str> = command.split_whitespace().collect();
+        if words.first() != Some(&"piperine") {
+            return Err(format!("`{command}`: a session's command starts with `piperine`"));
+        }
+        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
+            .args(&words[1..])
+            .current_dir(directory)
+            .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("config"))
+            .output()
+            .map_err(|error| format!("cannot run `{command}`: {error}"))
+    }
+
+    /// Runs the session of `block` up to its step; the text the listing claims of that step, or why a step is not
+    /// what its listing claims.
+    fn produce(all: &[Block], block: &Block) -> Result<String, String> {
+        let project = block.attribute("data-cli-project").ok_or("a session names its project with `data-cli-project`")?;
+        let tmp = tempfile::tempdir().map_err(|error| format!("no temporary directory: {error}"))?;
+        let family = tmp.path().canonicalize().map_err(|error| format!("no canonical path: {error}"))?;
+        let (directory, home) = (family.join(project), family.join("home"));
+        ListingRun::write(&home, ".gitconfig", &format!("[url \"{}/\"]\n\tinsteadOf = {}\n", family.display(), SessionRun::ADDRESS));
+        let steps = SessionRun::steps(all, block);
+        SessionRun::write_project(all, steps[0][0].at, project, &directory);
+        for step in &steps {
+            let first = step[0];
+            if let Some(beside) = first.attribute("data-cli-beside") {
+                SessionRun::write_project(all, first.at, beside, &family.join(beside));
+            }
+            if let Some(repository) = first.attribute("data-cli-repository") {
+                SessionRun::commit(all, first.at, repository, &family)?;
+            }
+            if let Some(before) = first.attribute("data-cli-before") {
+                SessionRun::run(before, &directory, &home)?;
+            }
+            let command = first.attribute("data-cli-output").expect("a step is a listing");
+            let out = SessionRun::run(command, &directory, &home)?;
+            if step.iter().any(|listing| listing.at == block.at) {
+                return ListingRun::claimed(block, &out, &directory);
+            }
+            ListingRun::claimed(first, &out, &directory).map_err(|why| format!("the earlier step `{command}`: {why}"))?;
+        }
+        Err("the listing is no step of its session".into())
     }
 }
 
@@ -352,6 +530,37 @@ fn the_plot_in_the_chapter_is_the_file_the_binary_writes() {
 }
 
 #[test]
+fn the_raw_file_of_the_chapter_loads_in_ngspice() {
+    // CLP-11 AC 1: the chapter's ngspice session is run. The listing marked `data-ngspice-output` holds the lines its
+    // commands make ngspice print; the file they load, `data-ngspice-file`, is written by the Book's own listing of
+    // that file, on a copy of `examples/rc`. ngspice is on `PATH`, as for the parity targets
+    let html = BookHtml::content();
+    let blocks = BookHtml::blocks(&html);
+    let session = blocks.iter().find(|block| block.attribute("data-ngspice-output").is_some()).expect("the chapter shows an ngspice session");
+    let file = session.attribute("data-ngspice-file").expect("the session names the file it loads");
+    let writer = blocks.iter().find(|block| block.attribute("data-cli-written") == Some(file)).expect("a listing writes the file the session loads");
+    let words: Vec<&str> = writer.attribute("data-cli-output").expect("a listing names its command").split_whitespace().collect();
+    let tmp = tempfile::tempdir().expect("tmp");
+    let dir = tmp.path().join("rc");
+    ListingRun::copy_tree(&BookHtml::repository().join("examples/rc"), &dir);
+    let mut command = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")));
+    command.args(&words[1..]).current_dir(&dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path());
+    let wrote = command.output().expect("run piperine");
+    assert_eq!(wrote.status.code(), Some(0), "stderr:\n{}", String::from_utf8_lossy(&wrote.stderr));
+    let typed = format!("{}|quit", session.attribute("data-ngspice-output").expect("the commands of the session"));
+    let mut ngspice = Command::new("ngspice");
+    ngspice.arg("-p").current_dir(&dir);
+    let answered = ListingRun::output_of(ngspice, Some(&typed)).unwrap_or_else(|why| panic!("ngspice: {why}"));
+    let printed = String::from_utf8_lossy(&answered.stdout).into_owned();
+    // ngspice pads its columns with blanks and tabs, and rules the header off with a line of dashes: the listing
+    // holds the words of each line it shows, in ngspice's order
+    let words_of = |text: &str| -> Vec<Vec<String>> { text.lines().map(|line| line.split_whitespace().map(str::to_string).collect::<Vec<String>>()).filter(|line| !line.is_empty() && !line.iter().all(|word| word.chars().all(|c| c == '-'))).collect() };
+    let (shown, all) = (words_of(&session.text), words_of(&printed));
+    assert!(!shown.is_empty(), "the session shows what ngspice prints");
+    assert!(all.windows(shown.len()).any(|window| window == shown.as_slice()), "ngspice does not print the lines of the listing:\n--- the Book\n{}\n--- ngspice\n{printed}", session.text);
+}
+
+#[test]
 fn the_chapter_shows_fmt_and_says_comments_stay() {
     // CLI-19 AC 12: `piperine fmt` and `piperine fmt --check` in code spans, and a sentence
     // saying comments are kept
@@ -422,8 +631,8 @@ fn every_cli_listing_of_the_book_is_what_the_binary_prints() {
     // selects the lines the page shows, so a line it leaves out is held all the same
     let all: Vec<&Checked> = HeldListings::checked().iter().collect();
     let commands = HeldListings::hold(&all);
-    // the Book shows 103 listings of the binary (thirty-five are the looks, the sweeps, the slopes, the searches and the Monte Carlo runs of Part 4, chapters 35 to 39, fifteen of them new with the part's five chapters; three are the sweep, the Monte Carlo run and the sizing of chapter 11; four are the current of a part, the Fourier table, the `sp` run and the operating-point variables of chapter 15; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 102 are held here
-    assert_eq!(commands.len(), 102, "the Book shows {} listings: {commands:?}", commands.len());
+    // the Book shows 119 listings of the binary (four are the text plot, the raw file, the shell and the command of the reader's own of chapter 15; twelve are the steps of the session `tuner` of chapter 12, the dependencies kept from the command line; thirty-five are the looks, the sweeps, the slopes, the searches and the Monte Carlo runs of Part 4, chapters 35 to 39, fifteen of them new with the part's five chapters; three are the sweep, the Monte Carlo run and the sizing of chapter 11; four are the current of a part, the Fourier table, the `sp` run and the operating-point variables of chapter 15; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 118 are held here
+    assert_eq!(commands.len(), 118, "the Book shows {} listings: {commands:?}", commands.len());
     let html = BookHtml::content();
     let (from, to) = BookHtml::span_of(&html, "cli");
     assert!(all.iter().any(|c| c.at >= from && c.at < to) && all.iter().any(|c| c.at < from), "listings of chapter `cli` and of the other chapters are held");
@@ -469,7 +678,7 @@ fn the_chapter_lists_commands_keys_flags_codes() {
     let html = BookHtml::chapter(&BookHtml::content(), "cli");
     let spans = BookHtml::code_spans(&html);
     let has = |s: &str| spans.iter().any(|span| span == s || span.starts_with(&format!("{s} ")));
-    for command in ["new", "check", "run", "test", "build", "fmt", "clean"] {
+    for command in ["new", "check", "run", "test", "build", "fmt", "clean", "add", "repl"] {
         assert!(has(&format!("piperine {command}")), "the chapter names `piperine {command}`");
     }
     let keys = [
@@ -491,6 +700,8 @@ fn the_chapter_lists_commands_keys_flags_codes() {
         ("csv", "--csv"),
         ("records", "--records"),
         ("plot", "--plot"),
+        ("raw", "--raw"),
+        ("raw_format", "--raw-format"),
         ("all_checks", "--all-checks"),
     ];
     for (key, flag) in keys {

@@ -44,12 +44,13 @@ fn the_binary_is_named_piperine() {
 
 #[test]
 fn help_lists_exactly_the_commands() {
-    // CLI-01 AC 5, HII-11 and PYH-17: exactly `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`, `info` and `py`, exit 0
+    // CLI-01 AC 5, HII-11 and PYH-17: exactly `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`, `info` and `py`, and
+    // CLP-12 AC 2: `add`, `remove`, `tree`, `update` and `repl`, exit 0
     let out = PiperineProcess::piperine(&["--help"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     let mut listed = HelpText::commands_listed(&PiperineProcess::text(&out.stdout));
     listed.sort();
-    let mut want = ["check", "build", "run", "test", "new", "clean", "fmt", "info", "py"].map(str::to_string).to_vec();
+    let mut want = ["check", "build", "run", "test", "new", "clean", "fmt", "info", "py", "add", "remove", "tree", "update", "repl"].map(str::to_string).to_vec();
     want.sort();
     assert_eq!(listed, want, "{}", PiperineProcess::text(&out.stdout));
 }
@@ -67,7 +68,8 @@ fn help_lists_the_commands_and_version_prints_the_version() {
     // the Book's cli~3cd92481: `piperine --help` lists the commands and `piperine --version` prints the version
     let help = PiperineProcess::piperine(&["--help"]);
     assert_eq!(help.status.code(), Some(0), "{}", PiperineProcess::text(&help.stderr));
-    assert_eq!(HelpText::commands_listed(&PiperineProcess::text(&help.stdout)).len(), 9, "{}", PiperineProcess::text(&help.stdout));
+    // nine commands, and the five of cli-packages
+    assert_eq!(HelpText::commands_listed(&PiperineProcess::text(&help.stdout)).len(), 14, "{}", PiperineProcess::text(&help.stdout));
     let version = PiperineProcess::piperine(&["--version"]);
     assert_eq!(version.status.code(), Some(0), "{}", PiperineProcess::text(&version.stderr));
     assert_eq!(PiperineProcess::text(&version.stdout), format!("piperine {}\n", WorkspaceManifest::workspace_version()));
