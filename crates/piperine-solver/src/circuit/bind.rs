@@ -25,6 +25,7 @@ use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInst
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
+use piperine_digital_solver::array::{ArrayInitialValue, ElementRunInitialValue};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
@@ -267,6 +268,16 @@ impl NameMap {
     /// the net in the error of a window that falls outside them.
     pub fn slot_bytes(&self, slot: u32, net: &str, net_bytes: &[u8], size: u32) -> Result<Vec<u8>> {
         Self::window_bytes(net, self.slot_windows[slot as usize], net_bytes, size)
+    }
+
+    /// The bytes slot `slot` starts with, `spec` being its net: what its elements start at when some of an array net's start
+    /// at bytes of their own, else the net's seed (`slot_bytes`).
+    pub(crate) fn initial_slot_bytes(&self, slot: u32, spec: &DigitalNetSpec) -> Result<Vec<u8>> {
+        if spec.element_runs.is_empty() {
+            return self.slot_bytes(slot, &spec.name, &spec.initial_value, spec.size);
+        }
+        let (first, length) = self.slot_windows[slot as usize].map_or((0, spec.count), |(first, length)| (u64::from(first), u64::from(length)));
+        Ok(spec.initial_elements(first, length))
     }
 
     /// The bytes of `window` of `net_bytes`, the bytes of a whole net `net` of `size` bytes an element: all of them for no window. An
@@ -742,21 +753,19 @@ impl BindNets {
         self.specs.len() - 1
     }
 
-    /// Folds what `pin` says of its net (P7 flags, `STRUCTURAL`, `init`) in.
-    fn merge(&mut self, net: usize, pin: &BindPin<'_>) {
+    /// Folds what `pin` says of its net (P7 flags, `STRUCTURAL`, `init`) in. A pin on the elements `window` of an array net
+    /// says what those start at, and nothing of the others.
+    fn merge(&mut self, net: usize, pin: &BindPin<'_>, window: Option<(u64, u64)>) {
         let spec = &mut self.specs[net];
         spec.quiet |= pin.has(DiscretePinFlag::Untracked);
         spec.record |= pin.has(DiscretePinFlag::RecordStream);
         spec.relax |= pin.has(DiscretePinFlag::RelaxedLoopAllowed);
         spec.structural |= pin.has(DiscretePinFlag::Structural);
-        // a scalar pin on one element of an array net says nothing of the other elements' initial value
-        let element_pin = spec.count > 0 && pin.element_count == 0;
-        if let Some(initial) = pin.initial_value
-            && spec.initial_value.is_empty()
-            && !pin.is_parameter()
-            && !element_pin
-        {
-            spec.initial_value = initial.to_vec();
+        let Some(initial) = pin.initial_value.filter(|_| !pin.is_parameter()) else { return };
+        match window {
+            Some((first, length)) => spec.element_runs.give(first, ElementRunInitialValue { length, initial_value: ArrayInitialValue::of(initial, spec.size) }, spec.size),
+            None if spec.initial_value.is_empty() => spec.initial_value = initial.to_vec(),
+            None => {}
         }
     }
 
@@ -1185,7 +1194,7 @@ impl Bind<'_> {
             _ => (self.global_pin(input.path, pin)?, None),
         };
         if let Some(n) = net {
-            self.nets.merge(n, pin);
+            self.nets.merge(n, pin, window);
         }
         let site = match (net, window) {
             (None, _) => BoundNet::Absent,
@@ -1381,7 +1390,7 @@ impl Bind<'_> {
             .enumerate()
             .map(|(slot, id)| {
                 let spec = &self.nets.specs[id.0 as usize];
-                names.slot_bytes(slot as u32, &spec.name, &spec.initial_value, spec.size).map(|bytes| (slot as u32, bytes))
+                names.initial_slot_bytes(slot as u32, spec).map(|bytes| (slot as u32, bytes))
             })
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);

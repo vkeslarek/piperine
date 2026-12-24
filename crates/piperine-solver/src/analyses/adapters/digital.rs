@@ -132,8 +132,10 @@ impl DigitalSolverAdapter {
             .enumerate()
             .map(|(slot, n)| {
                 let spec = &digital.plan().nets[n.0 as usize];
-                let whole = written(*n).or_else(|| bound.analysis_value(*n, &spec.initial_value, analyses)).unwrap_or_else(|| spec.initial_value.clone());
-                NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size)
+                match written(*n).or_else(|| bound.analysis_value(*n, &spec.initial_value, analyses)) {
+                    Some(whole) => NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size),
+                    None => names.initial_slot_bytes(slot as u32, spec),
+                }
             })
             .collect::<Result<Vec<_>>>()?;
         let mut net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>> = HashMap::new();

@@ -242,6 +242,7 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
+        self.digital().release_handed_defaults();
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);
         self.digital().compose_field_definitions(&name);
