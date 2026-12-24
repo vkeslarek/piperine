@@ -1,0 +1,5 @@
+//! items: 22/4
+//! expect: refuse E0125 at 4:23
+// §22 rule 4: `extern "intrinsic"` outside `std` is `E0125`.
+extern "intrinsic" fn twice(x: f64) -> f64;
+module Top() {}

@@ -1,0 +1,12 @@
+//! items: 22.1.6/3
+//! expect: run dc sweep=vin from=1.0 to=2.0 step=0.5
+//! checks: 22.1.6/3
+
+module Top() {
+    vin: f64 = 1.0;
+    signal a: Electrical;
+}
+analog for Top { v(a) +> vin; }
+digital for Top {
+    on init() { require("22.1.6/3", v(a) == 1.0); }
+}

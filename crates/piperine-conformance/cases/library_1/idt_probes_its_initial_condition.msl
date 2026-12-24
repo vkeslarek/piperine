@@ -1,0 +1,7 @@
+//! items: 22.2.8/4
+//! expect: accept
+// §22.2.8 rule 4: `ic` and `x` are operands, so they may probe.
+module Top() {
+    signal a: Electrical;
+    let y = idt(0.0, Some(v(a)));
+}

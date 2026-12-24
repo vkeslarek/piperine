@@ -1,0 +1,7 @@
+//! items: 22.1.5/5
+//! expect: refuse E0161 at 6:15
+// §22.1.5 rule 5: `rise` and `fall` do not exist on `Bit<T>` for a `T` other than `bool` and `Logic`.
+module Top() {
+    signal a: Bit<u8> = 0;
+    let e = a.rise();
+}

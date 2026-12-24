@@ -1,173 +1,173 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
-22/1		843098a120375a2b			
-22/2		46bad172c3ff863c			
-22/3		e01b488e72fe921f			proposed: test:piperine-language/types_values::explicit::a_project_function_named_like_an_intrinsic_is_an_ordinary_function
-22/4		84b22fe5ada6bfd8			
-22/5		af1c68e92e6b0761			
-22/6		21ea91db06d30866			
-22/7		fbc1a66c7cb4bee2			
-note 22/1		6bce1edfb6ac2e47			
-note 22/2		31f6a660acc50c72			
-22.1.1/1		686c6e91e596fc93			proposed: test:piperine-parity/source_stdlib::logic::logic_lays_out_two_planes
-22.1.1/2		2854c9d290e74dce			proposed: test:piperine-language/types_values::explicit::the_types_that_have_a_default
-22.1.1/3		b8c0772fbb38da55			proposed: test:piperine-parity/source_stdlib::logic::at_gives_the_state_of_one_level
-22.1.1/4		a383e1e7acc7f8d3			proposed: test:piperine-parity/source_stdlib::logic::the_four_tests_of_a_logic
-22.1.1/5		9a930916e78265e0			proposed: test:piperine-parity/source_stdlib::logic::a_logic_converts_to_an_option_of_bits;test:piperine-parity/source_stdlib::logic::to_volts_gives_the_level_of_each_state
-22.1.1/6		09522014d09d95bf			proposed: test:piperine-parity/source_stdlib::logic::a_binary_value_converts_to_logic
-22.1.1/7		8b54f034d17c2108			
-22.1.1/8		09d14d8dd795692e			
-note 22.1.1/1		af6a2841ff61ce76			
-22.1.2/1		844d0e9fd8e1622d			
-22.1.2/2		23434c6c3e43d5d1			proposed: test:piperine-parity/source_stdlib::logic::shifts_move_states_and_fill_with_zero;test:piperine-parity/source_structure::generics::encode_and_decode_run_at_every_layout
-22.1.2/3		e1dc17908e444606			proposed: test:piperine-parity/source_stdlib::logic::a_logic_and_a_binary_value_combine_level_by_level
-22.1.2/4		60b0dcbb49e90f3d			proposed: test:piperine-parity/source_stdlib::logic::equality_of_logic_is_a_logic
-22.1.2/5		e03e2fdf581f13c0			proposed: test:piperine-language/types_values::operators::deriving_partial_eq_over_a_logic_is_e0187
-22.1.2/6		50e9c386fc1cb537			
-22.1.3/1		574628ba61e76fc4			proposed: test:piperine-language/types_values::explicit::a_cast_into_a_sequence_that_holds_an_enum_is_typed;test:piperine-parity/source_structure::generics::a_cast_to_a_tuple_holding_an_enum_runs
-22.1.3/2		07fd163faf40b816			proposed: test:piperine-language/elab_structure::generics::cast_between_widths_is_e0127_naming_both_types
-22.1.3/3		f5d5912a8d945dc7			
-22.1.4/1		b50fad760129a77e			proposed: test:piperine-parity/source_stdlib::logic::same_compares_the_four_states
-22.1.4/2		5024e6ab428e84a5			proposed: test:piperine-api/host::host_patterns::a_bad_character_and_a_wrong_length_are_e0702;test:piperine/book::core_std::e0702_is_raised_for_a_pattern_with_another_character_or_another_length;test:piperine-language/elab_digital::carrier_arrays::a_logic_literal_is_a_carriers_initial_value
-22.1.4/3		891b3c54fb48a82c			proposed: test:piperine-api/host::host_patterns::a_pattern_lays_out_its_two_planes_highest_level_first
-note 22.1.4/1		0aa9a1a183c7e54c			
-22.1.5/1		de8f4f18e54ee598			
-22.1.5/2		487c0975cab162d8			
-22.1.5/3		80671c55f4cfbc3b			
-22.1.5/4		bfe4e08efdc76f63			
-22.1.5/5		4204f437827231a8			
-22.1.6/1		428767f2a5ca9884			
-22.1.6/2		26e74729ff5cb6a6			
-22.1.6/3		704f585b30f0c61c			
-22.1.6/4		eb2067c42d142db3			
-22.1.6/5		4b8c3a1e02470283			
-22.1.6/6		ad1c997ca69b2f8c			
-22.1.7/1		aaadf1465b7d36e4			
-22.1.7/2		ee96a2a066fd811c			
-22.1.7/3		ed1a5dd148a2ee8b			
-22.1.7/4		3ba9d5a630a95b4e			
-22.1.7/5		75a941fabe92fd94			
-22.1.8/1		ed99ca9c698b676d			
-22.1.8/2		8c9c366aef7568dd			
-22.1.8/3		805212107029fad8			
-22.1.8/4		3c937cb2f95bada9			
-22.1.8/5		f653742f4429000c			
-22.1.8/6		9353788a79febb6e			
-22.1.9/1		eca5d28c26310750			
-22.1.9/2		2c466e35f00ebe64			
-22.1.9/3		b07fce4f4816342f			proposed: test:piperine-language/std::every_number_type_implements_its_operators
-22.1.9/4		3294433ca8ed1dbf			
-22.1.9/5		00f5ba593d025f28			
-22.2.1/1		ba6d8c184004ee50			
-22.2.1/2		28e256338129f2f4			
-22.2.1/3		5754afe6b312dfdd			
-22.2.1/4		1d876de7debc2897			
-22.2.2/1		c8176f00449f83ad			
-22.2.2/2		15b6ed658e203985			
-22.2.2/3		34e4327740e70620			
-22.2.3/1		e5dcc63c1b91c11a			
-22.2.3/2		e40ec44ba5224d32			
-22.2.3/3		f482fb7f71c1e8b9			
-22.2.3/4		7ba0b1cc2cb4c5f1			
-note 22.2.3/1		66855b03f9453cb3			
-22.2.4/1		28c863a0993ab585			
-22.2.4/2		196174eabfcf3c14			
-22.2.4/3		73c78e03341b3192			proposed: test:piperine-parity/source_behavior::limited_exponential::limexp_and_pnjlim_diodes_agree_at_the_operating_point;test:piperine-parity/source_behavior::limited_exponential::limexp_moves_its_argument_at_most_one_per_iteration
-22.2.4/4		0765a8e6c5aec67b			
-22.2.4/5		e2ca51720bb23e92			proposed: test:piperine-parity/source_behavior::limited_exponential::the_derivative_of_limexp_is_limexp
-note 22.2.4/1		4c9bb7afad2a9c83			
-22.2.5/1		0175aefa318dc772			
-22.2.5/2		ea893afb5984addd			
-22.2.5/3		f6a15ea89c26d38e			
-22.2.5/4		5a95e040ec2e8761			
-22.2.5/5		39f72bc0eaf93eac			
-22.2.6/1		af407f6c1111d066			
-22.2.6/2		d7ac15b262380aea			
-22.2.6/3		e97e19a198b75788			
-22.2.6/4		d483477e607797e1			
-22.2.6/5		c6b3fc93dace28b0			
-22.2.7/1		6917646a6f7f3fa7			
-22.2.7/2		7e4d390a62155f18			
-22.2.7/3		ed73a78e2c529034			
-22.2.7/4		5945757ff1876806			
-22.2.7/5		e0c1057f49ed5fb5			
-22.2.8/1		51b27a217e8db7e9			
-22.2.8/2		8e5fb0552f28fcaa			
-22.2.8/3		5bcd7c32a65072bc			
-22.2.8/4		aa64144f5cd38e38			
-22.2.8/5		63b77b81c3276c30			
-22.2.8/6		dc47fcf465868c37			
-22.2.8/7		ad480da4ccf19f2b			
-22.2.8/8		0f0e86f5d74d660e			
-22.2.8/9		18bc1edc8cf33d2a			
-22.2.9/1		c316374a5fc3877a			
-22.2.9/2		badb3f034c2a095f			
-22.2.9/3		158bc92c4dd0ed3d			
-22.2.9/4		595128294d00d71d			
-22.2.9/5		f89bb94f38d3214d			
-22.2.9/6		649a835a60e16843			
-22.2.9/7		2e985161c419dd1b			
-22.2.10/1		f6a64abb82cab6dd			
-22.2.10/2		d964a2d067b2b617			
-22.2.10/3		eab1b98892707341			
-22.2.10/4		c9216c487e4970b8			
-22.2.10/5		93449c43e2c78127			
-22.2.11/1		e78336d02c3e0816			
-22.2.11/2		42da429cfe34416d			
-22.2.11/3		bc11459d90f705f8			
-22.2.11/4		294716cfdcd36767			
-22.2.11/5		af5ded22f5c73445			
-22.2.11/6		dce875b2d67cf594			
-22.2.11/7		0fe06d6fdb6c23f5			
-22.2.11/8		322d8679ac382643			
-22.2.11/9		d7df3106c0549ac4			
-22.2.11/10		f27410d6bbfb078d			
-22.2.11/11		dd9cb9d2e94f4c1b			
-22.2.11/12		cc5066f7876fd23b			
-note 22.2.12/1		9cc5aa2b33879ab7			
-note 22.2.12/2		0ce0c55adfe88d00			
-22.2.12/1		873799f073574416			
-22.2.12/2		0df5a02c6c5720c4			
-22.2.12/3		d92efa1c7062760e			
-22.2.12/4		d644c2fc768972d6			
-22.2.12/5		8c1fa0a70e1661fc			
-22.2.12/6		6ea224b2cfaef1ee			
-22.2.12/7		939984961858d3fc			
-22.2.12/8		6f4487625d1d4636			
-22.2.12/9		068f1b5f1f5e5067			
-22.2.12/10		da019607241b6ec9			
-22.2.12/11		3d5fa720bda7db08			
-22.2.13/1		a1e5d754b5cf0071			
-22.2.13/2		51d39a18f0992b6e			
-22.2.13/3		b950ad4c3b7e2190			
-22.2.13/4		20a5669612f819d7			
-note 22.2.13/1		2247ed73afeae881			
-22.2.14/1		e8427b780d31c68a			
-22.2.14/2		08cd6016613ebcd4			
-22.2.14/3		249bccfe376b0e3f			
-22.2.14/4		166da71bb9ae1eea			
-22.2.14/5		61db146ff0f65719			
-22.2.14/6		0116c6c3d5ff0b20			
-22.2.14/7		7b6971c5895c4e8a			
-note 22.2.14/1		622b66c8731e4a47			
-22.2.15/1		97d3b534addff35b			proposed: test:piperine-language/elab_structure::files::non_increasing_abscissae_are_e0704
-22.2.15/2		17eb58476d504666			
-22.2.15/3		36380da03627a9db			proposed: test:piperine-parity/source_io::tables::extrapolation_capacitance_and_inductance_at_each_end;test:piperine-language/msl::errors::diag04_ac1_primary_span_diagnostic_std_file_print_text
-22.2.15/4		8bb76c4d24c665be			proposed: test:piperine-language/elab_structure::files::a_bad_control_string_is_e0703
-22.2.15/5		f11e589dc0462ec6			proposed: test:piperine-ir/model::operators::the_derivative_of_a_table_is_its_slope_then_each_next_derivative;test:piperine-parity/source_behavior::derivative::ddx_through_a_table_is_the_slope_of_the_table
-22.2.15/6		119754bd03f4180a			proposed: test:piperine-api/session::project::diag04_ac5_e0705_reported_input_file_message_carry_file;test:piperine-parity/source_io::tables::extrapolation_error_outside_is_e0705
-22.2.15/7		f7fc9dc7e6c182aa			
-22.2.15/8		49b2fba74e73d716			
-note 22.2.15/1		52c955ddb87c7d52			
-22.2.16/1		6c6c9276e2c30c7f			
-22.2.16/2		47cae0431d71842e			
-note 22.2.16/1		41cbc703ec3f865a			
-22.2.17/1		9f8ff8bd537659a4			
-22.2.17/2		134b1ef4eb4ea8e7			
-22.2.17/3		745d995923c0bb09			proposed: test:piperine-parity/source_values::aggregates::normal_with_zero_sigma_returns_the_mean
-22.2.17/4		1c61fccc52c481b0			proposed: test:piperine-parity/source_values::aggregates::the_jitter_clock_repeats_with_its_seed
-note 22.2.17/1		b5fbbe0424c5aca5			
-22.2.18/1		018ca68729394e18			
-22.2.18/2		ee7e1afb58fe3fdd			
-22.2.18/3		30c42a22b7244159			
-22.2.18/4		f862b5190667c235			
+22/1	refusable	843098a120375a2b	test:piperine-language/std::library::prelude_exports_equal_the_index	case:library_1/spice_needs_a_path.msl	
+22/2	definition	46bad172c3ff863c	-	-	see 16.2/1; behaviour per analysis follows from the definition
+22/3	refusable	e01b488e72fe921f	case:library_1/values_at_start.msl	case:library_1/gnd_is_taken.msl	
+22/4	refusable	84b22fe5ada6bfd8	test:piperine-language/pom::resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report	case:library_1/intrinsic_outside_std.msl	
+22/5	definition	af1c68e92e6b0761	-	-	see 22.1.1/1; a statement about the tables of this part
+22/6	value	21ea91db06d30866	test:piperine-language/std::on_demand::a_design_that_names_no_item_of_a_namespace_does_not_read_its_file;test:piperine-language/std::on_demand::a_path_into_a_namespace_reads_its_file_and_not_the_files_of_its_own_namespaces	value	
+22/7	value	fbc1a66c7cb4bee2	test:piperine-language/pom::resolve::name01_ac4_std_item_named_short_name_full_path	value	
+note 22/1	definition	6bce1edfb6ac2e47	-	-	see 22.1.4/3; an implementation choice observably equal to the definition
+note 22/2	value	31f6a660acc50c72	test:piperine-language/std::library::prelude_exports_equal_the_index	value	
+22.1.1/1	value	686c6e91e596fc93	test:piperine-parity/source_stdlib::logic::logic_lays_out_two_planes	value	
+22.1.1/2	value	2854c9d290e74dce	case:library_1/values_at_start.msl	value	
+22.1.1/3	value	b8c0772fbb38da55	test:piperine-parity/source_stdlib::logic::at_gives_the_state_of_one_level;case:library_1/values_at_start.msl	value	
+22.1.1/4	value	a383e1e7acc7f8d3	test:piperine-parity/source_stdlib::logic::the_four_tests_of_a_logic	value	
+22.1.1/5	value	9a930916e78265e0	test:piperine-parity/source_stdlib::logic::a_logic_converts_to_an_option_of_bits;test:piperine-parity/source_stdlib::logic::to_volts_gives_the_level_of_each_state	value	
+22.1.1/6	value	09522014d09d95bf	test:piperine-parity/source_stdlib::logic::a_binary_value_converts_to_logic	value	
+22.1.1/7	refusable	8b54f034d17c2108	test:piperine-parity/source_stdlib::logic::a_logic_converts_to_an_option_of_bits	case:library_1/logic_no_addition.msl;case:library_1/logic_no_ordering.msl	
+22.1.1/8	definition	09d14d8dd795692e	-	-	see 22.1.1/1; the four states are those of the planes
+note 22.1.1/1	definition	af6a2841ff61ce76	-	-	see 22.1.1/1; why two planes
+22.1.2/1	value	844d0e9fd8e1622d	test:piperine-parity/source_stdlib::logic::and_follows_the_four_state_table;test:piperine-parity/source_stdlib::logic::or_follows_the_four_state_table;test:piperine-parity/source_stdlib::logic::xor_follows_the_four_state_table;test:piperine-parity/source_stdlib::logic::not_follows_the_four_state_table	value	
+22.1.2/2	value	23434c6c3e43d5d1	test:piperine-parity/source_stdlib::logic::shifts_move_states_and_fill_with_zero	value	
+22.1.2/3	value	e1dc17908e444606	test:piperine-parity/source_stdlib::logic::a_logic_and_a_binary_value_combine_level_by_level	value	
+22.1.2/4	refusable	60b0dcbb49e90f3d	test:piperine-parity/source_stdlib::logic::equality_of_logic_is_a_logic	case:library_1/logic_widths_differ.msl	
+22.1.2/5	refusable	e03e2fdf581f13c0	case:library_1/derive_partial_eq_without_logic.msl	test:piperine-language/types_values::operators::deriving_partial_eq_over_a_logic_is_e0187	
+22.1.2/6	definition	50e9c386fc1cb537	-	-	see 22.1.4/1, 22.1.1/4; the ways a model decides
+22.1.3/1	value	574628ba61e76fc4	test:piperine-parity/source_structure::generics::a_cast_to_a_tuple_holding_an_enum_runs;case:library_1/values_at_start.msl	value	
+22.1.3/2	refusable	07fd163faf40b816	test:piperine-parity/source_structure::generics::a_cast_to_a_tuple_holding_an_enum_runs	test:piperine-language/elab_structure::generics::cast_between_widths_is_e0127_naming_both_types	
+22.1.3/3	definition	f5d5912a8d945dc7	-	-	see 22.1.3/1; how a definition writes it
+22.1.4/1	value	b50fad760129a77e	test:piperine-parity/source_stdlib::logic::same_compares_the_four_states	value	
+22.1.4/2	refusable	5024e6ab428e84a5	test:piperine-parity/source_stdlib::logic::logic_reads_a_four_state_pattern;test:piperine-parity/source_stdlib::logic::logic_and_matches_bits_give_the_table_values	test:piperine-api/host::host_patterns::a_bad_character_and_a_wrong_length_are_e0702;test:piperine-parity/source_stdlib::logic::logic_reads_a_four_state_pattern	
+22.1.4/3	value	891b3c54fb48a82c	test:piperine-parity/source_stdlib::logic::logic_reads_a_four_state_pattern	value	
+note 22.1.4/1	definition	0aa9a1a183c7e54c	-	-	see 22.1.4/2, 22.1.4/3; why the two are intrinsic
+22.1.5/1	value	de8f4f18e54ee598	test:piperine-parity/source_stdlib::logic::a_logic_bit_rises_into_one_and_falls_into_zero;test:piperine-parity/source_values::explicit::an_edge_is_a_transition	value	
+22.1.5/2	value	487c0975cab162d8	test:piperine-parity/source_values::explicit::a_carrier_that_starts_high_has_not_risen	value	
+22.1.5/3	value	80671c55f4cfbc3b	case:library_1/events_in_time.msl	value	
+22.1.5/4	value	bfe4e08efdc76f63	case:library_1/events_in_time.msl	value	
+22.1.5/5	refusable	4204f437827231a8	test:piperine-parity/source_stdlib::logic::a_logic_bit_rises_into_one_and_falls_into_zero	case:library_1/edge_of_a_number.msl	
+22.1.6/1	value	428767f2a5ca9884	case:library_1/events_in_time.msl	value	
+22.1.6/2	value	26e74729ff5cb6a6	test:piperine-parity/source_values::explicit::a_carrier_that_starts_high_has_not_risen	value	
+22.1.6/3	value	704f585b30f0c61c	case:library_1/init_once_in_a_sweep.msl	value	
+22.1.6/4	definition	eb2067c42d142db3	-	-	see 16.4/2; no init() in an analysis run at a transient's last instant
+22.1.6/5	value	4b8c3a1e02470283	case:library_1/events_in_time.msl	value	
+22.1.6/6	value	ad1c997ca69b2f8c	case:library_1/events_in_time.msl	value	
+22.1.7/1	value	aaadf1465b7d36e4	test:piperine-parity/source_execution::time::every_from_the_standard_library_fires_once_per_period	value	
+22.1.7/2	value	ee96a2a066fd811c	test:piperine-parity/source_execution::time::every_from_the_standard_library_fires_once_per_period	value	
+22.1.7/3	value	ed1a5dd148a2ee8b	case:library_1/events_in_time.msl	value	
+22.1.7/4	value	3ba9d5a630a95b4e	case:library_1/values_at_rest.msl	value	
+22.1.7/5	definition	75a941fabe92fd94	-	-	see 16.4/1; a continued transient keeps state and the armed time
+22.1.8/1	value	ed99ca9c698b676d	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
+22.1.8/2	value	8c9c366aef7568dd	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
+22.1.8/3	value	805212107029fad8	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
+22.1.8/4	refusable	3c937cb2f95bada9	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	case:library_1/since_of_a_node.msl	
+22.1.8/5	refusable	f653742f4429000c	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	case:library_1/since_in_a_definition.msl	
+22.1.8/6	value	9353788a79febb6e	case:library_1/events_in_time.msl	value	
+22.1.9/1	refusable	eca5d28c26310750	test:piperine-language/std::fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f;case:library_1/values_at_start.msl	test:piperine-language/std::fixed_point::fix01_ac4_two_fixed_values_different_f_added_compared	
+22.1.9/2	value	2c466e35f00ebe64	test:piperine-language/std::fixed_point::fix01_ac2_sfix_16_4_2_5_evaluated_value	value	
+22.1.9/3	refusable	b07fce4f4816342f	test:piperine-language/std::fixed_point::fix01_ac3_two_fixed_values_equal_n_f_added	test:piperine-language/std::fixed_point::fix01_ac4_two_fixed_values_different_f_added_compared;case:library_1/fixed_division.msl	
+22.1.9/4	value	3294433ca8ed1dbf	test:piperine-language/std::fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g	value	
+22.1.9/5	refusable	00f5ba593d025f28	test:piperine-language/std::fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g	case:library_1/fixed_product_is_not_narrowed.msl	
+22.2.1/1	value	ba6d8c184004ee50	case:library_1/values_at_start.msl	value	
+22.2.1/2	definition	28e256338129f2f4	-	-	see 17.1/1; the row is tested as any row
+22.2.1/3	definition	5754afe6b312dfdd	-	-	see 4/4; a recommendation
+22.2.1/4	value	1d876de7debc2897	test:piperine-language/std::excerpts::every_part_seven_fence_is_in_its_file	value	
+22.2.2/1	value	c8176f00449f83ad	case:library_1/values_at_start.msl	value	
+22.2.2/2	value	15b6ed658e203985	case:library_1/values_at_start.msl	value	
+22.2.2/3	value	34e4327740e70620	test:piperine-parity/source_host::implicit::nothing_set_reads_none;test:piperine-parity/source_behavior::noise_density::a_density_that_reads_the_multiplicity_scales_with_it	value	
+22.2.3/1	value	e5dcc63c1b91c11a	test:piperine-parity/source_io::noise::two_sources_add_their_powers;test:piperine-parity/source_io::noise::one_source_read_twice_is_fully_correlated	value	
+22.2.3/2	value	e40ec44ba5224d32	test:piperine-parity/source_io::noise::two_sources_sharing_a_name_stay_independent	value	
+22.2.3/3	value	f482fb7f71c1e8b9	test:piperine-parity/source_io::noise::a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density;test:piperine-parity/source_io::noise::flicker_noise_falls_as_one_over_frequency_to_the_exponent	value	
+22.2.3/4	value	7ba0b1cc2cb4c5f1	test:piperine-parity/source_behavior::multiplicity::inst01_ac4_count_m_against_m_instances_agree	value	
+note 22.2.3/1	value	66855b03f9453cb3	test:piperine-parity/source_stdlib::standard_library_generic::noise_table_gives_the_interpolated_psd	value	
+22.2.4/1	value	28c863a0993ab585	test:piperine-parity/source_behavior::limited_exponential::limexp_and_pnjlim_diodes_agree_at_the_operating_point	value	
+22.2.4/2	value	196174eabfcf3c14	test:piperine-parity/source_behavior::limited_exponential::limexp_and_pnjlim_diodes_agree_at_the_operating_point	value	
+22.2.4/3	value	73c78e03341b3192	test:piperine-parity/source_behavior::limited_exponential::limexp_moves_its_argument_at_most_one_per_iteration;test:piperine-parity/source_behavior::limited_exponential::limexp_and_pnjlim_diodes_agree_at_the_operating_point	value	
+22.2.4/4	definition	0765a8e6c5aec67b	-	-	see 17.1/3; an active limit vetoes convergence
+22.2.4/5	value	e2ca51720bb23e92	test:piperine-parity/source_behavior::limited_exponential::the_derivative_of_limexp_is_limexp	value	
+note 22.2.4/1	value	4c9bb7afad2a9c83	test:piperine-language/std::library::pnjlim_follows_ngspice_device_pnjlim_branch_by_branch	value	
+22.2.5/1	value	0175aefa318dc772	case:library_1/events_in_time.msl	value	
+22.2.5/2	value	ea893afb5984addd	case:library_1/events_in_time.msl	value	
+22.2.5/3	value	f6a15ea89c26d38e	case:library_1/events_in_time.msl	value	
+22.2.5/4	value	5a95e040ec2e8761	case:library_1/events_in_time.msl	value	
+22.2.5/5	refusable	39f72bc0eaf93eac	case:library_1/events_in_time.msl	case:library_1/above_of_a_quantity.msl	
+22.2.6/1	value	af407f6c1111d066	test:piperine-parity/source_values::fixes::absdelta_fires_every_two_tenths_of_a_volt	value	
+22.2.6/2	value	d7ac15b262380aea	test:piperine-parity/source_values::fixes::absdelta_fires_every_two_tenths_of_a_volt	value	
+22.2.6/3	value	e97e19a198b75788	test:piperine-parity/source_values::fixes::absdelta_fires_every_two_tenths_of_a_volt	value	
+22.2.6/4	definition	d483477e607797e1	-	-	see 22.2.6/2; a recommendation
+22.2.6/5	value	c6b3fc93dace28b0	test:piperine-parity/source_values::fixes::absdelta_fires_every_two_tenths_of_a_volt	value	
+22.2.7/1	value	6917646a6f7f3fa7	case:library_1/events_in_time.msl	value	
+22.2.7/2	value	7e4d390a62155f18	case:library_1/events_in_time.msl	value	
+22.2.7/3	value	ed73a78e2c529034	case:library_1/events_in_time.msl	value	
+22.2.7/4	value	5945757ff1876806	case:library_1/events_in_time.msl	value	
+22.2.7/5	value	e0c1057f49ed5fb5	case:library_1/events_in_time.msl	value	
+22.2.8/1	definition	51b27a217e8db7e9	-	-	see 11/2; the switch branch
+22.2.8/2	refusable	8e5fb0552f28fcaa	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	test:piperine-language/msl::errors::diag04_ac1_primary_span_diagnostic_std_file_print_text	
+22.2.8/3	value	5bcd7c32a65072bc	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
+22.2.8/4	value	aa64144f5cd38e38	test:piperine-parity/source_behavior::operands::call07_ac4_idt_any_f64_expression_ddt_branch_net_derivative;case:library_1/idt_probes_its_initial_condition.msl	value	
+22.2.8/5	value	63b77b81c3276c30	case:library_1/events_in_time.msl	value	
+22.2.8/6	definition	dc47fcf465868c37	-	-	see 17.1/1; the nature gives the tolerances of the unknown and its row
+22.2.8/7	refusable	ad480da4ccf19f2b	case:library_1/values_at_rest.msl	case:library_1/integral_without_a_loop.msl	
+22.2.8/8	value	0f0e86f5d74d660e	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
+22.2.8/9	definition	18bc1edc8cf33d2a	-	-	see 22.2.8/8; the reference the definition follows
+22.2.9/1	refusable	c316374a5fc3877a	case:library_1/idtmod_takes_none.msl	case:library_1/idtmod_without_ic.msl	
+22.2.9/2	value	badb3f034c2a095f	case:library_1/values_at_start.msl	value	
+22.2.9/3	value	158bc92c4dd0ed3d	test:piperine-parity/source_behavior::wraps::idtmod_wraps_its_integral_into_the_range_at_every_wrap;test:piperine-parity/source_behavior::wraps::a_change_made_after_a_zero_width_solve_is_read_once_at_its_value	value	
+22.2.9/4	value	595128294d00d71d	test:piperine-parity/source_behavior::wraps::idtmod_wraps_its_integral_into_the_range_at_every_wrap	value	
+22.2.9/5	value	f89bb94f38d3214d	test:piperine-parity/source_behavior::wraps::idtmod_wraps_its_integral_into_the_range_at_every_wrap	value	
+22.2.9/6	definition	649a835a60e16843	-	-	see 22.2.9/3; a recommendation
+22.2.9/7	refusable	2e985161c419dd1b	test:piperine-parity/source_behavior::wraps::idtmod_wraps_its_integral_into_the_range_at_every_wrap	case:library_1/idtmod_by_nothing.msl	
+22.2.10/1	value	f6a64abb82cab6dd	test:piperine-parity/source_behavior::slew::slew_limits_an_ideal_step_to_its_rate;case:library_1/events_in_time.msl;case:library_1/slew_of_a_conditional.msl	value	
+22.2.10/2	value	d964a2d067b2b617	test:piperine-parity/source_behavior::slew::slew_limits_an_ideal_step_to_its_rate	value	
+22.2.10/3	definition	eab1b98892707341	-	-	see 15.2/1; a state stays across the jump
+22.2.10/4	value	c9216c487e4970b8	test:piperine-parity/source_behavior::slew::slew_limits_an_ideal_step_to_its_rate	value	
+22.2.10/5	definition	93449c43e2c78127	-	-	see 22.2.10/1; the reference the definition follows
+22.2.11/1	refusable	e78336d02c3e0816	case:library_1/transition_edges.msl	case:library_1/transition_of_a_probe.msl	
+22.2.11/2	value	42da429cfe34416d	case:library_1/transition_edges.msl	value	
+22.2.11/3	refusable	bc11459d90f705f8	case:library_1/transition_edges.msl	case:library_1/transition_in_a_definition.msl	
+22.2.11/4	value	294716cfdcd36767	case:library_1/transition_edges.msl	value	
+22.2.11/5	value	af5ded22f5c73445	case:library_1/transition_edges.msl	value	
+22.2.11/6	value	dce875b2d67cf594	case:library_1/transition_edges.msl	value	
+22.2.11/7	value	0fe06d6fdb6c23f5	case:library_1/transition_edges.msl	value	
+22.2.11/8	value	322d8679ac382643	case:library_1/transition_edges.msl	value	
+22.2.11/9	value	d7df3106c0549ac4	case:library_1/transition_edges.msl	value	
+22.2.11/10	value	f27410d6bbfb078d	case:library_1/transition_edges.msl	value	
+22.2.11/11	value	dd9cb9d2e94f4c1b	case:library_1/transition_edges.msl	value	
+22.2.11/12	definition	cc5066f7876fd23b	-	-	see 16.4/1; a continued transient keeps state
+note 22.2.12/1	definition	9cc5aa2b33879ab7	-	-	see 22.2.12/1; the name of the sample carrier
+note 22.2.12/2	refusable	0ce0c55adfe88d00	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	case:library_1/zi_period_from_a_probe.msl	
+22.2.12/1	value	873799f073574416	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
+22.2.12/2	value	0df5a02c6c5720c4	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation;case:library_1/zi_with_no_poles.msl	value	
+22.2.12/3	value	d92efa1c7062760e	case:library_1/zi_infers_its_lengths.msl	value	
+22.2.12/4	definition	d644c2fc768972d6	-	-	see 11/2; the switch branch
+22.2.12/5	value	8c1fa0a70e1661fc	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
+22.2.12/6	definition	6ea224b2cfaef1ee	-	-	see 15.2/1; a change analog reads is a jump
+22.2.12/7	value	939984961858d3fc	case:library_1/values_at_start.msl	value	
+22.2.12/8	value	6f4487625d1d4636	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
+22.2.12/9	value	068f1b5f1f5e5067	case:library_1/events_in_time.msl	value	
+22.2.12/10	definition	da019607241b6ec9	-	-	see 16.3/1; the linearization around a periodic trajectory
+22.2.12/11	definition	3d5fa720bda7db08	-	-	see 22.2.12/1; the reference the definition follows
+22.2.13/1	value	a1e5d754b5cf0071	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
+22.2.13/2	refusable	51d39a18f0992b6e	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	test:piperine-parity/source_stdlib::standard_library_generic::an_unpaired_zi_pole_is_refused	
+22.2.13/3	value	b950ad4c3b7e2190	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
+22.2.13/4	value	20a5669612f819d7	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
+note 22.2.13/1	definition	2247ed73afeae881	-	-	see 22.2.13/1; when the conversion happens
+22.2.14/1	value	e8427b780d31c68a	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	value	
+22.2.14/2	value	08cd6016613ebcd4	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response;case:library_1/transition_edges.msl	value	
+22.2.14/3	refusable	249bccfe376b0e3f	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	test:piperine-parity/source_stdlib::standard_library_generic::an_improper_or_unpaired_laplace_is_refused;case:library_1/laplace_leading_denominator_zero.msl	
+22.2.14/4	refusable	166da71bb9ae1eea	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	test:piperine-parity/source_stdlib::standard_library_generic::an_improper_or_unpaired_laplace_is_refused;case:library_1/laplace_improper.msl	
+22.2.14/5	value	61db146ff0f65719	case:library_1/values_at_start.msl;test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	value	
+22.2.14/6	value	0116c6c3d5ff0b20	test:piperine-parity/source_structure::capabilities::a_laplace_filter_with_coefficients_over_params_is_its_rc_low_pass	value	
+22.2.14/7	definition	7b6971c5895c4e8a	-	-	see 11.1.9; an operator applied to a noise result
+note 22.2.14/1	definition	622b66c8731e4a47	-	-	see 22.2.14/1; what of the realization is normative
+22.2.15/1	refusable	97d3b534addff35b	test:piperine-parity/source_io::tables::linear_table_model_is_the_interpolation_at_op_and_dc_sweep	test:piperine-language/elab_structure::files::non_increasing_abscissae_are_e0704	
+22.2.15/2	value	17eb58476d504666	test:piperine-parity/source_io::tables::linear_table_model_is_the_interpolation_at_op_and_dc_sweep;test:piperine-parity/source_io::tables::discrete_control_gives_the_closest_sample;test:piperine-parity/source_io::tables::cubic_reproduces_a_cubic_polynomial;test:piperine-parity/source_io::tables::extrapolation_capacitance_and_inductance_at_each_end	value	
+22.2.15/3	value	36380da03627a9db	test:piperine-parity/source_io::tables::extrapolation_capacitance_and_inductance_at_each_end	value	
+22.2.15/4	refusable	8bb76c4d24c665be	test:piperine-language/elab_structure::files::a_bad_control_string_is_e0703	test:piperine-language/elab_structure::files::a_bad_control_string_is_e0703	
+22.2.15/5	value	f11e589dc0462ec6	test:piperine-parity/source_behavior::derivative::ddx_through_a_table_is_the_slope_of_the_table	value	
+22.2.15/6	refusable	119754bd03f4180a	test:piperine-parity/source_io::tables::linear_table_model_is_the_interpolation_at_op_and_dc_sweep	test:piperine-parity/source_io::tables::extrapolation_error_outside_is_e0705;test:piperine-api/session::project::diag04_ac5_e0705_reported_input_file_message_carry_file	
+22.2.15/7	definition	f7fc9dc7e6c182aa	-	-	see 22.2.15/1; where a table usually comes from
+22.2.15/8	definition	49b2fba74e73d716	-	-	see 22.2.15/2; implementation-defined end conditions
+note 22.2.15/1	definition	52c955ddb87c7d52	-	-	see 22.2.15/4; why the function is intrinsic
+22.2.16/1	value	6c6c9276e2c30c7f	case:library_1/values_at_start.msl	value	
+22.2.16/2	refusable	47cae0431d71842e	case:library_1/values_at_start.msl	case:library_1/decibels_of_nothing.msl	
+note 22.2.16/1	value	41cbc703ec3f865a	case:library_1/values_at_start.msl	value	
+22.2.17/1	value	9f8ff8bd537659a4	test:piperine-parity/source_values::aggregates::normal_matches_the_spec_text_bit_for_bit	value	
+22.2.17/2	value	134b1ef4eb4ea8e7	test:piperine-parity/source_values::aggregates::normal_matches_the_spec_text_bit_for_bit	value	
+22.2.17/3	value	745d995923c0bb09	test:piperine-parity/source_values::aggregates::normal_with_zero_sigma_returns_the_mean	value	
+22.2.17/4	value	1c61fccc52c481b0	test:piperine-parity/source_values::aggregates::the_jitter_clock_repeats_with_its_seed	value	
+note 22.2.17/1	definition	b5fbbe0424c5aca5	-	-	see 22.2.17/1; the generator
+22.2.18/1	refusable	018ca68729394e18	test:piperine-language/std::library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands	case:library_1/flow_of_a_charge.msl	
+22.2.18/2	value	ee7e1afb58fe3fdd	test:piperine-language/std::explicit_nodes::the_devices_of_std_spice_gain_no_unknown	value	
+22.2.18/3	value	30c42a22b7244159	case:library_1/values_at_start.msl	value	
+22.2.18/4	definition	f862b5190667c235	-	-	see 22.2.18/2; what Tracked is for

@@ -1,0 +1,103 @@
+//! items: 22.1.5/3, 22.1.5/4, 22.1.6/1, 22.1.6/5, 22.1.6/6, 22.1.7/3, 22.1.8/6, 22.2.5/2, 22.2.5/3, 22.2.5/4, 22.2.7/1, 22.2.7/2, 22.2.7/3, 22.2.7/4, 22.2.7/5, 22.2.8/5, 22.2.10/1, 22.2.5/1, 22.2.5/5, 22.2.12/9
+//! expect: run transient stop=50n max_step=0.5n
+//! checks: 22.1.5/3, 22.1.5/4, 22.1.6/1, 22.1.6/5, 22.1.6/6, 22.1.7/3, 22.1.8/6, 22.2.5/2, 22.2.5/3, 22.2.5/4, 22.2.7/1, 22.2.7/2, 22.2.7/3, 22.2.7/4, 22.2.7/5, 22.2.8/5, 22.2.10/1, 22.2.5/1, 22.2.5/5, 22.2.12/9
+
+module Top() {
+    signal clk: Bit = false;
+    signal go: Bit<f64> = 1.0;
+    signal period: Bit<f64> = 10n;
+    signal ticks: Bit<u8> = 0;
+    signal last_tick: Bit<f64> = 0.0;
+    signal inits: Bit<u8> = 0;
+    signal others: Bit<u8> = 0;
+    signal guarded: Bit<u8> = 0;
+    signal up_count: Bit<u8> = 0;
+    signal down_count: Bit<u8> = 0;
+    signal start_count: Bit<u8> = 0;
+    signal named_count: Bit<u8> = 0;
+    signal moved: Bit = false;
+    signal sample_in: Bit<f64> = 0.0;
+    signal sampled: Electrical;
+    // the seed reads the settled solution, after the input was committed at (0, 1)
+    let filtered = zi_nd::<1, 1>(sample_in, 100n) { num: [0.5], den: [-0.5] };
+
+    signal ramp: Electrical;
+    signal drop: Electrical;
+    signal positive: Electrical;
+    signal held: Electrical;
+    signal changed_out: Electrical;
+    signal gate: Electrical;
+    signal slewed: Electrical;
+    signal crossing: Electrical;
+    signal decayed: Electrical;
+
+    let rose = last_crossing(ramp);
+    let fell = last_crossing(drop);
+    let resting = last_crossing(positive);
+    let limited = slew(go, None, Some(1G / 100.0));
+    // an instance reads its own result: y' = -1e8 y
+    let decay = idt(-100M * decay, Some(1.0));
+}
+analog for Top {
+    v(ramp) +> now() * 1G - 5.0;
+    v(drop) +> 5.0 - now() * 1G;
+    v(positive) +> 2.0;
+    v(held) +> rose;
+    v(changed_out) +> since(moved).min(1.0);
+    v(gate) +> if clk { 1.0 } else { 0.0 };
+    v(slewed) +> limited;
+    v(crossing) +> 3.0;
+    v(decayed) +> decay;
+    v(sampled) +> filtered;
+}
+digital for Top {
+    on at(3n) { moved <- true; }
+    on at(20n) { go <- 0.0; }
+    on at(15n) { period <- 20n; }
+    on at(7n) { clk <- true; }
+
+    on clk.changed() && clk {
+        require("22.1.5/3", clk.rise() && !(clk.fall()));
+        require("22.1.5/4", clk);
+        require("22.1.5/4", v(gate) == 0.0 || v(gate) == 1.0);
+    }
+    on init() {
+        sample_in <- 2.0;
+        inits <- inits + 1;
+        require("22.1.6/5", v(positive) == 2.0 && v(ramp) == -5.0);
+    }
+    on init() { others <- others + 1; }
+    on init() && analysis(Analysis::Transient) { guarded <- guarded + 1; }
+
+    on every(2n, period) {
+        ticks <- ticks + 1;
+        last_tick <- now();
+    }
+
+    on above(ramp) { up_count <- up_count + 1; }
+    on above(drop) { down_count <- down_count + 1; }
+    on above(positive) { start_count <- start_count + 1; }
+    on above(ramp, ttol: Some(1p)) { named_count <- named_count + 1; }
+
+    on at(30n) {
+        require("22.1.6/1", inits == 1 && others == 1);
+        require("22.1.6/6", guarded == 1);
+        require("22.2.5/1", up_count == 1);
+        require("22.2.5/5", start_count == 1 && up_count == 1);
+        require("22.2.12/9", (v(sampled) - 2.0).abs() < 1m);
+        require("22.2.5/2", start_count == 1);
+        require("22.2.5/3", named_count == 1);
+        require("22.2.5/4", up_count == 1 && down_count == 1);
+        require("22.1.8/6", (v(changed_out) - 27n).abs() < 1f);
+        require("22.2.7/1", rose == v(held));
+        require("22.2.7/2", (rose - 5n).abs() < 2f);
+        require("22.2.7/3", fell == -1.0);
+        require("22.2.7/4", resting == -1.0);
+        require("22.2.7/5", (v(held) - 5n).abs() < 2f);
+        require("22.2.10/1", (v(slewed) - 0.9).abs() < 1m);
+        require("22.2.8/5", (v(decayed) - (-3.0).exp()).abs() < 1m);
+    }
+    on at(48n) {
+        require("22.1.7/3", ticks == 3 && (last_tick - 42n).abs() < 2f);
+    }
+}

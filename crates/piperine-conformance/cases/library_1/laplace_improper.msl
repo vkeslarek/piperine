@@ -1,0 +1,4 @@
+//! items: 22.2.14/4
+//! expect: refuse E0304 at 4:24
+// §22.2.14 rule 4: `N <= D`, a proper transfer function.
+module Top() { let y = laplace_nd::<2, 1>(1.0) { num: [1.0, 1.0], den: [1.0] }; }

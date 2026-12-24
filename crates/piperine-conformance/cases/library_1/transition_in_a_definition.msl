@@ -1,0 +1,8 @@
+//! items: 22.2.11/3
+//! expect: refuse E0336 at 7:9
+// §22.2.11 rule 3 and §8.2.5: the result reads `now()`, so no definition reads it.
+module Top() {
+    signal x: Bit<f64> = 0.0;
+    signal d: Bit;
+    d = transition(x, 0.0, 1n, 1n) > 0.5;
+}

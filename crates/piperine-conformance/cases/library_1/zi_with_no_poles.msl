@@ -1,0 +1,4 @@
+//! items: 22.2.12/2
+//! expect: accept
+// §22.2.12 rule 2: the params of the rule's own example, `den` empty.
+module Top() { let y = zi_nd::<2, 0>(2.0, 1u) { num: [0.5, 0.5], den: [] }; }
