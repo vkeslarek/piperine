@@ -241,3 +241,49 @@ fn no_record_is_of_an_evaluation_before_the_params_are_known() {
     // the root of 0.5 is under 1: the message is written, so its stream is one the run delivers
     assert!(Bench::records_of(&source("-0.5"), &["t", "log"]).iter().any(|record| record.stream == "log"));
 }
+
+/// 1 mA into `a` and 1 kohm to `gnd`, so `a` rests at 1 V. At rest the contribution is not finite while `a` is below 0.5 V,
+/// which it is at the zero start of the first Newton solve: that solve fails and a continuation method runs. Every
+/// evaluation writes the two continuation variables. `@STEP@` is a further condition that makes the contribution not finite.
+const CONTINUATION_BENCH: &str = "module Top() { signal a: Electrical; }\n\
+analog for Top {\n    let at_rest = gmin() < 1.0e-9 && source_scale() > 0.999;\n\
+    emit(\"newton\", g: gmin(), s: source_scale());\n\
+    i(gnd, a) +> 1.0e-3 * source_scale();\n    i(a, gnd) +> v(a, gnd) / 1000.0;\n\
+    i(a, gnd) +> if (at_rest && v(a, gnd) < 0.5) || (@STEP@) { 1.0 / 0.0 } else { 0.0 };\n}\n";
+
+/// The operating points of `CONTINUATION_BENCH`.
+struct ContinuationTrace;
+
+impl ContinuationTrace {
+    /// The `gmin()` and `source_scale()` of each evaluation of the operating point, with `step` in place of `@STEP@`.
+    fn readings(step: &str) -> Vec<(f64, f64)> {
+        let reading = |record: Record| match record.fields.as_slice() {
+            [(_, RecordField::Real(gmin)), (_, RecordField::Real(scale))] => (*gmin, *scale),
+            other => panic!("`g` and `s`: {other:?}"),
+        };
+        Bench::records_of(&CONTINUATION_BENCH.replace("@STEP@", step), &["newton"]).into_iter().map(reading).collect()
+    }
+}
+
+#[test]
+fn gmin_in_msl_is_the_shunt_of_each_step_of_gmin_stepping() {
+    // §14.4.7: the first solve is at rest, the steps read their shunt (from 0.1 S down), and the last solve is at rest
+    let readings = ContinuationTrace::readings("source_scale() < 0.0");
+    let rest = readings[0].0;
+    assert!(rest < 1.0e-9, "the first solve reads the session's gmin: {rest}");
+    let largest = readings.iter().map(|(gmin, _)| *gmin).fold(0.0, f64::max);
+    assert!(largest > 0.09 && largest < 0.11, "a step reads its shunt of 0.1 S: {largest}");
+    assert!(readings.iter().all(|(_, scale)| *scale == 1.0), "gmin stepping leaves the sources whole: {readings:?}");
+    assert_eq!(*readings.last().expect("a reading"), (rest, 1.0), "the last solve is at rest");
+}
+
+#[test]
+fn source_scale_in_msl_is_the_scale_of_each_step_of_source_stepping() {
+    // §14.4.7: the contribution is not finite on a shunt above 1 mS, so gmin stepping fails at its first step and source
+    // stepping runs: its steps read their scale, from 0, and the last solve is at rest
+    let readings = ContinuationTrace::readings("gmin() > 1.0e-3");
+    let rest = readings[0].0;
+    assert!(readings.iter().any(|(_, scale)| *scale == 0.0), "a step reads the scale 0: {readings:?}");
+    assert!(readings.iter().any(|(_, scale)| *scale > 0.0 && *scale < 1.0), "a step reads a scale between: {readings:?}");
+    assert_eq!(*readings.last().expect("a reading"), (rest, 1.0), "the last solve is at rest");
+}

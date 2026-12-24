@@ -692,3 +692,36 @@ fn a_where_holds_at_equality_and_reads_the_other_params() {
         }
     }
 }
+
+/// 1 V behind 1 kohm into 1 uF, with every step capped at 100 us by `bound_step`.
+const BOUNDED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let r = Resistor { r: 1k }(a, b);
+    let c = Capacitor { c: 1u }(b, gnd);
+}
+analog for Top { v(a, gnd) +> 1.0; bound_step(1.0e-4); }
+";
+
+#[test]
+fn a_bound_step_is_no_jump() {
+    // Part IV §14.10.3: the cap holds (every step is at most 100 us) and no accepted step reads a jump, whose step the
+    // integrator would restart short (Part V §15.2.6)
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, BOUNDED).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::transient(1e-3, &["b"]) };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let times: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[0])).collect();
+    assert!(times.len() > 10, "{times:?}");
+    assert!(times.windows(2).all(|pair| pair[1] - pair[0] <= 1.0e-4 * (1.0 + 1.0e-9)), "the cap holds: {times:?}");
+    let statistics = session.outcome().statistics.clone().expect("a transient leaves its statistics");
+    assert_eq!(statistics.analog().jump_steps, 0, "a cap is no jump");
+}
