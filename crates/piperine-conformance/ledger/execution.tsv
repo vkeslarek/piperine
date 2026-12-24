@@ -1,52 +1,52 @@
 # skeleton
 # item	class	fingerprint	accepts	refuses	note
-15/T1		7b29e832d6f749ec			proposed: test:piperine-api/params::options::a_twenty_second_transient_runs_at_the_default_resolution;test:piperine-cli/commands::options::a_long_transient_at_the_default_resolution_lands_its_crossings
-15/T2		514576988a94b554			proposed: test:piperine-api/session::session::a_carrier_of_a_struct_with_an_f32_field_prints;test:piperine-api/session::session::a_finish_on_the_tick_of_the_stop_keeps_the_last_print_row;test:piperine-api/session::session::a_transient_ends_at_the_tick_of_a_stop_off_the_grid;test:piperine-solver/abi_devices::abi_tran::a_stop_off_the_tick_grid_is_reached_once_by_an_integrating_step
-15/T3		95594d098d8cc17a			
-15/T4		d2ccec83aad32772			proposed: test:piperine-parity/source_execution::events::settle_does_not_run_at_an_event_time_that_is_not_a_time_point;test:piperine-api/params::options::a_twenty_second_transient_runs_at_the_default_resolution;test:piperine-cli/commands::options::a_long_transient_at_the_default_resolution_lands_its_crossings
-15/T5		b634d58e8a11cd7e			
-15/T6		169032fae4b2d139			
-15/T7		7436af4819669a23			proposed: test:piperine-solver/protocol::protocol_real::a_clock_nothing_analog_reads_adds_no_step;test:piperine-solver/transient::landing_rule::a_step_that_ends_on_a_due_instant_is_solved_at_its_tick;test:piperine-solver/transient::landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land
-15/T8		50e061616b023b97			proposed: test:piperine-api/analyses::analyses::a_reaction_on_the_last_tick_of_a_period_reads_the_solution_at_the_period_itself;test:piperine-solver/transient::landing_rule::runs_to_exact_stops_one_after_another_run_every_instant_once;test:piperine-api/analyses::analyses::pss_keeps_its_period_with_a_clock_edge_on_the_last_tick
-note 15/1		d543b7a6aafc9b9c			
-note 15/2		ec7f04ac465c8b7b			
-note 15/3		51dff047bd781507			
-note 15/4		54e1c089584e7d44			
-15/1		4c0a18576d0eb4e1			
-15/2		21f5d2ea1b225048			
-15/3		5109d501d61017ff			
-15/4		81e8a81fe87bd107			
-15/5		7bcde8089df703d8			
-note 15/5		dec9980f4ec625fe			
-note 15/6		a83c792ae68357ea			
-15/I1		6a73386f6d396456			
-15/I2		d6b2bcfaf15f2d37			
-15/I3		19c3356dbfc9491e			
-15/I4		e5312a1deca909db			
-15/I5		8e5c441b7e591946			
-15/I6		c16733afd0590504			
-15/I7		c81f687695ab8c8d			
-15/I8		b7372bf46ee7fe86			
-note 15/7		500e9e27870dcf2b			
-15/S1		1df481f81699dc6a			proposed: test:piperine-digital-solver/engine::instant::a_landed_settle_commit_fires_changed_at_microstep_0;test:piperine-digital-solver/engine::instant::a_record_from_the_settle_phase_is_stamped_with_the_last_microstep;test:piperine-solver/protocol::protocol_transient::a_settle_commit_lands_at_the_next_time_point;test:piperine-solver/transient::last_instant::a_settle_commit_of_the_stop_waits_for_the_next_time_point
-15/S2		00750d79f318916c			proposed: test:piperine-solver/transient::jump_retake::a_second_round_retake_runs_settle_once_and_delivers_its_settle_commits;test:piperine-solver/protocol::protocol_transient::the_step_after_a_settle_commit_is_a_landing_and_restarts;test:piperine-digital-solver/engine::instant::a_settle_commit_is_held_until_it_is_landed;test:piperine-solver/protocol::protocol_transient::a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase
-15/S3		114e1e7d683e430a			proposed: test:piperine-parity/source_execution::events::an_event_after_the_landing_reads_the_settle_commit;test:piperine-solver/protocol::protocol_transient::the_step_after_a_settle_commit_is_a_landing_and_restarts;test:piperine-solver/protocol::protocol_operating_point::what_a_settle_phase_changed_reaches_the_analog_side_when_a_time_point_follows;test:piperine-solver/transient::jump_retake::the_first_step_after_an_operating_point_that_holds_a_settle_commit_is_first_order
-15/S4		93f8afbe806554e7			proposed: test:piperine-solver/protocol::protocol_transient::an_event_time_before_the_next_time_point_reads_the_old_value;test:piperine-parity/source_execution::events::an_event_after_the_landing_reads_the_settle_commit;test:piperine-digital-solver/engine::instant::a_settle_commit_is_held_until_it_is_landed
-15/S5		09fce81fa65f9a57			proposed: test:piperine-digital-solver/engine::checkpoint::a_restore_brings_back_the_held_settle_commits;test:piperine-digital-solver/engine::checkpoint::a_restore_takes_back_a_landing;test:piperine-solver/protocol::protocol_transient::a_rejected_step_moves_the_settle_commit
-15/S6		2d9ecdc6833e0bd6			proposed: test:piperine-api/host::continuation::a_settle_commit_of_the_old_stop_lands_at_the_first_point_after_it;test:piperine-api/records::operating_points::a_settle_commit_of_a_sweep_point_is_read_by_the_next;test:piperine-digital-solver/engine::instant::a_dropped_settle_commit_never_applies;test:piperine-parity/source_execution::events::a_settle_commit_at_the_stop_time_is_dropped_from_source
-15/S7		2ad21641045764a5			proposed: test:piperine-digital-solver/engine::instant::a_settle_commit_with_an_advancing_delay_is_an_ordinary_commit;test:piperine-parity/source_execution::events::a_delayed_settle_commit_is_ordinary
-note 15/8		32c454d1d56d6117			
-15.2/1		04d995045b17f652			
-15.2/2		2df03981d4d891ee			
-15.2/3		8138d10cf97b4144			
-15.2/4		e9e63cac2bc0dda1			proposed: test:piperine-digital-solver/engine::instant::a_firing_after_a_reopened_instant_is_due_at_the_next_microstep;test:piperine-digital-solver/engine::instant::a_net_that_changes_once_passes_through_nothing;test:piperine-digital-solver/engine::instant::a_part_after_the_pulse_leaves_the_settle_phase_to_the_owner;test:piperine-digital-solver/engine::instant::a_pulse_of_a_net_the_analog_side_reads_is_reported_as_passing
-15.2/5		7b0b952e12fa0164			
-15.2/6		3949633b8b51a548			proposed: test:piperine-solver/transient::jump_retake::the_first_step_after_an_operating_point_that_holds_a_settle_commit_is_first_order
-15.2/7		bb68c86a76e1867e			
-15.2/8		9afa59c449be5834			
-15.2/9		6eb203913fe89162			
-15.2/10		3f289d8c2051e78e			
-note 15.2/1		ceca19e93567051c			
+15/T1	value	7b29e832d6f749ec	test:piperine-digital-solver/boundary::ticks::the_default_tick_is_one_femtosecond;case:execution/15-instant.msl	value	
+15/T2	refusable	514576988a94b554	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule;test:piperine-api/session::session::a_transient_ends_at_the_tick_of_a_stop_off_the_grid	test:piperine-solver/transient::landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant;test:piperine-api/session::session::e0502_says_whether_an_at_or_a_commit_scheduled_the_time	
+15/T3	value	95594d098d8cc17a	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule;test:piperine-digital-solver/engine::reactions::a_zero_delay_commit_applies_at_the_next_microstep;case:execution/15-instant.msl	value	
+15/T4	value	d2ccec83aad32772	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule	value	
+15/T5	value	b634d58e8a11cd7e	test:piperine-parity/source_execution::events::a_settle_commit_is_read_at_the_next_time_point;test:piperine-parity/source_execution::events::settle_does_not_run_at_an_event_time_that_is_not_a_time_point	value	
+15/T6	value	169032fae4b2d139	case:execution/15-instant.msl;test:piperine-digital-solver/engine::advance::times_that_round_to_one_tick_are_one_instant	value	
+15/T7	value	7436af4819669a23	case:execution/15-instant.msl;test:piperine-solver/transient::landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land;test:piperine-solver/transient::landing_rule::a_step_that_ends_on_a_due_instant_is_solved_at_its_tick	value	
+15/T8	value	50e061616b023b97	test:piperine-solver/transient::landing_rule::runs_to_exact_stops_one_after_another_run_every_instant_once;test:piperine-api/analyses::analyses::a_reaction_on_the_last_tick_of_a_period_reads_the_solution_at_the_period_itself	value	
+note 15/1	value	d543b7a6aafc9b9c	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule	value	
+note 15/2	refusable	ec7f04ac465c8b7b	test:piperine-api/session::session::a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_runs;test:piperine-solver/transient::landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round	test:piperine-api/session::session::a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_runs	the refusal is the P0010 of the run key, no code of the language
+note 15/3	refusable	51dff047bd781507	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule	test:piperine-digital-solver/boundary::ticks::a_time_outside_the_tick_range_is_e0502;test:piperine-solver/transient::landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant	
+note 15/4	value	54e1c089584e7d44	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule	value	the test is the one this rule asks for
+15/1	value	4c0a18576d0eb4e1	case:execution/15-instant.msl;test:piperine-solver/protocol::protocol_transient::a_landing_is_solved_on_the_left_value_then_its_instant_runs	value	
+15/2	value	21f5d2ea1b225048	case:execution/15-instant.msl;test:piperine-parity/source_execution::trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list	value	
+15/3	value	5109d501d61017ff	case:execution/15-instant.msl;case:execution/15-one-level.msl;case:execution/15-one-level-clocked.msl;test:piperine-parity/source_execution::trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list	value	the order of the commits to one level is held for one reaction, two, loops, the settle phase and clocked modules
+15/4	value	81e8a81fe87bd107	test:piperine-parity/source_execution::events::settle_runs_once_per_accepted_time_point;test:piperine-parity/source_execution::events::settle_records_follow_every_microstep_of_their_time_point	value	
+15/5	value	7bcde8089df703d8	case:execution/15-instant.msl;test:piperine-parity/source_execution::trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list	value	
+note 15/5	value	dec9980f4ec625fe	test:piperine-parity/source_execution::events::a_settle_reaction_reads_an_event_as_true_only_when_settle_fires_it;case:execution/15-instant.msl	value	
+note 15/6	value	a83c792ae68357ea	test:piperine-parity/source_execution::events::settle_does_not_run_at_an_event_time_that_is_not_a_time_point	value	
+15/I1	value	6a73386f6d396456	test:piperine-digital-solver/engine::checkpoint::two_runs_give_identical_observations;test:piperine-digital-solver/plan::dag::the_order_is_stable_across_runs	value	
+15/I2	value	d6b2bcfaf15f2d37	case:execution/15-instant.msl;test:piperine-parity/source_execution::commits::two_commits_exchange_two_carriers;test:piperine-digital-solver/engine::reactions::reactions_of_one_microstep_read_one_snapshot	value	
+15/I3	value	19c3356dbfc9491e	case:execution/15-instant.msl	value	
+15/I4	value	e5312a1deca909db	test:piperine-solver/protocol::protocol_transient::a_landing_is_solved_on_the_left_value_then_its_instant_runs	value	a change made while the step is solved would show in the left value
+15/I5	value	8e5c441b7e591946	case:execution/15-instant.msl;test:piperine-solver/protocol::protocol_transient::a_landing_is_solved_on_the_left_value_then_its_instant_runs	value	
+15/I6	value	c16733afd0590504	case:execution/15-instant.msl	value	
+15/I7	refusable	c81f687695ab8c8d	test:piperine-api/params::options::maxmicro_bounds_an_instant	test:piperine-digital-solver/engine::instant::an_instant_that_never_goes_quiet_is_e0501_naming_the_nets;test:piperine-api/host::sequencing::a_failure_while_waiting_is_returned	
+15/I8	value	b7372bf46ee7fe86	test:piperine-solver/transient::jump_step::an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again;test:piperine-solver/protocol::protocol_real::a_rejected_step_leaves_no_trace	value	
+note 15/7	value	500e9e27870dcf2b	test:piperine-solver/transient::jump_step::the_landing_instant_of_a_rejected_step_runs_once_after_the_accept;test:piperine-solver/transient::jump_step::an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again	value	
+15/S1	value	1df481f81699dc6a	case:execution/15-instant.msl;test:piperine-parity/source_execution::events::a_settle_commit_is_read_at_the_next_time_point;test:piperine-solver/protocol::protocol_transient::a_settle_commit_lands_at_the_next_time_point	value	
+15/S2	value	00750d79f318916c	case:execution/15-one-level.msl;test:piperine-solver/protocol::protocol_transient::the_step_after_a_settle_commit_is_a_landing_and_restarts;test:piperine-solver/transient::jump_retake::a_second_round_retake_runs_settle_once_and_delivers_its_settle_commits	value	
+15/S3	value	114e1e7d683e430a	test:piperine-solver/protocol::protocol_transient::the_step_after_a_settle_commit_is_a_landing_and_restarts;test:piperine-solver/transient::jump_retake::the_first_step_after_an_operating_point_that_holds_a_settle_commit_is_first_order;test:piperine-parity/source_execution::events::an_event_after_the_landing_reads_the_settle_commit	value	
+15/S4	value	93f8afbe806554e7	test:piperine-solver/protocol::protocol_transient::an_event_time_before_the_next_time_point_reads_the_old_value	value	
+15/S5	value	09fce81fa65f9a57	test:piperine-solver/protocol::protocol_transient::a_rejected_step_moves_the_settle_commit	value	
+15/S6	value	2d9ecdc6833e0bd6	test:piperine-parity/source_execution::events::a_settle_commit_at_the_stop_time_is_dropped_from_source;test:piperine-api/host::continuation::a_settle_commit_of_the_old_stop_lands_at_the_first_point_after_it;test:piperine-api/records::operating_points::a_settle_commit_of_a_sweep_point_is_read_by_the_next	value	
+15/S7	value	2ad21641045764a5	test:piperine-parity/source_execution::events::a_delayed_settle_commit_is_ordinary	value	
+note 15/8	value	32c454d1d56d6117	test:piperine-solver/transient::last_instant::a_settle_commit_of_the_stop_waits_for_the_next_time_point;test:piperine-solver/transient::last_instant::the_state_is_restored_byte_for_byte	value	
+15.2/1	value	04d995045b17f652	case:execution/15.2-jump.msl	value	
+15.2/2	value	2df03981d4d891ee	case:execution/15.2-jump.msl	value	
+15.2/3	value	8138d10cf97b4144	case:execution/15.2-jump.msl	value	
+15.2/4	refusable	e9e63cac2bc0dda1	case:execution/15.2-jump.msl;test:piperine-solver/transient::jump_retake::a_crossing_made_by_a_jump_retakes_the_step;test:piperine-solver/transient::jump_retake::a_step_that_reads_no_jump_never_retakes;test:piperine-solver/protocol::protocol_transient::a_value_passed_within_an_instant_is_read_by_a_zero_width_solve_and_settle_follows;test:piperine-solver/protocol::protocol_transient::a_crossing_the_zero_width_solve_makes_is_read_by_another	test:piperine-solver/transient::jump_retake::endless_retakes_fail_with_e0504;test:piperine-solver/transient::failure_rules::a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier	
+15.2/5	value	7b0b952e12fa0164	case:execution/15.2-jump.msl	value	
+15.2/6	value	3949633b8b51a548	test:piperine-solver/transient::jump_step::an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one;test:piperine-solver/transient::jump_step::a_jump_step_over_the_tolerance_is_retaken_smaller;test:piperine-solver/protocol::protocol_transient::a_host_param_write_asks_for_the_small_restart;test:piperine-solver/abi_devices::abi_tran::the_step_after_a_jump_is_capped_at_a_tenth_of_the_last	value	
+15.2/7	value	bb68c86a76e1867e	case:execution/15.2-jump.msl	value	
+15.2/8	value	9afa59c449be5834	case:execution/15.2-jump.msl	value	
+15.2/9	code	6eb203913fe89162	-	test:piperine-solver/transient::failure_rules::a_singular_transient_step_is_e0503_naming_both_sources	
+15.2/10	value	3f289d8c2051e78e	gap:H8	value	
+note 15.2/1	value	ceca19e93567051c	test:piperine-digital-solver/engine::instant::a_pulse_of_a_net_the_analog_side_reads_is_reported_as_passing;test:piperine-parity/source_behavior::wraps::idtmod_wraps_its_integral_into_the_range_at_every_wrap;test:piperine-parity/source_behavior::wraps::a_zero_delay_glitch_gains_no_area_at_any_step;test:piperine-solver/protocol::protocol_transient::a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase	value	
 16/1		75918e72669d37c1			
 16/2		45e2976e013c717c			
 16/3		0ccf7f17314bea93			
