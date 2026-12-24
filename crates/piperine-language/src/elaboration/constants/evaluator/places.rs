@@ -60,17 +60,34 @@ impl ConstEval<'_, '_> {
             Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
             Some(OperatorImplementation::Structural) | None => {}
         }
-        let value = self.fold(rhs, bindings)?;
+        // `place op= rhs` is `place = place op rhs`: the old value is read before `rhs` runs, which may write it (§1.5.12)
         let current = self.fold(target, bindings)?;
+        let value = self.fold(rhs, bindings)?;
         self.known_binary(target, op, (target, current), (rhs, value))
     }
 
     /// Evaluates `rhs` and writes it into `local` at `steps`.
     pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+        // the place of `op=` is the one its old value was read from: its indexes are read before `rhs` runs
+        let before = match op {
+            Some(_) => Some(self.positions(steps, bindings)?),
+            None => None,
+        };
         let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
         let Some(root) = self.locals.get(&local).copied() else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a local whose value the run gives".to_string() });
         };
+        let positions = match before {
+            Some(positions) => positions,
+            None => self.positions(steps, bindings)?,
+        };
+        let rebuilt = self.replaced(expr, root, &positions, assigned)?;
+        self.locals.insert(local, rebuilt);
+        Ok(())
+    }
+
+    /// The position each step of a place names, the index expressions folded in order.
+    fn positions(&mut self, steps: &[PlaceStep], bindings: &Bindings) -> Result<Vec<usize>, ConstFault> {
         let mut positions = Vec::new();
         for step in steps {
             positions.push(match step {
@@ -84,9 +101,7 @@ impl ConstEval<'_, '_> {
                 }
             });
         }
-        let rebuilt = self.replaced(expr, root, &positions, assigned)?;
-        self.locals.insert(local, rebuilt);
-        Ok(())
+        Ok(positions)
     }
 
     /// `whole` with the part at `positions` replaced by `value`.
