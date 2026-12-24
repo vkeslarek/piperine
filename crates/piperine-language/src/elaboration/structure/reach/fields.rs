@@ -388,13 +388,15 @@ impl StructureLowering<'_, '_, '_> {
         // child read in the parent's context reads (§8.2.25); one that does not fold is read in place, and what is wrong with the
         // placement is the placement's own diagnostic, not the frame's. A key param is the value that selects the child's body variant
         let folded = self.reach_frame_params(within, call, module, &frame.substitution, host.as_deref())?;
-        let from_host = folded.from_host;
+        // a default is folded over what the host bound before it, which the values the source gives do not know
+        let settled: std::collections::BTreeSet<DeclarationId> = folded.from_host.union(&folded.defaulted).copied().collect();
+        frame.defaulted_params = folded.defaulted;
         frame.params = folded.values;
         frame.deferred_params = folded.deferred;
         // a value deferred to the caller reads the loop variables and the iteration the placement sits in
         frame.unrolled = within.values.unrolled.clone();
         frame.ordinals = within.digital.ordinals.clone();
-        self.hold_key_values(&mut frame, &values, &from_host);
+        self.hold_key_values(&mut frame, &values, &settled);
         self.hold_operands(&mut frame, within, call);
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
@@ -421,10 +423,11 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// Holds in `frame` each key param's value as the source gives it (`values`), except one a host's run param bound.
-    fn hold_key_values(&self, frame: &mut CarrierFrame, values: &Bindings, from_host: &std::collections::BTreeSet<DeclarationId>) {
+    /// Holds in `frame` each key param's value as the source gives it (`values`), except those of `settled`: one a host's run param
+    /// bound, and one at its default, which may read such a param.
+    fn hold_key_values(&self, frame: &mut CarrierFrame, values: &Bindings, settled: &std::collections::BTreeSet<DeclarationId>) {
         for key in self.state.structure.keys.of(frame.module) {
-            if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
+            if let Some(value) = values.get(*key).filter(|_| !settled.contains(key)) {
                 frame.params.insert(*key, value);
             }
         }

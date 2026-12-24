@@ -688,7 +688,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params and the value inputs that decide the value of `expr`, one that elaboration folds, whatever its form: those read
     /// anywhere in it (a condition, an arm, a block, an argument of a call) and through every `let` it names.
-    fn params_a_fold_reads(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
+    pub(super) fn params_a_fold_reads(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
         let mut found = Vec::new();
         self.collect_choice_params(expr, &mut found, &mut Vec::new());
         self.collect_operands(expr, &mut found, &mut Vec::new());
