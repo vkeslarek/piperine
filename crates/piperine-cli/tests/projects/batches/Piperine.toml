@@ -109,3 +109,17 @@ top = "Divider"
 analysis = "transient"
 stop = 2e-6
 sweeps = [{ param = "r1.r", values = [1e3, 2e3] }]
+
+[run.stalled_search]
+bench = "benches/stall.msl"
+top = "Stall"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["gain"], objectives = ["push"], max_iterations = 8 }
+
+[run.stalled_alone]
+bench = "benches/stall.msl"
+top = "Stall"
+analysis = "transient"
+stop = 2e-6
+params = { gain = 1.0 }

@@ -13,18 +13,28 @@ pub enum CandidateState {
     Infeasible,
     /// A `where` refused a value of it: the code of the refusal.
     NotSimulated(String),
-    /// Its run failed: the code of the failure.
+    /// Its run failed: the code of the failure and the first line of its error, as the run alone writes it.
     Failed(String),
 }
 
 impl CandidateState {
+    /// The state of a candidate whose run failed with the error `text` of the code `code`: the first line of the text, which the
+    /// code leads when the line does not hold it.
+    pub fn failed(code: Option<&str>, text: &str) -> CandidateState {
+        let line = text.lines().next().unwrap_or_default();
+        CandidateState::Failed(match code {
+            Some(code) if !line.contains(code) => format!("{code}: {line}"),
+            _ => line.to_string(),
+        })
+    }
+
     /// The last words of a candidate's line.
     fn text(&self) -> String {
         match self {
             CandidateState::Feasible => "feasible".to_string(),
             CandidateState::Infeasible => "infeasible".to_string(),
             CandidateState::NotSimulated(code) => format!("not simulated: {code}"),
-            CandidateState::Failed(code) => format!("failed: {code}"),
+            CandidateState::Failed(why) => format!("failed: {why}"),
         }
     }
 }
@@ -214,14 +224,20 @@ mod tests {
             BatchLines::candidate(3, &values[..1], &[], &refused),
             "candidate 3: Top.r = 2000 | not simulated: E0802"
         );
+        // the first line of the error alone, its code where the text holds it
+        let newton = CandidateState::failed(Some("E0505"), "the op analysis failed: Newton: E0505: no convergence\nCaused by: more");
         assert_eq!(
-            BatchLines::candidate(
-                4,
-                &values[..1],
-                &[],
-                &CandidateState::Failed("solver".to_string())
-            ),
-            "candidate 4: Top.r = 2000 | failed: solver"
+            BatchLines::candidate(4, &values[..1], &[], &newton),
+            "candidate 4: Top.r = 2000 | failed: the op analysis failed: Newton: E0505: no convergence"
+        );
+        // a code the line does not hold leads it, and a failure with no code is its line
+        assert_eq!(
+            CandidateState::failed(Some("E0317"), "elaborate failed with 1 diagnostic(s)"),
+            CandidateState::Failed("E0317: elaborate failed with 1 diagnostic(s)".to_string())
+        );
+        assert_eq!(
+            CandidateState::failed(None, "the transient analysis failed: Transient: at t = 9e-7 s\nCaused by: Transient: exceeded the 150 step budget"),
+            CandidateState::Failed("the transient analysis failed: Transient: at t = 9e-7 s".to_string())
         );
     }
 

@@ -10,7 +10,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
+    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Code, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
     OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table, TargetMargin,
 };
 
@@ -472,7 +472,7 @@ impl BatchPrinter {
                 (margins, if feasible { CandidateState::Feasible } else { CandidateState::Infeasible })
             }
             Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
-            Err(failure) => (Vec::new(), CandidateState::Failed(Self::code(failure))),
+            Err(failure) => (Vec::new(), CandidateState::failed(failure.code().map(Code::as_str), &failure.to_string())),
         };
         self.say(BatchLines::candidate(index, values, &margins, &state));
     }
