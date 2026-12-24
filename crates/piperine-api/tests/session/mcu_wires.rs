@@ -523,3 +523,55 @@ fn a_byte_of_the_host_is_a_frame_on_the_line() {
     let report = busy.run(&mut WireRecords::default()).err().expect("the second byte fails the run").report();
     assert!(report.contains("a byte driven while the frame before it is on the line"), "{report}");
 }
+
+#[test]
+fn each_monitor_records_what_went_by() {
+    let i2c = WireBench::of("I2cMonitor, I2cTarget, LineReceiver, OpenDrain", &format!("{I2C_CONTROLLER}\n{I2C_BENCH}")).records(2e-3);
+    // one record at each stop: the write, the read and the write to an address nobody has
+    let of = |name: &str| i2c.field("Top.monitor", "i2c.transaction", name);
+    assert_eq!(of("address"), [0x44, 0x44, 0x10].map(Value::from));
+    assert_eq!(of("ten_bit"), [false, false, false].map(Value::from));
+    assert_eq!(of("read"), [false, true, false].map(Value::from));
+    assert_eq!(of("acknowledged"), [true, true, false].map(Value::from));
+    assert_eq!(of("count"), [2, 3, 1].map(Value::from));
+    let data: Vec<Vec<Value>> = of("bytes").iter().zip(of("count")).map(|(b, n)| b.as_array().expect("an array")[..n.as_u64().expect("a count") as usize].to_vec()).collect();
+    assert_eq!(data, [vec![json!(0x0F), json!(0xA5)], vec![json!(0x5A), json!(0xC3), json!(0x00)], vec![json!(0x55)]]);
+    let acks: Vec<Vec<Value>> = of("acks").iter().zip(of("count")).map(|(a, n)| a.as_array().expect("an array")[..n.as_u64().expect("a count") as usize].to_vec()).collect();
+    assert_eq!(acks, [vec![json!(true); 2], vec![json!(true), json!(true), json!(false)], vec![json!(false)]]);
+    assert_eq!(of("more"), [false, false, false].map(Value::from));
+    assert_eq!(of("incomplete"), [false, false, false].map(Value::from));
+    // the controller's quarters are 5 us and each of the target's stretches costs four of them: the starts fall at 20, 660
+    // and 1480 us, the stops release SDA at 640, 1460 and 1860 us, and the line rises in under 1 us
+    let started: Vec<f64> = of("started").iter().map(|s| s.as_f64().expect("seconds")).collect();
+    assert!(WireRecords::at_instants(&started, &[20.0, 660.0, 1480.0], 0.1), "{started:?}");
+    let stopped = i2c.times("Top.monitor", "i2c.transaction");
+    assert!(WireRecords::at_instants(&stopped, &[640.0, 1460.0, 1860.0], 1.0), "{stopped:?}");
+
+    let spi = WireBench::of("LineReceiver, SpiMonitor, SpiTarget", SPI_BENCH).records(220e-6);
+    // the eighth sampling edge: of clock edge 15 and 31 when the leading edge samples (10 us + 5 us each), of 16 and 32
+    // when the trailing one does
+    for (mode, instants) in [("zero", [85.0, 165.0]), ("one", [90.0, 170.0]), ("two", [85.0, 165.0]), ("three", [90.0, 170.0])] {
+        let monitor = format!("Top.{mode}.monitor");
+        assert_eq!(spi.field(&monitor, "spi.byte", "index"), [0, 1].map(Value::from), "{mode}");
+        assert_eq!(spi.field(&monitor, "spi.byte", "mosi"), [0x3C, 0x81].map(Value::from), "{mode}");
+        assert_eq!(spi.field(&monitor, "spi.byte", "miso"), [0xA5, 0x3D].map(Value::from), "{mode}");
+        assert!(WireRecords::at_instants(&spi.times(&monitor, "spi.byte"), &instants, 0.1), "{mode}: {:?}", spi.times(&monitor, "spi.byte"));
+    }
+    // five pulses are no byte: the deselection says what was left
+    assert_eq!(spi.field("Top.cut.monitor", "spi.partial", "bits"), [json!(5)]);
+    assert!(spi.of("Top.cut.monitor", "spi.byte").is_empty());
+
+    let bench = WireBench::of("LineReceiver, UartEnd, UartMonitor", UART_BENCH);
+    let mut session = bench.open(350e-6, &[]);
+    session.drive("value", HostValue::Integer(0xA3), At::Time(100e-6)).expect("the byte");
+    session.drive("count", HostValue::Integer(1), At::Time(100e-6)).expect("the frame");
+    let (uart, _) = WireBench::run(&mut session);
+    // the line has no supply at the operating point and until 20 us, and none of that is a frame: the first record is the
+    // host's byte, at the centre of its stop bit, 10.5 bits after its start (205 us)
+    assert_eq!(uart.field("Top.monitor", "uart.byte", "byte"), [json!(0xA3)]);
+    assert_eq!(uart.field("Top.monitor", "uart.byte", "framed"), [json!(true)]);
+    assert_eq!(uart.field("Top.monitor", "uart.byte", "parity_ok"), [json!(true)]);
+    assert!(WireRecords::at_instants(&uart.times("Top.monitor", "uart.byte"), &[205.0], 0.1), "{:?}", uart.times("Top.monitor", "uart.byte"));
+    // read as odd parity the same frame is at fault
+    assert_eq!(uart.field("Top.odd", "uart.byte", "parity_ok"), [json!(false)]);
+}

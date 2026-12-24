@@ -126,3 +126,15 @@ fn the_spi_target_and_the_ends_of_a_serial_line_have_their_ports_and_params() {
     let wanted = [("baud", "115200.0"), ("data_bits", "8"), ("parity", "0"), ("stop_bits", "1")];
     assert_eq!(BusModule::params("uart", "UartEnd"), BusModule::owned(&wanted));
 }
+
+#[test]
+fn each_monitor_has_its_ports_and_params() {
+    let wanted = [("sda", "Electrical"), ("scl", "Electrical"), ("vdd", "Electrical"), ("vss", "Electrical")];
+    assert_eq!(BusModule::ports("monitor", "I2cMonitor"), BusModule::owned(&wanted));
+    let wanted = [("sck", "Electrical"), ("mosi", "Electrical"), ("miso", "Electrical"), ("select", "Electrical"), ("vdd", "Electrical"), ("vss", "Electrical")];
+    assert_eq!(BusModule::ports("monitor", "SpiMonitor"), BusModule::owned(&wanted));
+    assert_eq!(BusModule::params("monitor", "SpiMonitor"), BusModule::owned(&[("mode", "0")]));
+    let wanted = [("line", "Electrical"), ("vdd", "Electrical"), ("vss", "Electrical")];
+    assert_eq!(BusModule::ports("monitor", "UartMonitor"), BusModule::owned(&wanted));
+    assert_eq!(BusModule::params("monitor", "UartMonitor"), BusModule::owned(&[("baud", "115200.0"), ("data_bits", "8"), ("parity", "0")]));
+}
