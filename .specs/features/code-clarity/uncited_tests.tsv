@@ -1249,6 +1249,9 @@ piperine-api	records	a_field_that_assigns_a_local_reads_the_whole_flow	kept: ass
 piperine-api	records	a_trace_holds_a_tuple_an_array_and_a_struct_of_reals	kept: asserts the reals inside a composite field of a trace; its neighbours trace one real
 piperine-api	records	a_design_with_no_unknown_writes_its_traces	kept: asserts the records of a design whose every node is explicit; its neighbours have an unknown
 piperine-api	session	a_design_of_explicit_nodes_alone_has_their_values	kept: asserts op, dc and transient of a design with no unknown; its neighbours print explicit nodes beside one
+piperine-api	session	a_stimulus_in_the_input_of_a_limit_reaches_the_output	kept: asserts the ac values 1 and 6 of an ac_stim inside a limit (18 rule 7); the stimulus was once dropped (0)
+piperine-api	session	a_noise_source_in_the_input_of_a_limit_reaches_the_output	kept: asserts the density 6 nV of a noise source inside a limit, and 12 nV where the same source is also read beside it, so the paths are correlated; it was once dropped (0)
+piperine-api	session	a_source_in_the_first_limit_of_a_chain_reaches_the_output_through_both	kept: asserts ac 6 and 12 nV through two limits, the case that needs both the chain of slopes and the sources of a limit
 piperine-solver	transient	a_pin_a_function_writes_is_written_before_a_device_reads_it	kept: asserts an operating point divides by a pin a discrete function writes from the temperature, 0 / 0 in a device called while the solver is built; its neighbours read the temperature itself.
 piperine-solver	transient	a_swept_temperature_reaches_a_pin_a_function_writes	kept: asserts each point of a temperature sweep, and each run of its own, reads the pin made from its temperature; its neighbours read the temperature itself.
 piperine-solver	transient	a_written_param_reaches_a_pin_a_function_writes	kept: asserts a param set between runs reaches the pin made from it, its zero bytes included; its neighbours write the temperature.

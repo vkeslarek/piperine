@@ -247,7 +247,8 @@ impl InstanceState {
                 }
             }
             if let Some((fi, _)) = x.proposed {
-                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)) {
+                let against_sources = x.sources.iter().map(|(p, _)| p);
+                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)).chain(against_sources) {
                     let v = self.functions[fi].jacobian[*p];
                     if !v.is_finite() {
                         return Self::not_finite(inst, format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);

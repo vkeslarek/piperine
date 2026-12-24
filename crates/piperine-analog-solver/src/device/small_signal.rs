@@ -4,7 +4,8 @@
 //! `FLOW`, `jω` for `DDT`, `exp(−jω·td)` for `DELAY`, the kernel's response for `CONVOLUTION`; each partial `g` of a
 //! term against a `STIM` input adds `−w·g·(RE + j·IM)` to the right side of
 //! `plus` and its negative to `minus`, `w` that term's response (A2: through a
-//! `DDT` term it picks up `jω` with no further rule).
+//! `DDT` term it picks up `jω` with no further rule). A source in the input of a limit reaches the terms that read the
+//! limit, as `x̂ = x` there.
 
 use num_complex::Complex64;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
@@ -58,7 +59,7 @@ pub struct TermLinearization {
     /// `w·∂v/∂x_j` for each unknown the term's value depends on.
     pub unknowns: Vec<(AnalogReference, Complex64)>,
     /// `w·∂v/∂n_k` for each noise source `k` (its index in the instance's small-signal source table) the
-    /// term's value reads directly.
+    /// term's value moves with, read by its function or in the input of a limit it reads.
     pub noise: Vec<(usize, Complex64)>,
 }
 
@@ -149,14 +150,45 @@ impl<'a> SmallSignal<'a> {
         }
     }
 
+    /// `(source, g)` for each small-signal source the value of term `t` moves with: its partial against the source, plus the
+    /// paths through the limits it reads. Each source stands once.
+    fn source_partials(&self, t: &TermPlan) -> Vec<(usize, f64)> {
+        let mut partials = Vec::new();
+        if let Some((function, _)) = t.value {
+            for (partial, read) in &t.via {
+                self.add_source_partials(read, self.state.functions[function].jacobian[*partial], &mut partials);
+            }
+        }
+        partials
+    }
+
+    /// Adds to `partials` what a value whose partial against `read` is `g` moves with: `g` for a source, and for a limit `g`
+    /// times what its input moves with. No limit reads itself through others (bind refuses it), so the walk ends.
+    fn add_source_partials(&self, read: &HeldRead, g: f64, partials: &mut Vec<(usize, f64)>) {
+        match read {
+            HeldRead::Source(source) => match partials.iter_mut().find(|(known, _)| known == source) {
+                Some((_, sum)) => *sum += g,
+                None => partials.push((*source, g)),
+            },
+            HeldRead::Limit(limit) => {
+                let limit = &self.instance.limits[*limit];
+                let Some((proposer, _)) = limit.proposed else { return };
+                let jacobian = &self.state.functions[proposer].jacobian;
+                for (partial, source) in &limit.sources {
+                    self.add_source_partials(&HeldRead::Source(*source), g * jacobian[*partial], partials);
+                }
+                for link in &limit.chain {
+                    self.add_source_partials(&HeldRead::Limit(link.limit), g * jacobian[link.partial], partials);
+                }
+            }
+        }
+    }
+
     /// The right side term `t` adds through its partials against `STIM` inputs, `w` its response.
     fn stimulus(&self, t: &TermPlan, w: Complex64, out: &mut ComplexStamps) {
-        let Some((fi, _)) = t.value else { return };
-        for (p, held) in &t.via {
-            let HeldRead::Source(source) = *held else { continue };
+        for (source, g) in self.source_partials(t) {
             let x = &self.instance.sources[source];
             if x.kind == SmallSignalSourceKind::Stimulus {
-                let g = self.state.functions[fi].jacobian[*p];
                 Self::stamp_source(t, -(w * g * self.phasor(x)), out);
             }
         }
@@ -184,10 +216,9 @@ impl<'a> SmallSignal<'a> {
             }
         };
         for term in &self.instance.terms {
-            let Some((function, _)) = term.value else { continue };
             let response = self.response(term);
-            for (partial, _) in term.via.iter().filter(|(_, read)| *read == HeldRead::Source(source)) {
-                let value = response * self.state.functions[function].jacobian[*partial];
+            for (_, g) in self.source_partials(term).into_iter().filter(|(read, _)| *read == source) {
+                let value = response * g;
                 add(&term.plus, value);
                 add(&term.minus, -value);
             }
@@ -224,18 +255,8 @@ impl<'a> SmallSignal<'a> {
     pub(crate) fn term_linearization(&self, term: &TermPlan) -> TermLinearization {
         let response = self.response(term);
         let unknowns = Limits::new(self.instance).linear(term, self.state).cols().map(|(column, partial)| (column.clone(), response * partial)).collect();
-        let noise = match term.value {
-            Some((function, _)) => term
-                .via
-                .iter()
-                .filter_map(|(partial, read)| match *read {
-                    HeldRead::Source(source) if self.instance.sources[source].kind == SmallSignalSourceKind::Noise => Some((*partial, source)),
-                    _ => None,
-                })
-                .map(|(partial, source)| (source, response * self.state.functions[function].jacobian[partial]))
-                .collect(),
-            None => Vec::new(),
-        };
+        let sources = self.source_partials(term).into_iter();
+        let noise = sources.filter(|(source, _)| self.instance.sources[*source].kind == SmallSignalSourceKind::Noise).map(|(source, g)| (source, response * g)).collect();
         TermLinearization { unknowns, noise }
     }
 }
