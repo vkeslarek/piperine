@@ -8,6 +8,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
+use crate::types::traits::derives::DerivedTrait;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
 use super::literal_variables::WidthChoice;
@@ -84,7 +85,7 @@ impl OperatorTrait {
     }
 
     /// The library trait of the operator (H.10), whose name messages give.
-    fn trait_item(self) -> LanguageItem {
+    pub(super) fn trait_item(self) -> LanguageItem {
         match self {
             Self::BitAnd => LanguageItem::BitAnd,
             Self::BitOr => LanguageItem::BitOr,
@@ -195,6 +196,19 @@ impl ExpressionTyping<'_, '_> {
         !self.state.traits.library_functions(operator.function_item(), ty).is_empty()
     }
 
+    /// Whether the trait `item` that `ty` has by its derive or its parts takes `other` on its right: a derive is an `impl` with the type
+    /// itself as `Rhs` (H.8 rules 2 and 3), so beside an `impl PartialEq<u8> for S` the type of the right operand chooses between them.
+    pub(super) fn parts_take(&mut self, item: LanguageItem, ty: &CheckedType, other: BodyExpressionId) -> bool {
+        let Some(which) = DerivedTrait::of_item(item) else { return false };
+        if !self.trait_typing().has_by_parts(ty, which) {
+            return false;
+        }
+        match self.typed_arguments(&[other]).1.first() {
+            Some(found) => found.fits(ty) && self.state.literals.admits(found, ty),
+            None => self.waiting_form(other).is_some_and(|form| form.fits(ty)),
+        }
+    }
+
     /// Checks `operand`, the left or only one of the operator `whole`, where a number of the type `expected` is wanted of the operator, with
     /// the operand on its right in `rhs`. `None` when it is a number the operator computes with, or its mismatch is reported; else the
     /// type the operand has of its own and that takes the operator from an `impl` or a bound (`impl Neg<u8> for Grams`): the operator is
@@ -262,7 +276,7 @@ impl ExpressionTyping<'_, '_> {
         let applies = if matches!(ty, CheckedType::Node(_) | CheckedType::Carrier { .. }) {
             self.has_operator_impl(operator, &ty)
         } else if operator.is_ordering() {
-            matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty))
+            matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty) && !self.parts_take(operator.trait_item(), &ty, rhs))
         } else {
             Self::takes_operator_traits(&ty) || (self.has_composite_right_operand(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
         };

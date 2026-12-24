@@ -140,3 +140,35 @@ fn a_derived_comparison_called_by_its_name_folds_as_its_operator() {
         assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
     }
 }
+
+/// The types whose derive stands beside an `impl` for another right operand (H.8 rules 2 and 3).
+const BESIDE: &str = "#[derive(PartialEq, PartialOrd)] struct S { a: u8 }\n\
+                      impl PartialEq<u8> for S { fn eq(self, other: u8) -> bool { self.a % 10 == other } fn ne(self, other: u8) -> bool { self.a % 10 != other } }\n\
+                      impl PartialOrd<u8> for S { fn lt(self, other: u8) -> bool { self.a % 10 < other } fn le(self, other: u8) -> bool { self.a % 10 <= other } \
+                      fn gt(self, other: u8) -> bool { self.a % 10 > other } fn ge(self, other: u8) -> bool { self.a % 10 >= other } }\n\
+                      #[derive(PartialEq)] struct Holds { s: S }\nstruct Bare { a: u8 }\nimpl PartialEq<u8> for Bare { fn eq(self, other: u8) -> bool { self.a == other } fn ne(self, other: u8) -> bool { self.a != other } }\n\
+                      fn s(a: u8) -> S { S { a: a } }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\n";
+
+/// `impl PartialEq<u8> for S` beside `#[derive(PartialEq)]` hides nothing: both are candidates of `==`, of the dot and of the path, and
+/// the type of the argument chooses (H.8 rule 2).
+#[test]
+fn a_derive_and_an_impl_for_another_right_operand_are_both_candidates() {
+    for (value, wanted) in [
+        ("s(13) == s(13)", "true"), ("s(13) == s(3)", "false"), ("s(13) == 3u8", "true"), ("s(13) != s(3)", "true"), ("s(13) != 3u8", "false"),
+        ("s(13).eq(s(3))", "false"), ("s(13).eq(3u8)", "true"), ("PartialEq::eq(s(13), s(3))", "false"), ("PartialEq::eq(s(13), 3u8)", "true"),
+        ("S::eq(s(13), s(3))", "false"), ("S::eq(s(13), 3u8)", "true"), ("s(13) < s(4)", "false"), ("s(13) < 4u8", "true"),
+        ("s(13).lt(s(4))", "false"), ("s(13).lt(4u8)", "true"), ("Holds { s: s(13) } == Holds { s: s(3) }", "false"), ("same(s(13), s(13))", "true"),
+    ] {
+        let values = IrReading::param_values(&ElaborationForms::with_params(BESIDE, &format!("x: bool = {value};")));
+        assert_eq!(values, [wanted], "{value}");
+    }
+}
+
+/// Without the derive, the `impl` for `u8` alone is the comparison, and a value of the type itself is `E0180`.
+#[test]
+fn an_impl_for_another_right_operand_alone_takes_no_value_of_the_type() {
+    for value in ["Bare { a: 1 } == Bare { a: 1 }", "s(1) == 1u16", "s(1).eq(true)"] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(BESIDE, &format!("x: bool = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), ["E0180"], "{value}: {found:?}");
+    }
+}

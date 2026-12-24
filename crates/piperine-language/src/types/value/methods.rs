@@ -164,7 +164,8 @@ impl ExpressionTyping<'_, '_> {
             }
             other => other.map(|(items, receiver, _)| (items, receiver)),
         };
-        let found = found.map(|(items, receiver)| (items[0], receiver));
+        // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
+        let found = found.map(|(items, receiver)| (items[0], receiver)).filter(|(item, receiver)| self.function_by_parts(*item, receiver, rest).is_none());
         let Some((item, recv_ty)) = found else {
             if let Some(called) = self.structural_method_call(expr, (first.value, &declared), function, rest) {
                 return called;
@@ -228,6 +229,20 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.callees.insert(expr, Callee::Bound { item: function });
         }
         Some(result)
+    }
+
+    /// The trait's own function when the call of `function`, that of an `impl`, on a `receiver` with the arguments `args` is the one the
+    /// receiver's derive or its parts give: they take a value of the receiver's own type (`parts_take`).
+    pub(super) fn function_by_parts(&mut self, function: DeclarationId, receiver: &CheckedType, args: &[BodyArgument]) -> Option<DeclarationId> {
+        let design = self.state.design;
+        let trait_declaration = self.trait_of_function(function)?;
+        let item = design.language_items().item(trait_declaration)?;
+        let name = design.declaration_data(function).name.as_ref()?;
+        let [other] = args else { return None };
+        if !self.parts_take(item, receiver, other.value) {
+            return None;
+        }
+        self.state.traits.item(trait_declaration, &name.text)
     }
 
     /// The function `name` with a `self` that a trait of H.8 declares: what the dot calls on a type that has the trait by its parts.

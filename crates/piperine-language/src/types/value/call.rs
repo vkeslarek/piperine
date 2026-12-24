@@ -708,6 +708,8 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let found = self.method_of(expr, &declared, name);
+        // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
+        let found = found.filter(|(function, receiver)| self.function_by_parts(*function, receiver, args).is_none());
         let Some((function, receiver)) = found else {
             // a type that has the trait by its derive or its parts, with no `impl` to look up (H.8)
             if let Some(function) = self.structural_function(name)
