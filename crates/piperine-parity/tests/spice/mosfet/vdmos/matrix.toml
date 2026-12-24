@@ -218,6 +218,27 @@ quantities = ["limits(m1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "an operating point heated by 70 K, whose first Newton iterate runs to a temperature at which the diode charge is no number: the plan goes on with its next stage (§17.1 rule 4)"
+analysis = "op"
+case = "self_heating_runaway_iterate"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a strong self-heating device fed by a current source, whose diode charge is no number at a far iterate (§17.1 rule 4)"
+analysis = "op"
+case = "self_heating_current_drive"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a strong self-heating device behind 1.5 Ohm, a partial of whose drain current is infinite at a far iterate (§17.1 rule 4)"
+analysis = "op"
+case = "self_heating_voltage_drive"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "the self-heating network in a transient: the junction heated through cthj, rthjc and rthca"
 analysis = "tran"
 case = "self_heating_transient"
@@ -335,16 +356,12 @@ reason = "ngspice-47 takes the slope of 1 + lambda vds over vds for the slope ov
 [[cell]]
 condition = "the quasi-saturation in AC, a device in its triode region with rq and vq: the drain conductance of the operating point a constant: the magnitude at the drain"
 analysis = "ac"
-case = "quasi_saturation_ac"
-quantities = ["v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case quasi_saturation_ac, kept as written): VDMOS-3: vdmosacld.c 101-109 stamp the drain conductance without its slope: v(d) at 1 Hz is 0.605877 where ngspice's own dc solution has the slope 0.678045; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
 
 [[cell]]
 condition = "the quasi-saturation in AC, a device in its triode region with rq and vq: the drain conductance of the operating point a constant: the phase at the drain"
 analysis = "ac"
-case = "quasi_saturation_ac"
-quantities = ["v(d)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case quasi_saturation_ac, kept as written): VDMOS-3: vdmosacld.c 101-109 stamp the drain conductance without its slope: v(d) at 1 Hz is 0.605877 where ngspice's own dc solution has the slope 0.678045; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
 
 [[cell]]
 condition = "temp and dtemp both given: ngspice's setup drops temp and the transistor runs at the run's temperature plus dtemp"
@@ -359,3 +376,8 @@ analysis = "tran"
 case = "initial_conditions_pchan"
 quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the quasi-saturation in AC with the self-heating network, at 1 mHz"
+analysis = "ac"
+reason = "recorded deviation of ngspice-47, not of the library: VDMOS-3: v(d) of the deck quasi_saturation_ac_self_heating is 0.608312 where ngspice's own dc solution has the slope 0.684551; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
