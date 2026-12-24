@@ -165,3 +165,98 @@ fn a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument() {
         assert_eq!(StructuralSource::elaboration_codes(&top(max, "false", chosen)), ["E0452"], "{max}");
     }
 }
+
+#[test]
+fn a_param_read_only_around_an_assignment_to_a_node_choosing_let_is_structural() {
+    // T457 S1: which node `if s` names is decided by the value `s` was bound with, by each value assigned to it and by the
+    // conditions around the assignment, every condition of a loop that holds it among them
+    let src = "module Top() {\n\
+               signal n: Electrical; signal a: Electrical; signal b: Electrical;\n\
+               sel: bool = false; around: f64 = 1.0; given: bool = true; in_loop: f64 = 1.0; idle: f64 = 0.5;\n\
+               let scaled = idle * 2.0;\n\
+               }\n\
+               analog for Top {\n\
+               let s = sel;\n\
+               if around > 0.5 { s = given; }\n\
+               let other = 0.0; let q = 0;\n\
+               while q < 2 { if in_loop > 0.5 { other = 1.0; } if q == 1 { s = !s; } q = q + 1; }\n\
+               v(if s { a } else { b }, n) +> 1.0;\n\
+               }";
+    let expected = [true, true, true, true, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(src, &["sel", "around", "given", "in_loop", "idle"]), (expected.clone(), expected));
+}
+
+#[test]
+fn the_checker_marks_what_chooses_a_bundle_and_what_a_function_giving_a_node_takes() {
+    // T457 S1: the choices the elaborator alone used to read (row 4 †)
+    let call = "fn pick(a: Electrical, b: Electrical, first: bool) -> Electrical { if first { a } else { b } }\n\
+                module Top() { signal n: Electrical; signal a: Electrical; signal b: Electrical; sel: bool = false; idle: f64 = 0.5; let scaled = idle * 2.0; }\n\
+                analog for Top { v(pick(a, b, sel), n) +> 1.0; }";
+    let bundle = "struct Pair { hot: Electrical, cold: Electrical }\n\
+                  module Top() { signal n: Electrical; signal a: Pair; signal b: Pair; sel: bool = false; idle: f64 = 0.5; let scaled = idle * 2.0; }\n\
+                  analog for Top { let p = if sel { a } else { b }; v(p.hot, n) +> 1.0; }";
+    for src in [call, bundle] {
+        assert_eq!(StructuralSource::checker_and_keys(src, &["sel", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "{src}");
+    }
+}
+
+#[test]
+fn a_template_applied_again_folds_the_params_its_let_reads() {
+    // T457 S1: `t { h: other }(s)` reads the template `t` holds, so the params that choose it and those its block binds have a value
+    // where the head is folded (it was an internal error, `P0004`)
+    let src = "module M(a: Electrical) { g: f64 = 1.0; h: f64 = 1.0; }\n\
+               analog for M { i(a) +> h * g * v(a); }\n\
+               module Top() { signal s: Electrical; gain: f64 = 2.0; other: f64 = 2.0; sel: bool = true;\n\
+               let t = if sel { M { g: gain } } else { M { g: 3.0 } }; let u = t { h: other }(s); }";
+    assert_eq!(StructuralSource::elaboration_codes(src), Vec::<String>::new());
+    assert_eq!(StructuralSource::is_structural(src, &["sel", "gain"]), [true, false], "the block of a template is no † row");
+}
+
+#[test]
+fn a_position_that_folds_a_template_makes_what_its_block_reads_structural() {
+    // §8.1.2, §8.1.16: the default of a param of module type, of an array of them or of a number read from a template is folded at
+    // elaboration, so a param the block of the template reads there is one a later default reads; the condition of a generation that
+    // reads an item of a template folds its block too. The block of the head of a placement is row 8 and makes none
+    let source = |items: &str| {
+        format!(
+            "module M(a: Electrical) {{ g: f64 = 1.0; }}\nanalog for M {{ i(a) +> g * v(a); }}\n\
+             module Top() {{ signal s: Electrical; gain: f64 = 2.0; {items} }}"
+        )
+    };
+    for (items, structural) in [
+        ("cell: M = M { g: gain }; let u = cell(s);", true),
+        ("cell: M = M { g: gain };", true),
+        ("cells: [M; 2] = [M { g: 1.0 }, M { g: gain * 2.0 }]; let u = cells[1](s);", true),
+        ("read: f64 = (M { g: gain }).g; let u = M(s) { g: read };", true),
+        ("if (M { g: gain }).g > 1.0 { let u = M(s); }", true),
+        ("let t = M { g: gain }; if t.g > 1.0 { let u = M(s); }", true),
+        ("cell: M = M { }; let u = cell(s) { g: gain };", false),
+        ("let u = (M { g: gain })(s);", false),
+    ] {
+        let text = source(items);
+        assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
+        assert_eq!(StructuralSource::is_structural(&text, &["gain"]), [structural], "{items}");
+    }
+}
+
+#[test]
+fn a_param_read_through_a_template_at_a_const_position_is_structural() {
+    // §8.1.2, §8.4.8: a param read through an instance at a position that admits only `const` is structural in the module of the
+    // instance; the module a template names is each one its param is given. A read at another position makes none
+    let source = |items: &str| {
+        format!(
+            "module Cell(a: Electrical) {{ pub n: usize = 1; }}\n\
+             module Mid<C: Fn(Electrical)>(x: Electrical) {{ cell: C; let c = cell(x); {items} }}\n\
+             module Top() {{ signal x: Electrical; let m = Mid(x) {{ cell: Cell {{ n: 3 }} }}; }}"
+        )
+    };
+    for (items, structural) in [
+        ("signal q: [Electrical; c.n];", true),
+        ("let k = c.n; signal q: [Electrical; k];", true),
+        ("signal b: Bit<usize>; b = c.n;", false),
+    ] {
+        let text = source(items);
+        assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
+        assert_eq!(StructuralSource::is_structural(&text, &["n"]), [structural], "{items}");
+    }
+}

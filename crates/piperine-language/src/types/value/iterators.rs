@@ -9,6 +9,7 @@ use crate::msl::Span;
 use crate::pom::{BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
+use crate::types::generics::bounds::BoundCheck;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::CheckedType;
 
@@ -18,7 +19,7 @@ impl ExpressionTyping<'_, '_> {
     /// integer. `..` takes its type from a range expected of it (`check`); with none it has no type to give the elements.
     pub(super) fn range_expression(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>) -> Option<CheckedType> {
         let (first, second) = match (lo, hi) {
-            (Some(lo), Some(hi)) => self.literal_last(lo, hi),
+            (Some(lo), Some(hi)) => self.in_typing_order(lo, hi),
             (Some(only), None) | (None, Some(only)) => (only, only),
             (None, None) => {
                 self.coded(file, "E0181", span, "the range `..` has no bound to take the type of its elements from: write the type where it is used (§1.4.4)".to_string(), "element type unknown");
@@ -63,7 +64,7 @@ impl ExpressionTyping<'_, '_> {
     /// parameter whose bound is the total order the integers alone of a range's types have.
     fn is_iterable_element(&mut self, element: &CheckedType) -> bool {
         match element {
-            CheckedType::Param(parameter) => self.generics().param_implements(*parameter, DerivedTrait::Ord),
+            CheckedType::Param(parameter) => BoundCheck::new(self).parameter_has(*parameter, DerivedTrait::Ord.item()),
             other => other.is_integer(),
         }
     }

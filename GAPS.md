@@ -22,16 +22,16 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 0 silent, 1 broken, 3 loud, 0 spec holes, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 4 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
 | ------- | --- |
 | §2 Broken | B3 |
-| §3 Silent (read this first) | none |
-| §4 Loud | L12, L33; §4.9: what `std::spice` does not provide |
+| §3 Silent (read this first) | L120 |
+| §4 Loud | L12, L33, L121, L122, L123, L125; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
-| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33 |
+| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
 | §7 Host surface | H8, H10, H15, H21 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
@@ -70,6 +70,10 @@ leaves this file in the commit that closes it; the decision and the test that cl
 ## 3. Silent — accepted, then wrong or ignored
 
 S3, the check of a generic module's body, closed by `generics` phase C (T60 to T71): `Types::check_model` types every generic module once at its definition and a placement of one is typed and lowered per instance.
+
+| Id | Gap | Owner |
+| -- | --- | ----- |
+| L120 | `Bsim3SoiDd` with a floating body at `vbs` near 0: the body rests at -0.086 V where ngspice-47 has -0.0004 V, and the gate capacitance is 2.1 percent low. ngspice clamps `vbs` at 0 and keeps the slope of the junctions through the clamp; MSL has no function that declares its own partials. The cell `ac_accumulation` of `soi/bsim3_soi_dd` stays red (deviation SOIDD-1). | `spice-models` |
 
 ---
 
@@ -112,6 +116,9 @@ blocks.
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
+| L122 | a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` written in a closure that is called through its value (the limiter of a `limit`, the kernel of a `convolve`), owner `user`; bound to a name outside the closure and read in it, it runs | §14 rules 3a, 5 | `a call of `delay` in a closure that is called through its value` | S |
+| L123 | a call of `ac_stim` or `bound_step` in a loop whose trip count is not known at elaboration (a `while`, a `loop`, a `for` over a bound of the run), owner `user`; a loop of known count is unrolled and runs, and so does one that reads a body `let` that holds the call | §14.2.1, §14.10.1 | `a call of `ac_stim` in a loop whose trip count is not known at elaboration` | S |
+| L125 | an operand of a module with a result that a placed child places, read by the parent (`r.h.x` with `pub let h = H(i(p));`), where the operand reads a flow the child contributes to or an `inflow()`, owner `user`; the flow is of the child's body, which gives its parents its `let`s and no operand. Bound to a `pub let` of the child, it runs | §8.2.8, §11 rule 1 | `E0353`, `is read where no sum and no unknown of the code holds it` | S |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
 `limit` with a closure and a seed, `ac_stim` with a phase, `temperature()`, `gmin()`,
@@ -121,6 +128,7 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
+| L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `a commit at a run-time index that chooses among 8192 elements of a value` | S |
 
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps
@@ -294,6 +302,7 @@ step only (60 001 rows peak at about 11 MiB).
 | V31 | The build costs about 0.32 s of `rustc` per distinct module definition: `modules1000` (1 000 leaf modules, each defined once and placed once) prints 6.8 MB of source and builds in 320.9 s on one core, its front end, plan and print in 0.78 s; `modules10000` (about 68 MB of source) is killed at 13 GiB in the build. An instance of one definition costs 0.0005 s (`flops`). Measured only (`COMPILE_BENCH=modules`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V32 | The analog compile grows with the instances where a digital one does not: `ladder` prints about 113 bytes of source per resistor (147 kB at 1 000, 1.17 MB at 10 000), so `rustc` adds 1.1 ms per resistor, and the bind is super-linear (0.052 s at 1 000, 0.984 s at 10 000 resistors: twice the cost per element in the upper decade). Measured only (`COMPILE_BENCH=ladder`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V33 | The fused run of `flops10000` was about 7 % slower than at `digital-performance` T23 after `front-end-scaling` T31, alone on the machine (211 573 against 196 130 ns per cycle), with the same unit code; re-measured in T40 under a concurrent build, the spread of either tree (21 % and 72 %) is larger than the residual, so it is neither confirmed nor cleared | `front-end-scaling/profile-100k.md` site 3, `gains.md` T31 and T40 | S (owner: `fusion-widening`, after v1) |
+| V34 | A transient with a charge of tens of coulombs beside a voltage source ends in `E0508` or does not end. Newton solves for the unknowns and not for their change, so the charge row carries the rounding of `q / h`: 26 C over 1 ms is 4e-12 A, above the 1e-12 A the flow of a source is judged by, and a shorter step makes it larger. Half the charge or a step 4 times as long runs. The cause is read from that scaling, not isolated. The cell `reported_charges` of `jfet/jfet` stays red | `piperine_parity` `walk_matrix jfet/jfet 1/1 reported_charges` | M (owner: `spice-models`; a solve for the change touches every transient, so the user decides) |
 
 ---
 

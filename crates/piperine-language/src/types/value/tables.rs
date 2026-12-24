@@ -59,12 +59,18 @@ pub(in crate::types) struct ValueTables {
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
+    /// The operand of an operator being typed with the type expected of the operator. The `Out` of an `impl` meets that type, and the
+    /// operand need not (H.10 rule 5), so a call there may take its arguments from the type and is not refused for having another.
+    pub(super) offered_operand: Option<BodyExpressionId>,
     /// The arithmetic expressions whose value a `let` with no type binds, with the operands that are arithmetic themselves: a
     /// binding does not settle an open integer literal (§1.4.9), so the operator's choice of `Int<_>` waits for a use.
     pub(super) binding_results: BTreeSet<BodyExpressionId>,
     /// The initializers of a `let` whose written type was refused: no type is expected of them, and none of the diagnostics of a call
     /// that reads its `Self` from the expected type is added to the one already given.
     pub(in crate::types) refused_positions: BTreeSet<BodyExpressionId>,
+    /// The operands, and the operations over them, refused where a number type was expected of the operator, each with the type it has:
+    /// the operand on its right that has that type too is the same mistake.
+    pub(super) refused_operands: BTreeMap<BodyExpressionId, CheckedType>,
     /// The argument being typed at a `Lift` position (§3.2.3), with the types it may take, while its own form is typed.
     pub(super) lift_site: Option<LiftSite>,
     /// A generic call that is such an argument: its generic arguments learn from the types it may take after its arguments
@@ -198,8 +204,10 @@ impl Default for ValueTables {
             pending_closures: BTreeMap::new(),
             pending_functions: BTreeMap::new(),
             call_expected: BTreeMap::new(),
+            offered_operand: None,
             binding_results: BTreeSet::new(),
             refused_positions: BTreeSet::new(),
+            refused_operands: BTreeMap::new(),
             lift_site: None,
             deferred_call: None,
             declared: BTreeSet::new(),
@@ -345,6 +353,11 @@ impl ValueTables {
     /// it (the receiver of a method call) leaves it for the call it was handed down for.
     pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.call_expected.remove(&expr)
+    }
+
+    /// Whether the type expected of the call `expr` is the one of the operator it is an operand of.
+    pub(in crate::types) fn is_offered_its_type(&self, expr: BodyExpressionId) -> bool {
+        self.offered_operand == Some(expr)
     }
 
     /// The types the call `expr`, an argument at a `Lift` position, may take, when it is one; taken once with the type it is

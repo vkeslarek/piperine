@@ -719,6 +719,7 @@ assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 | `result(self)` | `Option<ReflectedExpression<'d>>` | The trailing expression: the module's result. |
 | `result_type(self)` | `Option<ReflectedType<'d>>` | The `-> T` type. |
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition of the head. |
+| `stands_alone(self)` | `bool` | Whether the module can be a run's top with nothing said of it: it has no port and no result (§23.1 rule 1). |
 | `is_extern(self)` | `bool` | Whether the module is written `extern "abi"`. |
 | `abi(self)` | `Option<&'d str>` | The ABI string of `extern "abi" module`, without quotes. |
 | `is_intrinsic(self)` | `bool` | Whether the module is `extern "intrinsic"`: a core module of `std` whose body the simulator provides (`noise`, `at`). |

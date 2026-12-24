@@ -1,6 +1,12 @@
+nature Charge
+  potential Coulomb charge "C" abstol 1e-14
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
+nature Flux
+  potential Weber flux "Wb" abstol 1e-14
+nature Tracked
+  potential Value pos "" abstol 1e-6
 type t0 = enum Mode [tag 2] { Off = 0, SoftStart = 1, Regulate = 2, Hiccup = 3 }  path "supervisor::Mode"  derive Clone, Copy, PartialEq, Repr
 type t1 = enum Fault [tag 2] { Clear = 0, OverCurrent = 1, OverVoltage = 2 }  path "supervisor::Fault"  derive Clone, Copy, PartialEq, Repr
 type t10 = enum "Option<bool>" [tag 1] { None = 0, Some(bool) = 1 }  path "std::option::Option<bool>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Repr  instance of Option
@@ -28,12 +34,18 @@ body A2D
   hoisted above#[0].init#[0]: init
   hoisted above#[1]: above
   hoisted above#[1].init#[0]: init
-  observable "rising" Signal = ((probe(a, gnd) - vth) - (hyst / 2.0))
-  observable "falling" Signal = ((vth - (hyst / 2.0)) - probe(a, gnd))
+  observable "rising" Signal = rising
+  observable "falling" Signal = falling
+  local falling: f64
+  local rising: f64
   event E0 cross ((probe(a, gnd) - vth) - (hyst / 2.0))
   event E1 changed above#[0].init#[0].up
   event E2 cross ((vth - (hyst / 2.0)) - probe(a, gnd))
   event E3 changed above#[1].init#[0].up
+  analog
+  observation
+    let rising = ((probe(a, gnd) - vth) - (hyst / 2.0))
+    let falling = ((vth - (hyst / 2.0)) - probe(a, gnd))
   reaction R0 on (E0, E1)
     if (fired(E0) || (fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true } else { () }
   reaction R1 on (E2, E3)
@@ -103,10 +115,12 @@ body Capacitor
   node mid: Electrical signal
   branch b0 (p, mid) flow
   branch b1 (mid, n) flow
-  observable "q" Signal = (c * probe(mid, n))
+  observable "q" Signal = q
+  local q: f64
   analog
+    let q = (c * probe(mid, n))
     b0.flow +> direct (probe(p, mid) / esr)
-    b1.flow +> ddt (c * probe(mid, n))
+    b1.flow +> ddt q
 body Controller
   carrier clk: bool in
   carrier en: bool in
@@ -219,9 +233,11 @@ body Inductor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) potential
-  observable "phi" Signal = (l * flow(b0))
+  observable "phi" Signal = phi
+  local phi: f64
   analog
-    b0.potential +> ddt (l * flow(b0)), direct (dcr * flow(b0))
+    let phi = (l * flow(b0))
+    b0.potential +> ddt phi, direct (dcr * flow(b0))
 body Load
   param r_base: f64 = 6.6 where (r_base > 0.0)
   param r_step: f64 = 0.825 where (r_step > 0.0)
@@ -359,10 +375,11 @@ body PowerSwitch
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
   hoisted gate: transition
-  observable "q" Signal = (coss * probe(d, s))
+  observable "q" Signal = q
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64
+  local q: f64
   local y: f64
   drive gate.x = if g { 1.0 } else { 0.0 }
   drive gate.xd = gate.x after "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(0.0), 0.0)
@@ -370,9 +387,10 @@ body PowerSwitch
   event E1 changed gate.x
   event E2 changed gate.xd
   analog
+    let q = (coss * probe(d, s))
     let y = if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }
     let gch = ((y / ron) + ((1.0 - y) / roff))
-    b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))
+    b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt q
   reaction R0 on (E0)
     gate.dt <- 0.0
   reaction R1 on (E1)

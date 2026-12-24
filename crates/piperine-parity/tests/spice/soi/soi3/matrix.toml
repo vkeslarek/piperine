@@ -220,7 +220,12 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -1 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (theta, u0)"
 analysis = "ac"
-case = "ac_accumulation"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_accumulation, kept as written): BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; the case with the suffix _small_gmin compares the rest; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
+
+[[cell]]
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -1 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (theta, u0); gmin 1e-18 on both sides (deviation BSIM3V1-2)"
+analysis = "ac"
+case = "ac_accumulation_small_gmin"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
@@ -318,7 +323,12 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 0) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd)"
 analysis = "noise"
-case = "noise_nlev0"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case noise_nlev0, kept as written): BSIM3V1-2: one gmin of the two each bulk junction holds is missing from the small-signal load; the case with the suffix _small_gmin compares the rest; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"
+
+[[cell]]
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 0) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd); gmin 1e-18 on both sides (deviation BSIM3V1-2)"
+analysis = "noise"
+case = "noise_nlev0_small_gmin"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 

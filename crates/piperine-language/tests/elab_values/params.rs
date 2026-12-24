@@ -369,3 +369,195 @@ fn a_default_that_reads_itself_or_a_later_param_is_e0321() {
         assert!(err[0].diagnostic.message.contains(&format!("it reads `{read}`, which is not declared before this param")), "{params}: {}", err[0].diagnostic.message);
     }
 }
+
+/// The params whose type has a width or a length over another param of the module.
+struct WidthOverParam;
+
+impl WidthOverParam {
+    /// The type and the default of the param `w` of `Top`, declared as `declared` after `n: usize = 3`.
+    fn declared(declared: &str) -> (ValueType, Option<TypeConstant>) {
+        let ir = SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {declared}; }}"), "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+        assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "a width is row 2 †: {declared}");
+        let held = body.params().iter().find(|param| param.name == "w").expect("the param w");
+        (held.value_type.clone(), held.default)
+    }
+
+    /// The codes `source` is refused with.
+    fn refused(source: &str) -> Vec<String> {
+        SourceElaboration::codes(&SourceElaboration::run(source, "Top").expect_err("the width is refused"))
+    }
+}
+
+#[test]
+fn a_param_has_a_width_over_an_earlier_param() {
+    // §8.1.2, §8.1.15, Appendix B.2.1 row 2 †: a literal takes the width its instance gives, wherever the type stands. Alone the type
+    // was `E0180`, in a tuple, an array and an `Option` the literal was an internal error, and a float had no type at all
+    let unsigned = |width: u32| ValueType::UnsignedInteger(width);
+    assert_eq!(WidthOverParam::declared("UInt<{ n }> = 5"), (unsigned(3), Some(TypeConstant::Integer(5))));
+    assert_eq!(WidthOverParam::declared("Int<{ n + 1 }> = -8"), (ValueType::Integer(4), Some(TypeConstant::Integer(-8))));
+    assert_eq!(WidthOverParam::declared("UInt<{ n }> = 13u8 as UInt<{ n }>"), (unsigned(3), Some(TypeConstant::Integer(5))));
+    assert_eq!(WidthOverParam::declared("(UInt<{ n }>, f64) = (5, 1.0)").0, ValueType::Tuple(vec![unsigned(3), ValueType::F64]));
+    assert_eq!(WidthOverParam::declared("[UInt<{ n }>; 2] = [5; 2]").0, ValueType::Array(Box::new(unsigned(3)), 2));
+    assert_eq!(WidthOverParam::declared("[UInt<{ n }>; 2] = [5, 6]").0, ValueType::Array(Box::new(unsigned(3)), 2));
+    // an `f64` of a width that is a param is `f64` itself, and a literal of another format has the bits of that format
+    assert_eq!(WidthOverParam::declared("Float<{ n * 16 + 16 }> = 1.5"), (ValueType::F64, Some(ExpectedConstants::real(1.5))));
+    assert_eq!(WidthOverParam::declared("Float<{ n * 8 - 8 }> = 1.5").1, Some(TypeConstant::FloatBits(0x3e00)));
+    assert!(matches!(WidthOverParam::declared("(Float<{ n * 16 + 16 }>, f64) = (1.0, 2.0)").0, ValueType::Tuple(parts) if parts == [ValueType::F64, ValueType::F64]));
+    // a generic type of the IR is entered for the instance, one of an array over the param too
+    for option in ["Option<UInt<{ n }>> = Some(5)", "Option<[f64; n]> = Some([0.0; n])"] {
+        assert!(matches!(WidthOverParam::declared(option), (ValueType::Enum(_), Some(TypeConstant::Aggregate(_)))), "{option}");
+    }
+    // a value given to a param is lifted into the `Option` (§3.2.3), a default is not, whatever the width
+    let lifted = |held: &str, given: &str| format!("module Kid(a: Electrical) {{ n: usize = 3; w: Option<{held}> = None; }}\nmodule Top() {{ signal a: Electrical; let kid = Kid {{ {given} }}(a); }}");
+    for (held, given) in [("UInt<{ n }>", ""), ("UInt<{ n }>", "w: 5"), ("UInt<{ n }>", "n: 4, w: Some(9)"), ("(UInt<{ n }>, f64)", "w: (5, 1.0)"), ("[f64; n]", "w: [0.0; 3]")] {
+        SourceElaboration::ir(&lifted(held, given), "Top");
+    }
+    assert_eq!(WidthOverParam::refused(&lifted("UInt<{ n }>", "w: 9")), ["E0909"], "a lifted literal is judged in the width of its instance");
+    for option in ["Option<u3>", "Option<UInt<{ n }>>"] {
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 5; }}")), ["E0180"], "{option}");
+    }
+}
+
+#[test]
+fn each_placement_gives_a_param_its_own_width() {
+    let items = "module Kid(a: Electrical) { n: usize = 3; w: UInt<{ n }> = 1; pair: (UInt<{ n }>, f64) = (1, 2.0); }";
+    let ir = SourceElaboration::ir(&format!("{items}\nmodule Top() {{ signal a: Electrical; m: usize = 6; let one = Kid {{ n: 2 }}(a); let two = Kid {{ n: m, w: 40, pair: (41, 1.0) }}(a); }}"), "Top");
+    let mut widths: Vec<ValueType> = ir.bodies().filter(|body| body.name().starts_with("Kid")).flat_map(|body| body.params().iter().filter(|param| param.name == "w").map(|param| param.value_type.clone())).collect();
+    widths.sort_by_key(|width| format!("{width:?}"));
+    assert_eq!(widths, [ValueType::UnsignedInteger(2), ValueType::UnsignedInteger(6)]);
+    // a value is judged in the width of its instance: the default of one, the value a placement gives another
+    for source in [
+        "module Top() { n: usize = 3; w: UInt<{ n }> = 8; }".to_string(),
+        "module Top() { n: usize = 3; w: (UInt<{ n }>, f64) = (8, 1.0); }".to_string(),
+        format!("{items}\nmodule Top() {{ signal a: Electrical; let one = Kid {{ n: 2, w: 4 }}(a); }}"),
+    ] {
+        assert_eq!(WidthOverParam::refused(&source), ["E0909"], "{source}");
+    }
+}
+
+#[test]
+fn a_value_of_a_written_width_meets_the_width_of_its_placement() {
+    // §8.1.2: the width of a param is over the params its placement gives, so a value with a width of its own is compared there, as a
+    // length is: one that is equal is accepted however it is written, and one that differs is `E0180` at the value
+    let kid = "module Kid(a: Electrical) { n: usize = 3; w: UInt<{ n }> = 1; k: usize = 4; f: Float<{ k * 16 }> = 1.0; pair: (UInt<{ n }>, f64) = (1, 2.0); }";
+    let placed = |params: &str, block: &str| format!("{kid}\nmodule Top() {{ signal a: Electrical; {params} let kid = Kid {{ {block} }}(a); }}");
+    for (params, block) in [
+        ("m: usize = 6; b: UInt<{ m }> = 40;", "n: m, w: b"),
+        ("b: u3 = 5;", "w: b"),
+        ("b: u3 = 5;", "w: b + 1"),
+        ("b: u3 = 5;", "pair: (b, 1.0)"),
+        ("b: f64 = 5.0;", "f: b"),
+        ("b: f32 = 5.0;", "k: 2, f: b"),
+    ] {
+        SourceElaboration::ir(&placed(params, block), "Top");
+    }
+    for (params, block, wanted, found) in [
+        ("m: usize = 6; b: UInt<{ m }> = 40;", "n: 5, w: b", 5, 6),
+        ("b: u4 = 5;", "w: b", 3, 4),
+        ("b: u4 = 5;", "pair: (b, 1.0)", 3, 4),
+        ("b: f32 = 5.0;", "f: b", 64, 32),
+    ] {
+        let refused = SourceElaboration::run(&placed(params, block), "Top").expect_err("the widths differ");
+        assert_eq!(SourceElaboration::codes(&refused), ["E0180"], "{block}: {refused:?}");
+        assert_eq!(refused[0].diagnostic.message, format!("mismatched types in `Kid`: a number of {wanted} bits is expected, found one of {found}"), "{block}");
+    }
+    // inside one module and inside an instance of a function the two meet the same way
+    assert_eq!(WidthOverParam::refused("module Top() { n: usize = 3; b: u4 = 5; w: UInt<{ n }> = b; }"), ["E0180"]);
+    SourceElaboration::ir("module Top() { n: usize = 3; b: u3 = 5; w: UInt<{ n }> = b; }", "Top");
+    let wider = |width: usize| format!("fn wider<const N: usize>(x: UInt<{{ N + 1 }}>) -> u8 {{ x }}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> wider::<{width}>(1) as f64; }}");
+    SourceElaboration::ir(&wider(7), "Top");
+    assert_eq!(WidthOverParam::refused(&wider(4)), ["E0180"]);
+    // a width over a call is evaluated there, in an instance and in a module alike: 2 * 3 is no 8 and no 4
+    let twice = |width: usize| format!("fn two() -> usize {{ 2 }}\nfn twice<const N: usize>(x: UInt<{{ two() * N }}>) -> u8 {{ x }}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> twice::<{width}>(1) as f64; }}");
+    SourceElaboration::ir(&twice(4), "Top");
+    assert_eq!(WidthOverParam::refused(&twice(3)), ["E0180"]);
+    let in_a_module = |bits: usize| format!("fn two() -> usize {{ 2 }}\nmodule Top() {{ n: usize = 3; b: u{bits} = 5; w: UInt<{{ two() * n }}> = b; }}");
+    SourceElaboration::ir(&in_a_module(6), "Top");
+    assert_eq!(WidthOverParam::refused(&in_a_module(4)), ["E0180"]);
+    // a width with no value is the one fault: it is compared with nothing
+    let divided = "fn divided<const N: usize>(x: UInt<{ 10 / N }>) -> u8 { x }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> divided::<0>(1) as f64; }";
+    assert_eq!(WidthOverParam::refused(divided), ["E0104"]);
+}
+
+#[test]
+fn an_instance_only_a_constant_calls_is_held_to_what_its_definition_deferred() {
+    // §1.2.3, §3 rule 8: a call in the value of a param or of a `const` is evaluated and never lowered, and the lengths, the widths and
+    // the `where` of the instance hold there as they do in a body
+    let functions = "fn long<const N: usize>(x: [f64; N + 1]) -> [f64; 5] { x }\n\
+                     fn wide<const N: usize>(x: UInt<{ N + 1 }>) -> u8 { x }\n\
+                     fn above<const N: usize>(x: f64) -> f64 where N > 4 { x }\n";
+    let in_a_param = |call: &str| format!("{functions}module Top() {{ a: f64 = {call}; }}");
+    let in_a_const = |call: &str| format!("{functions}const A: f64 = {call};\nmodule Top() {{ a: f64 = A; }}");
+    for call in ["long::<4>([1.0; 5])[0]", "wide::<7>(1) as f64", "above::<5>(1.0)"] {
+        SourceElaboration::ir(&in_a_param(call), "Top");
+        SourceElaboration::ir(&in_a_const(call), "Top");
+    }
+    for (call, code) in [("long::<3>([1.0; 4])[0]", "E0180"), ("wide::<4>(1) as f64", "E0180"), ("above::<3>(1.0)", "E0127")] {
+        assert_eq!(WidthOverParam::refused(&in_a_param(call)), [code], "{call}");
+        assert_eq!(WidthOverParam::refused(&in_a_const(call)), [code], "{call}");
+    }
+}
+
+#[test]
+fn a_param_that_gives_no_width_is_refused() {
+    // row 2: `E0103` for a number that is no width of the family, and §8.1.16: a default whose type reads a later param has no value
+    for declared in ["n: usize = 0; w: UInt<{ n }> = 0;", "n: usize = 48; w: Float<{ n }> = 1.0;", "n: usize = 48; w: (Float<{ n }>, f64) = (1.0, 1.0);"] {
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ {declared} }}")), ["E0103"], "{declared}");
+    }
+    assert_eq!(WidthOverParam::refused("module Top() { w: UInt<{ n }> = 1; n: usize = 3; }"), ["E0321"]);
+}
+
+/// `Mid` hands its param `scale` down to the `Cell` it places, whose `k` `Mid` or `Top` reads.
+struct PassedOn;
+
+impl PassedOn {
+    /// The design with `items` in the body of `Mid`, `mid` in its `analog` block and `top` in the one of `Top`.
+    fn elaborated(items: &str, mid: &str, top: &str) -> piperine_ir::Ir {
+        SourceElaboration::ir(
+            &format!(
+                "pub module Cell(a: Electrical) {{ pub k: f64 = 1.0; pub n: usize = 1; pub let twice = 2.0 * k; }}\n\
+                 pub module Mid(a: Electrical, b: Electrical) {{ scale: f64 = 0.5; count: usize = 2; {items} }}\nanalog for Mid {{ {mid} }}\n\
+                 module Top() {{ signal a: Electrical; signal b: Electrical; let mid = Mid(a, b) {{ scale: 0.25 }}; }}\nanalog for Top {{ {top} }}\n"
+            ),
+            "Top",
+        )
+    }
+
+    /// Whether the param `param` of the instance at `path` is structural.
+    fn is_structural(ir: &piperine_ir::Ir, path: &str, param: &str) -> bool {
+        let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no `{path}`: {ir}"));
+        instance.body().params().iter().find(|found| found.name == param).unwrap_or_else(|| panic!("no param `{param}` in `{path}`: {ir}")).structural
+    }
+}
+
+#[test]
+fn a_param_passed_on_to_a_child_that_is_read_is_structural_only_where_a_constant_is_needed() {
+    // §8.1.2: a read of `passed.k` in a flow, a condition of a value or a `let` over it needs no constant, so neither `k` nor the
+    // `scale` its placement gives is structural; the reader has the value over its own `scale` in place
+    for (items, read, lowered) in [
+        ("pub let passed = Cell(a) { k: scale * 2.0 };", "passed.k", "direct (scale * 2.0)"),
+        ("pub let passed = Cell(a) { k: scale * 2.0 };", "passed.twice", "direct (2.0 * (scale * 2.0))"),
+        ("for j in 0..2 { pub let passed = Cell(a) { k: scale + (j as f64) }; }", "passed[1].k", "direct (scale + (1i32 as f64))"),
+        ("for j in 0..2 { pub let passed = Cell(a) { k: scale + (j as f64) }; }", "if passed[1].k > 1.0 { v(a) } else { 0.0 }", "direct if ((scale + (1i32 as f64)) > 1.0) { probe(a, gnd) } else { 0.0 }"),
+    ] {
+        let ir = PassedOn::elaborated(items, &format!("i(a, gnd) +> {read};"), "");
+        let printed = ir.print_structural();
+        assert!(printed.lines().any(|line| line.trim().ends_with(lowered)), "`{read}` lowers `{lowered}`: {printed}");
+        assert!(!PassedOn::is_structural(&ir, "Top.mid", "scale"), "{read}: {printed}");
+    }
+    // read one level above, where the placement fixes the value: the constant is listed for the host, with the param it is made from
+    let ir = PassedOn::elaborated("pub let passed = Cell(a) { k: scale };", "", "i(a, gnd) +> mid.passed.k;");
+    let frozen: Vec<String> = ir.instance_at("Top").expect("the top").body().frozen_params().iter().map(|found| format!("{}.{}", found.instance, found.param)).collect();
+    assert_eq!(frozen, ["mid.passed.k", "mid.scale"], "{ir}");
+    assert!(!PassedOn::is_structural(&ir, "Top.mid", "scale") && !PassedOn::is_structural(&ir, "Top.mid.passed", "k"), "{ir}");
+    // a position that needs a constant makes both structural, and so does the kind of a branch that they alone select (§11 rule 3)
+    for (items, mid, [given, read]) in [
+        ("pub let passed = Cell(a) { n: count }; signal held: [Electrical; passed.n];", "", ["count", "n"]),
+        ("pub let passed = Cell(a) { k: scale };", "if passed.k > 1.0 { v(a, b) +> 0.0; } else { i(a, b) +> 1.0; }", ["scale", "k"]),
+        ("pub let passed = Cell(a) { k: scale };", "if passed.twice > 1.0 { v(a, b) +> 0.0; } else { i(a, b) +> 1.0; }", ["scale", "k"]),
+    ] {
+        let ir = PassedOn::elaborated(items, mid, "");
+        assert!(PassedOn::is_structural(&ir, "Top.mid", given) && PassedOn::is_structural(&ir, "Top.mid.passed", read), "{items} {mid}: {ir}");
+    }
+}

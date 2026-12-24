@@ -23,7 +23,7 @@ use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 use crate::circuit::bind::{BindBound, NameMap};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::protocol::{
-    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
+    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, ClosedCrossings, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
     SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
 };
 
@@ -38,6 +38,7 @@ impl From<DigitalLandingCause> for SideLandingCause {
             DigitalLandingCause::HostWaiter => SideLandingCause::HostWaiter,
             DigitalLandingCause::HostStop => SideLandingCause::HostStop,
             DigitalLandingCause::HostCancel => SideLandingCause::HostCancel,
+            DigitalLandingCause::Observed => SideLandingCause::Observed,
         }
     }
 }
@@ -131,8 +132,10 @@ impl DigitalSolverAdapter {
             .enumerate()
             .map(|(slot, n)| {
                 let spec = &digital.plan().nets[n.0 as usize];
-                let whole = written(*n).unwrap_or_else(|| spec.initial_value.clone());
-                NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size)
+                match written(*n).or_else(|| bound.analysis_value(*n, &spec.initial_value, analyses)) {
+                    Some(whole) => NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size),
+                    None => names.initial_slot_bytes(slot as u32, spec),
+                }
             })
             .collect::<Result<Vec<_>>>()?;
         let mut net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>> = HashMap::new();
@@ -300,6 +303,7 @@ impl DigitalSide for DigitalSolverAdapter {
             return Err(AnalogError::simple(SolverDomain::Digital, refusal.clone()));
         }
         self.digital.start_at(DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
+        self.digital.observe_again();
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
             if self.digital.plan().nets[net.0 as usize].param {
@@ -357,6 +361,17 @@ impl DigitalSide for DigitalSolverAdapter {
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn closed_crossings(&mut self, start: &DigitalMark, end: Tick) -> ClosedCrossings {
+        let closed = self.digital.closed_crossings(start, DigitalTick(end));
+        let events = |nets: Vec<DigitalNetId>| nets.into_iter().map(|net| EventNetId(net.0)).collect();
+        ClosedCrossings { over_the_step: events(closed.over_the_step), at_the_end: events(closed.at_the_end) }
+    }
+
+    fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {
+        let changed = self.digital.take_observed();
+        self.changed_slots(changed)
     }
 
     fn heed_cancel(&mut self, flags: Option<CancelFlags>) {
@@ -419,6 +434,7 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn restore(&mut self, mark: &DigitalMark) {
         self.digital.rewind(mark);
+        self.digital.observe_again();
         self.rewound = true;
     }
 
@@ -448,11 +464,11 @@ impl DigitalSide for DigitalSolverAdapter {
             return self.net(id).map(std::borrow::Cow::Borrowed);
         }
         // an array net: every element, an element never committed at its initial value
-        let mut bytes = Vec::with_capacity(spec.count as usize * spec.size as usize);
-        for element in 0..spec.count {
-            bytes.extend_from_slice(self.digital.read_element(DigitalNetId(id.0), element));
-        }
-        Some(std::borrow::Cow::Owned(bytes))
+        self.net_window(id, 0, usize::try_from(spec.count.checked_mul(u64::from(spec.size))?).ok()?)
+    }
+
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.digital.read_window(DigitalNetId(id.0), offset, length)
     }
 
     fn net_name(&self, slot: AnalogCopySlot) -> String {

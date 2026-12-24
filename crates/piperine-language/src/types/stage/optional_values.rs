@@ -114,7 +114,7 @@ impl<'s> OptionalValues<'s> {
             }
             BodyExpressionKind::If { condition, then, else_ } => self.of_if(*condition, then, *else_, reading, frame),
             BodyExpressionKind::Match { scrutinee, arms } => self.of_match(*scrutinee, arms, reading, frame),
-            BodyExpressionKind::Block(block) => self.join_all(FunctionFlow::tail(self.design, block).into_iter().collect(), reading, frame, false),
+            BodyExpressionKind::Block(block) => self.join_all(self.design.block_tail(block).into_iter().collect(), reading, frame, false),
             BodyExpressionKind::Literal(_) => OptionalValue::Present,
             _ => OptionalValue::Either,
         }
@@ -179,7 +179,7 @@ impl<'s> OptionalValues<'s> {
 
     /// What an `if` holds: the branch its condition selects when that is a `let` over a value this reads, else the two joined.
     fn of_if(&self, condition: BodyExpressionId, then: &crate::pom::BlockNode, else_: Option<BodyExpressionId>, reading: &mut Vec<BodyExpressionId>, frame: &CallFrame) -> OptionalValue {
-        let then_value = FunctionFlow::tail(self.design, then);
+        let then_value = self.design.block_tail(then);
         if let BodyExpressionKind::Let { pattern, expression } = &self.design.expression_node(self.design.same_value(condition)).kind {
             match self.read(*expression, reading, frame) {
                 OptionalValue::Present if self.design.pattern_admits(*pattern, true) == Some(true) => return then_value.map_or(OptionalValue::Either, |value| self.read(value, reading, frame)),

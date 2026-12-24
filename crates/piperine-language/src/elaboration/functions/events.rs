@@ -48,7 +48,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Whether the call `call` of a method gives an aggregate of which a part is asked for as an event.
     pub(in crate::elaboration) fn gives_event_parts(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> bool {
-        !scope.digital.event_parts.is_empty() && matches!(self.state.types.callee(call), Some(Callee::Method(function) | Callee::Bound { item: function }) if self.has_body(function) || self.is_trait_function(function))
+        !scope.digital.event_parts.is_empty() && matches!(self.state.types.callee(call), Some(Callee::Method(function) | Callee::Bound { item: function }) if self.has_body(function) || self.state.design.is_trait_function(function))
     }
 
     /// Whether `function` is a `fn` with a body, which a call can be expanded over.
@@ -60,9 +60,14 @@ impl FunctionLowering<'_, '_, '_> {
     /// returns one: a choice that folds is its arm, and one decided at the instant guards the event of each arm by what
     /// selects it (§13 rule 8). `None` after a diagnostic.
     pub(in crate::elaboration) fn chosen_event_disjuncts(&mut self, scope: &mut ElaboratorScope, chosen: BodyExpressionId) -> Option<Vec<Disjunct>> {
+        self.event_of_steps(scope, vec![SymbolicStep::Expression { expression: chosen, target: SymbolicTarget::Result }])
+    }
+
+    /// The disjuncts of the event `steps`, code read at elaboration, give: the names they set are theirs alone. `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn event_of_steps(&mut self, scope: &mut ElaboratorScope, steps: Vec<SymbolicStep>) -> Option<Vec<Disjunct>> {
         let before = Environment::of(scope);
-        let step = vec![SymbolicStep::Expression { expression: chosen, target: SymbolicTarget::Result }];
-        let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, step));
+        let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, steps));
         before.restore(scope);
         disjuncts
     }
@@ -73,7 +78,7 @@ impl FunctionLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn event_method_disjuncts(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Vec<Disjunct>> {
         let (Some(Callee::Method(named) | Callee::Bound { item: named }), Some((receiver, arguments))) = (self.state.types.callee(call), self.method_operands(call)) else { return None };
         let receiver_type = self.typed(receiver)?;
-        let target = if self.is_trait_function(named) {
+        let target = if self.state.design.is_trait_function(named) {
             let Some(target) = self.values().bound_implementation(call, named, &receiver_type) else {
                 self.internal_error("a call of a method that returns an `Event` which no `impl` gives for its receiver");
                 return None;
@@ -82,7 +87,7 @@ impl FunctionLowering<'_, '_, '_> {
         } else {
             named
         };
-        let instance = if self.is_trait_function(target) {
+        let instance = if self.state.design.is_trait_function(target) {
             self.values().trait_function_instance(scope, call, target, receiver)?
         } else if self.is_generic_impl_item(target) {
             self.values().method_impl_arguments(scope, call, target, receiver)?
@@ -144,7 +149,7 @@ impl FunctionLowering<'_, '_, '_> {
         }
         scope.analog.expanding.push(Expansion::begin(function, scope.values.decisions));
         let mut steps = Vec::new();
-        self.analog().push_block(&mut steps, &body.statements, SymbolicTarget::Result);
+        self.analog().push_block(scope, &mut steps, &body.statements, SymbolicTarget::Result);
         let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, steps));
         scope.analog.expanding.pop();
         before.restore(scope);

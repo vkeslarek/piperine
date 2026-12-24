@@ -200,29 +200,14 @@ impl<'a> TransferFunctionSolver<'a> {
         })
     }
 
-    /// Assembles DC stamps at the operating point for linearized system.
-    ///
-    /// This creates the Jacobian matrix (linearized system) at the DC operating
-    /// point from the device assembly.
-    fn assemble_dc_stamps(
+    /// The DC stamps of the system linearized at the operating point: the Jacobian and the right side of the device
+    /// assembly. `.pz` reads its conductance matrix from the same stamps.
+    pub(crate) fn assemble_dc_stamps(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         context: &AnalysisContext,
     ) -> crate::circuit::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
-        // Create state buffer with DC operating point values
-        let netlist = circuit.netlist();
-        let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
-
-        // Get DC values and populate state array
-        let dc_values_iv = netlist.initial_values(dc_point.values());
-        let mut dc_state_array = ndarray::Array1::zeros(size);
-        for iv in dc_values_iv {
-            if let Some(idx) = iv.reference.index() {
-                dc_state_array[idx] = iv.value;
-            }
-        }
-
-        let bound = &mut circuit.abi;
+        let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
         let amb = piperine_analog_solver::device::SolveEnvironment {
             time: 0.0,
             frequency: 0.0,
@@ -231,7 +216,7 @@ impl<'a> TransferFunctionSolver<'a> {
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
-        bound.analog.assemble_dc(&dc_state_array.to_vec(), amb)
+        circuit.abi.analog.linearize_dc(&op, amb)
     }
 
     /// Determines the type of transfer function based on input/output variables.

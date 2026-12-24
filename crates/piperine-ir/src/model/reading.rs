@@ -3,6 +3,7 @@
 pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
 pub(crate) mod fault_reach;
+pub(crate) mod net_windows;
 mod variant_reads;
 
 pub use crate::build::fault_free::FaultFree;

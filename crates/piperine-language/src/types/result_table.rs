@@ -68,6 +68,8 @@ pub struct Types<'d> {
     /// The `if`s that choose, by what the run computes, the node a probe reads: each probe of one is the probe of either arm.
     pub(super) probe_choices: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
+    /// The type whose level count each `WIDTH` path that reads a parameter gives (`Option::<T>::WIDTH`).
+    pub(super) open_widths: BTreeMap<BodyExpressionId, CheckedType>,
     /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
     /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
     pub(super) generic_width_literals: std::collections::HashMap<(FileId, Span), bool>,
@@ -123,6 +125,13 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// The parameters of functions that choose structure where the function is written out (`stage/structural_arguments.rs`).
+    pub(super) structural_arguments: BTreeSet<DeclarationId>,
+    /// The params the head of a placement through a template reads, those of the block of the template included (`stage/structural.rs`).
+    pub(super) template_params: BTreeSet<DeclarationId>,
+    /// The connections of placements through a template that name a field of a bundle by a handle of it (`c(p.ready)`), which is
+    /// read-only (§7 rule 13).
+    pub(super) bundle_handle_connections: BTreeSet<BodyExpressionId>,
     /// What the positions that need a constant read of placed instances (§8.2.8, `stage/structural.rs`).
     pub(super) instance_reads: super::stage::InstanceReads,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
@@ -131,6 +140,10 @@ pub struct Types<'d> {
     pub(super) settled_literals: Substitution,
     /// The const expressions evaluated since the check ended (`folded_lengths.rs`).
     pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
+    /// The instances of generic functions the evaluator ran (`evaluated_instances.rs`).
+    pub(super) evaluated_instances: super::evaluated_instances::EvaluatedInstances,
+    /// The parts of the types counted (`type_parts.rs`).
+    pub(super) counted_parts: super::type_parts::CountedParts,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -233,7 +246,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -298,6 +311,7 @@ impl<'d> Types<'d> {
             event_reads: BTreeSet::new(),
             probe_choices: BTreeSet::new(),
             widths: BTreeMap::new(),
+            open_widths: BTreeMap::new(),
             generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
             enum_tags: BTreeMap::new(),
@@ -325,10 +339,15 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            structural_arguments: BTreeSet::new(),
+            template_params: BTreeSet::new(),
+            bundle_handle_connections: BTreeSet::new(),
             instance_reads: super::stage::InstanceReads::default(),
             assigned: BTreeSet::new(),
             settled_literals: Substitution::new(),
             folded_lengths: super::folded_lengths::FoldedLengths::default(),
+            evaluated_instances: super::evaluated_instances::EvaluatedInstances::default(),
+            counted_parts: super::type_parts::CountedParts::default(),
             warnings: Vec::new(),
         }
     }
@@ -459,6 +478,11 @@ impl<'d> Types<'d> {
         self.widths.get(&expr).copied()
     }
 
+    /// The type the `WIDTH` path `expr` reads the level count of, when that type reads a parameter an instance gives.
+    pub fn open_width(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
+        self.open_widths.get(&expr)
+    }
+
     /// The structs and enums the check reached, in declaration order of the design: the types a
     /// value of the design may have.
     pub fn aggregate_types(&self) -> Vec<DeclarationId> {
@@ -525,6 +549,24 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether the parameter `parameter` of a function chooses structure where the function is written out: the index of a node or the
+    /// trip count of a loop that builds reads it (Appendix B.2.1, rows 4 and 18), so its argument is folded there.
+    pub fn is_structural_argument(&self, parameter: DeclarationId) -> bool {
+        self.structural_arguments.contains(&parameter)
+    }
+
+    /// Whether elaboration folds `param` with the template at the head of a placement: the head reads it, or the block of a template
+    /// the head reaches does (`let t = M { g: gain }; t(s)`), whose values are constants of the template held.
+    pub fn is_folded_with_a_template(&self, param: DeclarationId) -> bool {
+        self.template_params.contains(&param)
+    }
+
+    /// Whether the connection `argument` of a placement through a template names a field of a bundle by a handle of it: no port of the
+    /// module placed may drive it (§7 rule 13).
+    pub fn is_given_through_a_bundle_handle(&self, argument: BodyExpressionId) -> bool {
+        self.bundle_handle_connections.contains(&argument)
     }
 
     /// Whether a position that needs a constant reads `param` through an instance (`g.n`, §8.2.8).
@@ -852,19 +894,6 @@ impl<'d> Types<'d> {
         let signature = super::GenericSignature::of(self.design, owner);
         let mut inference = super::generics::inference::Inference::new(&signature);
         inference.unify(self.local(first)?, receiver);
-        signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
-    }
-
-    /// The arguments of the generic `impl` that declares `function` when its `Self` is `own` (a call through a bound with no
-    /// receiver, `T::default()`): what the type the `impl` is written for gives each parameter when it meets `own`. `None` for a
-    /// function of no generic `impl`, or when `own` leaves a parameter open.
-    pub fn impl_arguments_of_self(&self, function: DeclarationId, own: &CheckedType) -> Option<Vec<GenericValue>> {
-        let owner = self.design.declaration_data(function).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        let crate::pom::DeclarationKind::Impl(data) = &self.design.declaration_data(owner).kind else { return None };
-        let written = self.written(data.self_value_type)?;
-        let signature = super::GenericSignature::of(self.design, owner);
-        let mut inference = super::generics::inference::Inference::new(&signature);
-        inference.unify(written, own);
         signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
     }
 

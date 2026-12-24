@@ -180,7 +180,9 @@ impl ExpressionTyping<'_, '_> {
         if owner.name.text == PathWord::SELF_TYPE || through_parameter {
             return None;
         }
-        self.own_item(read.implementation?, AssociatedName::function(&member.name.text))
+        // the layout of an array or a tuple is an entry of the table with no `impl` written: the trait itself, whose function is no `impl`'s
+        let implementation = read.implementation.filter(|entry| matches!(design.declaration_data(*entry).kind, DeclarationKind::Impl(_)))?;
+        self.own_item(implementation, AssociatedName::function(&member.name.text))
     }
 
     /// The function or constant `name` the `impl` `entry` writes itself, when it does.
@@ -382,7 +384,9 @@ impl ExpressionTyping<'_, '_> {
                 AssociatedLookup::AsNamed => None,
             };
         }
-        if self.method_writers(callee, &owner_type, name) < 2 {
+        // a derive writes the method too, with no `impl` to name it by (H.8)
+        let derived = self.trait_of_function(function).and_then(|declared| design.language_items().item(declared)).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().has_by_parts(&owner_type, which));
+        if self.method_writers(callee, &owner_type, name) < 2 && !derived {
             return None;
         }
         let (first, rest) = args.split_first()?;
@@ -416,7 +420,10 @@ impl ExpressionTyping<'_, '_> {
             _ => false,
         };
         match self.method_of(receiver, &received, name.text).filter(|_| same_owner) {
-            Some((item, _)) => self.method_call_of(expr, receiver, &received, item, rest),
+            Some((item, own)) => match self.function_by_parts(item, &own, rest) {
+                Some(function) => self.structural_method_call(expr, (receiver, &received), function, rest)?,
+                None => self.found_method_call(expr, (receiver, &received), item, rest),
+            },
             None => {
                 let (file, span) = (self.file_of_expression(receiver), self.state.design.expression_node(receiver).span);
                 self.mismatch(file, span, owner_type, &received);
@@ -793,7 +800,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let mut inference = Inference::new(&signature);
         for (parameter, argument) in params.iter().zip(args) {
-            if let Some(given) = self.infer(argument.value) {
+            if let Some(given) = self.generics().argument_type(parameter, argument.value) {
                 inference.unify(parameter, &given);
             }
         }

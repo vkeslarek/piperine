@@ -1300,7 +1300,6 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Default` | — | `std::traits::Default`, the value with no initial value (H.8 rule 4). |
 | `Debug` | — | `std::traits::Debug` (H.8 rule 5). |
 | `Hash` | — | `std::traits::Hash` (H.8 rule 5). |
-| `From` | — | `std::traits::From`, a total conversion (H.8 rule 8). |
 | `BitAnd` | — | `std::traits::BitAnd`, `a & b` (H.10). |
 | `BitOr` | — | `std::traits::BitOr`, `a | b` (H.10). |
 | `BitXor` | — | `std::traits::BitXor`, `a ^ b` (H.10). |
@@ -1311,7 +1310,6 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `DefaultFunction` | — | `std::traits::Default::default`, the default value (H.8 rule 4). |
 | `ResolveFunction` | — | `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8). |
 | `Prelude` | — | `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4). |
-| `FromFunction` | — | `std::traits::From::from`, the conversion (H.8 rule 8). |
 | `EqualFunction` | — | `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2). |
 | `NotEqualFunction` | — | `std::traits::PartialEq::ne`, the function of `!=` (H.8 rule 2). |
 | `BitAndFunction` | — | `std::traits::BitAnd::bitand`, the function of `&` (H.10). |
@@ -1329,7 +1327,6 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Temperature` | — | `std::core::temperature`, the run's temperature (§14.4). |
 | `Simparam` | — | `std::core::simparam`, a session parameter (§14.4.6). |
 | `AnalysisFunction` | — | `std::core::analysis`, whether the analysis is of a kind (§14.4). |
-| `CoreSolve` | — | `std::core::solve`, the namespace of the functions that read the solve (§3, §14.4.2). |
 | `Potential` | — | `std::core::solve::potential`, the potential probe (§14.1). |
 | `Flow` | — | `std::core::solve::flow`, the flow probe (§14.1). |
 | `Now` | — | `std::core::solve::now`, the time of the solve (§14.4). |
@@ -1337,12 +1334,11 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Gmin` | — | `std::core::solve::gmin`, the shunt conductance (§14.4.7). |
 | `SourceScale` | — | `std::core::solve::source_scale`, the source factor (§14.4.7). |
 | `IsStatic` | — | `std::core::solve::is_static`, whether the solve is an equilibrium solve (§11.1.1). |
-| `CoreAnalog` | — | `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1). |
 | `Ddx` | — | `std::core::analog::ddx`, the partial derivative (§14.2). |
 | `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
 | `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
 | `FloatAbs` … `BoolThenSome` | — | The intrinsic methods of `std/numbers.msl`, one variant per declaration (`FloatSqrt` is `std::numbers::Float::sqrt`, `SignedAbs` is `std::numbers::Int::abs`): the methods of Appendix H.1 to H.3, each lowered through `IntrinsicBinding` (`pom/intrinsic_binding.rs`). |
-| `OptionIsSome` … `IteratorAll` | — | The intrinsic methods of `std/option.msl` and `std/sequences.msl`, one variant per declaration (`OptionMap` is `std::option::Option::map`, `ArrayLen` is `std::sequences::[T; N]::len`): the methods of Appendix H.4 to H.7, each lowered through `IntrinsicBinding`. |
+| `OptionUnwrap` … `IteratorAll` | — | The intrinsic methods of `std/option.msl` and `std/sequences.msl`, one variant per declaration (`OptionUnwrap` is `std::option::Option::unwrap`, `ArrayLen` is `std::sequences::[T; N]::len`): the methods of Appendix H.4 to H.7, each lowered through `IntrinsicBinding`. |
 | `Bool` | — | `std::core::bool`, the intrinsic struct of the truth value (§1.1.1). |
 | `Str` | — | `std::core::str`, the intrinsic struct of the string (§1.2). |
 | `Event` | — | `std::core::Event`, the intrinsic struct of the event (§13). |

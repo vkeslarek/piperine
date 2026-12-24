@@ -421,6 +421,8 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     signal gate_drain_history: Tracked;
     /// The charge of the drain-source capacitance, kept for its rate.
     signal stored_drain_source_charge: Charge;
+    /// The drain-source voltage, whose change from the operating point the output conductance reads in the small-signal sweep.
+    signal drain_source_history: Tracked;
 
     let polarity_sign = match polarity {
         HfetPolarity::Nhfet => 1.0,
@@ -744,6 +746,7 @@ analog for Hfet1 {
             ddt(gate_drain_charge)
         };
     charge(stored_drain_source_charge) +> drain_source_charge;
+    potential(drain_source_history) +> v(drain, source);
     let drain_source_charge_current = multiplier * ddt(stored_drain_source_charge);
 
     // the currents, with the `ic` holds of the transient's operating point: `hfetload.c` 109-110 take `type * ic` as the
@@ -779,7 +782,7 @@ analog for Hfet1 {
     let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
     let transition_scale = (kelvin / match tf { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => device_kelvin(None, 0.0) }).exp();
     if delf != 0.0 {
-        let drain_source_change = idt(ddt(v(drain, source)), 0.0);
+        let drain_source_change = idt(ddt(drain_source_history), 0.0);
         if small_signal_sweep {
             let rise = 0.5 * kappa * (1.0 + ((freq() - fgds * transition_scale) / (delf * transition_scale)).tanh());
             i(drain, source) +> rise * gds * drain_source_change;

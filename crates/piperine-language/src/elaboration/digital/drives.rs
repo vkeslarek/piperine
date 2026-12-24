@@ -3,9 +3,12 @@
 //! at an `in` carrier port of a placement is an anonymous definition: a signal carrier of the
 //! parent named `<instance>.<port>`, its drive, and the child's port bound to it.
 
+use std::collections::BTreeSet;
+
 use super::DigitalLowering;
 use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
 
+use super::carrier_arrays::ArrayShape;
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
 use crate::elaboration::structure::generation::Iteration;
@@ -97,6 +100,7 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return Some(*index);
         }
+        self.structure().elaborated_name(scope, place)?;
         // a carrier that did not lower already said why (`E0225`, `E0187`), and its drives add nothing to it
         if self.state.diagnostics.is_empty() {
             let message = "a definition or a commit names a target that is not a carrier of this module (§5.2)";
@@ -144,12 +148,12 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Whether `expression` holds a loop or an assignment, at any depth, in it or in what a name it reads stands for: a `let` its
-    /// source, a value input what the caller gave.
+    /// source, a value input what the caller gave, a `let` of a child's `analog` block the statements it depends on.
     pub(super) fn runs_over_locals(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId) -> bool {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        let runs = |at: &BodyExpressionId| matches!(self.state.design.expression_node(*at).kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Assign { .. });
-        if inside.iter().any(runs) {
+        let runs = |at: &BodyExpressionId| self.state.design.expression_node(*at).kind.is_loop_or_assignment();
+        if inside.iter().any(runs) || self.reads_a_worked_out_analog_let(expression) {
             return true;
         }
         for input in self.state.design.inputs_read_in(expression) {
@@ -158,8 +162,7 @@ impl DigitalLowering<'_, '_, '_> {
                 return true;
             }
         }
-        let values = self.values();
-        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| values.named_declaration(at)).collect();
+        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| self.state.design.path_declaration(at)).collect();
         for name in names {
             // out of the map while its source is read: a source that reads a name of the same `let` reads the outer one
             let Some(source) = scope.values.let_sources.remove(&name) else { continue };
@@ -172,6 +175,52 @@ impl DigitalLowering<'_, '_, '_> {
         false
     }
 
+    /// Whether a name `expression` reads, followed through the `let`s of module bodies and the results of modules, is a `let` of a child's
+    /// `analog` block that a loop or an assignment works out: the reader runs those statements, over locals of its own. The block of any
+    /// other source runs over its locals where it is lowered (`ValueLowering::lower_statements`).
+    fn reads_a_worked_out_analog_let(&mut self, expression: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let mut followed = BTreeSet::new();
+        let mut open = vec![(expression, false)];
+        while let Some((root, in_block)) = open.pop() {
+            let mut inside = vec![root];
+            crate::pom::BodyWalk::new(design).descendants_depth_first(root, &mut inside);
+            for at in inside {
+                if in_block && design.expression_node(at).kind.is_loop_or_assignment() {
+                    return true;
+                }
+                if let Some(named) = self.module_code_named(at).filter(|named| followed.insert(*named)) {
+                    let in_block = design.analog_let_block(named).is_some();
+                    open.extend(self.module_code_of(named).into_iter().map(|code| (code, in_block)));
+                }
+            }
+        }
+        false
+    }
+
+    /// The `let` of a module body, or of a child's `analog` block, that `expression` reads, or the module whose result it is.
+    fn module_code_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        match (&self.state.design.expression_node(expression).kind, self.state.types.callee(expression)) {
+            (BodyExpressionKind::Path(_), _) => self.state.design.path_declaration(expression).filter(|named| self.body_let_source(*named).is_some()),
+            (BodyExpressionKind::Field { resolution: PomResolution::Declaration(named), .. }, _) => Some(*named),
+            (BodyExpressionKind::Call { .. }, Some(crate::types::Callee::Module(module))) => Some(module),
+            _ => None,
+        }
+    }
+
+    /// The expressions that compute what `named` names: the source of a `let` of a module body, the part of its `analog` block a `let`
+    /// of one depends on, the result of a module. None for any other name.
+    fn module_code_of(&mut self, named: DeclarationId) -> Vec<BodyExpressionId> {
+        let design = self.state.design;
+        if let Some(block) = design.analog_let_block(named) {
+            return self.state.structure.blocks.slice_of_let(design, block, named).kept_expressions().to_vec();
+        }
+        match &design.declaration_data(named).kind {
+            DeclarationKind::Module(module) => module.result.into_iter().collect(),
+            _ => self.body_let_source(named).into_iter().collect(),
+        }
+    }
+
     /// An expression at the `in` carrier port `port` of the placement named `instance`: the
     /// signal carrier `<instance>.<port>` of the parent and its undelayed drive. The carrier's
     /// index, or `None` after a diagnostic.
@@ -181,13 +230,28 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expression_origin(value);
         let (lowered, _) = self.lower_drive_value(scope, value, None)?;
         let name = format!("{}{instance}.{port_name}", self.state.structure.frames[scope.values.frame].prefix);
-        // an array handed whole (`S(c.q)`) is an array of carriers, as long as the value
-        let count = match self.type_of(lowered) {
-            ValueType::Array(element, count) if self.state.types.carrier_array(port).is_some() && *element == ty => Some(count),
-            _ => None,
-        };
+        let lengths = self.state.types.carrier_array(port).map(|_| self.lengths_over(self.type_of(lowered), &ty));
+        let shape = lengths.map(ArrayShape::dense);
+        let count = shape.as_ref().map(ArrayShape::count);
         let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count });
-        self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] });
+        match &shape {
+            // an array of carriers is defined element by element, as `place = expr;` of one is
+            Some(shape) => self.define_run(&PlaceTarget::of_carrier(carrier), shape, (lowered, None), &origin),
+            None => self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] }),
+        }
         Some(carrier)
+    }
+
+    /// The lengths of the array type `array` down to its elements of type `element`, the outermost first.
+    fn lengths_over(&self, array: ValueType, element: &ValueType) -> Vec<u64> {
+        let mut lengths = Vec::new();
+        let mut held = array;
+        while held != *element
+            && let ValueType::Array(inner, length) = held
+        {
+            lengths.push(length);
+            held = *inner;
+        }
+        lengths
     }
 }

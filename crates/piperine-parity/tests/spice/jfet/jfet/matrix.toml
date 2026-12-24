@@ -120,7 +120,7 @@ quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", 
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the gate charges and the charge currents ngspice reports for a level-1 JFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract"
+condition = "the gate charges and the charge currents ngspice reports for a level-1 JFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract; red (GAPS V34, owner spice-models): the transient ends in E0508 or does not end, because one rounding of a charge of tens of coulombs over the step is more than the 1e-12 A the flow of the source is judged by, and a shorter step makes it larger"
 analysis = "tran"
 case = "reported_charges"
 quantities = ["@j1[qgs]", "@j1[qgd]", "@j1[cqgs]", "@j1[cqgd]"]

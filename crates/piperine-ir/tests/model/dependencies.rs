@@ -539,6 +539,33 @@ impl ExitRow {
     }
 }
 
+/// `let x = v(p, n); if k0 > 1.0 { x = v(n, p); } while k1 > 0.0 { x = 1.0; }`, and the same with `x += 1.0` in the loop, `x`
+/// read nowhere else. The loop can fault (its trip bound), so the function that reports faults runs it, and with it the
+/// statements that wrote `x` before: it reads `k0`, the param of the condition of the `if`, besides the `k1` of the loop.
+#[test]
+fn a_faulting_statement_that_assigns_a_local_reads_what_the_writes_before_it_read() {
+    for operator in [None, Some(BinaryOp::Add)] {
+        let ir = Row::ir(|b| {
+            let mut e = Row::expression_builder(b);
+            let (start, other, value) = (Row::value(&mut e), e.probe(Terminal::Node(1), Terminal::Node(0)), Row::value(&mut e));
+            let (k0, one, k1, zero, step) = (e.param(0), e.real(1.0), e.param(1), e.real(0.0), e.real(1.0));
+            let condition = e.binary(BinaryOp::GreaterThan, k0, one);
+            let running = e.binary(BinaryOp::GreaterThan, k1, zero);
+            let unit = e.unit();
+            let declare = b.statement(Statement::Let { local: 0, initial_value: start });
+            let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator: None, value: other });
+            let arm = Row::expression_builder(b).block(vec![set], None, ValueType::Unit);
+            let guarded = b.expression(Expression::If { condition, then: arm, otherwise: unit }, ValueType::Unit, Row::origin());
+            let guarded = b.statement(Statement::Expression(guarded));
+            let written = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator, value: step });
+            let looped = b.expression(Expression::While { condition: running, body: vec![written] }, ValueType::Unit, Row::origin());
+            let looped = b.statement(Statement::Expression(looped));
+            (vec![declare, guarded, looped], value)
+        });
+        assert_eq!(ir.body(BodyId(0)).dependencies(DependencyTarget::Fault).params, vec![0, 1], "{operator:?}");
+    }
+}
+
 /// A body whose `analog` block is a chain of `let`s, each reading the one before it twice and a param of its own,
 /// and the direct scan of what its contribution reads, through the `let`s.
 struct LetChain;

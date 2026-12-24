@@ -5,6 +5,7 @@ mod bundle;
 mod bundle_references;
 mod generation;
 mod handles;
+mod instance_defaults;
 mod module;
 pub(super) mod param_requirement;
 mod port_list;
@@ -12,8 +13,8 @@ mod reach;
 mod reference_places;
 pub(super) mod record;
 mod result;
-mod streams;
-mod template_items;
+pub(super) mod streams;
+pub(super) mod template_items;
 mod templates;
 pub(super) mod tables;
 

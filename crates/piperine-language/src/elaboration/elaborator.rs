@@ -4,6 +4,7 @@
 //! files below `elaborator/`.
 
 mod diagnose;
+mod documented_items;
 mod emitted;
 mod imports;
 mod intrinsic_reach;
@@ -18,6 +19,7 @@ mod state;
 mod typing;
 
 pub(super) use intrinsic_reach::IntrinsicReach;
+pub use documented_items::DocumentedItem;
 pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 
@@ -94,7 +96,7 @@ impl<'d> Elaborator<'d> {
 pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
     /// lacked (a hop through a type-parameter template, `reach/demands.rs`) or a `let` a reader cannot compute
-    /// (`reach/published_lets.rs`); zero when the type check refused the design.
+    /// (`reach/published_lets.rs`), or an explicit node of an operator that a reader of a child's value reaches; zero when the type check refused the design.
     pub passes: usize,
     /// How many statements the inputs of the sites of the `analog` blocks added, written again ahead of the arm or the inlined call
     /// their site stands in (§14 rule 9): at most one for each statement of the source.
@@ -186,7 +188,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.values().build_type_arena();
         self.structure().plan_params(&modules);
         self.structure().classify_module_param_keys(&with_generic);
-        self.structure().classify_folded_param_keys(&with_generic);
         self.structure().classify_key_params(&modules, &with_generic);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
@@ -208,6 +209,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         let reprs = self.values().lower_hand_written_reprs();
         self.functions().add_functions();
         self.values().set_hand_written_reprs(reprs);
+        // the arguments of an instance nest as deep as the chain of instances does
+        crate::stack::Stack::wide(|| self.hold_what_was_deferred());
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
@@ -227,6 +230,22 @@ impl<'d, 't> Elaboration<'d, 't> {
                 Self::well_formed(self.state.design, top, ir)
             }
             _ => Err(std::mem::take(&mut self.state.diagnostics)),
+        }
+    }
+
+    /// Holds what no body held in a run nothing refused so far: the obligations of the generic functions that ran only while a
+    /// constant was evaluated, then every comparison of two lengths or widths that could not be made, which never passes in silence.
+    /// A run refused already said why one has no value.
+    fn hold_what_was_deferred(&mut self) {
+        let mut held = 0;
+        while self.state.diagnostics.is_empty() && let Some(instance) = self.state.types.evaluated_instance(held) {
+            self.functions().discharge_evaluated(instance);
+            held += 1;
+        }
+        if self.state.diagnostics.is_empty() {
+            for DesignDiagnostic { file, diagnostic } in std::mem::take(&mut self.state.open_comparisons) {
+                self.report(file, diagnostic);
+            }
         }
     }
 

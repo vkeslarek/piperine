@@ -191,7 +191,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The place an assignment's target names: a local and the fields and elements below it. `None`
     /// after a diagnostic.
     pub(super) fn place_of(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId) -> Option<Place> {
-        let peeled = self.peel_parentheses(target);
+        let peeled = self.state.design.inside_parentheses(target);
         let node = self.state.design.expression_node(peeled).clone();
         match &node.kind {
             BodyExpressionKind::Field { expression: expr, name, .. } => {
@@ -308,7 +308,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `base[lo..hi]` as `[base[lo], .., base[hi - 1]]`: bounds are constants, a missing one is the
     /// array's own end, and a range outside the array is a panic at elaboration (§1 rule 11).
-    fn lower_range_index(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
+    /// The array is computed once, in a local; where a scope holds none, each element is taken from it where it is written.
+    fn lower_range_index(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = range;
         let low = match lo {
             Some(lo) => self.const_count(scope, lo)?,
@@ -324,13 +325,21 @@ impl ValueLowering<'_, '_, '_> {
             self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "range index out of bounds"));
             return None;
         }
+        let mut statements = Vec::new();
+        let taken_apart = scope.digital.no_locals;
+        let whole = if taken_apart || high - low < 2 { whole } else { self.read_once(scope, &mut statements, "ranged", whole, &origin) };
         let parts: Vec<LoweredExpr> = (low..high)
             .map(|k| {
+                if taken_apart {
+                    return self.digital().array_part(whole, k, &origin);
+                }
                 let at = self.emit(Expression::Integer(i128::from(k)), ValueType::UnsignedInteger(64), origin.clone());
+                let whole = self.own_copy(whole);
                 self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
             })
             .collect();
-        Some(self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin))
+        let range = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
+        Some(self.after(statements, range, &origin))
     }
 
     /// The tests of a tuple, tuple-struct or struct pattern over `subject` of the aggregate type
@@ -392,7 +401,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Struct { fields, .. } => self.named_fields(fields)?,
             _ => return None,
         };
-        let mut test = self.emit(Expression::IsVariant { expression: whole, variant: position }, ValueType::Bool, origin.clone());
+        let mut test = self.variant_test(scope, whole, position, origin.clone());
         let mut bindings = Vec::new();
         for (index, inner, binding) in fields {
             let again = self.read_subject(scope, subject, origin.clone())?;
@@ -411,13 +420,27 @@ impl ValueLowering<'_, '_, '_> {
         Some(PatternTest { test: Some(test), bindings })
     }
 
+    /// Whether `whole` is the variant `variant`. Where no local is bound (the guard of an event) the scrutinee is read again at each
+    /// test: of a variant written in place whose fields cannot fault the answer is known, and nothing it holds is read for it.
+    fn variant_test(&mut self, scope: &ElaboratorScope, whole: LoweredExpr, variant: u32, origin: IrOrigin) -> LoweredExpr {
+        let written = match self.state.builder.expression_kind(whole) {
+            Some(Expression::VariantOf { variant: written, .. }) if scope.digital.no_locals => Some(*written),
+            _ => None,
+        };
+        let test = match written {
+            Some(written) if !self.digital().can_fault(whole) => Expression::Bool(written == variant),
+            _ => Expression::IsVariant { expression: whole, variant },
+        };
+        self.emit(test, ValueType::Bool, origin)
+    }
+
     /// `[a, b]`, `[first, .., last]` and `[head, rest @ ..]` over an array (§1.6.7): each sub-pattern
     /// over the element it names, `..` standing for the elements between and `rest @ ..` binding them
     /// as an array.
     pub(super) fn test_array_pattern(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, pats: &[PatternId], base: &ValueType, origin: IrOrigin) -> Option<PatternTest> {
         let ValueType::Array(element, length) = base else { return None };
         let arity = usize::try_from(*length).ok()?;
-        let rest_at = pats.iter().position(|p| self.is_rest(*p));
+        let rest_at = pats.iter().position(|p| self.state.design.is_rest_pattern(*p));
         let after = rest_at.map_or(0, |at| pats.len() - at - 1);
         let mut test: Option<LoweredExpr> = None;
         let mut bindings = Vec::new();
@@ -454,15 +477,6 @@ impl ValueLowering<'_, '_, '_> {
     fn element_read(&mut self, whole: LoweredExpr, index: u64, element: &ValueType, origin: &IrOrigin) -> LoweredExpr {
         let at = self.emit(Expression::Integer(i128::from(index)), ValueType::UnsignedInteger(64), origin.clone());
         self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
-    }
-
-    /// Whether `pat` is `..` or `name @ ..`.
-    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
-        match &self.state.design.pattern_node(pat).kind {
-            BodyPatternKind::Rest => true,
-            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),
-            _ => false,
-        }
     }
 
     /// `let pat = init;` of a tuple, tuple-struct or struct pattern: the value is bound once, each

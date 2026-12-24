@@ -15,7 +15,7 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::outcome::RunOutcome;
-use crate::request::RunSpec;
+use crate::request::{PointLimit, RunSpec};
 use crate::session::ParamTrial;
 use crate::table::{Table, TableCell};
 use crate::verdict::TargetMargin;
@@ -23,10 +23,10 @@ use crate::verdict::TargetMargin;
 impl MonteCarlo {
     /// The `draws` points of `spec` on `design`, each with every param of `vary` drawn anew, handed to `sink` in order.
     ///
-    /// `P0010` for no draw and for no `vary` entry, `E0801` for an entry that names no param and for a name of `constraints`
+    /// `P0010` for no draw, for more than the limit and for no `vary` entry, `E0801` for an entry that names no param and for a name of `constraints`
     /// the first draw that ran writes no target of. A draw that fails is its own outcome, and the run goes on.
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<MonteCarloReport, Failure> {
-        self.refuse_empty()?;
+        self.refuse_draws()?;
         let targets = self.targets(design, spec)?;
         let generator = DrawGenerator::new(self.seed);
         let stopped = Cell::new(false);
@@ -53,7 +53,7 @@ impl MonteCarlo {
     /// a point of a sweep and a candidate whose own values a `where` refuses are not simulated, and only the draws tell, for
     /// each gives its params values of its own.
     pub(crate) fn opened(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions) -> Result<RunOutcome, Failure> {
-        self.refuse_empty()?;
+        self.refuse_draws()?;
         let targets = self.targets(design, spec)?;
         let generator = DrawGenerator::new(self.seed);
         let mut designs = DesignCache::new(design);
@@ -76,8 +76,12 @@ impl MonteCarlo {
         BatchPoint { index, values }
     }
 
-    /// `P0010` for a run that draws nothing.
-    fn refuse_empty(&self) -> Result<(), Failure> {
+    /// `P0010` for a run that draws nothing, or more than the limit: the report keeps one outcome for each draw.
+    fn refuse_draws(&self) -> Result<(), Failure> {
+        if usize::try_from(self.draws).map_or(true, |draws| draws > PointLimit::MOST) {
+            let message = format!("`draws` {} gives more than {} points", self.draws, PointLimit::MOST);
+            return Err(Failure::Host { code: "P0010", message });
+        }
         let fault = match (self.draws, self.vary.is_empty()) {
             (0, _) => "`draws` is 0: a Monte Carlo run draws at least once",
             (_, true) => "`vary` is empty: a Monte Carlo run draws at least one param",

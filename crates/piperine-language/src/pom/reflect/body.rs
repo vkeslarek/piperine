@@ -406,10 +406,7 @@ impl<'d> ReflectedBlock<'d> {
     /// The block's value: the expression of a last statement written without
     /// a `;`.
     pub fn value(self) -> Option<ReflectedExpression<'d>> {
-        match self.node.statements.last().map(|s| &self.design.statement_node(*s).kind) {
-            Some(BodyStatementKind::Expression { expression: expr, semi: false }) => Some(ReflectedExpression::new(self.design, *expr)),
-            _ => None,
-        }
+        self.design.block_tail(self.node).map(|value| ReflectedExpression::new(self.design, value))
     }
 
     /// The range of the braces and everything between them.

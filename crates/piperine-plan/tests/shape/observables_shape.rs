@@ -63,7 +63,9 @@ fn a_let_no_host_reads_costs_its_body_nothing() {
     assert!(plan.functions().iter().all(|f| f.mode != PlanMode::OperatingPoint), "no operating-point function");
     assert!(plan.shape().operating_point_variables.is_empty(), "no operating-point variable");
     let read = ObservedSource::plan(&ObservedSource::ir(true));
-    let modes = |plan: &BodyPlan| plan.functions().iter().map(|f| f.mode).filter(|mode| *mode != PlanMode::OperatingPoint).collect::<Vec<_>>();
+    // `t` reads params alone, so the function that prepares it is of the `let` too
+    assert!(plan.functions().iter().all(|f| f.mode != PlanMode::Prepared), "nothing is prepared for it");
+    let modes = |plan: &BodyPlan| plan.functions().iter().map(|f| f.mode).filter(|mode| !matches!(mode, PlanMode::OperatingPoint | PlanMode::Prepared)).collect::<Vec<_>>();
     assert_eq!(modes(&plan), modes(&read), "every other function is the same");
 }
 

@@ -10,10 +10,10 @@
 //! the module placed declares ([`PlacedTerm`](super::placed_term::PlacedTerm)).
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, BodyExpressionId, Design, FileId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, Design, FileId};
 
 use super::GenericsSolver;
-use crate::types::{CheckedType, ConstTerm, Length, Substitution};
+use crate::types::{CheckedType, ConstTerm, DeferredLength, Length, LengthMeasure, Substitution};
 
 /// One check a generic item owes at each instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +25,7 @@ pub enum Obligation {
         /// The condition, a `bool` const expression over its const parameters.
         condition: BodyExpressionId,
     },
-    /// Two array lengths the definition accepted because one is built from const parameters; they
+    /// Two array lengths, or the widths of two numbers, the definition accepted because one is built from const parameters; they
     /// are compared by value for the instantiation.
     SameLength {
         /// Where the two lengths met.
@@ -41,6 +41,8 @@ pub enum Obligation {
         under: Vec<(DeclarationId, ConstTerm)>,
         /// Which rule compares them.
         meeting: LengthMeeting,
+        /// What the two count.
+        measure: LengthMeasure,
     },
     /// A const expression over const parameters (an array length `N + 1`), which must fold for the
     /// instantiation.
@@ -81,6 +83,14 @@ impl Obligation {
         self.terms().iter().flat_map(ConstTerm::placed_terms).any(|placed| placed.placement() == value)
     }
 
+    /// The module that writes the const expression the obligation folds, whose bodies know it: the check of another module reads the
+    /// types of its params too. `None` for a comparison, which belongs to the module where the two meet.
+    fn written_in(&self, design: &Design) -> Option<DeclarationId> {
+        let Obligation::Constant { expression, .. } = self else { return None };
+        let owner = design.expression_node(*expression).owner;
+        std::iter::successors(Some(owner), |declaration| design.declaration_data(*declaration).parent).find(|declaration| matches!(design.declaration_data(*declaration).kind, DeclarationKind::Module(_)))
+    }
+
     /// Whether a term of it is known only in a body of the module being checked.
     fn is_known_in_a_body(&self, design: &Design) -> bool {
         self.terms().iter().any(|term| term.is_known_in_a_body(design))
@@ -91,11 +101,17 @@ impl GenericsSolver<'_, '_> {
     /// Records `obligation` where it is discharged: under the value given to a placed module when it reads what that placement
     /// gives, under the module being checked when it reads a param of a module, else under the generic item being checked, when
     /// there is one.
-    pub(in crate::types) fn defer(&mut self, obligation: Obligation) {
+    pub(in crate::types) fn defer(&mut self, mut obligation: Obligation) {
         let design = self.state.design;
         if obligation.is_known_in_a_body(design) {
             let given = self.state.generics.given().filter(|given| obligation.reads_the_placement_of(*given));
-            let list = match (given, self.state.generics.module()) {
+            let checked = self.state.generics.module();
+            let module = obligation.written_in(design).or(checked);
+            // what the module being checked gives is no part of what another writes
+            if module != checked && let Obligation::Constant { under, .. } = &mut obligation {
+                under.clear();
+            }
+            let list = match (given, module) {
                 (Some(given), _) => self.state.result.given_obligations.entry(given).or_default(),
                 (None, Some(module)) => self.state.result.body_obligations.entry(module).or_default(),
                 (None, None) => return,
@@ -142,12 +158,13 @@ impl GenericsSolver<'_, '_> {
             return false;
         }
         let deferred = found.deferred_lengths(expected);
-        if deferred.iter().any(|(found, expected)| self.lengths_of_the_definition_differ(found, expected)) {
+        // the token for token rule is that of an array length (§1.2.3): two widths are compared where they have their values
+        if deferred.iter().any(|pair| pair.measure == LengthMeasure::Elements && self.lengths_of_the_definition_differ(&pair.found, &pair.expected)) {
             return false;
         }
-        for (found, expected) in deferred {
+        for DeferredLength { found, expected, measure } in deferred {
             let under = self.state.generics.length_under.clone();
-            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value });
+            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value, measure });
         }
         true
     }

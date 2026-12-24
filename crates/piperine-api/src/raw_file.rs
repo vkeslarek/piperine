@@ -507,7 +507,7 @@ mod tests {
 
         /// The discrete net `path` of type `value_type`.
         fn net(path: &str, value_type: ValueType) -> Probe {
-            Probe::Net { path: path.into(), value_type }
+            Probe::Net { path: path.into(), value_type, written: None }
         }
 
         /// The discrete net `path` holding a composite of `shape`.

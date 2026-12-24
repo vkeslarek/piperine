@@ -29,6 +29,11 @@ impl EventValueSource {
     fn events(printed: &str) -> Vec<&str> {
         printed.lines().map(str::trim).filter(|line| line.starts_with("event E")).collect()
     }
+
+    /// The kind of each event of `printed`, in order: `cross`, `changed` or `at`.
+    fn kinds(printed: &str) -> Vec<&str> {
+        EventValueSource::events(printed).into_iter().filter_map(|event| event.split_whitespace().nth(2)).collect()
+    }
 }
 
 #[test]
@@ -141,7 +146,7 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     // §13 rule 8: the selector of an `Event` the run chooses is read in the microstep the event fires in, so each arm's event is
     // guarded by what selects the arm; a choice that folds is its arm
     let items = "fn same(e: Event) -> Event { e }\nfn pick(c: Bit, s: Bit) -> Event { match s { true => c.rise(), false => c.fall() } }\n";
-    let written = Head::chosen_by_en();
+    let written = Head::chosen_by_enable();
     for head in ["(if en { clk.rise() } else { clk.fall() })", "same(if en { clk.rise() } else { clk.fall() })", "(if en { (clk.rise(), clk.fall()) } else { (clk.fall(), clk.rise()) }).0"] {
         assert_eq!(Head::reaction(items, head), written, "{head}");
     }
@@ -151,6 +156,67 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     let held = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let e = if en { clk.rise() } else { clk.fall() }; }\ndigital for Top { on e { q <- true; } }\n";
     let held = EventValueSource::printed(held);
     assert_eq!(EventValueSource::events(&held), EventValueSource::events(&written));
+}
+
+#[test]
+fn an_or_pattern_takes_an_event_from_one_part_of_the_value() {
+    // §1.6.8 with Appendix B.2.1, row 4: which event a guard waits for is structure, so alternatives that take the name from different
+    // parts are `E0188`, whether the run or a constant decides between them; alternatives that take it from one part name that event
+    let function = |choice: &str| format!("fn pick(c: Bit, s: bool) -> Event {{ let p = (s, c.rise(), c.fall()); {choice} }}\n");
+    for choice in ["match p { (true, e, _) | (_, _, e) => e }", "let ((true, e, _) | (_, _, e)) = p; e", "if let (true, e, _) | (false, _, e) = p { e } else { c.changed() }"] {
+        for head in ["pick(clk, en)", "pick(clk, true)"] {
+            let found = SourceElaboration::run(&Head::source(&function(choice), head), "M").expect_err(choice);
+            assert_eq!(SourceElaboration::codes(&found), ["E0188"], "{choice} {head}");
+            assert!(found[0].diagnostic.message.contains("different parts of the value"), "{choice}: {}", found[0].diagnostic.message);
+        }
+    }
+    let one_part = Head::reaction(&function("match p { (true, _, e) | (_, _, e) => e }"), "pick(clk, en)");
+    let fall = Head::reaction("", "clk.fall()");
+    assert_eq!(EventValueSource::events(&one_part), EventValueSource::events(&fall));
+}
+
+#[test]
+fn an_or_pattern_of_a_module_body_let_takes_an_event_from_one_part_of_the_value() {
+    // as in a function (Appendix B.2.1, row 4), of a `let` of the module body (§8.2.13): alternatives that take the name from one part
+    // name its event, and from different parts are `E0188`
+    let source = |pattern: &str| {
+        format!("module Top(in clk: Bit, out q: Bit = false) {{ wide: bool = true; let {pattern} = (wide, clk.rise(), clk.fall()); }}\ndigital for Top {{ on e {{ q <- true; }} }}\n")
+    };
+    let printed = EventValueSource::printed(&source("((true, _, e) | (_, _, e))"));
+    let written = EventValueSource::printed("module Top(in clk: Bit, out q: Bit = false) { }\ndigital for Top { on clk.fall() { q <- true; } }\n");
+    assert_eq!(EventValueSource::events(&printed), EventValueSource::events(&written));
+    let found = SourceElaboration::run(&source("((true, e, _) | (_, _, e))"), "Top").expect_err("different parts");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"]);
+    assert!(found[0].diagnostic.message.contains("different parts of the value"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
+fn every_pattern_of_a_module_body_let_names_the_event_of_its_part() {
+    // §13 rule 8 with §1.6: `e` is the rise wherever the pattern takes it from; a value no name takes places no watched event
+    let items = "struct Q { up: Event, down: Event }\n";
+    let source = |written: &str, head: &str| format!("{items}module Top(in clk: Bit, out q: Bit = false) {{ {written} }}\ndigital for Top {{ on {head} {{ q <- true; }} }}\n");
+    let rise = EventValueSource::printed(&source("", "clk.rise()"));
+    let edges = "Q { up: clk.rise(), down: clk.fall() }";
+    for (written, head) in [
+        (format!("let Q {{ up: e, .. }} = {edges};"), "e"),
+        ("let [e, _] = [clk.rise(), clk.fall()];".to_string(), "e"),
+        ("let whole @ (e, _) = (clk.rise(), clk.fall());".to_string(), "e"),
+        ("let whole @ (e, _) = (clk.rise(), clk.fall());".to_string(), "whole.0"),
+        ("let _ = clk.fall(); let e @ _ = clk.rise();".to_string(), "e"),
+    ] {
+        let printed = EventValueSource::printed(&source(&written, head));
+        assert_eq!(EventValueSource::events(&printed), EventValueSource::events(&rise), "{written} {head}");
+    }
+}
+
+#[test]
+fn an_event_a_pattern_takes_in_generation_is_the_one_of_its_iteration() {
+    // §8.2.23: outside the loop `e[1]` is the event of iteration 1, as with a plain `let`
+    let source = |written: &str| format!("module Top() {{ signal n: Bit<u8> = 0; for i in 0..2 {{ let {written}; }} }}\ndigital for Top {{ on e[1] {{ n <- 1; }} }}\n");
+    let plain = EventValueSource::printed(&source("e = at(1n * (i as f64 + 1.0))"));
+    let taken = EventValueSource::printed(&source("(e, _) = (at(1n * (i as f64 + 1.0)), 0u8)"));
+    assert_eq!(EventValueSource::events(&plain).len(), 1, "{plain}");
+    assert_eq!(EventValueSource::events(&taken), EventValueSource::events(&plain));
 }
 
 #[test]
@@ -181,7 +247,148 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
         "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if given(p) { c.rise() } else { c.fall() }",
     ] {
         let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
-        let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();
-        assert!(read > 0, "`en.rise()` is read for {body}: {printed}");
+        let events = EventValueSource::events(&printed);
+        // the declarations of the events the body reads: `fired(E<k>)`
+        let read: Vec<&str> = printed
+            .split("fired(E")
+            .skip(1)
+            .filter_map(|rest| rest.split(')').next())
+            .map(|k| *events.iter().find(|event| event.starts_with(&format!("event E{k} "))).unwrap_or_else(|| panic!("no event E{k}: {printed}")))
+            .collect();
+        assert!(read.iter().any(|event| event.contains("changed en")), "`en.rise()` is read for {body}: {printed}");
+        // `c.rise()` and `c.fall()` are read only where the aggregate still holds them: the first element of the array
+        let kept = |event: &str| body.starts_with("let all") && event.contains("!clk.prev()");
+        assert!(read.iter().all(|event| event.contains("changed en") || kept(event)), "an event that was replaced is read for {body}: {printed}");
+    }
+}
+
+/// A design whose event watches an analog value, the definition of an explicit node.
+struct WatchedValue;
+
+impl WatchedValue {
+    /// The analog values that bind a name of their own: the parameter of a closure, an assigned `let` of a loop, a `let` whose
+    /// value is such a loop.
+    const VALUES: [&str; 4] = [
+        "hold.map(|h| v(a) - h).unwrap_or(-1.0)",
+        "[1.0, 2.0].iter().map(|k| k * v(a)).sum() - 1.0",
+        "{ let s = 0.0; for k in 0..3 { s += v(a) * (k as f64); } s - 1.0 }",
+        "{ let z = { let s = 0.0; for k in 0..3 { s += v(a); } s }; z - 1.0 }",
+    ];
+
+    /// The `Top` whose explicit node `t` is defined by `defined`, and whose reaction runs on `head`.
+    fn source(defined: &str, head: &str) -> String {
+        format!(
+            "module Top() {{ hold: Option<f64> = Some(0.5); signal a: Electrical; signal t: Tracked; signal n: Bit<u8> = 0; }}\n\
+             analog for Top {{ v(a) +> now(); potential(t) +> {defined}; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    }
+}
+
+#[test]
+fn a_watched_node_whose_definition_binds_a_name_is_watched() {
+    // §13 rules 1, 3 and 12: `above` and `cross` watch the definition of an explicit node; what the
+    // definition binds is the event's own, in the table the drives of the body share. `above` is the crossing or the start with the
+    // potential above 0, so it has the event of its `init()` beside the crossing. `SourceElaboration::ir` checks the `Ir`.
+    for value in WatchedValue::VALUES {
+        for (event, watched) in [("above", &["cross", "changed"][..]), ("cross", &["cross"])] {
+            let source = WatchedValue::source(value, &format!("{event}(t)"));
+            let printed = SourceElaboration::ir(&source, "Top").print_structural();
+            assert_eq!(EventValueSource::kinds(&printed), watched, "{source}\n{printed}");
+        }
+    }
+}
+
+#[test]
+fn a_watched_derivative_is_taken() {
+    // §14.2.1: a `ddx` is the derivative it names wherever it is written, a watched definition included, in the crossing and in the
+    // test of the start `above` makes of the same potential, alone, under another guard and in a choice between events
+    let choice = "fn chosen(e: Event, f: Event, x: f64) -> Event { if x > 0.0 { e } else { f } }\n";
+    for (head, watched) in [
+        ("above(t)", &["cross", "changed"][..]),
+        ("above(t) && n == 0", &["cross", "changed"]),
+        ("n.changed() && potential(t) > 0.0", &["changed"]),
+        ("chosen(cross(a), n.changed(), potential(t))", &["cross", "changed"]),
+    ] {
+        let source = format!("{choice}{}", WatchedValue::source("ddx(v(a) * v(a), v(a)) - 1.0", head));
+        let printed = SourceElaboration::ir(&source, "Top").print_structural();
+        assert_eq!(EventValueSource::kinds(&printed), watched, "{source}\n{printed}");
+        assert!(!printed.contains("ddx("), "a derivative was not taken: {source}\n{printed}");
+    }
+}
+
+#[test]
+fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
+    // §13 rules 3, 4 and 21: the argument of `at` is any expression of stage `discrete`, and a tolerance of `cross` one of stage `param`,
+    // named by a `let` of the module or not; a tolerance that reads a carrier through the `let` is `E0444`
+    let values: [fn(&str) -> String; 2] = [
+        |read| format!("[1n, 2n].iter().map(|k| k * {read}).sum()"),
+        |read| format!("{{ let s = 1n; for k in 0..3 {{ s += {read} * 1n; }} s }}"),
+    ];
+    for value in values {
+        let (discrete, fixed) = (value("(c as f64)"), value("gain"));
+        let clean: &[&str] = &["at"];
+        for (name, head, watched) in [
+            ("", format!("at({discrete})"), Ok(clean)),
+            (&discrete, "at(z)".to_string(), Ok(clean)),
+            ("", format!("cross(t, etol: {fixed})"), Ok(&["cross"][..])),
+            (&fixed, "cross(t, etol: z)".to_string(), Ok(&["cross"])),
+            (&fixed, "cross(t, ttol: z)".to_string(), Ok(&["cross"])),
+            (&discrete, "cross(t, etol: z)".to_string(), Err("E0444")),
+        ] {
+            let named = if name.is_empty() { String::new() } else { format!("let z = {name};") };
+            let source = format!(
+                "module Top() {{ gain: f64 = 3.0; signal a: Electrical; signal t: Tracked; signal c: Bit<u8> = 3; signal n: Bit<u8> = 0; {named} }}\n\
+                 analog for Top {{ v(a) +> now(); potential(t) +> v(a) - 1.0; }}\ndigital for Top {{ on {head} {{ n <- 1; }} }}\n"
+            );
+            match (SourceElaboration::run(&source, "Top"), watched) {
+                (Ok(ir), Ok(watched)) => {
+                    assert!(ir.check().is_empty(), "{:?}", ir.check());
+                    let printed = ir.print_structural();
+                    assert_eq!(EventValueSource::kinds(&printed), watched, "{source}\n{printed}");
+                }
+                (found, Err(code)) => assert_eq!(found.err().map(|found| SourceElaboration::codes(&found)), Some(vec![code.to_string()]), "{source}"),
+                (Err(found), Ok(_)) => panic!("{source}: {found:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn an_event_a_let_of_a_child_names_is_the_event_written_over_the_child() {
+    // §13 rules 3 and 22 with §8.2.8: `child.c` and `child.analog.d` name the `cross` over the child's node, a child of a child's alike,
+    // and the reader's body holds the event once, whatever the statements of the block around the `let`
+    let source = |head: &str| {
+        format!(
+            "module Child(x: Electrical) {{ pub signal later: Tracked; pub let c = cross(later); }}\n\
+            analog for Child {{ let gain = 2.0; potential(later) +> gain * v(x); let d = cross(later); i(x) +> v(x); }}\n\
+            module Mid(x: Electrical) {{ pub let c0 = Child(x); }}\n\
+            module Top(x: Electrical) {{ signal n: Bit<u8> = 0; let child = Child(x); let mid = Mid(x); let named = child.analog.d; }}\n\
+            digital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    };
+    for (heads, written) in [(["child.c", "child.analog.d", "named"], "cross(child.later)"), (["mid.c0.c", "mid.c0.analog.d", "(mid.c0.c)"], "cross(mid.c0.later)")] {
+        let written = EventValueSource::printed(&source(written));
+        assert_eq!(EventValueSource::events(&written).len(), 1, "{written}");
+        for head in heads {
+            let named = EventValueSource::printed(&source(head));
+            assert_eq!(EventValueSource::events(&named), EventValueSource::events(&written), "{head}: {named}");
+        }
+    }
+}
+
+#[test]
+fn an_event_a_child_does_not_give_is_refused_where_it_is_read() {
+    // §8.2.8: a `let` of the body that is not `pub` is the child's own; §8.2.23: an array written in generation has the elements its loop made
+    let source = |head: &str| {
+        format!(
+            "module Child(x: Electrical) {{ let hidden = at(1n); for i in 0..2 {{ pub let e = at(1n * (i as f64 + 1.0)); }} }}\n\
+            module Top(x: Electrical) {{ signal n: Bit<u8> = 0; let child = Child(x); for i in 0..2 {{ let own = at(1n * (i as f64 + 1.0)); }} }}\n\
+            digital for Top {{ on {head} {{ n <- 1; }} }}\n"
+        )
+    };
+    assert_eq!(SourceElaboration::codes(&SourceElaboration::design(&source("child.hidden")).diagnostics()), ["E0343"]);
+    for head in ["child.e[2]", "own[2]"] {
+        let found = SourceElaboration::run(&source(head), "Top").expect_err(head);
+        assert_eq!(SourceElaboration::codes(&found), ["E0342"], "{head}");
     }
 }

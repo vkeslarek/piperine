@@ -7,7 +7,7 @@
 //! * `residual.rs`: [`Evaluator::residual`], every expression to the IR a run evaluates ([`Evaluated`]), with its known value
 //!   only where its position asks one (P3.3).
 //! * `classes.rs`: [`PositionClass`], how a position is treated (required, conditional, specialised, residual), from its row and stage (P3.3).
-//! * `limits.rs`: [`EvaluationLimits`], the three bounds of Appendix C.2 (`E0106`, `E0341`), and the [`StepCounter`] of one evaluation.
+//! * `limits.rs`: [`EvaluationLimits`], the bounds of Appendix C.2 (`E0106`, `E0341`), and the [`StepCounter`] of one evaluation.
 //! * `presence.rs`: [`Presence`], the variant tag of an `Option` evaluated with the params it does not know as unknowns, and
 //!   the params that tag depends on (§8.1.2: whether the `max` of a `delay` is given).
 //! * `const_positions.rs`: [`ConstPosition`], the positions that admit only `const` (T1 rows 1, 2, 5 and 6), each of which

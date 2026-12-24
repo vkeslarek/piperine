@@ -290,7 +290,8 @@ mod const_rows {
         // through a function stays `E0188` (`E0103` for the width)
         // re-pinned by T257: the discriminants 3 and 4 are sparse, so the enum is written `#[repr(u3)]` (§1.3.7); the position is the one under test
         CheckedSource::assert_standard_top_clean(&format!("{items}#[repr(u3)] enum E {{ A = count(), B }}\nmodule Top() {{ a: [f64; count()] = [0.0; 3]; b: UInt<{{ count() }}> = 1; e: E = E::A; let c = [1, 2, 3]; let d = c[..count()]; }}"), "Top");
-        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; clock() as usize] = [0.0; 3]; }}"), "E0188", "[f64; clock() as usize]", &[]);
+        // re-pinned: the fault is the length, not the whole type, where the judge of row 1 said the same fault a second time
+        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; clock() as usize] = [0.0; 3]; }}"), "E0188", "clock() as usize", &[]);
         PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..clock() as usize]; }}"), "E0188", "clock() as usize", &[]);
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ clock() as usize }}> = 1; }}"), "clock() as usize");
         // a discriminant that is an integer and no const expression is `E0188` (and `E0180` when no integer)
@@ -716,6 +717,9 @@ mod linearized_forms {
         PositionSource::assert_refused(&top("", "ddx(v(p), v(p))"), "E0450", "ddx(v(p), v(p))", &["ddx"]);
         PositionSource::assert_refused(&top("let g = ddx(v(p) * v(p), v(p));", "g"), "E0450", "g", &[]);
         PositionSource::assert_refused(&top("", "rate(p)"), "E0450", "rate(p)", &[]);
+        // `ac_stim` and `bound_step`, the two other small-signal functions, are refused there as `ddx` is
+        PositionSource::assert_refused(&top("", "ac_stim(1.0)"), "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top(in clk: Bit, p: Electrical) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }", "E0450", "bound_step(1.0)", &["bound_step"]);
     }
 }
 
@@ -1558,3 +1562,293 @@ mod input_positions {
     }
 }
 
+#[test]
+fn a_max_whose_presence_the_run_decides_is_e0452_at_the_td() {
+    // §8.1.2: whether the `max` of a `delay` is given is settled before the run, else `E0452` at the `td`; a `max` that is given
+    // and later than `analysis` stays `E0452` at the `max` (row 15, §14.6.2)
+    let top = |max: &str| format!("module Top(a: Electrical, b: Electrical) {{ k: bool = true; }}\nfn pick(x: f64) -> Option<f64> {{ if x > 0.0 {{ Some(2n) }} else {{ None }} }}\nanalog for Top {{ v(b) +> delay(a, 1n, max: {max}); }}");
+    for decided_late in [
+        "if v(a) > 0.0 { Some(2n) } else { None }",
+        "match v(a) > 0.0 { true => Some(2n), false => None }",
+        "if k { if v(a) > 0.0 { Some(2n) } else { None } } else { None }",
+        "pick(v(a))",
+    ] {
+        PositionSource::assert_refused(&top(decided_late), "E0452", "1n", &["v", "max"]);
+    }
+    PositionSource::assert_refused(&top("if k { Some(v(a)) } else { None }"), "E0452", "if k { Some(v(a)) } else { None }", &["v"]);
+    PositionSource::assert_refused(&top("if v(a) > 0.0 { Some(1n) } else { Some(2n) }"), "E0452", "if v(a) > 0.0 { Some(1n) } else { Some(2n) }", &["v"]);
+}
+
+/// The "Places" column, asked of every position by the table alone: a row whose cell is no refuses an instance written in its
+/// position, with the code of the cell, else the code of the row.
+mod placements {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The item the positions below place: a module with a result.
+    const ITEMS: &str = "module Twice(x: f64) -> f64 { x * 2.0 }\n";
+
+    #[test]
+    fn a_row_that_places_none_refuses_an_instance_with_its_code() {
+        // Appendix B.2.1, "Places": rows 6, 17 and 19 say no and name no code of their own, so the code is the row's
+        // (`E0611`, `E0444`, `E0458`); each position was accepted
+        let analog = |statement: &str| format!("{ITEMS}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ {statement} }}");
+        let head = |tolerance: &str| format!("{ITEMS}module Top(a: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on cross(a, {tolerance}: Twice(1n)) {{ q <- true; }} }}");
+        for (src, code, at) in [
+            (format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}"), "E0611", "Twice(1.0)"),
+            (head("ttol"), "E0444", "Twice(1n)"),
+            (head("etol"), "E0444", "Twice(1n)"),
+            (analog("v(o) +> convolve(a, |lag: f64| lag, Twice(1.0), |f: f64| (1.0, 0.0));"), "E0458", "Twice(1.0)"),
+            (analog("v(o) +> convolve(a, if Twice(1.0) > 0.5 { |lag: f64| lag } else { |lag: f64| lag * 2.0 }, 1.0, |f: f64| (1.0, 0.0));"), "E0458", "Twice(1.0)"),
+            (analog("v(o) +> convolve(a, |lag: f64| lag, 1.0, |f: f64| (1.0, 0.0), Twice(1.0e-3), None);"), "E0458", "Twice(1.0e-3)"),
+        ] {
+            let found = CheckedSource::standard_expected_diagnostics(&src);
+            assert_eq!(CheckedSource::codes(&found), [code], "{src}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_guard_is_a_position_of_row_22() {
+        // row 22 names the guard: it admits `continuous`, so `ac_stim` and `ddx` are `E0450`, and places none, an event source included, so an
+        // instance and an `at` are `E0350`, said once; a probe stands there, and an event read as a `bool` (§13 rule 9)
+        let guard = |condition: &str| format!("{ITEMS}module Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on clk.rise() && {condition} {{ q <- true; }} }}");
+        PositionSource::assert_refused(&guard("ac_stim(1.0) > 0.5"), "E0450", "ac_stim(1.0) > 0.5", &["ac_stim"]);
+        PositionSource::assert_refused(&guard("ddx(v(p) * v(p), v(p)) > 0.5"), "E0450", "ddx(v(p) * v(p), v(p)) > 0.5", &["ddx"]);
+        for (condition, at) in [("Twice(1.0) > 0.5", "Twice(1.0)"), ("at(1n)", "at(1n)")] {
+            let found = CheckedSource::standard_expected_diagnostics(&guard(condition));
+            assert_eq!(CheckedSource::codes(&found), ["E0350"], "{condition}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(&guard(condition), &found[0]), at);
+        }
+        for condition in ["v(p) > 0.5", "en.rise()", "(en && v(p) > 0.5)"] {
+            CheckedSource::assert_standard_top_clean(&guard(condition), "Top");
+        }
+    }
+
+    #[test]
+    fn a_placement_in_a_reaction_is_said_once() {
+        // the statement is a position of row 22 and so is the placement the check found in it: one fault
+        let src = format!("{ITEMS}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = 1.0 + Twice(1.0); if x > 1.0 {{ let y = Twice(2.0); }} }} }}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0350", "E0350"], "{:?}", CheckedSource::messages(&found));
+        // the body of a `fn` with an `Event` result holds an `at`, which is placed where the function is called (§13 rule 10)
+        CheckedSource::assert_standard_top_clean("fn soon() -> Event { at(1n) }\nmodule Top(out q: Bit) { }\ndigital for Top { on soon() { q <- true; } }", "Top");
+    }
+}
+
+/// Row 10 of T1 at a bundle field (§7 rule 10): the initial value is judged as one of a signal is.
+mod bundle_fields {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    use super::PositionSource;
+
+    #[test]
+    fn the_initial_value_of_a_bundle_field_is_row_10() {
+        // it admits `param`, emits nothing and places none: `E0210`, `E0323` for an `analysis`-stage read, `E0601` for an `emit`;
+        // each was an internal error, since the name it reads was never resolved
+        let items = "module Twice(x: f64) -> f64 { x * 2.0 }\nfn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\n";
+        for (value, code, at) in [
+            ("temperature().unwrap_or(300.0)", "E0323", "temperature().unwrap_or(300.0)"),
+            ("now()", "E0210", "now()"),
+            ("ac_stim(1.0)", "E0210", "ac_stim(1.0)"),
+            ("note(1.0)", "E0601", "note(1.0)"),
+            ("Twice(1.0)", "E0210", "Twice(1.0)"),
+        ] {
+            PositionSource::assert_refused(&format!("{items}struct Wires {{ out level: Bit<f64> = {value} }}\nmodule Top() {{ signal wires: Wires; }}"), code, at, &[]);
+        }
+    }
+
+    #[test]
+    fn the_initial_value_of_a_bundle_nothing_uses_is_row_10_too() {
+        // a struct is judged where it is declared, used or not: the value was typed and judged only through a signal of the bundle
+        for (value, code) in [("now()", "E0210"), ("temperature().unwrap_or(300.0)", "E0323"), ("\"text\"", "E0210")] {
+            let (codes, at, _) = PositionSource::model_refused(&format!("struct Wires {{ out level: Bit<f64> = {value} }}\nmodule Top() {{ }}"));
+            assert_eq!((codes, at.as_str()), (vec![code.to_string()], value));
+        }
+        // a value over a parameter of the bundle has its type where the bundle is used, and one of row 10's own stage is accepted
+        let clean = CheckedSource::standard_design_of("const LEVEL: f64 = 2.0;\nstruct Wires { out level: Bit<f64> = LEVEL * 0.5, in rows: [Bit; 2] = [false; 2] }\nstruct Carried<T> { out held: Bit<T> = 0 }\nmodule Top() { }");
+        assert!(piperine_language::types::Types::check_model(&clean).is_ok());
+    }
+}
+
+/// The "Emits" column where the position's reader calls what stands there: the closures of `convolve` (row 19).
+mod called_content {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn a_kernel_closure_that_emits_is_e0601() {
+        // Appendix B.2.1 row 19, §19 rule 10: the analysis calls `second_integral` and `response`, so an `emit` written in one,
+        // reached through a function, or in a function named there or held by a `let`, is an `emit` in the position (it was an
+        // internal error, `P0004`)
+        let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nmodule Top(a: Electrical, o: Electrical) { }\n";
+        let analog = |kernel: &str| format!("{items}analog for Top {{ {kernel} }}");
+        for (kernel, at) in [
+            ("v(o) +> convolve(a, |t: f64| { emit(\"trace\", v: t); t }, 1.0, |f: f64| (1.0, 0.0));", "emit(\"trace\", v: t)"),
+            ("v(o) +> convolve(a, |t: f64| t * note(1.0), 1.0, |f: f64| (1.0, 0.0));", "note(1.0)"),
+            ("v(o) +> convolve(a, |t: f64| t, 1.0, |f: f64| (note(f), 0.0));", "note(f)"),
+            ("v(o) +> convolve(a, note, 1.0, |f: f64| (1.0, 0.0));", "note"),
+            ("let k = |t: f64| note(t); v(o) +> convolve(a, k, 1.0, |f: f64| (1.0, 0.0));", "k"),
+        ] {
+            let src = analog(kernel);
+            let found = CheckedSource::standard_expected_diagnostics(&src);
+            assert_eq!(CheckedSource::codes(&found), ["E0601"], "{kernel}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{kernel}");
+        }
+        // in a module body the call that is given the closure says it, once
+        let body = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nmodule Top(a: Electrical) { let y = convolve(a, |t: f64| note(t), 1.0, |f: f64| (1.0, 0.0)); }";
+        assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(body)), ["E0601"]);
+        // a record beside the call is a trace of the block (row 23)
+        CheckedSource::assert_standard_top_clean(&analog("let x = note(v(a)); v(o) +> convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0));"), "Top");
+    }
+}
+
+/// Row 4 of T1: an index that names a node or the element of an array of carriers, and the template at the head of a placement.
+mod chosen_structure {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+
+    /// The designs whose `Top` names an element or a template.
+    struct ChosenSource;
+
+    impl ChosenSource {
+        /// The items the positions below name, and a `Top` whose body is `body` beside the blocks `blocks`.
+        fn top(body: &str, blocks: &str) -> String {
+            format!(
+                "fn note(x: usize) -> usize {{ emit(\"trace\", v: 1.0); x }}\nmodule One() -> f64 {{ 1.0 }}\nmodule Leaf(a: Electrical) {{ gain: f64 = 1.0; }}\nmodule Read(in x: Bit) {{ }}\n\
+                 module Top() {{ n: usize = 1; signal nodes: [Electrical; 4]; signal lines: [Bit; 4] = [false; 4]; signal at: Bit<u8> = 1; {body} }}\n{blocks}"
+            )
+        }
+
+        /// The design of `Top` with `index` at each position that names an element.
+        fn indexed(index: &str) -> Vec<String> {
+            vec![
+                Self::top(&format!("let placed = Leaf(nodes[{index}]);"), ""),
+                Self::top(&format!("let placed = Read(lines[{index}]);"), ""),
+                Self::top(&format!("signal bus: [Bit; 4] = [false; 4]; bus[{index}] = true after 1n;"), ""),
+                Self::top("", &format!("analog for Top {{ i(nodes[{index}]) +> 1.0; }}")),
+                Self::top("", &format!("analog for Top {{ let x = v(nodes[{index}]); }}")),
+                Self::top("", &format!("digital for Top {{ on lines[{index}].changed() {{ }} }}")),
+                Self::top("", &format!("digital for Top {{ on lines[{index}].rise() {{ }} }}")),
+                Self::top("", &format!("digital for Top {{ on cross(nodes[{index}]) {{ }} }}")),
+                Self::top("", &format!("digital for Top {{ on at.changed() && lines[{index}].rise() {{ }} }}")),
+            ]
+        }
+    }
+
+    #[test]
+    fn an_index_that_names_structure_reads_a_param_which_is_structural() {
+        // row 4 †, §8.1.2: the index admits `const`, and a param read there is structural, so elaboration folds it (it was
+        // `E0188`); a carrier read there is still `E0188`
+        for src in ChosenSource::indexed("n") {
+            let ir = SourceElaboration::ir(&src, "Top");
+            let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+            assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "{src}");
+        }
+        for src in ChosenSource::indexed("at as usize") {
+            let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
+            assert_eq!(SourceElaboration::codes(&found), ["E0188"], "{src}");
+        }
+        // an element a reaction reads or commits to is named in the run, so the param is not structural there
+        let read = ChosenSource::top("signal q: Bit = false;", "digital for Top { on at.changed() { q <- lines[n]; lines[n] <- true; } }");
+        let ir = SourceElaboration::ir(&read, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+        assert!(body.params().iter().all(|param| param.name != "n" || !param.structural), "{read}");
+    }
+
+    #[test]
+    fn an_index_that_names_structure_emits_nothing_and_places_none() {
+        // row 4, "Emits" and "Places": an `emit` reached in the index is `E0601` and an instance there `E0188`, each said once
+        for src in ChosenSource::indexed("note(1)") {
+            PositionSource::assert_refused(&src, "E0601", "note(1)", &[]);
+        }
+        // the guard is a position too, row 22, and the one written outside says it, with the code of its cell
+        for src in ChosenSource::indexed("One() as usize") {
+            let code = if src.contains("&&") { "E0350" } else { "E0188" };
+            assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), [code], "{src}");
+        }
+    }
+
+    #[test]
+    fn the_trip_count_of_a_loop_that_builds_emits_nothing() {
+        // row 18, "Emits": `E0601`, where elaboration said the count does not fold (`E0416`); a count over a param still folds, and
+        // the count of a loop that only computes is a statement of `analog`, which emits (row 23)
+        let counted = |count: &str, body: &str| ChosenSource::top("", &format!("analog for Top {{ let t = 0.0; for k in 0..{count} {{ {body} }} }}"));
+        PositionSource::assert_refused(&counted("note(1)", "i(nodes[0]) +> 1.0;"), "E0601", "note(1)", &[]);
+        SourceElaboration::ir(&counted("n", "i(nodes[k]) +> 1.0;"), "Top");
+        CheckedSource::assert_standard_top_clean(&counted("note(1)", "t += 1.0;"), "Top");
+        let found = SourceElaboration::run(&counted("(at as usize)", "i(nodes[0]) +> 1.0;"), "Top").err().unwrap_or_default();
+        assert_eq!(SourceElaboration::codes(&found), ["E0416"], "the stage of the count is elaboration's");
+    }
+
+    #[test]
+    fn a_template_head_places_no_instance() {
+        // row 4: the code of the head is `E0362`; a placement in it was reported by elaboration as a read of an instance (`E0321`)
+        let src = ChosenSource::top("let placed = (if One() > 0.5 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", "");
+        PositionSource::assert_refused(&src, "E0362", "One()", &[]);
+        let emitting = ChosenSource::top("let placed = (if note(1) > 0 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", "");
+        PositionSource::assert_refused(&emitting, "E0601", "note(1)", &[]);
+        SourceElaboration::ir(&ChosenSource::top("let placed = (if n > 0 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", ""), "Top");
+    }
+}
+
+/// A const expression that does not fold because of what it emits or places: the reason is said, and the fold is not (rows 1 and 2).
+mod unfolded_reasons {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources whose const position holds one expression.
+    struct UnfoldedSource;
+
+    impl UnfoldedSource {
+        /// Each const position the check folds, holding `value`, with the code a placement there takes.
+        fn at_every_position(value: &str) -> Vec<(String, &'static str)> {
+            let items = "fn note(x: usize) -> usize { emit(\"trace\", v: 1.0); x }\nfn clock() -> f64 { now() }\nmodule One() -> f64 { 1.0 }\nfn sized<const N: usize>() -> f64 { 1.0 }\n";
+            [
+                (format!("module Top() {{ let held = [0.0; {value}]; }}"), "E0352"),
+                (format!("module Top() {{ a: [f64; {value}] = [0.0; 3]; }}"), "E0352"),
+                (format!("module Top() {{ let a = [1, 2, 3]; let b = a[..{value}]; }}"), "E0352"),
+                (format!("module Top() {{ let y = sized::<{{ {value} }}>(); }}"), "E0352"),
+                (format!("#[repr(u8)] enum E {{ A = {value}, B }}\nmodule Top() {{ e: E = E::A; }}"), "E0352"),
+                (format!("module Top() {{ a: UInt<{{ {value} }}> = 1; }}"), "E0103"),
+            ]
+            .into_iter()
+            .map(|(body, code)| (format!("{items}{body}"), code))
+            .collect()
+        }
+
+        /// The codes of checking `Top` of `src`, with the text the first stands at.
+        fn found(src: &str) -> (Vec<String>, String) {
+            let found = CheckedSource::standard_expected_diagnostics(src);
+            (CheckedSource::codes(&found), CheckedSource::snippet(src, &found[0]).to_string())
+        }
+    }
+
+    #[test]
+    fn an_emission_in_a_const_position_is_said_once() {
+        // "Emits" is no at rows 1 and 2: `E0601`, where the fold said `E0188` (or `E0103`, or `E0180` for a repeat) beside it or alone
+        for (src, _) in UnfoldedSource::at_every_position("note(1)") {
+            let (codes, at) = UnfoldedSource::found(&src);
+            assert_eq!((codes, at.as_str()), (vec!["E0601".to_string()], "note(1)"), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_placement_in_a_const_position_is_said_once() {
+        // "Places" is no at rows 1 (`E0352`) and 2, whose own code stands for it
+        for (src, code) in UnfoldedSource::at_every_position("One() as usize") {
+            let (codes, at) = UnfoldedSource::found(&src);
+            assert_eq!((codes, at.as_str()), (vec![code.to_string()], "One()"), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_later_value_that_emits_has_both_faults() {
+        // reading the run is a fault of its own, which taking the `emit` out does not mend
+        for (src, code) in UnfoldedSource::at_every_position("note(1) + clock() as usize") {
+            let stage = if code == "E0352" { "E0188" } else { code };
+            let (mut codes, _) = UnfoldedSource::found(&src);
+            codes.sort();
+            assert_eq!(codes, [stage, "E0601"], "{src}");
+        }
+    }
+}

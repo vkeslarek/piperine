@@ -284,7 +284,6 @@ impl<'a> IrPrinter<'a> {
             Expression::Length(expression) => format!("length {}", e(expression)),
             Expression::IsVariant { expression, variant } => format!("is_variant {} v{variant}", e(expression)),
             Expression::VariantField { expression, variant, field } => format!("variant_field {} v{variant} .{field}", e(expression)),
-            Expression::Default(value_type) => format!("default {value_type}"),
         }
     }
 

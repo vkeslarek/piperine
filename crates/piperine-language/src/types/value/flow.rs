@@ -1,6 +1,5 @@
 //! The control state of the body being checked: which deferred locals are assigned (§1.7.5),
-//! and, as later tasks add them, the loops and the functions the next `break` or `return`
-//! leaves.
+//! the loops a `break` or `continue` leaves, and the function or closure the next `return` leaves.
 
 use std::collections::BTreeSet;
 

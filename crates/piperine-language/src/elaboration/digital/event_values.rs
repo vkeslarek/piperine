@@ -15,6 +15,7 @@ use std::rc::Rc;
 use super::DigitalLowering;
 use super::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::constants::ConstEval;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::{Diagnostic, Span};
@@ -204,11 +205,65 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(binding) = scope.digital.event_sources.get(&declaration).cloned() {
             return self.bound_event_disjuncts(scope, &binding);
         }
-        let Some(value) = self.body_let_value(declaration) else {
+        self.body_let_disjuncts(scope, declaration, span)
+    }
+
+    /// The disjuncts of the module-body `let` name `binding`, or of the part asked for of what it holds: those of the value its `let`
+    /// gives, of the part its pattern takes out of it (`let (e, f) = both(x);`), or, for one written in generation and read outside its
+    /// loops, of the element the outermost parts asked for name (§8.2.23). `None` after a diagnostic, at `span` when it is of the read.
+    pub(in crate::elaboration) fn body_let_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, span: Span) -> Option<Vec<Disjunct>> {
+        let (Some(item), Some(source)) = (self.state.design.declaration_data(binding).parent, self.body_let_source(binding)) else {
             self.broken_invariant(scope.values.file, span, "this name as an event reached lowering");
             return None;
         };
-        self.disjuncts(scope, value)
+        let loops = self.state.design.generation_loops(item).len();
+        let around = self.implicit_ordinals(item, &scope.digital.ordinals);
+        if around.len() < loops {
+            return self.generated_let_disjuncts(scope, binding, (loops, around), span);
+        }
+        let asked = scope.digital.event_parts.len();
+        let taken = self.part_taken_by(scope, binding)?;
+        scope.digital.event_parts.extend(taken.into_iter().rev());
+        let found = self.disjuncts(scope, source);
+        scope.digital.event_parts.truncate(asked);
+        found
+    }
+
+    /// The parts that lead from the value of a module-body `let` to the name `binding` its pattern takes out of it: none when the name
+    /// has a value of its own. `None` after the diagnostic of an or-pattern that takes it from different parts.
+    fn part_taken_by(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<Vec<EventPart>> {
+        let Some(taken) = ConstEval::taken_from(self.state.design, binding) else { return Some(Vec::new()) };
+        let parts = self.pattern_parts(taken.pattern, self.typed(taken.whole));
+        let Some((_, path)) = parts.into_iter().find(|(name, _)| *name == binding) else { return Some(Vec::new()) };
+        if path.is_none() {
+            self.refuse_event_of_an_alternative(scope, binding);
+        }
+        path
+    }
+
+    /// The disjuncts of an element of the array the `let` name `binding` is, one written in `loops` generation `for`s of which the
+    /// reader sits in the iteration `around` names: the outermost parts asked for are the ordinals of the others.
+    fn generated_let_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, (loops, around): (usize, Vec<u64>), span: Span) -> Option<Vec<Disjunct>> {
+        let Some(first) = scope.digital.event_parts.len().checked_sub(loops - around.len()) else {
+            self.broken_invariant(scope.values.file, span, "an array of events reached lowering as one event");
+            return None;
+        };
+        let elements = scope.digital.event_parts.split_off(first);
+        let named = elements.iter().rev().filter_map(|part| match part {
+            EventPart::Element(position) => u64::try_from(*position).ok(),
+            EventPart::Field(_) | EventPart::Payload { .. } => None,
+        });
+        let ordinals: Vec<u64> = around.into_iter().chain(named).collect();
+        let found = self.structure().iteration_of_let(scope, span, binding, &ordinals).and_then(|iteration| {
+            let (outer, loops_around) = (Environment::of(scope), std::mem::take(&mut scope.digital.ordinals));
+            self.enter_iteration(scope, &iteration);
+            let found = self.body_let_disjuncts(scope, binding, span);
+            outer.restore(scope);
+            scope.digital.ordinals = loops_around;
+            found
+        });
+        scope.digital.event_parts.extend(elements);
+        found
     }
 
     /// The disjuncts of the part asked for of what `binding` holds: of the value last assigned to it, or of its source. `None` after a
@@ -236,7 +291,7 @@ impl DigitalLowering<'_, '_, '_> {
         let mut path = Vec::new();
         let mut at = target;
         let name = loop {
-            at = self.peel_parentheses(at);
+            at = self.state.design.inside_parentheses(at);
             match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Field { expression, name, .. } => {
                     path.push(Some(EventPart::Field(name.text.clone())));
@@ -277,8 +332,9 @@ impl DigitalLowering<'_, '_, '_> {
         Some(Some(()))
     }
 
-    /// The names `pattern` binds, each with the parts that lead to it from a value of type `whole`.
-    pub(in crate::elaboration) fn pattern_parts(&self, pattern: PatternId, whole: Option<CheckedType>) -> Vec<(DeclarationId, Vec<EventPart>)> {
+    /// The names `pattern` binds, each with the parts that lead to it from a value of type `whole`: `None` for a name the
+    /// alternatives of an or-pattern take from different parts, which the alternative that matches decides.
+    pub(in crate::elaboration) fn pattern_parts(&mut self, pattern: PatternId, whole: Option<CheckedType>) -> Vec<(DeclarationId, Option<Vec<EventPart>>)> {
         let mut found = Vec::new();
         let mut open = vec![(pattern, whole, Vec::new())];
         while let Some((at, whole, path)) = open.pop() {
@@ -289,9 +345,12 @@ impl DigitalLowering<'_, '_, '_> {
                 // a name that resolves is a constant or a variant the pattern tests, and binds nothing
                 BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => {
                     open.extend(sub.map(|sub| (sub, whole, path.clone())));
-                    found.push((*binding, path));
+                    found.push((*binding, Some(path)));
                 }
-                BodyPatternKind::Or(items) => open.extend(items.iter().map(|item| (*item, whole.clone(), path.clone()))),
+                BodyPatternKind::Or(alternatives) => {
+                    let inner = self.alternative_parts(alternatives, whole.as_ref());
+                    found.extend(inner.into_iter().map(|(name, below)| (name, below.map(|below| path.iter().cloned().chain(below).collect()))));
+                }
                 BodyPatternKind::Array(items) => {
                     let (element, count) = match whole {
                         Some(CheckedType::Array(element, length)) => (Some(*element), length.fixed().and_then(|count| usize::try_from(count).ok())),
@@ -308,7 +367,7 @@ impl DigitalLowering<'_, '_, '_> {
                     for taken in fields {
                         let part = inside(field(taken.name.text.clone()));
                         let held = parts.iter().find(|(name, _)| name.as_deref() == Some(taken.name.text.as_str())).map(|(_, held)| held.clone());
-                        found.extend(taken.binding.map(|binding| (binding, part.clone())));
+                        found.extend(taken.binding.map(|binding| (binding, Some(part.clone()))));
                         open.extend(taken.pattern.map(|inner| (inner, held, part)));
                     }
                 }
@@ -316,6 +375,36 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         found
+    }
+
+    /// The names of the or-pattern of `alternatives`, each under the declaration a read of it resolves to, with the parts the
+    /// alternatives up to the first that takes every value all lead to it by from a value of type `whole`; `None` when they differ.
+    fn alternative_parts(&mut self, alternatives: &[PatternId], whole: Option<&CheckedType>) -> Vec<(DeclarationId, Option<Vec<EventPart>>)> {
+        let Some(last) = alternatives.last() else { return Vec::new() };
+        let design = self.state.design;
+        let reached = alternatives.iter().position(|alternative| self.analog().takes_every_value(*alternative)).map_or(alternatives.len(), |at| at + 1);
+        let taken: Vec<Vec<(DeclarationId, Option<Vec<EventPart>>)>> = alternatives[..reached].iter().map(|alternative| self.pattern_parts(*alternative, whole.cloned())).collect();
+        let named = |parts: &[(DeclarationId, Option<Vec<EventPart>>)], name: &str| {
+            parts.iter().find(|(binding, _)| design.declaration_data(*binding).name.as_ref().is_some_and(|written| written.text == name)).and_then(|(_, path)| path.clone())
+        };
+        design
+            .names_read_from(*last)
+            .into_iter()
+            .map(|(name, read)| {
+                let mut paths = taken.iter().map(|parts| named(parts, &name));
+                let first = paths.next().flatten();
+                let agreed = paths.all(|path| path == first);
+                (read, first.filter(|_| agreed))
+            })
+            .collect()
+    }
+
+    /// `E0188` at the name `name` of an or-pattern that takes an event from different parts of the value matched: which event a guard
+    /// waits for is of stage `const` (row 4 of Appendix B.2.1).
+    pub(in crate::elaboration) fn refuse_event_of_an_alternative(&mut self, scope: &ElaboratorScope, name: DeclarationId) {
+        let span = self.state.design.declaration_data(name).span;
+        let message = "the alternatives of this or-pattern take the event from different parts of the value: which event a guard waits for is structure, of stage `const` (Appendix B.2.1, row 4)".to_string();
+        self.report(scope.values.file, Diagnostic::new("E0188", message, span, "not a const expression"));
     }
 
     /// The patterns `items` of the parts of a value of `count` parts, each with the place of its part: `..` stands for the parts
@@ -351,7 +440,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// written as one. `None` after a diagnostic.
     pub(in crate::elaboration) fn element_of(&mut self, scope: &mut ElaboratorScope, sequence: &EventSourceBinding, place: usize) -> Option<(LoweredExpr, Option<TypeConstant>)> {
         self.in_environment_of(scope, sequence, |digital, scope, source| {
-            let source = digital.peel_parentheses(source);
+            let source = digital.state.design.inside_parentheses(source);
             let written = match &digital.state.design.expression_node(source).kind {
                 BodyExpressionKind::Array(items) => items.get(place).copied(),
                 BodyExpressionKind::ArrayRepeat { element, .. } => Some(*element),

@@ -1,15 +1,50 @@
 //! A placement of a generic module (part III §8, part I §3.8.5 and §3.8.7): the generic arguments
 //! written with `::<..>`, else inferred from what the placement connects, then the defaults. A nature parameter is
 //! given by the nature of the nodes and carriers connected to the ports typed by it (`Short(a, b)`), a type parameter
-//! by the value a `Bit<T>` carrier holds or a value input has, a const parameter by the length of an array connected.
+//! by the value a `Bit<T>` carrier holds, a const parameter by the length of an array connected. A value the use gives (at a
+//! value input, at a carrier port that takes an expression, in the param block) teaches as an argument of a call does, by the
+//! one staged pass `GenericsSolver::learn_in_stages` (§1.4.4).
 //! Two natures for one nature parameter are `E0180` naming both (DC4); a parameter nothing gives is `E0181`.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, PomResolution, BodyTypeId};
 
 use super::GenericsSolver;
-use super::inference::Inference;
+use super::inference::{BoundedCall, Inference};
+use crate::msl::Span;
 use crate::types::carrier::nature_identity::NatureIdentity;
-use crate::types::{GenericSignature, GenericValue, Instantiation, Nominal, Substitution, CheckedType};
+use crate::types::value::call::CallParameters;
+use crate::types::{GenericBound, GenericSignature, GenericValue, Instantiation, Length, Nominal, Substitution, CheckedType};
+
+/// The values a placement or a template gives its module: at its value inputs, at the carrier ports that take an expression
+/// and in the param block. Each is held as an argument of a call beside the type declared for it, so the one inference of
+/// a call learns from them (§1.4.4).
+#[derive(Default)]
+struct GivenValues {
+    /// The type declared for each value.
+    types: Vec<CheckedType>,
+    /// The values, aligned with `types`.
+    arguments: Vec<BodyArgument>,
+}
+
+impl GivenValues {
+    /// Adds `value`, written at `span`, given where `declared` is declared.
+    fn push(&mut self, declared: CheckedType, value: BodyExpressionId, span: Span) {
+        self.types.push(declared);
+        self.arguments.push(BodyArgument { name: None, forward: false, value, resolution: PomResolution::Unresolved, span });
+    }
+}
+
+/// A connection that names a carrier, a node, a bundle or an array of them, and the port it meets.
+struct ReferenceConnection {
+    /// The type of the port, as declared.
+    port: CheckedType,
+    /// The direction of the port.
+    direction: Option<Direction>,
+    /// The type of what the connection names.
+    given: CheckedType,
+    /// The connection.
+    value: BodyExpressionId,
+}
 
 impl GenericsSolver<'_, '_> {
     /// The substitution the placement `expr` of the generic module `module` makes, recorded as its instantiation
@@ -28,9 +63,14 @@ impl GenericsSolver<'_, '_> {
         if let Some(result) = result {
             self.learn_from_expected(&mut inference, expr, &result);
         }
-        self.learn_from_connections(&mut inference, &declared, args, file)?;
+        let mut values = GivenValues::default();
+        let references = self.learn_from_connections(&mut inference, &mut values, module, &declared, args)?;
+        self.given_param_values(&mut values, module, fields);
+        self.learn_from_values(&mut inference, &signature, &values);
         self.learn_from_templates(&mut inference, module, fields)?;
-        self.record_module_instantiation(expr, module, &signature, inference)
+        self.refuse_misfit_connection(&inference, &references)?;
+        self.refuse_misfit_argument(&inference, &values.types, &values.arguments)?;
+        self.record_module_instantiation(expr, module, &signature, inference, &values)
     }
 
     /// The instantiation a template `expr` of the generic module `module` makes (§8.4.3): the arguments written on its head,
@@ -52,18 +92,24 @@ impl GenericsSolver<'_, '_> {
                 }
             }
         }
+        let mut values = GivenValues::default();
+        self.given_param_values(&mut values, module, fields);
+        self.learn_from_values(&mut inference, &signature, &values);
         self.learn_from_templates(&mut inference, module, fields)?;
-        self.record_module_instantiation(expr, module, &signature, inference)
+        self.refuse_misfit_argument(&inference, &values.types, &values.arguments)?;
+        self.record_module_instantiation(expr, module, &signature, inference, &values)
     }
 
-    /// Completes `inference` into the substitution of the generic module `module`, its bounds checked, and records the arguments as the
-    /// instantiation of `expr` (a placement or a template).
-    fn record_module_instantiation(&mut self, expr: BodyExpressionId, module: DeclarationId, signature: &GenericSignature, mut inference: Inference<'_>) -> Option<Substitution> {
+    /// Completes `inference` into the substitution of the generic module `module`, its bounds held by the one call check once
+    /// the `values` the use gives have met their types, and records the arguments as the instantiation of `expr` (a placement
+    /// or a template).
+    fn record_module_instantiation(&mut self, expr: BodyExpressionId, module: DeclarationId, signature: &GenericSignature, mut inference: Inference<'_>, values: &GivenValues) -> Option<Substitution> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let substitution = self.complete_arguments(&mut inference, signature, module, module, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
-        self.arguments_satisfy_bounds(signature, &arguments, (module, &Substitution::new()), file, span)?;
+        let no_impl = Substitution::new();
+        self.call_bounds_hold(&BoundedCall { signature, item: module, outer: &no_impl, receiver: None, params: &values.types, arguments: &values.arguments, substitution: &substitution, at: (file, span) }, &arguments)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: module, arguments });
         Some(substitution)
     }
@@ -93,45 +139,148 @@ impl GenericsSolver<'_, '_> {
         types
     }
 
-    /// Learns the open parameters from each connection that meets a port: the nodes' and carriers' natures, the values
-    /// carriers hold, the lengths of arrays. A nature parameter met by two natures that do not agree is `E0180`.
-    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, declared: &[CheckedType], args: &[BodyArgument], file: FileId) -> Option<()> {
+    /// Learns the open parameters of `module` from each connection that names what its port, of the type in `declared`, takes:
+    /// the nodes' and carriers' natures, the values carriers hold, the lengths of arrays. The connections bind to the ports by
+    /// the one binder (§3.2), so a named one teaches the port it names. A connection that is a value (at a value input, or an
+    /// expression at a carrier port, §8.2.9) is added to `values`, which teach together. The connections that name something
+    /// are handed back; `None` after the `E0180` of a nature parameter met by two natures that do not agree.
+    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, values: &mut GivenValues, module: DeclarationId, declared: &[CheckedType], args: &[BodyArgument]) -> Option<Vec<ReferenceConnection>> {
         let mut natures: Vec<(DeclarationId, DeclarationId)> = Vec::new();
+        let mut references: Vec<ReferenceConnection> = Vec::new();
         let known = inference.found().clone();
-        for (arg, port) in args.iter().zip(declared) {
+        let directions: Vec<Option<Direction>> = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+            DeclarationKind::Port(port) => Some(port.direction),
+            _ => None,
+        }).collect();
+        // the slots alone: `connections` binds again and reports what does not
+        let slots = CallParameters::ports(&mut self.expressions(), module, &vec![None; declared.len()], true).slots(args);
+        for ((value, port), direction) in slots.into_iter().zip(declared).zip(directions) {
+            let Some(value) = value else { continue };
             // a port the expected type closed teaches nothing more: its connection is checked against it (§1.4.4)
             if Self::closed(port, &known) {
                 continue;
             }
-            // an empty array written in place, `[]`, at an array port gives the length 0 and no element type (§1.4.4)
-            if let (BodyExpressionKind::Array(items), CheckedType::Array(element, _)) = (&self.state.design.expression_node(arg.value).kind, port)
-                && items.is_empty()
-            {
-                inference.unify(port, &CheckedType::Array(element.clone(), crate::types::Length::Fixed(0)));
-                continue;
-            }
-            let given = self.carriers().declared_port(arg.value).map(|(_, ty)| ty).or_else(|| self.modules().bundle_named_type(arg.value)).or_else(|| self.expressions().infer(arg.value));
-            // `gnd` is a node of any nature: it names none, so it teaches nothing
-            let Some(given) = given.filter(|ty| *ty != CheckedType::AnyNode) else { continue };
-            let declared_parameter = match port.innermost() {
-                CheckedType::Param(parameter) => Some(parameter),
-                CheckedType::Carrier { nature, .. } if matches!(self.state.design.declaration_data(*nature).kind, DeclarationKind::GenericParam(_)) => Some(nature),
-                _ => None,
-            };
-            if let (Some(parameter), CheckedType::Node(nature) | CheckedType::Carrier { nature, .. }) = (declared_parameter, given.innermost()) {
-                match natures.iter().find(|(known, _)| known == parameter) {
-                    Some((_, first)) if !NatureIdentity::compatible(self.state.design, *first, *nature) => {
-                        let span = self.state.design.expression_node(arg.value).span;
-                        self.mismatch(file, span, &CheckedType::Node(*first), &CheckedType::Node(*nature));
-                        return None;
-                    }
-                    Some(_) => continue,
-                    None => natures.push((*parameter, *nature)),
-                }
-            }
-            inference.unify(port, &given);
+            let Some(given) = self.reference_connected(values, port, value) else { continue };
+            self.learn_from_reference(inference, &mut natures, port, &given, value)?;
+            references.push(ReferenceConnection { port: port.clone(), direction, given, value });
         }
+        Some(references)
+    }
+
+    /// The type of what the connection `value` names at a port of type `port`: a carrier, a node, a bundle or an array of
+    /// them. `None` for a connection that is a value, added to `values` with the type its port reads.
+    fn reference_connected(&mut self, values: &mut GivenValues, port: &CheckedType, value: BodyExpressionId) -> Option<CheckedType> {
+        let innermost = port.innermost();
+        let is_value_input = !port.is_carrier_element() && !self.modules().takes_reference(innermost) && !self.modules().is_bundle_type(innermost);
+        let span = self.state.design.expression_node(value).span;
+        if is_value_input {
+            // `gnd` is a node of any nature: it names no type, so it teaches nothing
+            if !matches!(self.expressions().callee_resolution(value), Some(PomResolution::Ground)) {
+                values.push(port.clone(), value, span);
+            }
+            return None;
+        }
+        if let Some(named) = self.carriers().declared_port(value).map(|(_, ty)| ty).or_else(|| self.modules().bundle_named_type(value)) {
+            return Some(named);
+        }
+        let takes_an_expression = matches!(innermost, CheckedType::Carrier { .. });
+        if takes_an_expression && self.expressions().waits_for_its_type(value) {
+            values.push(port.read_value(), value, span);
+            return None;
+        }
+        // an empty array written in place, `[]`, at a port of nodes gives the length 0 and no element type (§1.4.4)
+        if let (BodyExpressionKind::Array(items), CheckedType::Array(element, _)) = (&self.state.design.expression_node(value).kind, port)
+            && items.is_empty()
+        {
+            return Some(CheckedType::Array(element.clone(), Length::Fixed(0)));
+        }
+        let found = self.expressions().infer(value)?;
+        let names_nodes = found == CheckedType::AnyNode || found.is_carrier_element() || self.modules().is_bundle_type(found.innermost());
+        if takes_an_expression && !names_nodes {
+            values.push(port.read_value(), value, span);
+            return None;
+        }
+        Some(found)
+    }
+
+    /// Learns the open parameters from the connection `value`, which names a carrier, a node, a bundle or an array of them of
+    /// type `given`, meeting its `port`. `natures` holds the nature each nature parameter met first; one met by another that
+    /// does not agree is `E0180`, `None` after it.
+    fn learn_from_reference(&mut self, inference: &mut Inference<'_>, natures: &mut Vec<(DeclarationId, DeclarationId)>, port: &CheckedType, given: &CheckedType, value: BodyExpressionId) -> Option<()> {
+        // `gnd` is a node of any nature: it names none, so it teaches nothing
+        if *given == CheckedType::AnyNode {
+            return Some(());
+        }
+        let declared_parameter = match port.innermost() {
+            CheckedType::Param(parameter) => Some(*parameter),
+            CheckedType::Carrier { nature, .. } if matches!(self.state.design.declaration_data(*nature).kind, DeclarationKind::GenericParam(_)) => Some(*nature),
+            _ => None,
+        };
+        if let (Some(parameter), CheckedType::Node(nature) | CheckedType::Carrier { nature, .. }) = (declared_parameter, given.innermost()) {
+            match natures.iter().find(|(known, _)| *known == parameter) {
+                Some((_, first)) if !NatureIdentity::compatible(self.state.design, *first, *nature) => {
+                    let (file, span) = (self.file_of_expression(value), self.state.design.expression_node(value).span);
+                    self.mismatch(file, span, &CheckedType::Node(*first), &CheckedType::Node(*nature));
+                    return None;
+                }
+                Some(_) => return Some(()),
+                None => natures.push((parameter, *nature)),
+            }
+        }
+        inference.unify(port, given);
         Some(())
+    }
+
+    /// Adds each value the block `fields` gives a param of `module` whose type names a generic parameter to `values`
+    /// (`zi_nd(x, T) { num: [0.5, 0.5], den: [] }` gives `N` and `D`, §1.4.4). A template or a function value is not one: it
+    /// teaches the parameter its bound limits (`learn_from_templates`).
+    fn given_param_values(&mut self, values: &mut GivenValues, module: DeclarationId, fields: &[BodyFieldInitializer]) {
+        for field in fields {
+            let Some(declared) = self.declared_param_type(module, field) else { continue };
+            let is_value = match &declared {
+                CheckedType::Param(parameter) => !self.bounds_of(*parameter).iter().any(|bound| matches!(bound, GenericBound::Callable { .. })),
+                other => !matches!(other.innermost(), CheckedType::Module(_) | CheckedType::Fn(..)),
+            };
+            if declared.has_param() && is_value {
+                values.push(declared, field.value, field.span);
+            }
+        }
+    }
+
+    /// The type of the param of `module` the block's `field` binds, as declared, the generic parameters of `module` opaque.
+    fn declared_param_type(&mut self, module: DeclarationId, field: &BodyFieldInitializer) -> Option<CheckedType> {
+        let PomResolution::Declaration(param) = field.resolution else { return None };
+        let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { return None };
+        let value_type = data.value_type;
+        let outer = std::mem::replace(&mut self.state.generics.generic_item, Some(module));
+        let declared = self.expressions().lower_type(value_type);
+        self.state.generics.generic_item = outer;
+        declared
+    }
+
+    /// Learns from the `values` a placement or a template gives, as a call learns from its arguments (§1.4.4): the ones with a
+    /// type of their own before those that wait for theirs, then what the bounds of the parameters found say of the others.
+    fn learn_from_values(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, values: &GivenValues) {
+        self.argument_types(inference, &values.types, &values.arguments);
+        self.callable_arguments(inference, &values.types, &values.arguments, &Substitution::new());
+        self.learn_through_bounds(inference, signature);
+    }
+
+    /// A connection that names what its port cannot take, while a parameter of the module is still open, is the refusal of
+    /// that connection (a node at a `Bit<T>` port is `E0250`, §6.1), not a parameter nothing gives. `None` after it, also where an earlier typing of the placement said it.
+    fn refuse_misfit_connection(&mut self, inference: &Inference<'_>, references: &[ReferenceConnection]) -> Option<()> {
+        if inference.open().is_empty() {
+            return Some(());
+        }
+        let mut refused = false;
+        for connection in references.iter().filter(|connection| connection.port.has_param()) {
+            if !inference.agrees(&connection.port, &connection.given) {
+                self.modules().connect_reference(connection.value, connection.direction, &connection.port);
+                let (file, span) = (self.file_of_expression(connection.value), self.state.design.expression_node(connection.value).span);
+                refused |= self.state.diagnostics.refuses_inside(file, span);
+            }
+        }
+        (!refused).then_some(())
     }
 
     /// Learns a parameter bound by `Fn(P)` from the template or the function value a param block binds to a param of its type
@@ -148,7 +297,7 @@ impl GenericsSolver<'_, '_> {
             };
             self.state.generics.generic_item = outer;
             let Some(declared @ CheckedType::Param(parameter)) = declared else { continue };
-            if !self.bounds_of(parameter).iter().any(|bound| matches!(bound, crate::types::GenericBound::Callable { .. })) {
+            if !self.bounds_of(parameter).iter().any(|bound| matches!(bound, GenericBound::Callable { .. })) {
                 continue;
             }
             // a value that did not type was refused where it is written: nothing is left to infer from it

@@ -680,6 +680,8 @@ fn ref08_ac1_row_generics_family_reached_run_form_default() {
         ("#[repr(i8)]\nenum E { A, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0904", "`#[repr(..)]` takes `uN`"),
         ("fn f(x: f64) -> Self { x }\nmodule Top() { p: f64 = f(1.0); }", "E0161", "cannot find `Self`"),
         ("fn ap<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(x) }\nmodule Top() { p: f64 = ap(2.0, 3.0); }", "E0187", "`f64` does not satisfy the bound `Fn` of `F` in `ap`"),
+        ("fn ap<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }\nfn no(x: bool) -> bool { x }\nmodule Top() { p: u8 = ap(no); }", "E0187", "does not satisfy the bound `Fn(u8) -> u8` of `F`"),
+        ("fn ap<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }\nfn no(x: u8) -> bool { x == 1 }\nmodule Top() { p: u8 = ap(no); }", "E0187", "does not satisfy the bound `Fn(u8) -> u8` of `F`"),
         ("#[repr(u4)]\nenum E { A = 1.5, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0180", "expected `a constant integer discriminant`"),
         ("module Top() { p: f64 = { let x: f64 = Default::default(); x }; }", "E0187", "`f64` does not implement `Default`"),
     ];
@@ -822,10 +824,10 @@ fn each_of_two_lengths_that_differ_by_a_name_is_folded_for_itself() {
 #[test]
 fn a_length_that_reads_a_value_of_the_body_is_refused_where_it_is_written() {
     // §1.2.3: a length is over literals, constants and const generics; `x` is none, whatever stands beside it, so the definition is
-    // refused whether or not it is ever instantiated
+    // refused whether or not it is ever instantiated, with the code of an array length that is no const expression (Appendix B.2.1 row 1)
     for length in ["x + N", "if x > 2 { N } else { 2 }"] {
         let source = format!("fn f<const N: usize>(x: usize) -> usize {{ let a = [1.0; {{{length}}}]; a.len() }}\n");
-        assert_eq!(GenericSources::standard_codes(&source), ["E0180"], "{length}");
+        assert_eq!(GenericSources::standard_codes(&source), ["E0188"], "{length}");
     }
 }
 
@@ -861,4 +863,118 @@ fn a_length_over_an_item_of_an_instance_is_a_constant_or_says_why_not() {
     assert!(cycle.contains(&"E0332".to_string()), "{cycle:?}");
     let of_the_run = codes("let g = G(); let a = [1.0; {g.read}];");
     assert!(of_the_run.contains(&"E0188".to_string()), "{of_the_run:?}");
+}
+
+#[test]
+fn a_fault_of_a_declaration_nothing_uses_is_reported() {
+    // §3.8.3, §3.8.4: the generic list of a type keeps its rules used or not; §3.9.5, §3.9.7: a `const` is evaluated at elaboration,
+    // read or not, so one that panics is `E0104` and one that depends on itself `E0188`, once for its chain
+    for (items, code) in [
+        ("struct P<const N: f64> { }", "E0187"),
+        ("struct P<T = u8, U> { a: T, b: U }", "E0187"),
+        ("enum P<T = u8, U> { A(T), B(U) }", "E0187"),
+        ("const Z: u8 = 0;\nconst N: u8 = 1u8 / Z;", "E0104"),
+        ("const XS: [u8; 2] = [1, 2];\nconst BAD: u8 = XS[2];", "E0104"),
+        ("const A: usize = B + 1;\nconst B: usize = A + 1;", "E0188"),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}\nmodule Top() {{ }}"));
+        assert_eq!(GenericSources::codes_of(&found), [code], "{items}: {found:?}");
+        // the check of a top that reaches none of them says the same: the fault is the design's
+        let reached = GenericSources::reached_found(&format!("{items}\nmodule Top() {{ }}"), "Top");
+        assert_eq!(GenericSources::codes_of(&reached), [code], "{items}: {reached:?}");
+    }
+    let sound = "struct P<T, U = u8> { a: T, b: U }\nconst XS: [u8; 2] = [1, 2];\nconst LAST: u8 = XS[1];\nmodule Top() { }";
+    assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(sound)), Vec::<String>::new());
+}
+
+#[test]
+fn a_trait_function_by_path_needs_the_bound_the_dot_needs() {
+    // §3.7.8, §3 rule 9: `Tick::tick(a)` on a value of a type parameter is `a.tick()`: only a bound gives it, `E0161` without one,
+    // even where some `impl` takes every type; with the bound, or a bound that requires the trait, both forms check
+    let items = "trait Tick { fn tick(self) -> u8; }\ntrait Clocked: Tick {}\nimpl Tick for u8 { fn tick(self) -> u8 { self } }\n";
+    for call in ["Tick::tick(a)", "a.tick()"] {
+        for bounds in [": Tick", ": Clocked"] {
+            let found = GenericSources::standard_found(&format!("{items}fn reads<T{bounds}>(a: T) -> u8 {{ {call} }}\n"));
+            assert!(found.is_empty(), "{call} with {bounds}: {found:?}");
+        }
+        let found = GenericSources::standard_found(&format!("{items}fn reads<T>(a: T) -> u8 {{ {call} }}\n"));
+        assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{call}: {found:?}");
+        let unrelated = GenericSources::standard_found(&format!("{items}fn reads<T: Zero>(a: T) -> u8 {{ {call} }}\n"));
+        assert_eq!(GenericSources::codes_of(&unrelated), ["E0161"], "{call}: {unrelated:?}");
+    }
+    let blanket = "trait Sized { fn size(self) -> u8; }\nimpl<T> Sized for T { fn size(self) -> u8 { 1 } }\n";
+    let found = GenericSources::standard_found(&format!("{blanket}fn reads<T>(a: T) -> u8 {{ Sized::size(a) }}\n"));
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{found:?}");
+    assert!(found[0].diagnostic.message.contains("add `T: Sized`"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
+fn a_method_no_bound_gives_says_so_once() {
+    // §3 rule 9: the message names the parameter and what its bounds are, with one reason
+    let found = GenericSources::model_errors("fn f<T>(x: T) -> f64 { x.nothing() }\nmodule Top() { }");
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{found:?}");
+    assert_eq!(found[0].diagnostic.message, "no method `nothing` on `T`: `T` has no bound that gives it (§3 rule 9)");
+}
+
+#[test]
+fn an_array_or_a_tuple_with_a_part_without_repr_has_none() {
+    // §2 rules 1 and 3: the layout is the parts', so a part without one is refused as a struct without `Repr` is: `E0161` by the
+    // dot, `E0187` at a bound and by the trait's path; the layout is the built-in one, so a written `impl` beside it is `E0187`
+    let items = "struct N { a: u2 }\nfn levels<T: Repr>(x: T) -> usize { x.encode().len() }";
+    for (body, code) in [
+        ("[N { a: 1 }].encode()[0]", "E0161"),
+        ("(1u2, N { a: 1 }).encode()[0]", "E0161"),
+        ("levels([N { a: 1 }]) == 1", "E0187"),
+        ("levels((1u2, [N { a: 1 }])) == 1", "E0187"),
+        ("{ let back: Option<[N; 1]> = Repr::decode([true, false]); back.is_some() }", "E0187"),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}\nfn f() -> bool {{ {body} }}\nmodule Top() {{ }}"));
+        assert_eq!(GenericSources::codes_of(&found), [code], "{body}: {found:?}");
+    }
+    let written = "impl Repr for [u8; 2] {\n    const WIDTH: u32 = 1;\n    fn encode(self) -> [bool; 1] { [true] }\n    fn decode(levels: [bool; 1]) -> Option<[u8; 2]> { None }\n}\nmodule Top() { }";
+    let found = GenericSources::standard_found(written);
+    assert!(GenericSources::codes_of(&found).contains(&"E0187".to_string()), "{found:?}");
+}
+
+/// The items of the calls by a path: a generic `impl` whose functions have parameters of their own.
+const PATHS: &str = "struct G<T> { v: T }\nstruct P<T, U> { a: T, b: U }\n\
+                     impl<T> G<T> {\n    fn with<U, F: Fn(T) -> U>(self, f: F) -> U { f(self.v) }\n    fn both<U>(self, o: U) -> P<T, U> { P { a: self.v, b: o } }\n\
+                     \x20   fn make<U>(a: T, b: U) -> P<T, U> { P { a: a, b: b } }\n    fn applied<U, F: Fn(T) -> U>(a: T, f: F) -> U { f(a) }\n}\n";
+
+#[test]
+fn a_generic_method_called_by_the_path_of_its_type_is_the_call_by_the_dot() {
+    // §3.7.8 and §3.8.5: the receiver gives the parameters of the `impl`, the other arguments or the turbofish the method's own
+    for (value, wanted) in [
+        ("Option::map(Some(3u8), |x| x + 1).unwrap_or(0)", "4"),
+        ("Option::<u8>::map(Some(3u8), |x| x + 1).unwrap_or(0)", "4"),
+        ("G::with(G { v: 1u8 }, |x| x + 1)", "2"),
+        ("G::both(G { v: 1u16 }, 2u8).b", "2"),
+        ("G::both::<u8>(G { v: 1u16 }, 2).b", "2"),
+        ("G::<u16>::both::<u8>(G { v: 1u16 }, 2).b", "2"),
+    ] {
+        let values = IrReading::param_values(&ElaborationForms::with_params(PATHS, &format!("x: u8 = {value};")));
+        assert_eq!(values, [wanted], "{value}");
+    }
+    for value in ["G::both(1u8, 2u8).b", "G::<u8>::both(G { v: 1u16 }, 2u8).b"] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(PATHS, &format!("x: u8 = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), ["E0180"], "{value}: {found:?}");
+    }
+}
+
+#[test]
+fn a_generic_function_with_no_receiver_finds_the_parameters_of_its_impl_and_its_own() {
+    // §3.8.5: the arguments, the expected type and what the path writes on each segment give both lists
+    for (value, wanted) in [
+        ("G::make(1u16, 2u8).b", "2"),
+        ("G::<u16>::make(1, 2u8).b", "2"),
+        ("G::<u16>::make::<u8>(1, 2).b", "2"),
+        ("{ let p: P<u16, u8> = G::make(1, 2); p.b }", "2"),
+        ("G::applied(3u16, |x| (x + 1) as u8)", "4"),
+    ] {
+        let constant = IrReading::param_values(&ElaborationForms::with_params(PATHS, &format!("x: u8 = {value};")));
+        assert_eq!(constant, [wanted], "{value}");
+    }
+    // and lowered, one function for each pair of arguments
+    let printed = SourceElaboration::ir(&ElaborationForms::reacting(PATHS, "let n = 5u8; q <- G::make(n, n).b + G::make(1u16, n).b;"), "Top").print_structural();
+    assert_eq!(printed.lines().filter(|line| line.starts_with("fn ") && line.contains("make")).count(), 2, "{printed}");
 }

@@ -97,7 +97,7 @@ impl ExpressionTyping<'_, '_> {
             return self.cyclic_type(decl, file, span);
         }
         self.state.values.declaring.insert(decl);
-        let declared = self.declare_enum(decl, file, span);
+        let declared = self.declare_enum(decl, file, span) && self.declares_within_parts(decl, CheckedType::enumeration(decl));
         self.state.values.declaring.remove(&decl);
         if declared {
             self.state.values.declared.insert(decl);
@@ -255,7 +255,8 @@ impl ExpressionTyping<'_, '_> {
     fn discriminant_not_folded(&mut self, file: FileId, discriminant: BodyExpressionId) {
         let (span, what) = (self.state.design.expression_node(discriminant).span, self.expression_name(discriminant));
         if self.infer(discriminant).is_some_and(|found| found.is_integer()) {
-            self.coded(file, "E0188", span, format!("a discriminant is a const expression, and {what} is not one the checker folds (§1.3.7)"), "not a constant");
+            self.state.positions.note(discriminant, 1, "a discriminant");
+            self.checker.does_not_fold(file, "E0188", discriminant, format!("a discriminant is a const expression, and {what} is not one the checker folds (§1.3.7)"), "not a constant");
         } else {
             self.mismatch_text(file, span, "a constant integer discriminant", &what);
         }

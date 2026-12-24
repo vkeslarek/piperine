@@ -96,7 +96,7 @@ impl WrittenPlacements {
     /// The name of the `let` of a module body whose whole value is `call`, parentheses aside.
     fn body_let(design: &Design, call: BodyExpressionId) -> Option<&str> {
         match &design.declaration_data(design.expression_node(call).owner).kind {
-            DeclarationKind::Let(written) if Self::without_parentheses(design, written.value) == call => Self::identifier(design, written.pattern),
+            DeclarationKind::Let(written) if design.inside_parentheses(written.value) == call => Self::identifier(design, written.pattern),
             _ => None,
         }
     }
@@ -106,7 +106,7 @@ impl WrittenPlacements {
         let DeclarationKind::Behavior(behavior) = &design.declaration_data(block).kind else { return };
         for statement in BodyWalk::new(design).nested_statements(&behavior.body) {
             if let BodyStatementKind::Let { pattern, initial_value: Some(value), .. } = &design.statement_node(statement).kind {
-                lets.insert(Self::without_parentheses(design, *value), *pattern);
+                lets.insert(design.inside_parentheses(*value), *pattern);
             }
         }
     }
@@ -118,17 +118,16 @@ impl WrittenPlacements {
             _ => None,
         }
     }
-
-    /// `expression` without the parentheses around it.
-    fn without_parentheses(design: &Design, mut expression: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &design.expression_node(expression).kind {
-            expression = *inner;
-        }
-        expression
-    }
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// The placement of `module` whose component, the indexes of the loops around it aside, is `component` (`gate`, `init#[0]`).
+    pub(super) fn placement_named(&mut self, module: DeclarationId, component: &str) -> Option<BodyExpressionId> {
+        let design = self.state.design;
+        let written = self.state.structure.written_placements.entry(module).or_insert_with(|| WrittenPlacements::of(design, module));
+        written.components.iter().find(|(_, named)| named.to_string() == component).map(|(call, _)| *call)
+    }
+
     /// The name of the instance the placement `call` of `module` makes in the instance of `module`, `loops` the index in each loop
     /// unrolled around it, outermost first.
     pub(super) fn instance_name(&mut self, module: DeclarationId, call: BodyExpressionId, loops: Vec<u64>) -> String {

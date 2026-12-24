@@ -11,7 +11,7 @@ use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKin
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers, IntegerDomain};
-use crate::types::CheckedType;
+use crate::types::{Callee, CheckedType};
 
 /// One name a pattern binds, with its type.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,6 +119,7 @@ impl PatternTyping<'_, '_> {
             return;
         };
         let annotated = ty.map(|t| self.expressions().lower_type(t));
+        let taken = if annotated.is_none() && else_.is_none() { self.modules().take_tuple_apart(pat, init) } else { Vec::new() };
         let value = match annotated {
             Some(Some(t)) => {
                 self.expressions().check(init, &t);
@@ -132,15 +133,35 @@ impl PatternTyping<'_, '_> {
             None => self.expressions().infer_let_value(init).map(|found| self.expressions().opened(&found)),
         };
         let Some(value) = value else { return };
+        if self.names_a_placement(file, pat, init) {
+            return;
+        }
         match else_ {
             None => {
                 self.irrefutable_pattern(file, pat, &value, "a `let` without `else`");
+                for (name, component) in taken {
+                    self.modules().wait_for_template_use(name, component);
+                }
             }
             Some(block) => {
                 self.pattern(file, pat, &value);
                 self.diverging_block(file, block);
             }
         }
+    }
+
+    /// Whether `init`, the value of a `let` of the pattern `pat`, is the placement of a module, which the `let` names: `E0180` at a
+    /// pattern that is no name (§8.2.14), whose names stand for nothing after it.
+    fn names_a_placement(&mut self, file: FileId, pat: PatternId, init: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let is_name = matches!(design.pattern_node(pat).kind, BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. });
+        if is_name || !matches!(self.state.result.callees.get(&design.inside_parentheses(init)), Some(Callee::Module(_))) {
+            return false;
+        }
+        let message = "a `let` of the placement of a module names the instance, so its pattern is a name (§8.2.14): name the instance, then take its result apart in another `let`".to_string();
+        self.coded(file, "E0180", design.pattern_node(pat).span, message, "not the name of the instance");
+        design.pattern_bindings(pat).into_iter().for_each(|binding| self.state.values.poison(binding));
+        true
     }
 
     /// The `else` block of a `let … else` (§1.7.6): it ends in `return`, `break`, `continue` or a

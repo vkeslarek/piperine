@@ -3,7 +3,8 @@
 //! run. Which branch a contribution reaches, and whether that branch has a potential contribution, is known once the nodes
 //! of the placements are resolved and the loops are unrolled, so no expression is a site of this row where it is typed: the
 //! selector rule of elaboration (`elaboration/analog/selectors.rs`) is its judge, reading the lowered selectors for a probe,
-//! a branch flow or any other value of a stage later than `solve`, through a `let` and a function alike. The rule here says
+//! a branch flow or any other value of a stage later than `solve`, through a `let` and a function alike, and for a record one writes
+//! (`E0601`). The rule here says
 //! so to the judge: the row has no check where an expression is typed, and none is left to delete.
 
 use super::RowRule;

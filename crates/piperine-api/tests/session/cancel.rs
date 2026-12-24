@@ -1,4 +1,4 @@
-//! The token that cancels a run (SMO-19): a transient whose token is cancelled ends between two accepted steps with
+//! The token that cancels a run: a transient whose token is cancelled ends between two accepted steps with
 //! `Failure::Cancelled`, a token nothing cancels changes nothing, and what crosses a thread is `Send`.
 
 use std::path::Path;

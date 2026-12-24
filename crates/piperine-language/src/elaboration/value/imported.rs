@@ -10,18 +10,29 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 use super::ValueLowering;
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::BodyExpressionId;
+use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::evaluation::Evaluator;
 
 impl ValueLowering<'_, '_, '_> {
     /// The constant a composite-typed const expression `expr` folds to over `bindings`, added to
     /// the IR's composite constants. A length its type holds reads the params of `bindings`, as its value does.
+    /// Where one of them has no value, the fault is the one of the value: a default over params is folded again where they have theirs.
     pub(in crate::elaboration) fn composite_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let params = self.state.constants.frame_params().overlaid(bindings);
         let outer = self.state.constants.set_frame_params(params);
-        let held = self.typed(expr).and_then(|t| self.values().value_type(&t));
+        // an instance of a generic type over a param (`Option<[f64; n]>`) is entered in the IR's types where its first value is read
+        let held = self.typed(expr).and_then(|t| {
+            self.register_instances(&t);
+            self.value_type(&t)
+        });
         self.state.constants.set_frame_params(outer);
         let Some(ty) = held else {
+            // a length over a param nothing binds yet leaves the type open: the value reads the same param and names it
+            self.state.constants.tree(expr, bindings)?;
+            // one that reads no param (`None` of `Option<UInt<{ n }>>`) leaves its type to name it
+            if let Some(param) = self.unbound_param_of_the_type(expr, bindings) {
+                return Err(ConstFault::UnboundParam { expression: expr, param });
+            }
             return Err(ConstFault::mistyped(expr, "a composite value whose type has no form a run holds"));
         };
         self.composite_constant_as(expr, bindings, &ty)
@@ -117,11 +128,21 @@ impl ValueLowering<'_, '_, '_> {
         index
     }
 
+    /// The param the type of `expr` is written over that neither the frame being lowered nor `bindings` gives a value.
+    fn unbound_param_of_the_type(&self, expr: BodyExpressionId, bindings: &Bindings) -> Option<DeclarationId> {
+        let params = self.state.constants.frame_params().overlaid(bindings);
+        let written = self.state.types.value_type(expr)?;
+        written.module_params(self.state.design).into_iter().find(|param| params.get(*param).is_none())
+    }
+
     /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3).
     pub(in crate::elaboration) fn implicit_some_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let payload = self.state.constants.tree(expr, bindings)?;
         let option = self.typed(expr).and_then(|held| crate::types::CheckedType::optional(self.state.design, held));
-        let Some(option) = option.and_then(|option| self.values().value_type(&option)) else {
+        let Some(option) = option.and_then(|option| {
+            self.register_instances(&option);
+            self.value_type(&option)
+        }) else {
             return Err(ConstFault::mistyped(expr, "an implicit `Some` of a value with no value type"));
         };
         self.import_tree(expr, &ConstTree::optional(Some(payload)), &option)

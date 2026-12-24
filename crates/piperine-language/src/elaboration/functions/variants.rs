@@ -12,12 +12,13 @@
 use super::FunctionLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
+use piperine_ir::{FunctionId, BuildFunctionSpec, ExpressionId as LoweredExpr, GenericInstance, IrBuilder, ValueType};
 
 use super::instances::{ConcreteValue, FunctionInstance};
 use crate::evaluation::LeafArguments;
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind};
+use crate::types::Substitution;
 
 /// The variants requested so far.
 #[derive(Default)]
@@ -47,6 +48,13 @@ impl Variants {
     /// Whether the variant `id` reads a continuous value; `false` while it is being lowered.
     pub(in crate::elaboration) fn continuous(&self, id: FunctionId) -> bool {
         self.continuous.get(id.index()).copied().unwrap_or(false)
+    }
+
+    /// The body of the function `id`: of a variant lowered and still to be added to the IR, or of a function `builder` holds;
+    /// `None` while it is being lowered or after it failed.
+    pub(in crate::elaboration) fn body(&self, builder: &IrBuilder, id: FunctionId) -> Option<LoweredExpr> {
+        let waiting = self.specs.get(id.index()).and_then(Option::as_ref);
+        waiting.map(|spec| spec.body).or_else(|| builder.function_code(id))
     }
 
     /// Takes the next id for a function no source `fn` stands for, of result `result`, whose body is lowered after: a call in
@@ -127,6 +135,7 @@ impl FunctionLowering<'_, '_, '_> {
             self.report(file, Diagnostic::new("E0106", message, span, "a specialisation chain that does not end"));
             return None;
         }
+        self.admit_types(function, &self.instance_substitution(function, &arguments))?;
         let id = FunctionId(self.state.functions.variants.results.len() as u32);
         let generic = (!arguments.is_empty() && leaves.is_empty()).then(|| {
             let instance = FunctionInstance { item: function, arguments: arguments.clone() };
@@ -152,6 +161,19 @@ impl FunctionLowering<'_, '_, '_> {
         self.state.functions.variants.results[id.index()] = Some(ret.clone());
         self.state.functions.variants.specs[id.index()] = Some(spec);
         Some((id, ret))
+    }
+
+    /// Whether every type of the instance `under` makes of `item`, its arguments and what its code computes, is within the limit of its
+    /// parts (Appendix C.2). `None` after the `E0106` that names `item`: a recursion whose type argument doubles at each level ends there.
+    pub(in crate::elaboration) fn admit_types(&mut self, item: DeclarationId, under: &Substitution) -> Option<()> {
+        let limits = self.state.constants.limits();
+        if !self.state.types.instance_has_more_parts_than(limits.type_parts, item, under) {
+            return Some(());
+        }
+        let data = self.state.design.declaration_data(item);
+        let message = limits.instance_type_message(&self.impl_qualified_name(item));
+        self.report(data.file, Diagnostic::new("E0106", message, data.span, "an instance with a type past the limit"));
+        None
     }
 
     /// The result of `function` as its signature declares it: what a recursive call is first taken to give.

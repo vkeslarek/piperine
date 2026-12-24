@@ -3,6 +3,7 @@
 mod array_places;
 pub(super) mod carrier_arrays;
 pub(super) mod carriers;
+mod chosen_positions;
 mod drive_loops;
 pub(super) mod drive_overlaps;
 pub(super) mod drives;
@@ -34,7 +35,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers discrete code (§12, §13): the owner of the methods of `elab/digital/`. It borrows the whole run: carriers, drives, events and reactions are read by the value code they sit in.
+/// Lowers discrete code (§12, §13): the owner of the methods of `elaboration/digital/`. It borrows the whole run: carriers, drives, events and reactions are read by the value code they sit in.
 pub(in crate::elaboration) struct DigitalLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

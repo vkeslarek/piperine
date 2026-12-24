@@ -569,6 +569,19 @@ fn a_design_being_built_says_what_can_fault() {
     assert!(b.expression_can_fault(&mut free, whole), "what was found to fault is not taken as clean later");
 }
 
+#[test]
+fn a_total_float_method_cannot_fault() {
+    // S8: `log10`, `log2` and `atan2` raise nothing, as `ln` does; `pow` by a crossed type does.
+    let mut b = IrBuilder::new();
+    let mut free = piperine_ir::FaultFree::default();
+    for (method, arguments) in [(piperine_ir::ValueMethod::Log10, 0), (piperine_ir::ValueMethod::Log2, 0), (piperine_ir::ValueMethod::Atan2, 1)] {
+        let receiver = Switching::expression_builder(&mut b).real(2.0);
+        let arguments = (0..arguments).map(|_| Switching::expression_builder(&mut b).real(1.0)).collect();
+        let call = b.expression(Expression::Method { method, receiver, arguments }, ValueType::F64, Switching::at());
+        assert!(!b.expression_can_fault(&mut free, call), "{}", method.name());
+    }
+}
+
 /// Designs that place children, to merge their nodes or reach into them.
 struct Placements;
 

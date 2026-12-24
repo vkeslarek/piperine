@@ -321,6 +321,26 @@ fn a_selector_with_a_match_runs() {
 }
 
 #[test]
+fn a_selector_reads_through_a_function_what_the_function_reads() {
+    // §11 rule 3: a condition reads a probe when its value depends on one, through a function as anywhere: whether an `Option` is a
+    // `Some` does not depend on the payload, whoever asks (`idt(x, Some(v(a)))`, §22.2.8 rule 4)
+    let design = |body: &str| {
+        format!(
+            "fn given(x: Option<f64>) -> bool {{ if let None = x {{ return false; }} true }}\nfn over(x: Option<f64>) -> bool {{ if x.unwrap_or(0.0) > 1.0 {{ return true; }} false }}\n\
+             module M(a: Electrical, k: Electrical) {{ }}\nanalog for M {{ let ic = Some(v(a)); {body} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}"
+        )
+    };
+    for condition in ["ic.is_some()", "ic.is_none()", "given(ic)", "ic.is_some() && is_static()"] {
+        SourceElaboration::ir(&design(&format!("if {condition} {{ v(a, k) +> 1.0; }} else {{ i(a, k) +> 0.0; }}")), "Top");
+    }
+    SourceElaboration::ir(&design("v(a, k) +> idt(0.0, ic);"), "Top");
+    for condition in ["over(ic)", "ic.unwrap_or(0.0) > 0.0"] {
+        let found = SourceElaboration::run(&design(&format!("if {condition} {{ v(a, k) +> 1.0; }} else {{ i(a, k) +> 0.0; }}")), "Top").expect_err(condition);
+        assert_eq!(SourceElaboration::codes(&found), ["E0414", "E0414"], "{condition}: {found:?}");
+    }
+}
+
+#[test]
 fn a_single_addend_is_one_direct_addend() {
     let src = "
 module M(p: Electrical, n: Electrical) { r: f64 = 1.0; }

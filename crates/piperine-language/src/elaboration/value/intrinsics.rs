@@ -12,7 +12,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::BodyExpressionId;
 use crate::pom::LanguageItem;
-use crate::types::{ConstTerm, GenericValue, LogicPattern, Nominal, CheckedType};
+use crate::types::{LogicPattern, CheckedType};
 use piperine_ir::BinaryOp;
 
 impl ValueLowering<'_, '_, '_> {
@@ -50,35 +50,24 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The levels of the `Logic<N>` type `ty` (after the instance's substitution), `None` for any other type.
     fn logic_levels(&self, ty: &CheckedType) -> Option<u32> {
-        let CheckedType::Struct(Nominal { arguments, .. }) = ty else { return None };
-        match arguments.first() {
-            Some(GenericValue::Const(ConstTerm::Value(width))) => u32::try_from(*width).ok(),
-            _ => None,
-        }
+        LogicPattern::levels_of(ty).and_then(|levels| u32::try_from(levels).ok())
     }
 
-    /// The pattern a call names: its text (a literal, or a `str` the front end knows), parsed, and `E0702` for a character
-    /// that names no level or a length other than `levels` (§22.1.4 rule 2). `None` after a diagnostic.
+    /// The pattern a call names: its text (a literal, or a `str` the front end knows), judged here because the checker judged only
+    /// a literal at a known `N` (`LogicPattern::judged`, `E0702`). `None` after a diagnostic.
     fn call_pattern(&mut self, scope: &ElaboratorScope, pattern: BodyExpressionId, levels: u32) -> Option<LogicPattern> {
         let span = self.state.design.expression_node(pattern).span;
         let Some(text) = self.digital().text_of(scope, pattern) else {
             self.broken_invariant(scope.values.file, span, "a pattern that is not a text known where it is read reached lowering");
             return None;
         };
-        let parsed = match LogicPattern::parse(&text) {
-            Ok(parsed) => parsed,
-            Err(character) => {
-                let message = format!("the pattern `{text}` holds `{character}`, which is none of `0`, `1`, `x` and `z` (§22.1.4 rule 2)");
-                self.report(scope.values.file, crate::msl::Diagnostic::new("E0702", message, span, "not a level of a pattern"));
-                return None;
+        match LogicPattern::judged(&text, Some(u64::from(levels))) {
+            Ok(parsed) => Some(parsed),
+            Err(refusal) => {
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0702", refusal.message, span, refusal.label));
+                None
             }
-        };
-        if parsed.width() != levels as usize {
-            let message = format!("the pattern `{text}` has {} characters, and a `Logic<{levels}>` has {levels} levels (§22.1.4 rule 2)", parsed.width());
-            self.report(scope.values.file, crate::msl::Diagnostic::new("E0702", message, span, "one character per level"));
-            return None;
         }
-        Some(parsed)
     }
 
     /// `logic(p)`: the struct of the two planes the pattern names.

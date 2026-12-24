@@ -77,13 +77,8 @@ impl BindingValues {
         let mut decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
             .map(BodyExpressionId)
             .filter_map(|expression| {
-                let conditions = match &design.expression_node(expression).kind {
-                    BodyExpressionKind::If { condition, .. } | BodyExpressionKind::While { condition, .. } => vec![*condition],
-                    BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-                    BodyExpressionKind::For { iter, .. } => vec![*iter],
-                    _ => return None,
-                };
-                Some((expression, conditions))
+                let conditions = design.expression_node(expression).kind.conditions();
+                (!conditions.is_empty()).then_some((expression, conditions))
             })
             .collect();
         decisions.extend(Self::exit_decisions(design, &decisions));
@@ -292,7 +287,10 @@ impl BindingValues {
                 _ => items.iter().enumerate().for_each(|(index, item)| self.bind(design, *item, value, step(&taken, PartStep::Field(index.to_string())))),
             },
             BodyPatternKind::Array(items) => items.iter().for_each(|item| self.bind(design, *item, value, step(&taken, PartStep::Element))),
-            BodyPatternKind::Or(items) => items.iter().for_each(|item| self.bind(design, *item, value, taken.clone())),
+            BodyPatternKind::Or(items) => {
+                items.iter().for_each(|item| self.bind(design, *item, value, taken.clone()));
+                self.join_alternatives(design, items, value);
+            }
             BodyPatternKind::TupleStruct { patterns: items, .. } => items.iter().for_each(|item| self.bind(design, *item, value, None)),
             BodyPatternKind::Struct { fields, .. } => {
                 for field in fields {
@@ -308,6 +306,20 @@ impl BindingValues {
                 }
             }
             BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+        }
+    }
+
+    /// A name the `alternatives` of an or-pattern over `value` take from different places holds any part of `value`: the
+    /// alternative that matches decides which, and a read of the name resolves to the declaration of the last one.
+    fn join_alternatives(&mut self, design: &Design, alternatives: &[PatternId], value: BodyExpressionId) {
+        let Some((last, earlier)) = alternatives.split_last() else { return };
+        let read = design.names_read_from(*last);
+        for (name, bound) in earlier.iter().flat_map(|alternative| design.names_read_from(*alternative)) {
+            let Some(read) = read.get(&name) else { continue };
+            if (self.values.get(&bound), self.parts.get(&bound)) != (self.values.get(read), self.parts.get(read)) {
+                self.values.insert(*read, value);
+                self.parts.insert(*read, None);
+            }
         }
     }
 }

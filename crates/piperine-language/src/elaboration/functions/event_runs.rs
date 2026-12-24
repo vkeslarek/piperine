@@ -83,7 +83,7 @@ impl FunctionLowering<'_, '_, '_> {
             BodyStatementKind::Let { pattern, initial_value: Some(source), else_: Some(otherwise), .. } => {
                 let selector = SymbolicSelector::Pattern { subject: *source, pattern: *pattern };
                 let mut skipped = steps.clone();
-                self.analog().push_block(&mut skipped, &otherwise.statements, SymbolicTarget::Statement);
+                self.analog().push_block(scope, &mut skipped, &otherwise.statements, SymbolicTarget::Statement);
                 return self.run_choice(scope, selector, steps.clone(), skipped, steps);
             }
             BodyStatementKind::Expression { .. } | BodyStatementKind::Contribution { .. } | BodyStatementKind::Commit { .. } | BodyStatementKind::Signal(_) | BodyStatementKind::Reaction(_) => {
@@ -96,7 +96,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// An expression of the body, whose value `target` takes.
     fn run_event_expression(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId, target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         if self.push_operands(scope, expression, target, steps) {
             return Some(SymbolicFlow::Next);
         }
@@ -107,10 +107,10 @@ impl FunctionLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Break(value) => self.leave_loop(*value, steps)?,
             BodyExpressionKind::Continue => self.next_pass(steps)?,
-            BodyExpressionKind::Block(block) => self.analog().push_block(steps, &block.statements, target),
+            BodyExpressionKind::Block(block) => self.analog().push_block(scope, steps, &block.statements, target),
             BodyExpressionKind::If { condition, then, else_ } => {
                 let (mut taken, mut skipped) = (steps.clone(), steps.clone());
-                self.analog().push_block(&mut taken, &then.statements, target);
+                self.analog().push_block(scope, &mut taken, &then.statements, target);
                 skipped.extend(else_.map(|otherwise| SymbolicStep::Expression { expression: otherwise, target }));
                 let selector = self.analog().selector_of(*condition);
                 return self.run_choice(scope, selector, taken, skipped, steps);
@@ -152,7 +152,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Whether the operand `operand` runs before the expression that reads it: it leaves the body or assigns a name, and did not run yet.
     fn runs_ahead(&self, scope: &ElaboratorScope, operand: BodyExpressionId) -> bool {
-        !scope.values.held.contains_key(&self.peel_parentheses(operand)) && (self.leaves(operand) || self.assigns_a_name(scope, operand))
+        !scope.values.held.contains_key(&self.state.design.inside_parentheses(operand)) && (self.leaves(operand) || self.assigns_a_name(scope, operand))
     }
 
     /// Pushes the operands of `expression` up to the last that runs ahead, the first to run first, and `expression` itself after them;
@@ -172,7 +172,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Pushes the run of the operand `operand`, whose value is then held.
     fn push_operand(&self, steps: &mut Vec<SymbolicStep>, operand: BodyExpressionId) {
-        let operand = self.peel_parentheses(operand);
+        let operand = self.state.design.inside_parentheses(operand);
         steps.push(SymbolicStep::OperandEnd(operand));
         steps.push(SymbolicStep::Expression { expression: operand, target: SymbolicTarget::Operand(operand) });
     }
@@ -308,7 +308,7 @@ impl FunctionLowering<'_, '_, '_> {
         let locals = scope.values.locals.len();
         let tests = match selector {
             SymbolicSelector::Condition(condition) => {
-                let lowered = self.values().lower_expression(scope, condition)?;
+                let lowered = self.analog().lower_guard_tests(scope, |values, scope| Some(vec![values.lower_expression(scope, condition)?]))?.pop()?;
                 vec![if holds { lowered } else { self.negated(lowered, condition) }]
             }
             SymbolicSelector::Pattern { subject, pattern } => {
@@ -341,7 +341,7 @@ impl FunctionLowering<'_, '_, '_> {
         let before = Environment::of(scope);
         let held = scope.digital.no_locals;
         scope.digital.no_locals = held || names_read;
-        let tests = self.values().standalone_arm_tests(scope, scrutinee, earlier, arm);
+        let tests = self.analog().lower_guard_tests(scope, |values, scope| values.standalone_arm_tests(scope, scrutinee, earlier, arm));
         scope.digital.no_locals = held;
         before.restore(scope);
         tests
@@ -507,7 +507,7 @@ impl FunctionLowering<'_, '_, '_> {
                     return Some(SymbolicFlow::Next);
                 }
                 self.analog().bind_pass(scope, *pattern, &pass)?;
-                self.push_pass(steps, pass, body);
+                self.push_pass(scope, steps, pass, body);
             }
             BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } if pass.position >= MOST_PASSES => {
                 self.report_too_many(scope, node.span);
@@ -520,10 +520,10 @@ impl FunctionLowering<'_, '_, '_> {
             BodyExpressionKind::While { condition, body } => {
                 let selector = self.analog().selector_of(*condition);
                 let mut taken = steps.clone();
-                self.push_pass(&mut taken, pass, body);
+                self.push_pass(scope, &mut taken, pass, body);
                 return self.run_choice(scope, selector, taken, steps.clone(), steps);
             }
-            BodyExpressionKind::Loop { body } => self.push_pass(steps, pass, body),
+            BodyExpressionKind::Loop { body } => self.push_pass(scope, steps, pass, body),
             _ => {
                 self.internal_error("a pass of an expression that is no loop");
                 return None;
@@ -533,9 +533,9 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// Pushes the statements `body` of the pass `pass` and, to run after them, the pass that follows it.
-    fn push_pass(&mut self, steps: &mut Vec<SymbolicStep>, pass: SymbolicPass, body: &BlockNode) {
+    fn push_pass(&mut self, scope: &ElaboratorScope, steps: &mut Vec<SymbolicStep>, pass: SymbolicPass, body: &BlockNode) {
         steps.push(SymbolicStep::Pass(SymbolicPass { position: pass.position + 1, tested: false, ..pass }));
-        self.analog().push_block(steps, &body.statements, SymbolicTarget::Statement);
+        self.analog().push_block(scope, steps, &body.statements, SymbolicTarget::Statement);
     }
 
     /// `break` and `break value`: the innermost loop is over, and what takes its value takes `value`. `None` when no loop is open,

@@ -14,7 +14,7 @@ use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueTy
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, PlacePart, PomResolution};
 
 /// A place a commit or a definition writes, lowered.
 #[derive(Clone)]
@@ -78,8 +78,16 @@ pub(super) enum ElementCommitStep {
 }
 
 impl DigitalLowering<'_, '_, '_> {
+    /// Whether `place`, read or written by code of a reaction that a condition or a loop may leave out, names an element of an array
+    /// of no carrier. No such element exists, and the run may never reach the code (`for k in 0..D { ys[k] <- x; }` at `D = 0`), so
+    /// it fails where it is reached (§1 rule 11): `fault_of_no_element`. Code that always runs is refused as it is elaborated.
+    pub(in crate::elaboration) fn may_reach_no_element(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
+        let may_be_left_out = !scope.analog.conditions.is_empty() || !scope.values.loops.is_empty();
+        scope.digital.in_reaction && may_be_left_out && self.names_part_of_empty_array(scope, place)
+    }
+
     /// Whether `place` names an element of an array of no carrier of the frame.
-    pub(super) fn writes_empty_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
+    fn names_part_of_empty_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
         let (root, steps) = self.place_steps(scope, place);
         !steps.is_empty() && self.root_declaration(scope, root).is_some_and(|d| self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&d)))
     }
@@ -238,27 +246,23 @@ impl DigitalLowering<'_, '_, '_> {
         let mut steps = Vec::new();
         let mut at = self.written_element(scope, place);
         loop {
-            match self.state.design.expression_node(at).kind.clone() {
-                BodyExpressionKind::Index { expression: expr, index } => {
+            let whole = match self.state.design.place_part(at) {
+                PlacePart::Element { whole, index } => {
                     steps.push(ElementCommitStep::Index(index));
-                    at = self.written_element(scope, expr);
+                    whole
                 }
-                // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`bundles.rs`), and
-                // the element of an array of bundles it is in names the first levels of that leaf (`tx[k].a`, struct of arrays)
-                BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => {
-                    steps.extend(place.elements.iter().rev().map(|index| ElementCommitStep::Index(*index)));
-                    break;
-                }
-                // a port or a signal of an instance (`inst.name`) is the root of the place, whose elements the steps name
-                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
-                BodyExpressionKind::Field { expression: expr, name, .. } => {
-                    steps.push(ElementCommitStep::Field { inner: expr, name: name.text });
-                    at = self.written_element(scope, expr);
+                PlacePart::Field { whole, name } => {
+                    steps.push(ElementCommitStep::Field { inner: whole, name });
+                    whole
                 }
                 // a part of what a `let` of a reference type names is that part of what it stands for (`references.rs`)
-                _ if !steps.is_empty() && let Some(bound) = self.bound_name(scope, at) => at = self.written_element(scope, bound),
-                _ => break,
-            }
+                PlacePart::Whole { .. } if !steps.is_empty() && let Some(bound) = self.bound_name(scope, at) => bound,
+                PlacePart::Whole { elements } => {
+                    steps.extend(elements.into_iter().rev().map(ElementCommitStep::Index));
+                    break;
+                }
+            };
+            at = self.written_element(scope, whole);
         }
         steps.reverse();
         (at, steps)
@@ -271,7 +275,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(crate::pom::PomResolution::Declaration(decl)) => Some(decl),
+            Some(PomResolution::Declaration(decl)) => Some(decl),
             _ => None,
         }
     }

@@ -1,4 +1,4 @@
-//! The mode and power-good sequence of the buck on a small design: waits, reads and drives in the default run (T29).
+//! The mode and power-good sequence of the buck on a small design: waits, reads and drives in the default run.
 //!
 //! A 10 MHz clock steps a sequencer from `Off` through `Ramp` to `Run` and raises `pgood` five edges later; while the
 //! mode is not `Off` a 1 V source drives a 1 us RC. The host enables it, waits on the mode, on a crossing of the

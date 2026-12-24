@@ -14,7 +14,7 @@ impl ModuleTyping<'_, '_> {
     /// The argument `arg` of a placement at the bundle port `port`: a bundle carrier of the port's `struct`, or a literal.
     pub(super) fn connect_bundle(&mut self, arg: BodyExpressionId, port: DeclarationId) {
         let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
-        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.unparenthesized(arg)).kind.clone() {
+        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.state.design.inside_parentheses(arg)).kind.clone() {
             if self.literal_names(path) != self.bundle_struct_of(port) {
                 let message = format!("a literal of `{}` is connected to a port of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), self.struct_name(self.bundle_struct_of(port)));
                 self.coded(file, "E0251", span, message, "bundle of another type");
@@ -44,7 +44,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         // an array of bundles connects to an array of as many levels (§7 rule 11); the lengths agree field by field
-        if self.state.design.element_levels(source.declaration) - source.elements.len() != self.state.design.element_levels(port) {
+        if self.state.design.open_levels(source) != self.state.design.element_levels(port) {
             let message = "an array of bundles is connected to an array of another length, or to a single bundle (§7 rule 11)".to_string();
             self.coded(file, "E0251", span, message, "bundle of another shape");
             return;
@@ -59,7 +59,7 @@ impl ModuleTyping<'_, '_> {
         let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
         let CheckedType::Struct(nominal) = ty else { return };
         let wanted = Some(nominal.declaration);
-        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.unparenthesized(arg)).kind.clone() {
+        if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.state.design.inside_parentheses(arg)).kind.clone() {
             if self.literal_names(path) != wanted {
                 let message = format!("a literal of `{}` is connected to the input {} of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), position + 1, self.struct_name(wanted));
                 self.coded(file, "E0251", span, message, "bundle of another type");
@@ -76,7 +76,7 @@ impl ModuleTyping<'_, '_> {
             return;
         };
         for source in sources {
-            if self.bundle_struct_of(source.declaration) != wanted || self.state.design.element_levels(source.declaration) != source.elements.len() {
+            if self.bundle_struct_of(source.declaration) != wanted || self.state.design.open_levels(&source) != 0 {
                 let message = format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted));
                 self.coded(file, "E0251", span, message, "bundle of another type");
                 return;
@@ -108,7 +108,7 @@ impl ModuleTyping<'_, '_> {
             if !matches!(self.leaf_type(leaf.declaration).as_ref().map(CheckedType::innermost), Some(CheckedType::Carrier { .. })) {
                 continue;
             }
-            let element = self.carriers().element_of_indexes(leaf.declaration, &source.elements);
+            let element = self.carriers().element_of_place(&BundlePlace { declaration: leaf.declaration, ..source.clone() });
             self.hand_over_element(leaf.declaration, element, place, span, file);
         }
     }
@@ -146,7 +146,7 @@ impl ModuleTyping<'_, '_> {
             }
             let Some(rest) = leaf.path.strip_prefix(prefix) else { continue };
             let Some(from) = self.state.design.leaf_under(source.declaration, rest) else { continue };
-            let given = BundlePlace { declaration: from, elements: source.elements.clone() };
+            let given = BundlePlace { declaration: from, ..source.clone() };
             self.connect_leaf(&given, &leaf, place, file, span);
         }
     }
@@ -154,7 +154,7 @@ impl ModuleTyping<'_, '_> {
     /// One field: the leaf `target` of a port joined to `given`, the leaf of a bundle carrier at the element of an array of
     /// bundles it names; `place` the expression that names the bundle.
     fn connect_leaf(&mut self, given: &BundlePlace, target: &BundleLeaf, place: BodyExpressionId, file: FileId, span: Span) {
-        let (Some(expected), Some(found)) = (self.placed_leaf_type(target.declaration), self.leaf_type(given.declaration).and_then(|ty| ty.element_at(given.elements.len()))) else { return };
+        let (Some(expected), Some(found)) = (self.placed_leaf_type(target.declaration), self.placed_type(given)) else { return };
         let same = match (expected.innermost(), found.innermost()) {
             (CheckedType::Node(wanted), CheckedType::Node(found_nature)) => NatureIdentity::compatible(self.state.design, *wanted, *found_nature) && Self::same_levels(&found, &expected),
             _ => found.fits(&expected),
@@ -165,7 +165,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         if matches!(&self.state.design.declaration_data(target.declaration).kind, DeclarationKind::Port(p) if p.direction == Some(Direction::Out)) && matches!(found.innermost(), CheckedType::Carrier { .. }) {
-            let element = self.carriers().element_of_indexes(given.declaration, &given.elements);
+            let element = self.carriers().element_of_place(given);
             self.hand_over_element(given.declaration, element, place, span, file);
         }
     }
@@ -184,9 +184,15 @@ impl ModuleTyping<'_, '_> {
     /// carrier, node or array of them, or, at an element of an array of bundles (`rx[k].valid`), the element of the leaf's
     /// array (struct of arrays, design D12). The element indexes are typed as integers.
     pub(in crate::types) fn bundle_field_type(&mut self, place: &BundlePlace) -> Option<(DeclarationId, CheckedType)> {
-        let declared = self.leaf_type(place.declaration)?;
         self.element_indexes(place);
-        Some((place.declaration, declared.element_at(place.elements.len())?))
+        Some((place.declaration, self.placed_type(place)?))
+    }
+
+    /// The type of the leaf `place` at the elements its indexes name. A bundle written in generation is the array of its elements to
+    /// a name outside its loops (§8.2.23), and so is each of its fields.
+    fn placed_type(&mut self, place: &BundlePlace) -> Option<CheckedType> {
+        let declared = self.leaf_type(place.declaration)?;
+        self.generated_below(place.declaration, place.inside, declared).element_at(place.elements.len())
     }
 
     /// Types each element index of `place` as an integer, once (§1.5.9).
@@ -204,7 +210,7 @@ impl ModuleTyping<'_, '_> {
         for field in fields {
             let path = if prefix.is_empty() { field.name.text.clone() } else { format!("{prefix}.{}", field.name.text) };
             let Some(leaf) = self.state.design.bundle_leaves(port).iter().find(|leaf| leaf.path == path).cloned() else { continue };
-            let value = self.unparenthesized(field.value);
+            let value = self.state.design.inside_parentheses(field.value);
             match (self.state.design.expression_node(value).kind.clone(), leaf.nested) {
                 (BodyExpressionKind::Struct { fields: inner, class: StructClass::BundleLiteral, .. }, true) => self.connect_literal(&inner, port, &path, file),
                 (_, true) => {
@@ -277,14 +283,6 @@ impl ModuleTyping<'_, '_> {
             PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => Some(decl),
             _ => None,
         }
-    }
-
-    /// `expr` with its parentheses peeled.
-    fn unparenthesized(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
     }
 
     /// The `struct` a literal's path names.

@@ -71,21 +71,7 @@ impl Elaboration<'_, '_> {
             return *known;
         }
         let mut reach = IntrinsicReach::default();
-        let mut seen = BTreeSet::new();
-        let mut pending = vec![function];
-        while let Some(next) = pending.pop() {
-            if !seen.insert(next) {
-                continue;
-            }
-            let data = self.state.design.declaration_data(next);
-            let DeclarationKind::Fn(declared) = &data.kind else { continue };
-            match &declared.body {
-                Some(body) => self.note_reach(&self.body_expressions(body), &mut reach, &mut pending),
-                // a function of a trait with no body of its own runs the one an `impl` writes for the instance
-                None if declared.abi.is_none() => pending.extend(self.implementations_named(next)),
-                None => {}
-            }
-        }
+        self.follow_calls(vec![function], &mut reach);
         self.state.analog.reaches.borrow_mut().insert(function, reach);
         reach
     }
@@ -103,14 +89,28 @@ impl Elaboration<'_, '_> {
         let mut called = Vec::new();
         self.note_reach(expressions, &mut reach, &mut called);
         for function in called {
-            let further = self.function_reach(function);
-            reach.differentiates |= further.differentiates;
-            reach.holds_stimulus |= further.holds_stimulus;
-            reach.bounds |= further.bounds;
-            reach.reads_history |= further.reads_history;
-            reach.limits |= further.limits;
+            reach.join(self.function_reach(function));
         }
         reach
+    }
+
+    /// Follows the functions `pending` names, and those they call, until no new one is found: notes in `reach` what their
+    /// bodies call, and returns the functions followed.
+    fn follow_calls(&self, mut pending: Vec<DeclarationId>, reach: &mut IntrinsicReach) -> BTreeSet<DeclarationId> {
+        let mut seen = BTreeSet::new();
+        while let Some(next) = pending.pop() {
+            let DeclarationKind::Fn(declared) = &self.state.design.declaration_data(next).kind else { continue };
+            if !seen.insert(next) {
+                continue;
+            }
+            match &declared.body {
+                Some(body) => self.note_reach(&self.body_expressions(body), reach, &mut pending),
+                // a function of a trait with no body of its own runs the one an `impl` writes for the instance
+                None if declared.abi.is_none() => pending.extend(self.implementations_named(next)),
+                None => {}
+            }
+        }
+        seen
     }
 
     /// Notes in `reach` the intrinsics `expressions` call, and pushes on `called` the functions they call or name.
@@ -135,20 +135,22 @@ impl Elaboration<'_, '_> {
     /// Every function `expressions` call or name, however deep the calls.
     pub(in crate::elaboration) fn functions_reached_from(&self, expressions: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
         let mut reach = IntrinsicReach::default();
-        let (mut seen, mut pending) = (BTreeSet::new(), Vec::new());
-        self.note_reach(expressions, &mut reach, &mut pending);
-        while let Some(next) = pending.pop() {
-            let DeclarationKind::Fn(declared) = &self.state.design.declaration_data(next).kind else { continue };
-            if !seen.insert(next) {
-                continue;
-            }
-            match &declared.body {
-                Some(body) => self.note_reach(&self.body_expressions(body), &mut reach, &mut pending),
-                None if declared.abi.is_none() => pending.extend(self.implementations_named(next)),
-                None => {}
+        let mut called = Vec::new();
+        self.note_reach(expressions, &mut reach, &mut called);
+        self.follow_calls(called, &mut reach)
+    }
+
+    /// `expressions` and the expressions of every function they call or name, however deep the calls.
+    pub(in crate::elaboration) fn with_called_code(&self, expressions: &[BodyExpressionId]) -> Vec<BodyExpressionId> {
+        let mut code = expressions.to_vec();
+        for function in self.functions_reached_from(expressions) {
+            if let DeclarationKind::Fn(declared) = &self.state.design.declaration_data(function).kind
+                && let Some(body) = &declared.body
+            {
+                code.extend(self.body_expressions(body));
             }
         }
-        seen
+        code
     }
 
     /// The functions the `impl`s write under the name of the trait's function `item`.

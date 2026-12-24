@@ -5,7 +5,7 @@
 //! module are. A call places nothing: it stands wherever a probe stands, and the `Event` of a `cross` is judged where it stands
 //! as the one of an edge is (§13 rule 22).
 
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, FileId, LanguageItem, ProbeRole};
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, FileId, LanguageItem, PomResolution, ProbeRole};
 use crate::types::module::tables::OpenPlacement;
 use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments};
 use crate::types::value::call::CallParameters;
@@ -77,7 +77,7 @@ impl AnalogTyping<'_, '_> {
                 Some(node) if matches!(node, CheckedType::Node(_)) || self.modules().is_nature_parameter(&node) => natures.push(node),
                 Some(optional) if self.is_optional_node(&optional) => {}
                 Some(found) if slot == 0 => {
-                    self.refuse_value_with_no_past(function, value, &found, file);
+                    self.refuse_value_for_a_carrier(function, value, &found, file);
                     fits = false;
                 }
                 Some(found) => {
@@ -107,14 +107,15 @@ impl AnalogTyping<'_, '_> {
         true
     }
 
-    /// `E0187` for `value`, of the type `found`, in the place of the carrier of a call of `function` (§5.3.12): the help names the
-    /// signal that replaces the expression.
-    fn refuse_value_with_no_past(&mut self, function: DeclarationId, value: BodyExpressionId, found: &CheckedType, file: FileId) {
+    /// `E0187` for `value`, of the type `found`, in the place of the carrier of a call of `function`, a probe function or a
+    /// function over a carrier (§5.3.12): the help names the signal that replaces the expression.
+    pub(super) fn refuse_value_for_a_carrier(&mut self, function: DeclarationId, value: BodyExpressionId, found: &CheckedType, file: FileId) {
         let design = self.state.design;
         let name = self.function_name(function);
         let span = design.expression_node(value).span;
         let written = design.file_data(file).text.get(span.range()).unwrap_or("expr");
-        let message = format!("`{name}` reads the past of a carrier, and this is a value of type `{}`: a value has no past, so it does not satisfy `Continuous` (§5.3.12)", found.name(design));
+        let (read, lacking) = if design.probe_role(PomResolution::Declaration(function)).is_some() { ("a node", "is no carrier") } else { ("the past of a carrier", "has no past") };
+        let message = format!("`{name}` reads {read}, and this is a value of type `{}`: a value {lacking}, so it does not satisfy `Continuous` (§5.3.12)", found.name(design));
         let help = match self.probed_nodes(value) {
             Some(nodes) => format!("name the branch the probe reads: `{name}({nodes})`"),
             None => format!("give the value a carrier: `signal q: Tracked; potential(q) +> {written};`, then `{name}(q)`"),

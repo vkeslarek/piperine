@@ -28,6 +28,8 @@ pub(in crate::types) struct DriveBook {
     pub(super) handed: Vec<(DeclarationId, Element, Span, crate::pom::FileId)>,
     /// The list `handed` by carrier: what the coverage of one carrier reads.
     pub(super) handed_carriers: super::book::HandedCarriers,
+    /// The carriers whose connection to an `out` port was refused: the instance was to hold their drive.
+    pub(super) refused_hand_overs: BTreeSet<DeclarationId>,
     /// The undelayed definitions in source order: the target, where, and the carriers its value
     /// reads (directly or through a `let`).
     loops: Vec<(DeclarationId, Span, BTreeSet<DeclarationId>)>,
@@ -63,6 +65,9 @@ impl CarrierTyping<'_, '_> {
     fn written_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
         let node = self.state.design.expression_node(place).clone();
         let file = self.file_of_expression(place);
+        if self.names_a_range(place, what) {
+            return None;
+        }
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.written_target(*inner, what),
             // a field of a bundle through the name it is bound to: read-only (§7 rule 13); one of a parameter is reported with the
@@ -118,6 +123,18 @@ impl CarrierTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// Whether `place`, the target of a `what`, goes through a range of elements, which is their values and no place (§1.5.9):
+    /// `E0222` then.
+    pub(super) fn names_a_range(&mut self, place: BodyExpressionId, what: &str) -> bool {
+        if !self.state.design.goes_through_a_range(place) {
+            return false;
+        }
+        let (file, span) = (self.file_of_expression(place), self.state.design.expression_node(place).span);
+        let message = format!("the target of a {what} is a range of elements, and a range index is not a place (§1.5.9): write each element it covers");
+        self.coded(file, "E0222", span, message, "not a place");
+        true
     }
 
     /// Refuses the write to `place`, a field of a bundle through the name it is bound to; one through a parameter is reported with
@@ -176,6 +193,7 @@ impl CarrierTyping<'_, '_> {
         let place_span = self.state.design.expression_node(data.place).span;
         let file = self.file_of_expression(data.place);
         let target = self.drive_target(data.place, "definition");
+        self.note_chosen_elements(data.place, "the index in the target of a definition");
         match &target {
             Some(target) => self.analog().check_drive_value(target, data.value, "E0337"),
             None => {

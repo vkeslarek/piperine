@@ -115,18 +115,10 @@ impl<'a> MemberResolution<'a> {
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(BodyExpressionId(i as u32)).kind else { continue };
             let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { continue };
             if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.names_probe(segment.resolution)) {
-                operands.extend(args.iter().map(|arg| self.unparenthesized(arg.value)));
+                operands.extend(args.iter().map(|arg| self.design.inside_parentheses(arg.value)));
             }
         }
         operands
-    }
-
-    /// `expr` with its parentheses peeled.
-    fn unparenthesized(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
     }
 
     /// The member `name` of the receiver expression: what it names, and the
@@ -315,9 +307,9 @@ impl<'a> MemberResolution<'a> {
             let data = design.declaration_data(*c);
             match &data.kind {
                 DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) if data.name.as_ref().is_some_and(|n| n.text == name) => return Some(*c),
-                DeclarationKind::Let(_) => {
-                    if let Some(b) = data.children.iter().find(|b| design.declaration_data(**b).name.as_ref().is_some_and(|n| n.text == name)) {
-                        return Some(*b);
+                DeclarationKind::Let(l) => {
+                    if let Some((_, binding)) = design.names_defined_by(l.pattern).into_iter().find(|(bound, _)| bound == name) {
+                        return Some(binding);
                     }
                 }
                 DeclarationKind::Generation(_) => {

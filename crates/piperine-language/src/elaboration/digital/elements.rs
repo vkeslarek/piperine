@@ -95,7 +95,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The name `expr` indexes, and its indexes, the outermost level first: `g` and `r`, `c` of `g[r][c]`. A name bound to an array
     /// of carriers or of nodes is the array it stands for, whose own indexes come first (`references.rs`): the array literal itself,
     /// where the run picks an element of one written in place (`written_arrays.rs`).
-    pub(super) fn indexed_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+    pub(in crate::elaboration) fn indexed_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
         let mut at = self.written_element(scope, expr);
         let mut indexes = Vec::new();
         loop {
@@ -105,13 +105,19 @@ impl DigitalLowering<'_, '_, '_> {
                     at = self.written_element(scope, inner);
                 }
                 _ => match self.referenced_array(scope, at).filter(|_| !indexes.is_empty()) {
-                    Some(array) => at = self.peel_parentheses(array),
+                    Some(array) => at = self.state.design.inside_parentheses(array),
                     None => break,
                 },
             }
         }
         indexes.reverse();
         (at, indexes)
+    }
+
+    /// Whether one of `indexes` is a range: the place it is written in is the array of the values it covers and names no element
+    /// (§1.5.9).
+    pub(super) fn names_a_range(&self, indexes: &[BodyExpressionId]) -> bool {
+        indexes.iter().any(|index| matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }))
     }
 
     /// The element `expr` names when it is `x[i]` (or `g[r][c]`) of an array of carriers of this module, or the handle
@@ -123,7 +129,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The element `indexes` name of the array `at`, or the handle `at` is bound to one, for the expression `expr` that names it.
     pub(super) fn element_at(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (at, mut indexes): (BodyExpressionId, Vec<BodyExpressionId>)) -> ElementLookup {
-        if indexes.iter().any(|index| matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. })) {
+        if self.names_a_range(&indexes) {
             return ElementLookup::No;
         }
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
@@ -164,6 +170,9 @@ impl DigitalLowering<'_, '_, '_> {
         };
         if self.state.types.carrier_array(decl).is_none() {
             return ElementLookup::No;
+        }
+        if self.structure().elaborated_item(frame, decl, scope.values.file, span).is_none() {
+            return ElementLookup::Failed;
         }
         let separate = self.separate_array(frame, decl);
         let held = if separate.is_none() { self.structure().frame_carrier(frame, decl) } else { None };
@@ -210,14 +219,21 @@ impl DigitalLowering<'_, '_, '_> {
     /// The levels of the carrier `root` names that the generation `for`s around the code being lowered fix: the ordinals of
     /// the iterations of the loops that declare it and that `scope` is inside, outermost first (§8.2.23). Empty for a
     /// carrier declared outside generation, or for code outside its loops.
-    pub(in crate::elaboration) fn generated_carrier_levels(&self, scope: &ElaboratorScope, root: BodyExpressionId) -> Vec<u64> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return Vec::new() };
-        let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return Vec::new() };
+    pub(in crate::elaboration) fn generated_carrier_levels(&mut self, scope: &ElaboratorScope, root: BodyExpressionId) -> Vec<u64> {
+        let Some(decl) = self.root_declaration(scope, root) else { return Vec::new() };
         let frame = &self.state.structure.frames[scope.values.frame];
-        if self.state.structure.generated.of(decl).is_none() || !(frame.carriers.contains_key(&decl) || frame.resolved_arrays.contains_key(&decl)) {
+        if !(frame.carriers.contains_key(&decl) || frame.resolved_arrays.contains_key(&decl)) {
             return Vec::new();
         }
-        self.implicit_ordinals(decl, &scope.digital.ordinals)
+        self.iteration_levels(scope, decl)
+    }
+
+    /// The levels of the array the carrier or the node `decl` is that the generation `for`s around the code being lowered fix.
+    pub(in crate::elaboration) fn iteration_levels(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Vec<u64> {
+        match self.state.structure.generated.of(decl) {
+            Some(_) => self.implicit_ordinals(decl, &scope.digital.ordinals),
+            None => Vec::new(),
+        }
     }
 
     /// The stored element of the array at `base` named by `(fixed, indexes)`, one per level: the levels generation
@@ -442,14 +458,15 @@ impl DigitalLowering<'_, '_, '_> {
 }
 
 impl DigitalLowering<'_, '_, '_> {
-    /// The run of stored elements the first `indexes.len()` levels of an array of `shape` name, `(first, length)`: each index
-    /// folded over the frame's constants and the loop variables of `scope` (§8.2.23). `None` after a diagnostic: an index
+    /// The run of stored elements `(fixed, indexes)`, the levels generation fixes and then the written ones, name of an array of
+    /// `shape`, `(first, length)`: each index folded over the frame's constants and the loop variables of `scope` (§8.2.23). `None` after a diagnostic: an index
     /// that does not fold is `E0188` naming it (QC4), one that names no element that of `stored_run`.
-    pub(in crate::elaboration) fn element_run(&mut self, scope: &ElaboratorScope, shape: &ArrayShape, indexes: &[BodyExpressionId], whole: crate::msl::Span) -> Option<(u64, u64)> {
-        if indexes.len() > shape.dims.len() {
+    pub(in crate::elaboration) fn element_run(&mut self, scope: &ElaboratorScope, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), whole: crate::msl::Span) -> Option<(u64, u64)> {
+        if fixed.len() + indexes.len() > shape.dims.len() {
             return None;
         }
-        let known = self.folded_indexes(scope, indexes, None, "the element of a connection")?;
+        let mut known = fixed.to_vec();
+        known.extend(self.folded_indexes(scope, indexes, None, "the element of a connection")?);
         let span = indexes.last().map_or(whole, |index| self.state.design.expression_node(*index).span);
         self.stored_run(scope.values.file, span, shape, &known, "")
     }
@@ -460,11 +477,7 @@ impl DigitalLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut known = Vec::with_capacity(indexes.len());
         for index in indexes {
-            let folded = match self.state.constants.value(*index, &bindings) {
-                Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
-                _ => None,
-            };
-            let Some(at) = folded else {
+            let Some(at) = self.folded_index(*index, &bindings).and_then(|at| u64::try_from(at).ok()) else {
                 let span = whole.unwrap_or(self.state.design.expression_node(*index).span);
                 self.not_folded(scope, span, what);
                 return None;
@@ -480,6 +493,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// constant past the end (`E0104`).
     fn node_run(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<(Vec<piperine_ir::Terminal>, bool)>> {
         let (at, mut indexes) = self.indexed_name(scope, arg);
+        if self.names_a_range(&indexes) {
+            return Some(None);
+        }
         // a name of this module, a field of a bundle of it (at the element of an array of bundles it names, in front of the written
         // indexes: `d[k].p` is the element `k` of the leaf `d.p`), or a `pub` array of nodes of a placed child (`c.tap[k]`)
         let (frame, decl) = match self.state.design.expression_node(at).kind.clone() {
@@ -592,6 +608,10 @@ impl DigitalLowering<'_, '_, '_> {
     /// naming it, a constant past the end `E0104`).
     pub(in crate::elaboration) fn carrier_window(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<(u32, Option<piperine_ir::CarrierWindow>)>> {
         let (at, mut indexes) = self.indexed_name(scope, arg);
+        // a range of the elements is the array of their values, an expression (§1.5.9)
+        if self.names_a_range(&indexes) {
+            return None;
+        }
         // a field of an element of an array of bundles (`rx[k].valid`) is that element of its leaf (struct of arrays, `bundles.rs`)
         let decl = match self.structure().bundle_leaf(scope, at) {
             Some(place) => {

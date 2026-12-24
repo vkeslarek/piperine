@@ -352,7 +352,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The local a place is rooted in: `x` of `x`, `x.f` and `x[i]`.
     pub(super) fn root_local(&self, place: BodyExpressionId) -> Option<DeclarationId> {
-        match &self.design.expression_node(self.peel(place)).kind {
+        match &self.design.expression_node(self.design.inside_parentheses(place)).kind {
             BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } => self.root_local(*expr),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(local)) => Some(local),
@@ -553,7 +553,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `for k in low..high { body }` and `..=`: the variable is the counter of each iteration; of no
     /// value. A `for` over anything but a range of integers is refused by name.
     fn exec_for(&mut self, expr: BodyExpressionId, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let iter = self.peel(iter);
+        let iter = self.design.inside_parentheses(iter);
         let wide = self.range_element(iter).and_then(|element| element.integer_shape()).is_some_and(|(width, _)| width > 64);
         let (false, &BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }) = (wide, &self.design.expression_node(iter).kind) else {
             // an array, a named range, an iterator chain or a range of integers past 64 bits: its elements in order (`composite.rs`)
@@ -585,7 +585,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `place = value;` and `place op= value;` over a local: the local takes the value (§1.5.12). A
     /// compound operator reads the local and wraps as the type of the local does.
     fn exec_assign(&mut self, expr: BodyExpressionId, op: Option<crate::pom::BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
-        let target = self.peel(lhs);
+        let target = self.design.inside_parentheses(lhs);
         if let Some(result) = self.assign_into(expr, target, op, rhs, bindings) {
             return result;
         }
@@ -653,6 +653,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyPatternKind::Or(alternatives) => {
                 for alternative in alternatives {
                     if self.matches(*alternative, value, at, bindings)? {
+                        self.name_as_read(*alternative, alternatives);
                         return Ok(true);
                     }
                 }
@@ -665,6 +666,18 @@ impl<'d, 't> ConstEval<'d, 't> {
                 self.in_pattern_range(own.as_ref(), value, (low, high), *inclusive).ok_or_else(|| ConstFault::mistyped(at, "a range pattern over values that are not both integers or both floats"))
             }
             _ => Err(ConstFault::without_row(at, "this pattern in a const expression")),
+        }
+    }
+
+    /// Holds each name `matched` bound, the first of `alternatives` that matches, under the declaration a read of the name
+    /// resolves to: that of the alternative written last.
+    fn name_as_read(&mut self, matched: PatternId, alternatives: &[PatternId]) {
+        let Some(last) = alternatives.last().filter(|last| **last != matched) else { return };
+        let mut read = self.design.names_read_from(*last);
+        for (name, bound) in self.design.names_read_from(matched) {
+            if let (Some(read), Some(value)) = (read.remove(&name), self.locals.get(&bound).copied()) {
+                self.locals.insert(read, value);
+            }
         }
     }
 
@@ -681,20 +694,12 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// `expr` without the parentheses around it.
-    pub(super) fn peel(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
-    }
-
     // ---- function values ---------------------------------------------------------------------
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
     pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
-        let expr = self.peel(expr);
+        let expr = self.design.inside_parentheses(expr);
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { site: expr, params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
@@ -799,7 +804,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         match self.text_reader(expr) {
             Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
-            Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
+            Some(LanguageItem::LogicFunction) => return self.logic_value(expr, args, bindings),
             Some(LanguageItem::TableModel) => return self.table_model_value(expr, args, bindings),
             _ => {}
         }
@@ -823,9 +828,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             self.set_substitution(outer);
             return result;
         }
-        // `Tr::f(x, ..)` by path: the checker chose the `impl` function for the first argument, the receiver, which runs as the
-        // method call `x.f(..)` does, as a body lowers it (§3.7.8)
-        if let (Some(Callee::Method(_) | Callee::Bound { .. }), Some((receiver, rest))) = (self.types.callee(expr), args.split_first()) {
+        // `Tr::f(x, ..)` by path: the checker chose the `impl` function or the engine's row for the first argument, the receiver,
+        // which runs as the method call `x.f(..)` does, as a body lowers it (§3.7.8)
+        let is_method = matches!(self.types.callee(expr), Some(Callee::Method(_) | Callee::Bound { .. })) || self.types.method(expr).is_some();
+        if is_method && let Some((receiver, rest)) = args.split_first() {
             return self.method(expr, *receiver, rest, bindings);
         }
         // `panic` on a path that runs at elaboration is the `E0104` of that path, with the text it names (§1 rule 11)
@@ -875,8 +881,15 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn enter_instance(&mut self, expr: BodyExpressionId) -> Result<Option<crate::types::Substitution>, ConstFault> {
         let Some(instantiation) = self.types.instantiation(expr).cloned() else { return Ok(None) };
         // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
-        let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation))?;
-        Ok(Some(self.set_substitution(substitution)))
+        crate::stack::Stack::wide(|| {
+            let substitution = self.instantiation_substitution(&instantiation)?;
+            // an associated function of a generic `impl` with parameters of its own reads both (§3.8.5)
+            let substitution = match self.types.callee(expr) {
+                Some(Callee::Function(function)) => self.method_own_substitution(expr, function, Some(substitution.clone())).unwrap_or(substitution),
+                _ => substitution,
+            };
+            Ok(Some(self.set_substitution(substitution)))
+        })
     }
 
     /// Leaves the instance `enter_instance` entered, back to the substitution `outer` it replaced.
@@ -897,9 +910,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(slots) => slots.to_vec(),
             None => written.iter().copied().map(Some).collect(),
         };
+        // the arguments run in the order written (§3.2.17), and are given in the order of the parameters
         let mut arguments = Vec::with_capacity(slots.len());
-        for (index, slot) in slots.into_iter().enumerate() {
-            arguments.push(match slot {
+        for index in self.design.evaluation_order(expr, &slots) {
+            let argument = match slots[index] {
                 // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
                 None => match self.types.omitted(expr, index).map(|omission| omission.item) {
                     Some(omitted) => ControlArgument { value: self.apply_function(expr, omitted, Vec::new())? },
@@ -912,9 +926,11 @@ impl<'d, 't> ConstEval<'d, 't> {
                     let value = if self.types.implicit_some(arg) { self.optional(Some(value)) } else { value };
                     ControlArgument { value }
                 }
-            });
+            };
+            arguments.push((index, argument));
         }
-        Ok(arguments)
+        arguments.sort_by_key(|(index, _)| *index);
+        Ok(arguments.into_iter().map(|(_, argument)| argument).collect())
     }
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of
@@ -931,6 +947,11 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             return Err(ConstFault::internal(expr, "a function without a body reached lowering"));
         };
+        if self.types.instance_has_more_parts_than(self.limits.type_parts, function, &self.substitution) {
+            let name = data.name.as_ref().map_or_else(String::new, |written| written.text.clone());
+            return Err(ConstFault::Coded { expression: expr, code: "E0106", message: self.limits.instance_type_message(&name), label: "an instance with a type past the limit" });
+        }
+        self.types.note_evaluated(function, &self.substitution);
         self.enter(expr)?;
         let mark = self.arena_mark();
         let frame = self.function_frame(function, arguments);

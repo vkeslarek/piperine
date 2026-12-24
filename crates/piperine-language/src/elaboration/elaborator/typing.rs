@@ -75,10 +75,10 @@ impl<'d, 't> Elaboration<'d, 't> {
     fn width_read_by(&self, substitution: &Substitution, term: &ConstTerm) -> Option<i128> {
         match term {
             ConstTerm::Value(number) => Some(*number),
-            ConstTerm::Width(parameter) => match substitution.get(*parameter) {
-                Some(GenericValue::Type(given)) => self.level_count(given).map(i128::from),
-                _ => None,
-            },
+            ConstTerm::Width(ty) => {
+                let given = substitution.instantiate(&self.state.types, ty);
+                if given.has_param() { None } else { self.level_count(&given).map(i128::from) }
+            }
             ConstTerm::Given(given) => {
                 let given_type = |ty: &CheckedType| {
                     let ty = substitution.apply(ty);
@@ -162,7 +162,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let mut arguments = arguments;
         // a function a trait declares runs for one type, which is `Self`, its first argument, and for the arguments the chosen
         // `impl` gives the trait's own parameters, the ones after it (§3.7.8)
-        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.is_trait_function(function), arguments.split_first())
+        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.state.design.is_trait_function(function), arguments.split_first())
             && let Some(owner) = self.state.design.declaration_data(function).parent
         {
             substitution.bind(owner, GenericValue::Type(ty.clone()));

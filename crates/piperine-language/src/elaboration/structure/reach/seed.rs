@@ -150,7 +150,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The module the placement `binding` places, when the text names it.
     fn placed_by_root(&self, binding: DeclarationId) -> Option<DeclarationId> {
-        let call = self.peel_parentheses(self.body_let_value(binding)?);
+        let call = self.state.design.inside_parentheses(self.body_let_value(binding)?);
         self.placed_module(call, &Bindings::new())
     }
 
@@ -161,8 +161,8 @@ impl StructureLowering<'_, '_, '_> {
             return;
         }
         for (at, name) in names.iter().enumerate().take(names.len() - 1) {
-            let Some(child) = name.placement else { continue };
-            let Some(module) = self.module_holding(child) else { continue };
+            let Some(binding) = name.placement else { continue };
+            let (Some(module), Some(child)) = (self.module_holding(binding), self.placement_bound_by(binding)) else { continue };
             let demand = NestedDemand { module, child, path: names[at + 1..].iter().map(|name| name.text.clone()).collect() };
             if !items_so_far.demands.contains(&demand) {
                 items_so_far.demands.push(demand);
@@ -216,7 +216,7 @@ impl StructureLowering<'_, '_, '_> {
         for expression in slice.kept_expressions() {
             BodyWalk::new(design).descendants_depth_first(*expression, &mut inside);
         }
-        inside.into_iter().filter_map(|expression| self.declaration_of_path(expression)).collect()
+        inside.into_iter().filter_map(|expression| self.state.design.path_declaration(expression)).collect()
     }
 
     /// The `let` the chain `names` ends on. `None` when it ends on no `let`.

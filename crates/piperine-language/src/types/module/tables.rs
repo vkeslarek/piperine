@@ -31,6 +31,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) open_template_reads: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `let`s with no type bound to a read through a template, by binding: the first use that wants a value types them.
     pub(super) template_locals: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The components of the tuples a `let` takes apart name by name, each with the tuple and its place in it.
+    pub(super) template_components: BTreeMap<BodyExpressionId, (BodyExpressionId, usize)>,
     /// The `if`s, `match`es and blocks refused for choosing a node (`E0133`, `handles.rs`): an operand that is one is no second
     /// diagnostic.
     pub(super) chosen_nodes: BTreeSet<BodyExpressionId>,
@@ -43,6 +45,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) owned_nodes: Option<Rc<OwnedNodes>>,
     /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
+    /// The instances of generic modules written so far, whose carriers' `Default`s are reached (`instance_defaults.rs`).
+    pub(super) instances: Vec<super::instance_defaults::PlacedInstance>,
     /// The `emit` sites seen so far.
     pub(in crate::types) records: Records,
 }

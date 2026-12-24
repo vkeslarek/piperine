@@ -150,9 +150,9 @@ fn a_drain_by_visit_hands_out_the_events_and_names_of_the_drain_by_vector() {
     assert!(by_visit.drain_events().is_empty(), "the visit emptied the buffer");
 }
 
-/// DP-P2 AC 7: a microstep's observations sort by the rank of their names, which is the order of the names: over names
-/// that interleave under text order (`a0`, `aB`, `a[10]`, `a[2]`, `a_b`: digit, capital, bracket, underscore), elements of
-/// an array net (compared by their text), and instance paths equal to net names.
+/// DP-P2 AC 7: a microstep's observations sort by the rank of their names, which is the order of their paths (§19 rule 8,
+/// §4 rule 2: segment by segment, indexes as numbers): over names that interleave under text order (`a0`, `aB`, `a[10]`,
+/// `a[2]`, `a_b`), elements of an array net, and instance paths equal to net names.
 #[test]
 fn the_order_by_rank_is_the_order_by_name() {
     let nets = ["a", "aB", "a_b", "a0", "x"].map(String::from).to_vec();
@@ -186,11 +186,14 @@ fn the_order_by_rank_is_the_order_by_name() {
     buffer.flush();
     let sorted = buffer.list().to_vec();
     let mut by_text = sorted.clone();
-    by_text.sort_by_key(TextOrder::key);
+    by_text.sort_by_key(|observation| {
+        let (kind, name, statement) = TextOrder::key(observation);
+        (kind, TextOrder::path(&name), statement)
+    });
     assert_eq!(sorted, by_text, "the order by rank is the order by (kind, name, statement)");
     let order: Vec<(u8, String, u32)> = sorted.iter().map(TextOrder::key).collect();
     let want = [
-        (0, "a0", 0), (0, "aB", 0), (0, "a[10]", 0), (0, "a[2]", 0), (0, "a_b", 0), (0, "x", 0),
+        (0, "a[2]", 0), (0, "a[10]", 0), (0, "a0", 0), (0, "aB", 0), (0, "a_b", 0), (0, "x", 0),
         (1, "a0", 0), (1, "aB", 0),
         (2, "a", 0), (2, "aB", 0), (2, "aB", 1), (2, "a_b", 0),
         (3, "a.log", 0), (3, "a.q", 0), (3, "aB.log", 0),
@@ -203,6 +206,16 @@ fn the_order_by_rank_is_the_order_by_name() {
 struct TextOrder;
 
 impl TextOrder {
+    /// `name` as a hierarchical path: of each segment, its name and its indexes as numbers.
+    fn path(name: &str) -> Vec<(String, Vec<u64>)> {
+        name.split('.')
+            .map(|segment| match segment.split_once('[') {
+                Some((name, indexes)) => (name.to_string(), indexes.trim_end_matches(']').split("][").filter_map(|index| index.parse().ok()).collect()),
+                None => (segment.to_string(), Vec::new()),
+            })
+            .collect()
+    }
+
     /// The text key of `observation`.
     fn key(observation: &ObserveObservation) -> (u8, String, u32) {
         match observation {

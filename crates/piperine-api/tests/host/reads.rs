@@ -1,4 +1,4 @@
-//! Reading any path of a session, before the run and where it is suspended (T25). A read is compared with the cell the
+//! Reading any path of a session, before the run and where it is suspended. A read is compared with the cell the
 //! run's own table holds at that instant, with the value the design declares, or with Ohm's law over two other reads.
 
 use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, Session, TableCell};

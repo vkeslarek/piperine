@@ -7,16 +7,37 @@ use crate::pom::{DeclarationId, DeclarationKind, FileId, GenericArgumentNode, Ge
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::{Capture, ConstTerm, CheckedType};
+use crate::evaluation::EvaluationLimits;
+use crate::types::{Capture, ConstTerm, CheckedType, Substitution};
 
 impl ExpressionTyping<'_, '_> {
     /// The type a type node writes, or a `P0001` and `None` for one outside the subset.
     pub(in crate::types) fn lower_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
-        let lowered = self.lower_type_node(ty);
+        let node = self.state.design.type_node(ty);
+        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        let lowered = self.lower_type_node(ty).and_then(|lowered| self.within_parts(file, span, lowered));
         if let Some(t) = &lowered {
             self.state.result.written.insert(ty, t.clone());
         }
         lowered
+    }
+
+    /// `ty`, made at `span`, when it has no more parts than a type may have (Appendix C.2); `None` after the `E0106` otherwise. Every type a
+    /// source writes or an expression has passes here, so no type is built from one past the limit.
+    pub(super) fn within_parts(&mut self, file: FileId, span: Span, ty: CheckedType) -> Option<CheckedType> {
+        let limits = EvaluationLimits::default();
+        if self.state.result.has_more_parts_than(limits.type_parts, &ty, &Substitution::new()) {
+            self.coded(file, "E0106", span, limits.type_message(), "a type past the limit");
+            return None;
+        }
+        Some(ty)
+    }
+
+    /// [`Self::within_parts`] of the struct or the enum `decl`, whose type is `ty`, said once, at its declaration.
+    pub(super) fn declares_within_parts(&mut self, decl: DeclarationId, ty: CheckedType) -> bool {
+        let data = self.state.design.declaration_data(decl);
+        let (file, span) = (data.file, data.span);
+        self.within_parts(file, span, ty).is_some()
     }
 
     /// [`ExpressionTyping::lower_type`] where a reference may stand, a parameter, a result or the type of a `let`: a bundle there is
@@ -26,6 +47,13 @@ impl ExpressionTyping<'_, '_> {
             return self.modules().bundle_type(ty);
         }
         self.lower_type(ty)
+    }
+
+    /// [`ExpressionTyping::lower_reference_type`] for a parameter or a result of a function: a nature parameter bounded by
+    /// `Discrete<V>` or `Resolve<X, V>` there is a carrier that holds a `V`, as at a port of a module (§4 rule 11).
+    pub(super) fn lower_signature_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        let lowered = self.lower_reference_type(ty)?;
+        self.carriers().carrier_of_parameter(lowered)
     }
 
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`

@@ -1,12 +1,12 @@
-//! Scope: chapter 24 of the Book, "Bipolar transistors", the first chapter of Part 3, the SPICE model library: the
-//! sections on VBIC, HICUM level 2 and self-heating (`spice-models` phase 13). Each listing runs through `piperine::` and
-//! each value the text states is asserted: the two transistors at their defaults (the collector current, the gain and
-//! the transconductance, whose hand derivation the text gives), the VBIC card in a common-emitter stage and in saturation, the
-//! HICUM card's transit frequency against the bias, and the three transistors of the self-heating listing. The two
-//! reference tables are held to the library's own `///` texts (`std/spice/bipolar/vbic.msl`, `hicum2.msl`): a param, a
-//! type, a default or a meaning that differs fails the test. Every number the text states comes from a run: until the
-//! listings run, the text marks it `TODO(run: ...)` and its expected value here is a `NAN` constant whose doc says
-//! `TODO(run)`, so the test fails until a run fills both in. Each test opens with the inventory ids it holds, from
+//! Scope: chapter 28 of the Book, "Bipolar transistors", in Part 3, the SPICE model library: the sections on VBIC,
+//! HICUM level 2 and self-heating (`spice-models` phase 13); the section on Gummel-Poon is held by `spice_gummel_poon`.
+//! Each listing runs through `piperine::` and each value the text states is asserted: the two transistors at their
+//! defaults (the collector current, the gain and the transconductance, whose hand derivation the text gives), the VBIC
+//! card in a common-emitter stage and in saturation, the HICUM card's transit frequency against the bias, and the three
+//! transistors of the self-heating listing. The two reference tables, which stand in the reference chapter of Part 3,
+//! are held to the library's own `///` texts (`std/spice/bipolar/vbic.msl`, `hicum2.msl`): a param, a type, a default
+//! or a meaning that differs fails the test. Every number the text states comes from a run of its listing, and the
+//! constants here are those numbers as the text prints them. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
 use std::path::Path;
@@ -72,29 +72,29 @@ impl HandValues {
     /// The base voltage of the two placing listings, V.
     const BASE_VOLTAGE: f64 = 0.7;
 
-    /// The collector current the text states for VBIC at its defaults, A. TODO(run): take from `q1.ic` of `vbic_bias.msl`
-    /// (bipolar#1) once it runs.
-    const STATED_COLLECTOR_CURRENT: f64 = f64::NAN;
+    /// The collector current the text states for VBIC at its defaults, A. From `q1.ic` of `vbic_bias.msl`
+    /// (bipolar#10).
+    const STATED_COLLECTOR_CURRENT: f64 = 56.70e-6;
 
-    /// The transconductance the text states for VBIC at its defaults, S. TODO(run): take from `q1.gm` of `vbic_bias.msl`
-    /// (bipolar#1) once it runs.
-    const STATED_TRANSCONDUCTANCE: f64 = f64::NAN;
+    /// The transconductance the text states for VBIC at its defaults, S. From `q1.gm` of `vbic_bias.msl`
+    /// (bipolar#10).
+    const STATED_TRANSCONDUCTANCE: f64 = 2.192e-3;
 
-    /// The current gain the text states for VBIC at its defaults. TODO(run): take from `q1.beta` of `vbic_bias.msl`
-    /// (bipolar#1) once it runs.
-    const STATED_GAIN: f64 = f64::NAN;
+    /// The current gain the text states for VBIC at its defaults. From `q1.beta` of `vbic_bias.msl`
+    /// (bipolar#10).
+    const STATED_GAIN: f64 = 100.0;
 
-    /// The collector current the text states for HICUM at its defaults, A. TODO(run): take from `q1.ic_` of
-    /// `hicum_bias.msl` (bipolar#11) once it runs.
-    const STATED_HICUM_COLLECTOR_CURRENT: f64 = f64::NAN;
+    /// The collector current the text states for HICUM at its defaults, A. From `q1.ic_` of
+    /// `hicum_bias.msl` (bipolar#20).
+    const STATED_HICUM_COLLECTOR_CURRENT: f64 = 56.63e-6;
 
-    /// The current gain the text states for HICUM at its defaults. TODO(run): take from `q1.betadc` of `hicum_bias.msl`
-    /// (bipolar#11) once it runs.
-    const STATED_HICUM_GAIN: f64 = f64::NAN;
+    /// The current gain the text states for HICUM at its defaults. From `q1.betadc` of `hicum_bias.msl`
+    /// (bipolar#20).
+    const STATED_HICUM_GAIN: f64 = 99.87;
 
-    /// The internal transconductance the text states for HICUM at its defaults, S. TODO(run): take from `q1.gmi` of
-    /// `hicum_bias.msl` (bipolar#11) once it runs.
-    const STATED_HICUM_TRANSCONDUCTANCE: f64 = f64::NAN;
+    /// The internal transconductance the text states for HICUM at its defaults, S. From `q1.gmi` of
+    /// `hicum_bias.msl` (bipolar#20).
+    const STATED_HICUM_TRANSCONDUCTANCE: f64 = 2.190e-3;
 
     /// How close HICUM's collector current and gain at the defaults come to the hand values `c10 / qp0 · exp(vbe / vt)`
     /// and `c10 / (qp0 · ibeis)`: the hole charge is close to `qp0`, not equal to it (ngspice-47 differs from the hand
@@ -116,37 +116,37 @@ impl HandValues {
 struct RunValues;
 
 impl RunValues {
-    /// The collector voltage of `CommonEmitter` at its operating point, V. TODO(run): take from `c` of the operating point
-    /// of `vbic_card.msl` (bipolar#7) once it runs.
-    const COMMON_EMITTER_COLLECTOR: f64 = f64::NAN;
+    /// The collector voltage of `CommonEmitter` at its operating point, V. From `c` of the operating point
+    /// of `vbic_card.msl` (bipolar#16).
+    const COMMON_EMITTER_COLLECTOR: f64 = 4.652;
 
-    /// The low-frequency gain of `CommonEmitter` over `gm` times its 1 kOhm load. TODO(run): take from the first row of
-    /// `mag(CommonEmitter.c)` of the AC sweep of `vbic_card.msl` (bipolar#7) over `q1.gm` times 1 kOhm, once it runs.
-    const GAIN_OVER_GM_LOAD: f64 = f64::NAN;
+    /// The low-frequency gain of `CommonEmitter` over `gm` times its 1 kOhm load. From the first row of
+    /// `mag(CommonEmitter.c)` of the AC sweep of `vbic_card.msl` (bipolar#16) over `q1.gm` times 1 kOhm,.
+    const GAIN_OVER_GM_LOAD: f64 = 0.991;
 
-    /// The substrate current of the forward transistor of `Saturation`, A. TODO(run): take from `active.is_` of the
-    /// operating point of `vbic_card.msl` (bipolar#7) once it runs.
-    const FORWARD_SUBSTRATE_CURRENT: f64 = f64::NAN;
+    /// The substrate current of the forward transistor of `Saturation`, A. From `active.is_` of the
+    /// operating point of `vbic_card.msl` (bipolar#16).
+    const FORWARD_SUBSTRATE_CURRENT: f64 = 3.0e-12;
 
-    /// The substrate current of the saturated transistor of `Saturation`, A. TODO(run): take from `deep.is_` of the
-    /// operating point of `vbic_card.msl` (bipolar#7) once it runs.
-    const SATURATED_SUBSTRATE_CURRENT: f64 = f64::NAN;
+    /// The substrate current of the saturated transistor of `Saturation`, A. From `deep.is_` of the
+    /// operating point of `vbic_card.msl` (bipolar#16).
+    const SATURATED_SUBSTRATE_CURRENT: f64 = 65.7e-6;
 
-    /// The rise of the thermal node `junction` of `Heating`, K. TODO(run): take from `junction` of the operating point of
-    /// `heating.msl` (bipolar#17) once it runs.
-    const SELF_HEATING_RISE: f64 = f64::NAN;
+    /// The rise of the thermal node `junction` of `Heating`, K. From `junction` of the operating point of
+    /// `heating.msl` (bipolar#26).
+    const SELF_HEATING_RISE: f64 = 3.557;
 
-    /// The self-heating rise of the HICUM transistor `inside` of `Heating`, K. TODO(run): take from `inside.dtsh` of the
-    /// operating point of `heating.msl` (bipolar#17) once it runs.
-    const HICUM_SELF_HEATING_RISE: f64 = f64::NAN;
+    /// The self-heating rise of the HICUM transistor `inside` of `Heating`, K. From `inside.dtsh` of the
+    /// operating point of `heating.msl` (bipolar#26).
+    const HICUM_SELF_HEATING_RISE: f64 = 3.647;
 
-    /// The collector current of `warm` over that of `cool` in `Heating`. TODO(run): take from `warm.ic` over `cool.ic` of
-    /// the operating point of `heating.msl` (bipolar#17) once it runs.
-    const WARM_OVER_COOL: f64 = f64::NAN;
+    /// The collector current of `warm` over that of `cool` in `Heating`. From `warm.ic` over `cool.ic` of
+    /// the operating point of `heating.msl` (bipolar#26).
+    const WARM_OVER_COOL: f64 = 1.253;
 
     /// The relative closeness a value read from a run holds to the value the text states, which the text gives to the
-    /// digits it prints. TODO(run): set to the precision of the numbers written in the text once they are written.
-    const STATED_PRECISION: f64 = f64::NAN;
+    /// digits it prints: three at the least (the forward substrate leakage is written with two, 3.0, for a run of 2.997).
+    const STATED_PRECISION: f64 = 2e-3;
 }
 
 /// The transit frequency of the HICUM card against the bias, formed from the sweep's columns as the text forms it.
@@ -154,13 +154,12 @@ struct TransitPeak;
 
 impl TransitPeak {
     /// The row of the sweep (25 mV a row from 0.7 V) at which `gmi / (2π · (cpii + cpix + cmui + cmux))` is highest.
-    /// TODO(run): take from the sweep of `hicum_card.msl` (bipolar#13) once it runs; the text's `TODO(run: ...)` says
-    /// whether the peak is inside the sweep.
-    const ROW: Option<usize> = None;
+    /// From the sweep of `hicum_card.msl` (bipolar#22): the peak is inside the sweep, at 0.95 V.
+    const ROW: Option<usize> = Some(10);
 
-    /// The row of the peak; panics while the constant is not yet taken from a run.
+    /// The row of the peak.
     fn row() -> usize {
-        Self::ROW.unwrap_or_else(|| panic!("TODO(run): TransitPeak::ROW is taken from a run of bipolar#13"))
+        Self::ROW.unwrap_or_else(|| panic!("TransitPeak::ROW is taken from a run of bipolar#22"))
     }
 
     /// `gmi / (2π · (cpii + cpix + cmui + cmux))` at row `row` of the sweep `ran`, Hz.
@@ -244,16 +243,16 @@ impl GeneratedTable {
 
 #[test]
 fn vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100() {
-    // bipolar#1 (run): `VbicBias`, a `Vbic` with every param at its default, base at 0.7 V, collector at 2 V; the
-    // command of bipolar#2 prints `q1.ic`, `q1.ib`, `q1.beta`, and that of bipolar#9 `q1.gm`.
+    // bipolar#10 (run): `VbicBias`, a `Vbic` with every param at its default, base at 0.7 V, collector at 2 V; the
+    // command of bipolar#11 prints `q1.ic`, `q1.ib`, `q1.beta`, and that of bipolar#18 `q1.gm`.
     // bipolar~e95d9413 "Two sources hold the base at 0.7 V and the collector at 2 V; ...";
-    // bipolar~cba3b066 "The collector current is TODO(run: ...) and the base current TODO(run: ...), so beta is TODO(run: ...).";
+    // "The collector current is 56.70 µA and the base current 0.5670 µA, so beta is 100.0." (no claim row: no unit of the list);
     // bipolar~6a779214 "... the collector current is the ideal transport current, is · exp(vbe / vt): the default is of
     // 10−16 A times exp(0.7 / 0.025865), where 0.025865 V is the thermal voltage k·T/q at 27 °C.";
     // bipolar~258710ca "The base current is the same exponential with ibei, 10−18 A, in place of is.";
-    // bipolar~530560e5 "On the first listing, q1.gm is TODO(run: ...): the collector current divided by the thermal voltage, ..."
+    // "On the first listing, q1.gm is 2.192 mS: the collector current divided by the thermal voltage, ..."
     let chapter = Chapter::read();
-    let model = chapter.lone("vbic_bias.msl", &["bipolar#1"]);
+    let model = chapter.lone("vbic_bias.msl", &["bipolar#10"]);
     let ran = model.run(Runs::operating_point("VbicBias", &["b", "c", "q1.ic", "q1.ib", "q1.beta", "q1.gm"])).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(HandValues::close(Point::read(&ran, "VbicBias", "b"), 0.7, 1e-9), "the base is held at 0.7 V");
     assert!(HandValues::close(Point::read(&ran, "VbicBias", "c"), 2.0, 1e-9), "the collector is held at 2 V");
@@ -274,18 +273,18 @@ fn vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100()
 
 #[test]
 fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation() {
-    // bipolar#3, bipolar#5 and bipolar#7 (run): the file `vbic_card.msl` the Book assembles, the alias `Npn` and the two
-    // tops `CommonEmitter` and `Saturation`; the commands of bipolar#6 and bipolar#8.
+    // bipolar#12, bipolar#14 and bipolar#16 (run): the file `vbic_card.msl` the Book assembles, the alias `Npn` and the two
+    // tops `CommonEmitter` and `Saturation`; the commands of bipolar#15 and bipolar#17.
     // bipolar~b5dd719b "The card's transistor amplifies between a 1 kΩ load and a 5 V supply, its base held at 0.75 V ...";
-    // bipolar~bbdfbd5a "At the operating point, the collector sits at TODO(run: ...), between the supply and the base, ...";
-    // bipolar~be1f8d9f "... the magnitude of c at low frequency is the voltage gain, and it comes out at TODO(run: ...) of
+    // bipolar~e76f23e1 "At the operating point, the collector sits at 4.652 V, between the supply and the base, ...";
+    // bipolar~13a594dd "... the magnitude of c at low frequency is the voltage gain, and it comes out at 99.1 % of
     // gm times the 1 kΩ load ...";
     // bipolar~b3240d03 "Two copies of the card share one base voltage; one has its collector at 3 V, in the forward
     // region, the other at 0.1 V, saturated, ...";
-    // bipolar~b6ab3429 "The substrate current is_ of the forward transistor is a leakage, TODO(run: ...)."; bipolar~c1e8e4dd
-    // "In saturation it is TODO(run: ...), larger by a factor of TODO(run: ...): ..."
+    // bipolar~bd097521 "The substrate current is_ of the forward transistor is a leakage, 3.0·10−12 A.";
+    // "In saturation it is 65.7 µA, larger by a factor of about twenty million: ..."
     let chapter = Chapter::read();
-    let model = chapter.marked("vbic_card.msl", "bipolar#7");
+    let model = chapter.marked("vbic_card.msl", "bipolar#16");
     let point = model.run(Runs::operating_point("CommonEmitter", &["supply", "b", "c", "q1.ic", "q1.gm"])).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(HandValues::close(Point::read(&point, "CommonEmitter", "supply"), 5.0, 1e-9), "a 5 V supply");
     assert!(HandValues::close(Point::read(&point, "CommonEmitter", "b"), 0.75, 1e-9), "the base held at 0.75 V");
@@ -318,16 +317,16 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
 
 #[test]
 fn hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic() {
-    // bipolar#11 (run): `HicumBias`, a `Hicum2` with every param at its default, biased as `VbicBias`; the commands of
-    // bipolar#12 and bipolar#15.
-    // bipolar~28510001 "The answer is TODO(run: ...) of collector current and a current gain of TODO(run: ...), close to
+    // bipolar#20 (run): `HicumBias`, a `Hicum2` with every param at its default, biased as `VbicBias`; the commands of
+    // bipolar#21 and bipolar#24.
+    // "The answer is 56.63 µA of collector current and a current gain of 99.87, close to
     // VBIC's at its defaults but not equal to it."; bipolar~4bba2124 "At low current every charge but qp0 is small, so the
     // transfer current is close to c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make
     // c10 / qp0 10−16 A, ..."; bipolar~c63769df "The base current has ibeis, 10−18 A, as its saturation current, and the gain is
-    // again close to the ratio."; bipolar~7f08ff69 "On the placing listing, q1.gmi is TODO(run: ...): close to the collector
-    // current over the thermal voltage, as for VBIC, but below it, ..."
+    // again close to the ratio."; "On the placing listing, q1.gmi is 2.190 mS: the collector
+    // current over the thermal voltage, as for VBIC."
     let chapter = Chapter::read();
-    let model = chapter.lone("hicum_bias.msl", &["bipolar#11"]);
+    let model = chapter.lone("hicum_bias.msl", &["bipolar#20"]);
     let ran = model.run(Runs::operating_point("HicumBias", &["q1.ic_", "q1.ib", "q1.betadc", "q1.gmi", "q1.it"])).unwrap_or_else(|failure| panic!("{failure}"));
     let thermal = HandValues::HICUM_THERMAL_VOLTAGE;
     let collector = Point::read(&ran, "HicumBias", "q1.ic_");
@@ -338,17 +337,19 @@ fn hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic() {
     assert!(HandValues::close(gain, 2e-30 / (2e-14 * 1e-18), HandValues::HICUM_HAND_CLOSENESS), "close to c10 / (qp0 · ibeis): {gain}");
     assert!(HandValues::close(gain, HandValues::STATED_HICUM_GAIN, RunValues::STATED_PRECISION), "the stated gain: {gain}");
     let transconductance = Point::read(&ran, "HicumBias", "q1.gmi");
-    assert!(transconductance > 0.0 && transconductance < collector / thermal, "gmi is below ic / vt: {transconductance:e}");
+    assert!(HandValues::close(transconductance, collector / thermal, 1e-4), "gmi is ic / vt at this low current: {transconductance:e}");
     assert!(HandValues::close(transconductance, HandValues::STATED_HICUM_TRANSCONDUCTANCE, RunValues::STATED_PRECISION), "the stated gmi: {transconductance:e}");
 }
 
 #[test]
 fn the_hicum_card_transit_frequency_peaks_at_the_stated_bias() {
-    // bipolar#13 (run): `hicum_card.msl`, the alias `QaNpn` and the top `TransitFrequency`, swept as bipolar#14 does.
+    // bipolar#22 (run): `hicum_card.msl`, the alias `QaNpn` and the top `TransitFrequency`, swept as bipolar#23 does.
     // bipolar~afb5ca5a "For a small signal it is the transconductance over 2π times the capacitance the base must charge,
-    // gmi / (2π · (cpii + cpix + cmui + cmux)), ..."; bipolar~4fe86334 "On this card the run gives TODO(run: ...)."
+    // gmi / (2π · (cpii + cpix + cmui + cmux)), ..."; bipolar~ad89744e "HICUM is built to give it this shape: ...";
+    // bipolar~9f7d165a "On this card the run gives a peak inside the sweep: the transit frequency rises to 377 GHz at a base
+    // voltage of 0.95 V, where the collector carries 29.7 mA, and is down to 216 GHz at 1.05 V."
     let chapter = Chapter::read();
-    let ran = chapter.marked("hicum_card.msl", "bipolar#13").run(Runs::transit_frequency_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.marked("hicum_card.msl", "bipolar#22").run(Runs::transit_frequency_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
     let points = ran.table.rows.len();
     assert_eq!(points, 15, "0.7 V to 1.05 V by 25 mV");
     let currents: Vec<f64> = (0..points).map(|row| ran.real(row, "TransitFrequency.q1.ic_")).collect();
@@ -356,20 +357,23 @@ fn the_hicum_card_transit_frequency_peaks_at_the_stated_bias() {
     assert!(currents.windows(2).all(|pair| pair[1] > pair[0]), "the collector current grows with the base voltage: {currents:?}");
     let peak = frequencies.iter().enumerate().max_by(|left, right| left.1.total_cmp(right.1)).map(|(at, _)| at).expect("a sweep has points");
     assert_eq!(peak, TransitPeak::row(), "the transit frequency peaks at the row the text states: {frequencies:?}");
+    assert!(HandValues::close(frequencies[peak], 377e9, RunValues::STATED_PRECISION), "the stated peak: {:e}", frequencies[peak]);
+    assert!(HandValues::close(currents[peak], 29.7e-3, RunValues::STATED_PRECISION), "the stated current at the peak: {:e}", currents[peak]);
+    assert!(HandValues::close(frequencies[points - 1], 216e9, RunValues::STATED_PRECISION), "the stated fall: {:e}", frequencies[points - 1]);
 }
 
 #[test]
 fn self_heating_raises_the_junction_by_the_power_times_rth() {
-    // bipolar#17 (run): `Heating`, a `Vbic`, a `VbicSelfHeating` on the thermal node `junction` and a `Hicum2` with
-    // `flsh: 1`, all with `rth` 10 kK/W; the command of bipolar#18.
-    // bipolar~fa27dbe2 "The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of
-    // rth. warm carries TODO(run: ...) times the collector current of cool, ... inside.dtsh is the same product for the HICUM
+    // bipolar#26 (run): `Heating`, a `Vbic`, a `VbicSelfHeating` on the thermal node `junction` and a `Hicum2` with
+    // `flsh: 1`, all with `rth` 10 kK/W; the command of bipolar#27.
+    // bipolar~485f5e59 "The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of
+    // rth. warm carries 1.253 times the collector current of cool, ... inside.dtsh is the same product for the HICUM
     // transistor, inside.p times its rth."; bipolar~9ec04f6c "Hicum2 can also heat itself with its thermal node kept inside, when flsh
-    // is 1 or 2 and rth is above zero, and reports the rise as dtsh."; bipolar~3b5f5052 "With a thermal resistance of
-    // 10 000 K/W the loop of heating and current settles TODO(run: ...) up; ..."
+    // is 1 or 2 and rth is above zero, and reports the rise as dtsh."; bipolar~e5361cce "With a thermal resistance of
+    // 10 000 K/W the loop of heating and current settles 3.557 K up; ..."
     let chapter = Chapter::read();
     let prints = ["junction", "warm.p", "cool.ic", "warm.ic", "inside.dtsh", "inside.p"];
-    let ran = chapter.lone("heating.msl", &["bipolar#17"]).run(Runs::operating_point("Heating", &prints)).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.lone("heating.msl", &["bipolar#26"]).run(Runs::operating_point("Heating", &prints)).unwrap_or_else(|failure| panic!("{failure}"));
     let thermal_resistance = 1e4;
     let rise = Point::read(&ran, "Heating", "junction");
     assert!(HandValues::close(rise, Point::read(&ran, "Heating", "warm.p") * thermal_resistance, 1e-2), "the rise is p · rth: {rise}");
@@ -387,10 +391,10 @@ fn self_heating_raises_the_junction_by_the_power_times_rth() {
 
 #[test]
 fn the_reference_tables_are_the_library_s_own_documentation() {
-    // The two generated tables of the chapter equal the params of `Vbic` and `Hicum2` as the library declares them, row
+    // The two generated tables, which stand in the reference chapter, equal the params of `Vbic` and `Hicum2` as the library declares them, row
     // for row, and the self-heating modules have the same params. bipolar~bb51ea4f "VBIC's 122 parameters fall into
     // groups, ..."; bipolar~fef8c7d6 "HICUM level 2 has 144 parameters."; bipolar~33000bbf "Its 86 values are grouped as
-    // the parameter groups below are:" (the bindings of the alias `QaNpn` of bipolar#13)
+    // the parameter groups below are:" (the bindings of the alias `QaNpn` of bipolar#22)
     let html = GeneratedTable::book();
     let design = GeneratedTable::library();
     for (file, module, twin, count) in [("vbic", "Vbic", "VbicSelfHeating", 122), ("hicum2", "Hicum2", "Hicum2SelfHeating", 144)] {
@@ -399,7 +403,7 @@ fn the_reference_tables_are_the_library_s_own_documentation() {
         assert_eq!(GeneratedTable::rows_in_book(&html, module), library, "the Book's table of `{module}` is generated from the library; regenerate it");
         assert_eq!(GeneratedTable::rows_of_library(&design, file, twin), library, "`{twin}` has the params of `{module}`, row for row");
     }
-    let card = Chapter::read().text("bipolar#13");
+    let card = Chapter::read().text("bipolar#22");
     let alias = card.split_once("alias QaNpn = Hicum2 {").and_then(|(_, rest)| rest.split_once("};")).map_or("", |(body, _)| body);
     let bindings = alias.lines().map(|line| line.split("//").next().unwrap_or("")).flat_map(|line| line.split(',')).filter(|binding| binding.contains(':')).count();
     assert_eq!(bindings, 86, "the values of the HICUM card");

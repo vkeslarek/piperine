@@ -66,10 +66,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::Cross(k) => format!("cross{k}"),
             PlanMode::Ttol(k) => format!("ttol{k}"),
             PlanMode::Etol(k) => format!("etol{k}"),
-            PlanMode::Rearm { event, carrier } => {
-                let name = self.body.carriers().get(carrier as usize).map_or_else(|| format!("carrier{carrier}"), |x| Text::identifier(&x.name));
-                format!("at{event}_{name}_changed")
-            }
+            PlanMode::Rearm { event, cause } => format!("at{event}_{}_changed", Text::identifier(&cause.name(self.body))),
             PlanMode::Cap(site) => format!("cap{site}"),
             PlanMode::DerivativeAbstol(k) => format!("derivative{k}_abstol"),
             PlanMode::DelayMaximum(k) => format!("delay{k}_maximum"),
@@ -148,6 +145,8 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Gmin
             | PlanSource::SourceScale
             | PlanSource::Time
+            | PlanSource::Reached(_)
+            | PlanSource::Resolution
             | PlanSource::Frequency => {
                 format!("let {name} = {};", access.real(i))
             }
@@ -293,9 +292,9 @@ impl<'a> DigitalPrinter<'a> {
         Ok(text)
     }
 
-    /// What fired event function `f` (the name of the `CHANGED` read it gates), its guard, where it was written and
+    /// What fired event function `f` (the names of the `CHANGED` reads it gates, any of them), its guard, where it was written and
     /// what it says, by the function's mode.
-    fn event_source(&self, k: usize, f: &FunctionPlan) -> Result<(String, Option<piperine_ir::ExpressionId>, piperine_ir::IrOrigin, String), TranspileError> {
+    fn event_source(&self, k: usize, f: &FunctionPlan) -> Result<(Vec<String>, Option<piperine_ir::ExpressionId>, piperine_ir::IrOrigin, String), TranspileError> {
         Ok(match f.mode {
             PlanMode::Event(e) => {
                 let Some(event) = self.body.events().get(e as usize) else {
@@ -320,21 +319,23 @@ impl<'a> DigitalPrinter<'a> {
                         format!("element {element} of carrier {} changed", self.carrier_name(carrier)),
                     ),
                 };
-                (source, event.guard, event.origin.clone(), what)
+                (vec![source], event.guard, event.origin.clone(), what)
             }
             PlanMode::DelayedEvent(d) => {
                 let Some(drive) = self.body.drives().get(d as usize) else {
                     return Err(self.unsupported(&format!("drive {d}")));
                 };
                 let what = format!("the undelayed value of {} changed", self.carrier_name(drive.carrier));
-                (self.names.read_name(PlanSource::DelayedChanged(d)), None, drive.origin.clone(), what)
+                (vec![self.names.read_name(PlanSource::DelayedChanged(d))], None, drive.origin.clone(), what)
             }
-            PlanMode::Rearm { event, carrier } => {
+            PlanMode::Rearm { event, cause } => {
                 let Some(at) = self.body.events().get(event as usize) else {
                     return Err(self.unsupported(&format!("event {event}")));
                 };
-                let what = format!("carrier {} changed, which the time of event {event} reads", self.carrier_name(carrier));
-                (self.names.read_name(PlanSource::CarrierChanged(carrier)), None, at.origin.clone(), what)
+                let what = format!("{} changed, which the time of event {event} reads", cause.name(self.body));
+                // an array carrier read at a run-time index changes with any of its elements
+                let changes: Vec<String> = cause.changes(self.body).into_iter().map(|read| self.names.read_name(read)).collect();
+                (changes, None, at.origin.clone(), what)
             }
             _ => return Err(self.unsupported(&format!("function {k} as an event"))),
         })
@@ -351,8 +352,9 @@ impl<'a> DigitalPrinter<'a> {
             Some(g) => Some(values.condition(g)?),
             None => None,
         };
-        let forced: Vec<PlanSource> = f.reads.iter().copied().filter(|s| self.names.read_name(*s) == fired).collect();
+        let forced: Vec<PlanSource> = f.reads.iter().copied().filter(|s| fired.contains(&self.names.read_name(*s))).collect();
         let mut lines = self.binds(&values, access, &f.reads, &forced)?;
+        let fired = if fired.len() > 1 { format!("({})", fired.join(" || ")) } else { fired.concat() };
         let mut t = Text::new();
         match &condition {
             Some(guard) => {

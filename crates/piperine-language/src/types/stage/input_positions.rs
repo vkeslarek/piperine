@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, Design, PomResolution};
 
-use super::judge::{GivenInput, PositionJudge, PositionSite, PositionSites};
+use super::judge::{JudgedInput, PositionJudge, PositionSite, PositionSites};
 use super::{BindingValues, OptionalValue, OptionalValues, Stage};
 
 /// The reads of the value inputs of a design: which inputs the expression at a position reads.
@@ -38,7 +38,7 @@ impl<'s> InputPositions<'s> {
     /// earliest-limited one when several read it, until no argument takes a new position. A position that holds only where
     /// the caller gives some other input `None` (the `td` of a `delay` whose `max` is that input) is taken by the arguments of
     /// the calls that do, and passed on, still conditional, by a call that forwards an input of its own caller.
-    pub(super) fn note_arguments(&self, positions: &mut PositionSites, given: &[GivenInput]) {
+    pub(super) fn note_arguments(&self, positions: &mut PositionSites, given: &[JudgedInput]) {
         let inputs: BTreeSet<DeclarationId> = given.iter().map(|entry| entry.input).collect();
         loop {
             let read = self.limited_reads(positions, &inputs);
@@ -58,7 +58,7 @@ impl<'s> InputPositions<'s> {
     /// Make `argument` of the call `entry` stand at `position`, the position its callee reads the input at; whether it took it.
     /// A conditional position is taken as it is where the call leaves its condition out or gives it `None`, and as a conditional
     /// one where the call gives it an input of its own caller.
-    fn note_argument(&self, positions: &mut PositionSites, given: &[GivenInput], entry: &GivenInput, argument: BodyExpressionId, position: &PositionSite) -> bool {
+    fn note_argument(&self, positions: &mut PositionSites, given: &[JudgedInput], entry: &JudgedInput, argument: BodyExpressionId, position: &PositionSite) -> bool {
         let Some(condition) = position.when_none else { return positions.note_input_argument(argument, entry.input, position) };
         let Some(given_condition) = given.iter().find(|other| other.call == entry.call && other.input == condition) else { return false };
         // a refused default is said once, at the default: only a call that leaves the input out stands on it

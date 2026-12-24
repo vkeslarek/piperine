@@ -288,11 +288,6 @@ pub struct Nominal {
 }
 
 impl Nominal {
-    /// The generic arguments as written, `<f64, 4>`, or nothing for a type that has none.
-    pub fn arguments_name(&self, design: &Design) -> String {
-        self.arguments_spelled(design, TypeSpelling::Message)
-    }
-
     /// The generic arguments, `<f64, 4>`, each spelled as `spelling` says, or nothing for a type that has none.
     pub fn arguments_spelled(&self, design: &Design, spelling: TypeSpelling) -> String {
         if self.arguments.is_empty() {
@@ -312,6 +307,26 @@ impl Nominal {
     pub fn plain(decl: DeclarationId) -> Nominal {
         Nominal { declaration: decl, arguments: Vec::new() }
     }
+}
+
+/// What a const term of a type counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthMeasure {
+    /// The elements of an array, or a const argument of a generic type.
+    Elements,
+    /// The bits of a number (`UInt<{ n }>`, `Float<{ n * 16 }>`).
+    Bits,
+}
+
+/// Two lengths, or two widths, that a definition can only accept: they are compared by value where they have one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeferredLength {
+    /// The one found.
+    pub found: Length,
+    /// The one wanted.
+    pub expected: Length,
+    /// What the two count.
+    pub measure: LengthMeasure,
 }
 
 impl CheckedType {
@@ -388,15 +403,24 @@ impl CheckedType {
         }
     }
 
-    /// The pairs of lengths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
-    /// have arrays whose lengths are not the same number and not the same parameter, because one is
+    /// The width of a number type as a const term, `None` for a literal's open width and for a type that is no number of a width.
+    pub(in crate::types) fn written_width(&self) -> Option<ConstTerm> {
+        match self {
+            CheckedType::GenericInteger { width: ConstTerm::Inferred(_), .. } | CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => None,
+            CheckedType::GenericInteger { width, .. } | CheckedType::GenericFloat { width } => Some(width.clone()),
+            number => number.integer_shape().map(|(width, _)| width).or_else(|| number.float_width()).map(|width| ConstTerm::Value(i128::from(width))),
+        }
+    }
+
+    /// The pairs of lengths and of widths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
+    /// have arrays whose lengths, or numbers whose widths, are not the same number and not the same parameter, because one is
     /// built from const parameters. The instantiation compares each pair by value.
-    pub fn deferred_lengths(&self, expected: &CheckedType) -> Vec<(Length, Length)> {
+    pub fn deferred_lengths(&self, expected: &CheckedType) -> Vec<DeferredLength> {
         match (self, expected) {
             (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => {
                 let mut pairs = found.deferred_lengths(wanted);
                 if found_length != wanted_length {
-                    pairs.push((found_length.clone(), wanted_length.clone()));
+                    pairs.push(DeferredLength { found: found_length.clone(), expected: wanted_length.clone(), measure: LengthMeasure::Elements });
                 }
                 pairs
             }
@@ -407,11 +431,14 @@ impl CheckedType {
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.arguments.iter().zip(&wanted.arguments).flat_map(|pair| match pair {
                     (GenericValue::Type(found), GenericValue::Type(wanted)) => found.deferred_lengths(wanted),
-                    (GenericValue::Const(found), GenericValue::Const(wanted)) if found != wanted => vec![(Length::Generic(found.clone()), Length::Generic(wanted.clone()))],
+                    (GenericValue::Const(found), GenericValue::Const(wanted)) if found != wanted => vec![DeferredLength { found: Length::Generic(found.clone()), expected: Length::Generic(wanted.clone()), measure: LengthMeasure::Elements }],
                     _ => Vec::new(),
                 }).collect()
             }
-            _ => Vec::new(),
+            (found, wanted) => match (found.written_width(), wanted.written_width()) {
+                (Some(found), Some(wanted)) if found != wanted => vec![DeferredLength { found: Length::Generic(found), expected: Length::Generic(wanted), measure: LengthMeasure::Bits }],
+                _ => Vec::new(),
+            },
         }
     }
 
@@ -467,7 +494,7 @@ impl CheckedType {
         }
     }
 
-    /// The type with each const term it holds, the length of an array, the width of an integer or a const argument of a struct or an enum at any
+    /// The type with each const term it holds, the length of an array, the width of a number or a const argument of a struct or an enum at any
     /// depth, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
     pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
         self.replacing_terms(&|term| read(term).map(ConstTerm::Value))
@@ -490,6 +517,11 @@ impl CheckedType {
                     None => self.clone(),
                 },
                 Some(replaced) => CheckedType::GenericInteger { signed: *signed, width: replaced },
+                None => self.clone(),
+            },
+            CheckedType::GenericFloat { width } => match replace(width) {
+                Some(ConstTerm::Value(bits)) => u32::try_from(bits).ok().and_then(CheckedType::float).unwrap_or_else(|| self.clone()),
+                Some(replaced) => CheckedType::GenericFloat { width: replaced },
                 None => self.clone(),
             },
             other => other.clone(),
@@ -535,6 +567,16 @@ impl CheckedType {
             CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(self.is_reversible_source()),
             CalleeMethod::IteratorFilter => Some(false),
             _ => None,
+        }
+    }
+
+    /// Whether the engine's row `row` applies to this receiver: `rev` to a reversible source alone (H.7 rule 3), and no method of an
+    /// iterator to a range without both bounds (H.6 rule 3). `Iterator<T>` and `Range<T>` do not write either condition.
+    pub fn admits_row(&self, row: CalleeMethod) -> bool {
+        match self {
+            CheckedType::Iterator { reversible, .. } => *reversible || row != CalleeMethod::IteratorRev,
+            CheckedType::Range { iterable, .. } => *iterable || !row.is_iterator_row(),
+            _ => true,
         }
     }
 
@@ -667,7 +709,10 @@ impl Length {
             Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
             Length::Generic(ConstTerm::Given(given)) => format!("{{{}}}", given.name(design)),
             Length::Generic(ConstTerm::Placed(placed)) => Length::Generic(placed.term().clone()).name(design),
-            Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+            Length::Generic(ConstTerm::Width(ty)) => match &**ty {
+                CheckedType::Param(param) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+                open => format!("{}::WIDTH", open.source_name(design)),
+            },
             Length::Generic(ConstTerm::Inferred(_)) => "_".to_string(),
         }
     }
@@ -740,9 +785,9 @@ pub enum ConstTerm {
     /// A term of a placed module read through the placement: the `n` of `t: [f64; n]` in `c.t`. It has the value the params of that
     /// instance give it, in the body that places it.
     Placed(Box<PlacedTerm>),
-    /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
-    /// instantiated with.
-    Width(DeclarationId),
+    /// The `WIDTH` of the `Repr` of a type (§2) that reads a parameter, `T::WIDTH` or `Option::<T>::WIDTH`: the number of levels the
+    /// type has once its parameters are instantiated.
+    Width(Box<CheckedType>),
     /// The width of the float type of an unsuffixed float literal (§1.4.2), by its number: an inference variable of the
     /// body (§1.4.4) that the first use that fixes it settles, `64` when nothing does. `Float<_>` with this width is the type
     /// of such a literal while it is open.

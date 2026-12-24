@@ -48,6 +48,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut statements = Vec::new();
         let value = if SiteUses::holds_a_solver_input(&self.state.builder, value) { self.values().read_once(scope, &mut statements, "ddx_value", value, &origin) } else { value };
         let derivative = self.emit(Expression::Ddx { value, variable }, value_type.clone(), origin.clone());
+        self.state.analog.derivatives.insert(derivative);
         self.state.analog.undifferentiated.push(UndifferentiatedCall { derivative, file: scope.values.file, span });
         let derivative = match variable {
             Variable::Flow { branch } if scope.analog.branches.get(branch).is_some() => self.against_the_flow_of_one_copy(scope, derivative)?,
@@ -114,14 +115,39 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value `lower` lowers outside every `analog` block, as a root of its own (`bound_lets.rs`), with every `ddx` in it
     /// replaced by the derivative it is; `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_differentiated_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        self.lower_differentiated(scope, |values, scope| values.lower_from_root(scope, lower))
+    }
+
+    /// The value `lower` lowers outside every `analog` block, with every `ddx` in it replaced by the derivative it is; `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn lower_differentiated(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
-        let lowered = self.values().lower_from_root(scope, lower);
+        let lowered = lower(&mut self.values(), scope);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
         let lowered = lowered?;
         if calls.is_empty() {
             return Some(lowered);
         }
         self.differentiate_value(scope, lowered, &calls)
+    }
+
+    /// The tests `lower` lowers for the guard of an event, each with every `ddx` in it replaced by the derivative it is; `None` after a
+    /// diagnostic. A guard reaches a `ddx` through the definition of a node it probes, or through a name of the function that gives the
+    /// event, whose value was lowered before the test and is read by others: so each test is differentiated over a copy of its own, and
+    /// the `ddx` calls recorded before it are among those it may hold.
+    pub(in crate::elaboration) fn lower_guard_tests(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<Vec<LoweredExpr>>) -> Option<Vec<LoweredExpr>> {
+        let lowered = lower(&mut self.values(), scope)?;
+        let calls = self.state.analog.undifferentiated.clone();
+        if calls.is_empty() {
+            return Some(lowered);
+        }
+        lowered.into_iter().map(|test| {
+            if !SiteUses::expressions_in(&self.state.builder, test).into_iter().any(|at| matches!(self.state.builder.expression_kind(at), Some(Expression::Ddx { .. }))) {
+                return Some(test);
+            }
+            let own = self.read_again(test);
+            self.differentiate_value(scope, own, &calls)
+        }).collect()
     }
 
     /// The body of a closure of the IR, whose parameters are `parameters`, as a root of its own. A `ddx` in it is differentiated in it
@@ -239,7 +265,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(ProbeRole::Flow) => {
                 let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
                     Some(found) => found,
-                    None => Self::leaf_flow(scope, plus, minus),
+                    None => self.leaf_flow(scope, plus, minus, &self.expression_origin(probe)),
                 };
                 Some((Variable::Flow { branch }, reversed))
             }

@@ -266,8 +266,9 @@ fn comparing_an_enum_without_partial_ord_is_e0180() {
     for op in ["<", "<=", ">", ">="] {
         let (src, d) = CheckedSource::body_diagnostics("#[derive(Repr, PartialEq)]\nenum Md { Lo, Hi }", &format!("let x = Md::Lo {op} Md::Hi;"));
         assert_eq!(CheckedSource::codes(&d), ["E0180"], "{op}");
-        assert_eq!(CheckedSource::snippet(&src, &d[0]), "Md::Lo", "{op}");
-        assert!(d[0].diagnostic.message.contains("a type that derives `PartialOrd`"), "{}", d[0].diagnostic.message);
+        // re-pinned (T559, H.10 rule 1): the refusal is the operator's, at the operation, and names the missing trait
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), format!("Md::Lo {op} Md::Hi"), "{op}");
+        assert!(d[0].diagnostic.message.contains("`Md` has no `PartialOrd`"), "{}", d[0].diagnostic.message);
     }
     // FIX-07 AC 1: deriving `PartialOrd` types the comparison as `bool`.
     let got = CheckedSource::local_types("#[derive(Repr, PartialEq, PartialOrd)]\nenum Md { Lo, Hi }", "let a = Md::Lo < Md::Hi; let b = Md::Hi >= Md::Lo;", &["a", "b"]);
@@ -578,7 +579,8 @@ fn a_named_solve_reading_fn_in_a_const_is_e0122() {
 /// A row of Appendix H with a call that exercises it, the type its position expects of the call, and what each name of its
 /// declared signature stands for in that call.
 struct ContractSample {
-    item: LanguageItem,
+    /// The path of the row's declaration from the root of `std`.
+    path: &'static str,
     call: &'static str,
     expected: &'static str,
     binds: [(&'static str, &'static str); 2],
@@ -614,23 +616,23 @@ fn name09_ac2_type_appendix_h_method_declared_signature_no() {
     // `Fn`. The written result, with the call's types for the names of the signature, is what the checker gives, and no row has
     // another rule: a literal `init` is an inference variable, settled by the uses of `A` (§1.4.9), as for every generic call.
     let samples = [
-        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
-        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
-        ContractSample { item: LanguageItem::IteratorSum, call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
-        ContractSample { item: LanguageItem::IteratorSum, call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
-        ContractSample { item: LanguageItem::OptionAndThen, call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { path: LanguageItem::IteratorFold.path(), call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
+        ContractSample { path: LanguageItem::IteratorFold.path(), call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
+        ContractSample { path: LanguageItem::IteratorSum.path(), call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { path: LanguageItem::IteratorSum.path(), call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
+        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
+        ContractSample { path: "option::Option::and_then", call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
     ];
     for sample in &samples {
         let src = CheckedSource::source("", &format!("let r{} = {};", sample.expected, sample.call));
         let design = CheckedSource::design_of(&src);
-        let declaration = design.language_items().declaration(sample.item).expect("the row is declared in std");
+        let declaration = design.std_crate().find(sample.path).expect("the row is declared in std").id();
         let function = design.declarations().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
         let written = function.return_type().expect("a declared result").text();
         let found = CheckedSource::local_type(&src, "r");
-        assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
+        assert_eq!(found.name(&design), sample.declared_result(written), "{}: `{}` declares `{written}`", sample.path, sample.call);
     }
     // a `sum` over elements with no `Add` and `Zero` is the unsatisfied bound of its `impl`
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = [true, false].iter().sum();"), "E0187", "Add");

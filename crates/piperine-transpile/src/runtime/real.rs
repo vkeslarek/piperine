@@ -352,6 +352,12 @@ impl<const N: usize> RealDual<N> {
         RealDual { value, derivatives }
     }
 
+    /// The read in `slot` of a function whose reads are differentiated `N` at a time: seeded in its place when `slot` is of the
+    /// group `group`, a constant in every other group.
+    pub fn seeded_in_group(value: f64, slot: usize, group: usize) -> RealDual<N> {
+        if slot / N == group { Self::seeded(value, slot % N) } else { RealDual { value, derivatives: [0.0; N] } }
+    }
+
     /// `f(v)` with derivative `scale · d`, an entry whose tangent is zero contributing nothing: `sqrt(0)` of a constant has
     /// the infinite slope `scale` and still the derivative zero.
     fn chain(self, v: f64, scale: f64) -> RealDual<N> {

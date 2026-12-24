@@ -1,5 +1,4 @@
-//! Scope: the ngspice fixtures of `tests/e2e/twins/` that carry no `.msl` beside them, and the MSL twin of each (PROOF-02,
-//! U1): the twin places the `std::spice` models, ngspice runs the fixture itself, and every quantity the fixture reads is
+//! Scope: the ngspice fixtures of `tests/e2e/twins/` that carry no `.msl` beside them, and the MSL twin of each; the twin places the `std::spice` models, ngspice runs the fixture itself, and every quantity the fixture reads is
 //! compared under the `ToleranceContract` of its analysis. The table below is the whole list: the guard in `corpus.rs`
 //! fails on a fixture with no entry. A twin beside a fixture would owe a command and its printed output, so these live
 //! with the parity targets: under `tests/spice/` where the matrix of the model already holds the circuit, under

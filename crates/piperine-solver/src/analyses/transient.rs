@@ -468,6 +468,9 @@ struct RunEnd {
 }
 
 impl TransientSolver<'_> {
+    /// The analysis globals of this run.
+    const ANALYSES: [piperine_abi::shape::specification::LinkageKind; 1] = [piperine_abi::shape::specification::LinkageKind::AnalysisTransient];
+
     /// A transient of a circuit of devices, through the protocol (ABI §8.5, Annex D,
     /// §10): the operating point with every continuous `init` held, then the
     /// step loop. The digital engine leaves the circuit for the run and comes
@@ -608,13 +611,14 @@ impl TransientSolver<'_> {
     fn sides(&mut self, resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>) -> Result<(DigitalSolverAdapter, DeviceRun, Settled, RunStart)> {
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
+        bound.enter_analyses(&TransientSolver::ANALYSES);
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
         let net_records: std::sync::Arc<[bool]> = digital.plan().nets.iter().map(|n| n.record).collect();
-        let mut side = DigitalSolverAdapter::new(digital, bound, &[piperine_abi::shape::specification::LinkageKind::AnalysisTransient])?;
+        let mut side = DigitalSolverAdapter::new(digital, bound, &TransientSolver::ANALYSES)?;
         let settled = Settled::default();
         if self.options.reenters_every_step() {
             side.record_settled(settled.clone());

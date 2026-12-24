@@ -32,7 +32,7 @@ const COUNT: ValueType = ValueType::Integer(32);
 
 /// The log of the function being lowered, when it is one of a recursion that emits.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::elaboration) struct RecordLog {
+pub(in crate::elaboration) struct RecordedCallLog {
     /// The local that holds the log; `None` while the sites of the recursion are being found.
     local: Option<u32>,
 }
@@ -153,7 +153,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A call inside a function of the recursion: it takes the log of the function and leaves it the one it gives back.
-    fn call_in_recursion(&mut self, scope: &mut ElaboratorScope, mut out: Vec<LoweredStmt>, inlined: &InlinedCall<'_>, (arguments, log): (&[u32], RecordLog), origin: IrOrigin) -> Option<LoweredCall> {
+    fn call_in_recursion(&mut self, scope: &mut ElaboratorScope, mut out: Vec<LoweredStmt>, inlined: &InlinedCall<'_>, (arguments, log): (&[u32], RecordedCallLog), origin: IrOrigin) -> Option<LoweredCall> {
         let member = self.recorded_member(inlined.function, inlined.under.as_ref());
         let (Some(id), Some(log)) = (member.id, log.local) else {
             // while the sites are found the call has a type alone: nothing holds the IR of this lowering
@@ -292,6 +292,9 @@ impl DigitalLowering<'_, '_, '_> {
                 self.report(file, Diagnostic::new("E0106", message, span, "a specialisation chain that does not end"));
                 return None;
             }
+            if let Some(under) = &member.under {
+                self.functions().admit_types(member.function, under)?;
+            }
             crate::stack::Stack::wide(|| self.recorded_body(&member))?;
         }
         let log = self.recursion().log_type();
@@ -342,7 +345,7 @@ impl DigitalLowering<'_, '_, '_> {
             (given, log)
         });
         let params = scope.values.locals[..log.map_or(scope.values.locals.len(), |(given, _)| given as usize + 1)].to_vec();
-        scope.digital.record_log = Some(RecordLog { local: log.map(|(_, log)| log) });
+        scope.digital.record_log = Some(RecordedCallLog { local: log.map(|(_, log)| log) });
         let (statements, value) = self.values().lower_inlined_body_value(&mut scope, body, member.function, origin.clone())?;
         out.append(&mut scope.values.pending);
         out.extend(statements);
@@ -376,7 +379,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The `emit` site `call` of a function of the recursion, which writes `fields` to the stream `stream`: found, while the sites
     /// are found, else its record written to the log when it is the one wanted, and counted. `false` after a diagnostic.
-    pub(super) fn log_record(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, (stream, fields): (usize, Vec<EmitField>), log: RecordLog) -> bool {
+    pub(super) fn log_record(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, (stream, fields): (usize, Vec<EmitField>), log: RecordedCallLog) -> bool {
         let origin = self.expression_origin(call);
         let Some(local) = log.local else {
             let fields = fields

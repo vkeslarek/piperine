@@ -9,7 +9,7 @@ use piperine_language::msl::{Diagnostic, Span};
 use toml::de::{DeTable, DeValue};
 
 use crate::error::PackageError;
-use crate::manifest::Version;
+use crate::manifest::{ProjectManifest, Version};
 
 /// The file name of a lockfile.
 pub const LOCKFILE: &str = "Piperine.lock";
@@ -67,7 +67,7 @@ impl Lockfile {
 
     /// Parses and validates lockfile text, naming `file` in any diagnostic.
     fn parse_at(file: &Path, text: &str) -> Result<Lockfile, PackageError> {
-        let fail = |span: Range<usize>, message: String, label: &str| Lockfile::error(file, text.to_string(), Lockfile::widen(text, span), message, label);
+        let fail = |span: Range<usize>, message: String, label: &str| Lockfile::error(file, text.to_string(), ProjectManifest::widen(text, span), message, label);
         let table = DeTable::parse(text).map_err(|e| fail(e.span().unwrap_or(0..0), format!("the lockfile is not valid TOML: {}", e.message()), "not valid TOML"))?;
         let table = table.get_ref();
         match table.get("version") {
@@ -185,18 +185,6 @@ impl Lockfile {
         }
         out.push('"');
         out
-    }
-
-    /// A span that is empty covers the next character, so that a report can underline it.
-    fn widen(text: &str, range: Range<usize>) -> Span {
-        if range.start != range.end {
-            return Span::new(range.start, range.end);
-        }
-        let at = range.start.min(text.len());
-        match text[at..].chars().next() {
-            Some(c) => Span::new(at, at + c.len_utf8()),
-            None => Span::new(at, at),
-        }
     }
 
     /// An `E0176` over the lockfile's own text.

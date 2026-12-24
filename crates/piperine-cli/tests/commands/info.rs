@@ -58,6 +58,9 @@ fn info_of_a_broken_design_prints_diagnostics_and_exits_1() {
 /// Two devices of a module whose `analog` block binds `id` and whose body binds `conducting`.
 const VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
 
+/// A source and a load whose modules bind nothing a `print` reads.
+const NO_VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) {}\nanalog for G { i(d, s) +> 1.0e-3 * v(d, s); }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd);\n    let g = G(a, gnd);\n}\n";
+
 /// The lines of the `opvars` table of an `info` output: the header, then one per row.
 struct VariableTable;
 
@@ -68,7 +71,8 @@ impl VariableTable {
         let at = |title: &str| lines.iter().position(|l| *l == title).unwrap_or_else(|| panic!("no `{title}` table in\n{stdout}"));
         let opvars = at("opvars");
         assert!(at("aliases") < opvars, "{stdout}");
-        lines[opvars + 1..].iter().map(|line| PiperineProcess::cells(line)).collect()
+        // the table ends at the blank line before the next one (`items`)
+        lines[opvars + 1..].iter().take_while(|line| !line.is_empty()).map(|line| PiperineProcess::cells(line)).collect()
     }
 }
 
@@ -89,10 +93,12 @@ fn info_prints_the_opvars_table_after_aliases() {
 
 #[test]
 fn info_prints_an_empty_opvars_table() {
-    // HAN-10 AC 5: `tran_rc` has no operating-point variable: the heading and the header, no row
+    // HAN-10 AC 5: a design with no `let` and no explicit signal has no operating-point variable: the heading and the
+    // header, no row
     let cache = tempfile::tempdir().expect("tmp");
-    let twins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins");
-    let out = PiperineProcess::piperine_cached(&twins, cache.path(), &["info", "tran_rc.msl"]);
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("plain.msl"), NO_VARIABLES).expect("bench");
+    let out = PiperineProcess::piperine_cached(dir.path(), cache.path(), &["info", "plain.msl"]);
     let stdout = PiperineProcess::stdout_of(&out);
     assert_eq!(VariableTable::of(&stdout), [["path", "type"]], "{stdout}");
 }

@@ -889,9 +889,7 @@ fn branch_values(
 /// the excess phase of `td`, the thirteen noise sources of `vbicnoise.c`, the reported quantities of `vbicask.c` and
 /// the safe-operating-area records of `vbicsoachk.c`. ngspice ties the thermal node of a four-terminal instance to
 /// ground, so the rise is zero and `rth`, `cth`, `selft` change nothing here; `VbicSelfHeating` has the thermal port.
-/// From ngspice-47 `src/spicelib/devices/vbic/vbicask.c, src/spicelib/devices/vbic/vbicload.c,
-/// src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c,
-/// src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/vbic/vbicask.c, src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
 pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
     polarity: BjtPolarity = BjtPolarity::Npn;
@@ -1609,9 +1607,8 @@ digital for Vbic {
 /// A VBIC transistor with the thermal port `tj` (ngspice levels 4 and 9, five terminals): the equations of `Vbic`, read
 /// at the instance temperature plus the rise, the potential of `tj` damped by `DEVlimitlog`, when self-heating is on
 /// (`rth` above zero and `selft` left out or 1, `vbicsetup.c` 471-481); the dissipated power then flows into `tj`, and
-/// `rth` and `cth`, scaled by `area` and `m`, carry it to `gnd`. From ngspice-47 `src/spicelib/devices/vbic/vbicask.c,
-/// src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c,
-/// src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
+/// `rth` and `cth`, scaled by `area` and `m`, carry it to `gnd`.
+/// From ngspice-47 `src/spicelib/devices/vbic/vbicask.c, src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
 pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, tj: Thermal) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
     polarity: BjtPolarity = BjtPolarity::Npn;

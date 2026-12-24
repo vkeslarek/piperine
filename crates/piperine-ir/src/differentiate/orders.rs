@@ -117,10 +117,17 @@ impl<'b> Orders<'b> {
                 let made = self.value(*initial_value);
                 self.held.insert(*local, made);
             }
-            Some(Statement::Assign { place, operator, value }) => {
-                let made = self.value(*value);
-                for index in place.index_operands() {
-                    self.value(index);
+            Some(assignment @ Statement::Assign { place, operator, value }) => {
+                let mut made = Made::default();
+                for operand in assignment.operands() {
+                    // an operator reads what the place held after its indexes run and before its value does
+                    if operand == *value && operator.is_some() {
+                        made.join(self.held.get(&place.local).cloned().unwrap_or_default());
+                    }
+                    let of_operand = self.value(operand);
+                    if operand == *value {
+                        made.join(of_operand);
+                    }
                 }
                 if place.path.is_empty() && operator.is_none() {
                     self.held.insert(place.local, made);

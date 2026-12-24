@@ -117,7 +117,7 @@ impl LoopFilter {
     }
 }
 
-/// Every fence of Appendix F runs, `Dram1T1C` with its `analog` block (U4, SC-23). Each value is derived from the
+/// Every fence of Appendix F runs, `Dram1T1C` with its `analog` block. Each value is derived from the
 /// models' equations, never read off a run.
 #[test]
 fn proof02_ac2_feature_merges_buck_s_s1_3_3() {

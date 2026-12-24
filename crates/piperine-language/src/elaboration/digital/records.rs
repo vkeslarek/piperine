@@ -17,7 +17,7 @@ use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, Expressi
 use crate::elaboration::analog::optional_nodes::OptionalNode;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::{ConstEval, ConstFault};
-use crate::elaboration::value::operand_exits::HeldOperand;
+use crate::elaboration::value::operand_exits::{ExitArms, HeldOperand};
 use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::refusal::forms::ValueForm;
 use super::emitting_callables::{CapturedNames, InlinedArgument};
@@ -81,27 +81,40 @@ impl DigitalLowering<'_, '_, '_> {
     /// statements appended to `out`, and `Some(false)` after a diagnostic. `None` for any other
     /// expression.
     pub(in crate::elaboration) fn lower_record_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let writer = self.reserved_writer(expr);
         match &node.kind {
             // a call of `emit` is one site of the body's stream (§19)
-            BodyExpressionKind::Call { .. } if self.calls_emit(expr) => Some(self.lower_emit_call(scope, out, expr)),
+            BodyExpressionKind::Call { .. } if self.calls_emit(expr) => Some(self.in_written_order(scope, out, expr, |this, scope, out| this.lower_emit_call(scope, out, expr))),
             // a call of `finish` or `check` is one site of the reserved stream it writes (§19 rule 4)
-            BodyExpressionKind::Call { .. } if writer.is_some() => writer.map(|(item, function)| self.lower_reserved_call(scope, out, expr, item, function)),
+            BodyExpressionKind::Call { .. } if writer.is_some() => writer.map(|(item, function)| self.in_written_order(scope, out, expr, |this, scope, out| this.lower_reserved_call(scope, out, expr, item, function))),
             // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
             // is lowered where its value is read, a tail included
-            BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(CheckedType::Unit)).then(|| self.inline_variadic(scope, out, expr)),
+            BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(CheckedType::Unit)).then(|| self.in_written_order(scope, out, expr, |this, scope, out| this.inline_variadic(scope, out, expr))),
             BodyExpressionKind::Call { .. } => {
                 let function = self.plainly_called(expr)?;
                 let slots = self.values().call_slots(expr);
                 if !self.inlines_call(scope, function, None, &slots) {
                     return None;
                 }
-                Some(self.inline_emitting(scope, out, &InlinedCall { call: expr, slots: &slots, function, under: None }))
+                Some(self.in_written_order(scope, out, expr, |this, scope, out| this.inline_emitting(scope, out, &InlinedCall { call: expr, slots: &slots, function, under: None })))
             }
             _ => None,
         }
+    }
+
+    /// Runs `lower`, the statements of the call `call`, after its arguments where they are not written in the order of the
+    /// parameters they bind (§3.2.17, `argument_order.rs`). `false` after a diagnostic.
+    fn in_written_order(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope, &mut Vec<LoweredStmt>) -> bool) -> bool {
+        if !self.values().reorders_arguments(scope, call) {
+            return lower(self, scope, out);
+        }
+        let held = scope.values.held.clone();
+        let mut arms = ExitArms::opened_in(scope);
+        let lowered = self.values().hold_written_arguments(scope, out, &mut arms, call).is_some() && lower(self, scope, out);
+        scope.values.held = held;
+        lowered
     }
 
     /// The function `call` names when it runs with no generic argument; any other is lowered as a value is, which finds its instance.
@@ -526,6 +539,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit` runs
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's. `None` after a diagnostic.
     pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(under) = &inlined.under {
+            self.functions().admit_types(inlined.function, under)?;
+        }
         // `f(a, b?)` of a node left out: the function around the call leaves before it
         let written: Vec<BodyExpressionId> = inlined.slots.iter().copied().flatten().collect();
         if let Some(exit) = self.values().exit_of_a_node(scope, &written) {
@@ -602,8 +618,17 @@ impl DigitalLowering<'_, '_, '_> {
         let (name, body) = self.inlined_body(scope, inlined.function)?;
         let mut out = Vec::new();
         // every argument is read where the call stands, before any parameter is bound: a recursion passes its own
-        for argument in self.inlined_arguments(scope, &mut out, inlined, &name)? {
+        let bindings = self.scope_bindings(scope);
+        let arguments = self.inlined_arguments(scope, &mut out, inlined, &name)?;
+        for (argument, slot) in arguments.into_iter().zip(inlined.slots) {
+            let parameter = argument.parameter();
+            let chooses = matches!(argument, InlinedArgument::Value { .. }) && self.state.types.is_structural_argument(parameter) && !self.state.types.is_assigned(parameter);
+            let constant = slot.filter(|_| chooses).and_then(|slot| self.state.constants.value(slot, &bindings).ok());
             argument.bind(scope);
+            // the index of a node the parameter gives is the constant of its argument
+            if let Some(constant) = constant {
+                scope.values.unrolled.bind(parameter, constant);
+            }
         }
         Some((out, body))
     }
