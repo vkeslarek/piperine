@@ -1,0 +1,91 @@
+//! `gradient_previous`: `prev()` of an element of an array of real carriers, once the element has stopped moving. The element 1 holds 0, `a b` from
+//! 0.3 ms on and the number 0.25 from 1 ms on; the element 0 holds 0, 0.25 and `a b` at the same times.
+//!
+//! ```text
+//!                       0.9 ms    1.5 ms
+//! bank[1]               a b       0.25
+//! bank[1].prev()        0         a b     d/da = b, d/db = a, though the element itself has 0
+//! bank[0].prev()        0         0.25    0 by both, though the element itself has b and a
+//! ```
+//!
+//! at `a = 1.5`, `b = 2`.
+//!
+//! - `GradientPrevious`: a reaction reads them. The records `before` and `after` hold the element 1 (`present`), its previous value by a constant index
+//!   (`fixed`), and the previous values of both by an index held in a carrier (`low` and `high`).
+//! - `GradientPreviousBlock`: an `analog` body reads `bank[1].prev()`. No derivative of it is kept there, and it is not 0: a request that moves the
+//!   element is refused by name, `P0010`. The source `beside` does not move it, and has the derivative 1.
+
+use crate::Vdc;
+
+/// Holds the bank, and writes both elements at 0.3 ms and at 1 ms.
+pub module MovingBank(out bank: [Bit<f64>; 2] = [0.0; 2]) {
+    /// The first factor of the written level.
+    a: f64 = 1.5;
+    /// The second.
+    b: f64 = 2.0;
+}
+
+digital for MovingBank {
+    on at(300u) {
+        bank[0] <- 0.25;
+        bank[1] <- a * b;
+    }
+    on at(1m) {
+        bank[0] <- a * b;
+        bank[1] <- 0.25;
+    }
+}
+
+/// The bank read by a reaction.
+pub module GradientPrevious() {
+    signal bank: [Bit<f64>; 2];
+    signal first: Bit<u8> = 0;
+    signal second: Bit<u8> = 1;
+    signal plain: Electrical;
+    pub let source = MovingBank(bank);
+    pub let beside = Vdc(plain) { dc: 1.0 };
+}
+
+digital for GradientPrevious {
+    on at(900u) {
+        emit(
+            "before",
+            present: bank[1],
+            fixed: bank[1].prev(),
+            low: bank[first as usize].prev(),
+            high: bank[second as usize].prev(),
+        );
+    }
+    on at(1500u) {
+        emit(
+            "after",
+            present: bank[1],
+            fixed: bank[1].prev(),
+            low: bank[first as usize].prev(),
+            high: bank[second as usize].prev(),
+        );
+    }
+}
+
+/// An ideal source of the previous value of the element 1.
+pub module PreviousSource(in bank: [Bit<f64>; 2], p: Electrical) {}
+
+analog for PreviousSource {
+    v(p) +> bank[1].prev();
+}
+
+/// The bank read by an `analog` body.
+pub module GradientPreviousBlock() {
+    signal bank: [Bit<f64>; 2];
+    signal previous: Electrical;
+    signal plain: Electrical;
+    pub let source = MovingBank(bank);
+    pub let reader = PreviousSource(bank, previous);
+    pub let beside = Vdc(plain) { dc: 1.0 };
+}
+
+digital for GradientPreviousBlock {
+    on at(1500u) {
+        emit("after", previous: v(previous), plain: v(plain));
+    }
+}

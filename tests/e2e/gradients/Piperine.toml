@@ -3,8 +3,8 @@ name = "gradients"
 version = "0.1.0"
 description = "The designs of the gradient tests: small circuits whose derivatives are known"
 
-# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows` and the three
-# `cast_*` are further runs of `gradient_divider`, `gradient_rc` and `gradient_cast`). A test adds the key `gradients`. The largest
+# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows`, `previous_block` and the four
+# `cast_*` are further runs of `gradient_divider`, `gradient_rc`, `gradient_previous` and `gradient_cast`). A test adds the key `gradients`. The largest
 # step is the stop over 200 or finer, the step ToleranceContract::GRADIENT is stated for.
 
 [run.divider]
@@ -160,6 +160,39 @@ print_step = 1e-4
 print = ["GradientIntegrator.direct_cap"]
 streams = ["direct", "restated", "prior"]
 
+[run.previous]
+top = "GradientPrevious"
+analysis = "transient"
+stop = 2e-3
+max_step = 1e-5
+print = ["GradientPrevious.plain"]
+streams = ["before", "after"]
+
+[run.previous_block]
+top = "GradientPreviousBlock"
+analysis = "transient"
+stop = 2e-3
+max_step = 1e-5
+print = ["GradientPreviousBlock.plain"]
+streams = ["after"]
+
+[run.jump]
+top = "GradientJump"
+analysis = "transient"
+stop = 4e-6
+max_step = 2e-8
+print = ["GradientJump.read"]
+streams = ["end"]
+
+# The step before the jump is of 4 us, which the largest step has to allow.
+[run.graze]
+top = "GradientGraze"
+analysis = "transient"
+stop = 5.1e-4
+max_step = 5e-6
+print = ["GradientGraze.wave"]
+streams = ["seen"]
+
 [run.zero]
 top = "GradientZero"
 analysis = "transient"
@@ -173,6 +206,14 @@ streams = ["edge", "cube", "sum", "late"]
 top = "GradientCastBlock"
 analysis = "op"
 print = ["GradientCastBlock.mid"]
+
+[run.cast_callable]
+top = "GradientCastCallable"
+analysis = "transient"
+stop = 3e-6
+max_step = 1e-7
+print = ["GradientCastCallable.plain"]
+streams = ["held"]
 
 [run.cast_carrier]
 top = "GradientCastCarrier"

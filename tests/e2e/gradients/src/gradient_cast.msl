@@ -1,9 +1,13 @@
-//! `gradient_cast`: what a cast does to a derivative (D23). A tangent does not pass through a cast to another float, and the answer is a
-//! refusal by name, never 0:
+//! `gradient_cast`: what a cast does to a derivative (D23). A tangent does not pass through a cast to another float, and the answer names
+//! the value that has none, never 0:
 //!
 //! - `GradientCastBlock`: the resistance is read as `(r as f32) as f64` inside `analog`. A request for `rounded.r` is refused; the true
 //!   derivative, `dv/dr = 1k / (1k + r)^2 = 2.5e-4 V/ohm`, is not 0.
-//! - `GradientCastCarrier`: the output of a divider is committed to `narrow`, a carrier of `f32`. A request for `upper.r` is refused naming it.
+//! - `GradientCastCarrier`: the output of a divider is committed to `narrow`, a carrier of `f32`. The record that holds it has no derivative by
+//!   `upper.r` (`P0010`, naming `narrow`), and the divider itself, which the carrier does not reach, keeps -2.5e-4 V/ohm.
+//! - `GradientCastCallable`: the same cast inside a closure that is called, inside one that is passed as a value and inside a named function passed
+//!   as a value, in a contribution and in a commit. Every one gives out its `level`, so the true derivative is 1. In a contribution the request is
+//!   refused; in a commit the field that follows the cast has none (`P0010`). The source beside them reaches no cast and has the derivative 1.
 //!
 //! A cast to an integer is constant almost everywhere, so what goes through it adds a true 0:
 //!
@@ -64,4 +68,86 @@ pub module GradientCastInteger() {
     signal out_node: Electrical;
     pub let source = Stepped(out_node);
     pub let load = Resistor(out_node, gnd) { r: 1k };
+}
+
+/// `x` in single precision and back.
+fn narrowed(x: f64) -> f64 {
+    (x as f32) as f64
+}
+
+/// `f` of `x`.
+fn applied<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 {
+    f(x)
+}
+
+/// A source whose level goes through a closure that rounds it, called where it is made.
+pub module ClosureSource(p: Electrical) {
+    /// The voltage, in volts.
+    level: f64 = 1.5;
+}
+
+analog for ClosureSource {
+    let rounded = |x: f64| (x as f32) as f64;
+    v(p) +> rounded(level);
+}
+
+/// A source whose level goes through a function that rounds it, passed as a value.
+pub module FunctionSource(p: Electrical) {
+    /// The voltage, in volts.
+    level: f64 = 1.5;
+}
+
+analog for FunctionSource {
+    v(p) +> applied(narrowed, level);
+}
+
+/// Commits its level through a closure that rounds it, passed as a value.
+pub module ClosureCommit(out held: Bit<f64> = 0.0) {
+    /// The value committed.
+    level: f64 = 1.5;
+}
+
+digital for ClosureCommit {
+    on at(1u) {
+        held <- applied(|x: f64| (x as f32) as f64, level);
+    }
+}
+
+/// Commits its level through a function that rounds it, passed as a value.
+pub module FunctionCommit(out held: Bit<f64> = 0.0) {
+    /// The value committed.
+    level: f64 = 1.5;
+}
+
+digital for FunctionCommit {
+    on at(1u) {
+        held <- applied(narrowed, level);
+    }
+}
+
+/// The four, and a source with no cast.
+pub module GradientCastCallable() {
+    signal by_closure: Electrical;
+    signal by_function: Electrical;
+    signal plain: Electrical;
+    signal closure_held: Bit<f64>;
+    signal function_held: Bit<f64>;
+    pub let closure_source = ClosureSource(by_closure);
+    pub let function_source = FunctionSource(by_function);
+    pub let closure_commit = ClosureCommit(closure_held);
+    pub let function_commit = FunctionCommit(function_held);
+    pub let source = Vdc(plain) { dc: 1.5 };
+}
+
+digital for GradientCastCallable {
+    on at(2u) {
+        emit(
+            "held",
+            by_closure: v(by_closure),
+            by_function: v(by_function),
+            closure: closure_held,
+            function: function_held,
+            plain: v(plain),
+        );
+    }
 }

@@ -15,13 +15,19 @@ pub mod gradient_divider;
 
 pub mod gradient_edge;
 
+pub mod gradient_graze;
+
 pub mod gradient_integrator;
+
+pub mod gradient_jump;
 
 pub mod gradient_last_accepted;
 
 pub mod gradient_others;
 
 pub mod gradient_parabola;
+
+pub mod gradient_previous;
 
 pub mod gradient_rc;
 
@@ -43,7 +49,7 @@ pub use crate::gradient_array::GradientArray;
 
 pub use crate::gradient_buck::GradientBuck;
 
-pub use crate::gradient_cast::{GradientCastBlock, GradientCastCarrier, GradientCastInteger};
+pub use crate::gradient_cast::{GradientCastBlock, GradientCastCallable, GradientCastCarrier, GradientCastInteger};
 
 pub use crate::gradient_close::GradientClose;
 
@@ -53,13 +59,19 @@ pub use crate::gradient_divider::GradientDivider;
 
 pub use crate::gradient_edge::GradientEdge;
 
+pub use crate::gradient_graze::GradientGraze;
+
 pub use crate::gradient_integrator::GradientIntegrator;
+
+pub use crate::gradient_jump::GradientJump;
 
 pub use crate::gradient_last_accepted::GradientLastAccepted;
 
 pub use crate::gradient_others::GradientOthers;
 
 pub use crate::gradient_parabola::GradientParabola;
+
+pub use crate::gradient_previous::{GradientPrevious, GradientPreviousBlock};
 
 pub use crate::gradient_rc::GradientRc;
 

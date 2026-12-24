@@ -1,0 +1,67 @@
+//! `gradient_graze`: a wave that is 0 until `ts = 0.5 ms`, jumps there, and touches its level inside the first step after the jump. From `ts` on it is
+//! the parabola `peak - a (t - t0)^2`, so with `eps = peak - vth`:
+//!
+//! ```text
+//! t*       = t0 - sqrt(eps / a)
+//! dt*/dvth = 1 / (2 sqrt(eps a))
+//! ```
+//!
+//! at `peak = 1 V`, `a = 1e12 V/s^2`. The step before the jump is of 4 us, between the timers at 496 us and at `ts`, and the next timer is at 502.5 us, so
+//! the first step after the jump is a tenth of 2.5 us: it ends at `ts + 0.25 us`.
+//!
+//! - `E0807`: `t0 = ts + 0.25 us` and `vth = 0.9975`, so `t* = ts + 0.2 us` is 50 ns before the extremum, against `ttol = 100n`. With `ttol = 1n` the
+//!   derivative is 1e-5 s/V.
+//! - `E0808`: `t0 = ts + 0.15 us`, inside the step, and `vth = 1.0000005`, which the peak misses by 5e-7 V. With `vth = 1.001` it is a true 0.
+//!
+//! What the wave did before the jump, a slope of 0, says nothing of its curvature after it. The record `seen` is at 502.5 us and holds the carrier the
+//! crossing writes.
+
+/// 0 while `gate` is low, and the parabola while it is high.
+pub module GatedParabola(in gate: Bit, p: Electrical) {
+    /// Its highest value, in volts.
+    peak: f64 = 1.0;
+    /// Its curvature, in volts per square second.
+    a: f64 = 1e12 where a > 0.0;
+    /// The time of its peak, in seconds.
+    t0: f64 = 500.15u;
+}
+
+analog for GatedParabola {
+    v(p) +> if gate {
+        peak - a * (now() - t0) * (now() - t0)
+    } else {
+        0.0
+    };
+}
+
+/// The wave, the jump and the record of the crossing.
+pub module GradientGraze() {
+    /// Threshold, in volts.
+    vth: f64 = 1.001;
+    /// Time tolerance of the crossing, in seconds.
+    ttol: f64 = 1n where ttol > 0.0;
+    signal gate: Bit = false;
+    signal wave: Electrical;
+    signal over: Tracked;
+    signal stamp: Bit<f64> = 0.0;
+    pub let source = GatedParabola(gate, wave);
+}
+
+analog for GradientGraze {
+    potential(over) +> v(wave) - vth;
+}
+
+digital for GradientGraze {
+    on at(496u) {
+        emit("approach", t: now());
+    }
+    on at(500u) {
+        gate <- true;
+    }
+    on cross(over, ttol: ttol) {
+        stamp <- now();
+    }
+    on at(502.5u) {
+        emit("seen", value: stamp);
+    }
+}

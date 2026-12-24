@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 use piperine_api::NoGradient;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
-use crate::gradients::{FiniteDifference, GradientRun, RealField};
+use crate::gradients::{FiniteDifference, GradientResult, GradientRun, RealField};
 
 /// The time constant of every RC of the fixtures, `1k` by `1u`, seconds.
 const TIME_CONSTANT: f64 = 1e-3;
@@ -136,11 +136,18 @@ fn a_sample_at_a_moving_instant() {
     result.holds(fixed, r, -decay / 1e3);
     result.holds(fixed, dc, 1.0 - decay);
     // at the crossing the sample is the threshold: 1 by vth and 0 by R and by dc, where the two halves of rule 4a cancel. The design
-    // compares these on the scale of the source, 1 V: `s_vth` beside 1, `s_R R` and `s_dc dc` beside 0
+    // compares the two zeros on the scale of the source, 1 V: `s_R R` and `s_dc dc` beside 0, which a bound relative to 0 cannot hold
+    result.holds(crossed, vth, 1.0);
     let place = |quantity| Point::new("sample", quantity, Coordinate::OperatingPoint);
-    ToleranceContract::DC_VOLTAGE.assert(&place("d(crossed)/d(vth)"), 1.0, result.derivative(crossed, vth));
     ToleranceContract::DC_VOLTAGE.assert(&place("R d(crossed)/dR"), 0.0, 1e3 * result.derivative(crossed, r));
     ToleranceContract::DC_VOLTAGE.assert(&place("dc d(crossed)/d(dc)"), 0.0, result.derivative(crossed, dc));
+    // a tangent that is lost is 0 too: the same reaction holds the instant, t* = -tau ln(1 - vth/dc), which moves by all three, 5.1082562e-7 by R,
+    // -6.6666667e-4 by dc and 1.6666667e-3 by vth
+    let instant = RealField::new("GradientSample.crossed", "held", "instant");
+    let left = 1.0_f64 - 0.4;
+    result.holds(instant, r, -TIME_CONSTANT * left.ln() / 1e3);
+    result.holds(instant, dc, -TIME_CONSTANT * 0.4 / left);
+    result.holds(instant, vth, TIME_CONSTANT / left);
 }
 
 #[test]
@@ -391,5 +398,86 @@ fn an_event_about_to_appear_or_to_swap_is_e0808() {
     let swapping = GradientRun::new("swap").with(vth, 0.3999999999999).with(late, 0.4e-3).by(&[vth, late]).finish();
     for param in [vth, late] {
         EventNames::appears(swapping.missing(RealField::new("GradientSwap", "end", "x"), param), "GradientSwap");
+    }
+}
+
+/// `gradient_graze.msl`: 0 until 500 us, then `peak - a (t - t0)^2` with `a = 1e12`, whose first step after the jump ends 0.25 us later.
+struct GrazingAfterAJump;
+
+impl GrazingAfterAJump {
+    /// The threshold.
+    const THRESHOLD: &'static str = "GradientGraze.vth";
+    /// The record of the carrier the crossing writes, made at 502.5 us whether it fired or not.
+    const SEEN: RealField = RealField::new("GradientGraze", "seen", "value");
+
+    /// The run with the peak at `peak_time` and the threshold at `vth`. `vntol` is 1 nV, so that a crossing is located and not accepted near its level.
+    fn at(peak_time: f64, vth: f64) -> GradientRun {
+        let run = GradientRun::new("graze").with("GradientGraze.source.t0", peak_time).with(GrazingAfterAJump::THRESHOLD, vth);
+        run.by(&[GrazingAfterAJump::THRESHOLD]).keys(|keys| keys.vntol = Some(1e-9))
+    }
+}
+
+#[test]
+fn a_grazing_crossing_in_the_step_that_reads_a_jump_is_e0807() {
+    // eps = 2.5e-3: t* = 500.2 us is sqrt(2.5e-3/1e12) = 50 ns from the peak, and the step ends on the peak. The curvature is 2 a = 2e12 V/s^2; read against the
+    // slope of 0 the wave had before the jump it would be at most a quarter of that, and the crossing would pass for a steep one
+    let grazing = GrazingAfterAJump::at(500.25e-6, 0.9975).with("GradientGraze.ttol", 100e-9).finish();
+    let reason = grazing.missing(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD);
+    assert_eq!(reason.code(), "E0807", "{reason}");
+    match reason {
+        NoGradient::Grazing { cross, time } => assert!(cross.starts_with("GradientGraze") && (500.199e-6..=500.301e-6).contains(time), "{cross} at {time:e}"),
+        other => panic!("a grazing crossing, found {other:?}"),
+    }
+    // with a ttol of 1 ns it is a number: the crossing lands d = 50 to 49 ns from the peak, where the derivative of the computed instant is
+    // 1/(2 a d) = 1e-5 to 1.0205e-5 s/V
+    let steep = GrazingAfterAJump::at(500.25e-6, 0.9975).with("GradientGraze.ttol", 1e-9).finish();
+    let actual = steep.derivative(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD);
+    assert!((0.9999e-5..=1.0206e-5).contains(&actual), "{actual:e}");
+}
+
+#[test]
+fn a_peak_just_under_its_level_in_the_step_that_reads_a_jump_is_e0808() {
+    // the peak, at 500.15 us, is inside the step from 500 to 500.25 us. It misses by 5e-7 V, and vth moves by 1e-6: the crossing would appear
+    let appearing = GrazingAfterAJump::at(500.15e-6, 1.0000005).finish();
+    assert_eq!(appearing.value(GrazingAfterAJump::SEEN), 0.0, "the crossing does not fire");
+    EventNames::appears(appearing.missing(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD), "GradientGraze");
+    // 1 mV short of the threshold no such change makes it fire: a true 0
+    let absent = GrazingAfterAJump::at(500.15e-6, 1.001).finish();
+    assert_eq!(absent.derivative(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD), 0.0);
+}
+
+/// `gradient_jump.msl`: a carrier `read` that holds `level`, and two reals committed from it with a jump and with a corner at 0.5.
+struct JumpAndCorner;
+
+impl JumpAndCorner {
+    /// The param.
+    const LEVEL: &'static str = "GradientJump.level";
+
+    /// The field `name` of the record.
+    fn field(name: &'static str) -> RealField {
+        RealField::new("GradientJump", "end", name)
+    }
+
+    /// The run with the param at `level`, whose carrier `read` has the slope 1 whatever the others have.
+    fn at(level: f64) -> GradientResult {
+        let result = GradientRun::new("jump").with(JumpAndCorner::LEVEL, level).by(&[JumpAndCorner::LEVEL]).finish();
+        result.holds(JumpAndCorner::field("read"), JumpAndCorner::LEVEL, 1.0);
+        result
+    }
+}
+
+#[test]
+fn a_commit_exactly_on_a_jump_or_on_a_corner_has_no_derivative() {
+    // at 0.5 the jump differs by 1 over any step, 1e6 over the one of 5e-7 to each side, and the corner has 0 below and 1 above, 0.5 in the mean
+    let on_it = JumpAndCorner::at(0.5);
+    for (name, value) in [("side", 0.0), ("corner", 0.5)] {
+        assert_eq!(on_it.value(JumpAndCorner::field(name)), value, "{name}");
+        EventNames::appears(on_it.missing(JumpAndCorner::field(name), JumpAndCorner::LEVEL), "GradientJump");
+    }
+    // away from it both have the slope of their side
+    for (level, side, corner) in [(0.25, 0.0, 0.0), (0.75, 0.0, 1.0)] {
+        let beside = JumpAndCorner::at(level);
+        beside.holds(JumpAndCorner::field("side"), JumpAndCorner::LEVEL, side);
+        beside.holds(JumpAndCorner::field("corner"), JumpAndCorner::LEVEL, corner);
     }
 }

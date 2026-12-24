@@ -313,15 +313,61 @@ fn last_accepted_has_the_sensitivity_of_the_point_before() {
 
 #[test]
 fn a_cast_to_another_float_is_refused_by_name() {
-    // the designs run; it is the request that is refused, and never answered with 0 (the true derivatives are 2.5e-4 and -2.5e-4 V/ohm)
+    // the design runs; it is the request that is refused, and never answered with 0 (the true derivative is 2.5e-4 V/ohm)
     GradientRun::new("cast_block").finish();
     let (code, message) = GradientRun::new("cast_block").by(&["GradientCastBlock.rounded.r"]).refusal();
     assert_eq!(code, "P0010", "{message}");
     assert!(message.contains("f32"), "it names the cast: {message}");
-    GradientRun::new("cast_carrier").finish();
-    let (code, message) = GradientRun::new("cast_carrier").by(&["GradientCastCarrier.upper.r"]).refusal();
-    assert_eq!(code, "P0010", "{message}");
-    assert!(message.contains("narrow"), "it names the carrier: {message}");
+}
+
+/// What a run gives for a value that follows a cast to another float in a reaction: no derivative, and the name of what was written.
+struct CastCommit;
+
+impl CastCommit {
+    /// Holds the missing derivative of `field` by `param` to `P0010` that names `written`.
+    fn holds(result: &GradientResult, field: RealField, param: &str, written: &str) {
+        let reason = result.missing(field, param);
+        assert_eq!(reason.code(), "P0010", "{param}: {reason}");
+        assert!(reason.to_string().contains(written), "{param}: it names `{written}`: {reason}");
+    }
+}
+
+#[test]
+fn a_carrier_of_another_float_has_no_derivative_and_the_rest_keeps_its_own() {
+    // the true derivative of the record is -1k/(2k)^2 = -2.5e-4 V/ohm, and the divider, which the carrier does not reach, has it in every row
+    let upper = "GradientCastCarrier.upper.r";
+    let result = GradientRun::new("cast_carrier").by(&[upper]).finish();
+    CastCommit::holds(&result, RealField::new("GradientCastCarrier", "held", "value"), upper, "narrow");
+    let column = result.column("d(GradientCastCarrier.mid)/d(GradientCastCarrier.upper.r)");
+    assert!(!column.is_empty(), "a row per accepted point");
+    for actual in column {
+        ToleranceContract::GRADIENT.assert(&Point::new("cast_carrier", "d(mid)/d(upper)", Coordinate::OperatingPoint), -2.5e-4, actual);
+    }
+}
+
+#[test]
+fn a_cast_behind_a_callable_in_a_contribution_is_refused_by_name() {
+    // both sources give out their level, so the true derivative is 1: through a closure that is called and through a function that is passed
+    GradientRun::new("cast_callable").finish();
+    for instance in ["closure_source", "function_source"] {
+        let (code, message) = GradientRun::new("cast_callable").by(&[&format!("GradientCastCallable.{instance}.level")]).refusal();
+        assert_eq!(code, "P0010", "{instance}: {message}");
+        assert!(message.contains("f32"), "it names the cast of {instance}: {message}");
+    }
+}
+
+#[test]
+fn a_cast_behind_a_callable_in_a_commit_has_no_derivative_and_the_rest_keeps_its_own() {
+    // both carriers hold their level, so the true derivative is 1: through a closure and through a function, each passed as a value. The source beside them
+    // reaches no cast: 1 by its own voltage, and a true 0 by the levels
+    let [closure, function, beside] = ["GradientCastCallable.closure_commit.level", "GradientCastCallable.function_commit.level", "GradientCastCallable.source.dc"];
+    let result = GradientRun::new("cast_callable").by(&[closure, function, beside]).finish();
+    let field = |name| RealField::new("GradientCastCallable", "held", name);
+    CastCommit::holds(&result, field("closure"), closure, "held");
+    CastCommit::holds(&result, field("function"), function, "held");
+    for (param, expected) in [(closure, 0.0), (function, 0.0), (beside, 1.0)] {
+        result.holds(field("plain"), param, expected);
+    }
 }
 
 #[test]

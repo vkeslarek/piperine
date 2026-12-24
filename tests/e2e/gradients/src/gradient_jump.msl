@@ -1,0 +1,43 @@
+//! `gradient_jump`: a real committed exactly on a jump and exactly on a corner of what it is computed from. `read` holds `level`; `side` and `corner`
+//! are committed from it.
+//!
+//! ```text
+//! side    = if read > 0.5 { 1.0 } else { 0.0 }     at level = 0.5: a jump, no derivative
+//! corner  = if read > 0.5 { read } else { 0.5 }    at level = 0.5: 0 from below and 1 from above, no derivative
+//! read                                             1 everywhere
+//! ```
+//!
+//! Away from 0.5 both have one: 0 and 0 at `level = 0.25`, 0 and 1 at `level = 0.75`. A central difference on the jump is `1 / (2 delta)`, as large as the step is small,
+//! and on the corner it is 0.5, the slope of neither side: the answer is `E0808` naming the reaction. The record `end` holds the three.
+
+/// The three carriers.
+pub module GradientJump() {
+    /// The value read.
+    level: f64 = 0.5;
+    signal read: Bit<f64> = 0.0;
+    signal side: Bit<f64> = 0.0;
+    signal corner: Bit<f64> = 0.0;
+}
+
+digital for GradientJump {
+    on at(1u) {
+        read <- level;
+    }
+    on at(2u) {
+        side <- if read > 0.5 {
+            1.0
+        } else {
+            0.0
+        };
+    }
+    on at(2u) {
+        corner <- if read > 0.5 {
+            read
+        } else {
+            0.5
+        };
+    }
+    on at(3u) {
+        emit("end", read: read, side: side, corner: corner);
+    }
+}
