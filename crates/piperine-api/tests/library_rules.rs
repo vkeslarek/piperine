@@ -1,11 +1,12 @@
 //! Rules of the library and host chapters (§22.3 to §23.3) that only a run through the host library observes: a monitor's
-//! output turned into X and monitors in a sweep, the margin a target keeps, a diode's `off`, the host's drives, actions and
-//! waits on a running transient, and what an optimization does with a `require` and with a yield of 0. Every expected value
+//! output turned into X and monitors in a sweep, the small-signal gain of a `D2A`, an `inertial` through a sweep, the margin
+//! a target keeps, a diode's `off`, the host's drives, actions, waits and suspensions on a running transient, and what an optimization does with a `require` and with a yield of 0. Every expected value
 //! is worked out by hand from the source beside it.
 
 use piperine_api::{
-    At, BatchOptions, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize,
-    OptimizeReport, Project, Record, RecordField, RequestOverrides, RunSpec, Session, Spread, StopReason, TableCell, TargetMargin, Unwatched, Vary, Wait,
+    At, BatchOptions, CancelToken, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize,
+    OptimizeReport, Project, Record, RecordField, RequestAnalysis, RequestOverrides, RunSink, RunSpec, Session, SessionState, Spread, StopReason, TableCell, TargetMargin,
+    Unwatched, Vary, Wait,
 };
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -97,6 +98,14 @@ impl LibraryReading {
         }
     }
 
+    /// The real in `cell`.
+    fn real(cell: &TableCell) -> f64 {
+        match cell {
+            TableCell::Real(value) => *value,
+            other => panic!("a real, found {other:?}"),
+        }
+    }
+
     /// The times of the records of `records`, seconds.
     fn times(records: &[&Record]) -> Vec<f64> {
         records.iter().map(|record| record.time.expect("a transient's record has a time")).collect()
@@ -105,6 +114,25 @@ impl LibraryReading {
     /// Whether `times` has one at `wanted`, to the tick of 1 fs.
     fn has_time(times: &[f64], wanted: f64) -> bool {
         times.iter().any(|time| (time - wanted).abs() <= 1e-15)
+    }
+}
+
+/// A sink that keeps every record and asks the run to suspend when one of the time `at` or later arrives.
+struct CancellingSink {
+    /// What the run is asked through.
+    token: CancelToken,
+    /// The time from which a record asks.
+    at: f64,
+    /// Every record so far.
+    records: Vec<Record>,
+}
+
+impl RunSink for CancellingSink {
+    fn record(&mut self, record: &Record) {
+        if record.time.is_some_and(|time| time >= self.at - 1e-15) {
+            self.token.cancel();
+        }
+        self.records.push(record.clone());
     }
 }
 
@@ -144,7 +172,7 @@ fn a_monitor_output_turns_a_violation_into_x() {
     let bench = LibraryBench::of(
         "module Top() {\n signal clk: Bit = false;\n signal d: Bit = false;\n signal viol: Bit;\n signal q: Bit<Logic>;\n \
          let setup = Setup(clk, d, viol) { ts: 5n };\n q = if viol { Logic::X } else { Logic::from(d) };\n}\n\
-         digital for Top {\n on at(20n) { clk <- true; }\n on at(25n) { emit(\"q\", isx: q.at(0) == LogicState::X, isone: q.at(0) == LogicState::H); }\n \
+         digital for Top {\n on viol.changed() { emit(\"viol\", v: viol); }\n on at(20n) { clk <- true; }\n on at(25n) { emit(\"q\", isx: q.at(0) == LogicState::X, isone: q.at(0) == LogicState::H); }\n \
          on at(30n) { clk <- false; }\n on at(38n) { d <- true; }\n on at(40n) { clk <- true; }\n \
          on at(45n) { emit(\"q\", isx: q.at(0) == LogicState::X, isone: q.at(0) == LogicState::H); }\n on at(50n) { clk <- false; }\n \
          on at(60n) { clk <- true; }\n on at(65n) { emit(\"q\", isx: q.at(0) == LogicState::X, isone: q.at(0) == LogicState::H); }\n}\n",
@@ -153,6 +181,17 @@ fn a_monitor_output_turns_a_violation_into_x() {
     let records = bench.records();
     let read: Vec<(bool, bool)> = LibraryReading::on(&records, "q").iter().map(|r| (LibraryReading::flag(r, "isx"), LibraryReading::flag(r, "isone"))).collect();
     assert_eq!(read, [(false, false), (true, false), (false, true)]);
+    // §22.5.5 rule 3: the edge of 40 ns is at microstep 1 and `viol` is high from the next one; low again one microstep after
+    // the clean edge of 60 ns
+    let changes: Vec<(f64, u32, bool)> = LibraryReading::on(&records, "viol")
+        .iter()
+        .map(|record| (record.time.expect("a time"), record.microstep, LibraryReading::flag(record, "v")))
+        .filter(|(time, _, _)| *time > 0.0)
+        .collect();
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    for (found, wanted) in changes.iter().zip([(40e-9, true), (60e-9, false)]) {
+        assert!((found.0 - wanted.0).abs() <= 1e-15 && found.1 == 2 && found.2 == wanted.1, "{changes:?}");
+    }
 }
 
 #[test]
@@ -218,10 +257,7 @@ fn a_diode_off_gives_the_table_a_diode_on_gives() {
         let bench = LibraryBench::of(&source, LibraryBench::operating_point("mid"));
         let mut session = bench.session();
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-        match table.rows[0].last() {
-            Some(TableCell::Real(value)) => *value,
-            other => panic!("a potential, found {other:?}"),
-        }
+        LibraryReading::real(&table.rows[0][table.columns.len() - 1])
     };
     let (on, off) = (node(false), node(true));
     assert!(on > 0.55 && on < 0.7, "{on}");
@@ -342,5 +378,172 @@ fn a_search_whose_best_yield_is_zero_fails() {
     match found {
         Err(Failure::Infeasible { constraint, margin, .. }) => assert_eq!((constraint.as_str(), margin), ("yield", 0.0)),
         other => panic!("a search with no design fails, found {other:?}"),
+    }
+}
+
+#[test]
+fn a_d2a_passes_the_small_signal_of_its_supply_by_the_level_of_its_input() {
+    // §22.4.1, the table: in a small-signal sweep the output is `1/rout` at `a` with the gain `ramp` from `v(vdd)`. Behind the
+    // default 100 ohms into 100 kOhm, 1 V of stimulus on `vdd` reaches `a` as 100/100.1 V with `d` high and as 0 with `d` low.
+    for (level, wanted) in [("true", 100.0e3 / 100.1e3), ("false", 0.0)] {
+        let source = format!(
+            "pub module Stimulus(p: Electrical, n: Electrical) {{}}\nanalog for Stimulus {{ v(p, n) +> 1.8 + ac_stim(1.0); }}\n\
+             module Top() {{\n signal vdd: Electrical;\n signal a: Electrical;\n signal d: Bit = {level};\n \
+             let supply = Stimulus(vdd, gnd);\n let drive = D2A(d, a, vdd);\n let load = Resistor(a, gnd) {{ r: 100.0e3 }};\n}}\n"
+        );
+        let request = RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e3), points: Some(1), print: vec!["a".into()], ..RequestOverrides::default() };
+        let table = LibraryBench::of(&source, request).session().run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        let magnitude = LibraryReading::real(&table.rows[0][1]);
+        ToleranceContract::AC_MAGNITUDE.assert(&Point::new("a d2a", "mag(a)", Coordinate::Frequency(1e3)), wanted, magnitude);
+    }
+}
+
+#[test]
+fn an_inertial_delay_starts_at_its_default_and_follows_a_sweep() {
+    // §22.5.8 rules 6 and 7. `x` is `Mid` below 0.625 V and `High` above it; `Level` starts at `Low`. At `init` the result is
+    // still the default; at each point of the sweep, where no time passes to wait `tpd` out, it has followed `x`.
+    let source = "#[derive(Repr, PartialEq)]\nenum Level { Low, Mid, High }\nimpl Default for Level { fn default() -> Level { Level::Low } }\n\
+         module Top() {\n signal s: Electrical;\n signal q: Bit;\n signal x: Bit<Level>;\n let v1 = Vsource(s, gnd);\n \
+         let read = A2D(s, q);\n x = if q { Level::High } else { Level::Mid };\n let y = inertial(x, 5n);\n}\n\
+         digital for Top {\n on init() { emit(\"start\", low: y == Level::Low); }\n \
+         on settle() { emit(\"y\", high: y == Level::High, mid: y == Level::Mid); }\n}\n";
+    let swept = RequestOverrides { analysis: Some("dc".into()), sweep: Some("v1.dc".into()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..RequestOverrides::default() };
+    let records = LibraryBench::of(source, swept).records();
+    let start = LibraryReading::on(&records, "start");
+    assert!(!start.is_empty() && start.iter().take(1).all(|record| LibraryReading::flag(record, "low")), "{start:?}");
+    let seen: Vec<(bool, bool)> = LibraryReading::on(&records, "y").iter().map(|r| (LibraryReading::flag(r, "high"), LibraryReading::flag(r, "mid"))).collect();
+    assert_eq!(seen, [(false, true), (false, true), (true, false)]);
+}
+
+#[test]
+fn a_dc_sweep_ends_where_a_value_makes_a_where_false() {
+    // §23.1 rule 5: a `Dc` sweep is one run, so the point `r = 0` of the sweep from 1 to -1 ends it, against `r > 0`
+    let swept = RequestOverrides { analysis: Some("dc".into()), sweep: Some("r".into()), from: Some(1.0), to: Some(-1.0), step: Some(-1.0), ..RequestOverrides::default() };
+    let bench = LibraryBench::of(
+        "module Top() {\n r: f64 = 1.0 where r > 0.0;\n signal a: Electrical;\n let v1 = Vsource(a, gnd);\n let r1 = Resistor(a, gnd) { r: r };\n}\n",
+        swept,
+    );
+    match bench.session().run(&mut Ignore) {
+        Err(Failure::Host { code: "E0802", .. }) => {}
+        other => panic!("E0802, found {other:?}"),
+    }
+}
+
+#[test]
+fn an_action_after_an_instant_ended_makes_no_second_settle_phase() {
+    // §23.1 W6. Stopped at 1 us the instant has ended, its settle phase included. The force opens it again at its next
+    // microstep: the reaction sees 9 there, and 1 us has still one settle record and one row.
+    let bench = LibraryBench::of(
+        "module Top() { signal level: Bit<u8> = 0; }\ndigital for Top {\n on level.changed() { emit(\"saw\", v: level); }\n \
+         on settle() { emit(\"settled\", t: now()); }\n}\n",
+        LibraryBench::transient(2e-6, 1e-6),
+    );
+    let (mut session, mut kept) = (bench.session(), Kept::default());
+    session.run_until(&[], Some(1e-6), &mut kept).unwrap_or_else(|f| panic!("{f}"));
+    session.force("level", HostValue::Integer(9), At::Now).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+    let saw: Vec<(bool, i128)> = LibraryReading::on(&kept.0, "saw")
+        .iter()
+        .map(|record| (record.microstep > 0 && (record.time.expect("a time") - 1e-6).abs() <= 1e-15, LibraryReading::integer(record, "v")))
+        .collect();
+    assert_eq!(saw.last(), Some(&(true, 9)), "{saw:?}");
+    let settled = LibraryReading::times(&LibraryReading::on(&kept.0, "settled"));
+    assert_eq!(settled.iter().filter(|time| (**time - 1e-6).abs() <= 1e-15).count(), 1, "{settled:?}");
+    let rows = table.rows.iter().filter(|row| (LibraryReading::real(&row[0]) - 1e-6).abs() <= 1e-15).count();
+    assert_eq!(rows, 1, "{table:?}");
+}
+
+#[test]
+fn a_refused_wait_is_no_failure_and_a_where_refused_at_the_start_of_a_run_is_one() {
+    // §23.1 W9. A wait for a time already past is refused and the run goes on.
+    let source = "module Top() {\n lo: f64 = 1.0;\n hi: f64 = 2.0 where hi > lo;\n signal a: Electrical;\n let v1 = Vsource(a, gnd);\n \
+         let r1 = Resistor(a, gnd) { r: hi };\n}\n";
+    let bench = LibraryBench::of(source, LibraryBench::transient(2e-6, 5e-7));
+    let mut session = bench.session();
+    session.run_until(&[], Some(1e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let state = session.state();
+    match session.run_until(&[Wait::Time(5e-7)], None, &mut Ignore) {
+        Err(Failure::Host { code: "E0806", .. }) => {}
+        other => panic!("E0806, found {other:?}"),
+    }
+    assert_eq!(session.state(), state);
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+
+    // `hi = 1.5` at 1 us holds over `lo = 1`; `lo = 1.8` at the start holds over `hi = 2`. Together they do not, which only the
+    // run shows: it fails, and the session with it
+    let mut session = bench.session();
+    session.set("hi", HostValue::Real(1.5), At::Time(1e-6)).unwrap_or_else(|f| panic!("{f}"));
+    session.set("lo", HostValue::Real(1.8), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    match session.run(&mut Ignore) {
+        Err(Failure::Host { code: "E0802", .. }) => {}
+        other => panic!("E0802, found {other:?}"),
+    }
+    assert_eq!(session.state(), SessionState::Failed);
+}
+
+#[test]
+fn a_design_with_no_analog_unknown_is_suspended_after_an_instant() {
+    // §23.1 W8. Asked at the record of 2 us, the run of a design that is all discrete is suspended after that instant or the
+    // next one that runs, and goes on to give every record once.
+    let token = CancelToken::new();
+    let mut bench = LibraryBench::of(
+        "module Top() {}\ndigital for Top {\n on at(1u) { emit(\"tick\", n: 1u8); }\n on at(2u) { emit(\"tick\", n: 2u8); }\n \
+         on at(3u) { emit(\"tick\", n: 3u8); }\n on at(4u) { emit(\"tick\", n: 4u8); }\n on at(5u) { emit(\"tick\", n: 5u8); }\n}\n",
+        LibraryBench::transient(6e-6, 1e-6),
+    );
+    bench.spec.options.cancel = Some(token.clone());
+    let mut session = bench.session();
+    let mut sink = CancellingSink { token: token.clone(), at: 2e-6, records: Vec::new() };
+    assert!(matches!(session.run(&mut sink), Err(Failure::Cancelled)));
+    match session.state() {
+        SessionState::Suspended(at) => assert!(at.time >= 2e-6 - 1e-15 && at.time <= 3e-6 + 1e-15, "{at:?}"),
+        other => panic!("suspended, found {other:?}"),
+    }
+    token.reset();
+    sink.at = f64::INFINITY;
+    session.run(&mut sink).unwrap_or_else(|f| panic!("{f}"));
+    let ticks: Vec<i128> = LibraryReading::on(&sink.records, "tick").iter().map(|record| LibraryReading::integer(record, "n")).collect();
+    assert_eq!(ticks, [1, 2, 3, 4, 5]);
+}
+
+#[test]
+fn a_cancel_ends_an_analysis_at_the_last_instant_and_the_transient_goes_on() {
+    // §23.1 W8, the last sentence
+    let token = CancelToken::new();
+    let mut bench = LibraryBench::of(
+        "module Top() {\n signal a: Electrical;\n let v1 = Vsource(a, gnd);\n let r1 = Resistor(a, gnd) { r: 1k };\n}\n",
+        LibraryBench::transient(1e-6, 5e-7),
+    );
+    bench.spec.options.cancel = Some(token.clone());
+    let mut session = bench.session();
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let state = session.state();
+    token.cancel();
+    assert!(matches!(session.analyze_here(RequestAnalysis::Op, &[], &mut Ignore), Err(Failure::Cancelled)));
+    assert_eq!(session.state(), state);
+    token.reset();
+    session.analyze_here(RequestAnalysis::Op, &[], &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    session.continue_to(2e-6).and_then(|()| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
+}
+
+#[test]
+fn a_let_is_given_at_the_last_instant_only_when_the_run_prints_it() {
+    // §23.1 W10: the divider puts 0.5 V on `mid`, so `doubled` is 1 V
+    let source = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Vsource(a, gnd);\n \
+         let r1 = Resistor(a, mid) { r: 1k };\n let r2 = Resistor(mid, gnd) { r: 1k };\n let doubled = v(mid) * 2.0;\n}\n";
+    let finished = |print: &str| {
+        let request = RequestOverrides { print: vec![print.into()], ..LibraryBench::transient(1e-6, 5e-7) };
+        let bench = LibraryBench::of(source, request);
+        let mut session = bench.session();
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        session
+    };
+    let entry = vec!["doubled".to_string()];
+    let table = finished("doubled").analyze_here(RequestAnalysis::Op, &entry, &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let value = LibraryReading::real(&table.rows[0][table.columns.len() - 1]);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("a printed let", "doubled", Coordinate::OperatingPoint), 1.0, value);
+    match finished("mid").analyze_here(RequestAnalysis::Op, &entry, &mut Ignore) {
+        Err(Failure::Host { code: "E0801", .. }) => {}
+        other => panic!("E0801, found {other:?}"),
     }
 }

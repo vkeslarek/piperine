@@ -1,0 +1,46 @@
+//! items: 22.7/4
+//! expect: run transient stop=20n max_step=1n
+//! checks: 22.7/4 and, 22.7/4 or, 22.7/4 own or, 22.7/4 own and
+
+// an operator of the model's own: `||` adds and does not call its right side when the left one is 1, `&&` multiplies and
+// does not call it when the left one is 0
+struct Tally { n: u8 }
+
+impl LogicalOr for Tally {
+    fn logical_or<F: Fn() -> Tally>(self, rhs: F) -> Tally {
+        if self.n == 1u8 {
+            Tally { n: 10u8 }
+        } else {
+            Tally { n: self.n + rhs().n }
+        }
+    }
+}
+
+impl LogicalAnd for Tally {
+    fn logical_and<F: Fn() -> Tally>(self, rhs: F) -> Tally {
+        if self.n == 0u8 {
+            Tally { n: 20u8 }
+        } else {
+            Tally { n: self.n * rhs().n }
+        }
+    }
+}
+
+module Top() {
+    signal i: Bit<usize> = 0usize;
+}
+
+digital for Top {
+    on at(5n) { i <- 2usize; }
+    on at(10n) {
+        let xs: [u8; 2] = [3u8, 4u8];
+        // `xs[2]` is out of bounds: the right side must not run
+        require("22.7/4 and", !(i < 2usize && xs[i] > 0u8));
+        require("22.7/4 or", i == 2usize || xs[i] > 0u8);
+        let one = Tally { n: 1u8 };
+        let three = Tally { n: 3u8 };
+        require("22.7/4 own or", (one || three).n == 10u8 && (three || one).n == 4u8);
+        let none = Tally { n: 0u8 };
+        require("22.7/4 own and", (none && three).n == 20u8 && (three && three).n == 9u8);
+    }
+}

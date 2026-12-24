@@ -39,3 +39,9 @@ The tests are in `crates/piperine-api/tests/library_rules.rs`.
   initial value of is the session's first.
 - 23.1/W6, the host's value is the last: a param is written by `set` alone, an `in` port of the top by the host alone, and a resolved port has a drive of its own for the host.
   The test uses a `force`, which holds against a reaction whatever the order; it fails only if the reaction's commit displaces the force.
+- 23.1/W8, "suspended after the next instant that runs": a request made from a record of an instant may be answered after that instant or after the next one; the test takes either.
+
+## Review of the ledger (T57)
+
+The rows refused or partial are repaired except 22.6.1/5, which waits for the text. 22.5.8/7 is rule 7 (the start at `Default::default()`); the `Dc` sweep the review asks of it is what rule 6 and the table of
+§22.5.8 say, so the one test is cited on 22.5.8/6 and 22.5.8/7.
