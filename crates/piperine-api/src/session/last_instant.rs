@@ -18,7 +18,7 @@ use crate::pins::PinPins;
 use crate::probe::{Column, Probe};
 use crate::record::SweptPoint;
 use crate::recorder::Tap;
-use crate::request::RequestAnalysis;
+use crate::request::{PointLimit, RequestAnalysis, RequestGrid};
 use crate::run_control::SessionCall;
 use crate::run_sink::RunSink;
 use crate::table::{TableCell, Table};
@@ -240,7 +240,7 @@ impl Session {
     }
 
     /// `P0010` for an end of the sweep `request` that a run of it alone refuses: one that is not finite, and for a sweep over
-    /// frequency a `from` that is not greater than 0 or a `to` under it.
+    /// frequency a `from` that is not greater than 0 or a `to` under it, or a grid with more frequencies than the limit.
     fn refuse_ends(request: &RequestAnalysis) -> Result<(), Failure> {
         let (from, to, over_frequency) = match request {
             RequestAnalysis::Dc { from, to, .. } => (*from, *to, false),
@@ -256,6 +256,12 @@ impl Session {
         }
         if over_frequency && to < from {
             return refused(format!("`to` ({to}) is less than `from` ({from})"));
+        }
+        if let RequestAnalysis::Ac { grid, .. } | RequestAnalysis::Noise { grid, .. } = request
+            && PointLimit::frequencies(*grid, from, to).is_none()
+        {
+            let key = if matches!(grid, RequestGrid::PerDecade(_)) { "per_decade" } else { "points" };
+            return refused(format!("`{key}` gives more than {} frequencies from {from} to {to} hertz", PointLimit::MOST));
         }
         Ok(())
     }
@@ -283,8 +289,11 @@ impl Session {
         let ir = self.design.ir().clone();
         let path = ParamPath::resolve(&ir, ir.top().path(), sweep)?;
         path.refuse_structural(&ir, self.design.compiled().external_structure())?;
-        // the points of a `dc` run (`DcSweepRunner`), with the same tolerance on their number
-        let count = ((to - from) / step + 1e-9).floor() as usize + 1;
+        // the points of a `dc` run (`DcSweepRunner`), counted the same way
+        let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
+            code: "P0010",
+            message: format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST),
+        })?;
         let values: Vec<f64> = (0..count).map(|k| from + k as f64 * step).collect();
         let mut writes = Vec::with_capacity(count);
         let mut points = Vec::with_capacity(count);

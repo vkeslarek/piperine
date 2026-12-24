@@ -13,12 +13,14 @@ mod batch_keys;
 mod grid;
 mod options;
 mod overrides;
+mod point_limit;
 mod rules;
 mod run_table;
 
 pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
+pub(crate) use point_limit::PointLimit;
 
 use batch_keys::BatchKeys;
 use crate::batch::{MonteCarlo, Optimize, Sweep};
@@ -797,6 +799,34 @@ points = 5
             let asked = RequestOverrides { analysis: Some("op".into()), ..overrides };
             assert!(matches!(RunSpec::from_flags("a", &asked), Err(Failure::Host { code: "P0010", .. })), "{asked:?}");
         }
+    }
+
+    #[test]
+    fn a_sweep_with_more_points_than_the_limit_is_p0010_naming_the_key() {
+        // Part VIII §23.1: refused before the run, at the key that gives the count; the limit is 10000000 points
+        let dc = "analysis = \"dc\"\nsweep = \"v1.dc\"\n";
+        let ac = "analysis = \"ac\"\n";
+        let cases = [
+            (format!("{dc}from = 0\nto = 1\nstep = 1e-30\n"), "step", "1e-30"),
+            // k = 0 to 10000000: one point over
+            (format!("{dc}from = 0\nto = 10000000\nstep = 1\n"), "step", "1"),
+            // `to - from` is not a finite number of steps
+            (format!("{dc}from = -1e308\nto = 1e308\nstep = 1\n"), "step", "1"),
+            (format!("{ac}from = 1\nto = 1e3\npoints = 10000001\n"), "points", "10000001"),
+            // `to / from` is infinite
+            (format!("{ac}from = 1e-300\nto = 1e300\nper_decade = 1\n"), "per_decade", "1"),
+            // 3 decades of 4000000 points each
+            (format!("{ac}from = 1\nto = 1e3\nper_decade = 4000000\n"), "per_decade", "4000000"),
+        ];
+        for (keys, key, value) in &cases {
+            let f = RunManifest::fault(&format!("[run.a]\n{keys}"));
+            let (code, message, at) = RunManifest::located(&f);
+            assert_eq!((code, at), ("P0010", *value), "{keys}: {message}");
+            assert!(message.contains(&format!("`{key}`")) && message.contains("more than 10000000"), "{keys}: {message}");
+        }
+        // k = 0 to 9999999 and 10000000 frequencies are the limit itself
+        RunManifest::one(&format!("[run.a]\n{dc}from = 0\nto = 9999999\nstep = 1\n"));
+        RunManifest::one(&format!("[run.a]\n{ac}from = 1\nto = 1e3\npoints = 10000000\n"));
     }
 
     #[test]
