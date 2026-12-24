@@ -1,0 +1,58 @@
+//! items: 1.4.2, 1.4.5, 1.4.6, 1.4.9, note 1.4/1, 1.4.1, 1.4.3, 1.4.4, 1.4.8
+//! expect: run op
+//! checks: 1.4.2, 1.4.5 truncate, 1.4.5 int to float, 1.4.5 float to int, 1.4.5 float to float, 1.4.5 bool, 1.4.5 enum, 1.4.6, 1.4.9, note 1.4/1, 1.4.1, 1.4.3, 1.4.4, 1.4.8
+
+enum Op { Add, Sub, And }
+
+struct Pair { a: u8, b: [u8; 2] }
+
+struct Pick;
+impl Lift<u8> for Pick { fn lift(x: u8) -> Self { Pick } }
+
+struct II { wide: bool }
+impl Lift<u8> for II { fn lift(x: u8) -> Self { II { wide: false } } }
+impl Lift<i64> for II { fn lift(x: i64) -> Self { II { wide: true } } }
+
+fn ii(x: II) -> bool { x.wide }
+fn wrap(x: u9) -> u9 { x }
+
+fn twice(x: u8) -> u8 { x * 2 }
+struct Holder<T> { v: T }
+fn read(h: Holder<u8>) -> u8 { h.v }
+struct W<const N: usize>;
+impl<const N: usize> W<N> { fn mk(x: Int<N>) -> Int<N> { x } }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let k: u8 = one;
+        let g = 1.5;
+        let h: f32 = 1.5;
+        require("1.4.2", g == 1.5f64 && h == 1.5f32 && wrap(400) == 400);
+        require("1.4.5 truncate", 300u32 as u8 == 44 && -1i8 as u16 == 65535 && k as u16 == 1);
+        require("1.4.5 int to float", 7u3 as f64 == 7.0 && u128::MAX as f32 == inf as f32);
+        require("1.4.5 float to int", 300.7 as u8 == 255 && -3.9 as i8 == -3i8 && -1.5 as u8 == 0 && (0.0 / 0.0) as u8 == 0);
+        require("1.4.5 float to float", 1e300 as f32 == inf as f32 && 0.1 as f32 == 0.1f32);
+        require("1.4.5 bool", true as u8 == 1 && false as u8 == 0);
+        require("1.4.5 enum", Op::And as u8 == 2 && Op::And as u1 == 0u1);
+        let p = Pair { a: k, b: [k, k] };
+        let q = p;
+        q.a = 7;
+        q.b[0] = 7;
+        let f = || p.b[0];
+        p.b[0] = 5;
+        require("1.4.6", q.a == 7 && p.a == 1 && q.b[0] == 7 && f() == 1);
+        require("1.4.9", ii(-3) && ii(300) && ii(3 + 1) && 1u8 << 9 == 0);
+        require("note 1.4/1", Op::Sub as u8 == 1 && (inf as i8) == i8::MAX && (-inf as u8) == 0);
+        require("1.4.1", twice(k) == 2);
+        require("1.4.3", k as u16 + 1u16 == 2u16);
+        let c: Holder<u8> = Holder { v: k };
+        let none: u8? = None;
+        let f2 = |x| x + 1u8;
+        require("1.4.4", f2(k) == 2 && W::<16>::mk(192) == 192 && none == None);
+        require("1.4.8", read(c) == 1);
+    }
+}

@@ -1,0 +1,102 @@
+//! items: 1.5.16, 1.5.8, 1.5.11, 1.5.13, 1.5.18, 1.5.19, 1.5.20, 1.5.21, 1.5.22, 1.5.23, 1.5.24, 1.5.26, 1.5.27, 1.5.1, 1.5.2, 1.5.3, 1.5.4, 1.5.5, 1.5.6, 1.5.7, 1.5.9, 1.5.10, 1.5.12, 1.5.14, 1.5.15, 1.5.17, 1.5.25
+//! expect: run op
+//! checks: 1.5.16, 1.5.8, 1.5.11, 1.5.13, 1.5.18, 1.5.19 wrap, 1.5.19 division, 1.5.19 minimum, 1.5.20, 1.5.21 left, 1.5.21 right, 1.5.22, 1.5.23 floats, 1.5.23 composite, 1.5.23 option, 1.5.24, 1.5.24 and, 1.5.26, 1.5.27, 1.5.1, 1.5.2, 1.5.3, 1.5.4, 1.5.5, 1.5.6, 1.5.7, 1.5.9, 1.5.10, 1.5.12, 1.5.14, 1.5.15, 1.5.17, 1.5.25
+
+#[derive(PartialEq, PartialOrd)]
+struct Unit;
+struct V { x: u8 }
+impl Add for V { fn add(self, rhs: V) -> V { V { x: self.x * 10 + rhs.x } } }
+impl Neg for V { fn neg(self) -> V { V { x: self.x + 100 } } }
+
+const SEVEN: u8 = 7;
+fn id(x: u8) -> u8 { x }
+
+fn first(xs: [u8; 2], k: u8) -> u8? {
+    if k == 0 { return None; }
+    Some(xs[0])
+}
+fn tried(xs: [u8; 2], k: u8) -> u8? {
+    let v = first(xs, k)?;
+    Some(v + 1)
+}
+
+impl V { fn get(self) -> u8 { self.x } }
+struct Cell { v: u8 }
+
+fn never(k: u8) -> u8 {
+    let x: u8 = if k == 1 { 3 } else { return 9; };
+    let y: u8 = if k == 1 { x } else { loop { } };
+    y
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+    k: u8 = 3;
+}
+
+digital for Top {
+    on init() {
+        let z: u8 = one;
+        let z1 = z - 1;
+        let fp: fn(u8) -> u8 = id;
+        require("1.5.16", never(z) == 3 && never(z1) == 9);
+        require("1.5.8", k + SEVEN + fp(z) + u8::MAX + one == 11);
+        let s = 0u8;
+        for i in 1u8..=3 { s += i; }
+        for i in 0u8..2 { s += i; }
+        require("1.5.11", s == 7);
+        let b = { let t = z; t + 1 };
+        let m = match b { 2 => loop { break 9u8; }, _ => 0u8 };
+        require("1.5.13", b == 2 && m == 9 && if z == 1 { true } else { false });
+        let n = 0u8;
+        let order = { n += 1; n } * 10 + { n += 1; n };
+        let xs = [0u8, 0u8];
+        let at = 0u8;
+        xs[at] = { at = 1; 5u8 };
+        require("1.5.18", order == 12 && xs == [0u8, 5u8]);
+        let minus: i8 = -7;
+        require("1.5.19 wrap", 255u8 + z == 0 && 0u8 - z == 255 && 200u8 * 2u8 == 144);
+        require("1.5.19 division", minus / 2i8 == -3i8 && minus % 2i8 == -1i8 && 7u8 / 2u8 == 3 && 7u8 % 2u8 == 1);
+        require("1.5.19 minimum", i8::MIN / (-1i8) == i8::MIN && i8::MIN % (-1i8) == 0i8);
+        let u1: u4 = 1;
+        require("1.5.20", -u1 == 15u4 && !0u4 == 15u4 && !true == false && !(z == 1) == false);
+        require("1.5.21 left", z << 7 == 128 && z << 8 == 0 && z << 9u16 == 0 && 3u8 << 7 == 128);
+        require("1.5.21 right", 128u8 >> 7 == 1 && 128u8 >> 9 == 0 && (-1i8) >> 9 == -1i8 && (-8i8) >> 1 == -4i8 && 8i8 >> 9 == 0i8);
+        let fz = z as f64;
+        require("1.5.22", 7.5 % (2.0 * fz) == 1.5 && -7.5 % (2.0 * fz) == -1.5 && -(fz - fz) == 0.0 && 1.0 / -(fz - fz) == -inf);
+        let nan = (fz - fz) / (fz - fz);
+        require("1.5.23 floats", -0.0 == 0.0 && !(nan == nan) && nan != nan && !(nan < fz) && !(nan > fz));
+        require("1.5.23 composite", (1u8, 2u8) < (1u8, 3u8) && [1u8, 9u8] < [2u8, 0u8] && () == () && "ab" < "b");
+        let none: u8? = None;
+        require("1.5.23 option", none < Some(0u8) && Some(1u8) < Some(2u8));
+        require("1.5.24", z == 1 || [true][3u8 - z] );
+        require("1.5.24 and", !(z == 0 && [true][3u8 - z]));
+        require("1.5.26", tried([4u8, 0u8], z) == Some(5u8) && tried([4u8, 0u8], z1) == None);
+        require("1.5.27", (V { x: z } + V { x: 2 }).x == 12 && (-V { x: z }).x == 101);
+        require("1.5.1", z + 1u8 - 1u8 == 1 && 6u8 * 7u8 == 42 && fz + 0.5 == 1.5);
+        require("1.5.2", -fz == -1.0 && !z == 254);
+        require("1.5.3", (6u8 & 3u8) == 2 && (6u8 | 3u8) == 7 && (6u8 ^ 3u8) == 5 && (true & false) == false && (true ^ false));
+        require("1.5.4", z << 2u16 == 4 && 8u8 >> 1i32 == 4);
+        require("1.5.5", z < 2 && z <= 1 && z > 0 && z >= 1 && (z, true) == (1u8, true));
+        require("1.5.6", (z == 1) && true || false);
+        require("1.5.7", (z as u16) < 2);
+        let arr = [1u8, 2u8, 3u8, 4u8];
+        let pair = (arr[z], arr);
+        require("1.5.9", pair.0 == 2 && arr[1..3] == [2u8, 3u8] && arr[1..=2] == [2u8, 3u8] && arr[..2] == [1u8, 2u8] && arr[2..] == [3u8, 4u8] && arr[..] == arr);
+        require("1.5.10", (V { x: z }).get() == 1);
+        let buf = [0u8, 0u8];
+        buf[1] = 5;
+        buf[1] += 2;
+        buf[0] <<= 1;
+        let cell = Cell { v: 1 };
+        cell.v -= 1;
+        require("1.5.12", buf == [0u8, 7u8] && cell.v == 0);
+        let off = 10u8;
+        let add = |a: u8| -> u8 { a + off };
+        off = 20;
+        require("1.5.14", add(1) == 11);
+        require("1.5.15", tried([4u8, 0u8], z) == Some(5u8));
+        require("1.5.17", if (V { x: 1 }).get() == 1 { true } else { false });
+        require("1.5.25", arr[3] == 4);
+    }
+}

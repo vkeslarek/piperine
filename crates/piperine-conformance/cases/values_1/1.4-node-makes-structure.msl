@@ -1,0 +1,13 @@
+//! items: 1.4.7
+//! expect: refuse E0133 at 12:7
+
+module Top() {
+    signal x: Electrical;
+    signal p: Electrical;
+}
+
+analog for Top {
+    v(x) +> 3.0;
+    v(p) +> 5.0;
+    v(if v(x) > 4.0 { x } else { p }) +> 1.0;
+}
