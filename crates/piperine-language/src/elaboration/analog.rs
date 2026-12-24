@@ -21,6 +21,7 @@ mod inflow;
 mod instance_results;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
+mod local_versions;
 mod loop_passes;
 mod loop_rule;
 mod multiplicity;
