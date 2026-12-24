@@ -21,7 +21,7 @@ impl Failure {
     /// The report a host writes for this failure: the package errors or the language and request
     /// diagnostics in their own order, each as the language renders it (never coloured), then
     /// `error: <the failure's own message>`. A failure with no structured detail (a `NoRun`, a
-    /// `Host`, a `Backend`, a `Solver`, an `Io`, a `Cancelled` or an `Infeasible`) is that last line alone. A `Structure` is a
+    /// `Host`, a `Backend`, a `Solver`, an `Io`, a `Cancelled`, a `NanMargin` or an `Infeasible`) is that last line alone. A `Structure` is a
     /// line naming its values, then the report of its cause. The report ends with a newline. This is the text `piperine check` writes to standard error.
     pub fn report(&self) -> String {
         if let Failure::Structure { values, cause } = self {
@@ -44,7 +44,7 @@ impl Failure {
                 let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
                 let _ = writeln!(text, "{}", diagnostic.render(&name, source));
             }
-            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Structure { .. } | Failure::Infeasible { .. } => {}
+            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Structure { .. } | Failure::NanMargin { .. } | Failure::Infeasible { .. } => {}
         }
         // a `String` takes every write
         let _ = writeln!(text, "error: {self}");

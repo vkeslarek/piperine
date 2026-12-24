@@ -1,5 +1,7 @@
 //! The options of a transient: its time span, its step bounds, what it records and keeps.
 
+use piperine_digital_solver::tick::TickResolution;
+
 use crate::protocol::CancelFlags;
 
 /// What a transient keeps of the steps it takes.
@@ -139,7 +141,7 @@ impl TransientAnalysisOptions {
     /// The time of the tick of `tick` seconds nearest `seconds` (§15 T2); `seconds` with its own bits when it lies
     /// within a few ulps of that tick.
     pub fn grid_time(seconds: f64, tick: f64) -> f64 {
-        let ticks = seconds / tick;
+        let ticks = TickResolution { seconds_per_tick: tick }.count(seconds);
         let nearest = ticks.round();
         let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
         if on_grid { seconds } else { nearest * tick }

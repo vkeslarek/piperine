@@ -277,6 +277,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::crossing_rules`.
     fn solver_devices_crossing_rules() -> Vec<ListedDevice> {
         vec![
+            ListedDevice::of_implemented::<solver_devices::crossing_rules::LogWatch>(solver_devices::crossing_rules::LogWatch::module(), Check::Holding(&[(0, 0, 1.0e3)])),
             ListedDevice::of_implemented::<solver_devices::crossing_rules::Riser>(solver_devices::crossing_rules::Riser::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::crossing_rules::ToleranceWatch>(solver_devices::crossing_rules::ToleranceWatch::module(), Check::Generic),
         ]
@@ -316,6 +317,7 @@ impl EveryDevice {
     fn solver_devices_host_set() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::host_set::CheckedResistor>(solver_devices::host_set::CheckedResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::host_set::GatedInverter>(solver_devices::host_set::GatedInverter::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::host_set::Collapsible>(solver_devices::host_set::Collapsible::module(), Check::Holding(&[(0, 0, 1.0e3)])),
         ]
     }
@@ -418,6 +420,9 @@ impl EveryDevice {
         vec![
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::AnalyticConductance>(solver_devices::sensitivity_fallback::AnalyticConductance::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::FallbackConductance>(solver_devices::sensitivity_fallback::FallbackConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::ForwardedConductance>(solver_devices::sensitivity_fallback::ForwardedConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::SilentGain>(solver_devices::sensitivity_fallback::SilentGain::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::SilentLimit>(solver_devices::sensitivity_fallback::SilentLimit::module(), Check::Generic),
         ]
     }
 
@@ -440,6 +445,14 @@ impl EveryDevice {
     fn solver_devices_temperature() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::temperature::Thermal>(solver_devices::temperature::Thermal::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::temperature::PreparedConductance>(solver_devices::temperature::PreparedConductance::module(), Check::Generic),
+        ]
+    }
+
+    /// The devices of `solver_devices::term_rates`.
+    fn solver_devices_term_rates() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::term_rates::RateWatch>(solver_devices::term_rates::RateWatch::module(), Check::Generic),
         ]
     }
 
@@ -492,6 +505,7 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_settled_value());
         every.extend(EveryDevice::solver_devices_solver_entry());
         every.extend(EveryDevice::solver_devices_temperature());
+        every.extend(EveryDevice::solver_devices_term_rates());
         every.extend(EveryDevice::solver_devices_truncation());
         every
     }

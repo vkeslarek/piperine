@@ -1,11 +1,9 @@
 //! The seam between the owner and its two sub-solvers (ABI §8.5, Annex D): the
 //! traits `DigitalSide` and `AnalogSide` and the plain data they exchange.
-//! Every type in a signature is a number, bytes, a `String` or defined here (but
-//! for `CrossDirection`, the analog solver's word for a direction), so
+//! Every type in a signature is a number, bytes, a `String` or defined here, so
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
-use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::Result;
 
 use super::cancel::CancelFlags;
@@ -171,8 +169,10 @@ pub struct HostCrossing {
     pub minus: Option<usize>,
     /// The level crossed, in the unknown's unit.
     pub level: f64,
-    /// The direction it is crossed in.
-    pub direction: CrossDirection,
+    /// Whether a crossing upward is waited for.
+    pub rises: bool,
+    /// Whether a crossing downward is waited for.
+    pub falls: bool,
 }
 
 /// How far `DigitalSide::advance` got (ABI §8.5, Annex D).
