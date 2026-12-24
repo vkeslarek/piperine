@@ -40,7 +40,7 @@ pub use fusion::{
     FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
 };
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan, TimerCause, TraceColumn, TraceLog};
-pub use netlist::{FusionChoice, Modules, PlacedModule, PlanNetlist};
+pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
 pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedTest, PreparedValues};
 pub use plan::{BodyPlan, DelayedPins, FunctionPlan, InterfaceDirection, InterfacePort, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};

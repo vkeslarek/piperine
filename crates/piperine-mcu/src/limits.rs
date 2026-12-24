@@ -23,7 +23,7 @@ use crate::firmware_heap::FirmwareHeap;
 pub const LIMIT_TEXT_BYTES: usize = 24;
 
 /// The crates whose symbols are not the firmware's: the language's own, the simulator's and its dependencies.
-const NOT_THE_FIRMWARE: [&str; 19] = [
+const NOT_THE_FIRMWARE: [&str; 21] = [
     "std",
     "core",
     "alloc",
@@ -40,6 +40,8 @@ const NOT_THE_FIRMWARE: [&str; 19] = [
     "hashbrown",
     "object",
     "rustc_demangle",
+    "libc",
+    "libloading",
     "piperine_abi",
     "piperine_mcu",
     "critical_section",
@@ -209,11 +211,16 @@ struct OwnSymbols {
 }
 
 impl OwnSymbols {
-    /// The symbols of the library this code is part of, read once in a process; `None` when its file cannot be read or has
-    /// no symbol table.
+    /// Where the symbols of the library this code is part of are kept: read once, or given to a copy of the library.
+    fn kept() -> &'static OnceLock<Option<OwnSymbols>> {
+        static KEPT: OnceLock<Option<OwnSymbols>> = OnceLock::new();
+        &KEPT
+    }
+
+    /// The symbols of the library this code is part of, read once; `None` when its file cannot be read or has no symbol
+    /// table.
     fn of_this_library() -> Option<OwnSymbols> {
-        static READ: OnceLock<Option<OwnSymbols>> = OnceLock::new();
-        *READ.get_or_init(OwnSymbols::read_this_library)
+        *OwnSymbols::kept().get_or_init(OwnSymbols::read_this_library)
     }
 
     /// Reads the file this code was mapped from.
@@ -289,6 +296,16 @@ impl LimitMarks {
     /// Reads the symbols of the library, which `start` then has at once: a large library takes longer than a watchdog.
     pub fn measure_library() {
         OwnSymbols::of_this_library();
+    }
+
+    /// The flash and the static RAM of the library, read as by `measure_library`, for a copy of it; `None` with no symbols.
+    pub fn of_library() -> Option<[u64; 2]> {
+        OwnSymbols::of_this_library().map(|own| [own.flash, own.ram])
+    }
+
+    /// Takes the numbers `of_library` gave in the library this code is a copy of: a copy has the same symbols.
+    pub fn take_library(numbers: Option<[u64; 2]>) {
+        OwnSymbols::kept().get_or_init(|| numbers.map(|[flash, ram]| OwnSymbols { flash, ram }));
     }
 
     /// The marks of a run on `description`, with the records of what the library itself takes. To be called on the

@@ -47,7 +47,7 @@ impl McuFault {
                 "the firmware made no HAL call for {} s of real time after t = {:e} s{} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
                 resolution.seconds_of(at),
-                LinkFault::inside(interrupt.map(|source| format!("{source:?}")).as_deref()),
+                LinkFault::inside(interrupt.as_deref()),
                 DetachedThreads::sentence(detached)
             ),
             LinkFault::Killed { watchdog, at, interrupt } => format!(
@@ -357,8 +357,13 @@ enum CoreStage {
     Failed,
 }
 
-/// Starts a thread of the firmware: at the start and at each restart.
-pub type FirmwareLauncher = Box<dyn Fn() -> Result<Box<dyn LockstepLink>, Fault> + Send>;
+/// Starts the firmware: at the start and at each restart.
+pub struct FirmwareLauncher {
+    /// Starts it, parked before its first resume.
+    pub start: Box<dyn Fn() -> Result<Box<dyn LockstepLink>, Fault> + Send>,
+    /// Whether each start finds the `static` values of the firmware as its library sets them.
+    pub cleared: bool,
+}
 
 /// One transient of the core: the firmware, its timing and its time origin, and the instant the core runs at next.
 ///
@@ -372,8 +377,6 @@ pub struct CoreRun {
     timing: FirmwareTiming,
     /// The tick the transient started at: firmware time 0.
     origin: i64,
-    /// Whether each start of the firmware finds its `static` values as the library sets them.
-    cleared: bool,
     /// Where the core is.
     stage: CoreStage,
     /// The numbers of the conversions.
@@ -385,14 +388,12 @@ pub struct CoreRun {
 }
 
 impl CoreRun {
-    /// A run of the firmware `launcher` starts, of a transient started at `origin`, with the core's `settings`: a restart
-    /// initialises the `static` values again where the firmware is isolated.
+    /// A run of the firmware `launcher` starts, of a transient started at `origin`, with the core's `settings`.
     pub fn new(launcher: FirmwareLauncher, timing: FirmwareTiming, origin: i64, settings: &CoreSettings) -> CoreRun {
         CoreRun {
             launcher,
             timing,
             origin,
-            cleared: settings.isolated,
             stage: CoreStage::Starting(None),
             conversions: ConversionNumbers::default(),
             limits: LimitVerdict { enforced: settings.enforce_limits, warned: Vec::new() },
@@ -454,10 +455,10 @@ impl CoreRun {
     fn launch(&mut self, cause: Option<ResetCause>, inputs: &RunInputs, plan: &mut CommitPlan) -> Result<CoreStage, Fault> {
         self.conversions.start_run();
         if let Some(cause) = cause {
-            let bytes = SiteBytes::Record(ResetRecord { cause, cleared: self.cleared }.bytes());
+            let bytes = SiteBytes::Record(ResetRecord { cause, cleared: self.launcher.cleared }.bytes());
             plan.commits.push(Commit { site: Site::Record(RecordStream::Reset), element: 0, bytes, at: plan.now });
         }
-        let firmware = Box::new(RunningFirmware::behind((self.launcher)()?));
+        let firmware = Box::new(RunningFirmware::behind((self.launcher.start)()?));
         self.resume(firmware, Cause { start: true, ..Cause::default() }, inputs, plan)
     }
 

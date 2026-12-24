@@ -156,7 +156,7 @@ pub struct Resume {
 
 /// What the device sends the firmware thread.
 #[derive(Debug)]
-enum ThreadCommand {
+pub enum ThreadCommand {
     /// Run until the next yield.
     Resume(Resume),
     /// Unwind and end.
@@ -165,7 +165,7 @@ enum ThreadCommand {
 
 /// What the firmware thread sends the device.
 #[derive(Debug)]
-enum ThreadAnswer {
+pub enum ThreadAnswer {
     /// The firmware waits.
     Yield(Yield),
     /// The firmware panicked; the thread has ended.
@@ -194,8 +194,8 @@ pub enum LinkFault {
         watchdog: Duration,
         /// The firmware time of its last call.
         at: Tick,
-        /// The interrupt whose handler ran, if one did.
-        interrupt: Option<InterruptSource>,
+        /// The interrupt whose handler ran, if one did, as the text of its source.
+        interrupt: Option<String>,
         /// The firmware threads this library has detached so far, this one included.
         detached: usize,
     },
@@ -264,7 +264,7 @@ impl fmt::Display for LinkFault {
                 "the firmware made no HAL call for {} s of real time after tick {}{} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
                 at.0,
-                LinkFault::inside(interrupt.map(|source| format!("{source:?}")).as_deref()),
+                LinkFault::inside(interrupt.as_deref()),
                 DetachedThreads::sentence(*detached)
             ),
             LinkFault::Killed { watchdog, at, interrupt } => write!(
@@ -321,8 +321,8 @@ pub struct FirmwareLink {
     thread: Option<JoinHandle<()>>,
     /// The firmware time of the last call, written by the thread.
     time: Arc<AtomicU64>,
-    /// The interrupt whose handler runs, written by the thread.
-    interrupt: Arc<Mutex<Option<InterruptSource>>>,
+    /// The interrupt whose handler runs, as the text of its source, written by the thread.
+    interrupt: Arc<Mutex<Option<String>>>,
     /// How long a resume waits for an answer.
     watchdog: Duration,
     /// Where the thread is.
@@ -336,22 +336,20 @@ impl FirmwareLink {
     where
         B: FnOnce(Rc<FirmwarePort>, Resume) + Send + 'static,
     {
+        FirmwareLink::start(instance, watchdog, move |end| FirmwareThread::run(FirmwarePort::over(Box::new(end)), body))
+    }
+
+    /// Starts the thread `mcu:<instance>` for `body`, which has the thread's end of the link and ends when it drops it.
+    pub fn start<B>(instance: &str, watchdog: Duration, body: B) -> std::io::Result<FirmwareLink>
+    where
+        B: FnOnce(ChannelEnd) + Send + 'static,
+    {
         let (commands, command_receiver) = mpsc::channel();
         let (answer_sender, answers) = mpsc::channel();
         let time = Arc::new(AtomicU64::new(0));
         let interrupt = Arc::new(Mutex::new(None));
-        let port = FirmwarePort {
-            commands: command_receiver,
-            answers: answer_sender,
-            time: Arc::clone(&time),
-            interrupt: Arc::clone(&interrupt),
-            stopped: Cell::new(false),
-            panicked_at: Cell::new(None),
-        };
-        let thread = thread::Builder::new()
-            .name(format!("mcu:{instance}"))
-            .stack_size(FIRMWARE_STACK_BYTES)
-            .spawn(move || FirmwareThread::run(port, body))?;
+        let end = ChannelEnd { commands: command_receiver, answers: answer_sender, time: Arc::clone(&time), interrupt: Arc::clone(&interrupt) };
+        let thread = thread::Builder::new().name(format!("mcu:{instance}")).stack_size(FIRMWARE_STACK_BYTES).spawn(move || body(end))?;
         Ok(FirmwareLink { instance: instance.to_string(), commands: Some(commands), answers, thread: Some(thread), time, interrupt, watchdog, state: ThreadState::Parked })
     }
 
@@ -378,7 +376,7 @@ impl FirmwareLink {
                 Err(LinkFault::Hang {
                     watchdog: self.watchdog,
                     at: Tick(self.time.load(Ordering::Acquire)),
-                    interrupt: *self.interrupt.lock().unwrap_or_else(PoisonError::into_inner),
+                    interrupt: self.interrupt.lock().unwrap_or_else(PoisonError::into_inner).clone(),
                     detached: DetachedThreads::detach(),
                 })
             }
@@ -406,12 +404,12 @@ impl FirmwareLink {
     }
 }
 
-impl Drop for FirmwareLink {
-    /// Stops a parked thread and closes the commands, then joins the thread once it has ended. A thread that hung
-    /// (it made no HAL call within the watchdog), or that does not end within one more watchdog after the stop (a
-    /// firmware that caught the stop and calls the HAL no more), is never waited for: it is detached and the log
-    /// names it. So a drop never blocks longer than the watchdog.
-    fn drop(&mut self) {
+impl FirmwareLink {
+    /// Stops a parked thread and closes the commands, then joins the thread once it has ended, and says whether it was
+    /// joined. A thread that hung (it made no HAL call within the watchdog), or that does not end within one more watchdog
+    /// after the stop (a firmware that caught the stop and calls the HAL no more), is never waited for: it is detached and
+    /// the log names it. So this never blocks longer than the watchdog. A second call does nothing.
+    pub fn end(&mut self) -> bool {
         let commands = self.commands.take();
         if self.state == ThreadState::Parked {
             // A parked thread is blocked in `recv`: the `Stop` (or the closed channel) unwinds it at once.
@@ -420,10 +418,10 @@ impl Drop for FirmwareLink {
             }
         }
         drop(commands);
-        let Some(thread) = self.thread.take() else { return };
+        let Some(thread) = self.thread.take() else { return false };
         if self.state == ThreadState::Spinning {
             eprintln!("piperine-mcu: the firmware thread `mcu:{}` made no HAL call within the watchdog; it is detached and runs until the process exits", self.instance);
-            return;
+            return false;
         }
         if !self.ends_within_watchdog() {
             eprintln!(
@@ -432,23 +430,78 @@ impl Drop for FirmwareLink {
                 self.watchdog.as_secs_f64(),
                 DetachedThreads::sentence(DetachedThreads::detach())
             );
-            return;
+            return false;
         }
         // The thread has ended its run; it catches every unwind of the firmware, so joining it reports no panic.
         let _ = thread.join();
+        true
+    }
+}
+
+impl Drop for FirmwareLink {
+    /// Ends the thread.
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// How the firmware's thread reaches the device: over channels, or from a copy of the library (`crate::copy_bridge`).
+pub trait DeviceEnd {
+    /// Sends `answer`; whether the device is there to take it.
+    fn answer(&self, answer: ThreadAnswer) -> bool;
+    /// Blocks for the next command: a stop when the device is gone.
+    fn command(&self) -> ThreadCommand;
+    /// The firmware time of the last call, which the device reads for a hang's message.
+    fn time(&self) -> &AtomicU64;
+    /// Tells the device the interrupt whose handler runs, for a hang's message.
+    fn set_interrupt(&self, interrupt: Option<&str>);
+}
+
+/// The thread's end of the link, over channels.
+pub struct ChannelEnd {
+    /// The commands of the device.
+    commands: Receiver<ThreadCommand>,
+    /// The answers to the device.
+    answers: Sender<ThreadAnswer>,
+    /// The firmware time of the last call.
+    time: Arc<AtomicU64>,
+    /// The interrupt whose handler runs.
+    interrupt: Arc<Mutex<Option<String>>>,
+}
+
+impl ChannelEnd {
+    /// The place of the firmware time, which outlives this end.
+    pub fn shared_time(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.time)
+    }
+}
+
+impl DeviceEnd for ChannelEnd {
+    /// Sends it on the channel.
+    fn answer(&self, answer: ThreadAnswer) -> bool {
+        self.answers.send(answer).is_ok()
+    }
+
+    /// Receives it from the channel.
+    fn command(&self) -> ThreadCommand {
+        self.commands.recv().unwrap_or(ThreadCommand::Stop)
+    }
+
+    /// The shared place.
+    fn time(&self) -> &AtomicU64 {
+        &self.time
+    }
+
+    /// Writes the shared place.
+    fn set_interrupt(&self, interrupt: Option<&str>) {
+        *self.interrupt.lock().unwrap_or_else(PoisonError::into_inner) = interrupt.map(str::to_string);
     }
 }
 
 /// The firmware thread's end of the link, shared by the firmware's clock (`Rc`: it never leaves the thread).
 pub struct FirmwarePort {
-    /// The commands of the device.
-    commands: Receiver<ThreadCommand>,
-    /// The answers to the device.
-    answers: Sender<ThreadAnswer>,
-    /// The firmware time of the last call, read by the device for a hang's message.
-    time: Arc<AtomicU64>,
-    /// The interrupt whose handler runs, read by the device for a hang's message.
-    interrupt: Arc<Mutex<Option<InterruptSource>>>,
+    /// The way to the device.
+    end: Box<dyn DeviceEnd>,
     /// Whether the stop has reached the thread: from then on no call yields or unwinds again.
     stopped: Cell<bool>,
     /// The firmware time at which the panic unwinding the thread began: the time of the first call made while
@@ -457,9 +510,14 @@ pub struct FirmwarePort {
 }
 
 impl FirmwarePort {
+    /// The port of a firmware that reaches the device over `end`.
+    pub fn over(end: Box<dyn DeviceEnd>) -> FirmwarePort {
+        FirmwarePort { end, stopped: Cell::new(false), panicked_at: Cell::new(None) }
+    }
+
     /// The firmware time of the last call.
     pub fn now(&self) -> Tick {
-        Tick(self.time.load(Ordering::Acquire))
+        Tick(self.end.time().load(Ordering::Acquire))
     }
 
     /// Records the firmware time of a call. The first call made while the thread unwinds keeps the time before it
@@ -470,12 +528,12 @@ impl FirmwarePort {
         } else if self.panicked_at.get().is_none() {
             self.panicked_at.set(Some(self.now()));
         }
-        self.time.store(now.0, Ordering::Release);
+        self.end.time().store(now.0, Ordering::Release);
     }
 
     /// Records the interrupt whose handler runs from here on; `None` when it returned.
     pub fn set_interrupt(&self, interrupt: Option<InterruptSource>) {
-        *self.interrupt.lock().unwrap_or_else(PoisonError::into_inner) = interrupt;
+        self.end.set_interrupt(interrupt.map(|source| format!("{source:?}")).as_deref());
     }
 
     /// The firmware time of the panic that ends the thread: the time when it began to unwind, before any call a
@@ -493,12 +551,12 @@ impl FirmwarePort {
         if self.is_released() {
             return None;
         }
-        if self.answers.send(ThreadAnswer::Yield(answer)).is_err() {
+        if !self.end.answer(ThreadAnswer::Yield(answer)) {
             return self.stop();
         }
-        match self.commands.recv() {
-            Ok(ThreadCommand::Resume(resume)) => Some(resume),
-            Ok(ThreadCommand::Stop) | Err(_) => self.stop(),
+        match self.end.command() {
+            ThreadCommand::Resume(resume) => Some(resume),
+            ThreadCommand::Stop => self.stop(),
         }
     }
 
@@ -529,18 +587,15 @@ impl FirmwarePort {
 
 /// The top of a firmware thread: waits for the first resume, runs the body, and turns every unwind into an
 /// answer.
-struct FirmwareThread;
+pub struct FirmwareThread;
 
 impl FirmwareThread {
     /// Runs `body` from the first resume; a `Stop` before it ends the thread without running anything.
-    fn run<B>(port: FirmwarePort, body: B)
+    pub fn run<B>(port: FirmwarePort, body: B)
     where
         B: FnOnce(Rc<FirmwarePort>, Resume),
     {
-        let first = match port.commands.recv() {
-            Ok(ThreadCommand::Resume(resume)) => resume,
-            Ok(ThreadCommand::Stop) | Err(_) => return,
-        };
+        let ThreadCommand::Resume(first) = port.end.command() else { return };
         port.set_now(first.now);
         let port = Rc::new(port);
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| body(Rc::clone(&port), first)));
@@ -550,7 +605,7 @@ impl FirmwareThread {
             Err(payload) => FirmwareThread::message_of(payload.as_ref()),
         };
         // A device that is gone waits for nothing: the answer is dropped with the channel.
-        let _ = port.answers.send(ThreadAnswer::Panicked { message, at: port.time_of_panic() });
+        port.end.answer(ThreadAnswer::Panicked { message, at: port.time_of_panic() });
     }
 
     /// The text of a panic's payload: the message of `panic!`, or a note that it carries no text.
@@ -830,7 +885,7 @@ mod tests {
         let mut link = FirmwareLink::spawn("top.mcu", Duration::from_millis(50), body).expect("the thread starts");
         assert_eq!(link.resume(Script::resume_at(0)), Ok(Script::wait_until(4)));
         let fault = link.resume(Script::resume_at(4)).expect_err("the handler hangs");
-        assert!(matches!(fault, LinkFault::Hang { at: Tick(4), interrupt: Some(InterruptSource::Pin(PinId(3), Edge::Falling)), .. }), "{fault:?}");
+        assert!(matches!(&fault, LinkFault::Hang { at: Tick(4), interrupt: Some(source), .. } if source == "Pin(PinId(3), Falling)"), "{fault:?}");
         let text = fault.to_string();
         assert!(text.contains("after tick 4, inside the handler of the interrupt Pin(PinId(3), Falling) (a loop with no HAL call?)"), "{text}");
         release.send(()).expect("the detached thread still waits");

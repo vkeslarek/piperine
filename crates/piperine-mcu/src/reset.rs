@@ -2,7 +2,8 @@
 //!
 //! A restart stops the firmware's thread, releases every pad, replaces every output still to come, writes a record on
 //! `reset`, and runs the firmware again from its entry; while the supply is under its brown-out level it waits first. The
-//! `static` values of the library keep what they held, where a chip initialises them: the record says so.
+//! `static` values of the firmware start again as on a chip, for each start runs in a copy of the library of its own; only a
+//! firmware linked into the running program keeps them (`crate::firmware_copy`). The record says which.
 
 use piperine_abi::layout::TextLeaf;
 
@@ -43,7 +44,7 @@ impl ResetCause {
 pub struct ResetRecord {
     /// The cause.
     pub cause: ResetCause,
-    /// Whether the `static` values of the firmware were initialised again: only in a process of its own.
+    /// Whether the `static` values of the firmware were initialised again.
     pub cleared: bool,
 }
 

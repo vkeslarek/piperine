@@ -36,7 +36,7 @@ pub use cache::{AbiLibrary, Cache, CacheEntry, CacheLimit, CachedFile, Key, Cach
 pub use compiled::{Compiled, CompiledReport};
 pub use descriptor_check::{DescriptorCheck, ExternalStructure};
 pub use error::TranspileError;
-pub use load::{ExternalLibraries, ExternalLibrary, Loaded, PrivateCopy};
+pub use load::{ExternalLibraries, ExternalLibrary, Loaded};
 pub use linker::Linker;
 pub use rustc::{CompilerSearch, Rustc};
 pub use settings::{Mirror, Settings};

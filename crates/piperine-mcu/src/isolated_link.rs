@@ -113,10 +113,12 @@ impl IsolatedLink {
         let refused = |reason: String| Fault::new(McuFault::FIRMWARE, reason);
         let library = MappedLibrary::containing(address).map_err(refused)?;
         let program = RunnerProgram::find().map_err(refused)?;
-        Ok(Box::new(move || match IsolatedLink::spawn(&program, &library, settings, resolution, watchdog) {
+        let start = move || match IsolatedLink::spawn(&program, &library, settings, resolution, watchdog) {
             Ok(link) => Ok(Box::new(link) as Box<dyn LockstepLink>),
             Err(reason) => Err(Fault::new(McuFault::FIRMWARE, format!("the firmware's process, `{} runner {}`, cannot start: {reason}", program.display(), library.display()))),
-        }))
+        };
+        // A new process has the `static` values of the library as a chip has them after a reset.
+        Ok(FirmwareLauncher { start: Box::new(start), cleared: true })
     }
 
     /// Starts `program` on `library` and tells it how to start the firmware, which runs nothing before its first resume.
@@ -203,12 +205,12 @@ impl Drop for IsolatedLink {
 
 /// The library a piece of code was mapped from.
 #[cfg(target_os = "linux")]
-struct MappedLibrary;
+pub(crate) struct MappedLibrary;
 
 #[cfg(target_os = "linux")]
 impl MappedLibrary {
     /// The file mapped at `address` in this process.
-    fn containing(address: usize) -> Result<PathBuf, String> {
+    pub(crate) fn containing(address: usize) -> Result<PathBuf, String> {
         let maps = std::fs::read_to_string("/proc/self/maps").map_err(|error| format!("the firmware's library is not known: /proc/self/maps: {error}"))?;
         let file = MappedLibrary::file_at(&maps, address).ok_or_else(|| format!("the firmware's library is not known: no file is mapped at {address:#x}"))?;
         if file.is_file() { Ok(file) } else { Err(format!("the firmware's library {} is no longer there", file.display())) }
@@ -272,7 +274,7 @@ impl ServedFirmware {
             let (message, ended) = match link.resume(resume) {
                 Ok(answer) => (LinkMessage::Yield(answer), false),
                 Err(LinkFault::Panicked { message, at }) => (LinkMessage::Panicked { message, at }, true),
-                Err(LinkFault::Hang { at, interrupt, .. }) => (LinkMessage::Hung { at, interrupt: interrupt.map(|source| format!("{source:?}")) }, true),
+                Err(LinkFault::Hang { at, interrupt, .. }) => (LinkMessage::Hung { at, interrupt }, true),
                 Err(fault) => return Err(fault.to_string()),
             };
             message.send(stream).map_err(|error| error.to_string())?;

@@ -7,7 +7,8 @@
 //!
 //! Module map: `tick` (firmware time in ticks of the resolution); `link` (the firmware thread, run between a `Resume` and
 //! its `Yield`, and what the two carry); `link_messages` (the same as bytes, for a firmware in a process of its own);
-//! `isolated_link` (that process); `clock` (`FirmwareClock`: the firmware time and its one wait); `peripheral` (the trait
+//! `isolated_link` (that process); `firmware_copy` (the copy of the library each start of the firmware runs in) and
+//! `copy_bridge` (the link to it); `clock` (`FirmwareClock`: the firmware time and its one wait); `peripheral` (the trait
 //! `Peripheral` and the bus it drives); `peripherals` (one module per hardware function); `simulated` (`Simulated`, what a
 //! firmware is given, and what it has claimed); `drivers` (its capabilities, one module per peripheral); `interrupts`,
 //! `critical_section` and `executor` (handlers, their mask, and futures); `firmware` (`SimulatedFirmware` and the library
@@ -26,12 +27,14 @@
 
 pub mod clock;
 pub mod command;
+pub mod copy_bridge;
 pub mod critical_section;
 pub mod description_check;
 pub mod device;
 pub mod drivers;
 pub mod executor;
 pub mod firmware;
+pub mod firmware_copy;
 pub mod firmware_heap;
 pub mod interrupts;
 pub mod isolated_link;
