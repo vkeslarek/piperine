@@ -312,11 +312,11 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_range_index(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = range;
         let low = match lo {
-            Some(lo) => self.const_count(scope, lo)?,
+            Some(lo) => self.range_bound(scope, lo)?,
             None => 0,
         };
         let high = match hi {
-            Some(hi) => self.const_count(scope, hi)? + u64::from(inclusive),
+            Some(hi) => self.range_bound(scope, hi)?.saturating_add(u64::from(inclusive)),
             None => length,
         };
         if low > high || high > length {
@@ -340,6 +340,18 @@ impl ValueLowering<'_, '_, '_> {
             .collect();
         let range = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
         Some(self.after(statements, range, &origin))
+    }
+
+    /// The value of the bound `bound` of a range index. `None` after `E0104`: the check left it to this instance, where it is below 0 or
+    /// panics.
+    fn range_bound(&mut self, scope: &ElaboratorScope, bound: BodyExpressionId) -> Option<u64> {
+        let folded = self.state.constants.integer(bound).and_then(|at| u64::try_from(at).ok());
+        if folded.is_none() {
+            let span = self.state.design.expression_node(bound).span;
+            let message = "a bound of a range index does not fold: it is negative, divides by zero or panics for these arguments (§1.5.25)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0104", message, span, "not an index"));
+        }
+        folded
     }
 
     /// The tests of a tuple, tuple-struct or struct pattern over `subject` of the aggregate type

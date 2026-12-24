@@ -15,6 +15,12 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
+    /// Binds the param `param` to `value` for the folds of initial values alone (`structure/initial_params.rs`).
+    pub(in crate::elaboration) fn bind_initial_param(&self, bindings: &mut Bindings, param: crate::pom::DeclarationId, value: TypeConstant) {
+        let tree = matches!(value, TypeConstant::Aggregate(_)).then(|| self.imported_tree(value));
+        bindings.bind_initial(param, value, tree);
+    }
+
     /// The constant of the IR's arena that stands for `tree`, a value with a template or a `str` in a part (`structure/templates.rs`): the
     /// number of the tree, the same for two equal ones.
     pub(in crate::elaboration) fn held_constant(&mut self, tree: ConstTree) -> TypeConstant {

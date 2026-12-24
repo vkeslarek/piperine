@@ -554,9 +554,10 @@ fn a_method_with_written_arguments_with_a_type_argument_is_the_argument_the_meth
 
 #[test]
 fn a_method_with_written_arguments_that_conflicts_with_the_argument_or_the_count_is_refused_as_a_function_is() {
-    // `pick::<bool>(1.5)`: the written `T = bool` meets an `f64`, the same E0180 a function's turbofish gives
+    // `pick::<bool>(1.5)`: the written `T = bool` meets an `f64`, so no candidate takes the argument: `E0161`, the code of a method by
+    // the dot (§3.2.18; it was the `E0180` of a function's turbofish until the decision of 2026-12-24)
     let conflict = MethodWrittenArguments::found("fn clash() -> f64 { let g = Gauge { gain: 2.0 }; if g.pick::<bool>(1.5) { 1.0 } else { 0.0 } }", "v(o) +> clash();");
-    assert!(conflict.iter().any(|(code, _)| code == "E0180"), "{conflict:?}");
+    assert!(conflict.iter().any(|(code, _)| code == "E0161"), "{conflict:?}");
     // two arguments for one parameter: E0187, as for a function
     let count = MethodWrittenArguments::found("fn many() -> f64 { let g = Gauge { gain: 2.0 }; g.pick::<f64, f64>(1.5) }", "v(o) +> many();");
     assert!(count.iter().any(|(code, message)| code == "E0187" && message.contains("takes at most 1 generic arguments, found 2")), "{count:?}");

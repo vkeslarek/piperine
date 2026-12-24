@@ -110,12 +110,13 @@ fn option_values_and_their_methods_are_typed() {
     assert_eq!(opt(CheckedType::UnsignedInteger(8)).name(&design), "Option<u8>");
 
     // `None` with nothing to take a type from is `E0181` (§1.4.4: its type is fixed by no position, T175; it was `E0180`), and
-    // `unwrap_or` of another type is a mismatch.
+    // `unwrap_or` of another type is refused at the argument, which no candidate takes: `E0161` (§3.2.18; it was `E0180` until the
+    // decision of 2026-12-24).
     let (src, d) = CheckedSource::body_diagnostics("", "let x = None;");
     assert_eq!(CheckedSource::codes(&d), ["E0181"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "None");
     let (src, d) = CheckedSource::body_diagnostics("", "let o: Option<u8> = Some(1); let x = o.unwrap_or(1.0);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "1.0");
     // A method `Option` has no row for is named with the type (`E0161`, Appendix H rule 1: the
     // `Option` catalogue is complete since `unwrap` is a row).

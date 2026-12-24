@@ -315,5 +315,5 @@ variable's function wrote, and the host reads it by instance path and name.
 3. A trace record is not part of a checkpoint. A restore keeps it, and the host receives the records of
    rejected attempts too, once an acceptance reaches their time.
 4. A trace beside another write never causes a call: the function is called because a solve needs that
-   write. A function whose only writes are traces is called at every iteration, as one that writes nothing
-   is (7.2).
+   write. A function whose only writes are traces is called as one that writes nothing is: at most once
+   per Newton iteration, when the bytes it reads differ from those of its last call (7.2).

@@ -208,7 +208,8 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   REVISAO).
 - **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
   suspended after the step it is taking; a design with no analog
-  unknown is suspended after the next instant that runs. Asked inside the operating point the
+  unknown is suspended after the first instant that runs after the request: the instant the request was made in is not that one
+  (question 40, decided 2026-12-24 by delegation) *(PARA REVISÃO)*. Asked inside the operating point the
   transient begins with, that solve ends: nothing of the transient has happened, no record was
   written, and it is as if it had never been run, with everything the host said before it kept
   (PARA REVISAO). An analysis at the transient's last instant
@@ -340,10 +341,12 @@ edge that does not fit the carrier is `E0802`. Four refusals are the implementat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `P0010` | A `release` of what is not forced (rule 3); `gnd` named as a node to force; a wait or a stop given to an analysis that is no transient. | host |
+| `P0010` | A `release` of what is not forced (rule 3); `gnd` named as a node to force; a wait or a stop given to an analysis that is no transient; a `fourier` run that ends before one period. | host |
 | `P0012` | The state of the session does not take the call (W10). The message names the call, the state and, for a failed session, the failure. | host |
 | `P0013` | A `force` of a node the host did not name before the run. | host |
 | `P0014` | A wait on a carrier or a stream, or a `force` of a carrier, in a run that started with instances fused into one unit (ABI §9.2). A run that starts with a wait, a stop or a forced carrier fuses none. | host |
+
+> **Amendment.** (question 42, decided 2026-12-24 by delegation) §23: `P0010` is the code of a request the run cannot serve, a `fourier` that `finish` ends in its first period included. *(PARA REVISÃO)*
 
 ### 23.2 Optimization
 
@@ -377,7 +380,8 @@ The language already states an optimization problem; the host solves it.
    one above an infeasible one, and any that ran above one that did not; among feasible ones by
    the score `combine` gives, among infeasible ones by the sum of what their constraints miss.
    Each candidate is one run, differentiated by every param of `vary` besides those the request
-   names, and it keeps the stream `checks` whatever the request keeps. At the best candidate so
+   names, and it keeps the stream `checks` whatever the request keeps, for the search alone: the
+   host is shown the streams its request keeps (**PARA REVISAO**). At the best candidate so
    far the margin of each instance that writes a target is taken as a line, and the next
    candidate is the point of a region around it where the lines promise the highest score with
    every constraint met, or, where no point of the region meets them all, the smallest sum of

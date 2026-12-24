@@ -121,6 +121,39 @@ analog for Top {
     has_source: true,
 };
 
+/// Derivatives whose leaves are a node a solve gives and a signal of a child, beside one that follows a signal-flow node: what is printed
+/// changes which signals hold an unknown, and no slope.
+const DERIVATIVES: Printed = Printed {
+    source: "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.7; mag: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc + ac_stim(mag); }
+module Held(p: Electrical) { pub signal w: Electrical; pub signal z: VSignal; }
+analog for Held { v(w) +> 2.0 * v(p); v(z) +> 5.0 * v(p); }
+module Top() {
+    signal a: Electrical;
+    signal x: Electrical;
+    signal e: VSignal;
+    signal instance: Electrical;
+    signal own: Electrical;
+    signal result: Electrical;
+    signal f: Electrical;
+    let v1 = Vsource(a, gnd);
+    let held = Held(a);
+}
+analog for Top {
+    v(x) +> 7.0 * v(a);
+    v(instance) +> ddx(v(held.w) + v(a), v(a));
+    v(own) +> ddx(v(x) + v(a), v(a));
+    v(result) +> ddx(v(held.z) + v(a), v(a));
+    v(e) +> 11.0 * v(a);
+    v(f) +> ddx(v(e), v(a));
+    emit(\"t\", instance: v(instance), own: v(own), result: v(result), f: v(f));
+}
+",
+    entries: &["a", "x", "e", "instance", "own", "result", "f", "held.w", "held.z"],
+    held: &[],
+    has_source: true,
+};
+
 /// What one run gave.
 #[derive(Debug, PartialEq)]
 struct Given {
@@ -226,7 +259,7 @@ impl Printed {
 
 #[test]
 fn a_print_changes_no_operating_point() {
-    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP, &PAST_WITHOUT_UNKNOWN, &PAST_OF_A_NODE] {
+    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP, &PAST_WITHOUT_UNKNOWN, &PAST_OF_A_NODE, &DERIVATIVES] {
         design.assert_one_run("op", &RequestOverrides::default(), design.entries);
     }
 }
@@ -234,14 +267,14 @@ fn a_print_changes_no_operating_point() {
 #[test]
 fn a_print_changes_no_sweep() {
     let sweep = RequestOverrides { sweep: Some("v1.dc".into()), from: Some(0.2), to: Some(0.8), step: Some(0.2), ..RequestOverrides::default() };
-    for design in [&DIODE_CLAMP, &PAST_OF_A_NODE] {
+    for design in [&DIODE_CLAMP, &PAST_OF_A_NODE, &DERIVATIVES] {
         design.assert_one_run("dc", &sweep, design.entries);
     }
 }
 
 #[test]
 fn a_print_changes_no_transient_and_no_analysis_at_its_last_instant() {
-    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP, &PAST_WITHOUT_UNKNOWN, &PAST_OF_A_NODE] {
+    for design in [&WITHOUT_UNKNOWN, &DIODE_CLAMP, &PAST_WITHOUT_UNKNOWN, &PAST_OF_A_NODE, &DERIVATIVES] {
         design.assert_one_run("transient", &RequestOverrides { stop: Some(1e-6), ..RequestOverrides::default() }, design.entries);
     }
 }

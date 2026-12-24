@@ -132,6 +132,8 @@ The words **MUST**, **MUST NOT**, **SHALL**, **SHOULD** and **MAY** are used as 
    conforming implementation never raises one for a model the specification accepts, except as
    these two codes say.
 
+> **Amendment.** (question 27, decided 2026-12-24 by delegation) §0.3 rule 4: which token of the construct a diagnostic marks is the implementation's choice. *(PARA REVISÃO)*
+
    | Code | Means |
    | --- | --- |
    | `P0001` | the form is **valid by this specification and not implemented**: the implementation refuses it by name. It is raised for no form the specification forbids (a forbidden form has its own `Eppnn`, never `P0001`) |

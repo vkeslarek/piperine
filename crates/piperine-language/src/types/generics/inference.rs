@@ -1129,8 +1129,8 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// An argument that cannot be the type its parameter declares, while a parameter of the call is still open, is the mismatch
-    /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, not an `N` nothing gives): the open parameter is the
-    /// consequence. What is no carrier, given for one of a nature the bound writes (`N: Discrete<f64>`), is the unsatisfied bound, `E0187`.
+    /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, `misfit_code`, not an `N` nothing gives): the open
+    /// parameter is the consequence. What is no carrier, given for one of a nature the bound writes (`N: Discrete<f64>`), is the unsatisfied bound, `E0187`.
     /// `None` after the diagnostic.
     pub(in crate::types) fn refuse_misfit_argument(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
         if inference.open().is_empty() {
@@ -1151,7 +1151,8 @@ impl GenericsSolver<'_, '_> {
                     return None;
                 }
                 let message = format!("mismatched types: expected `{}`, found `{}`", declared.name(self.state.design), found.name(self.state.design));
-                self.coded(file, "E0180", span, message, "the argument does not fit the parameter");
+                let code = self.expressions().misfit_code(arg.value);
+                self.coded(file, code, span, message, "the argument does not fit the parameter");
                 return None;
             }
         }

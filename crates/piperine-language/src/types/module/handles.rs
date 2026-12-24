@@ -12,12 +12,12 @@ use std::rc::Rc;
 
 use crate::evaluation::StructureUse;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, Design, PatternId, PomResolution, BodyStatementKind};
 
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
 use crate::types::GenericBound;
-use crate::types::{CheckedType, Length};
+use crate::types::{Callee, CheckedType, Length};
 
 /// The expressions and statements of each declaration, in the order of the design's arenas, found by one walk of them: the
 /// uses of a function's handles are read from its own, not from every node of the design.
@@ -388,25 +388,74 @@ impl ModuleTyping<'_, '_> {
     /// another such choice.
     fn is_probe_choice(&self, expr: BodyExpressionId) -> bool {
         let chooses = matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::If { else_: Some(_), .. } | BodyExpressionKind::Match { .. });
-        chooses && self.stands_in_a_probe(expr)
+        chooses && self.stands_in_a_probe(expr, 0)
     }
 
     /// Whether the value of `expr` is read by a probe or by a function that reads its past and nothing else: it is a node argument of
-    /// it, through parentheses, blocks and the arms of choices.
-    fn stands_in_a_probe(&self, expr: BodyExpressionId) -> bool {
+    /// it, through parentheses, blocks, the arms of choices and the `let`s that name it, `depth` of them so far. A name given to a
+    /// function, or by one, is read there.
+    fn stands_in_a_probe(&self, expr: BodyExpressionId, depth: usize) -> bool {
         let design = self.state.design;
-        if design.enclosing_statement(expr).is_some_and(|statement| !matches!(design.statement_node(statement).kind, BodyStatementKind::Expression { semi: false, .. })) {
-            return false;
+        match design.enclosing_statement(expr).map(|statement| &design.statement_node(statement).kind) {
+            None | Some(BodyStatementKind::Expression { semi: false, .. }) => {}
+            Some(BodyStatementKind::Let { pattern, .. }) => return self.name_is_only_probed(*pattern, expr, depth),
+            Some(_) => return false,
         }
-        let Some(parent) = design.parent_expression(expr) else { return false };
+        let Some(parent) = design.parent_expression(expr) else {
+            // a name a function gives is judged where the call of it is lowered, as the choice written there is
+            let given = depth > 0 && matches!(design.declaration_data(design.expression_node(expr).owner).kind, DeclarationKind::Fn(_));
+            return given || self.body_let_of(expr).is_some_and(|pattern| self.name_is_only_probed(pattern, expr, depth));
+        };
         match &design.expression_node(parent).kind {
-            BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => self.stands_in_a_probe(parent),
+            BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => self.stands_in_a_probe(parent, depth),
+            BodyExpressionKind::Return(_) => depth > 0,
             BodyExpressionKind::Call { callee, .. } if *callee != expr && !self.is_contributed_to(parent) => match &design.expression_node(*callee).kind {
-                BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().is_some_and(|segment| design.probe_role(segment.resolution).is_some()) || design.carrier_arguments(parent).contains(&expr),
+                BodyExpressionKind::Path(path) => {
+                    // a function given a name of the node makes no structure: what it reads is judged where it is lowered, as for the choice
+                    // written in the call
+                    let named = depth > 0 && matches!(self.state.result.callee(parent), Some(Callee::Function(_)));
+                    named || design.path_node(*path).segments.last().is_some_and(|segment| design.probe_role(segment.resolution).is_some()) || design.carrier_arguments(parent).contains(&expr)
+                }
                 _ => false,
             },
             _ => false,
         }
+    }
+
+    /// The pattern of the `let` of a module's body whose value is `value`.
+    fn body_let_of(&self, value: BodyExpressionId) -> Option<PatternId> {
+        let owner = self.state.design.expression_node(value).owner;
+        match &self.state.design.declaration_data(owner).kind {
+            DeclarationKind::Let(data) if data.value == value => Some(data.pattern),
+            _ => None,
+        }
+    }
+
+    /// Whether every use of the name `pattern` gives the node `value` chooses is one of a probe: naming a node makes no structure, so
+    /// the name is judged where it is read (§1.4.7). A value that assigns a local as it chooses is not followed: the choice is read
+    /// where the name is, and the assignment would run there. Nor is a bundle, which is hardware chosen at elaboration (§7 rule 9).
+    fn name_is_only_probed(&self, pattern: PatternId, value: BodyExpressionId, depth: usize) -> bool {
+        let design = self.state.design;
+        let BodyPatternKind::Identifier { binding, sub: None, .. } = design.pattern_node(pattern).kind else { return false };
+        if depth >= Design::DEEPEST_REFERENCE || self.state.result.value_type(value).is_some_and(|ty| self.is_bundle_type(ty)) {
+            return false;
+        }
+        let mut within = Vec::new();
+        crate::pom::BodyWalk::new(design).descendants_depth_first(value, &mut within);
+        if within.iter().any(|part| matches!(design.expression_node(*part).kind, BodyExpressionKind::Assign { .. })) {
+            return false;
+        }
+        (0..design.expression_count() as u32).map(BodyExpressionId).filter(|used| self.names(*used, binding)).all(|used| self.stands_in_a_probe(used, depth + 1))
+    }
+
+    /// Whether `expr` is a use of the `let` `binding`: its name, or a read of it through an instance.
+    fn names(&self, expr: BodyExpressionId, binding: DeclarationId) -> bool {
+        let named = match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution),
+            BodyExpressionKind::Field { resolution, .. } => Some(*resolution),
+            _ => None,
+        };
+        matches!(named, Some(PomResolution::Declaration(read)) if read == binding)
     }
 
     /// Whether `call` is the target of a contribution, where a probe names the branch contributed to: structure, not a read.

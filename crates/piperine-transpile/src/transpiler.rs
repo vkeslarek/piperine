@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use piperine_ir::{Body, BodyId, Broken, Ir};
+use piperine_ir::{Body, BodyId, Broken, CompileStack, Ir};
 use piperine_plan::{BodyPlan, DerivePlan, FusionPlan, GradientReads};
 
 use crate::abi_source::AbiSource;
@@ -59,6 +59,11 @@ impl Transpiler {
     /// [`Transpiler::new`] for a run with gradients: the functions declare partials against `reads` too. With no read it is
     /// `new`, to the byte.
     pub fn differentiated(ir: Arc<Ir>, reads: GradientReads) -> Result<Transpiler, TranspileError> {
+        CompileStack::run(|| Transpiler::planned(ir, reads))
+    }
+
+    /// [`Transpiler::differentiated`], on the stack of a compile.
+    fn planned(ir: Arc<Ir>, reads: GradientReads) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
             return Err(TranspileError::Rejected(entries));
@@ -144,7 +149,7 @@ impl Transpiler {
             return Ok(printed.clone());
         }
         self.prints.fetch_add(1, Ordering::Relaxed);
-        let printed = LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound)?;
+        let printed = CompileStack::run(|| LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound))?;
         Ok(self.printed.get_or_init(|| printed).clone())
     }
 

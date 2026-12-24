@@ -21,11 +21,14 @@ fn an_empty_module_is_an_empty_body() {
 
 #[test]
 fn a_node_initial_value_that_reads_a_param_is_folded_per_variant() {
-    // AS-15 AC 2 (it was `P0001` before `analog-structure` T34): the param is structural, so the body
-    // variant `Top~p=1.0` holds the value of `p` as the node's initial value.
+    // AS-15 AC 2 (it was `P0001` before `analog-structure` T34): the param is a key of the body, so the
+    // variant `Top~p=1.0` holds the value of `p` as the node's initial value; it is not structural, since no initial value makes a
+    // param so (§8.1.2, decision of 2026-12-24)
     let ir = SourceElaboration::ir("module Top() { p: f64 = 1.0; signal n: Electrical = p; }", "Top");
     let top = ir.bodies().find(|b| b.name() == "Top~p=1.0").expect("the variant of p = 1.0");
     assert_eq!(top.nodes().iter().map(|n| n.initial_value).collect::<Vec<_>>(), [Some(piperine_ir::IrReal::new(1.0))], "n starts at the value of p");
+    assert!(!top.params()[0].structural, "an initial value makes no param structural");
+    assert_eq!(top.initial_params(), ["p"], "the initial value took the value of p");
 }
 
 #[test]

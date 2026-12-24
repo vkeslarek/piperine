@@ -265,8 +265,10 @@ digital for DeltaSigma1 {
 | Unchanged `bit` | A commit of the value already held changes nothing. No jump; the instant is still a time point. |
 | Falling edge | No reaction fires and `analog` does not read `clk`. Not a time point (guarded instant). |
 | `Dc` | Nothing is held outside a transient's operating point. The solve is singular and names `x` (§16). |
-| `Ac`, `Noise` | Their operating point is an equilibrium solve with nothing held: they fail the same way. This also holds when run at a transient's last instant (§16.4.2). The loop's response needs a periodic analysis (§16.3, G.30). |
+| `Ac`, `Noise` | Their operating point is an equilibrium solve with nothing held: they fail the same way. Run at a transient's last instant they solve no point: they are linearized around the transient's final solution and have a response (§16.4 rule 2). The response of the loop needs a periodic analysis (§16.3, G.30). |
 | Gradients | `bit` is not real: it carries no sensitivity and acts through event times only (§23.3.4). |
+
+> **Amendment.** (question 56, decided 2026-12-24 by delegation) D.5: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there. *(PARA REVISÃO)*
 
 ## D.6 Switched-capacitor integrator
 

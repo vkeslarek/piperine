@@ -118,6 +118,10 @@ pub struct BodyData {
     /// The params of children whose value a read of this body took at elaboration.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) frozen_params: Vec<FrozenParam>,
+    /// The names of the params an initial value of this body reads and that are not `structural` (§8.1.2): the initial value holds the
+    /// one they had at elaboration, so another value before a run is another body, and a write during a run changes no initial value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) initial_params: Vec<String>,
     /// The ammeters `p.inflow()` adds, one per port read so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) inflows: Vec<Inflow>,

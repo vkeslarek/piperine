@@ -219,6 +219,46 @@ module Top() {
 digital for Top { on settle() { emit(\"moves\", value: v(a)); emit(\"stands\", value: v(b)); } }
 ";
 
+/// The margin of a drain that `c` moves by 4.36e-4 V/F, far under a rounding, beside a node that it moves by 1.3675e9 V/F.
+const STILL_BESIDE_MOVING: &str = "\
+module Level(p: Electrical) { at: f64 = 0.0; slope: f64 = 0.0; c: f64 = 0.0; }
+analog for Level { v(p) +> at + slope * c; }
+module Top() {
+    c: f64 = 1p;
+    signal drain: Electrical;
+    signal early: Electrical;
+    let first = Level(drain) { at: 1.404546, slope: 436u, c };
+    let second = Level(early) { at: 0.62, slope: 1.3675e9, c };
+}
+digital for Top {
+    on at(1u) { emit(\"margin\", gain: (1.415343 - v(drain)) / 1m / 10.0 - 1.0, speed: v(early)); }
+}
+";
+
+/// The duty of a controller at `kd = 0`, inside its clamp, computed again once what it gave has moved a node by a little.
+const DUTY_INSIDE_ITS_CLAMP: &str = "\
+module Level(p: Electrical) { at: f64 = 0.0; }
+analog for Level { v(p) +> at; }
+module Follow(p: Electrical, in duty: Bit<f64>) { }
+analog for Follow { v(p) +> 1u * duty; }
+module Top() {
+    kd: f64 = 0.0;
+    signal rail: Electrical;
+    signal output: Electrical;
+    signal duty: Bit<f64> = 0.0;
+    let supply = Level(rail) { at: 15.0 };
+    let follow = Follow(output, duty);
+}
+digital for Top {
+    on at(1u) || at(2u) {
+        let next = (6.6m - kd * 1.85m).clamp(0.0, 0.9);
+        emit(\"duty\", next: next);
+        duty <- next;
+    }
+    on at(3u) { emit(\"corner\", next: (kd * 1.85m).clamp(0.0, 0.9)); }
+}
+";
+
 /// A design written to a directory of its own, and a request of it.
 struct WrittenDesign {
     /// The directory, removed when the test ends.
@@ -245,6 +285,12 @@ impl WrittenDesign {
     /// The operating point of `Top` with `gradients` and `excluded`.
     fn point(&self, gradients: &[&str], excluded: &[&str]) -> RunSpec {
         self.spec(RequestOverrides { analysis: Some("op".into()), gradients: Written::list(gradients), exclude_gradients: Written::list(excluded), ..RequestOverrides::default() })
+    }
+
+    /// The transient to `stop` with the gradients by `param`, run.
+    fn transient(&self, stop: f64, param: &str) -> GradientRun {
+        let spec = self.spec(RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), gradients: Written::list(&[param]), ..RequestOverrides::default() });
+        GradientRun::of(Session::open(&self.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")))
     }
 
     /// The metadata of the design for `spec`, for which nothing may compile.
@@ -774,4 +820,27 @@ fn a_derived_param_whose_function_refuses_far_values_keeps_its_derivative() {
     let [moves, stands] = run.entries() else { panic!("one entry of each record: {:?}", run.entries()) };
     GradientRun::entry_holds(moves, 3.0);
     GradientRun::entry_holds(stands, 0.0);
+}
+
+#[test]
+fn a_margin_of_a_node_that_stands_still_has_a_gradient_beside_one_that_moves() {
+    let run = WrittenDesign::of(STILL_BESIDE_MOVING).transient(3e-6, "c");
+    let [gain, speed] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
+    GradientRun::entry_holds(speed, 1.3675e9);
+    // by hand -4.36e-4 / 1e-3 / 10 = -0.0436, told to one rounding of the drain, 2.2e-16 V, written 100 times as large over the 5.2e-13 F
+    // between the two ends of a quarter of the param
+    let found = gain.value.as_ref().unwrap_or_else(|missing| panic!("{missing}"));
+    assert!((found + 0.0436).abs() <= 100.0 * f64::EPSILON / 5.2e-13 + 0.0436, "{found:e}");
+}
+
+#[test]
+fn a_clamp_that_a_param_of_zero_does_not_reach_is_no_corner() {
+    // the duty is 6.6e-3 - 1.85e-3 kd until it is clamped at `kd = 3.57`: -1.85e-3 at both instants. At the second the param has moved the
+    // output alone, by 1.85e-9 V, so a change of 8e9 would move a node by the 15 V of the rail
+    let run = WrittenDesign::of(DUTY_INSIDE_ITS_CLAMP).transient(4e-6, "kd");
+    let [first, second, corner] = run.entries() else { panic!("one entry of each record: {:?}", run.entries()) };
+    GradientRun::entry_holds(first, -1.85e-3);
+    GradientRun::entry_holds(second, -1.85e-3);
+    // where the clamp is at 0 it is a corner
+    assert_eq!(corner.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{corner:?}");
 }

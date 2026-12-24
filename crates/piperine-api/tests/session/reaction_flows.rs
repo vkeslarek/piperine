@@ -73,6 +73,17 @@ fn a_guard_reads_the_flow_of_a_branch() {
 }
 
 #[test]
+fn a_condition_of_an_event_reads_the_flow_of_a_branch() {
+    // §13 rule 9: a probe stands beside an event in the head; at 1 ms `i(q)` is 1 through the unit resistor and 1.5 into the source of 500 t
+    for (contribution, below, above) in [("i(q) +> v(q);", 0.5, 1.5), ("v(q) +> 500.0 * now();", 1.25, 1.75)] {
+        let reaction = |limit: f64| format!("on at(1m) && i(q) > {limit:?} {{ emit(\"read\", c: now()); }}");
+        let fired = ReadFlow::records(contribution, &reaction(below));
+        assert!(matches!(fired[..], [at] if (at - 1e-3).abs() < 1e-9), "{contribution} {below}: {fired:?}");
+        assert_eq!(ReadFlow::records(contribution, &reaction(above)), Vec::<f64>::new(), "{contribution} {above}");
+    }
+}
+
+#[test]
 fn a_reaction_reads_the_flow_of_a_branch_that_flows_alone_contribute_to() {
     ReadFlow::assert_reads("i(q) +> v(q);", "i(q)", 1.0);
     ReadFlow::assert_reads("i(q) +> v(q);", "i(p, q)", 1.0);

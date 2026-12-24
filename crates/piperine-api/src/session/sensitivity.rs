@@ -34,6 +34,9 @@ impl<'s> SensitivityRunner<'s> {
             if let Probe::OperatingPointVariable { instance, name, is_signal: true, .. } = probe {
                 keys.push(probe.label());
                 variables.push(VariableOutput { instance: instance.clone(), name: name.clone(), label: probe.label() });
+            } else if probe.is_ground() {
+                // the potential of ground is 0 whatever the params are: there is nothing to differentiate
+                keys.push(probe.label());
             } else if terms.is_empty() {
                 let net = Session::net_of(&nets, probe)?;
                 keys.push(net.label().to_string());
