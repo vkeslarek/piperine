@@ -83,7 +83,8 @@ pub trait ProvidesSpi: Chip {
 
 /// A chip with a serial port.
 pub trait ProvidesUart: Chip {
-    /// The port.
+    /// The port. The kind of its error for a fault of the line (a wrong stop bit or parity, a byte lost to a full buffer) is
+    /// `Other`, and the error names the fault in its `Debug` and `Display`.
     type Uart: embedded_io::Read + embedded_io::Write + embedded_io::ReadReady + embedded_io::WriteReady;
 
     /// Takes the port and the pins of `pins`.

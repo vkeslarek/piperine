@@ -8,6 +8,7 @@ use piperine_embedded::configuration_error::ConfigError;
 use piperine_embedded::{io, io_06, io_async, io_async_06};
 
 use crate::drivers::DriverHandle;
+use crate::drivers::serial_fault::SerialFault;
 use crate::drivers::uart::{SimulatedUart, SimulatedUartReceiver, SimulatedUartSender};
 use crate::peripherals::uart_port::UartPort;
 use crate::simulated::Simulated;
@@ -34,12 +35,12 @@ impl DriverHandle<UartPort> {
 
 impl io_async::Read for SimulatedUart {
     /// Waits for a byte, then gives those there are.
-    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::ErrorKind> {
+    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
         if buffer.is_empty() {
             return Ok(0);
         }
         if !self.handle().arrival().await {
-            return Err(io::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io::Read::read(self, buffer)
     }
@@ -47,9 +48,9 @@ impl io_async::Read for SimulatedUart {
 
 impl io_async::BufRead for SimulatedUart {
     /// Waits for a byte, then gives those there are without taking them.
-    async fn fill_buf(&mut self) -> Result<&[u8], io::ErrorKind> {
+    async fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
         if !self.handle().arrival().await {
-            return Err(io::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io::BufRead::fill_buf(self)
     }
@@ -62,24 +63,24 @@ impl io_async::BufRead for SimulatedUart {
 
 impl io_async::Write for SimulatedUart {
     /// Gives `buffer` to the port.
-    async fn write(&mut self, buffer: &[u8]) -> Result<usize, io::ErrorKind> {
+    async fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.handle().queue(buffer))
     }
 
     /// Waits until every byte is sent.
-    async fn flush(&mut self) -> Result<(), io::ErrorKind> {
-        if self.handle().drained().await { Ok(()) } else { Err(io::ErrorKind::Other) }
+    async fn flush(&mut self) -> Result<(), SerialFault> {
+        if self.handle().drained().await { Ok(()) } else { Err(SerialFault::RunEnded) }
     }
 }
 
 impl io_async::Read for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are.
-    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::ErrorKind> {
+    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
         if buffer.is_empty() {
             return Ok(0);
         }
         if !self.handle().arrival().await {
-            return Err(io::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io::Read::read(self, buffer)
     }
@@ -87,9 +88,9 @@ impl io_async::Read for SimulatedUartReceiver {
 
 impl io_async::BufRead for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are without taking them.
-    async fn fill_buf(&mut self) -> Result<&[u8], io::ErrorKind> {
+    async fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
         if !self.handle().arrival().await {
-            return Err(io::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io::BufRead::fill_buf(self)
     }
@@ -102,24 +103,24 @@ impl io_async::BufRead for SimulatedUartReceiver {
 
 impl io_async::Write for SimulatedUartSender {
     /// Gives `buffer` to the port.
-    async fn write(&mut self, buffer: &[u8]) -> Result<usize, io::ErrorKind> {
+    async fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.handle().queue(buffer))
     }
 
     /// Waits until every byte is sent.
-    async fn flush(&mut self) -> Result<(), io::ErrorKind> {
-        if self.handle().drained().await { Ok(()) } else { Err(io::ErrorKind::Other) }
+    async fn flush(&mut self) -> Result<(), SerialFault> {
+        if self.handle().drained().await { Ok(()) } else { Err(SerialFault::RunEnded) }
     }
 }
 
 impl io_async_06::Read for SimulatedUart {
     /// Waits for a byte, then gives those there are.
-    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io_06::ErrorKind> {
+    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
         if buffer.is_empty() {
             return Ok(0);
         }
         if !self.handle().arrival().await {
-            return Err(io_06::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io_06::Read::read(self, buffer)
     }
@@ -127,9 +128,9 @@ impl io_async_06::Read for SimulatedUart {
 
 impl io_async_06::BufRead for SimulatedUart {
     /// Waits for a byte, then gives those there are without taking them.
-    async fn fill_buf(&mut self) -> Result<&[u8], io_06::ErrorKind> {
+    async fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
         if !self.handle().arrival().await {
-            return Err(io_06::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io_06::BufRead::fill_buf(self)
     }
@@ -142,24 +143,24 @@ impl io_async_06::BufRead for SimulatedUart {
 
 impl io_async_06::Write for SimulatedUart {
     /// Gives `buffer` to the port.
-    async fn write(&mut self, buffer: &[u8]) -> Result<usize, io_06::ErrorKind> {
+    async fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.handle().queue(buffer))
     }
 
     /// Waits until every byte is sent.
-    async fn flush(&mut self) -> Result<(), io_06::ErrorKind> {
-        if self.handle().drained().await { Ok(()) } else { Err(io_06::ErrorKind::Other) }
+    async fn flush(&mut self) -> Result<(), SerialFault> {
+        if self.handle().drained().await { Ok(()) } else { Err(SerialFault::RunEnded) }
     }
 }
 
 impl io_async_06::Read for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are.
-    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io_06::ErrorKind> {
+    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
         if buffer.is_empty() {
             return Ok(0);
         }
         if !self.handle().arrival().await {
-            return Err(io_06::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io_06::Read::read(self, buffer)
     }
@@ -167,9 +168,9 @@ impl io_async_06::Read for SimulatedUartReceiver {
 
 impl io_async_06::BufRead for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are without taking them.
-    async fn fill_buf(&mut self) -> Result<&[u8], io_06::ErrorKind> {
+    async fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
         if !self.handle().arrival().await {
-            return Err(io_06::ErrorKind::Other);
+            return Err(SerialFault::RunEnded);
         }
         io_06::BufRead::fill_buf(self)
     }
@@ -182,13 +183,13 @@ impl io_async_06::BufRead for SimulatedUartReceiver {
 
 impl io_async_06::Write for SimulatedUartSender {
     /// Gives `buffer` to the port.
-    async fn write(&mut self, buffer: &[u8]) -> Result<usize, io_06::ErrorKind> {
+    async fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.handle().queue(buffer))
     }
 
     /// Waits until every byte is sent.
-    async fn flush(&mut self) -> Result<(), io_06::ErrorKind> {
-        if self.handle().drained().await { Ok(()) } else { Err(io_06::ErrorKind::Other) }
+    async fn flush(&mut self) -> Result<(), SerialFault> {
+        if self.handle().drained().await { Ok(()) } else { Err(SerialFault::RunEnded) }
     }
 }
 

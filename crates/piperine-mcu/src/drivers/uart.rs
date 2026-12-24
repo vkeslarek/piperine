@@ -1,8 +1,8 @@
 //! The serial port as `embedded-io` 0.7 and 0.6 and `embedded-hal-nb` have it, whole or in two halves.
 //!
 //! A fault of the line stays with the byte it belongs to: the read that reaches it gives it. `embedded-hal-nb` names the
-//! fault (`FrameFormat`, `Parity`, `Overrun`); the `embedded-io` error of the port is `ErrorKind`, whose kind for any of
-//! them is `Other`.
+//! fault (`FrameFormat`, `Parity`, `Overrun`); the `embedded-io` error of the port is `SerialFault`, which holds that name and
+//! whose kind is `Other` for any of them.
 //!
 //! What a write is given is queued: it never waits for room.
 
@@ -13,6 +13,7 @@ use piperine_embedded::description::{PeripheralKind, PinFunction};
 use piperine_embedded::{hal_nb::serial, io, io_06, nb};
 
 use crate::drivers::DriverHandle;
+use crate::drivers::serial_fault::SerialFault;
 use crate::peripheral::PadIndex;
 use crate::peripherals::uart_port::UartPort;
 use crate::simulated::{Claim, Simulated};
@@ -167,20 +168,20 @@ impl SimulatedUartSender {
 }
 
 impl io::ErrorType for SimulatedUart {
-    type Error = io::ErrorKind;
+    type Error = SerialFault;
 }
 
 impl io::Read for SimulatedUart {
     /// Waits for a byte, then gives those there are.
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::ErrorKind> {
-        self.receiver.receive(buffer).map_err(|_| io::ErrorKind::Other)
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
+        self.receiver.receive(buffer).map_err(SerialFault::Line)
     }
 }
 
 impl io::BufRead for SimulatedUart {
     /// Waits for a byte, then gives those there are without taking them.
-    fn fill_buf(&mut self) -> Result<&[u8], io::ErrorKind> {
-        self.receiver.fill().map_err(|_| io::ErrorKind::Other)
+    fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
+        self.receiver.fill().map_err(SerialFault::Line)
     }
 
     /// Takes `amount` bytes.
@@ -191,19 +192,19 @@ impl io::BufRead for SimulatedUart {
 
 impl io::ReadReady for SimulatedUart {
     /// Whether a read would not wait.
-    fn read_ready(&mut self) -> Result<bool, io::ErrorKind> {
+    fn read_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.receiver.waiting())
     }
 }
 
 impl io::Write for SimulatedUart {
     /// Gives `buffer` to the port.
-    fn write(&mut self, buffer: &[u8]) -> Result<usize, io::ErrorKind> {
+    fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.sender.accept(buffer))
     }
 
     /// Waits until every byte is sent.
-    fn flush(&mut self) -> Result<(), io::ErrorKind> {
+    fn flush(&mut self) -> Result<(), SerialFault> {
         self.sender.drain();
         Ok(())
     }
@@ -211,26 +212,26 @@ impl io::Write for SimulatedUart {
 
 impl io::WriteReady for SimulatedUart {
     /// Whether a write would not wait.
-    fn write_ready(&mut self) -> Result<bool, io::ErrorKind> {
+    fn write_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.sender.roomy())
     }
 }
 
 impl io::ErrorType for SimulatedUartReceiver {
-    type Error = io::ErrorKind;
+    type Error = SerialFault;
 }
 
 impl io::Read for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are.
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::ErrorKind> {
-        self.receive(buffer).map_err(|_| io::ErrorKind::Other)
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
+        self.receive(buffer).map_err(SerialFault::Line)
     }
 }
 
 impl io::BufRead for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are without taking them.
-    fn fill_buf(&mut self) -> Result<&[u8], io::ErrorKind> {
-        self.fill().map_err(|_| io::ErrorKind::Other)
+    fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
+        self.fill().map_err(SerialFault::Line)
     }
 
     /// Takes `amount` bytes.
@@ -241,23 +242,23 @@ impl io::BufRead for SimulatedUartReceiver {
 
 impl io::ReadReady for SimulatedUartReceiver {
     /// Whether a read would not wait.
-    fn read_ready(&mut self) -> Result<bool, io::ErrorKind> {
+    fn read_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.waiting())
     }
 }
 
 impl io::ErrorType for SimulatedUartSender {
-    type Error = io::ErrorKind;
+    type Error = SerialFault;
 }
 
 impl io::Write for SimulatedUartSender {
     /// Gives `buffer` to the port.
-    fn write(&mut self, buffer: &[u8]) -> Result<usize, io::ErrorKind> {
+    fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.accept(buffer))
     }
 
     /// Waits until every byte is sent.
-    fn flush(&mut self) -> Result<(), io::ErrorKind> {
+    fn flush(&mut self) -> Result<(), SerialFault> {
         self.drain();
         Ok(())
     }
@@ -265,26 +266,26 @@ impl io::Write for SimulatedUartSender {
 
 impl io::WriteReady for SimulatedUartSender {
     /// Whether a write would not wait.
-    fn write_ready(&mut self) -> Result<bool, io::ErrorKind> {
+    fn write_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.roomy())
     }
 }
 
 impl io_06::ErrorType for SimulatedUart {
-    type Error = io_06::ErrorKind;
+    type Error = SerialFault;
 }
 
 impl io_06::Read for SimulatedUart {
     /// Waits for a byte, then gives those there are.
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io_06::ErrorKind> {
-        self.receiver.receive(buffer).map_err(|_| io_06::ErrorKind::Other)
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
+        self.receiver.receive(buffer).map_err(SerialFault::Line)
     }
 }
 
 impl io_06::BufRead for SimulatedUart {
     /// Waits for a byte, then gives those there are without taking them.
-    fn fill_buf(&mut self) -> Result<&[u8], io_06::ErrorKind> {
-        self.receiver.fill().map_err(|_| io_06::ErrorKind::Other)
+    fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
+        self.receiver.fill().map_err(SerialFault::Line)
     }
 
     /// Takes `amount` bytes.
@@ -295,19 +296,19 @@ impl io_06::BufRead for SimulatedUart {
 
 impl io_06::ReadReady for SimulatedUart {
     /// Whether a read would not wait.
-    fn read_ready(&mut self) -> Result<bool, io_06::ErrorKind> {
+    fn read_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.receiver.waiting())
     }
 }
 
 impl io_06::Write for SimulatedUart {
     /// Gives `buffer` to the port.
-    fn write(&mut self, buffer: &[u8]) -> Result<usize, io_06::ErrorKind> {
+    fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.sender.accept(buffer))
     }
 
     /// Waits until every byte is sent.
-    fn flush(&mut self) -> Result<(), io_06::ErrorKind> {
+    fn flush(&mut self) -> Result<(), SerialFault> {
         self.sender.drain();
         Ok(())
     }
@@ -315,26 +316,26 @@ impl io_06::Write for SimulatedUart {
 
 impl io_06::WriteReady for SimulatedUart {
     /// Whether a write would not wait.
-    fn write_ready(&mut self) -> Result<bool, io_06::ErrorKind> {
+    fn write_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.sender.roomy())
     }
 }
 
 impl io_06::ErrorType for SimulatedUartReceiver {
-    type Error = io_06::ErrorKind;
+    type Error = SerialFault;
 }
 
 impl io_06::Read for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are.
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io_06::ErrorKind> {
-        self.receive(buffer).map_err(|_| io_06::ErrorKind::Other)
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SerialFault> {
+        self.receive(buffer).map_err(SerialFault::Line)
     }
 }
 
 impl io_06::BufRead for SimulatedUartReceiver {
     /// Waits for a byte, then gives those there are without taking them.
-    fn fill_buf(&mut self) -> Result<&[u8], io_06::ErrorKind> {
-        self.fill().map_err(|_| io_06::ErrorKind::Other)
+    fn fill_buf(&mut self) -> Result<&[u8], SerialFault> {
+        self.fill().map_err(SerialFault::Line)
     }
 
     /// Takes `amount` bytes.
@@ -345,23 +346,23 @@ impl io_06::BufRead for SimulatedUartReceiver {
 
 impl io_06::ReadReady for SimulatedUartReceiver {
     /// Whether a read would not wait.
-    fn read_ready(&mut self) -> Result<bool, io_06::ErrorKind> {
+    fn read_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.waiting())
     }
 }
 
 impl io_06::ErrorType for SimulatedUartSender {
-    type Error = io_06::ErrorKind;
+    type Error = SerialFault;
 }
 
 impl io_06::Write for SimulatedUartSender {
     /// Gives `buffer` to the port.
-    fn write(&mut self, buffer: &[u8]) -> Result<usize, io_06::ErrorKind> {
+    fn write(&mut self, buffer: &[u8]) -> Result<usize, SerialFault> {
         Ok(self.accept(buffer))
     }
 
     /// Waits until every byte is sent.
-    fn flush(&mut self) -> Result<(), io_06::ErrorKind> {
+    fn flush(&mut self) -> Result<(), SerialFault> {
         self.drain();
         Ok(())
     }
@@ -369,7 +370,7 @@ impl io_06::Write for SimulatedUartSender {
 
 impl io_06::WriteReady for SimulatedUartSender {
     /// Whether a write would not wait.
-    fn write_ready(&mut self) -> Result<bool, io_06::ErrorKind> {
+    fn write_ready(&mut self) -> Result<bool, SerialFault> {
         Ok(self.roomy())
     }
 }
