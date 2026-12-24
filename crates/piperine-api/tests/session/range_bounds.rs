@@ -35,10 +35,14 @@ impl RangeDesign {
         assert_eq!(found, wanted.iter().map(|value| TableCell::Integer(*value)).collect::<Vec<_>>(), "{text}");
     }
 
-    /// Asserts that `text` is refused with `code`.
+    /// Asserts that `text` is refused with diagnostics of the code `code` and no other.
     fn assert_refused(text: &str, code: &str) {
         match RangeDesign::values(text, &[]) {
-            Err(failure) => assert!(failure.to_string().contains(code), "{text}\nwanted {code}: {failure}"),
+            Err(Failure::Diagnostics { found, .. }) => {
+                let said: Vec<String> = found.iter().map(|found| format!("{} {}", found.diagnostic.code, found.diagnostic.message)).collect();
+                assert!(!said.is_empty() && said.iter().all(|line| line.starts_with(code)), "{text}\nwanted {code}: {said:?}");
+            }
+            Err(failure) => panic!("{text}\n{code}, found {failure}"),
             Ok(found) => panic!("{text}\n{code}, found {found:?}"),
         }
     }
@@ -92,8 +96,8 @@ fn a_range_with_a_param_bound_connects_a_port_of_its_length() {
     let top = |n: u8| format!("module Top() {{ n: usize = {n}; signal b: [Bit<u8>; 4] = [1, 2, 3, 4]; signal q: Bit<u8>; let p = Pair(b[1..n], q); }}");
     RangeDesign::assert_values(&top(3), &["q"], &[5]);
     // [2] and [2, 3, 4] are no array of 2
-    RangeDesign::assert_refused(&top(2), "E0");
-    RangeDesign::assert_refused(&top(4), "E0");
+    RangeDesign::assert_refused(&top(2), "E0180");
+    RangeDesign::assert_refused(&top(4), "E0180");
 }
 
 #[test]
@@ -109,6 +113,6 @@ fn a_range_outside_its_array_is_refused_where_it_is_instantiated() {
 
 #[test]
 fn a_bound_the_run_computes_is_refused() {
-    let top = "fn two(n: usize) -> u8 { let b = [1u8, 2, 3, 4]; total(b[1..n]) }\nmodule Top() { signal y: Bit<u8> = 0; }\ndigital for Top { on init() { y <- two(2); } }";
+    let top = "fn two(n: usize) -> u8 { let b = [1u8, 2, 3, 4]; let part = b[1..n]; part[0] }\nmodule Top() { signal y: Bit<u8> = 0; }\ndigital for Top { on init() { y <- two(2); } }";
     RangeDesign::assert_refused(top, "E0188");
 }
