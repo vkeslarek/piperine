@@ -124,16 +124,18 @@ enum CopiedPart<'a> {
     /// The value of an input: a write of a local that is not among these, which the inputs depend on, is left out, and so is a
     /// contribution, a record or a step bound.
     Input(&'a BTreeSet<u32>),
-    /// The records, with what they need (`record_order.rs`).
+    /// The records, or one value, with what they need (`record_order.rs`, `statement_parts.rs`).
     Records(CopiedRecords<'a>),
 }
 
-/// The records a copy is made for.
+/// The records, or the one value, a copy is made for.
 pub(super) struct CopiedRecords<'a> {
     /// The statements copied.
     pub(super) kept: &'a BTreeSet<LoweredStmt>,
     /// The locals that are flow sums, which the copy adds nothing to.
     pub(super) flows: &'a [u32],
+    /// Whether the copy writes the records.
+    pub(super) records: bool,
 }
 
 /// The code a copy is made of: the locals it binds take new places.
@@ -175,8 +177,13 @@ impl<'a> CopiedCode<'a> {
         }
     }
 
+    /// Whether the copy writes the records of the code.
+    fn records(&self) -> bool {
+        matches!(&self.part, CopiedPart::Records(CopiedRecords { records: true, .. }))
+    }
+
     /// The place of `local` in the copy.
-    fn place(&self, local: u32) -> u32 {
+    pub(super) fn place(&self, local: u32) -> u32 {
         self.bound.get(&local).or_else(|| self.shadows.get(&local)).copied().unwrap_or(local)
     }
 }
@@ -860,8 +867,8 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The copies in `code` of the statements among `statements` that compute what an input reads: a contribution, a record and
-    /// a step bound are written once, where they stand. In a copy of the records they are the records, what computes what those read,
-    /// and what holds one of them, evaluated for it alone.
+    /// a step bound are written once, where they stand. In a copy of the records, or of one value, they are what computes it, and what
+    /// holds a part of that, evaluated for it alone.
     pub(super) fn copy_statements(&mut self, scope: &mut ElaboratorScope, code: &mut CopiedCode, statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
         let mut copies = Vec::new();
         for id in statements {
@@ -882,14 +889,14 @@ impl AnalogLowering<'_, '_, '_> {
                     Statement::Assign { place: Place { local: code.place(place.local), path }, operator, value }
                 }
                 Statement::Expression(expression) => Statement::Expression(self.copy_expression(scope, code, expression)),
-                mut record @ Statement::Trace { .. } if matches!(code.part, CopiedPart::Records(_)) => {
+                mut record @ Statement::Trace { .. } if code.records() => {
                     for field in record.operands_mut() {
                         *field = self.copy_expression(scope, code, *field);
                     }
                     record
                 }
                 other if matches!(code.part, CopiedPart::Records(_)) => {
-                    for operand in other.operands().into_iter().filter(|operand| self.writes_record(*operand)).collect::<Vec<_>>() {
+                    for operand in other.operands().into_iter().filter(|operand| self.holds_taken(code, *operand)).collect::<Vec<_>>() {
                         let copy = self.copy_expression(scope, code, operand);
                         copies.push(self.evaluated(scope, copy));
                     }
@@ -900,6 +907,12 @@ impl AnalogLowering<'_, '_, '_> {
             copies.push(self.statement(copy));
         }
         copies
+    }
+
+    /// Whether a statement `code` takes stands in the expression `id`.
+    fn holds_taken(&self, code: &CopiedCode, id: LoweredExpr) -> bool {
+        let inside = SiteUses::expressions_in(&self.state.builder, id);
+        inside.into_iter().filter_map(|at| self.state.builder.expression_kind(at)).flat_map(Expression::statements).any(|statement| code.takes(*statement))
     }
 
     /// A new place for `local`, which the copied code binds.
