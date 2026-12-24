@@ -147,6 +147,8 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Gmin
             | PlanSource::SourceScale
             | PlanSource::Time
+            | PlanSource::Reached(_)
+            | PlanSource::Resolution
             | PlanSource::Frequency => {
                 format!("let {name} = {};", access.real(i))
             }

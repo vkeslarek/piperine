@@ -205,6 +205,8 @@ pub enum PlanSource {
     Crossed(u32),
     /// The `CHANGED` byte of the pin the timer of guarded `at` event `k` fires.
     Timer(u32),
+    /// The time the timer of `at` event `k` last fired for (`PlanPins::reached`): its arming reaction reads it.
+    Reached(u32),
     /// The value of the global temperature pin.
     Temperature,
     /// Whether the run set its temperature: a `bool`, the `GLOBAL` pin the body reads beside `Temperature`.
@@ -221,6 +223,8 @@ pub enum PlanSource {
     Static,
     /// The ambient `TIME`: the time of the solve or of the instant (ABI §7.1).
     Time,
+    /// The `VALUE` of the `GLOBAL` `RESOLUTION` pin: the seconds of a tick (§15 T1).
+    Resolution,
     /// The `KERNEL_LAG` of the `CONVOLUTION` term at this index of the shape: the lag the solver asks the
     /// kernel at (ABI §7.1).
     KernelLag(u32),
@@ -301,6 +305,8 @@ pub enum PlanTarget {
     Watch(u32),
     /// The pin the timer of guarded `at` event `k` fires (a statement of its arming reaction).
     Timer(u32),
+    /// The pin of the time the timer of `at` event `k` last fired for (a statement of its arming reaction).
+    Reached(u32),
     /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`.
     Rearm {
         /// The `at` event to re-arm.
@@ -492,6 +498,13 @@ pub struct PlanPins {
     /// Per event, `(carrier, pin)` for each carrier the time of an `at` event reads: the event
     /// pin `at:<k>.<carrier>` its `changed` event fires, after the `START` pin.
     pub rearms: Vec<Vec<(u32, u32)>>,
+    /// Per event, the private `F64` pin `at:<k>:reached` of an `at` whose time reads a carrier, after every other pin but the
+    /// resolution: the time its timer last fired for. A time is armed once (§13 rule 4), and the arming reaction knows from it
+    /// whether the time of the instant is one the timer fired for already. `None` for every other event: a time that nothing moves
+    /// is armed at the start alone.
+    pub reached: Vec<Option<u32>>,
+    /// The `GLOBAL` `RESOLUTION` pin, after the pins of `reached`, when the body has one of them.
+    pub resolution: Option<u32>,
     /// The `RECORD` pin of each stream of the body, in stream order, after the re-arming pins.
     pub records: Vec<u32>,
     /// Per event, the `ttol` and `etol` pins of its `cross` (`ttol:<k>`, `etol:<k>`), after the
@@ -524,7 +537,7 @@ pub struct PlanPins {
     /// The `TRACE` watch of each trace site, after the `CAP` watches.
     pub traces: Vec<u32>,
     /// The `GLOBAL NAMED` pin of each session parameter the body reads, named the parameter,
-    /// after every other pin.
+    /// after every pin but those of `reached` and the resolution.
     pub session_parameters: Vec<u32>,
 }
 
@@ -576,6 +589,11 @@ impl PlanPins {
     /// The pin the timer of guarded `at` event `k` fires; `GROUND` for any other event.
     pub fn timer(&self, k: u32) -> u32 {
         self.timers.get(k as usize).copied().flatten().unwrap_or(GROUND)
+    }
+
+    /// The pin of the time the timer of `at` event `k` last fired for; `GROUND` for any other event and for an `at` nothing re-arms.
+    pub fn reached(&self, k: u32) -> u32 {
+        self.reached.get(k as usize).copied().flatten().unwrap_or(GROUND)
     }
 
     /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`;
@@ -925,6 +943,7 @@ impl BodyPlan {
             PlanTarget::DelayedEventPin(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.event), aspect::EVENT_PIN_FIRED),
             PlanTarget::Watch(k) => s.watch_write(pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
             PlanTarget::Timer(k) => s.pin_write(pins.timer(k), aspect::EVENT_PIN_FIRED),
+            PlanTarget::Reached(k) => s.pin_write(pins.reached(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Rearm { event, carrier } => s.pin_write(pins.rearm(event, carrier), aspect::EVENT_PIN_FIRED),
             PlanTarget::Record(stream) => s.pin_write(pins.record(stream), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Cap(site) => s.watch_write(pins.cap(site)),
@@ -974,6 +993,7 @@ impl BodyPlan {
             PlanSource::DelayedChanged(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), aspect::DISCRETE_PIN_CHANGED),
             PlanSource::Crossed(k) => s.pin_read(pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),
             PlanSource::Timer(k) => s.pin_read(pins.timer(k), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Reached(k) => s.pin_read(pins.reached(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Temperature => s.pin_read(pins.temperature.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::TemperatureGiven => s.pin_read(pins.temperature_given.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Gmin => Read::minimum_conductance(),
@@ -982,6 +1002,7 @@ impl BodyPlan {
             PlanSource::LimitAge(k) => s.input_read(k, aspect::LIMIT_AGE),
             PlanSource::Static => Read::equilibrium(),
             PlanSource::Time => Read::time(),
+            PlanSource::Resolution => s.pin_read(pins.resolution.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Frequency => Read::frequency(),
             PlanSource::Analysis(kind) => s.pin_read(pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Fired(k) => s.pin_read(pins.events.get(k as usize).copied().unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),

@@ -11,6 +11,28 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 module Timer(out hit: Bit = false) {}
 digital for Timer { on every(1u, 2u) { hit <- !hit; } }
 
+/// `every` with a period of 0: one firing, at 4 ns.
+module ZeroPeriod(out hits: Bit<u8> = 0) {}
+digital for ZeroPeriod { on every(4n, 0.0) { hits <- hits + 1; } }
+
+/// `every` with a period of a hundredth of a tick: the second firing would fall on the tick of the first.
+module ShortPeriod(out hits: Bit<u8> = 0) {}
+digital for ShortPeriod { on every(4n, 1e-17) { hits <- hits + 1; } }
+
+/// `every(4n, 4n)` whose period becomes 0 at the firing that finds `last` hits.
+module ZeroedPeriod(out hits: Bit<u8> = 0) {
+    last: u8 = 0;
+    signal period: Bit<f64> = 4n;
+}
+digital for ZeroedPeriod { on every(4n, period) { hits <- hits + 1; if hits == last { period <- 0.0; } } }
+
+/// An `at` whose time is moved to the instant itself, from 20 ns to 6 ns: it did not fire for it yet.
+module MovedToNow(out hits: Bit<u8> = 0) { signal time: Bit<f64> = 20n; }
+digital for MovedToNow {
+    on at(6n) { time <- now(); }
+    on at(time) { hits <- hits + 1; }
+}
+
 /// A reaction that commits `now()` and `is_static()`.
 module Stamp(in clk: Bit, out t: Bit<f64> = 0.0, out s: Bit = false) {}
 digital for Stamp { on clk.changed() { t <- now(); s <- is_static(); } }
@@ -36,6 +58,14 @@ digital for Falls { on q.fall() { n <- n + 1; } }
 module TimerBench() {
     signal hit: Bit;
     let timer = Timer(hit);
+}
+module StillTimerBench() {
+    signal zero: Bit<u8>; signal short: Bit<u8>; signal zeroed: Bit<u8>; signal later: Bit<u8>; signal moved: Bit<u8>;
+    let zero_period = ZeroPeriod(zero);
+    let short_period = ShortPeriod(short);
+    let zeroed_at_first = ZeroedPeriod(zeroed);
+    let zeroed_later = ZeroedPeriod(later) { last: 1 };
+    let to_now = MovedToNow(moved);
 }
 module StampBench() {
     signal clk: Bit; signal t: Bit<f64>; signal s: Bit;
