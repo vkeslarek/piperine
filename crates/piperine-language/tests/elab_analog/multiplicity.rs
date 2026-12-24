@@ -38,7 +38,7 @@ fn inst01_ac1_module_implements_instancemultiplicity_multiply_m_flow_noise() {
     let (_, text) = Sources::elaborated(Sources::LEAF);
     assert!(text.contains("+> direct (m * (probe(p, n) / r))"), "{text}");
     assert!(text.contains("+> direct (m * noise0.value)"), "{text}");
-    assert!(text.contains("+> ddt (m * (2.0 * probe(p, n)))"), "{text}");
+    assert!(text.contains("let q = (2.0 * probe(p, n))") && text.contains("+> ddt (m * q)"), "{text}");
     assert!(text.contains("noise0(((4.0 * r) / m), "), "{text}");
     // the count is judged before anything else of the `analog` code
     assert!(text.contains("let multiplicity = m"), "{text}");

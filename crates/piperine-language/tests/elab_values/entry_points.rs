@@ -12,6 +12,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
+use piperine_language_fixtures::charge_locals::ChargeLocals;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 /// The six twins of `tests/e2e/twins/` and the module each places.
@@ -145,7 +146,7 @@ fn device_bodies_match_the_ir_goldens() {
     };
     let ours = blocks(&text);
     for file in ["resistor", "capacitor", "vsource", "isource", "diode"] {
-        let golden = ArenaPaths::named(&Disk::read(&["..", "piperine-ir", "tests", "golden", &format!("{file}.txt")]));
+        let golden = ArenaPaths::named(&ChargeLocals::named(&Disk::read(&["..", "piperine-ir", "tests", "golden", &format!("{file}.txt")])));
         let theirs = blocks(&golden);
         assert!(!theirs.is_empty(), "{file}");
         for (head, block) in &theirs {

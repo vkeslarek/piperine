@@ -59,18 +59,21 @@ fn hist02_ac2_defined_last_accepted_itself_explicit() {
 #[test]
 fn hist02_ac3_signal_ddt_ir_equals_ddt_expression_main() {
     // the charge of a capacitor: `main` lowers `i(a, o) +> ddt(c * v(a, o))` to one `ddt` addend over the expression and nothing
-    // else, and the signal gives the same rows, the state with the tolerance of its nature (`VSignal`, 1e-6)
+    // else, and the signal gives the same rows, the state with the tolerance of its nature (`VSignal`, 1e-6) and its expression
+    // held by the local of its name, bound once (T777)
     let rows = |ir: &Ir| -> Vec<String> { Signals::solved(ir).lines().map(str::trim).filter(|line| line.contains(".flow +>")).map(str::to_string).collect() };
     let signal = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(q);");
-    assert_eq!(rows(&signal), ["b0.flow +> ddt (c * probe(a, o))"], "{}", Signals::solved(&signal));
+    assert_eq!(rows(&signal), ["b0.flow +> ddt q"], "{}", Signals::solved(&signal));
+    assert!(Signals::solved(&signal).contains("let q = (c * probe(a, o))"), "{}", Signals::solved(&signal));
     let body = signal.bodies().find(|body| body.name() == "M").expect("the body M");
     assert!(body.derivatives().is_empty() && body.branches().len() == 1, "one branch and no site");
     // against the reference and reversed, the carrier is the value and its negation
     let reversed = Signals::design("signal q: VSignal;", "v(q, gnd) +> c * v(a, o); i(a, o) +> ddt(gnd, q);");
-    assert_eq!(rows(&reversed), ["b0.flow +> ddt (-(c * probe(a, o)))"], "{}", Signals::solved(&reversed));
-    // over a `let` of the block, read once after the contribution
+    assert_eq!(rows(&reversed), ["b0.flow +> ddt (-q)"], "{}", Signals::solved(&reversed));
+    // over a `let` of the block, bound where it is contributed
     let bound = Signals::design("signal q: VSignal;", "let vd = v(a, o); let k = 2.0 * c; v(q) +> k * vd; i(a, o) +> ddt(q);");
-    assert_eq!(rows(&bound), ["b0.flow +> ddt (k * vd)"], "{}", Signals::solved(&bound));
+    assert_eq!(rows(&bound), ["b0.flow +> ddt q"], "{}", Signals::solved(&bound));
+    assert!(Signals::solved(&bound).contains("let q = (k * vd)"), "{}", Signals::solved(&bound));
 }
 
 #[test]

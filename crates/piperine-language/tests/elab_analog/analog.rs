@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
+use piperine_language_fixtures::charge_locals::ChargeLocals;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
@@ -231,7 +232,7 @@ analog for S {
 module Top() { signal n1: Electrical; signal n2: Electrical; signal n3: Electrical; let d = D { }(n1, gnd); let s = S { }(n1, n2, n3, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let text = ir.print_structural();
-    assert_eq!(Block::contributions(&text, "D"), ["b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)"], "{text}");
+    assert_eq!(Block::contributions(&text, "D"), ["b0.flow +> direct (id + (gmin() * vd)), ddt charge_of_d"], "{text}");
     assert_eq!(
         Block::contributions(&text, "S"),
         [
@@ -311,7 +312,8 @@ module Top() { signal s: Electrical; let m = M { }(s, gnd); }";
 #[test]
 fn the_device_bodies_equal_the_structural_goldens() {
     // The five devices of the M1 library, placed once each, printed in structural form: each
-    // body (and each function the diode calls) is the block `piperine-ir` pins byte for byte.
+    // body (and each function the diode calls) is the block `piperine-ir` pins byte for byte, the charge of the capacitor
+    // and of the diode held by the local of its signal (T777).
     let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "..", "tests", "e2e", "twins", "devices.msl"].iter().collect();
     let devices = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let top = "mod devices;\nuse devices::*;\nmodule Top() {\n    signal a: Electrical;\n    let r = Resistor { r: 1k }(a, gnd);\n    let c = Capacitor { c: 1e-12 }(a, gnd);\n    let v = Vsource { dc: 1.0 }(a, gnd);\n    let i = Isource { }(a, gnd);\n    let d = Diode { }(a, gnd);\n}\n";
@@ -332,7 +334,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
         ("diode.txt", &["body Diode", "fn pnjlim", "fn vt"][..]),
     ] {
         let golden_path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "piperine-ir", "tests", "golden", file].iter().collect();
-        let golden = ArenaPaths::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display())));
+        let golden = ArenaPaths::named(&ChargeLocals::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display()))));
         for head in heads {
             assert_eq!(Block::of(&text, head), Block::of(&golden, head), "`{head}` of {file}");
         }
