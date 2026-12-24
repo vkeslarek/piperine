@@ -1,6 +1,6 @@
-//! items: 14.7.5, 14.7.6, 14.15.5
+//! items: 14.7.5, 14.7.6, 14.15.5, 14.7.2a
 //! expect: run op top=Top
-//! checks: 14.7.5, 14.7.6, 14.15.5
+//! checks: 14.7.5, 14.7.6, 14.15.5, 14.7.2a second, 14.7.2a reversed
 
 // 14.7.6: `f` is given the site's own last result. From the seed 5 V it answers 1, then 1.5, then the potential, and each of
 // these is what it is given next. A previous value taken from the potential of the last iterate would be 0 V at the second
@@ -10,6 +10,12 @@ fn step(new: f64, old: f64) -> f64 {
     if old == 5.0 { 1.0 } else if old == 1.0 { 1.5 } else if old == 1.5 { new } else if old == new { new } else { 0.0 / 0.0 }
 }
 
+// 14.7.2a: a second `f` on the branch is a second site with its own last value, and `(b, a)` is another site than `(a, b)`: from the
+// seed 5 V each of these answers its own sequence, and a last value taken from another site gives a value that is not finite.
+fn other(new: f64, old: f64) -> f64 {
+    if old == 5.0 { 3.0 } else if old == 3.0 { 2.5 } else if old == 2.5 { new } else if old == new { new } else { 0.0 / 0.0 }
+}
+
 fn placed(x: Electrical) -> f64 {
     limit(x, step, 5.0)
 }
@@ -17,15 +23,23 @@ fn placed(x: Electrical) -> f64 {
 module Top() {
     signal a: Electrical;
     signal got: Electrical;
+    signal zero: Electrical;
+    signal second: Electrical;
+    signal reversed: Electrical;
     let unread = limit(a, |new, old| 0.0, 0.0);
     let past = last_accepted(a);
 }
 analog for Top {
     v(a) +> 2.1;
     v(got) +> placed(a);
+    v(zero) +> 0.0;
+    v(second) +> limit(a, step, 5.0, b: zero) + 10.0 * limit(a, other, 5.0, b: zero);
+    v(reversed) +> limit(zero, step, 5.0, b: a);
 }
 digital for Top {
     on settle() {
+        require("14.7.2a second", (v(second) - 23.1).abs() < 1.0e-9);
+        require("14.7.2a reversed", (v(reversed) + 2.1).abs() < 1.0e-9);
         require("14.7.6", (v(got) - 2.1).abs() < 1.0e-9);
         require("14.15.5", last_accepted(a).is_none() && past.is_none());
     }

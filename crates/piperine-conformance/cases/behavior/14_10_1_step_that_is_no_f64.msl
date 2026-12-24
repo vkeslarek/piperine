@@ -1,0 +1,10 @@
+//! items: 14.10.1
+//! expect: refuse E0180 in 14_10_1_step_that_is_no_f64.msl
+
+module Top() {
+    signal o: Electrical;
+}
+analog for Top {
+    bound_step(true);
+    v(o) +> 1.0;
+}

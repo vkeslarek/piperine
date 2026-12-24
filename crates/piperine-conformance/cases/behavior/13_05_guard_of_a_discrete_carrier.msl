@@ -1,0 +1,30 @@
+//! items: 13/5
+//! expect: run transient top=Top stop=10n max_step=1n
+//! checks: 13/5 open, 13/5 shut
+
+// Both crossings stand under a guard made of a discrete carrier alone: at 8.25 ns the guard is true and a time point stands there, at
+// 7.75 ns it is false and the solver is told not to locate the crossing.
+module Top() {
+    signal held_off: Tracked;
+    signal let_through: Tracked;
+    signal shut: Bit = false;
+    signal at_shut: Bit = false;
+    signal at_open: Bit = false;
+    signal fired: Bit = false;
+}
+analog for Top {
+    potential(held_off) +> now() * 1.0e9 - 7.75;
+    potential(let_through) +> now() * 1.0e9 - 8.25;
+}
+digital for Top {
+    on cross(held_off) && shut { fired <- true; }
+    on cross(let_through) && !shut { fired <- true; }
+    on settle() {
+        if (now() - 7.75n).abs() < 2.0e-12 { at_shut <- true; }
+        if (now() - 8.25n).abs() < 2.0e-12 { at_open <- true; }
+    }
+    on at(9.5n) {
+        require("13/5 open", at_open);
+        require("13/5 shut", !at_shut);
+    }
+}
