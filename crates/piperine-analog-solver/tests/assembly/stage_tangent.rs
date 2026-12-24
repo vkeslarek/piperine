@@ -5,6 +5,7 @@ use piperine_device_fixtures::assembly::{AssemblySolves, Circuits};
 use piperine_device_fixtures::circuit::RampSource;
 use piperine_device_fixtures::examples::{K_B, Q};
 use piperine_device_fixtures::solver_devices::last_accepted::LastAcceptedSampler;
+use piperine_device_fixtures::solver_devices::undeclared_slope::{PreviousLevel, UndeclaredSlope};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{
     AnalogPlan, Assembly, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SensitivityEngine, SolvedTangent, StageTangent,
@@ -251,6 +252,43 @@ fn a_read_that_cannot_be_differenced_is_named() {
     let at = StageTangent { stage: TangentCircuits::second_stage(), solution: &[0.0, 0.0], ambient: AssemblySolves::at_time(US), motion, reads };
     let refused = assembly.stage_tangent(&at, &history, &mut [0.0, 0.0]).expect_err("no scale").to_string();
     assert!(refused.contains("`v1`") && refused.contains("the time"), "{refused}");
+}
+
+#[test]
+fn a_difference_over_a_jump_or_a_corner_is_refused_and_a_steep_slope_is_not() {
+    let slope = |law: f64| {
+        let (net, n) = Circuits::netlist(1, &[]);
+        let conductance = Circuits::instance("top.g", UndeclaredSlope::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![conductance], &net).expect("bind"));
+        assembly.set_discrete(0, &Circuits::real_bytes(law));
+        let at = PointTangent { solution: &[0.5], ambient: AssemblySolves::at_rest(), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
+        let still = HistoryTangents::still(&assembly);
+        assembly.observed_tangent(ObservedValue::Flow { instance: "top.g", term: "i" }, &at, &[1.0], &still)
+    };
+    for (law, what) in [(UndeclaredSlope::STAIRS, "a jump"), (UndeclaredSlope::CORNER, "a corner")] {
+        let refused = slope(law).expect_err(what).to_string();
+        assert!(refused.contains("P0010") && refused.contains("`top.g`") && refused.contains("no derivative"), "{what}: {refused}");
+    }
+    // d exp(1e5 (v - 0.5)) / dv = 1e5 at 0.5
+    AssemblySolves::close(slope(UndeclaredSlope::STEEP).expect("a smooth law"), 1e5, DIFFERENCED, "however steep");
+}
+
+#[test]
+fn a_previous_value_is_refused_once_its_slot_has_moved() {
+    let (net, n) = Circuits::netlist(1, &[]);
+    let reader = Circuits::instance("top.l", PreviousLevel::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![reader], &net).expect("bind"));
+    assembly.set_discrete(0, &Circuits::real_bytes(2.0));
+    let mut tangent = |slot: Vec<LeafTangent>| {
+        let slots = [slot];
+        let mut side = [0.0];
+        let at = PointTangent { solution: &[0.0], ambient: AssemblySolves::at_rest(), time: 0.0, reads: ReadTangents { slots: &slots, scale: 1.0 } };
+        assembly.equilibrium_tangent(&at, &mut side).map(|_| side[0])
+    };
+    assert_eq!(tangent(vec![]).expect("a slot that never moved"), 0.0);
+    // it stands still now, and what it held before may have moved
+    let refused = tangent(TangentCircuits::real(0.0)).expect_err("a slot that moved before").to_string();
+    assert!(refused.contains("P0010") && refused.contains("`level`"), "{refused}");
 }
 
 #[test]

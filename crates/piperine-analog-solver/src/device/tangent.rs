@@ -84,8 +84,9 @@ pub struct LeafTangent {
 /// The tangents of the discrete values a solve read, params and carriers alike.
 #[derive(Clone, Copy, Debug)]
 pub struct ReadTangents<'a> {
-    /// By discrete slot of the assembly: the reals of its bytes that move. A slot with none does not move. Empty where nothing
-    /// discrete moves, as in the time direction.
+    /// By discrete slot of the assembly: the reals of its bytes that move, or that moved at some time of the run and now stand still, with
+    /// a derivative of 0: what the slot held before its last change may still move, and nothing keeps how, so a read of it is refused. A slot
+    /// with none never moved. Empty where nothing discrete moves, as in the time direction.
     pub slots: &'a [Vec<LeafTangent>],
     /// The change of the param (of the time, for the motion of an end alone) that a difference is relative to; above 0.
     pub scale: f64,
