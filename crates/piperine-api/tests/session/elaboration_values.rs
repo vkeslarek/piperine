@@ -872,3 +872,18 @@ fn a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a
         assert!(failure.to_string().contains("E0188"), "{named}: {failure}");
     }
 }
+
+#[test]
+fn an_array_pattern_of_a_law_names_the_nodes_of_the_ports_it_is_given() {
+    // §1.6.11, §14.1: `a` and `b` are the nodes of the device's array ports. 3 V and 1 V: 2 (3 - 1) = 4, and with the pair in one array
+    // 3 + 10 = 13. The device shorts `s` to `t`, 1 V over 1 kohm to ground: i = 1 mA and 2000 i = 2.
+    let device = "module Law<const N: usize, F: Fn([Electrical; N], [Electrical; N]) -> f64>(y: Electrical, p: [Electrical; N], n: [Electrical; N]) { law: F; short: bool = false; }\n\
+        analog<N, F> for Law<N, F> { if short { for k in 0..N { v(p[k], n[k]) +> 0.0; } } v(y) +> law(p, n); }\n";
+    let bench = "module Top() { signal a: Electrical; signal b: Electrical; signal s: Electrical; signal t: Electrical; signal x: Electrical; signal y: Electrical; signal z: Electrical;\n\
+        let one = Law(x, [a], [b]) { law: |[p], [n]| 2.0 * v(p, n) };\n\
+        let two = Law(y, [a, b], [gnd_a, gnd_b]) { law: |[p, q], _| v(p) + 10.0 * v(q) };\n\
+        let sensed = Law(z, [s], [t]) { law: |[p], [n]| 2000.0 * i(p, n), short: true };\n\
+        signal gnd_a: Electrical; signal gnd_b: Electrical; }\n\
+        analog for Top { v(a) +> 3.0; v(b) +> 1.0; v(s) +> 1.0; i(t) +> v(t) / 1000.0; v(gnd_a) +> 0.0; v(gnd_b) +> 0.0; }\n";
+    ValueDesign::assert_operating_point(&format!("{device}{bench}"), &[("Top.x", 4.0), ("Top.y", 13.0), ("Top.z", 2.0)]);
+}

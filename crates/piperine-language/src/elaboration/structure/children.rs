@@ -216,6 +216,7 @@ impl StructureLowering<'_, '_, '_> {
         (named.digital.no_locals, named.values.inline_lets) = (true, true);
         named.values.let_sources = scope.values.let_sources.clone();
         named.digital.handles = scope.digital.handles.clone();
+        named.digital.element_nodes = scope.digital.element_nodes.clone();
         named.digital.references = scope.digital.references.clone();
         named.digital.array_indexes = scope.digital.array_indexes.clone();
         let mut placing = self.placing_scope(named);
