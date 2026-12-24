@@ -773,7 +773,7 @@ impl ModuleTyping<'_, '_> {
 
     /// One argument at an array port (§8.1.10): an array of carriers (or of nodes) of the port's shape, or a part of
     /// a nested one that has it. Another length or shape is `E0313` naming both; another element type `E0251`.
-    fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
+    pub(super) fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
         let file = self.file_of_expression(arg);
         let span = self.state.design.expression_node(arg).span;
         // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
@@ -843,7 +843,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether the innermost elements of two arrays of one shape are the same carrier or compatible nodes.
-    fn same_elements(&self, found: &CheckedType, port: &CheckedType) -> bool {
+    pub(super) fn same_elements(&self, found: &CheckedType, port: &CheckedType) -> bool {
         match (found.innermost(), port.innermost()) {
             (CheckedType::Node(f), CheckedType::Node(p)) => crate::types::carrier::nature_identity::NatureIdentity::compatible(self.state.design, *p, *f),
             (found, port) => found == port,

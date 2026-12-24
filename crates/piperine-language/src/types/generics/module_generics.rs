@@ -160,6 +160,9 @@ impl GenericsSolver<'_, '_> {
             if Self::closed(port, &known) {
                 continue;
             }
+            if self.learn_from_bundle_literal(inference, &mut natures, port, value)? {
+                continue;
+            }
             let Some(given) = self.reference_connected(values, port, value) else { continue };
             self.learn_from_reference(inference, &mut natures, port, &given, value)?;
             if self.names_a_reference(&given) {
@@ -212,7 +215,7 @@ impl GenericsSolver<'_, '_> {
     /// Learns the open parameters from the connection `value`, which names a carrier, a node, a bundle or an array of them of
     /// type `given`, meeting its `port`. `natures` holds the nature each nature parameter met first; one met by another that
     /// does not agree is `E0180`, `None` after it.
-    fn learn_from_reference(&mut self, inference: &mut Inference<'_>, natures: &mut Vec<(DeclarationId, DeclarationId)>, port: &CheckedType, given: &CheckedType, value: BodyExpressionId) -> Option<()> {
+    pub(super) fn learn_from_reference(&mut self, inference: &mut Inference<'_>, natures: &mut Vec<(DeclarationId, DeclarationId)>, port: &CheckedType, given: &CheckedType, value: BodyExpressionId) -> Option<()> {
         // `gnd` is a node of any nature: it names none, so it teaches nothing
         if *given == CheckedType::AnyNode {
             return Some(());
@@ -331,6 +334,16 @@ impl GenericsSolver<'_, '_> {
     /// The type of a port as a placement sees it: its declared type under the arguments the placement gives.
     pub(in crate::types) fn port_type_under_placement(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         self.port_type_given(ty, None)
+    }
+
+    /// The bundle type `ty` of a port as a placement sees it, under the arguments the placement gives.
+    pub(in crate::types) fn bundle_type_under_placement(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        let Some(substitution) = self.state.generics.placement_substitution.clone() else { return self.modules().bundle_type(ty) };
+        let placed = self.state.modules.innermost_placement();
+        let outer = std::mem::replace(&mut self.state.generics.generic_item, placed);
+        let declared = self.modules().bundle_type(ty);
+        self.state.generics.generic_item = outer;
+        declared.map(|declared| substitution.apply(&declared))
     }
 
     /// The type `value` is to have where the placement gives it to a port of type `ty`: a length over the params of the placed

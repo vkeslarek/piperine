@@ -183,18 +183,18 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn changed_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.modules().carrier_named(recv) {
-            Some(CheckedType::Carrier { .. }) => {
+        match self.history_value(recv) {
+            Ok(_) => {
                 self.expressions().apply(expr, &[], args)?;
                 self.expressions().receiver_once(recv);
                 self.state.result.builtins.insert(expr, Builtin::Changed);
                 Some(CheckedType::Event)
             }
-            Some(CheckedType::Node(_)) => {
+            Err(Some(CheckedType::Node(_))) => {
                 self.coded(file, "E0230", span, "`changed()` applies to a discrete carrier: a node has no change (§5.3.2)".to_string(), "`changed()` on a node");
                 None
             }
-            other => self.no_carrier_impl((file, span), "changed", "Changes<V>", "E0230", other),
+            Err(other) => self.no_carrier_impl((file, span), "changed", "Changes<V>", "E0230", other),
         }
     }
 

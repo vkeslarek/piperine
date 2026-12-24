@@ -89,6 +89,16 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// The type of `expr`, an array written in place of references of one type (`[b, c]`, `[b; 2]`). `None` for any other expression.
+    pub(in crate::types) fn written_references(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let written = self.state.design.inside_parentheses(expr);
+        if !matches!(self.state.design.expression_node(written).kind, BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. }) {
+            return None;
+        }
+        self.expressions().infer(written)?;
+        self.reference_given(written)
+    }
+
     /// The type of the reference `expr`, already typed, stands for: the one it names, an array written in place of references of one
     /// type (`[b, c]`, `[b; 2]`), or the one type of the references a block or a choice may give. `None` when a part of it names none.
     fn reference_given(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {

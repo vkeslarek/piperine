@@ -13,6 +13,17 @@ use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
 use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, StructClass};
+use crate::types::Substitution;
+
+/// The module a placement places, as its ports are bound: the name of the instance and the generic arguments its ports' types are read
+/// under, which are not those of the body that places it.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct PlacedModule<'a> {
+    /// The name of the instance.
+    pub(in crate::elaboration) name: &'a str,
+    /// Its generic arguments; those of the body around it for a module that is not generic.
+    pub(in crate::elaboration) substitution: &'a Substitution,
+}
 
 /// What a placement binds at the ports of the child so far: the terminals of its node ports, the carriers of its carrier ports
 /// and the window of an array of them each is given, each in port order.
@@ -88,7 +99,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The fields of the bundle port `port` given by `arg`, joined to what `arg` gives them. `false` after a diagnostic.
-    pub(super) fn bind_bundle_port(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+    pub(super) fn bind_bundle_port(&mut self, scope: &mut ElaboratorScope, placed: PlacedModule<'_>, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let mut sources = Vec::new();
         self.leaf_sources(scope, arg, port, "", &mut sources);
         // the bundle of an arm that was not elaborated is no bundle (§8.2.24): one diagnostic for its fields
@@ -106,7 +117,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             // a field the argument leaves out was refused (`E0263`) before: nothing is bound for it
             let Some(source) = sources.iter().find(|(path, _)| *path == leaf.path).map(|(_, source)| source.clone()) else { continue };
-            ok &= self.bind_leaf(scope, instance, leaf.declaration, source, arg, bound);
+            ok &= self.bind_leaf(scope, placed, leaf.declaration, source, arg, bound);
         }
         ok
     }
@@ -195,7 +206,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// One field of a bundle port: the carrier or terminal `source` gives the leaf `port`.
-    fn bind_leaf(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+    fn bind_leaf(&mut self, scope: &mut ElaboratorScope, placed: PlacedModule<'_>, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let span = self.state.design.expression_node(arg).span;
         if self.state.types.node_array(port).is_some() {
             let Some(nodes) = self.leaf_terminals(scope, port, &source, span) else { return false };
@@ -225,7 +236,7 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         let found = match &source {
-            LeafSource::Expression(expr) => self.lower_carrier_argument(scope, instance, port, *expr),
+            LeafSource::Expression(expr) => self.lower_carrier_argument(scope, placed, port, *expr),
             // the carrier of the leaf, or the window of it the element of an array of bundles names (struct of arrays)
             LeafSource::Leaf(from) => match self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.carriers.get(&from.declaration)).copied() {
                 Some(index) => self.leaf_window(scope, from, span).map(|window| (index, window)),

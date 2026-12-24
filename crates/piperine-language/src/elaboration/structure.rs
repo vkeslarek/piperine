@@ -4,7 +4,7 @@ mod anonymous;
 mod anonymous_heads;
 pub(super) mod body;
 mod deferred_where;
-mod bundles;
+pub(super) mod bundles;
 pub(super) mod bundle_references;
 pub(super) mod callables;
 mod children;

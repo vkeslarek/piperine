@@ -13,7 +13,7 @@ use crate::elaboration::constants::{Bindings, PlacedLength};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::generated_arrays::{AbsentElement, GeneratedPlaces};
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
-use crate::types::{Length, CheckedType};
+use crate::types::{Length, CheckedType, Substitution};
 
 /// Why the length of an array type has no value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,9 +282,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// `E0313` when the array `argument` handed to the array port `port` of a placement is not of the port's shape,
     /// the port's lengths folded over the placed module's params `keys` (§8.1.10). A shape that does not
     /// fold, or an argument that is no declared array, is left to the bind. Whether it reported.
-    pub(in crate::elaboration) fn check_array_argument(&mut self, scope: &ElaboratorScope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
-        let Some(wanted) = self.state.constants.typed_carrier_array(port).or_else(|| self.state.constants.typed_node_array(port)) else { return true };
-        let Some(wanted_shape) = self.shape_over(&wanted, keys).ok() else { return true };
+    pub(in crate::elaboration) fn check_array_argument(&mut self, scope: &ElaboratorScope, (port, substitution): (DeclarationId, &Substitution), argument: BodyExpressionId, keys: &Bindings) -> bool {
+        let wanted_shape = self.under_instance(Some(substitution), |digital| {
+            let wanted = digital.state.constants.typed_carrier_array(port).or_else(|| digital.state.constants.typed_node_array(port))?;
+            digital.shape_over(&wanted, keys).ok()
+        });
+        let Some(wanted_shape) = wanted_shape else { return true };
         let Some(found) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };
         let Some(found_shape) = self.shape_over(&found, &self.frame_bindings(scope.values.frame)).ok() else { return true };
         if found_shape == wanted_shape {

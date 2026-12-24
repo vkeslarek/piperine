@@ -11,7 +11,7 @@ use piperine_ir::{BuildFunctionSpec, Child, ChildValue, Expression, ExpressionId
 
 use super::anonymous::WrittenPlacements;
 use super::body::ParamPlan;
-use super::bundles::PortBindings;
+use super::bundles::{PlacedModule, PortBindings};
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
 use super::multipliers::{Multiplier, MultiplierSource};
@@ -449,14 +449,15 @@ impl StructureLowering<'_, '_, '_> {
         // a template fixed the lengths of its values where it was folded
         let template_lengths = through.as_ref().map_or_else(Vec::new, |template| template.lengths_beside(&fields));
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
-        let (bound, ok) = self.bind_child_ports(scope, (&name, through.is_some()), &ports, args);
-        let PortBindings { terminals, carriers, windows } = bound;
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
-        let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let substitution = self.placed_substitution(instance.as_ref());
+        let placed = PlacedModule { name: &name, substitution: &substitution };
+        let (bound, ok) = self.bind_child_ports(scope, (placed, through.is_some()), &ports, args);
+        let PortBindings { terminals, carriers, windows } = bound;
+        let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let wanted_lengths = self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller);
         let (mut given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, &fields, ok), index, (file, node.span))?;
-        if !self.port_shapes_agree(scope, &ports, args, &key_values) {
+        if !self.port_shapes_agree(scope, (&ports, &substitution), args, &key_values) {
             return None;
         }
         let values: Vec<BodyExpressionId> = fields.iter().map(|field| field.value).chain(args.iter().map(|argument| argument.value)).collect();
@@ -546,15 +547,15 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().lower_terminal(scope, item).map(|terminal| vec![terminal])
     }
 
-    /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a
+    /// The bindings of the `ports` of the child `placed` to the placement's arguments, and whether every port bound (`false` after a
     /// diagnostic). `through_a_template` tells a child whose module only this elaboration knows.
-    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, (name, through_a_template): (&str, bool), ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
+    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, (placed, through_a_template): (PlacedModule<'_>, bool), ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
             // a bundle port is given each field in turn (`bundles.rs`)
             if self.state.design.is_bundle_owner(*port) {
-                ok &= self.bind_bundle_port(scope, name, *port, arg.value, &mut bound);
+                ok &= self.bind_bundle_port(scope, placed, *port, arg.value, &mut bound);
                 continue;
             }
             let (terminals, carriers, windows) = (&mut bound.terminals, &mut bound.carriers, &mut bound.windows);
@@ -581,7 +582,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             if self.state.types.carrier(*port).is_some() {
-                match self.lower_carrier_argument(scope, name, *port, arg.value) {
+                match self.lower_carrier_argument(scope, placed, *port, arg.value) {
                     Some((carrier, window)) => {
                         let out = matches!(&self.state.design.declaration_data(*port).kind, DeclarationKind::Port(data) if data.direction == Some(crate::pom::Direction::Out));
                         if out && through_a_template && !self.may_hand_over(scope, carrier, arg.value) {
@@ -677,19 +678,20 @@ impl StructureLowering<'_, '_, '_> {
         Some((given, key_values))
     }
 
-    /// Whether every array argument of the placement agrees in shape with its port, under the key values.
-    fn port_shapes_agree(&mut self, scope: &ElaboratorScope, ports: &[DeclarationId], args: &[crate::pom::BodyArgument], key_values: &Bindings) -> bool {
+    /// Whether every array argument of the placement agrees in shape with its port, read under the generic arguments of the instance,
+    /// `substitution`, and the key values.
+    fn port_shapes_agree(&mut self, scope: &ElaboratorScope, (ports, substitution): (&[DeclarationId], &Substitution), args: &[crate::pom::BodyArgument], key_values: &Bindings) -> bool {
         let mut shapes_agree = true;
         for (port, arg) in ports.iter().zip(args) {
-            shapes_agree &= self.digital().check_array_argument(scope, *port, arg.value, key_values);
+            shapes_agree &= self.digital().check_array_argument(scope, (*port, substitution), arg.value, key_values);
         }
         shapes_agree
     }
 
-    /// The carrier of the parent an argument at the carrier port `port` of the placement
-    /// `instance` is bound to: the carrier it names, or for an expression at an `in` port the
+    /// The carrier of the parent an argument at the carrier port `port` of the module
+    /// `placed` is bound to: the carrier it names, or for an expression at an `in` port the
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
-    pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
+    pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, placed: PlacedModule<'_>, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
         let (root, _) = self.digital().indexed_name(scope, arg);
         self.elaborated_name(scope, root)?;
@@ -722,7 +724,7 @@ impl StructureLowering<'_, '_, '_> {
             return found;
         }
         match &self.state.design.declaration_data(port).kind {
-            DeclarationKind::Port(p) if p.direction == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
+            DeclarationKind::Port(p) if p.direction == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, placed, port, arg).map(|carrier| (carrier, None)),
             // the checker refuses an expression at an `out` port of a named module; one a template names is known here (§8.1.11)
             DeclarationKind::Port(p) if p.direction == Some(crate::pom::Direction::Out) => {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)";

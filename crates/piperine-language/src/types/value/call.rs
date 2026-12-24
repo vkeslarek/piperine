@@ -627,7 +627,13 @@ impl ExpressionTyping<'_, '_> {
             self.array_of_carriers_method(expr, method);
             return ControlFlow::Break(());
         }
-        ControlFlow::Continue(missed.map_or(CarrierCall::NoCarrier, CarrierCall::Missed))
+        // a parameter bounded by `Changes<V>` alone has the two methods of its history, one by `Shared<V>` alone `others()` (§3 rule 9)
+        ControlFlow::Continue(match missed {
+            Some(builtin @ (Builtin::Changed | Builtin::Prev)) if self.carriers().history_of_parameter(&carrier).is_some() => CarrierCall::Found(builtin),
+            Some(Builtin::Others) if self.carriers().shared_value(&carrier).is_some() => CarrierCall::Found(Builtin::Others),
+            Some(builtin) => CarrierCall::Missed(builtin),
+            None => CarrierCall::NoCarrier,
+        })
     }
 
     /// The engine of the carrier trait that declares `name` among the traits the code of the call `expr` sees: on a miss of
@@ -707,7 +713,7 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        let found = self.method_of(expr, &declared, name);
+        let found = self.param_name_method(expr, *recv, name, None).or_else(|| self.method_of(expr, &declared, name));
         // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
         let found = found.filter(|(function, receiver)| self.function_by_parts(*function, receiver, args).is_none());
         let Some((function, receiver)) = found else {
@@ -872,6 +878,7 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             };
             let ty = self.resolved(ty);
+            let ty = self.parameter_in_the_body(*binding, ty);
             self.state.result.locals.insert(*binding, ty);
             self.note_closure_handles(param.pattern);
         }

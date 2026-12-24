@@ -18,6 +18,7 @@
 //! a placement of one is an event of the enclosing body, not a frame.
 
 use super::StructureLowering;
+use super::bundles::PlacedModule;
 use piperine_ir::{CarrierWindow, Drive, Expression, ExpressionId as LoweredExpr, NodeRole, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use crate::elaboration::digital::carriers::CarrierFrame;
@@ -300,8 +301,7 @@ impl StructureLowering<'_, '_, '_> {
         let folded = self.hoisted_placement_params(module, &site, file, node.span);
         self.state.constants.set_substitution(outer);
         let folded = folded?;
-        let bound = folded.values;
-        let deferred_conditions = folded.deferred_conditions;
+        let (bound, deferred_conditions) = (folded.values, folded.deferred_conditions);
         // a placement in a loop is named by its iteration too: `y[1]`, `idt#[0][1]`
         let loops = key.iteration.iter().chain(&scope.values.loop_ordinals).copied().collect();
         let name = self.instance_name(self.state.structure.frames[parent].module, call, loops);
@@ -341,10 +341,11 @@ impl StructureLowering<'_, '_, '_> {
         self.refuse_endless_recursion(parent, &frame, call)?;
         // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds. One given
         // an element or a sub-array of an array of carriers is a carrier of the frame, which drives those elements (`drive_window`).
+        let placed = PlacedModule { name: &name, substitution: &substitution };
         let mut windows = Vec::new();
         for (port, arg) in out_ports {
             let argument = arg?;
-            match self.lower_carrier_argument(scope, &name, port, argument)? {
+            match self.lower_carrier_argument(scope, placed, port, argument)? {
                 (carrier, None) => {
                     frame.carriers.insert(port, carrier);
                 }
@@ -366,7 +367,7 @@ impl StructureLowering<'_, '_, '_> {
                     run.carriers()
                 }
                 None => {
-                    let (carrier, _) = self.lower_carrier_argument(scope, &name, port, argument)?;
+                    let (carrier, _) = self.lower_carrier_argument(scope, placed, port, argument)?;
                     frame.carriers.insert(port, carrier);
                     carrier..carrier + 1
                 }
@@ -492,7 +493,7 @@ impl StructureLowering<'_, '_, '_> {
             let value = self.digital().lower_drive_value(scope, arg, None);
             self.state.constants.set_substitution(callee);
             if let Some((value, _)) = value {
-                self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });
+                self.digital().define_whole(carrier, value, origin);
             }
         }
         let mut inner = ElaboratorScope::sub_scope(scope);

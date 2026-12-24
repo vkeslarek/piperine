@@ -513,9 +513,15 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The index among the params of the body of the param a receiver names, when it is one of the
     /// body's own (frame 0): `r.changed()` and `r.prev()` read its pin (§5.3.1).
-    pub(super) fn param_of(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.named_place(scope, expr)).kind else { return None };
+    pub(super) fn param_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
+        // an element of an array of param names written in place is the name written there (§3.1.6)
+        let named = self.written_element(scope, expr);
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(named).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+        // a reference parameter of an inlined function names the param the call gives it (§3.1.6)
+        if let Some(bound) = scope.digital.handles.get(&decl).copied() {
+            return self.param_of(scope, bound);
+        }
         if scope.values.frame != 0 || !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_)) {
             return None;
         }
