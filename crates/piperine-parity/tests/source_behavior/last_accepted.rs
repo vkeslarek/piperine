@@ -120,3 +120,31 @@ fn sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant() {
         assert_eq!(*value, before.1, "the edge at {time:e} s reads the input at {:e} s", before.0);
     }
 }
+
+/// The transients of `tests/operators/last_accepted_slope.msl`, whose loads have no value at time 0 away from an equilibrium.
+struct SlopeRun;
+
+impl SlopeRun {
+    /// `(time, v(a))` along two transients of one circuit of `top`, one after the other.
+    fn twice(top: &str) -> [Vec<(f64, f64)>; 2] {
+        let mut running = ParityProject::new(&MeyerCharge::path("last_accepted_slope.msl")).compile(top).unwrap_or_else(|rejection| panic!("{rejection}"));
+        let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("the node a").id().index());
+        [(); 2].map(|()| {
+            let mut options = TransientAnalysisOptions::new(10e-9, 1e-9);
+            options.max_time_step = 1e-9;
+            let result = running.circuit.transient(options, AnalysisContext::default()).and_then(|mut transient| transient.solve()).unwrap_or_else(|error| panic!("{top}: {error}"));
+            result.iter().map(|step| (step.time(), step.get_node(&node).expect("v(a)"))).collect()
+        })
+    }
+}
+
+#[test]
+fn a_value_no_solve_reads_stops_no_transient() {
+    // the matrix takes its pattern from an assembly at time 0 that is no solve: `v / now()` is `0 / 0` there in every run, and the
+    // slope since the last accepted point in the second, where `analysis(Transient)` still holds from the first
+    for top in ["AverageBench", "SlopeBench"] {
+        let [first, second] = SlopeRun::twice(top);
+        assert!(first.last().is_some_and(|(_, voltage)| *voltage > 1.0), "{top}: {first:?}");
+        assert_eq!(first, second, "{top}: the second run differs from the first");
+    }
+}

@@ -2,6 +2,7 @@
 //! value selects the body's variant before any host can write it. An integer literal (decimal, `0x`, `0b`, `_`), a variant name of a
 //! unit enum, `None`, `Some(value)` or a plain value of `T` for an `Option<T>`, a number, a flag.
 
+use super::structural::StructuralGiven;
 use super::StructureLowering;
 use crate::msl::words::LiteralWord;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
@@ -42,6 +43,69 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return Err("it is no param".to_string()) };
         let ty = self.typed_written(declared.value_type).ok_or_else(|| "its type has no text".to_string())?;
         self.constant_as(&ty, text.trim())
+    }
+
+    /// The value `value` of the param `param` with its leaf `leaf` (`.x`, `[2]`, `.law.k`) as the host gave it; the reason there is none
+    /// otherwise.
+    pub(super) fn constant_with_leaf(&mut self, param: DeclarationId, value: TypeConstant, leaf: &str, given: &StructuralGiven) -> Result<TypeConstant, String> {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return Err("it is no param".to_string()) };
+        let ty = self.typed_written(declared.value_type).ok_or_else(|| "its type has no leaves".to_string())?;
+        self.constant_with_part(&ty, value, &Self::leaf_steps(leaf), given)
+    }
+
+    /// The names of the parts the leaf path `leaf` (`.law.k`, `[2]`) goes through.
+    fn leaf_steps(leaf: &str) -> Vec<&str> {
+        leaf.split(['.', '[']).map(|step| step.trim_end_matches(']')).filter(|step| !step.is_empty()).collect()
+    }
+
+    /// Whether the param `param`, which holds `value`, has the leaf `leaf`. What follows an enum is a leaf of the variant it holds, which
+    /// its type does not say: it counts as one.
+    pub(super) fn has_leaf(&self, param: DeclarationId, value: TypeConstant, leaf: &str) -> bool {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
+        let Some(mut ty) = self.typed_written(declared.value_type) else { return false };
+        let mut held = value;
+        for step in Self::leaf_steps(leaf) {
+            if matches!(ty, CheckedType::Enum(_)) {
+                return true;
+            }
+            let (Some((index, part)), TypeConstant::Aggregate(id)) = (self.part_named(&ty, step), held) else { return false };
+            let Some(inner) = self.state.builder.aggregate_at(id).parts.get(index).copied() else { return false };
+            (ty, held) = (part, inner);
+        }
+        true
+    }
+
+    /// The value `value` of `ty` with the part `steps` lead to as the host gave it.
+    fn constant_with_part(&mut self, ty: &CheckedType, value: TypeConstant, steps: &[&str], given: &StructuralGiven) -> Result<TypeConstant, String> {
+        let Some((step, rest)) = steps.split_first() else {
+            return match given {
+                StructuralGiven::Number(number) if *ty == CheckedType::Bool => Ok(TypeConstant::Bool(*number != 0.0)),
+                StructuralGiven::Number(number) => self.constant_as(ty, &number.to_string()),
+                StructuralGiven::Text(text) => self.constant_as(ty, text.trim()),
+            };
+        };
+        let missing = || format!("`{step}` names no field or element of it whose value is known while the design is elaborated: give the param in the source");
+        let (index, part) = self.part_named(ty, step).ok_or_else(missing)?;
+        let TypeConstant::Aggregate(id) = value else { return Err(missing()) };
+        let mut data = self.state.builder.aggregate_at(id).clone();
+        let held = *data.parts.get(index).ok_or_else(missing)?;
+        data.parts[index] = self.constant_with_part(&part, held, rest, given)?;
+        Ok(TypeConstant::Aggregate(self.state.builder.aggregate(data)))
+    }
+
+    /// The position and the type of the field or the element `step` of `ty`; `None` for a type with no such part, an enum included,
+    /// whose parts are those of the variant it holds.
+    fn part_named(&self, ty: &CheckedType, step: &str) -> Option<(usize, CheckedType)> {
+        match ty {
+            CheckedType::Struct(nominal) => {
+                let fields = self.state.types.instance_fields(nominal.declaration, nominal);
+                let index = fields.iter().position(|field| field.name.as_deref() == Some(step)).or_else(|| step.parse().ok())?;
+                fields.get(index).map(|field| (index, field.value_type.clone()))
+            }
+            CheckedType::Tuple(parts) => step.parse().ok().and_then(|index: usize| parts.get(index).map(|part| (index, part.clone()))),
+            CheckedType::Array(element, _) => step.parse().ok().map(|index| (index, element.as_ref().clone())),
+            _ => None,
+        }
     }
 
     /// The constant `text` is as a value of `ty`.

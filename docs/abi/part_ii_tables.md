@@ -67,7 +67,9 @@ at instant (0, 0). For an array it is one element, which every element starts wi
 
 The first four flags and the initial value describe the *net*. When several pins are on one net, the
 net has a flag when any of them sets it, and takes its initial value from the first pin that has one
-and is not a parameter.
+and is not a parameter. A pin on a run of the elements of an array net gives the initial value of
+those elements alone, and they take it before the one of the whole array; of two such pins on one
+element, the one of the later instance gives it.
 
 **4.3 Event pin.** Its net holds no bytes. It *fires* at a microstep: whenever a commit to it applies
 (a reaction's, the host's, or the one the solver makes for an accepted crossing), and whenever a

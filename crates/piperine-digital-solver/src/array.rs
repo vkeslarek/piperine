@@ -27,6 +27,77 @@ impl ArrayInitialValue {
             _ => ArrayInitialValue::Each(bytes.to_vec()),
         }
     }
+
+    /// The bytes of `element`, of `size` bytes.
+    pub fn element(&self, element: u64, size: u32) -> &[u8] {
+        match self {
+            ArrayInitialValue::Repeat(bytes) => bytes,
+            ArrayInitialValue::Each(bytes) => {
+                let at = element as usize * size as usize;
+                &bytes[at..at + size as usize]
+            }
+        }
+    }
+}
+
+/// What a run of elements of an array net starts at when a pin on those elements alone gives it (ABI §4.2): it comes before
+/// what the array itself starts at. What it holds follows the pin, not the length of the run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElementRunInitialValue {
+    /// How many elements the run holds.
+    pub length: u64,
+    /// The bytes of the run, by its own elements.
+    pub initial_value: ArrayInitialValue,
+}
+
+impl ElementRunInitialValue {
+    /// The `length` elements, of `size` bytes, from the element `from` of this run on.
+    fn part(&self, from: u64, length: u64, size: u32) -> ElementRunInitialValue {
+        let initial_value = match &self.initial_value {
+            ArrayInitialValue::Repeat(bytes) => ArrayInitialValue::Repeat(bytes.clone()),
+            ArrayInitialValue::Each(bytes) => ArrayInitialValue::Each(bytes[from as usize * size as usize..(from + length) as usize * size as usize].to_vec()),
+        };
+        ElementRunInitialValue { length, initial_value }
+    }
+}
+
+/// The runs of an array net that start at bytes of their own, by the first element of each. No two hold one element.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ElementRuns {
+    /// The runs, by first element.
+    runs: BTreeMap<u64, ElementRunInitialValue>,
+}
+
+impl ElementRuns {
+    /// Whether no element starts at bytes of its own.
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    /// Gives the run at `first`, of elements of `size` bytes, what it starts at, in place of what an earlier pin gave those
+    /// elements: an instance that hands some elements of a port of its own to a child comes before that child, which holds
+    /// their drive.
+    pub fn give(&mut self, first: u64, run: ElementRunInitialValue, size: u32) {
+        let end = first + run.length;
+        let covered: Vec<u64> = self.runs.range(..end).rev().take_while(|(at, held)| **at + held.length > first).map(|(at, _)| *at).collect();
+        for at in covered {
+            let Some(held) = self.runs.remove(&at) else { continue };
+            let held_end = at + held.length;
+            if at < first {
+                self.runs.insert(at, held.part(0, first - at, size));
+            }
+            if held_end > end {
+                self.runs.insert(end, held.part(end - at, held_end - end, size));
+            }
+        }
+        self.runs.insert(first, run);
+    }
+
+    /// The bytes `element`, of `size` bytes, starts at; `None` for one that no run holds.
+    pub fn initial(&self, element: u64, size: u32) -> Option<&[u8]> {
+        let (first, run) = self.runs.range(..=element).next_back()?;
+        (element - first < run.length).then(|| run.initial_value.element(element - first, size))
+    }
 }
 
 /// One element that has been written.
@@ -55,15 +126,18 @@ pub struct SparseArray {
     count: u64,
     size: u32,
     initial_value: ArrayInitialValue,
+    /// The elements that start at bytes of their own.
+    own: ElementRuns,
     written: BTreeMap<u64, ElementState>,
     /// The microstep the initial commit lands in: every element not written since reads as changed there.
     initial_changed_at: u64,
 }
 
 impl SparseArray {
-    /// An array of `count` elements of `size` bytes, none written.
-    pub fn new(count: u64, size: u32, initial_value: ArrayInitialValue) -> SparseArray {
-        SparseArray { count, size, initial_value, written: BTreeMap::new(), initial_changed_at: 0 }
+    /// An array of `count` elements of `size` bytes, none written: each starts at what `own` holds for it, else at
+    /// `initial_value`.
+    pub fn new(count: u64, size: u32, initial_value: ArrayInitialValue, own: ElementRuns) -> SparseArray {
+        SparseArray { count, size, initial_value, own, written: BTreeMap::new(), initial_changed_at: 0 }
     }
 
     /// The number of elements.
@@ -84,13 +158,7 @@ impl SparseArray {
 
     /// The initial bytes of `element`.
     pub fn initial(&self, element: u64) -> &[u8] {
-        match &self.initial_value {
-            ArrayInitialValue::Repeat(bytes) => bytes,
-            ArrayInitialValue::Each(bytes) => {
-                let at = element as usize * self.size as usize;
-                &bytes[at..at + self.size as usize]
-            }
-        }
+        self.own.initial(element, self.size).unwrap_or_else(|| self.initial_value.element(element, self.size))
     }
 
     /// `VALUE` of `element`: what was written last, else the initial bytes.

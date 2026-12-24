@@ -193,19 +193,23 @@ impl CellShape {
     /// `TableCell::Composite` for any other (an `Option` is `None` or `Some` of its payload). A length
     /// shorter than the value, or a tag that names no variant, is a `Failure`, never a guess.
     pub fn decode(&self, bytes: &[u8]) -> Result<TableCell, Failure> {
-        let width = self.width();
-        if bytes.len() < width {
-            return Err(Failure::Backend(format!("cannot decode a composite value of {width} bytes from {} bytes", bytes.len())));
-        }
-        let mut at = 0;
-        let Some(read) = self.read(bytes, &mut at) else {
-            return Err(Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant")));
-        };
+        let read = self.decode_part(bytes)?;
         Ok(match (&read, self.is_unit_enum()) {
             (CompositeCell::Variant { variant, .. }, true) => TableCell::Text(variant.clone()),
             (CompositeCell::Scalar(cell), _) => cell.clone(),
             _ => TableCell::Composite(Box::new(read)),
         })
+    }
+
+    /// The value of `bytes` as a part of a composite value holds it (one element of an array), refused as
+    /// [`CellShape::decode`] refuses.
+    pub(crate) fn decode_part(&self, bytes: &[u8]) -> Result<CompositeCell, Failure> {
+        let width = self.width();
+        if bytes.len() < width {
+            return Err(Failure::Backend(format!("cannot decode a composite value of {width} bytes from {} bytes", bytes.len())));
+        }
+        let mut at = 0;
+        self.read(bytes, &mut at).ok_or_else(|| Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant")))
     }
 
     /// The value at `*at`, moving `*at` past it; `None` for a tag that names no variant.
@@ -474,6 +478,21 @@ impl CompositeCell {
     /// The leaf named `path`, `None` when the value has none.
     pub fn leaf(&self, path: &str) -> Option<TableCell> {
         self.leaves().into_iter().find(|(name, _)| name == path).map(|(_, cell)| cell)
+    }
+
+    /// Whether `other` is the same value of the same type, every scalar compared as [`TableCell::is_same`] does.
+    pub(crate) fn is_same(&self, other: &CompositeCell) -> bool {
+        let parts = |a: &[CompositeCell], b: &[CompositeCell]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.is_same(b));
+        let fields = |a: &[(String, CompositeCell)], b: &[(String, CompositeCell)]| a.len() == b.len() && a.iter().zip(b).all(|((_, a), (_, b))| a.is_same(b));
+        match (self, other) {
+            (CompositeCell::Scalar(a), CompositeCell::Scalar(b)) => a.is_same(b),
+            (CompositeCell::Struct { fields: a, .. }, CompositeCell::Struct { fields: b, .. }) => fields(a, b),
+            (CompositeCell::Tuple(a), CompositeCell::Tuple(b)) | (CompositeCell::Array(a), CompositeCell::Array(b)) => parts(a, b),
+            (CompositeCell::Variant { variant: a, fields: a_fields, .. }, CompositeCell::Variant { variant: b, fields: b_fields, .. }) => a == b && fields(a_fields, b_fields),
+            (CompositeCell::Option(Some(a)), CompositeCell::Option(Some(b))) => a.is_same(b),
+            (CompositeCell::Option(None), CompositeCell::Option(None)) => true,
+            _ => false,
+        }
     }
 }
 

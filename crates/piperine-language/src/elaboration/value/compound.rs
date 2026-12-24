@@ -347,6 +347,15 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let origin = self.expression_origin(expr);
         let (file, span) = (scope.values.file, node.span);
+        // an argument held in its local is the packed value there; a plain one the checker lifted to `Some` is read below
+        if scope.values.held.contains_key(&self.peel_parentheses(expr)) && !self.state.types.implicit_some(expr) {
+            let payload = self.payload_type(expr)?;
+            return self.option_halves(&payload, &origin, |this| this.read_held_argument(scope, expr));
+        }
+        // each half lowers the operands again: those that act run once (§1.5.18)
+        if self.runs_operands_twice(scope, expr) {
+            return self.lower_option_of_held_operands(scope, expr);
+        }
         let refused = |this: &mut Self| {
             this.refuse(file, span, ValueForm::FormOfOptionValue);
             None

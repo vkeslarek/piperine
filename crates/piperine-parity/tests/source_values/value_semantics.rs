@@ -192,3 +192,23 @@ fn every_surveyed_method_equals_its_rust_original() {
         }
     }
 }
+
+#[test]
+fn the_arguments_of_a_call_run_in_the_order_written() {
+    // §3.2.17. `n` starts at 1: `a` makes it 2 and gives 1, `c` adds one (3), `b` triples it (9), so `a` 1, `b` 9 and `c` 3
+    // (run in the order of the parameters, `b` would be 6 and `c` 7). With two arguments, `c` then `b` give 2 and 6 (the other
+    // way 4 and 3). The inlined call gives 7 and leaves its local at 6 (else 4), written `600 + 7`; the statement call and the
+    // variadic call, whose `o` is named after the field `x`, leave theirs at 6 (else 4).
+    let names = ["called", "inlined", "method", "statement", "variadic", "constant"];
+    let wanted = [10903.0, 607.0, 602.0, 6.0, 6.0, 10903.0].map(CarrierBytes::real);
+    RUN.assert_commits("argument_order.msl", &names, &wanted);
+}
+
+#[test]
+fn a_call_runs_each_of_its_operands_once_however_its_value_is_read() {
+    // §1.5.18: each operand adds one to a local of its own, so the tens digit is the number of times it ran, 1; the units digit
+    // is what the form read: 1, and 2 for the value `map` adds one to.
+    let names = ["bound", "asked", "unwrapped", "matched", "tested", "nested", "method", "mapped", "either", "parts"];
+    let wanted = [11, 11, 11, 11, 11, 11, 11, 12, 11, 11].map(CarrierBytes::byte);
+    RUN.assert_commits("operands_once.msl", &names, &wanted);
+}

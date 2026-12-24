@@ -34,6 +34,9 @@ pub(in crate::elaboration) struct Structure {
     /// The hoisted frames that add a node or an `analog` statement to the body (`BodyData::hoisted`).
     pub(in crate::elaboration) hoisted: Vec<Hoisted>,
     pub(in crate::elaboration) carriers: Vec<Carrier>,
+    /// The carriers that start at the `Default` of their type, for no declaration writes a value: the value of whoever holds
+    /// the drive comes before it (`element_coverage.rs`).
+    pub(in crate::elaboration) defaulted: BTreeSet<u32>,
     /// How many of the leading `carriers` are ports of the body's own module (they come first): a resolved
     /// port binds the parent's net like an `in` or `out` one, a resolved signal makes its own.
     pub(in crate::elaboration) port_carriers: usize,
@@ -219,6 +222,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.record_empty_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
                 let index = self.add_carrier(carrier);
+                self.note_default(decl, index);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
@@ -235,13 +239,37 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The initial value the `out` port `decl` of a hoisted frame gives the caller's carrier `held` it is bound to (§5.2.6: the
-    /// `out` port, not the declaring module, gives it). A carrier that already starts somewhere keeps its value.
+    /// `out` port, not the declaring module, gives it). A carrier that already starts at a written value keeps it, and one that
+    /// starts at the `Default` of its type keeps it unless the port writes a value.
     fn give_initial_value(&mut self, frame: usize, decl: DeclarationId, held: u32) {
-        if self.state.digital.structure.carriers[held as usize].initial_value.is_some() {
+        let structure = &self.state.digital.structure;
+        let replaced = structure.defaulted.contains(&held) && self.writes_initial_value(decl);
+        if structure.carriers[held as usize].initial_value.is_some() && !replaced {
             return;
         }
         if let Some(carrier) = self.lower_carrier(frame, decl) {
             self.state.digital.structure.carriers[held as usize].initial_value = carrier.initial_value;
+            self.note_default(decl, held);
+        }
+    }
+
+    /// Whether the port or signal `decl` writes an initial value: `= value`, or the default of the bundle field it stands for.
+    fn writes_initial_value(&self, decl: DeclarationId) -> bool {
+        match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(port) => port.default.is_some(),
+            DeclarationKind::Signal(signal) => signal.initial_value.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Notes whether the value carrier `index` starts at, given by `decl`, is the `Default` of its type and not a written one.
+    fn note_default(&mut self, decl: DeclarationId, index: u32) {
+        let written = self.writes_initial_value(decl);
+        let structure = &mut self.state.digital.structure;
+        if structure.carriers[index as usize].initial_value.is_some() && !written {
+            structure.defaulted.insert(index);
+        } else {
+            structure.defaulted.remove(&index);
         }
     }
 
@@ -301,6 +329,11 @@ impl DigitalLowering<'_, '_, '_> {
         };
         // a generated carrier refused for its gaps keeps no initial value: the refusal is the one diagnostic
         let init = init.filter(|_| !self.state.structure.generated.refused.contains(&decl));
+        // an `in` port of a hoisted module is the caller's expression, and starts at what that gives
+        let holds_its_start = match &data.kind {
+            DeclarationKind::Port(port) => frame == 0 || port.direction == Some(Direction::Out),
+            _ => true,
+        };
         let init = match init {
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
@@ -322,16 +355,19 @@ impl DigitalLowering<'_, '_, '_> {
             // a type with a hand-written `Repr` and a `Default` starts at the levels `encode` gives for its default (GN-32 AC 2); a
             // type with no `Default` has none to start at: the carrier takes its value from what drives it
             None if let Some((encode, arguments)) = self.values().hand_written_encode(decl)
-                && (frame == 0 || matches!(data.kind, DeclarationKind::Signal(_))) =>
+                && holds_its_start =>
             {
                 match self.default_initial_value(decl, &ty) {
                     Some(default) => Some(self.values().encoded_default(encode, &arguments, default)?),
                     None => None,
                 }
             }
-            None if frame == 0 || matches!(data.kind, DeclarationKind::Signal(_)) => self.default_initial_value(decl, &ty),
+            None if holds_its_start => self.default_initial_value(decl, &ty),
             None => None,
         };
+        // the connection of an `in` port gives its value and discards what the port declares: the top alone has none (§8.1.7)
+        let is_top = self.state.structure.top == Some(self.state.structure.frames[0].module);
+        let init = init.filter(|_| role != CarrierRole::In || is_top);
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
         Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.declaration(decl), count: array.map(|shape| shape.count()) })
     }
@@ -406,7 +442,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
     fn default_initial_value(&mut self, decl: DeclarationId, stored: &ValueType) -> Option<TypeConstant> {
-        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else { return None };
         self.default_constant(&value, stored)
     }
 
@@ -434,14 +470,11 @@ impl DigitalLowering<'_, '_, '_> {
         Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored.clone(), variant, parts })))
     }
 
-    /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: the tail of its `default`,
-    /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
+    /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: what its `default` returns
+    /// for the arguments of the `impl` (`N` of a `Logic<N>`). `None` after a diagnostic, for a body that does not fold.
     fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         // the impl the type's own choice gives (`chosen_impl`), as the value path reads it: never the first impl of the head
         let function = self.state.constants.written_default(ty)?.item;
-        let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
-        let body = data.body.clone()?;
-        let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
         let arguments: Vec<crate::elaboration::functions::instances::ConcreteValue> = nominal
             .arguments
             .iter()
@@ -451,12 +484,30 @@ impl DigitalLowering<'_, '_, '_> {
                 _ => None,
             })
             .collect::<Option<_>>()?;
-        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
-        // a unit variant of an enum with no field is its tag, no composite
-        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &Bindings::new()) } else { self.state.constants.value(expr, &Bindings::new()) };
+        let substitution = self.instance_substitution(function, &arguments);
+        self.returned_constant(function, substitution, stored)
+    }
+
+    /// The constant the function `function` of no parameter returns under `substitution`, held as `stored`: the value of a call of
+    /// it, whatever its body does before it returns. `None` after a diagnostic, for a body that does not fold.
+    pub(in crate::elaboration) fn returned_constant(&mut self, function: DeclarationId, substitution: crate::types::Substitution, stored: &ValueType) -> Option<TypeConstant> {
+        let DeclarationKind::Fn(written) = &self.state.design.declaration_data(function).kind else { return None };
+        let last = written.body.as_ref().and_then(|body| body.statements.last()).map(|statement| self.state.design.statement_node(*statement).kind.clone());
+        let Some(crate::pom::BodyStatementKind::Expression { expression: at, .. }) = last else {
+            self.internal_error("a function of no parameter whose body ends in no expression gives no constant");
+            return None;
+        };
+        let outer = self.elaboration.state.constants.set_substitution(substitution);
+        let tree = self.state.constants.returned_tree(at, function);
         self.state.constants.set_substitution(outer);
-        let value = folded.ok()?;
-        Some(self.values().ir_constant(value, stored))
+        // the value is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of its own
+        match tree.and_then(|tree| self.values().import_tree(at, &tree, stored)) {
+            Ok(value) => Some(value),
+            Err(fault) => {
+                self.const_fault(&fault, "the value a type gives by itself");
+                None
+            }
+        }
     }
 
     /// Add the gathered structure of the body `body` to the IR, in the order it was numbered.

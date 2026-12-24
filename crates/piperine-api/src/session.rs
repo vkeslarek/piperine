@@ -294,6 +294,15 @@ impl Session {
         Session::write_composite(table, derive, circuit, path, &change.label(), change.bytes, &input.shown())
     }
 
+    /// Writes `input`, a value of a request, to `leaf` of the composite param `path` names. A key param ([`ParamPath::selects_body`])
+    /// is an elaboration input already used, so the design holds the value and it is only checked against the leaf's type.
+    pub(crate) fn set_request_leaf(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
+        if path.selects_body(ir) {
+            return table.leaf_change(&path.instance, &path.param, leaf, input).map(drop);
+        }
+        Session::set_leaf(table, derive, circuit, path, leaf, input)
+    }
+
     /// Writes `text` to the param `path` names as its type reads it (D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes.
@@ -389,9 +398,7 @@ impl Session {
     /// the numeric request path writes it.
     pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
-            Some(leaf) => {
-                Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
-            }
+            Some(leaf) => Session::set_request_leaf(table, derive, circuit, ir, &target.param, leaf, &LeafInput::Text(text.to_string())),
             None if target.param.selects_body(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
             None => Session::set_text_param(table, derive, circuit, ir, &target.param, text),
         }
@@ -537,7 +544,7 @@ impl Session {
         let mut table = Params::with_plan(ir, compiled.derive_plan().clone());
         for (path, _, value) in params {
             match &path.leaf {
-                Some(leaf) => Session::set_leaf(&mut table, derive, circuit, &path.param, leaf, &LeafInput::Number(*value))?,
+                Some(leaf) => Session::set_request_leaf(&mut table, derive, circuit, ir, &path.param, leaf, &LeafInput::Number(*value))?,
                 None => {
                     table.refuse_unfit(&path.param.instance, &path.param.param, *value)?;
                     Session::set_param(&mut table, derive, circuit, &path.param, *value)?
@@ -1041,7 +1048,7 @@ impl Session {
         for (entry, value) in &spec.params {
             let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
             match &target.leaf {
-                Some(leaf) => Session::set_leaf(&mut table, derive, &mut unbound, &target.param, leaf, &LeafInput::Number(*value))?,
+                Some(leaf) => Session::set_request_leaf(&mut table, derive, &mut unbound, &ir, &target.param, leaf, &LeafInput::Number(*value))?,
                 None => Session::set_param(&mut table, derive, &mut unbound, &target.param, *value)?,
             }
         }

@@ -9,8 +9,8 @@
 //!
 //! **Two phases.** A pass runs every triggered member reaction on one snapshot, and only then applies what they
 //! committed: each reaction's commits are kept, with the member statement they go through and the ordinal of the
-//! call, and applied to `next`, the copy of `registers` the pass commits, in the engine's own C2 order (statement
-//! index, then call order, then the order they were made). A commit that moves a slot's bytes keeps the old bytes in
+//! call, and applied to `next`, the copy of `registers` the pass commits, in the engine's own C2 order (member
+//! reaction, then statement index, then the order they were made). A commit that moves a slot's bytes keeps the old bytes in
 //! the slot's previous slot when it has one, as the store does for a net (`PREVIOUS`, ABI §7.1); every commit sets the
 //! slot's bit of the commit mask. A commit through a statement of the unit (a boundary output, a record) is handed on
 //! as it is.
@@ -582,16 +582,17 @@ struct MemberCommit {
     length: u32,
     /// The delay it was made with, in seconds; a fused commit is due at the next microstep.
     after: f64,
-    /// Whether it is a record, which the engine observes when the reaction makes it (in call order), not when commits
+    /// Whether it is a record, which the engine observes when the reaction makes it (in the order made), not when commits
     /// are applied (in C2 order).
     record: bool,
 }
 
 impl MemberCommit {
-    /// The order the pass applies it in: the commits in C2 order (member statement, call, the order made), then the
-    /// records in the order the member reactions made them, which is the order the event engine observes them in.
+    /// The order the pass applies it in: the commits in C2 order (ABI §9.2: the member reaction, which is its call, a
+    /// pass running the reactions of one member in source order; its statement; the order made), then the records in the
+    /// order the member reactions made them, which is the order the event engine observes them in.
     fn order(&self) -> (bool, u32, u32, u32) {
-        if self.record { (true, 0, self.call, self.made) } else { (false, self.statement, self.call, self.made) }
+        if self.record { (true, self.call, 0, self.made) } else { (false, self.call, self.statement, self.made) }
     }
 }
 
@@ -696,7 +697,7 @@ impl MemberCommits {
         self.finished
     }
 
-    /// Applies every commit of the pass in C2 order (member statement, call, the order made), then hands over the records in
+    /// Applies every commit of the pass in C2 order (member reaction, statement, the order made), then hands over the records in
     /// the order they were made (`MemberCommit::order`): a commit to a register slot moves the slot's bytes in `next`
     /// and sets its mask bit (its previous slot is `settle_previous`'s); a commit through a statement of the unit goes
     /// to `unit` as `(statement, offset, bytes)`. A commit with a delay, or through a statement with no target, is a
@@ -818,23 +819,57 @@ mod tests {
     }
 
     #[test]
+    fn the_later_reaction_wins_a_slot_the_earlier_one_commits_through_a_later_statement() {
+        // part IV §12.1.2: `on e { b <- 1; a <- 1; } on e { a <- 2; }` leaves `a` at 2
+        static FIRST: [u32; 2] = [1, 0];
+        static SECOND: [u32; 1] = [0];
+        let mut commits = MemberCommits::new();
+        commits.begin(&FIRST);
+        commits.commit(0, UnsignedInteger::<8>::new(1), 0.0);
+        commits.commit(1, UnsignedInteger::<8>::new(1), 0.0);
+        commits.begin(&SECOND);
+        commits.commit(0, UnsignedInteger::<8>::new(2), 0.0);
+        let mut next = [0u8; 4];
+        commits.apply(&mut next, &SLOTS, &mut |_, _, _| {}).expect("applies");
+        assert_eq!(next, [2, 1, 0, 0b11], "`a` holds the later reaction's 2, `b` the 1 of the first");
+    }
+
+    #[test]
+    fn the_later_reaction_reaches_a_boundary_output_last() {
+        // two reactions that commit one output of the unit, statement 5: the engine keeps the last one handed over
+        static FIRST: [u32; 2] = [1, MemberCommits::UNIT | 5];
+        static SECOND: [u32; 1] = [MemberCommits::UNIT | 5];
+        let mut commits = MemberCommits::new();
+        commits.begin(&FIRST);
+        commits.commit(1, UnsignedInteger::<8>::new(1), 0.0);
+        commits.begin(&SECOND);
+        commits.commit(0, UnsignedInteger::<8>::new(2), 0.0);
+        let mut unit = Vec::new();
+        commits.apply(&mut [0u8; 4], &SLOTS, &mut |statement, _, bytes| unit.push((statement, bytes.to_vec()))).expect("applies");
+        assert_eq!(unit, [(5, vec![1]), (5, vec![2])]);
+    }
+
+    #[test]
     fn two_statements_on_one_slot_apply_in_the_engines_order() {
-        // C2: (statement, call, order made). Call 1 commits `a` <- 5 through its statement 2, call 2 commits `a` <- 6
-        // through its statement 0: statement 0 applies first, whatever the call order
+        // C2 (part IV §12.1.2, ABI §9.2): (reaction, statement, order made). Reaction 1 commits `a` <- 5 through its
+        // statement 2, reaction 2 commits `a` <- 6 through its statement 0: the later reaction in source applies last,
+        // whatever the statement index
         static FIRST: [u32; 3] = [0, 0, 0];
         let mut commits = MemberCommits::new();
         commits.begin(&FIRST);
         commits.commit(2, UnsignedInteger::<8>::new(5), 0.0);
         commits.begin(&FIRST);
         commits.commit(0, UnsignedInteger::<8>::new(6), 0.0);
-        // and within one call, the order made: statement 1 twice, 7 then 8
+        // and within one reaction, the statement, then the order made: statement 2 before the two runs of statement 1,
+        // 7 then 8
+        commits.commit(2, UnsignedInteger::<8>::new(9), 0.0);
         commits.commit(1, UnsignedInteger::<8>::new(7), 0.0);
         commits.commit(1, UnsignedInteger::<8>::new(8), 0.0);
         let before = [1u8, 0, 0, 0];
         let mut next = before;
         commits.apply(&mut next, &SLOTS, &mut |_, _, _| {}).expect("applies");
         MemberCommits::settle_previous(&before, &mut next, &SLOTS);
-        assert_eq!(next[0], 5, "6 (statement 0), 7 and 8 (statement 1, in order), then 5 (statement 2)");
+        assert_eq!(next[0], 9, "5 (reaction 1), then of reaction 2: 6 (statement 0), 7 and 8 (statement 1, in order), 9 (statement 2)");
         assert_eq!(next[2], 1, "the previous slot holds the bytes before the pass (part III §12.1.1)");
         assert_eq!(next[3], 0b01);
     }

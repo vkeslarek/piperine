@@ -87,6 +87,16 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         Ok(stamps)
     }
 
+    fn pattern(
+        &mut self,
+        state: &CircularArrayBuffer2<f64>,
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+        let amb = self.ambient();
+        let mut stamps = self.circuit.abi.analog.pattern(&vec![0.0; state.size()], amb)?;
+        self.push_solver_stamps(&mut stamps);
+        Ok(stamps)
+    }
+
     fn assemble_into(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
@@ -163,6 +173,12 @@ impl TransientSystem<'_> {
         if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out) {
             return Err(err);
         }
+        self.push_solver_stamps(out);
+        Ok(())
+    }
+
+    /// Adds the solver's own stamps to `out`: the user's shunt on every node and the clamps of a held start.
+    fn push_solver_stamps(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
         let gshunt = self.context.tolerances.gshunt;
         if gshunt > 0.0 {
             for r in self.circuit.netlist().all_references() {
@@ -176,7 +192,6 @@ impl TransientSystem<'_> {
                 clamp.stamp(out);
             }
         }
-        Ok(())
     }
 
     /// The error a callback met during the solve just run, if any.

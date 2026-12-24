@@ -365,6 +365,11 @@ impl StructureLowering<'_, '_, '_> {
             };
             match chosen {
                 Some(value) => {
+                    // the host binds a leaf of a key param as it binds a whole one: the defaults and the children after it read it
+                    let Some(value) = self.with_host_leaves(placing.module, &placing.path, param, value, (placing.file, placing.span)) else {
+                        ok = false;
+                        continue;
+                    };
                     self.bind_param(&mut bindings, param.declaration, value);
                     values.push(value);
                 }

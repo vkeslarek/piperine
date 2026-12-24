@@ -4,7 +4,7 @@
 //! `Binary` on two aggregates.
 
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, LevelPart, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, LevelPart, Local, UnaryOp, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elaboration::constants::EqualityPlan;
@@ -37,8 +37,22 @@ impl ValueLowering<'_, '_, '_> {
         let own = self.typed(lhs)?;
         // an `Option` is compared from its packed value, as `equal_options` reads its halves
         let stored = self.stored_type(&own)?;
-        let (left, right) = (self.lower_stored(scope, lhs, &stored)?, self.lower_stored(scope, rhs, &stored)?);
-        let equal = self.equal_values(scope, expr, &own, (left, right), &origin)?;
+        let (mut left, mut right) = (self.lower_stored(scope, lhs, &stored)?, self.lower_stored(scope, rhs, &stored)?);
+        // every part reads the whole operand again: one that acts is held, so it runs once (§1.5.18)
+        let mut statements = Vec::new();
+        if !scope.digital.no_locals && (self.acts(lhs) || self.acts(rhs)) {
+            let span = self.state.design.expression_node(expr).span;
+            for side in [&mut left, &mut right] {
+                let local = scope.values.locals.len() as u32;
+                scope.values.locals.push(Local { name: format!("compared${local}"), value_type: stored.clone(), mutable: false });
+                self.bind_let(scope, &mut statements, local, *side, span);
+                *side = self.emit(Expression::Local(local), stored.clone(), origin.clone());
+            }
+        }
+        let mut equal = self.equal_values(scope, expr, &own, (left, right), &origin)?;
+        if !statements.is_empty() {
+            equal = self.emit(Expression::Block { statements, value: Some(equal) }, ValueType::Bool, origin.clone());
+        }
         match op {
             BinaryOperator::Ne => Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: equal }, ValueType::Bool, origin)),
             _ => Some(equal),

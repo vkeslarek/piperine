@@ -255,7 +255,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `value` bound to a fresh immutable local named after `what`, added to `stmts` (`bind_let`; `span` is the sequence's).
-    fn hold(&mut self, scope: &mut ElaboratorScope, stmts: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, span: Span) -> u32 {
+    pub(super) fn hold(&mut self, scope: &mut ElaboratorScope, stmts: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, span: Span) -> u32 {
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: format!("_it${what}{local}"), value_type: self.type_of(value), mutable: false });
         self.bind_let(scope, stmts, local, value, span);

@@ -332,6 +332,20 @@ fn a_param_no_pin_holds_prints_the_value_the_run_used() {
 }
 
 #[test]
+fn a_param_a_net_holds_prints_the_value_in_force_at_each_row() {
+    // LR-05 AC 4 for a param: a design with no analog unknown takes one step from 0 to 3 us, and `k = 5` at 1.5 us lies inside
+    // it. The rows at 0 and 1 us show k = 2 and y = 4 * 2 = 8, the rows at 2 and 3 us k = 5 and y = 20
+    let source = "module Scale(in a: Bit<f64>, out y: Bit<f64>) {\n    k: f64 = 2.0;\n    y = a * k;\n}\n\nmodule Top(in a: Bit<f64>, out y: Bit<f64>) {\n    let sc = Scale(a, y);\n}\n";
+    let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), print_step: Some(1e-6), print: vec!["y".into(), "sc.k".into()], ..RequestOverrides::default() };
+    let mut session = DerivedSession::open(source, transient);
+    session.drive("a", piperine_api::ParamValue::Real(4.0), 0.0).unwrap_or_else(|f| panic!("{f}"));
+    session.set_at("Top.sc.k", 5.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
+    let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(DerivedReading::column(&table, 1), [8.0, 8.0, 20.0, 20.0], "y = a * k");
+    assert_eq!(DerivedReading::column(&table, 2), [2.0, 2.0, 5.0, 5.0], "the param k, in force at each row");
+}
+
+#[test]
 fn a_refused_set_leaves_the_param_the_circuit_reads_as_it_was() {
     // HII-18 AC 4 (F12): `rr = 400` writes `Mid`'s own `rr`, then its child `r = -100` fails
     // `r > 0`: E0802 naming the child, and the writes already made are undone. The node shows it:

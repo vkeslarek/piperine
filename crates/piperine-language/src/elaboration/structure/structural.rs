@@ -969,11 +969,21 @@ pub struct StructuralOverrides {
 
 /// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
 #[derive(Debug, Clone, PartialEq)]
-enum StructuralGiven {
+pub(super) enum StructuralGiven {
     /// A number, as the type of the param's default holds it.
     Number(f64),
     /// A text: an integer literal, a variant name, `None`, `Some(value)`, a value of `T` for an `Option<T>`.
     Text(String),
+}
+
+impl std::fmt::Display for StructuralGiven {
+    /// The value as the host wrote it.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StructuralGiven::Number(number) => write!(formatter, "{number}"),
+            StructuralGiven::Text(text) => formatter.write_str(text),
+        }
+    }
 }
 
 impl StructuralOverrides {
@@ -993,6 +1003,26 @@ impl StructuralOverrides {
     pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {
         self.entries.extend(texts.iter().map(|(entry, text)| (entry.clone(), StructuralGiven::Text(text.clone()))));
         self
+    }
+
+    /// What the host gave to `param` of the instance at `instance`, in the order given: the path of a leaf of it as written (`.x`, `[2]`),
+    /// empty for the whole param, and the value.
+    fn given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+        let path = format!("{instance}.{param}");
+        let entries = self.entries.iter().filter_map(|(entry, value)| Some((Self::below(entry, &path)?, value)));
+        entries.filter(|(leaf, _)| leaf.is_empty() || leaf.starts_with(['.', '['])).map(|(leaf, value)| (leaf.to_string(), value.clone())).collect()
+    }
+
+    /// The leaves the host gave of `param` of the instance at `instance` after the last value it gave the whole param, in the order given.
+    fn leaves_given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+        let mut given = self.given_to(instance, param);
+        let whole = given.iter().rposition(|(leaf, _)| leaf.is_empty()).map_or(0, |at| at + 1);
+        given.split_off(whole)
+    }
+
+    /// What follows `path`, a path from the top, in `entry`, written in full or relative to the top; `None` when `entry` starts otherwise.
+    fn below<'e>(entry: &'e str, path: &str) -> Option<&'e str> {
+        entry.strip_prefix(path).or_else(|| entry.strip_prefix(path.split_once('.')?.1))
     }
 
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
@@ -1015,10 +1045,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let top = path.split('.').next().unwrap_or(path);
         let given = self.state.overrides.value(top, path, &plans[index].name).cloned()?;
-        // D13: the host has no text for a template; the param is bound in the source.
-        if self.is_template_param(key) {
-            let message = format!("`{path}.{}` is a module-typed param: it is bound in the source, a host cannot give it the value {given:?}", plans[index].name);
-            self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "a module-typed param is bound in the source"));
+        if self.refuse_fixed_param(path, &plans[index], &given, at) {
             return None;
         }
         match (&given, plans[index].default) {
@@ -1034,5 +1061,50 @@ impl StructureLowering<'_, '_, '_> {
             (StructuralGiven::Number(given), Some(TypeConstant::Integer(_))) => Some(TypeConstant::Integer(*given as i128)),
             (StructuralGiven::Number(given), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(*given))),
         }
+    }
+
+    /// `value`, what the source or the host gives the param `plan` of the instance `path` of `module`, with the leaves of it the host
+    /// bound before the run, in the order given: a key param takes a leaf as it takes a whole value, before anything reads it (§23.1
+    /// rule 2). A param that is no key has its leaves written after elaboration. `None` after the diagnostic of a leaf no value can be
+    /// read into, which names it: `E0801` for one the type does not have, `E0802` for the others.
+    pub(super) fn with_host_leaves(&mut self, module: DeclarationId, path: &str, plan: &super::body::ParamPlan, value: TypeConstant, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
+        if !self.state.structure.keys.is_key(module, plan.declaration) {
+            return Some(value);
+        }
+        let mut held = value;
+        for (leaf, given) in self.state.overrides.leaves_given_to(path, &plan.name) {
+            if self.refuse_fixed_param(path, plan, &given, at) {
+                return None;
+            }
+            match self.constant_with_leaf(plan.declaration, held, &leaf, &given) {
+                Ok(changed) => held = changed,
+                Err(why) => {
+                    self.refuse_leaf(path, plan, held, (&leaf, &given), &why, at);
+                    return None;
+                }
+            }
+        }
+        Some(held)
+    }
+
+    /// Reports why the leaf `leaf` of the param `plan` of the instance `path`, which holds `held`, does not take the value `given`.
+    fn refuse_leaf(&mut self, path: &str, plan: &super::body::ParamPlan, held: TypeConstant, (leaf, given): (&str, &StructuralGiven), why: &str, at: (FileId, crate::msl::Span)) {
+        let param = format!("{path}.{}", plan.name);
+        let (code, message) = match self.has_leaf(plan.declaration, held, leaf) {
+            true => ("E0802", format!("`{param}{leaf}` refuses the value `{given}`: {why}")),
+            false => ("E0801", format!("`{param}{leaf}` names no leaf of `{param}`")),
+        };
+        self.report(at.0, crate::msl::Diagnostic::new(code, message, at.1, "the value a host gave"));
+    }
+
+    /// Whether the param `plan` of the instance `path` is of a module type, which the host has no text for (D13): it is bound in the
+    /// source, and `E0802` is reported for the value `given`.
+    fn refuse_fixed_param(&mut self, path: &str, plan: &super::body::ParamPlan, given: &StructuralGiven, at: (FileId, crate::msl::Span)) -> bool {
+        if !self.is_template_param(plan.declaration) {
+            return false;
+        }
+        let message = format!("`{path}.{}` is a module-typed param: it is bound in the source, a host cannot give it the value {given:?}", plan.name);
+        self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "a module-typed param is bound in the source"));
+        true
     }
 }

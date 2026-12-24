@@ -1,0 +1,66 @@
+//! A call runs its receiver and each of its arguments once, whatever parts of its value are read and however often (§1.5.18,
+//! §3.2.17): a call that returns an `Option`, read through its forms, and a value compared part by part. Each operand adds one to
+//! a local of its own, so the tens of an output count its runs and the units hold what was read.
+
+pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+fn some(a: u8) -> Option<u8> { Some(a) }
+fn pass(a: Option<u8>) -> Option<u8> { a }
+
+struct Cell {}
+impl Cell { fn some(self, a: u8) -> Option<u8> { Some(a) } }
+
+struct Tag { v: u8 }
+impl PartialEq for Tag { fn eq(self, other: Tag) -> bool { self.v == other.v } fn ne(self, other: Tag) -> bool { self.v != other.v } }
+#[derive(PartialEq)]
+struct Tags { first: Tag, second: Tag }
+fn tags(a: u8) -> Tags { Tags { first: Tag { v: a }, second: Tag { v: a } } }
+
+module Rows(in clk: Bit, out bound: Bit<u8> = 0, out asked: Bit<u8> = 0, out unwrapped: Bit<u8> = 0, out matched: Bit<u8> = 0,
+            out tested: Bit<u8> = 0, out nested: Bit<u8> = 0, out method: Bit<u8> = 0, out mapped: Bit<u8> = 0,
+            out either: Bit<u8> = 0, out parts: Bit<u8> = 0) {}
+digital for Rows {
+    on clk.rise() {
+        let a = 0u8;
+        let x = some({ a = a + 1; 1 });
+        bound <- a * 10 + x.unwrap_or(0);
+        let b = 0u8;
+        let y = some({ b = b + 1; 1 }).is_some();
+        asked <- b * 10 + if y { 1u8 } else { 0u8 };
+        let c = 0u8;
+        let z = some({ c = c + 1; 1 }).unwrap_or(0);
+        unwrapped <- c * 10 + z;
+        let d = 0u8;
+        let m = match some({ d = d + 1; 1 }) { Some(v) => v, None => 0u8 };
+        matched <- d * 10 + m;
+        let e = 0u8;
+        let t = 0u8;
+        if let Some(v) = some({ e = e + 1; 1 }) { t = v; }
+        tested <- e * 10 + t;
+        let f = 0u8;
+        let n = pass(some({ f = f + 1; 1 }));
+        nested <- f * 10 + n.unwrap_or(0);
+        let g = 0u8;
+        let cell = Cell {};
+        let w = cell.some({ g = g + 1; 1 });
+        method <- g * 10 + w.unwrap_or(0);
+        let h = 0u8;
+        let p = some({ h = h + 1; 1 }).map(|v| v + 1);
+        mapped <- h * 10 + p.unwrap_or(0);
+        let i = 0u8;
+        let q = some({ i = i + 1; 1 }).or(some(2));
+        either <- i * 10 + q.unwrap_or(0);
+        let j = 0u8;
+        let same = tags({ j = j + 1; 1 }) == tags(1);
+        parts <- j * 10 + if same { 1u8 } else { 0u8 };
+    }
+}
+
+module Bench() {
+    signal clk: Bit;
+    signal bound: Bit<u8>; signal asked: Bit<u8>; signal unwrapped: Bit<u8>; signal matched: Bit<u8>; signal tested: Bit<u8>;
+    signal nested: Bit<u8>; signal method: Bit<u8>; signal mapped: Bit<u8>; signal either: Bit<u8>; signal parts: Bit<u8>;
+    let osc = Osc(clk) { f: 200M };
+    let rows = Rows(clk, bound, asked, unwrapped, matched, tested, nested, method, mapped, either, parts);
+}

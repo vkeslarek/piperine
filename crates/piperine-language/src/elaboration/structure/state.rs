@@ -29,6 +29,8 @@ pub(in crate::elaboration) struct StructureTables {
     pub(super) instance_param_plans: BTreeMap<FunctionInstance, Vec<ParamPlan>>,
     /// How deep each body requested so far sits in the chain of module instances that asked for it (`generic_bodies.rs`).
     pub(super) body_depths: BTreeMap<BodyKey, usize>,
+    /// The top module: the one no instance connects.
+    pub(in crate::elaboration) top: Option<DeclarationId>,
     /// The body being lowered.
     pub(in crate::elaboration) lowering: Option<BodyKey>,
     /// The key params of each reached module with a body (`structural.rs`).
@@ -67,6 +69,7 @@ impl StructureTables {
             param_plans: BTreeMap::new(),
             instance_param_plans: BTreeMap::new(),
             body_depths: BTreeMap::new(),
+            top: None,
             lowering: None,
             keys: KeyParams::default(),
             body_variants: BodyVariants::default(),

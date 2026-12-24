@@ -6,9 +6,10 @@
 //! solve; a device fault reaches the caller with its code and the instance.
 
 use piperine_device_fixtures::analog::{RecordedCall, FixtureModules};
-use piperine_device_fixtures::assembly::Circuits;
+use piperine_device_fixtures::assembly::{AssemblySolves, Circuits};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
+use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly, DdtStage, JumpPosition};
+use piperine_analog_solver::math::integration::TrBdf2Phase;
 
 #[test]
 fn a_clean_function_is_not_called() {
@@ -81,6 +82,40 @@ fn a_non_finite_value_names_instance_cell_and_origin() {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
     assert!(run(3.0).is_ok(), "a partial against a param is not seeded, hence not read, in a Newton solve");
+}
+
+#[test]
+fn the_matrix_pattern_judges_no_value_and_the_next_solve_does() {
+    // Part VII §17.1 rule 4 is of a contribution or stamp of a solve. The pattern solves nothing: a NaN value (mode 1) and an
+    // infinite partial (mode 2) give the positions a finite device (mode 0) stamps in an equilibrium and in a transient stage,
+    // and the solve after it still fails naming the term
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(2, &[]);
+    let x = [0.3, 0.1];
+    let circuit = |mode: f64| {
+        let f = Circuits::instance("top.x1", m.faulty, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![f], &net).expect("bind"));
+        assembly.set_discrete(0, &Circuits::real_bytes(mode));
+        assembly
+    };
+    let mut finite = circuit(0.0);
+    let wanted = AssemblySolves::matrix_positions(&finite.assemble_dc(&x, EvalCircuits::dc()).expect("an equilibrium"));
+    assert!(!wanted.is_empty(), "the device stamps the matrix");
+    let stage = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: 1e-6, prev_time_step: 0.0, jump: JumpPosition::None };
+    let moving = finite.assemble_tran(&x, AssemblySolves::at_time(1e-6), stage).expect("a stage");
+    assert_eq!(AssemblySolves::matrix_positions(&moving), wanted, "a stage stamps the positions of an equilibrium");
+    for mode in [0.0, 1.0, 2.0] {
+        let mut assembly = circuit(mode);
+        let pattern = assembly.pattern(&x, EvalCircuits::dc()).unwrap_or_else(|e| panic!("mode {mode}: {e}"));
+        assert_eq!(AssemblySolves::matrix_positions(&pattern), wanted, "mode {mode}: every position, whatever the value there");
+        let solved = assembly.assemble_dc(&x, EvalCircuits::dc()).map_err(|e| e.to_string());
+        if mode == 0.0 {
+            assert!(solved.is_ok(), "{solved:?}");
+        } else {
+            let error = solved.expect_err("a solve judges the value");
+            assert!(error.contains("E0507") && error.contains("top.x1") && error.contains("term `i`"), "mode {mode}: {error}");
+        }
+    }
 }
 
 #[test]

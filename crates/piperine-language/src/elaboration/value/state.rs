@@ -157,6 +157,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The `let`s of the temporaries an inlined `Option` call reads (`returns.rs`), declared before the
     /// statement being lowered so every read of the pair sees them bound.
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
+    /// The arguments of a call held in a local because they run before it in the order written (`argument_order.rs`), each with
+    /// its local and whether its value is continuous.
+    pub(in crate::elaboration) held: BTreeMap<BodyExpressionId, (u32, bool)>,
     /// The inlined `Option` functions being lowered that leave early, innermost last (`returns.rs`).
     pub(super) inline_exits: Vec<InlineExit>,
     /// The body `let`s the function being lowered binds once (`bound_lets.rs`); inactive outside an `analog` block.
@@ -199,6 +202,7 @@ impl ValueScope {
             unrolled_exit: None,
             decisions: 0,
             pending: Vec::new(),
+            held: BTreeMap::new(),
             inline_exits: Vec::new(),
             named: NamedValues::default(),
             shared_lets: None,

@@ -152,6 +152,15 @@ impl ConstEval<'_, '_> {
         Ok(self.export(value))
     }
 
+    /// The tree of the value the function `function` of no parameter returns, called as at `at`, the expression a fault names.
+    pub(in crate::elaboration) fn returned_tree(&mut self, at: BodyExpressionId, function: DeclarationId) -> Result<ConstTree, ConstFault> {
+        let value = self.apply_function(at, function, Vec::new())?;
+        if self.holds_function(value) {
+            return Err(ConstFault::refused(at, ConstantForm::FormInConstExpression));
+        }
+        Ok(self.export(value))
+    }
+
     /// The tree of the value of the `const` item `decl`. A value that holds a function value has no constant form: a body
     /// reads such a `const` as its expression (`function_constants.rs`), so reaching here with one is the elaborator's bug.
     pub fn constant_tree(&mut self, decl: DeclarationId) -> Result<ConstTree, ConstFault> {

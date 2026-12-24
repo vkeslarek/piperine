@@ -779,3 +779,25 @@ impl Design {
         id
     }
 }
+
+impl Design {
+    /// The values of the arguments of the call `call`, in the order written; none for any other expression.
+    pub(crate) fn written_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match &self.expression_node(call).kind {
+            BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The slots of the call `call`, by position in `slots`, in the order they are evaluated (§3.2.17): one that no written argument
+    /// binds (the receiver of a method) first, then the written arguments as written; a slot left out evaluates nothing and is last.
+    pub(crate) fn evaluation_order(&self, call: BodyExpressionId, slots: &[Option<BodyExpressionId>]) -> Vec<usize> {
+        let written = self.written_arguments(call);
+        let mut order: Vec<usize> = (0..slots.len()).collect();
+        order.sort_by_key(|slot| match slots[*slot] {
+            Some(argument) => written.iter().position(|value| *value == argument).map_or(0, |position| position + 1),
+            None => usize::MAX,
+        });
+        order
+    }
+}

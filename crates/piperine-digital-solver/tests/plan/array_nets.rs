@@ -3,6 +3,7 @@
 //! `PREVIOUS` is that value, and a rewind restores the map. Windows and element commits join this target later.
 
 use piperine_device_fixtures::solver_devices::array_windows::Poker;
+use piperine_digital_solver::array::{ArrayInitialValue, ElementRunInitialValue, ElementRuns};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::store::Store;
 
@@ -352,4 +353,32 @@ fn a_reaction_committing_an_element_a_function_writes_is_a_fault() {
     let fault = clash.run_instant(DigitalTick(1), &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect_err("a second writer of element 2");
     let text = fault.to_string();
     assert!(text.contains("element 2") && text.contains("`lines`") && text.contains("P1"), "{text}");
+}
+
+#[test]
+fn a_run_of_elements_starts_at_bytes_of_its_own() {
+    // ABI §4.2: of `1 << 32` elements that start at 3, element 5 starts at 9 and the run 8..11 at 1, 2, 4
+    let mut element_runs = ElementRuns::default();
+    element_runs.give(5, ElementRunInitialValue { length: 1, initial_value: ArrayInitialValue::of(&[9], 1) }, 1);
+    element_runs.give(8, ElementRunInitialValue { length: 3, initial_value: ArrayInitialValue::of(&[1, 2, 4], 1) }, 1);
+    let spec = DigitalNetSpec { initial_value: vec![3], element_runs, ..DigitalNetSpec::array("lines", 1, 1, 1 << 32) };
+    assert_eq!(spec.initial_elements(4, 8), [3, 9, 3, 3, 1, 2, 4, 3]);
+    let mut store = Store::new(&[spec]);
+    let net = DigitalNetId(0);
+    let starts: Vec<u8> = [4, 5, 6, 8, 9, 10, 11, (1 << 32) - 1].map(|element| store.element_value(net, element)[0]).to_vec();
+    assert_eq!(starts, [3, 9, 3, 1, 2, 4, 3, 3]);
+    assert_eq!(store.element_previous(net, 5), [9], "its previous is the same");
+    assert_eq!(store.array(net).expect("an array net").written_len(), 0, "an initial value writes no element");
+    assert!(store.write_element(net, 5, 0, &[3]), "from its own 9");
+    assert_eq!(store.element_previous(net, 5), [9]);
+}
+
+#[test]
+fn a_later_run_takes_its_elements_from_an_earlier_one() {
+    // a port of elements 2..7 starts at 1, 2, 3, 4, 5; the child that holds elements 4 and 5 of the net starts them at 9
+    let mut runs = ElementRuns::default();
+    runs.give(2, ElementRunInitialValue { length: 5, initial_value: ArrayInitialValue::of(&[1, 2, 3, 4, 5], 1) }, 1);
+    runs.give(4, ElementRunInitialValue { length: 2, initial_value: ArrayInitialValue::of(&[9], 1) }, 1);
+    let starts: Vec<Option<&[u8]>> = (1..8).map(|element| runs.initial(element, 1)).collect();
+    assert_eq!(starts, [None, Some(&[1][..]), Some(&[2]), Some(&[9]), Some(&[9]), Some(&[5]), None]);
 }

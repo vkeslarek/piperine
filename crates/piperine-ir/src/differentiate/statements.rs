@@ -770,9 +770,13 @@ impl Differentiation<'_> {
 
     /// The locals the statements `body` bind or assign, the bodies of the closures written in them included.
     fn locals_written_in(&self, body: &[StatementId]) -> BTreeSet<u32> {
+        self.locals_written_from(body.to_vec(), Vec::new())
+    }
+
+    /// The locals `statements` and the statements inside the expressions `open` bind or assign, the bodies of the closures written
+    /// in them included.
+    fn locals_written_from(&self, mut statements: Vec<StatementId>, mut open: Vec<ExpressionId>) -> BTreeSet<u32> {
         let mut written = BTreeSet::new();
-        let mut open: Vec<ExpressionId> = Vec::new();
-        let mut statements = body.to_vec();
         let mut seen = BTreeSet::new();
         loop {
             while let Some(statement) = statements.pop() {
@@ -877,15 +881,8 @@ impl Differentiation<'_> {
     /// `place = value;` or `place op= value;`, preceded by the assignment of the tangent of what the place becomes to
     /// the same place of the local's tangent local.
     fn assign(&mut self, place: &Place, operator: Option<BinaryOp>, value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
-        let value = self.flatten(value)?;
-        let mut path = Vec::with_capacity(place.path.len());
-        for step in &place.path {
-            path.push(match step {
-                Projection::Index(index) => Projection::Index(self.flatten(*index)?),
-                field => *field,
-            });
-        }
         let local_type = self.frame_mut(origin)?.locals.get(place.local as usize).map_or(ValueType::Unit, |l| l.value_type.clone());
+        let (path, operator, value) = self.assign_operands(place, &local_type, operator, value, origin)?;
         if self.carries(&local_type) {
             let (read, part_type) = self.place_read(place.local, &local_type, &path, origin);
             let becomes = match operator {
@@ -914,6 +911,61 @@ impl Differentiation<'_> {
         }
         self.write(Statement::Assign { place: Place { local: place.local, path }, operator, value }, origin)?;
         Ok(())
+    }
+
+    /// The path, the operator and the value of an assignment to `place`, each made pure in the order §1.5.18 evaluates them: the
+    /// value and then the place of a plain assignment, and the place, what it holds and then the value of `place op= value`. A
+    /// value whose statements write a local the place reads is joined to what the place held before them, and the assignment is
+    /// then a plain one.
+    fn assign_operands(&mut self, place: &Place, local_type: &ValueType, operator: Option<BinaryOp>, value: ExpressionId, origin: &IrOrigin) -> Result<(Vec<Projection>, Option<BinaryOp>, ExpressionId), NotDifferentiable> {
+        let indexes = place.path.iter().filter_map(|step| if let Projection::Index(index) = step { Some(*index) } else { None });
+        let Some(operator) = operator else {
+            let operands: Vec<ExpressionId> = std::iter::once(value).chain(indexes).collect();
+            let flat = self.flatten_list(&operands, origin)?;
+            return Ok((Self::path_over(&place.path, &flat[1..]), None, flat[0]));
+        };
+        let indexes: Vec<ExpressionId> = indexes.collect();
+        let mut indexes = self.flatten_list(&indexes, origin)?;
+        let written = if self.is_pure(value) { BTreeSet::new() } else { self.locals_written_from(Vec::new(), vec![value]) };
+        if !written.contains(&place.local) && !indexes.iter().any(|index| self.reads_one_of(*index, &written)) {
+            let value = self.flatten(value)?;
+            return Ok((Self::path_over(&place.path, &indexes), Some(operator), value));
+        }
+        for index in &mut indexes {
+            if self.reads_held_local(*index) {
+                *index = self.bind(*index, origin)?;
+            }
+        }
+        let path = Self::path_over(&place.path, &indexes);
+        let (read, part_type) = self.place_read(place.local, local_type, &path, origin);
+        let left = self.bind(read, origin)?;
+        let right = self.flatten(value)?;
+        let becomes = self.add_expression(Expression::Binary { operator, left, right }, part_type, origin);
+        Ok((path, None, becomes))
+    }
+
+    /// `path` with its indexes replaced by `indexes`, in order.
+    fn path_over(path: &[Projection], indexes: &[ExpressionId]) -> Vec<Projection> {
+        let mut indexes = indexes.iter();
+        path.iter()
+            .map(|step| match step {
+                Projection::Index(index) => Projection::Index(indexes.next().copied().unwrap_or(*index)),
+                field => *field,
+            })
+            .collect()
+    }
+
+    /// Whether `expression` reads one of `locals`.
+    fn reads_one_of(&self, expression: ExpressionId, locals: &BTreeSet<u32>) -> bool {
+        let mut open = vec![expression];
+        while let Some(at) = open.pop() {
+            match self.builder.expression_kind(at) {
+                Some(Expression::Local(local)) if locals.contains(local) => return true,
+                Some(kind) => open.extend(kind.operands()),
+                None => {}
+            }
+        }
+        false
     }
 
     /// The tangent local of an assigned local: the one its binding made, or for one with no binding yet a new one bound to

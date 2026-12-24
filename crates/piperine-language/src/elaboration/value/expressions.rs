@@ -145,7 +145,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Lowers an expression to IR, returning `None` on failure without the caller's fallback diagnostic.
-    fn lower_expression_unchecked(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(super) fn lower_expression_unchecked(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        if let Some(held) = self.read_held_argument(scope, expr) {
+            return Some(held);
+        }
+        if self.reorders_arguments(scope, expr) {
+            return self.lower_in_written_order(scope, expr);
+        }
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
