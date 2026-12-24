@@ -30059,7 +30059,7 @@ loop {
 <text x="704" y="254" text-anchor="end" class="mu sm">time, ms</text>
 <text x="56" y="12" class="mu sm">Board.vout, V</text>
 </svg>
-<figcaption>The gains of the listing, simulated, on a scale of volts. The output rises to the target without passing it.</figcaption>
+<figcaption>The gains of the listing, simulated, on a scale of volts. The output rises to the target and passes it by some 20&nbsp;mV only.</figcaption>
 </figure>
 
 <p>On this scale the line looks flat. It is not quite, and the same run on a scale of millivolts shows three different stretches:</p>
@@ -30093,7 +30093,7 @@ loop {
 <figcaption>The same output from 5&nbsp;ms on, on a scale of millivolts: at rest while the loop works, at rest through the sensor read from 10 to 19.3&nbsp;ms, and swinging by about 40&nbsp;mV each way after it.</figcaption>
 </figure>
 
-<p>Up to 10&nbsp;ms the loop works and the output comes to rest between 6.394 and 6.404&nbsp;V. From 10 to 19.3&nbsp;ms the firmware reads its sensor and the duty is frozen: the output stays in that same band. After the read, the loop works again, and the output swings between 6.363 and 6.444&nbsp;V, at about 5.2&nbsp;kHz, to the end of the run, without dying away. So the honest summary is: these gains hold 6.40&nbsp;V within about 45&nbsp;mV. The cause of the swing is not proven. A likely one: the duty moves in whole counts of the timer, each step is a small kick, and the filter of the stage, which resonates near 5&nbsp;kHz and is barely damped, keeps ringing from kick to kick. That comes from an averaged model of the loop, not from the simulator: the model swings at about that frequency when the duty is rounded to whole counts and is quiet when it is not. In that model a period has 800 counts, so one count moves the output by 12&nbsp;V&nbsp;/&nbsp;800, about 15&nbsp;mV. A firmware with a finer duty was not run. Why the simulated board is at rest before the pause and swings only after it, the model does not say.</p>
+<p>Up to 10&nbsp;ms the loop works and the output comes to rest between 6.394 and 6.404&nbsp;V. From 10 to 19.3&nbsp;ms the firmware reads its sensor and the duty is frozen: the output stays in that same band. After the read, the loop works again, and the output swings between 6.363 and 6.444&nbsp;V, at about 5.2&nbsp;kHz, for as long as the loop runs. It begins to die away only at 29.3&nbsp;ms, when the next sensor read freezes the duty again. So the honest summary is: these gains hold 6.40&nbsp;V within about 45&nbsp;mV. The cause of the swing is not proven. A likely one: the duty moves in whole counts of the timer, each step is a small kick, and the filter of the stage, which resonates near 5&nbsp;kHz and is barely damped, keeps ringing from kick to kick. That comes from an averaged model of the loop, not from the simulator: the model swings at about that frequency when the duty is rounded to whole counts and is quiet when it is not. In that model a period has 800 counts, so one count moves the output by 12&nbsp;V&nbsp;/&nbsp;800, about 15&nbsp;mV. A firmware with a finer duty was not run. Why the simulated board is at rest before the pause and swings only after it, the model does not say.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Gains</th><th>Output, simulated</th><th>Output, hand model</th></tr></thead>
