@@ -27,6 +27,9 @@ impl ModuleTyping<'_, '_> {
         } else {
             Vec::new()
         };
+        if let Some(substitution) = &substitution {
+            self.reach_given_defaults(substitution);
+        }
         // the template's module is placed at elaboration, through a callable param whose module the checker never names
         self.reach(module);
         let ty = CheckedType::Module(Nominal { declaration: module, arguments });

@@ -210,3 +210,19 @@ impl Default for Counted { fn default() -> Self { let n = 6; Counted { n } } }
         PortStart::assert(items, &format!("signal x: [Bit<{value_type}>; 2]; signal want: [Bit<{value_type}>; 2] = [{value}; 2];"), "x");
     }
 }
+
+#[test]
+fn a_carrier_of_a_type_parameter_starts_at_the_default_of_the_type_given() {
+    // §3.3.4: nothing changes `x` in an operating point, so `y` of `Hold` keeps the `Default` of the type `T` it is given, which
+    // no carrier of `Top` needs: a written `impl` of an enum, of a struct and of the library's `Logic`
+    let items = "#[derive(Repr, PartialEq)] struct Point { low: u8, high: bool }
+impl Default for Point { fn default() -> Self { Point { low: 9, high: false } } }
+module Hold<T: Repr + Default>(in x: Bit<T>) -> T { signal y: Bit<T>; y }
+digital<T> for Hold<T> { on x.changed() { y <- x; } }
+";
+    let cases = [("Mode", "Mode::Auto", "Mode::On"), ("Point", "Point { low: 4, high: true }", "Point { low: 9, high: false }"), ("Logic", "Logic::H", "Logic::X")];
+    for (value_type, initial, default) in cases {
+        let source = format!("{PARTS}{items}");
+        PortStart::assert(&source, &format!("signal x: Bit<{value_type}> = {initial}; signal want: Bit<{value_type}> = {default}; let late = Hold(x);"), "late");
+    }
+}
