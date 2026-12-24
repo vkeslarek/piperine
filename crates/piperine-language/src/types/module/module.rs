@@ -314,6 +314,7 @@ impl ModuleTyping<'_, '_> {
                 self.note_bundle_binding(*binding, &ty);
                 // a bundle is named inside the iteration that binds it, never held as an array of them
                 let held = if self.is_bundle_type(&ty) { ty } else { self.generated_type(decl, ty) };
+                self.wait_for_template_use(*binding, data.value);
                 self.state.result.locals.insert(*binding, held);
             }
             None => {

@@ -437,3 +437,26 @@ fn a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placemen
     let repeated_wrong = TemplateSource::new("module Top() { pair: [Cell; 2] = [Sizing { size: 1.0 }; 2]; }\n");
     assert_eq!(repeated_wrong.codes(), ["E0180"], "a repeat of another module");
 }
+
+#[test]
+fn a_module_let_of_a_template_item_waits_for_its_first_use() {
+    // §8.4.8: a `let` of a module body with no type bound to `c0.cs` takes the type its first use wants, before or after it in the
+    // body and through another `let`; one that nothing reads is `E0181` at the read, once
+    let bank = |items: &str| {
+        TemplateSource::new(&format!(
+            "module Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\n\
+             module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
+        ))
+    };
+    for (items, codes) in [
+        ("let t = c0.cs;", &["E0181"][..]),
+        ("let t = c0.cs; let u = t;", &["E0181"]),
+        ("let t: f64 = c0.cs;", &[]),
+        ("let t = c0.cs; let u: f64 = t * 2.0;", &[]),
+        ("let u: f64 = t * 2.0; let t = c0.cs;", &[]),
+        ("let t = c0.cs; let u = t; let w: f64 = u;", &[]),
+    ] {
+        let source = bank(items);
+        assert_eq!(source.codes(), codes, "{items}: {}", source.message());
+    }
+}

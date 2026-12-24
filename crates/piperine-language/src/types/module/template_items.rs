@@ -6,7 +6,7 @@
 //! does not. A read nothing gives a type is `E0181`.
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
 
 use super::ModuleTyping;
 use crate::types::CheckedType;
@@ -19,7 +19,13 @@ impl ModuleTyping<'_, '_> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.template_read_of(inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(local)) => self.state.modules.template_locals.get(&local).copied(),
+                Some(PomResolution::Declaration(local)) => {
+                    // a `let` of the body is typed where it is read first, whatever the order they are written in (§8.2); one written in
+                    // generation is the read itself inside its loops only, the array of the reads outside them (§8.2.23)
+                    self.type_module_let_read(local);
+                    let read = self.state.modules.template_locals.get(&local).copied()?;
+                    self.outside_loops(local, expr).is_empty().then_some(read)
+                }
                 _ => None,
             },
             BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, PomResolution::Declaration(_)) => {
@@ -48,9 +54,18 @@ impl ModuleTyping<'_, '_> {
         }
         self.state.result.template_items.insert(read, expected.clone());
         self.state.result.expressions[read.index()] = Some(expected.clone());
-        if let Some(local) = self.template_local_of(expr) {
+        // each `let` between the use and the read (`let t = c0.cs; let u = t;`) is one name of the read
+        let mut named = expr;
+        while let Some(local) = self.template_local_of(named) {
             self.state.modules.template_locals.remove(&local);
-            self.state.result.locals.insert(local, expected.clone());
+            let held = match self.state.design.declaration_data(local).parent {
+                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) => self.generated_type(item, expected.clone()),
+                _ => expected.clone(),
+            };
+            self.state.result.locals.insert(local, held);
+            let Some(value) = self.analog().binding_initial_value(local) else { break };
+            self.state.result.expressions[value.index()] = Some(expected.clone());
+            named = value;
         }
         true
     }
@@ -75,17 +90,12 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// `E0181` at the read through a template of every `let` with no type that no expression names, so no use gives it a type
-    /// (§8.4.8).
+    /// `E0181` at the read through a template of every `let` with no type that no expression names, by its name or as an item of an
+    /// instance (`c.t`), so no use gives it a type (§8.4.8): a `let` of a module body and a statement alike.
     pub(in crate::types) fn report_unread_template_locals(&mut self) {
         let named: std::collections::BTreeSet<DeclarationId> = (0..self.state.design.expression_count())
-            .filter_map(|index| match &self.state.design.expression_node(BodyExpressionId(index as u32)).kind {
-                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(PomResolution::Declaration(decl)) if self.state.modules.template_locals.contains_key(&decl) => Some(decl),
-                    _ => None,
-                },
-                _ => None,
-            })
+            .filter_map(|index| self.state.design.name_or_item(BodyExpressionId(index as u32)))
+            .filter(|named| self.state.modules.template_locals.contains_key(named))
             .collect();
         let unread: Vec<BodyExpressionId> = self.state.modules.template_locals.iter().filter(|(local, _)| !named.contains(local)).map(|(_, read)| *read).collect();
         for read in unread {
