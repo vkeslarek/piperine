@@ -1,0 +1,11 @@
+//! items: 8.2.3
+//! expect: refuse E0339 at 9:5
+
+module Top() {
+    signal r: Bit = false;
+    signal s: Bit = false;
+    signal q: Bit;
+    signal qn: Bit;
+    q = !(r | qn);
+    qn = !(s | q);
+}

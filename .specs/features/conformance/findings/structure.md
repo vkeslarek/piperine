@@ -1,11 +1,14 @@
 # Findings of the lane `structure`
 
-Silent wrong values first. None so far.
+No silent wrong value was seen.
 
 ## Toolchain differs from the rule
 
 - **§8.1.2 (`E0452` position).** `cases/structure/delay_max_presence_from_a_probe_refused.msl`: `delay(a, 1n, max: if v(a) > 0.0 { Some(2n) } else { None })`. The rule says `E0452` "at the `td`" (col of `1n`, 36); seen `E0452` at the `max` expression (col 45). Low. May move with `live-param-defaults`.
 - **§8.1.16 (module never placed).** `module Cell(p: Electrical) { a: f64 = b; b: f64 = 1.0; }` with no placement: `piperine check` accepts; the rule says `E0321`. It is `E0321` once placed (the case places it). Low. Same for `a: f64 = a`.
+
+- **§8.2.24 / §8.2.7 (internal error).** `cases/structure/item_of_an_untaken_arm_refused.msl` and `item_of_a_taken_arm_accept.msl`: `fitted: bool; if fitted { signal q: Bit = false; } signal y: Bit; y = q;`. Rule: `E0342` when the arm is not elaborated, accepted when it is. Seen: `P0004` "a node or a port read as a value reached lowering" in both. Medium.
+- **§8.2.14 (pattern on a placement with a result).** `let (x, y) = Pair(1.0);` with `Pair(x: f64) -> (f64, f64)` is accepted; the rule says the pattern **MUST** be an identifier. The rule names no code and the table of §8.2 has none, so the case holds the no-result variant only. Medium.
 
 ## Contradictions in the specification
 

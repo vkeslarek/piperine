@@ -1,0 +1,7 @@
+//! items: 8.2.5
+//! expect: accept
+
+module Top() {
+    signal q: Bit<f64>;
+    q = temperature().unwrap_or(300.0) + simparam("multiplicity").unwrap_or(1.0);
+}

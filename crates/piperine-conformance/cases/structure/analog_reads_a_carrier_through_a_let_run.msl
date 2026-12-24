@@ -1,0 +1,13 @@
+//! items: 8.2.28
+//! expect: run op
+//! checks: 8.2.28
+
+module Top() {
+    signal n: Electrical;
+    signal c: Bit<f64> = 2.0;
+    let g = c * 1.5;
+}
+analog for Top { v(n) +> g; }
+digital for Top {
+    on settle() { require("8.2.28", v(n) == 3.0); }
+}

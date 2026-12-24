@@ -1,0 +1,7 @@
+//! items: 8.2.11
+//! expect: refuse E0330 at 6:12
+
+module Top() {
+    a: f64 = 1.0;
+    signal a: Bit = false;
+}

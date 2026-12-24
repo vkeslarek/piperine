@@ -39,50 +39,50 @@ note 8.1/5	definition	60a1cbce45971558	-	-	see 8.1.16, 8.1.19, 8.1.20, 8.1.21
 8.1.23	refusable	292ec52bc39b9bf2	test:piperine-api/session::session::params_passed_through_a_wrappers_placement_run	test:piperine-cli/commands::options::a_param_is_checked_at_equality_and_against_the_others	
 8.1.24	refusable	cd398506dfb13c09	test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	
 8.1.25	definition	63ddc5a2970f5308	-	-	see 8.3.1, 8.3.12
-8.2.11		bf68074bd76a9ea8			
-8.2.12		599d96645b60ce13			
-8.2.13		c48151f0ae42981a			proposed: test:piperine-language/elab_values::named_values::a_body_let_pattern_takes_each_name_out_of_one_value;test:piperine-language/elab_values::named_values::a_body_let_pattern_in_generation_gives_each_iteration_its_part
-8.2.14		149a9fdf82ab607d			proposed: test:piperine-language/elab_structure::handles::a_cycle_of_node_connections_binds_each_port_to_the_node_it_names;test:piperine-language/elab_structure::handles::a_cycle_of_node_connections_through_any_depth_of_reach_binds_each_port;test:piperine-language/elab_structure::handles::a_placement_binds_the_node_of_a_child_written_after_it;test:piperine-language/elab_structure::nested_reach::a_cycle_of_node_connections_three_and_four_levels_deep_binds_each_port
-8.2.15		8d8449026b2cfb43			
-8.2.16		d374cc1c3b305238			proposed: test:piperine-language/elab_structure::structure_forms::a_let_that_reads_itself_through_a_child_is_e0332;test:piperine-language/types_carriers::handles::a_module_body_is_typed_in_any_order;test:piperine-parity/source_structure::templates::a_cycle_through_values_is_refused;test:piperine-language/types_modules::results::a_let_that_reads_itself_is_e0332_or_e0353
-8.2.17		d3b54b00f71cce71			
-8.2.18		7ca137ed62631f4f			
-note 8.2/1		8f6561871227cbe7			
-note 8.2/2		6b522ce3ce5df510			
-8.2.5		760d1b9ace669d2f			proposed: test:piperine-language/types_carriers::carriers::a_continuous_definition_is_e0336;test:piperine-language/types_modules::structure::a_continuous_argument_read_by_a_callee_definition_is_e0336;test:piperine-language/types_modules::structure::a_cycle_with_a_direct_dependence_at_every_result_is_e0353;test:piperine-language/elab_analog::operators::a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker
-8.2.6		83322fde6682d64f			proposed: test:piperine-language/types_values::explicit::the_target_of_an_unwrapped_cast_is_written
-8.2.9		95af1e46c2396082			proposed: test:piperine-language/elab_digital::digital::an_expression_at_an_in_port_is_a_carrier_and_a_drive;test:piperine-language/elab_digital::ports::call06_ac3_in_port_connected_discrete_expression_anonymous_definition
-8.2.10		a2f1a98c70187316			proposed: test:piperine-api/host::carrier_arrays::own01_ac5_a_whole_array_and_a_row_are_written_element_by_element;test:piperine-language/elab_digital::carrier_arrays::own01_ac5_initial_value_definition_commit_connection_written_array;test:piperine-language/types_carriers::carriers::a_target_the_module_may_not_drive_is_e0222;test:piperine-language/types_modules::structure::a_commit_to_a_childs_carrier_is_e0222
-8.2.19		40a5e5e50c597cef			proposed: test:piperine-api/host::carrier_arrays::a_definition_runs_a_loop_and_a_closure;test:piperine-language/elab_digital::digital_forms::a_loop_and_a_closure_run_inside_a_definition;test:piperine-language/types_carriers::carriers::a_definition_of_another_type_is_e0337
-8.2.20		8c503b8443dc9824			proposed: test:piperine-api/host::carrier_arrays::definitions_of_fields_and_a_delayed_drive_keep_their_values;test:piperine-language/types_carriers::carriers::two_definitions_of_one_carrier_are_e0335;test:piperine-language/elab_digital::carrier_arrays::a_generic_length_array_is_judged_per_element_at_each_instance;test:piperine-language/types_carriers::carrier_arrays::an_array_of_carriers_without_a_default_is_judged_per_element
-8.2.21		3fcc134254e3a06e			proposed: test:piperine-language/elab_digital::carrier_arrays::an_initial_value_beside_definitions_of_every_element_is_e0338_at_the_instance_that_folds_so;test:piperine-language/types_carriers::carrier_arrays::an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names;test:piperine-language/types_carriers::carriers::an_initial_value_under_an_undelayed_definition_is_e0338;test:piperine-parity/source_values::explicit::a_carrier_a_definition_drives_has_not_risen_at_the_start
-8.2.22		e52bbbdc3771cb59			proposed: test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433
-note 8.2/3		91bb973824cc8282			
-note 8.2/4		ae614472c439d058			
-note 8.2/5		4500c05231221f71			
-8.2.7		57afc9a2bb1fe0ac			proposed: test:piperine-ir/model::carrier_arrays::an_array_of_nodes_generation_made_may_lack_elements_and_its_order_may_not_break;test:piperine-ir/model::carrier_arrays::the_element_names_of_an_array_name_each_of_its_elements;test:piperine-language/elab_structure::generation::a_recursion_by_generation_unrolls;test:piperine-language/elab_structure::generation::gen01_ac1_item_declared_under_generation_declare_array_keyed
-8.2.23		304733709d1782aa			proposed: test:piperine-language/elab_structure::generation::a_carrier_declared_in_a_generation_for_is_an_array_of_one_element_per_iteration;test:piperine-language/elab_structure::generation::a_generated_let_that_reads_another_reads_its_own_iteration;test:piperine-language/elab_structure::generation::a_hoisted_placement_in_generation_is_one_frame_per_iteration_and_its_let_an_array;test:piperine-language/elab_structure::generation::a_let_under_an_inner_for_of_no_iteration_is_an_array_of_empty_arrays
-8.2.24		fe9953ff0092fb37			proposed: test:piperine-parity/source_structure::generation::a_generation_if_places_the_taken_arm;test:piperine-language/elab_structure::generation::a_definition_in_generation_is_one_drive_per_iteration_its_arm_takes;test:piperine-language/elab_structure::generation::a_let_in_generation_read_outside_its_loops_is_the_array_of_its_values;test:piperine-language/elab_structure::generation::an_untaken_arm_or_an_index_outside_is_e0342
-8.2.8		62aef85a56ac737a			proposed: test:piperine-language/elab_structure::nested_reach::a_carrier_is_reached_three_and_four_levels_below_the_reader;test:piperine-language/elab_structure::nested_reach::a_node_is_reached_three_and_four_levels_below_the_reader;test:piperine-language/elab_structure::nested_reach::gen02_ac1_path_b_i_c_goes_through_named;test:piperine-language/elab_structure::reach::a_child_of_the_same_module_leaves_out_the_node_its_keys_do_not_make
-note 8.2/6		c1c9c1fc262495f6			
-note 8.2/7		24240bd2accb1721			
-note 8.2/8		4af10925a319fe8b			
-note 8.2/9		f940c4f5fd1d9ce3			
-8.2.25		e57745d09c7897a4			proposed: test:piperine-language/elab_analog::explicit_nodes::a_signal_whose_past_another_module_reads_keeps_its_unknown;test:piperine-language/elab_structure::nested_reach::a_given_value_over_a_param_of_the_reader_is_read_in_place_one_and_three_levels_below;test:piperine-language/elab_structure::nested_reach::a_let_over_the_solve_and_a_param_reads_the_value_the_placement_gives_one_three_and_four_levels_below;test:piperine-language/elab_structure::nested_reach::a_let_over_the_solve_three_and_four_levels_below_the_reader_is_elaborated_in_one_pass
-8.2.26		d8ba91a9b51fcf0c			
-8.2.27		5670ea1fd1177900			
-8.2.28		8f10bb616ee84229			
-8.2.1		9e102672db6a9027			proposed: test:piperine-parity/source_carriers::carrier_arrays::a_ladder_over_an_array_of_nodes_solves_as_written_out;test:piperine-digital-solver/plan::dag::definitions_of_different_elements_of_one_array_net_chain_without_a_cycle;test:piperine-parity/source_carriers::carrier_arrays::a_definition_reading_an_element_a_definition_drives_follows_it;test:piperine-parity/source_carriers::carrier_arrays::a_ram_read_port_of_65536_elements_builds_and_follows_its_address_and_its_element
-8.2.2		88dc5d1974268aaf			
-8.2.29		e1507dfa96e3e962			
-8.2.3		7bdc59feac289883			proposed: test:piperine-digital-solver/engine::instant::a_commit_equal_to_the_value_fires_no_change;test:piperine-digital-solver/engine::instant::previous_is_the_value_before_the_microstep;test:piperine-digital-solver/engine::relax::a_relaxing_cycle_starts_absent_and_stops_within_drives_plus_one_passes;test:piperine-language/elab_analog::natures::a_loop_of_resolved_drives_across_instances_is_accepted
-8.2.4		b32a481fcf3e1797			proposed: test:piperine-parity/source_carriers::natures::a_counter_over_a_project_byte_nature_commits_and_records
-8.2.30		3fd792e2de13f3a2			
-8.2.31		69e468815c137a3e			
-8.2.32		d7804f5e9e574126			
-note 8.2/10		8af16a9a480eeb2e			
-note 8.2/11		1b2cb08f1b045332			
-note 8.2/12		8afd4be0c349424c			
+8.2.11	refusable	bf68074bd76a9ea8	case:structure/definitions_run.msl	case:structure/name_declared_twice_refused.msl;case:structure/name_twice_across_generation_arms_refused.msl	
+8.2.12	refusable	599d96645b60ce13	case:structure/definitions_run.msl	case:structure/assignment_to_a_body_let_refused.msl	
+8.2.13	value	c48151f0ae42981a	case:structure/definitions_run.msl	value	
+8.2.14	refusable	149a9fdf82ab607d	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/placement_name_in_a_pattern_refused.msl;case:structure/instance_without_result_used_as_a_value_refused.msl	
+8.2.15	definition	8d8449026b2cfb43	-	-	see 8.3.3
+8.2.16	refusable	d374cc1c3b305238	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/let_reads_itself_refused.msl	
+8.2.17	refusable	d3b54b00f71cce71	case:structure/continuous_let_in_analog_accept.msl	case:structure/continuous_let_in_a_definition_refused.msl	
+8.2.18	definition	7ca137ed62631f4f	-	-	see 8.2.27, 8.2.25
+note 8.2/1	definition	8f6561871227cbe7	-	-	see 8.2.11, 8.2.24
+note 8.2/2	definition	6b522ce3ce5df510	-	-	see 8.2.14, 8.2.8
+8.2.5	refusable	760d1b9ace669d2f	case:structure/definition_reads_temperature_accept.msl	case:structure/definition_reads_a_probe_refused.msl;case:structure/definition_reads_now_through_a_let_refused.msl	
+8.2.6	refusable	83322fde6682d64f	case:structure/definition_through_cast_accept.msl	case:structure/definition_between_types_needs_a_cast_refused.msl	
+8.2.9	refusable	95af1e46c2396082	case:structure/ports_and_params_run.msl	case:structure/in_port_given_a_continuous_expression_refused.msl	
+8.2.10	refusable	a2f1a98c70187316	case:structure/definitions_of_disjoint_elements_accept.msl	case:structure/commit_to_a_param_refused.msl;case:structure/definition_of_a_childs_carrier_refused.msl;case:structure/definition_and_commit_of_one_carrier_refused.msl;case:structure/second_drive_of_a_handed_carrier_refused.msl	
+8.2.19	refusable	40a5e5e50c597cef	case:structure/definitions_run.msl	case:structure/definition_between_types_needs_a_cast_refused.msl;case:structure/definition_of_another_width_refused.msl	
+8.2.20	refusable	8c503b8443dc9824	case:structure/definitions_of_disjoint_elements_accept.msl	case:structure/two_definitions_of_one_level_refused.msl;case:structure/definition_and_commit_of_one_carrier_refused.msl	
+8.2.21	refusable	3fcc134254e3a06e	case:structure/initial_value_under_a_delayed_definition_accept.msl	case:structure/initial_value_under_an_undelayed_definition_refused.msl	
+8.2.22	refusable	e52bbbdc3771cb59	case:structure/definitions_run.msl	case:structure/delay_of_another_type_refused.msl;case:structure/continuous_delay_refused.msl	
+note 8.2/3	definition	91bb973824cc8282	-	-	see 8.2.10, 8.2.8
+note 8.2/4	definition	ae614472c439d058	-	-	see 8.2.20
+note 8.2/5	definition	4500c05231221f71	-	-	see 8.2.21
+8.2.7	refusable	57afc9a2bb1fe0ac	case:structure/generation_places_itself_under_an_if_accept.msl	case:structure/generation_range_not_const_refused.msl;case:structure/generation_of_gaps_read_at_a_gap_refused.msl	
+8.2.23	value	304733709d1782aa	case:structure/definitions_run.msl	value	
+8.2.24	refusable	fe9953ff0092fb37	case:structure/item_of_a_taken_arm_accept.msl	case:structure/item_of_an_untaken_arm_refused.msl;case:structure/generation_of_gaps_read_at_a_gap_refused.msl	
+8.2.8	refusable	62aef85a56ac737a	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/private_item_read_by_the_parent_refused.msl;test:piperine-api/session::analog_reach::sm29_ac4_host_and_parent_name_one_path	
+note 8.2/6	definition	c1c9c1fc262495f6	-	-	see 8.2.23
+note 8.2/7	definition	24240bd2accb1721	-	-	see 8.2.7
+note 8.2/8	definition	4af10925a319fe8b	-	-	see 8.2.23, 8.1.15
+note 8.2/9	definition	f940c4f5fd1d9ce3	-	-	see 8.2.24
+8.2.25	value	e57745d09c7897a4	case:structure/definitions_run.msl	value	
+8.2.26	value	d8ba91a9b51fcf0c	test:piperine-api/host::derived::a_body_let_reads_the_new_param	value	
+8.2.27	value	5670ea1fd1177900	case:structure/definitions_run.msl	value	
+8.2.28	value	8f10bb616ee84229	case:structure/analog_reads_a_carrier_through_a_let_run.msl	value	
+8.2.1	value	9e102672db6a9027	case:structure/definitions_run.msl	value	
+8.2.2	value	88dc5d1974268aaf	case:structure/definitions_run.msl	value	
+8.2.29	value	e1507dfa96e3e962	case:structure/definitions_run.msl;test:piperine-api/host::derived::a_definition_is_recomputed_at_the_set	value	
+8.2.3	refusable	7bdc59feac289883	test:piperine-parity/source_carriers::resolved::a_loop_of_resolved_drives_is_accepted_and_settles;case:structure/loop_with_a_delay_accept.msl	case:structure/one_driver_loop_refused.msl;test:piperine-digital-solver/engine::relax::an_unsettled_loop_is_e0511_naming_its_drives	
+8.2.4	value	b32a481fcf3e1797	case:structure/definitions_run.msl	value	
+8.2.30	value	3fd792e2de13f3a2	case:structure/definitions_run.msl	value	
+8.2.31	definition	69e468815c137a3e	-	-	see 8.2.29, 9/6
+8.2.32	definition	d7804f5e9e574126	-	-	see 9/3, 9/6
+note 8.2/10	definition	8af16a9a480eeb2e	-	-	see 8.2.3
+note 8.2/11	definition	1b2cb08f1b045332	-	-	see 8.2.30
+note 8.2/12	definition	8afd4be0c349424c	-	-	see 8.2.10
 8.3.1		e0937b0c0faee88a			proposed: test:piperine-language/elab_structure::instances::call07_ac1_operator_placed_operand_elaborated_placer;test:piperine-language/elab_structure::instances::call04_ac1_instance_has_value_input_read_argument_expression;test:piperine-parity/source_structure::generation::ref07_ac1_row_out_port_given_part_of_an_array_drives_those_elements;test:piperine-language/elab_structure::instances::a_placement_in_an_unrolled_loop_is_one_instance_for_each_iteration
 8.3.2		52e82e7344c99942			proposed: test:piperine-language/elab_structure::instances::call04_ac2_placer_reads_result_instance_several_times_read
 8.3.3		e566a9f7d051a009			proposed: test:piperine-language/elab_analog::operators::one_delay_call_is_one_site_however_often_it_is_read;test:piperine-language/elab_structure::structure::a_ddt_read_in_analog_and_in_an_event_is_one_site;test:piperine-language/elab_structure::instances::call04_ac2_placer_reads_result_instance_several_times_read;test:piperine-language/elab_structure::structure::two_placements_with_equal_arguments_are_two_instances

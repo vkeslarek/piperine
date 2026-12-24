@@ -1,0 +1,9 @@
+//! items: 8.2.10
+//! expect: refuse E0222 at 8:5
+
+module Cell(a: Electrical) { pub signal q: Bit = false; }
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n);
+    c.q = true;
+}
