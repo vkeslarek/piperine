@@ -14,7 +14,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrBuilder, Place, Sta
 
 use super::AnalogLowering;
 use super::flow_order::{FactsWalk, StatementFacts};
-use super::record_order::RecordNeeds;
+use super::record_order::PartNeeds;
 use super::site_uses::SiteUses;
 use crate::elaboration::digital::carriers::Structure;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -28,6 +28,15 @@ struct LocalVersions {
     last: usize,
     /// Whether the block binds the local, rather than a block around it.
     bound: bool,
+}
+
+/// Where the locals of a statement stand once it is written over.
+#[derive(Default)]
+pub(super) struct Places {
+    /// The place of each local read or written.
+    pub(super) locals: BTreeMap<u32, u32>,
+    /// The place of each flow sum added to; a read of one reads the sum itself.
+    pub(super) sums: BTreeMap<u32, u32>,
 }
 
 /// What a block writes, as its versions need it.
@@ -65,7 +74,7 @@ impl BlockWrites<'_> {
     fn kept(&self) -> BTreeSet<u32> {
         let mut kept = BTreeSet::new();
         for id in self.statements {
-            let mut inside = RecordNeeds::bound_in(self.builder, *id);
+            let mut inside = PartNeeds::bound_in(self.builder, *id);
             if let Some(Statement::Let { local, .. }) = self.builder.statement_kind(*id) {
                 inside.remove(local);
             }
@@ -122,7 +131,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(Statement::Assign { place, operator: None, .. }) if place.path.is_empty() => Some(place.local),
             _ => None,
         };
-        let mut places: BTreeMap<u32, u32> = versions.iter().map(|(local, version)| (*local, version.current)).collect();
+        let mut places = Places { locals: versions.iter().map(|(local, version)| (*local, version.current)).collect(), sums: BTreeMap::new() };
         let mut next = None;
         for local in writes {
             let Some(version) = versions.get_mut(local) else { continue };
@@ -135,7 +144,7 @@ impl AnalogLowering<'_, '_, '_> {
                 if let Some(held) = self.held_by(scope, version.current, &[id]) {
                     out.push(self.written(place, binds, held));
                 }
-                places.insert(*local, place);
+                places.locals.insert(*local, place);
             }
             version.current = place;
         }
@@ -149,12 +158,12 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The statement that gives `local` the value `value`: its binding, or an assignment.
-    fn written(&mut self, local: u32, binds: bool, value: LoweredExpr) -> LoweredStmt {
+    pub(super) fn written(&mut self, local: u32, binds: bool, value: LoweredExpr) -> LoweredStmt {
         self.statement(if binds { Statement::Let { local, initial_value: value } } else { Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value } })
     }
 
     /// A read of `local`, at the origin of the first of `statements` that evaluates something.
-    fn held_by(&mut self, scope: &ElaboratorScope, local: u32, statements: &[LoweredStmt]) -> Option<LoweredExpr> {
+    pub(super) fn held_by(&mut self, scope: &ElaboratorScope, local: u32, statements: &[LoweredStmt]) -> Option<LoweredExpr> {
         let first = statements.iter().find_map(|id| self.state.builder.statement_kind(*id)?.operands().first().copied())?;
         let origin = self.state.values.expression_origins[first.index()].clone();
         let value_type = scope.values.locals[local as usize].value_type.clone();
@@ -162,24 +171,24 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The statement `id` with each local of `places` in its place there; itself when it touches none.
-    fn placed_statement(&mut self, places: &BTreeMap<u32, u32>, id: LoweredStmt) -> LoweredStmt {
+    pub(super) fn placed_statement(&mut self, places: &Places, id: LoweredStmt) -> LoweredStmt {
         let Some(before) = self.state.builder.statement_kind(id).cloned() else { return id };
         let mut placed = before.clone();
         for operand in placed.operands_mut() {
             *operand = self.placed_expression(places, *operand);
         }
-        if let Statement::Assign { place, .. } = &mut placed {
-            place.local = places.get(&place.local).copied().unwrap_or(place.local);
+        if let Statement::Assign { place: Place { local, .. }, .. } | Statement::Let { local, .. } = &mut placed {
+            *local = places.sums.get(local).or_else(|| places.locals.get(local)).copied().unwrap_or(*local);
         }
         if placed == before { id } else { self.statement(placed) }
     }
 
     /// The expression `id` with each local of `places` in its place there; itself when it touches none.
-    fn placed_expression(&mut self, places: &BTreeMap<u32, u32>, id: LoweredExpr) -> LoweredExpr {
+    fn placed_expression(&mut self, places: &Places, id: LoweredExpr) -> LoweredExpr {
         Stack::deep(|| {
             let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return id };
             if let Expression::Local(local) = kind {
-                return match places.get(&local) {
+                return match places.locals.get(&local) {
                     Some(place) if *place != local => self.like(id, Expression::Local(*place)),
                     _ => id,
                 };

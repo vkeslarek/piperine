@@ -30,6 +30,7 @@ pub(super) mod node_choice;
 pub(crate) mod probe_choices;
 pub(super) mod observables;
 mod record_order;
+mod statement_parts;
 mod noise;
 mod partial;
 mod placement_inputs;

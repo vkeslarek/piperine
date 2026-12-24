@@ -142,13 +142,49 @@ fn an_evaluation_past_its_records_is_refused_by_name() {
     assert!(refused.contains("writes more than 4096 records in one evaluation"), "{refused}");
 }
 
+/// The potentials of `a` and `o` at the operating point of the block `body`, each node over 1 ohm to ground, `k` being 2.
+struct Flows;
+
+impl Flows {
+    /// Asserts that the flows `body` contributes from `a` and from `o` to ground are `a` and `o`: over 1 ohm each node is at minus its flow.
+    fn are(body: &str, a: f64, o: f64) {
+        let source = format!(
+            "pub module Load(p: Electrical) {{}}\nanalog for Load {{ i(p, gnd) +> v(p, gnd); }}\n\
+             module Top() {{ k: f64 = 2.0; signal a: Electrical; signal o: Electrical; let la = Load(a); let lo = Load(o); }}\n\
+             analog for Top {{ {body} emit(\"a\", v: v(a, gnd)); emit(\"o\", v: v(o, gnd)); }}\n"
+        );
+        let values = Bench::values_of(&source, &["a", "o"]);
+        for (stream, flow) in [("a", a), ("o", o)] {
+            let (_, last) = values.iter().rev().find(|(name, _)| name == stream).expect("a record");
+            assert!((last + flow).abs() <= 1e-9, "`{body}`: {stream} is at {last}, its flow is {flow}");
+        }
+    }
+}
+
 #[test]
 fn a_flow_read_beside_a_value_its_local_held_before_is_no_cycle() {
-    // §11 rule 1: the flow of `(a, gnd)` is the 3 `x` holds last, and the flow of `(o, gnd)` is that times the 5 it held first. Over 1
-    // ohm each, `a` is at -3 and `o` at -15
-    let source = "pub module Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> v(p, gnd); }\n\
-        module Top() { signal a: Electrical; signal o: Electrical; let la = Load(a); let lo = Load(o); }\n\
-        analog for Top { let x = 5.0; i(o, gnd) +> i(a, gnd) * x; x = 3.0; i(a, gnd) +> x; emit(\"t\", v: v(o, gnd)); }\n";
-    let last = Bench::values_of(source, &["t"]).pop().expect("a record").1;
-    assert!((last + 15.0).abs() <= 1e-9, "{last}");
+    // §11 rule 1: the flow of `(a, gnd)` is the 3 `x` holds last, and the flow of `(o, gnd)` is that times the 5 it held first
+    Flows::are("let x = 5.0; i(o, gnd) +> i(a, gnd) * x; x = 3.0; i(a, gnd) +> x;", 3.0, 15.0);
+}
+
+#[test]
+fn a_statement_that_reads_a_flow_and_writes_what_it_depends_on_is_no_cycle() {
+    // the condition reads the 5 that `x` holds before the arm gives it 3: the arm runs whole, 3 and 3 * 5
+    Flows::are("let x = 5.0; if x > 4.0 { i(o, gnd) +> i(a, gnd) * x; x = 3.0; } i(a, gnd) +> x;", 3.0, 15.0);
+    // the arm not taken gives `x` its value: 7 and nothing
+    Flows::are("let x = 5.0; if x < 4.0 { i(o, gnd) +> i(a, gnd) * x; x = 3.0; } else { x = x + 2.0; } i(a, gnd) +> x;", 7.0, 0.0);
+    // a `match`, k > 1: 5 + 1 = 6 and 6 * 5
+    Flows::are("let x = 5.0; match k > 1.0 { true => { i(o, gnd) +> i(a, gnd) * x; x = x + 1.0; }, false => { x = 0.0; } } i(a, gnd) +> x;", 6.0, 30.0);
+    // an arm in an arm, and a local of the arm both parts read: y = 4, x = 4, 4 and 4 * 4
+    Flows::are("let x = 5.0; if k > 1.0 { let y = 2.0 * k; if x > y { i(o, gnd) +> i(a, gnd) * y; x = y; } } i(a, gnd) +> x;", 4.0, 16.0);
+}
+
+#[test]
+fn a_loop_that_reads_a_flow_reads_all_of_it_in_every_turn() {
+    // `x` is 1, 2, 4 in the three turns and 8 after them: 8 and 8 * (1 + 2 + 4) = 56
+    Flows::are("let x = 1.0; for n in 0..3 { i(o, gnd) +> i(a, gnd) * x; x = 2.0 * x; } i(a, gnd) +> x;", 8.0, 56.0);
+    // the same sum in a local, in a loop whose count the run finds
+    Flows::are("let x = 1.0; let y = 0.0; let n = 0; while n < 3 { y = y + i(a, gnd) * x; x = 2.0 * x; n = n + 1; } i(a, gnd) +> x; i(o, gnd) +> y;", 8.0, 56.0);
+    // the loop adds 1 to the flow in each of three turns, and each turn reads the 3 of them all: 3 and 3 * 3 = 9
+    Flows::are("for n in 0..3 { i(a, gnd) +> 1.0; i(o, gnd) +> i(a, gnd); }", 3.0, 9.0);
 }
