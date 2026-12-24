@@ -189,7 +189,7 @@ impl ReachedNets {
 
 impl EngineDigital {
     /// The discrete functions of the engine as a run over its plan, store, dirty set and observations.
-    fn function_run(&mut self) -> FunctionRun<'_> {
+    pub(super) fn function_run(&mut self) -> FunctionRun<'_> {
         FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation)
     }
 
@@ -214,7 +214,7 @@ impl EngineDigital {
     /// observed compare the settled value with the value before the microstep (§8.2.3, §12.1.18).
     /// Leaves each written net in `self.settled`, in the order of its first commit; the bytes of each applied commit go
     /// back to the queue's spares.
-    fn apply_due(&mut self, here: Instant) {
+    pub(super) fn apply_due(&mut self, here: Instant) {
         let mut settled = std::mem::take(&mut self.settled);
         settled.clear();
         self.settle_slots.begin(self.plan.nets.len());
@@ -385,7 +385,7 @@ impl EngineDigital {
 
     /// The ambient values a microstep of the instant `at` reads: static or not as `mode` says, the horizons bounded by
     /// `limit` and by the earliest pending commit.
-    fn microstep_ambient(&self, at: DigitalTick, limit: EngineHorizon, mode: EngineMode) -> InstantEnvironment {
+    pub(super) fn microstep_ambient(&self, at: DigitalTick, limit: EngineHorizon, mode: EngineMode) -> InstantEnvironment {
         let mut ambient = self.ambient(at);
         ambient.is_static = mode.is_static;
         ambient.horizon = self.horizon(at, limit.stop);
@@ -450,7 +450,7 @@ impl EngineDigital {
     }
 
     /// Reads the nets after a microstep's functions, from the store's list of the nets that moved, in id order: the ones that fired join `fired`, the analog-read ones that changed
-    /// join `boundary` (and, when `tracks_passing`, the values they pass through). Whether an analog-read net changed.
+    /// join `boundary` (and, when `tracks_passing`, the values they pass through), those only a variable of the host reads are noted apart. Whether an analog-read net changed.
     fn scan_nets(&mut self, tracks_passing: bool) -> bool {
         let mut analog_now = false;
         let mut nets = std::mem::take(&mut self.changed_nets);
@@ -459,6 +459,9 @@ impl EngineDigital {
             let spec = &self.plan.nets[id.0 as usize];
             if self.store.fired(id) {
                 self.reached.fired.insert(id);
+            }
+            if spec.is_only_observed() && self.store.changed(id) {
+                self.observed.note(id);
             }
             if spec.analog_reads && self.store.changed(id) {
                 self.reached.boundary.insert(id);

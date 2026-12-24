@@ -26,12 +26,13 @@ pub enum StepEnd {
 
 impl StepEnd {
     /// Every end a step can have.
-    pub const ALL: [StepEnd; 10] = [
+    pub const ALL: [StepEnd; 11] = [
         StepEnd::Landing(SideLandingCause::AnalogReadChanged),
         StepEnd::Landing(SideLandingCause::ContinuousRead),
         StepEnd::Landing(SideLandingCause::DeclaredReach),
         StepEnd::Landing(SideLandingCause::Irreversible),
         StepEnd::Landing(SideLandingCause::HostWaiter),
+        StepEnd::Landing(SideLandingCause::Observed),
         StepEnd::Crossing,
         StepEnd::MaxStep,
         StepEnd::Cap,

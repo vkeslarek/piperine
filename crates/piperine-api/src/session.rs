@@ -479,6 +479,7 @@ impl Session {
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
+        context.reads_variables = probes.iter().any(|probe| matches!(probe, Probe::Variable { .. }));
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
         let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
         Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, aliases })

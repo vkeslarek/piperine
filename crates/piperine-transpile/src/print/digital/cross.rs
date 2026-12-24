@@ -63,9 +63,13 @@ impl<'a> DigitalPrinter<'a> {
             })
             .collect();
 
+        // with no argument over the dual (a constant, or carriers alone) nothing names the block's number type: the call does, as that
+        // of `terms_block` does
+        let number_type = if args.iter().any(|argument| argument.starts_with("RealDual::")) { String::new() } else { format!("::<RealDual<{}>>", f.slots) };
+
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", self.body.name()), &event.origin);
-                t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
         t.indented(|t| t.line(&expr));
         t.line("}");
         t.line("");
@@ -76,7 +80,7 @@ impl<'a> DigitalPrinter<'a> {
                 t.line(line);
             }
             t.line("// the evaluation at the iterate");
-            t.line(&format!("let at_iterate_ = Self::{name}_block({});", args.join(", ")));
+            t.line(&format!("let at_iterate_ = Self::{name}_block{number_type}({});", args.join(", ")));
             t.line(&format!("// the watch `{write}`: its value"));
             t.line("// a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)");
             t.line(&FrameAccess::write(0, "if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }"));
@@ -99,7 +103,8 @@ mod tests {
 
     use super::*;
     use piperine_ir_fixtures::single_body::Alone;
-    use piperine_ir_fixtures::digital::Buck;
+    use piperine_ir::{BodyId, CarrierRole, Event, IrBuilder, TypeConstant, ValueType};
+    use piperine_ir_fixtures::digital::{Buck, DigitalExpressionBuilder};
     use crate::print::AnalogPrinter;
 
     #[test]
@@ -164,6 +169,43 @@ fn cross1(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     Ok(())
 }";
         assert_eq!(print("cross:1"), down);
+    }
+
+    /// A body with no node, `module Still() { signal d: Bit = false; }`, that crosses a constant and a value of its carrier.
+    struct Still;
+
+    impl Still {
+        /// The body: `on cross(1.0) {}`, and `on cross(if d { 1.0 } else { -1.0 }) {}`.
+        fn body(b: &mut IrBuilder) -> BodyId {
+            const FILE: &str = "still.msl";
+            let body = b.body(Buck::spec("Still", FILE, 1));
+            b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::Signal, Some(TypeConstant::Bool(false)), FILE, 1, 24)).expect("a body this builder handed out");
+            let mut x = DigitalExpressionBuilder::new(b, FILE, 2, 14);
+            let constant = x.real(1.0);
+            x.at(3, 14);
+            let condition = x.carrier(0, ValueType::Bool);
+            let (high, low) = (x.real(1.0), x.real(-1.0));
+            let chosen = x.if_(condition, high, low, ValueType::F64);
+            for (line, expression) in [(2, constant), (3, chosen)] {
+                let source = EventSource::Cross { expression, ttol: None, etol: None };
+                let event = b.event(body, Event { source, guard: None, origin: Buck::origin(FILE, line, 8) }).expect("a body this builder handed out");
+                Buck::reaction(b, body, vec![event], vec![], vec![], FILE, line);
+            }
+            body
+        }
+    }
+
+    #[test]
+    fn a_cross_no_real_is_read_for_names_its_number_type() {
+        // no argument of the block is a `RealDual`, so the call says which number type it is evaluated over
+        let (ir, body) = Alone::design(Still::body);
+        let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
+        let printer = DigitalPrinter::new(ir.body(body), &plan);
+        for (name, call) in [("cross:0", "let at_iterate_ = Self::cross0_block::<RealDual<0>>();"), ("cross:1", "let at_iterate_ = Self::cross1_block::<RealDual<0>>(d);")] {
+            let k = plan.shape().functions.iter().position(|function| function.name.as_str() == name).unwrap_or_else(|| panic!("no `{name}`"));
+            let text = printer.cross(k).unwrap_or_else(|e| panic!("{e}"));
+            assert!(text.contains(call), "{text}");
+        }
     }
 
     #[test]

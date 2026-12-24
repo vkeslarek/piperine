@@ -3,9 +3,12 @@
 //! discrete side of the owner protocol one to one (ABI §8.5, Annex D).
 
 pub mod advance;
+pub mod crossing_gate;
 pub mod instant;
+pub mod observed;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
+use crate::engine::observed::ObservedNets;
 use crate::fused::FusedPasses;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
@@ -222,6 +225,8 @@ pub struct EngineDigital {
     pub(crate) settled: SettledNets,
     /// The nets an instant fired and the analog-read nets it changed: reused from instant to instant.
     pub(crate) reached: ReachedNets,
+    /// What changed of the nets only a variable of the host reads.
+    pub(crate) observed: ObservedNets,
 }
 
 impl EngineDigital {
@@ -259,6 +264,7 @@ impl EngineDigital {
             due_commits: Vec::new(),
             settled: SettledNets::default(),
             reached: ReachedNets::default(),
+            observed: ObservedNets::default(),
         }
     }
 
