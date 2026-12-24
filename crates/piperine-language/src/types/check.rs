@@ -567,6 +567,11 @@ impl Diagnostics {
         self.list.len()
     }
 
+    /// Whether a diagnostic is reported at `span` of `file`: a second judgement of the same construct reports nothing more.
+    pub(super) fn is_reported_at(&self, file: FileId, span: Span) -> bool {
+        self.reported_spans.contains(&(file, span.start, span.end))
+    }
+
     /// Appends `note` to the message of each diagnostic coded `code` reported after `mark`.
     pub(super) fn annotate_since(&mut self, mark: usize, code: &str, note: &str) {
         for reported in self.list[mark..].iter_mut().filter(|reported| reported.diagnostic.code == code) {
