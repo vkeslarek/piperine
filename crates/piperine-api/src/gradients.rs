@@ -7,6 +7,7 @@ use piperine_plan::GradientObstacle;
 use piperine_solver::prelude::MissingGradient;
 
 use crate::failure::Failure;
+use crate::record::{Record, SweptPoint};
 use crate::request::RunSpec;
 
 /// The derivatives of a run with the key `gradients`.
@@ -27,14 +28,23 @@ pub struct GradientEntry {
     pub stream: String,
     /// The path of the instance that emitted it.
     pub instance: String,
-    /// The time of the record, seconds.
-    pub time: f64,
+    /// The time of the record, seconds; `None` at a point of a `dc` sweep, which has no time.
+    pub time: Option<f64>,
+    /// The point of the `dc` sweep that wrote the record; `None` for a record of any other analysis.
+    pub point: Option<SweptPoint>,
     /// The field, a part of a composite by its path: `at.x`.
     pub field: String,
     /// The param, by its full path.
     pub param: String,
     /// The derivative, or why there is none.
     pub value: Result<f64, NoGradient>,
+}
+
+impl GradientEntry {
+    /// Where the run was when the record was written, as [`Record::stamp`] prints it.
+    pub fn stamp(&self) -> String {
+        Record::stamp_of(self.time, self.point.as_ref())
+    }
 }
 
 /// Why a derivative does not exist (§23.3).
@@ -113,6 +123,29 @@ pub enum NoGradientReason {
     Excluded,
     /// It is of an instance whose device is a foreign library.
     Foreign,
+}
+
+impl fmt::Display for GradientAvailability {
+    /// `yes`, or the reason in the words of the metadata.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GradientAvailability::Available => f.write_str("yes"),
+            GradientAvailability::None(reason) => reason.fmt(f),
+        }
+    }
+}
+
+impl fmt::Display for NoGradientReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            NoGradientReason::Selects => "selects",
+            NoGradientReason::DiscreteOnly => "discrete only",
+            NoGradientReason::Structural => "structural",
+            NoGradientReason::NotFloat => "not f64",
+            NoGradientReason::Excluded => "excluded",
+            NoGradientReason::Foreign => "foreign",
+        })
+    }
 }
 
 impl From<Result<(), GradientObstacle>> for GradientAvailability {

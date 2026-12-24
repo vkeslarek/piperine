@@ -70,7 +70,7 @@ impl Record {
     }
 
     /// The stamp of an observation at `time`, or at `point` of a sweep, which has no time.
-    fn stamp_of(time: Option<f64>, point: Option<&SweptPoint>) -> String {
+    pub(crate) fn stamp_of(time: Option<f64>, point: Option<&SweptPoint>) -> String {
         let number = |value: f64| RenderNumber::text(&TableCell::Real(value));
         match (point, time) {
             (Some(point), _) => format!("{}={}", point.name, number(point.value)),
