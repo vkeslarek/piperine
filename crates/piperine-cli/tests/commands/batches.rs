@@ -97,6 +97,10 @@ fn a_failed_candidate_says_the_error_the_run_alone_gives() {
     let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "stalled_search"]));
     let line = format!("candidate 8: Stall.gain = 0.15000000000000102 | failed: {error}");
     assert!(out.lines().any(|found| found == line), "{out}");
+    // 8 iterations are 18 candidates, the failed ones counted among them
+    assert_eq!(out.lines().last(), Some("stopped: max_iterations (8 iterations) after 18 candidates, 5 failed"), "{out}");
+    let judged = PiperineProcess::stdout_of(&BatchProject::piperine(&["test", "stalled_search"]));
+    assert_eq!(judged.lines().next(), Some("PASS stalled_search (18 candidates, 5 failed)"), "{judged}");
 }
 
 #[test]

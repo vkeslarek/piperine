@@ -2,7 +2,7 @@
 //! a Monte Carlo run, and the candidates and end of an optimization. A value a point sets is written as a host writes it
 //! (`HostValue::shown`); a margin is written as a table cell is (`RenderNumber`). No method prints.
 
-use piperine_api::{HostValue, OptimizeStop, RenderNumber, TableCell};
+use piperine_api::{HostValue, OptimizeReport, OptimizeStop, RenderNumber, TableCell};
 
 /// What an optimization's line says of a candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,13 +113,30 @@ impl BatchLines {
         (!paths.is_empty()).then(|| format!("at a bound: {}", paths.join(", ")))
     }
 
-    /// `stopped: <why> after <candidates> candidates`.
-    pub fn stopped(stop: OptimizeStop, candidates: u32) -> String {
-        let why = match stop {
-            OptimizeStop::Converged => "converged",
-            OptimizeStop::MaxIterations => "max_iterations",
+    /// `stopped: <why> after <searched>`. A search its iterations ended names them beside the candidates, which are more.
+    pub fn stopped(report: &OptimizeReport) -> String {
+        let why = match report.stopped {
+            OptimizeStop::Converged => "converged".to_string(),
+            OptimizeStop::MaxIterations => {
+                let plural = if report.iterations == 1 { "" } else { "s" };
+                format!("max_iterations ({} iteration{plural})", report.iterations)
+            }
         };
-        format!("stopped: {why} after {candidates} candidates")
+        format!("stopped: {why} after {}", BatchLines::searched(report))
+    }
+
+    /// `<tried> candidates[, <failed> failed][, <refused> not simulated]`: every candidate the search tried, which is each line
+    /// it printed, then those among them that have no run.
+    pub fn searched(report: &OptimizeReport) -> String {
+        let tried = report.candidates + report.not_simulated;
+        let plural = if tried == 1 { "" } else { "s" };
+        let mut text = format!("{tried} candidate{plural}");
+        for (count, what) in [(report.failed, "failed"), (report.not_simulated, "not simulated")] {
+            if count > 0 {
+                text.push_str(&format!(", {count} {what}"));
+            }
+        }
+        text
     }
 
     /// The text of a table with each line of `held` put where the rows of its point would be: after as many data rows as its
@@ -167,9 +184,20 @@ impl BatchLines {
 
 #[cfg(test)]
 mod tests {
-    use piperine_api::{HostValue, OptimizeStop};
+    use piperine_api::{HostValue, OptimizeReport, OptimizeStop};
 
     use super::{BatchLines, CandidateState};
+
+    /// The end of a search.
+    struct Ended;
+
+    impl Ended {
+        /// The report of a search that ended by `stopped` after 8 iterations, with the counts `candidates`, `failed` and
+        /// `not_simulated`.
+        fn report(stopped: OptimizeStop, [candidates, failed, not_simulated]: [u32; 3]) -> OptimizeReport {
+            OptimizeReport { best: Vec::new(), margins: Vec::new(), at_bounds: Vec::new(), candidates, failed, not_simulated, iterations: 8, stopped }
+        }
+    }
 
     #[test]
     fn a_header_says_the_run_the_points_and_how_many_go_at_once() {
@@ -244,13 +272,19 @@ mod tests {
     #[test]
     fn a_search_says_why_it_stopped() {
         assert_eq!(
-            BatchLines::stopped(OptimizeStop::Converged, 306),
+            BatchLines::stopped(&Ended::report(OptimizeStop::Converged, [306, 0, 0])),
             "stopped: converged after 306 candidates"
         );
         assert_eq!(
-            BatchLines::stopped(OptimizeStop::MaxIterations, 400),
-            "stopped: max_iterations after 400 candidates"
+            BatchLines::stopped(&Ended::report(OptimizeStop::MaxIterations, [400, 0, 0])),
+            "stopped: max_iterations (8 iterations) after 400 candidates"
         );
+        // every candidate tried is counted, then those with no run
+        assert_eq!(
+            BatchLines::stopped(&Ended::report(OptimizeStop::MaxIterations, [15, 3, 2])),
+            "stopped: max_iterations (8 iterations) after 17 candidates, 3 failed, 2 not simulated"
+        );
+        assert_eq!(BatchLines::searched(&Ended::report(OptimizeStop::Converged, [1, 0, 0])), "1 candidate");
     }
 
     #[test]

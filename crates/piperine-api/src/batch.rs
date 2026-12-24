@@ -300,8 +300,15 @@ pub struct OptimizeReport {
     /// The varied params whose best value lies on a bound of their `where`, by full path: there the bound decides the answer, not
     /// the objectives.
     pub at_bounds: Vec<String>,
-    /// How many candidates were judged.
+    /// How many candidates were simulated: those that ran and those whose run failed.
     pub candidates: u32,
+    /// How many of `candidates` failed in their run.
+    pub failed: u32,
+    /// How many more were not simulated: a `where` refused a value of each.
+    pub not_simulated: u32,
+    /// The iterations the search took, of `Optimize::max_iterations`: one for each step of a simplex and for each candidate of a
+    /// poll, so not the number of candidates.
+    pub iterations: u32,
     /// Why the search ended.
     pub stopped: OptimizeStop,
 }

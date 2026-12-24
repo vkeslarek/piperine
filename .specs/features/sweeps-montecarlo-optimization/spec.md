@@ -205,7 +205,7 @@ Nothing of SMO-01 to SMO-16 is delivered. What they stand on is, and is not buil
 2. WHEN `optimize` gives `combine = "sum"` THEN the system SHALL maximize the sum of the objective margins instead of the smallest (SMO-09)
 3. The system SHALL read each varied param's bounds from its `where`, and SHALL give a param with no box bound from its `where` no bound (SMO-10)
 4. WHEN a candidate fails a varied param's `where` THEN the system SHALL not simulate it and SHALL rank it below every simulated candidate (§23.2 rule 5) (SMO-10)
-5. WHEN the optimization ends THEN the system SHALL give the best feasible values, each objective's and constraint's margin there, the varied params whose best value lies on a bound of their `where`, the number of candidates simulated and the reason it stopped: converged or `max_iterations` (SMO-11)
+5. WHEN the optimization ends THEN the system SHALL give the best feasible values, each objective's and constraint's margin there, the varied params whose best value lies on a bound of their `where`, the number of candidates simulated (those whose run failed included, and counted apart), the number a `where` refused, the iterations taken and the reason it stopped: converged or `max_iterations` (**PARA REVISAO**) (SMO-11)
 6. IF a name of `objectives` or `constraints` is not a `target` the first candidate's run writes THEN the system SHALL report `E0801` naming it (SMO-11)
 7. IF `optimize` gives `method = "gradient"` THEN the system SHALL report `P0010` saying that the method waits for the feature `gradients` and that the method of today is `nelder-mead` (SMO-11)
 8. IF `optimize` names no `vary` param, no objective, a `vary` param that is not an `f64`, or a param twice THEN the system SHALL report `P0010` naming the key (SMO-11)

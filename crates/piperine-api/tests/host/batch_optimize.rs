@@ -192,6 +192,7 @@ fn smo10_ac4_a_candidate_failing_where_is_never_simulated() {
         assert_eq!(candidate.ran, if in_the_gap(candidate.values[0]) { Err("E0802") } else { Ok(()) }, "{candidate:?}");
     }
     assert_eq!(report.candidates as usize, seen.ran());
+    assert_eq!((report.failed, report.not_simulated as usize), (0, seen.0.len() - seen.ran()));
     assert!(!in_the_gap(report.best[0].1), "{report:?}");
 }
 
@@ -211,7 +212,7 @@ fn smo11_ac5_the_report_gives_best_margins_candidates_and_stop() {
     assert_eq!((&seen.0[0].paths, &seen.0[0].values), (&names(&report.best), &vec![2e3, 2e-10]));
 
     let (report, _) = sizing.report(&Optimize { max_iterations: 3, ..Sizing::bandwidth() });
-    assert_eq!(report.stopped, OptimizeStop::MaxIterations);
+    assert_eq!((report.stopped, report.iterations), (OptimizeStop::MaxIterations, 3));
 }
 
 #[test]
@@ -291,6 +292,8 @@ fn smo12_ac9_no_feasible_candidate_names_the_worst_constraint() {
 fn smo12_ac10_a_candidate_whose_run_fails_ranks_below_one_that_ran() {
     let (report, seen) = Sizing::of("batch_stall.msl", &[]).report(&Sizing::asked(&["gain"], &["push"], &[]));
     assert!(seen.0.iter().any(|candidate| candidate.ran == Err("solver")), "{seen:?}");
+    // a candidate whose run failed was simulated, and is counted
+    assert_eq!((report.candidates as usize, report.failed as usize, report.not_simulated), (seen.0.len(), seen.0.len() - seen.ran(), 0));
     assert!(report.best[0].1 < 0.0, "{report:?}");
     // `push` is `gain`: the search went up from its start, past the candidates that failed
     assert!(report.best[0].1 > -1.0, "{report:?}");

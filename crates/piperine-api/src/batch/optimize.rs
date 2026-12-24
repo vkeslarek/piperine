@@ -313,6 +313,8 @@ struct Candidates<'a> {
     judged: Vec<JudgedCandidate>,
     /// How many of them ran.
     ran: u32,
+    /// How many of them a `where` refused.
+    not_simulated: u32,
     /// Why the first candidate that failed did.
     first_failure: Option<Failure>,
 }
@@ -320,7 +322,7 @@ struct Candidates<'a> {
 impl<'a> Candidates<'a> {
     /// No candidate yet.
     fn new(call: BatchCall<'a>, space: &'a SearchSpace, sink: &'a mut dyn BatchSink) -> Candidates<'a> {
-        Candidates { call, space, sink, judged: Vec::new(), ran: 0, first_failure: None }
+        Candidates { call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, first_failure: None }
     }
 
     /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
@@ -401,6 +403,7 @@ impl<'a> Candidates<'a> {
                 Some(point)
             }
             Err(failure) => {
+                self.not_simulated += u32::from(failure.is_refused_by_where());
                 if self.first_failure.is_none() {
                     self.first_failure = Some(failure);
                 }
@@ -437,6 +440,9 @@ impl<'a> Candidates<'a> {
     fn report(self, end: &SearchEnd) -> Result<OptimizeReport, Failure> {
         let values = self.space.values(&end.best);
         let at_bounds = self.space.at_bounds(&end.best);
+        // every candidate of the search has one place in `judged`
+        let candidates = self.judged.len() as u32 - self.not_simulated;
+        let failed = candidates - self.ran;
         let best = self.judged.into_iter().find(|candidate| candidate.values == values && candidate.rank == end.rank);
         let unjudged = || Failure::Backend("the search ended at a candidate that was not judged".into());
         let best = best.ok_or_else(unjudged)?;
@@ -446,7 +452,16 @@ impl<'a> Candidates<'a> {
         if let Some(infeasible) = best.infeasible() {
             return Err(infeasible);
         }
-        Ok(OptimizeReport { best: best.values, margins: best.margins, at_bounds, candidates: self.ran, stopped: end.stopped })
+        Ok(OptimizeReport {
+            best: best.values,
+            margins: best.margins,
+            at_bounds,
+            candidates,
+            failed,
+            not_simulated: self.not_simulated,
+            iterations: end.iterations,
+            stopped: end.stopped,
+        })
     }
 }
 

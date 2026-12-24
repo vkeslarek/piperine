@@ -225,9 +225,9 @@ impl BatchCommand<'_> {
     fn optimization(&self, report: &OptimizeReport, out: &Out) -> Result<CliExit, CommandRunStop> {
         let mut text = String::new();
         if self.judge {
-            text = format!("PASS {} ({})\n", self.spec.name, Self::counted(report.candidates as usize, "candidate"));
+            text = format!("PASS {} ({})\n", self.spec.name, BatchLines::searched(report));
         }
-        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report.stopped, report.candidates))];
+        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
         for line in end.into_iter().flatten() {
             text.push_str(&line);
             text.push('\n');

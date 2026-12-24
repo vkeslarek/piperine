@@ -417,6 +417,9 @@ OptimizeReport	OptimizeReport.best	bound	a field of the report
 OptimizeReport	OptimizeReport.margins	bound	a field of the report
 OptimizeReport	OptimizeReport.at_bounds	bound	a field of the report
 OptimizeReport	OptimizeReport.candidates	bound	a field of the report
+OptimizeReport	OptimizeReport.failed	bound	a field of the report
+OptimizeReport	OptimizeReport.not_simulated	bound	a field of the report
+OptimizeReport	OptimizeReport.iterations	bound	a field of the report
 OptimizeReport	OptimizeReport.stopped	bound	a field of the report
 OptimizeStop	OptimizeReport.stopped	bound	`converged` or `max_iterations`
 Batch	-	exception	the three methods of a project are the kinds of batch

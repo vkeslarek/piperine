@@ -672,10 +672,28 @@ impl NativeOptimizeReport {
         self.report.at_bounds.clone()
     }
 
-    /// How many candidates were judged.
+    /// How many candidates were simulated, those whose run failed included.
     #[getter]
     fn candidates(&self) -> u32 {
         self.report.candidates
+    }
+
+    /// How many of them failed in their run.
+    #[getter]
+    fn failed(&self) -> u32 {
+        self.report.failed
+    }
+
+    /// How many more a `where` refused, which were not simulated.
+    #[getter]
+    fn not_simulated(&self) -> u32 {
+        self.report.not_simulated
+    }
+
+    /// The iterations the search took, of `max_iterations`.
+    #[getter]
+    fn iterations(&self) -> u32 {
+        self.report.iterations
     }
 
     /// Why the search ended: `converged` or `max_iterations`.
