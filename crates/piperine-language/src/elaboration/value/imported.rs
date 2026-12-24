@@ -10,7 +10,7 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 use super::ValueLowering;
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::BodyExpressionId;
+use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::evaluation::Evaluator;
 
 impl ValueLowering<'_, '_, '_> {
@@ -29,6 +29,10 @@ impl ValueLowering<'_, '_, '_> {
         let Some(ty) = held else {
             // a length over a param nothing binds yet leaves the type open: the value reads the same param and names it
             self.state.constants.tree(expr, bindings)?;
+            // one that reads no param (`None` of `Option<UInt<{ n }>>`) leaves its type to name it
+            if let Some(param) = self.unbound_param_of_the_type(expr, bindings) {
+                return Err(ConstFault::UnboundParam { expression: expr, param });
+            }
             return Err(ConstFault::mistyped(expr, "a composite value whose type has no form a run holds"));
         };
         self.composite_constant_as(expr, bindings, &ty)
@@ -122,6 +126,13 @@ impl ValueLowering<'_, '_, '_> {
         let index = i128::from(self.state.builder.text(&text));
         self.state.constants.remember_text(index, &text);
         index
+    }
+
+    /// The param the type of `expr` is written over that neither the frame being lowered nor `bindings` gives a value.
+    fn unbound_param_of_the_type(&self, expr: BodyExpressionId, bindings: &Bindings) -> Option<DeclarationId> {
+        let params = self.state.constants.frame_params().overlaid(bindings);
+        let written = self.state.types.value_type(expr)?;
+        written.module_params(self.state.design).into_iter().find(|param| params.get(*param).is_none())
     }
 
     /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3).

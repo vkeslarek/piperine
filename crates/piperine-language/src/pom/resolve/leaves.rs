@@ -74,8 +74,8 @@ impl<'design> LeafResolution<'design> {
             // owner is an array (struct of arrays, design D12), whatever its length is written as
             let (element, lengths) = self.element_levels(ty);
             let Some(bundle) = self.bundle_of(element) else { continue };
-            // a port of the module, not of a function or a generation arm already unrolled elsewhere
-            if !data.parent.is_some_and(|p| matches!(self.design.declaration_data(p).kind, DeclarationKind::Module(_))) {
+            // a port or a signal of a module, one written in generation too (§8.2.23), and not one of a function
+            if !self.is_module_item(data) {
                 continue;
             }
             let element_view = if matches!(self.design.type_node(element).kind, BodyTypeKind::Flip(_)) && !lengths.is_empty() { view.flipped() } else { view };
@@ -86,6 +86,20 @@ impl<'design> LeafResolution<'design> {
             out.push((owner, leaves, lengths.len()));
         }
         out
+    }
+
+    /// Whether `item` is written in the body of a module, inside the generation of it or outside.
+    fn is_module_item(&self, item: &DeclarationData) -> bool {
+        let mut at = item.parent;
+        while let Some(parent) = at {
+            let data = self.design.declaration_data(parent);
+            match data.kind {
+                DeclarationKind::Module(_) => return true,
+                DeclarationKind::Generation(_) => at = data.parent,
+                _ => return false,
+            }
+        }
+        false
     }
 
     /// The element type of `ty` and the lengths of the arrays around it, outermost first, when `ty` is an array of bundles

@@ -4,6 +4,8 @@
 //! the carriers of a discrete nature hold is the `V` of its `impl Discrete<V>`, and the quantities of a continuous
 //! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`.
 
+use std::collections::BTreeMap;
+
 use super::Design;
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
 use super::declaration::{DeclarationKind, FnParamData, GenerationData, GenericParamData};
@@ -309,6 +311,71 @@ impl Design {
             }
         }
         bound
+    }
+
+    /// The names the pattern `pattern` binds, each with the declaration a read of it resolves to. The alternatives of an
+    /// or-pattern bind the same names (§1.6.8), each with a declaration of its own: a read resolves to that of the last one.
+    pub fn names_read_from(&self, pattern: PatternId) -> BTreeMap<String, DeclarationId> {
+        let mut read = BTreeMap::new();
+        let mut open = vec![pattern];
+        // the last pattern pushed is the first taken, so the first declaration found of a name is the last one written
+        while let Some(at) = open.pop() {
+            match &self.pattern_node(at).kind {
+                BodyPatternKind::Identifier { name, sub, binding, resolution } => {
+                    open.extend(sub);
+                    if matches!(resolution, PomResolution::Unresolved) {
+                        read.entry(name.text.clone()).or_insert(*binding);
+                    }
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
+                BodyPatternKind::Struct { fields, .. } => {
+                    for field in fields {
+                        if let Some(binding) = field.binding {
+                            read.entry(field.name.text.clone()).or_insert(binding);
+                        }
+                        open.extend(field.pattern);
+                    }
+                }
+                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        read
+    }
+
+    /// The names the pattern `pattern` defines, in source order, each with the declaration a read of it resolves to: a name that is
+    /// the path of a constant, a unit variant or a unit struct defines none (§1 rule 14), and one the alternatives of an or-pattern
+    /// all bind is one name (§1.6.8), that of the last alternative. A name bound twice where no alternative stands between
+    /// (§1.6.10), or by some alternatives alone, stays as often as it is written there.
+    pub fn names_defined_by(&self, pattern: PatternId) -> Vec<(String, DeclarationId)> {
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { name, sub, binding, resolution: PomResolution::Unresolved } => {
+                let inside = sub.iter().flat_map(|sub| self.names_defined_by(*sub));
+                std::iter::once((name.text.clone(), *binding)).chain(inside).collect()
+            }
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => items.iter().flat_map(|item| self.names_defined_by(*item)).collect(),
+            BodyPatternKind::Struct { fields, .. } => fields
+                .iter()
+                .flat_map(|field| {
+                    let own = field.binding.map(|binding| (field.name.text.clone(), binding));
+                    own.into_iter().chain(field.pattern.iter().flat_map(|inner| self.names_defined_by(*inner)))
+                })
+                .collect(),
+            BodyPatternKind::Or(alternatives) => self.names_of_alternatives(alternatives),
+            BodyPatternKind::Identifier { .. } | BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => Vec::new(),
+        }
+    }
+
+    /// The names the or-pattern of `alternatives` defines: those of the last one, then each an earlier one binds that no later one
+    /// does, or binds more often.
+    fn names_of_alternatives(&self, alternatives: &[PatternId]) -> Vec<(String, DeclarationId)> {
+        let mut defined: Vec<(String, DeclarationId)> = Vec::new();
+        for alternative in alternatives.iter().rev() {
+            let bound = self.names_defined_by(*alternative);
+            let times = |names: &[(String, DeclarationId)], name: &str| names.iter().filter(|(other, _)| other == name).count();
+            let more: Vec<(String, DeclarationId)> = bound.iter().enumerate().filter(|(at, (name, _))| times(&bound[..*at], name) >= times(&defined, name)).map(|(_, entry)| entry.clone()).collect();
+            defined.extend(more);
+        }
+        defined
     }
 
     /// Whether the bound `path` names a trait that is `Nature` or reaches it through its supertraits, however far

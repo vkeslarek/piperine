@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::pom::DeclarationId;
-use crate::types::CheckedType;
+use crate::types::{CheckedType, ConstTerm, GenericValue, Substitution};
 
 /// The numbers and the types a const expression folds over, by parameter; `Self` of a trait stands by the trait.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,6 +41,18 @@ impl FoldValues {
     /// Every number given, by parameter.
     pub fn numbers(&self) -> impl Iterator<Item = (DeclarationId, u128)> {
         self.numbers.iter().map(|(parameter, number)| (*parameter, *number))
+    }
+
+    /// What the parameters are replaced by: a type parameter by its type, not by the level count held beside it, any other by its number.
+    pub fn substitution(&self) -> Substitution {
+        let mut given = Substitution::new();
+        for (parameter, ty) in &self.types {
+            given.bind(*parameter, GenericValue::Type(ty.clone()));
+        }
+        for (parameter, number) in self.numbers.iter().filter(|(parameter, _)| !self.types.contains_key(parameter)) {
+            i128::try_from(*number).into_iter().for_each(|number| given.bind(*parameter, GenericValue::Const(ConstTerm::Value(number))));
+        }
+        given
     }
 
     /// Every type given, by parameter.

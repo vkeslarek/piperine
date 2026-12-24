@@ -97,7 +97,7 @@ impl ExpressionTyping<'_, '_> {
             return self.cyclic_type(decl, file, span);
         }
         self.state.values.declaring.insert(decl);
-        let declared = self.declare_enum(decl, file, span);
+        let declared = self.declare_enum(decl, file, span) && self.declares_within_parts(decl, CheckedType::enumeration(decl));
         self.state.values.declaring.remove(&decl);
         if declared {
             self.state.values.declared.insert(decl);
