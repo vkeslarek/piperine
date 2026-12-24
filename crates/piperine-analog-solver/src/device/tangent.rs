@@ -542,11 +542,6 @@ impl Assembly {
         SlotView { bytes: &self.slots, written: &self.written }
     }
 
-    /// The refusal of a tangent nothing here computes yet, which `task` owns.
-    pub(super) fn no_tangent(what: &str, task: &str) -> AnalogError {
-        AnalogError::simple(SolverDomain::Sensitivity, format!("{what} is not computed yet (gradients {task})"))
-    }
-
     /// The refusal of a derivative of `term` of `instance`.
     fn refusal(&self, instance: &DeviceInstancePlan, term: &TermPlan, detail: &str) -> AnalogError {
         AnalogError::simple(SolverDomain::Sensitivity, format!("instance `{}`: term `{}` ({}) {detail}", instance.path, term.name, term.origin))

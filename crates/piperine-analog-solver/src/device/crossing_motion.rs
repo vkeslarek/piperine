@@ -1,10 +1,10 @@
 //! How the time of a crossing moves with a param (LRM §23.3 rule 2), and when it has no derivative (rule 5): the crossed
 //! expression `e` is kept at zero, so `dt/dp` is what the param moves it by over its slope in time.
 
-use crate::error::AnalogError;
+use crate::error::{AnalogError, SolverDomain};
 
 use super::assembly::Assembly;
-use super::tangent::PointTangent;
+use super::tangent::{PointTangent, ReadTangents};
 
 /// The slope of a watched expression at an accepted point: what the next point tells its curvature from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,8 +52,30 @@ impl CrossingMotion {
 impl Assembly {
     /// The motion of crossing `watch` at the point `at`, whose own time does not move there: `fixed` is the derivative of the
     /// unknowns at that time and `rate` their `dx/dt`. `before` is the slope at the
-    /// accepted point before it.
-    pub fn crossing_motion(&mut self, _watch: (usize, usize), _at: &PointTangent<'_>, _fixed: &[f64], _rate: &[f64], _before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError> {
-        Err(Assembly::no_tangent("the motion of a crossing", "T15"))
+    /// accepted point before it. The time of `at` is not read: `fixed` and the discrete tangents are those of a time that stays.
+    pub fn crossing_motion(&mut self, watch: (usize, usize), at: &PointTangent<'_>, fixed: &[f64], rate: &[f64], before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError> {
+        self.check_direction(at.solution, &at.reads, &[fixed, rate])?;
+        let (instance, crossing) = watch;
+        let plan = self.plan.instances.get(instance).and_then(|instance| instance.crossings.get(crossing));
+        let Some((function, write)) = plan.and_then(|crossing| crossing.value) else {
+            return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: no function writes crossing {crossing} of instance {instance}")));
+        };
+        self.evaluate_at_solution(at.solution, at.ambient, true)?;
+        let solve = (at.solution, at.ambient);
+        let value = self.state[instance].functions[function].f64(write);
+        let fixed = self.instance_motion(instance, solve, at.reads.along(fixed, 0.0))?.derivative(function, write, 0)?;
+        let clock = ReadTangents { slots: &[], scale: Self::time_scale(at, rate, before) };
+        let slope = self.instance_motion(instance, solve, clock.along(rate, 1.0))?.derivative(function, write, 0)?;
+        let curvature = before.map(|before| (slope - before.slope, at.ambient.time - before.time)).filter(|(_, elapsed)| *elapsed > 0.0);
+        Ok(CrossingMotion { watch, slope, curvature: curvature.map_or(0.0, |(change, elapsed)| change / elapsed), value, fixed })
+    }
+
+    /// The time a difference along the solution is relative to, for a crossing that declares no partial against a read: the step
+    /// that led to the point; at the first one, that in which the solution moves by its own size; 1 s where it does not move.
+    fn time_scale(at: &PointTangent<'_>, rate: &[f64], before: Option<CrossingSlope>) -> f64 {
+        let largest = |values: &[f64]| values.iter().fold(0.0, |largest: f64, value| largest.max(value.abs()));
+        let step = before.map(|before| at.ambient.time - before.time);
+        let usable = |scale: &f64| scale.is_finite() && *scale > 0.0;
+        step.filter(usable).or_else(|| Some(largest(at.solution) / largest(rate)).filter(usable)).unwrap_or(1.0)
     }
 }
