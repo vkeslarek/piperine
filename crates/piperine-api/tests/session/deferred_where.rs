@@ -1,7 +1,7 @@
 //! The `where` of a param that an inlined placement defers (GAPS L101, verification V3-2): a value over a param of the placer does
-//! not fold, so the placement reads it in place, and its `where` is judged at elaboration over the defaults of the placer's params
-//! (`E0317`, naming the param whose `where` is false), as the `where` of a placement that keeps its body is. It is judged again
-//! when a `--param` changes a param it reads (`E0802`, the write refused by the `where` condition).
+//! not fold, so the placement reads it in place, and its `where` is judged at elaboration for each instance of the placer, over the
+//! values its params have: what the placement gives, the default for the rest (`E0317`, naming the param whose `where` is false), as
+//! the `where` of a placement that keeps its body is. It is judged again when a `--param` changes a param it reads (`E0802`, the write refused by the `where` condition).
 
 use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
@@ -23,6 +23,11 @@ impl ScaleDesign {
         )
     }
 
+    /// `with`, whose `ScaleUser` is placed as `placements` write it.
+    fn placed(gain: &str, placements: &str) -> String {
+        Self::with(gain).replace("let u = ScaleUser(a, y);", placements)
+    }
+
     /// The design whose `Line` has `c = capacitance`: a `laplace_nd` whose denominator `[1.0, r * c]` must not end in zero.
     fn line(capacitance: &str) -> String {
         format!(
@@ -30,6 +35,27 @@ impl ScaleDesign {
              module Line(i: Electrical, o: Electrical) {{ r: f64 = 1k; c: f64 = {capacitance}; let tau = r * c; }}\n\
              analog for Line {{ v(o, gnd) +> laplace_nd::<1, 2>(v(i, gnd)) {{ num: [1.0], den: [1.0, tau] }}; }}\n\
              module Top() {{ signal a: Electrical; signal y: Electrical; let s = Vsource(a, gnd); let line = Line(a, y); }}\n"
+        )
+    }
+
+    /// The design whose `Mid` has the key `n = count`, the length of its nets `t`, and is placed with `given`. It places `Gain`, whose
+    /// `where` is `k > 4.0`, with `k` given as `h`, whose default is `n`. 10 A enter `y`, which holds `10 / k`.
+    fn keyed(count: &str, given: &str) -> String {
+        format!(
+            "module Gain(x: f64) -> f64 {{ k: f64 = 9.0 where k > 4.0; x * k }}\n\
+             module Mid(a: Electrical) {{ n: usize = {count}; h: f64 = n as f64; signal t: [Electrical; n]; }}\n\
+             analog for Mid {{ i(a, gnd) +> Gain(v(a, gnd)) {{ k: h }}; for j in 0..n {{ i(t[j], gnd) +> v(t[j], gnd); }} }}\n\
+             module Top() {{ signal y: Electrical; let m = Mid(y){given}; }}\n\
+             analog for Top {{ i(y, gnd) +> -10.0; }}\n"
+        )
+    }
+
+    /// `keyed` with the key on `Top` itself.
+    fn keyed_top(count: &str) -> String {
+        format!(
+            "module Gain(x: f64) -> f64 {{ k: f64 = 9.0 where k > 4.0; x * k }}\n\
+             module Top() {{ n: usize = {count}; g: f64 = 1.0; signal y: Electrical; signal t: [Electrical; n]; }}\n\
+             analog for Top {{ i(y, gnd) +> Gain(v(y, gnd)) {{ k: g * (n as f64) }}; i(y, gnd) +> -10.0; for j in 0..n {{ i(t[j], gnd) +> v(t[j], gnd); }} }}\n"
         )
     }
 
@@ -85,6 +111,29 @@ fn a_deferred_param_whose_where_holds_runs() {
 }
 
 #[test]
+fn a_deferred_where_is_judged_at_the_value_the_placement_gives() {
+    // `g` given as 3 over the default -2 meets `k > 0.0`: y = 3; the same through a module between, whose own `h` is given
+    let given = ScaleDesign::placed("-2.0", "let u = ScaleUser(a, y) { g: 3.0 };");
+    let through = format!("{}module Outer(i: Electrical, o: Electrical) {{ h: f64 = -1.0; let u = ScaleUser(i, o) {{ g: h }}; }}\n", ScaleDesign::placed("-2.0", "let w = Outer(a, y) { h: 3.0 };"));
+    for design in [given, through] {
+        let table = ScaleDesign::run(&design, &[]).unwrap_or_else(|f| panic!("{design}: {f}"));
+        assert!((ScaleDesign::output(&table) - 3.0).abs() < 1e-9, "{design}: {table:?}");
+    }
+}
+
+#[test]
+fn a_deferred_where_that_the_value_the_placement_gives_makes_false_is_refused() {
+    // the default 3 meets `k > 0.0`; -2 does not, given to the one instance or to the second of two, which share a body
+    let lone = ScaleDesign::placed("3.0", "let u = ScaleUser(a, y) { g: -2.0 };");
+    let second = ScaleDesign::placed("3.0", "signal z: Electrical; let u = ScaleUser(a, y); let w = ScaleUser(a, z) { g: -2.0 };");
+    for design in [lone, second] {
+        let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[]), "ScaleUser.Scale#[0].k");
+        assert!(text.contains("E0317") && text.contains("-2"), "{design}: {text}");
+        assert!(!text.contains("check:"), "{design}: {text}");
+    }
+}
+
+#[test]
 fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_it_true_is_read() {
     // `--param u.g=-5` breaks `k > 0.0`; `--param u.g=5` reads in place: 5
     let design = ScaleDesign::with("3.0");
@@ -121,4 +170,33 @@ fn a_denominator_two_params_give_through_functions_is_checked_for_each() {
     assert!((ScaleDesign::output(&table) - 1.5).abs() < 1e-9, "{table:?}");
     let text = ScaleDesign::failure_naming(ScaleDesign::run(design, &[("line.l", "0")]), "line.l");
     assert!(text.contains("check:laplace_nd$0.den"), "{text}");
+}
+
+#[test]
+fn a_deferred_where_is_judged_at_the_value_of_a_key_param_not_at_its_default() {
+    // `n` is 5 in each run, given by the placement, by a `--param` of the child and by one of the top: `k > 4.0` holds and y = 10 / 5
+    let runs = [
+        ("the placement", ScaleDesign::keyed("2", " { n: 5 }"), vec![]),
+        ("a param of the child", ScaleDesign::keyed("2", ""), vec![("m.n", "5")]),
+        ("a param of the top", ScaleDesign::keyed_top("2"), vec![("n", "5")]),
+    ];
+    for (case, design, params) in runs {
+        let table = ScaleDesign::run(&design, &params).unwrap_or_else(|f| panic!("{case}: {f}"));
+        assert!((ScaleDesign::output(&table) - 2.0).abs() < 1e-9, "{case}: {table:?}");
+    }
+}
+
+#[test]
+fn a_deferred_where_that_the_value_of_a_key_param_makes_false_is_refused() {
+    // `n` is 2 in each run: by default, given over a default of 5 that meets the `where`, and by a `--param` over that default
+    let runs = [
+        ("the default", ScaleDesign::keyed("2", ""), vec![]),
+        ("the placement", ScaleDesign::keyed("5", " { n: 2 }"), vec![]),
+        ("a param of the child", ScaleDesign::keyed("5", ""), vec![("m.n", "2")]),
+        ("the default of the top", ScaleDesign::keyed_top("2"), vec![]),
+    ];
+    for (case, design, params) in runs {
+        let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &params), ".k");
+        assert!(text.contains("E0317") && text.contains("for the value 2"), "{case}: {text}");
+    }
 }
