@@ -344,7 +344,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
   expressions.
 - **§8.2.14** A `let` whose expression is the placement of a module **names the instance**, whether the module has a result
   or not and whether it takes operands or not (§8.3.3, SM-11): `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`
-  names the instance `v1`. Its pattern **MUST** be an identifier. For a module with no result, the name is then used only as
+  names the instance `v1`. Its pattern **MUST** be an identifier (`E0180`, *PARA REVISÃO*). For a module with no result, the name is then used only as
   the head of `inst.name` (§8.2.8); for a module with a result, the name reads the result (P5.4) and member access applies to
   that value. The name is the instance's path component, which the host reads (§21).
 - **§8.2.15** A `let` whose expression contains placements places each of them once, at the `let`,
@@ -554,6 +554,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | §1.5 | an assignment to a body `let` (`E0183`, §8.2.12) | elaboration |
 | `E0332` | a `let` reads itself outside §8.3.5 (§8.2.16) | elaboration |
 | `E0333` | the name of an instance without a result used as a value (§8.2.14) | elaboration |
+| §1.5 | a `let` of a placement whose pattern is not an identifier (`E0180`, §8.2.14) *(PARA REVISÃO)* | elaboration |
 | `E0335` | two definitions share a level (§8.2.20) | elaboration |
 | `E0336` | a definition, its delay or an anonymous definition reads a stage later than `discrete` (§8.2.5), written there or reached through a function, a `let` or a result | elaboration |
 | `E0337` | a definition's type differs from its target's (§8.2.19, §8.2.6) | elaboration |
