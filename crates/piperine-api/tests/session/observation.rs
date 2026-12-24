@@ -1,0 +1,216 @@
+//! What the host prints never changes what the model computes (docs/spec §15, §17.2 rule 2): the same design run with and without a
+//! printed value has the same records at the same times, in the order they were made, and what a reaction reads of a potential is
+//! the left value whether the solver holds an unknown for it or not. Beside it, a
+//! `cross` of a potential no node moves is compiled as any other.
+//!
+//! A potential stands in a module `Top` places: the default table of a run prints those of the top.
+//!
+//! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns.
+
+use piperine_api::{Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+
+/// `level` follows `high` alone: true from 10 ns to 20 ns.
+const PULSED: &str = "module Inner() { signal level: NATURE; signal high: Bit = false; }
+analog for Inner { potential(level) +> if high { 1.0 } else { 0.0 }; }
+digital for Inner {
+    on init() { high <- true after 10n; }
+    on high.rise() { emit(\"rise\", t: now(), v: potential(level)); high <- false after 10n; }
+    on high.fall() { emit(\"fall\", t: now(), v: potential(level)); }
+    on at(17n) { emit(\"middle\", t: now(), v: potential(level)); }
+    on settle() { emit(\"point\", t: now()); }
+}
+module Top() { let inner = Inner(); }
+";
+
+/// `level` follows the time alone, and one reaction reads it at 12 ns.
+const TIMED: &str = "module Inner() { signal level: Tracked; }
+analog for Inner { potential(level) +> 1e7 * now(); }
+digital for Inner {
+    on at(12n) { emit(\"middle\", t: now(), v: potential(level)); }
+    on settle() { emit(\"point\", t: now()); }
+}
+module Top() { let inner = Inner(); }
+";
+
+/// Nothing reads `level`, which follows a carrier that changes at 7 ns.
+const UNREAD: &str = "module Inner() { signal level: Tracked; signal n: Bit<u8> = 0; }
+analog for Inner { potential(level) +> n as f64; }
+digital for Inner {
+    on at(7n) { n <- 3; }
+    on settle() { emit(\"point\", t: now()); }
+}
+module Top() { let inner = Inner(); }
+";
+
+/// Nothing continuous: `twice` is a value of the host alone, 0 until 7 ns, 6 until 12 ns and 10 after.
+const DISCRETE: &str = "module Top() { signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
+digital for Top {
+    on at(7n) { n <- 3; }
+    on at(12n) { n <- 5; }
+    on settle() { emit(\"point\", t: now()); }
+}
+";
+
+/// The same value beside an unknown, in a design whose equations read nothing of `n`.
+const BESIDE_AN_UNKNOWN: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
+analog for Top { i(a, gnd) +> 1n * ddt(a) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
+digital for Top {
+    on at(7.3n) { n <- 3; }
+    on at(12n) { n <- 5; }
+    on settle() { emit(\"point\", t: now()); }
+}
+";
+
+/// The carrier `twice` reads is written by the settle phase, so its commits land at the next time point (§15 S1).
+const WRITTEN_AT_SETTLE: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
+analog for Top { i(a, gnd) +> 1n * ddt(a) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
+digital for Top { on settle() { n <- 1; emit(\"point\", t: now(), n: n); } }
+";
+
+/// Two potentials no node moves: `x` is 1 V all along, and `y` goes from −0.5 V to 0.5 V at 10 ns.
+const CROSSED_WITHOUT_A_NODE: &str = "module Top() { signal x: Tracked; signal y: Tracked; signal n: Bit<u8> = 0; }
+analog for Top { potential(x) +> 1.0; potential(y) +> n as f64 - 0.5; }
+digital for Top {
+    on at(10n) { n <- 1; }
+    on cross(x) { emit(\"constant\", t: now()); }
+    on cross(y) { emit(\"carrier\", t: now()); }
+}
+";
+
+/// The sink that keeps every record.
+#[derive(Default)]
+struct Kept(Vec<Record>);
+
+impl RunSink for Kept {
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+/// A 30 ns transient of one design.
+struct Observation {
+    /// Its records, in order.
+    records: Vec<Record>,
+    /// Its table.
+    table: Table,
+}
+
+impl Observation {
+    /// The run of `source` that prints `print`.
+    fn of(source: &str, print: &[&str]) -> Observation {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("observed.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let print = print.iter().map(|name| name.to_string()).collect();
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(30e-9), max_step: Some(100e-9), print, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        Observation { records: kept.0, table }
+    }
+
+    /// The run of `source` with no value printed, after the one that prints `name` was found to have the same records.
+    fn unmoved(source: &str, name: &str) -> Observation {
+        let unprinted = Observation::of(source, &[]);
+        let printed = Observation::of(source, &[name]);
+        assert_eq!(printed.records, unprinted.records, "printing `{name}` moves a record");
+        unprinted
+    }
+
+    /// The real field `field` of each record of the stream `stream`.
+    fn field(&self, stream: &str, field: &str) -> Vec<f64> {
+        let of_stream = self.records.iter().filter(|record| record.stream == stream);
+        of_stream.map(|record| match record.fields.iter().find(|(name, _)| name == field) {
+            Some((_, RecordField::Real(value))) => *value,
+            other => panic!("a real `{field}`: {other:?}"),
+        }).collect()
+    }
+
+    /// Whether the settle phase ran within a femtosecond of `time`.
+    fn has_a_point_at(&self, time: f64) -> bool {
+        self.field("point", "t").iter().any(|point| (point - time).abs() < 1e-15)
+    }
+
+    /// Whether the settle phase ran at the start and at the stop and nowhere else.
+    fn has_the_end_points_alone(&self) -> bool {
+        self.field("point", "t").len() == 2 && self.has_a_point_at(0.0) && self.has_a_point_at(30e-9)
+    }
+
+    /// The printed value in the row at `time`.
+    fn row_at(&self, time: f64) -> f64 {
+        let row = self.table.rows.iter().find(|row| matches!(row[0], TableCell::Real(at) if (at - time).abs() < 1e-15));
+        match row.map(|row| &row[1]) {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real in the row at {time:e}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_potential_that_follows_a_carrier_is_the_same_printed_or_not() {
+    for nature in ["Tracked", "Electrical"] {
+        let run = Observation::unmoved(&PULSED.replace("NATURE", nature), "inner.level");
+        // each edge reads the value the solve had before it, and 17 ns the one between them
+        for (stream, value) in [("rise", 0.0), ("middle", 1.0), ("fall", 1.0)] {
+            assert_eq!(run.field(stream, "v"), [value], "{stream} of a {nature}");
+        }
+        for time in [0.0, 10e-9, 17e-9, 20e-9, 30e-9] {
+            assert!(run.has_a_point_at(time), "a time point at {time:e} of a {nature}: {:?}", run.field("point", "t"));
+        }
+    }
+}
+
+#[test]
+fn a_potential_that_follows_the_time_is_the_same_printed_or_not() {
+    let run = Observation::unmoved(TIMED, "inner.level");
+    assert!((run.field("middle", "v")[0] - 0.12).abs() < 1e-9, "1e7 · 12 ns: {:?}", run.field("middle", "v"));
+    assert!(run.has_a_point_at(12e-9), "an instant that reads a potential is a time point: {:?}", run.field("point", "t"));
+}
+
+#[test]
+fn a_potential_nothing_reads_keeps_its_time_points() {
+    let run = Observation::unmoved(UNREAD, "inner.level");
+    assert!(run.has_a_point_at(7e-9), "`analog` reads the carrier: {:?}", run.field("point", "t"));
+}
+
+#[test]
+fn a_printed_let_makes_no_time_point() {
+    let run = Observation::unmoved(DISCRETE, "twice");
+    assert!(run.has_the_end_points_alone(), "{:?}", run.field("point", "t"));
+    let run = Observation::unmoved(BESIDE_AN_UNKNOWN, "twice");
+    assert!(!run.has_a_point_at(7.3e-9) && !run.has_a_point_at(12e-9), "no equation reads `n`: {:?}", run.field("point", "t"));
+}
+
+#[test]
+fn a_printed_let_has_a_row_where_it_changes() {
+    // a row holds the value before the instant's own changes, as that of a potential does
+    let run = Observation::of(DISCRETE, &["twice"]);
+    for (time, value) in [(0.0, 0.0), (7e-9, 0.0), (12e-9, 6.0), (30e-9, 10.0)] {
+        assert_eq!(run.row_at(time), value, "at {time:e}: {:?}", run.table.rows);
+    }
+    let beside = Observation::of(BESIDE_AN_UNKNOWN, &["twice"]);
+    assert_eq!((beside.row_at(0.0), beside.row_at(30e-9)), (0.0, 10.0), "{:?}", beside.table.rows);
+}
+
+#[test]
+fn a_printed_let_reads_a_settle_commit_at_the_next_time_point() {
+    // the operating point holds `n <- 1`: every later solution is reached with it (§15 S2)
+    let run = Observation::unmoved(WRITTEN_AT_SETTLE, "twice");
+    assert!(run.field("point", "t").len() > 1);
+    let printed = Observation::of(WRITTEN_AT_SETTLE, &["twice"]);
+    let values: Vec<&TableCell> = printed.table.rows.iter().map(|row| &row[1]).collect();
+    assert_eq!(values[0], &TableCell::Real(0.0));
+    assert!(values[1..].iter().all(|value| **value == TableCell::Real(2.0)), "{values:?}");
+}
+
+#[test]
+fn a_crossing_no_node_moves_is_compiled_and_fires_where_its_carrier_takes_it() {
+    let run = Observation::of(CROSSED_WITHOUT_A_NODE, &[]);
+    assert!(run.field("constant", "t").is_empty(), "a constant crosses nothing");
+    // the solve at 10 ns reads the carrier before its change; the step after it, the shorter one of a jump, reads 0.5 V
+    let crossed = run.field("carrier", "t");
+    assert!(crossed.len() == 1 && crossed[0] > 10e-9 && crossed[0] < 12e-9, "{crossed:?}");
+}

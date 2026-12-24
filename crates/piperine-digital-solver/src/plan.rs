@@ -233,6 +233,11 @@ pub struct PlanAnalysis {
     crossing: Vec<Vec<bool>>,
     /// Per event net, the reactions it triggers.
     event_readers: EventReaders,
+    /// The nets only a variable of the host reads on the analog side.
+    observed_nets: Vec<DigitalNetId>,
+    /// The nets with those marked as the ones the analog side reads, so that the held settle commits are read for them as they are
+    /// for the others; empty when there is none.
+    observed_specifications: Vec<DigitalNetSpec>,
 }
 
 /// Per event net, the `(instance, reaction)` pairs with an event pin on it in their head (`on`), in
@@ -335,6 +340,25 @@ impl PlanAnalysis {
     /// Per event net, the reactions a firing of it calls.
     pub fn event_readers(&self) -> &EventReaders {
         &self.event_readers
+    }
+
+    /// The nets only a variable of the host reads on the analog side, in id order.
+    pub(crate) fn observed_nets(&self) -> &[DigitalNetId] {
+        &self.observed_nets
+    }
+
+    /// The nets of the design with the ones only a variable of the host reads marked as the ones the analog side reads: empty when
+    /// there is none.
+    pub(crate) fn observed_specifications(&self) -> &[DigitalNetSpec] {
+        &self.observed_specifications
+    }
+
+    /// `nets` as `observed_specifications` gives them.
+    fn as_observed(nets: &[DigitalNetSpec]) -> Vec<DigitalNetSpec> {
+        if !nets.iter().any(DigitalNetSpec::is_only_observed) {
+            return Vec::new();
+        }
+        nets.iter().map(|net| DigitalNetSpec { analog_reads: net.is_only_observed(), ..net.clone() }).collect()
     }
 
     /// Whether a statement still carries `LATER` after bind (C1, C18).
@@ -917,6 +941,8 @@ impl DigitalPlan {
             samples,
             crossing,
             event_readers: EventReaders::of(nets, &bound),
+            observed_nets: (0..nets.len() as u32).map(DigitalNetId).filter(|net| nets[net.0 as usize].is_only_observed()).collect(),
+            observed_specifications: PlanAnalysis::as_observed(nets),
         })
     }
 

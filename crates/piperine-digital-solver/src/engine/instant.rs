@@ -592,7 +592,7 @@ impl EngineDigital {
     }
 
     /// Reads the nets after a microstep's functions, from the store's list of the nets that moved, in id order: the ones that fired join `fired`, the analog-read ones that changed
-    /// join `boundary` (and, when `tracks_passing`, the values they pass through). Whether an analog-read net changed.
+    /// join `boundary` (and, when `tracks_passing`, the values they pass through), those only a variable of the host reads are noted apart. Whether an analog-read net changed.
     fn scan_nets(&mut self, tracks_passing: bool) -> bool {
         let mut analog_now = false;
         let mut nets = std::mem::take(&mut self.changed_nets);
@@ -601,6 +601,9 @@ impl EngineDigital {
             let spec = &self.plan.nets[id.0 as usize];
             if self.store.fired(id) {
                 self.reached.fired.insert(id);
+            }
+            if spec.is_only_observed() && self.store.changed(id) {
+                self.observed.note(id);
             }
             if spec.analog_reads && self.store.changed(id) {
                 self.reached.boundary.insert(id);

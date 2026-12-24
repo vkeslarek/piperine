@@ -72,13 +72,16 @@ pub enum SideLandingCause {
     HostStop,
     /// The host's cancel flag is set (`DigitalSide::heed_cancel`), and no other cause makes the instant a landing.
     HostCancel,
+    /// A net only a variable of the host reads changed, in a design with nothing continuous of its own, and no other cause makes the
+    /// instant a landing.
+    Observed,
 }
 
 impl SideLandingCause {
     /// Whether the instant is a time point of §17.2 rule 2: false for `Irreversible`,
-    /// `HostWaiter` and `HostCancel`, which land the step without making the instant a time point.
+    /// `HostWaiter`, `HostCancel` and `Observed`, which land the step without making the instant a time point.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter | SideLandingCause::HostCancel)
+        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter | SideLandingCause::HostCancel | SideLandingCause::Observed)
     }
 }
 
@@ -517,6 +520,11 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
+    /// The values only a variable of the host reads that changed since the last call. They reach the analog side beside a solve
+    /// (`AnalogSide::observe`) and make no landing, no round and no jump, so what the host reads moves nothing of the run.
+    fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {
+        Ok(Vec::new())
+    }
     /// The flags `advance` reads before each instant from now on: once one is set the next instant is a landing
     /// (`SideLandingCause::HostCancel`). `None` reads nothing. The owner gives it for a step with no analog unknown, which
     /// may hold the whole run.
@@ -633,6 +641,17 @@ pub trait AnalogSide {
     /// Whether there is anything continuous to solve or to evaluate: an unknown, or, in a circuit with none, a value of the analog
     /// functions the run reads.
     fn has_unknowns(&self) -> bool;
+    /// Whether the functions are evaluated for the variables the host reads alone (`has_unknowns` with nothing continuous in the
+    /// design): the end of a step is then a time point only where it would be one without the host's reading.
+    fn only_observes(&self) -> bool {
+        false
+    }
+    /// Updates the analog copy of values only a variable of the host reads: no restart and no jump, the solve reads none of them.
+    fn observe(&mut self, _changes: &[DeliveredChange]) {}
+    /// Evaluates the variables of the host again at the last equilibrium, after an `observe` that followed it.
+    fn refresh_variables(&mut self) -> Result<()> {
+        Ok(())
+    }
     /// The next step's end (step control, `CAP` watches), at most `stop`. `next_due` is the next
     /// scheduled time point in seconds (the discrete side's next queued commit), when there is one.
     fn propose(&mut self, now: f64, stop: f64, next_due: Option<f64>) -> f64;

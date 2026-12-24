@@ -18,6 +18,7 @@ use piperine_ir::IrOrigin;
 
 use super::AnalogLowering;
 use super::core_sites::CoreSite;
+use super::explicit_readers::PotentialSources;
 use super::explicit_nodes::{Definition, ExplicitNode, ExplicitSearch, ExplicitSignal, Holding, NodeUse, NodeUses, ReachedItems};
 use super::loop_passes::LoopPass;
 use crate::elaboration::constants::Bindings;
@@ -75,6 +76,8 @@ struct ElementDefinition {
     named: BTreeSet<ElementName>,
     /// The candidates the solve reads to evaluate it.
     read: BTreeSet<ElementName>,
+    /// What it reads beside them.
+    sources: PotentialSources,
 }
 
 /// What the solve reads to evaluate the value of a candidate.
@@ -83,6 +86,8 @@ struct ValueReach {
     read: BTreeSet<ElementName>,
     /// Whether every flow among it is an unknown of the solve.
     solved: bool,
+    /// What is read beside the candidates.
+    sources: PotentialSources,
 }
 
 /// An expression the walk of a value has still to visit.
@@ -138,6 +143,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         }
         search.find_branches();
         search.keep_explicit();
+        search.keep_hidden();
         search.hold()
     }
 
@@ -173,7 +179,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             for (element, made) in defined {
                 let [(target, pass)] = &made[..] else { continue };
                 let Some(written) = contributions.get(target).filter(|_| !nodes.contains(&element) && self.elaboration.contributes_a_potential_alone(*target)) else { continue };
-                self.definitions.insert((array, element), ElementDefinition { written: *written, pass: pass.clone(), named: BTreeSet::new(), read: BTreeSet::new() });
+                self.definitions.insert((array, element), ElementDefinition { written: *written, pass: pass.clone(), named: BTreeSet::new(), read: BTreeSet::new(), sources: PotentialSources::default() });
             }
             self.reads.extend(reads.into_iter().map(|(element, reads)| ((array, element), reads)));
         }
@@ -201,11 +207,45 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                 solved.insert(*name);
             }
             if let Some(definition) = self.definitions.get_mut(name) {
-                (definition.named, definition.read) = (named, reach.read);
+                (definition.named, definition.read, definition.sources) = (named, reach.read, reach.sources);
             }
         }
         let kept: BTreeSet<ElementName> = names.into_iter().filter(|name| solved.contains(name) && !self.reads_itself(*name)).collect();
         self.definitions.retain(|name, _| kept.contains(name));
+    }
+
+    /// Leaves the candidates whose unknown nothing outside the solve can tell from the expression, by the rule of a signal
+    /// (`explicit_readers.rs`).
+    fn keep_hidden(&mut self) {
+        let hidden: BTreeSet<ElementName> = self.definitions.keys().copied().filter(|name| !self.sources_of(*name).moves_alone() || self.is_read_by_the_solve_alone(*name)).collect();
+        self.definitions.retain(|name, _| hidden.contains(name));
+    }
+
+    /// What the candidate `name` reads, through any number of others.
+    fn sources_of(&self, name: ElementName) -> PotentialSources {
+        let (mut sources, mut met, mut open) = (PotentialSources::default(), BTreeSet::new(), vec![name]);
+        while let Some(next) = open.pop() {
+            if !met.insert(next) {
+                continue;
+            }
+            sources = match self.definitions.get(&next) {
+                Some(definition) => {
+                    open.extend(definition.read.iter().copied());
+                    sources.with(definition.sources)
+                }
+                // an element that is no candidate has an unknown
+                None => sources.with(PotentialSources { carrier: false, unknown: true }),
+            };
+        }
+        sources
+    }
+
+    /// Whether the solve reads the candidate `name`, and nothing else does; a read in its own value is of its own past.
+    fn is_read_by_the_solve_alone(&self, name: ElementName) -> bool {
+        let ElementDefinition { written, pass, .. } = &self.definitions[&name];
+        let own: BTreeSet<BodyExpressionId> = self.elaboration.expressions_in(written.value).into_iter().collect();
+        let reads = self.reads.get(&name).into_iter().flatten().filter(|read| !(own.contains(&read.path) && read.pass.is_within(pass))).map(|read| read.path);
+        self.elaboration.readers_of(self.module, reads).are_the_solve_alone()
     }
 
     /// Whether the solve reads the candidate `name` to evaluate it, through any number of others.
@@ -295,7 +335,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     /// What the solve reads to evaluate `value` in the iteration `pass`: through the `let`s and the explicit signals it names.
     fn reach(&mut self, value: BodyExpressionId, pass: &LoopPass) -> ValueReach {
         let design = self.elaboration.state.design;
-        let mut reach = ValueReach { read: BTreeSet::new(), solved: true };
+        let mut reach = ValueReach { read: BTreeSet::new(), solved: true, sources: PotentialSources::default() };
         let mut followed: BTreeSet<(DeclarationId, bool)> = BTreeSet::new();
         let mut open = vec![Visit { expression: value, pass: pass.clone(), before: false }];
         while let Some(Visit { expression, pass, before }) = open.pop() {
@@ -305,8 +345,10 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                 if self.elaboration.state.types.core_item(expression) == Some(LanguageItem::LastAccepted) {
                     continue;
                 }
+                reach.sources.unknown |= self.elaboration.quantity_role(*callee) == Some(ProbeRole::Flow);
                 reach.solved &= self.elaboration.quantity_role(*callee) != Some(ProbeRole::Flow) || self.is_solved_flow(expression, &pass);
             }
+            reach.sources.carrier |= self.elaboration.reads_an_item_of_an_instance(expression);
             open.extend(BodyWalk::new(design).expression_children(kind).into_iter().map(|expression| Visit { expression, pass: pass.clone(), before }));
             let Some(named) = self.elaboration.state.design.path_declaration(expression) else { continue };
             if self.arrays.contains(&named) {
@@ -319,6 +361,10 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                 continue;
             }
             let everywhere = |expression, before| Visit { expression, pass: LoopPass::default(), before };
+            let is_explicit = self.signals.iter().any(|signal| signal.declaration == named);
+            if !is_explicit && self.elaboration.is_port_or_signal(named) {
+                reach.sources = reach.sources.with(self.elaboration.sources_of_a_name(named));
+            }
             let signal = self.signals.iter().find(|signal| signal.declaration == named).map(|signal| signal.value);
             match signal.or_else(|| self.elaboration.body_let_value(named)) {
                 Some(value) => open.push(everywhere(value, before)),

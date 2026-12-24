@@ -6,6 +6,9 @@
 //! placement, so a parent that counts the nodes of a child (`reach/fields.rs`) finds the same answer as the child's own body. A
 //! signal the search does not prove explicit keeps its node and its unknown: the meaning is the same (Appendix C.1.2, note 7).
 //!
+//! A signal whose value a discrete carrier or the time moves alone keeps its unknown when code outside the solve reads it, or when
+//! nothing does (`explicit_readers.rs`): what it holds between two solutions, and the time points it makes, are those of the unknown.
+//!
 //! An element of an array of signals is judged by the same rule, each element apart (`explicit_elements.rs`), over the explicit
 //! signals found here.
 //!
@@ -21,6 +24,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, L
 use super::AnalogLowering;
 use super::contributed_signals::ContributedSignals;
 use super::explicit_elements::ExplicitElement;
+use super::explicit_readers::PotentialSources;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CallSites;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
@@ -215,6 +219,8 @@ struct Reached {
     past: BTreeSet<DeclarationId>,
     /// The probes of a flow.
     flows: Vec<BodyExpressionId>,
+    /// Whether an item of an instance is read.
+    items: bool,
 }
 
 impl Reached {
@@ -278,6 +284,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         // every candidate is judged against all of them, so two that read each other both keep their unknown
         let kept: BTreeSet<DeclarationId> = defined.into_iter().filter(|signal| search.stands_for_its_value(*signal)).collect();
         search.definitions.retain(|signal, _| kept.contains(signal));
+        let replaceable: BTreeSet<DeclarationId> = search.definitions.keys().copied().filter(|signal| search.is_hidden_by_its_expression(*signal)).collect();
+        search.definitions.retain(|signal, _| replaceable.contains(signal));
         search.hold(candidates)
     }
 
@@ -417,6 +425,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     reached.flows.push(expression);
                 }
             }
+            reached.items |= self.elaboration.reads_an_item_of_an_instance(expression);
             open.extend(walk.expression_children(kind));
             let Some(declaration) = self.elaboration.state.design.path_declaration(expression).filter(|declaration| followed.insert(*declaration)) else { continue };
             match &design.declaration_data(declaration).kind {
@@ -443,6 +452,21 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         let value = self.definitions[&signal].value;
         let reached = self.reach(&[value]);
         !reached.nodes.contains(&signal) && !self.makes_a_place(value) && reached.flows.iter().all(|flow| self.is_solved_flow(*flow))
+    }
+
+    /// Whether nothing outside the solve can tell the expression of `signal` from its unknown (`explicit_readers.rs`): the value moves
+    /// with unknowns alone, or the solve is all that reads it.
+    fn is_hidden_by_its_expression(&self, signal: DeclarationId) -> bool {
+        let value = self.definitions[&signal].value;
+        let reached = self.reach(&[value]);
+        let own = PotentialSources { carrier: reached.items, unknown: !reached.flows.is_empty() };
+        let named = reached.nodes.iter().filter(|node| !self.definitions.contains_key(node)).map(|node| self.elaboration.sources_of_a_name(*node));
+        if !named.fold(own, PotentialSources::with).moves_alone() {
+            return true;
+        }
+        let inside: BTreeSet<BodyExpressionId> = self.inside(value).into_iter().collect();
+        let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(read, named)| !matches!(named, NodeUse::Target(_)) && !inside.contains(read)).map(|(read, _)| *read);
+        self.elaboration.readers_of(self.module, reads).are_the_solve_alone()
     }
 
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.

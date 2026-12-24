@@ -255,3 +255,34 @@ fn a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression() {
     let written = Signals::design("", "let q = c * v(a, o); i(a, o) +> q;");
     assert_eq!(Signals::solved_bodies(&through), Signals::solved_bodies(&written));
 }
+
+#[test]
+fn a_signal_a_carrier_or_the_time_moves_alone_is_explicit_for_the_solve_alone() {
+    // read by the solve, the expression stands for the unknown; read by a reaction, or by nothing, the node keeps its unknown: the
+    // reaction reads the value of the last solution (§17.2), and the change of the carrier is a time point
+    let design = |items: &str, block: &str, reactions: &str| {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical) {{ signal n: Bit<u8> = 0; signal seen: Bit<u8> = 0; {items} }}\nanalog for M {{ {block} }}\n\
+             digital for M {{ on at(1n) {{ n <- 1; }} {reactions} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}"
+        );
+        Signals::nodes(&SourceElaboration::ir(&source, "Top"))
+    };
+    let (alone, with) = (["a", "o"], ["a", "o", "q"]);
+    let samples = "on at(2n) { if v(q) > 0.5 { seen <- 1; } }";
+    for value in ["n as f64", "1e6 * now()", "n as f64 * v(a, gnd)"] {
+        let defined = format!("v(q) +> {value};");
+        let read = format!("{defined} i(a, o) +> 1n * v(q);");
+        assert_eq!(design("signal q: VSignal;", &read, ""), alone, "`{value}`, read by the solve");
+        assert_eq!(design("signal q: VSignal;", &defined, "on cross(q) { seen <- 1; }"), alone, "`{value}`, crossed");
+        assert_eq!(design("signal q: VSignal;", &read, samples), with, "`{value}`, read by a reaction too");
+        assert_eq!(design("signal q: VSignal;", &defined, ""), with, "`{value}`, read by nothing");
+        // through a `let` of the module's body
+        assert_eq!(design("signal q: VSignal; let twice = 2.0 * v(q);", &format!("{defined} i(a, o) +> 1n * twice;"), ""), alone, "`{value}`, read by the solve through a `let`");
+        assert_eq!(design("signal q: VSignal; let twice = 2.0 * v(q);", &defined, "on at(2n) { if twice > 0.5 { seen <- 1; } }"), with, "`{value}`, read by a reaction through a `let`");
+    }
+    // one that moves with unknowns alone has the value of the unknown wherever it is read
+    assert_eq!(design("signal q: VSignal;", "v(q) +> 2.0 * v(a, gnd);", samples), alone);
+    // each element of an array is judged by the same rule
+    let elements = design("signal q: [VSignal; 3];", "v(q[0]) +> n as f64; v(q[1]) +> 2.0 * v(q[0]); v(q[2]) +> n as f64; i(a, o) +> 1n * v(q[2]);", "on at(2n) { if v(q[1]) > 0.5 { seen <- 1; } }");
+    assert_eq!(elements, ["a", "o", "q[1]"], "a reaction reads `q[1]`, and the solve reads the two others for it and for the current");
+}

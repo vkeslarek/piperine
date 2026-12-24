@@ -203,6 +203,23 @@ impl TransientSolver<'_> {
         self.system.circuit.evaluates_analog(self.system.context.reads_variables)
     }
 
+    /// Whether the analog functions are evaluated for the variables the host reads alone.
+    pub(crate) fn device_only_observes(&self) -> bool {
+        !self.system.circuit.evaluates_analog(false)
+    }
+
+    /// Evaluates the variables the host reads again at the last operating-point solution, on the discrete values as they stand.
+    pub(crate) fn device_refresh_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
+        let Some(x) = &run.op else { return Ok(()) };
+        let amb = self.operating_point_ambient();
+        self.device_bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb)
+    }
+
+    /// What the functions read of the operating point a transient starts from.
+    fn operating_point_ambient(&self) -> SolveEnvironment {
+        SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() }
+    }
+
     /// One equilibrium round of the transient's operating point: the DC plan
     /// with the circuit's nodes held, started from each pin's `init` (the first round)
     /// or from the last round's solution; then the assembly accepts it.
@@ -231,8 +248,7 @@ impl TransientSolver<'_> {
             solved?
         };
         run.op = Some(x.clone());
-        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
-        Ok((x, amb))
+        Ok((x, self.operating_point_ambient()))
     }
 
     /// The solution vector `x` by variable, as a DC result holds it.

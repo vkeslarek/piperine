@@ -33,6 +33,9 @@ pub struct DigitalNetSpec {
     pub relax: bool,
     /// The analog side reads this net (R4's boundary).
     pub analog_reads: bool,
+    /// An operating-point variable of the host reads this net. Without `analog_reads` nothing of the solve does: a change of it is no
+    /// time point and no jump.
+    pub observed: bool,
     /// A `CROSS` watch writes this event net: what it reaches has the `crossing` horizon (ABI §7.1, Annex D).
     pub crossing: bool,
     /// A host write during a run is refused (P5).
@@ -63,6 +66,7 @@ impl DigitalNetSpec {
             record: false,
             relax: false,
             analog_reads: false,
+            observed: false,
             crossing: false,
             structural: false,
             param: false,
@@ -70,6 +74,11 @@ impl DigitalNetSpec {
             count: 0,
             analog_windows: Vec::new(),
         }
+    }
+
+    /// Whether a variable of the host is all that reads this net on the analog side.
+    pub fn is_only_observed(&self) -> bool {
+        self.observed && !self.analog_reads
     }
 
     /// An array net of `count` elements of `size` bytes each, aligned to `align`.

@@ -43,6 +43,21 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_has_unknowns()
     }
 
+    fn only_observes(&self) -> bool {
+        self.tran.device_only_observes()
+    }
+
+    fn observe(&mut self, changes: &[DeliveredChange]) {
+        let bound = self.tran.device_bound();
+        for change in changes {
+            bound.analog.set_discrete(change.slot.0, &change.bytes);
+        }
+    }
+
+    fn refresh_variables(&mut self) -> Result<()> {
+        self.tran.device_refresh_variables(&self.run)
+    }
+
     /// The step's end; the stop's tick (`stop`) when the step ends at the stop, which may be exact and lie just
     /// before that tick (§15): the protocol floors a proposal, and would take the tick below it.
     fn propose(&mut self, _now: f64, stop: f64, next_due: Option<f64>) -> f64 {

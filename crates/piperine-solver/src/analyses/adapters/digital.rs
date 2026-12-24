@@ -38,6 +38,7 @@ impl From<DigitalLandingCause> for SideLandingCause {
             DigitalLandingCause::HostWaiter => SideLandingCause::HostWaiter,
             DigitalLandingCause::HostStop => SideLandingCause::HostStop,
             DigitalLandingCause::HostCancel => SideLandingCause::HostCancel,
+            DigitalLandingCause::Observed => SideLandingCause::Observed,
         }
     }
 }
@@ -300,6 +301,7 @@ impl DigitalSide for DigitalSolverAdapter {
             return Err(AnalogError::simple(SolverDomain::Digital, refusal.clone()));
         }
         self.digital.start_at(DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
+        self.digital.observe_again();
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
             if self.digital.plan().nets[net.0 as usize].param {
@@ -357,6 +359,11 @@ impl DigitalSide for DigitalSolverAdapter {
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {
+        let changed = self.digital.take_observed();
+        self.changed_slots(changed)
     }
 
     fn heed_cancel(&mut self, flags: Option<CancelFlags>) {
@@ -419,6 +426,7 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn restore(&mut self, mark: &DigitalMark) {
         self.digital.rewind(mark);
+        self.digital.observe_again();
         self.rewound = true;
     }
 
