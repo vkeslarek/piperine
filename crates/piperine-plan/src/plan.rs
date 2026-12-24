@@ -1188,38 +1188,15 @@ impl BodyPlan {
         }
     }
 
-    /// Every dependency query of a body: each branch's two parts, each site, each param, and
-    /// each drive, delay, guard, crossed expression, tolerance, `bound_step` site and reaction, and each observable the
-    /// shape carries.
+    /// Every dependency query of a body the shape computes: all it has (`Body::targets`) but the observables the shape does not carry.
     fn queries(body: Body<'_>) -> Vec<Query> {
-        let n = |len: usize| 0..len as u32;
-        n(body.branches().len())
-            .flat_map(|b| [Query::Flow(b), Query::Charge(b)])
-            .chain(n(body.limits().len()).map(Query::Limit))
-            .chain(n(body.stimuli().len()).map(Query::Stimulus))
-            .chain(n(body.params().len()).map(Query::Check))
-            .chain(n(body.drives().len()).flat_map(|k| [Query::Drive(k), Query::DriveAfter(k)]))
-            .chain(n(body.events().len()).flat_map(|k| [Query::Guard(k), Query::Cross(k), Query::Ttol(k), Query::Etol(k)]))
-            .chain(n(body.reactions().len()).map(Query::Reaction))
-            .chain(Self::bound_steps(body).into_iter().map(Query::BoundStep))
-            .chain(n(body.derivatives().len()).flat_map(|k| [Query::Derivative(k), Query::DerivativeAbstol(k)]))
-            .chain(n(body.noise_sources().len()).map(Query::NoiseDensity))
-            .chain(n(body.traces().len()).map(Query::Trace))
-            .chain(Self::carried_observables(body).into_iter().map(Query::Observable))
-            .chain([Query::Fault])
-            .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
-            .chain(n(body.last_accepted().len()).map(Query::LastAcceptedInput))
-            .chain(n(body.convolutions().len()).flat_map(|k| {
-                [
-                    Query::ConvolutionInput(k),
-                    Query::ConvolutionSecondIntegral(k),
-                    Query::ConvolutionSteady(k),
-                    Query::ConvolutionResponse(k),
-                    Query::ConvolutionRelativeTolerance(k),
-                    Query::ConvolutionAbsoluteTolerance(k),
-                ]
-            }))
-            .collect()
+        let carried = Self::carried_observables(body);
+        body.targets().into_iter().filter(|query| !matches!(query, Query::Observable(k) if !carried.contains(k))).collect()
+    }
+
+    /// Whether the shape of `body` computes something that reads `others()` of resolved carrier `carrier`, and so has its others pin.
+    pub(crate) fn reads_others(body: Body<'_>, carrier: u32) -> bool {
+        Self::queries(body).into_iter().any(|query| body.others_reads(query).contains(&carrier))
     }
 
     /// Whether carrier `c` of `body` is a `PORT` pin of its shape, bound by the netlist to the

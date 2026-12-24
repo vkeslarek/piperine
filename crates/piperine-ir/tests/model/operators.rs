@@ -242,6 +242,19 @@ fn a_trace_of_no_value_reads_the_condition_it_stands_under() {
 }
 
 #[test]
+fn the_queries_of_a_body_hold_its_traces_and_its_noise_densities() {
+    // a value only one of them reads has a pin because its query is among those of the body
+    let traced = Operators::tracing();
+    assert!(traced.bodies().next().expect("a body").targets().contains(&DependencyTarget::Trace(0)), "{traced}");
+    let noisy = Operators::ir(|b| {
+        let source = Operators::noise_site(b, None);
+        OperatorWrites { analog: vec![Operators::contribute_the_noise(b, 0)], noise_sources: vec![source], ..OperatorWrites::default() }
+    });
+    let targets = noisy.bodies().next().expect("a body").targets();
+    assert!(targets.contains(&DependencyTarget::NoiseDensity(0)) && targets.contains(&DependencyTarget::Fault), "{noisy}");
+}
+
+#[test]
 fn a_trace_out_of_range_in_a_function_or_mistyped_is_broken() {
     // A trace of a site the body does not have.
     let none = Operators::ir(|b| OperatorWrites { analog: vec![Operators::trace_the_probe(b, 0)], streams: vec![Operators::newton()], ..OperatorWrites::default() });
