@@ -425,6 +425,14 @@ and along a `transient`. Both are defined piece by piece:
    an event starts at the moving time and takes the motion up whole: nothing of it is carried
    past that step. Several events of one instant move together when one caused the other, and
    their corrections apply in microstep order.
+   - **2a.** (**PARA REVISAO**) A crossing in the step that reads a jump is not located (§15.2.4,
+     §17.3 rule 7): its event is at the end of that step. Its `dt*/dp` is not taken there. It is
+     `−(∂e/∂p) / (de/dt)` at the crossing itself, where the solution of the circuit that starts
+     the step, with the jump taken, meets the level; `∂e/∂p` is at that time, held fixed, and
+     counts the motion of the start of the step. Where the step is solved again with what that
+     event changes in force from its start (§15.2.4), the sensitivities are those of an event at
+     its own place in the step, and the saltation correction is taken there. A crossing that only
+     the step solved again makes is an event of the same instant.
 3. **A scheduled time moves by its own derivative.** An `at` or `after` time computed from
    params has `dt/dp` equal to the derivative of the expression that gives it. The end of the
    analysis, a time the host names and a point that step control chooses do not move.
@@ -473,8 +481,22 @@ diagnostic stands in the place of the number, and it is never 0.
   diagnostic says that it cannot be told (**PARA REVISAO**). How far a wave may be from what the step
   shows of it is an estimate, not a bound. A crossing whose own reaction makes the jump keeps its
   derivative, also when the jump throws `e` back under its level and `e` is over it again at the end
-  of the step. A wave that turns and turns back between two stages of one step leaves no trace in the
+  of the step. `E0807` applies as above where the crossing lies within its `ttol` of an extremum of
+  `e` in the step (**PARA REVISAO**). A wave that turns and turns back between two stages of one step leaves no trace in the
   values of the run, nor here.
+- **A derivative the step does not resolve** (`E0808`, **PARA REVISAO**): in the step after a jump,
+  where the solver estimates that the error of `dt*/dp` (rule 2a), or of the motion the event gives a
+  charge, is over `1e-4` of it. It is an estimate, not a bound: where the step is long beside a time
+  constant of the circuit, as under loose tolerances, the error may be larger. Events that fire at the
+  end of one such step are of one instant: a param that moves them apart has no derivative there.
+- The derivative of a located crossing is taken where the event landed, up to `ttol` after the
+  crossing. Near an extremum of `e` its relative error is about `ttol` over the time to the extremum
+  (**PARA REVISAO**).
+- **An expression that stands on its level** (`E0807`, `E0808`, **PARA REVISAO**) has no derivative of
+  the time it leaves it, and what its event would write has none, even where the reaction would write
+  nothing. `slew` (§22.2.10) waits for its output to meet its operand again, and their difference is 0
+  while the output follows. So once the output of a `slew` has left its operand, what reads it has no
+  derivative by any param that moves the two apart.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
 - A diagnostic replaces the number of every record and signal that depends on the named event,
@@ -564,9 +586,10 @@ than it changes the values.
 - **4f.** A commit of a non-real value (`bool`, an integer, an `enum`) sets no sensitivity.
   Its effect on a record is the motion of the event times it causes, by rules 2 and 3.
   `bit <- v(x) > 0.0` carries none; the edges that `bit` later causes move.
-- **4g.** A `Logic` or an `Option` carrier has no sensitivity: a `Logic` reaches a real
+- **4g.** A `Logic` or an `Option` carrier has no sensitivity. A `Logic` reaches a real
   expression through a function that returns an `f64` (§3.3.6), and that expression carries
-  the sensitivity of what it reads.
+  the sensitivity of what it reads. A real that moves inside an `Option` is a real inside a variant
+  of an `enum`: what reads it is refused by name (`P0010`), and never given 0 (**PARA REVISAO**).
 - **4h.** In a periodic small-signal or periodic noise analysis (§16.3) the same rules hold
   with the perturbation phasor in place of `dp`. A real carrier then carries the perturbation
   committed to it and event times move with it. `SampleHold` (§12.1) has its zero-order-hold
@@ -594,7 +617,7 @@ live state of the design, never with the number of steps.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0807` | No gradient: a grazing crossing, `t*` within `ttol` of an extremum of the crossed expression. The diagnostic names the `cross` and `t*`. | host |
-| `E0808` | No gradient: an event appears, disappears or changes its order as the param moves. The diagnostic names the event. | host |
+| `E0808` | No gradient: an event appears, disappears or changes its order as the param moves, or the step after a jump does not resolve its motion. The diagnostic names the event. | host |
 | `E0809` | A gradient is requested with respect to a param that has none (rule 6), or that the session excludes. | host |
 
 `E0807` and `E0808` replace the number for the records that depend on the named event.
