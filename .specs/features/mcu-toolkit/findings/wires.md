@@ -1,6 +1,7 @@
 # Lane `wires`: findings
 
-T41 to T44 and T46 to T48 are written here; T45 (`peripherals/uart_port.rs` and its device tests) is Opus's.
+T41 to T44 and T46 to T48 are written here; T45 (`peripherals/uart_port.rs` and its device
+tests) was written after them by the author of `styles`.
 Nothing below was run in Rust: the lane type-checks only. The MSL was run with the trunk binary (`std::bus` copied into
 a small project), the models of T47 and T48 included, against hand-written controllers.
 
@@ -8,6 +9,16 @@ a small project), the models of T47 and T48 included, against hand-written contr
 
 - IO-03 asks `embedded-io` for `Other` "with the fault named"; the skeleton's `type Error = io::ErrorKind` has no room
   for a name. The port gives `ErrorKind::Other`; `embedded-hal-nb` names the fault.
+
+## T45 (PARA REVISÃO)
+
+- Every instant of a frame is counted from its start, so a rate that is no whole number of ticks is off by half a tick at most.
+- A bit is sampled once, at its centre; a start bit that is not low there was a glitch and is no frame. Hardware takes three samples or more.
+- A bit at neither level is `Noise`; a low stop bit is `FrameFormat`, before `Parity`. The second stop bit is not looked at. After a low stop
+  bit the receiver waits for the line to be high, so a break is one fault.
+- A full buffer keeps what it has and loses what comes: one `Overrun` stands for all lost in a row.
+- A line that is low when the port is made starts no frame until it was high.
+- Data bits above the frame's are dropped, as the hardware does.
 
 ## For review (PARA REVISÃO)
 
