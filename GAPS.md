@@ -22,14 +22,14 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 5 loud, 0 spec holes, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
 | ------- | --- |
 | §2 Broken | B3 |
 | §3 Silent (read this first) | L120 |
-| §4 Loud | L12, L33, L121, L122, L123; §4.9: what `std::spice` does not provide |
+| §4 Loud | L12, L33, L121, L122, L123, L124; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33 |
 | §7 Host surface | H8, H10, H15, H21 |
@@ -117,7 +117,8 @@ blocks.
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L122 | a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` written in a closure that is called through its value (the limiter of a `limit`, the kernel of a `convolve`), owner `user`; bound to a name outside the closure and read in it, it runs | §14 rules 3a, 5 | `a call of `delay` in a closure that is called through its value` | S |
-| L123 | a call of `ac_stim` or `bound_step` in a loop whose trip count is not known at elaboration (a `while`, a `loop`, a `for` over a bound of the run), owner `user`; a loop of known count is unrolled and runs | §14.2.1, §14.10.1 | `a call of `ac_stim` in a loop whose trip count is not known at elaboration` | S |
+| L123 | a call of `ac_stim` or `bound_step` in a loop whose trip count is not known at elaboration (a `while`, a `loop`, a `for` over a bound of the run), owner `user`; a loop of known count is unrolled and runs, and so does one that reads a body `let` that holds the call | §14.2.1, §14.10.1 | `a call of `ac_stim` in a loop whose trip count is not known at elaboration` | S |
+| L124 | the flow of a branch in a body `let` that a parent reads (`r.z` with `pub let z = i(p);`), where the child, a module with no result, contributes to that branch and gives it no potential contribution, owner `user`; the child's body is a unit of its own, so the parent holds no sum of it, and giving it takes a node of the child that holds the sum. Bound in the child's `analog` block and read as `r.analog.z`, it runs | §8.2.8, §11 rule 1 | `E0353`, `is read where the analog block holds no sum of it` | S |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
 `limit` with a closure and a seed, `ac_stim` with a phase, `temperature()`, `gmin()`,

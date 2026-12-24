@@ -1,6 +1,6 @@
 //! Where the call of a site stands in an `analog` block (Part IV §11 rule 12, §14 rules 3a and 5): one a loop of the run repeats is refused by
 //! name, `E0416` for a site the rule names and `P0001` for an `ac_stim` or a `bound_step`, which it does not (GAPS L123); one written
-//! in a closure called through its value is `P0001` (GAPS L122), and a body `let` the closure reads is bound outside it.
+//! in a closure called through its value is `P0001` (GAPS L122), and a body `let` the closure or the loop reads is bound outside it.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -78,4 +78,32 @@ fn a_limiter_reads_a_body_let_that_holds_a_site() {
         let ir = SourceElaboration::ir(&SiteDesign::source(through, &format!("let held = {held};"), "i(o) +> v(o) + limit(a, |new, old| if new > old + 1.0 + held { old + 1.0 + held } else { new });"), "Top");
         assert!(ir.to_string().contains("let held ="), "{held}: {ir}");
     }
+}
+
+#[test]
+fn a_loop_of_the_run_reads_a_body_let_that_holds_a_site() {
+    // §14.7.2a: the result is a named value, which every pass reads: one site, bound ahead of the loop
+    let loops = [
+        "while s < 2.0 { s = s + 1.0 + held; }",
+        "while s < 2.0 && held < 3.0 { s = s + 1.0; }",
+        "loop { s = s + 1.0; if s > 2.0 { s = s + held; break; } }",
+        "for x in [1.0, 2.0] { if x > 1.0 { s = s + x * held; } }",
+        "s = [1.0, 2.0].iter().map(|x| if x > 1.0 { x * held } else { x }).sum();",
+        "while s < 2.0 { let t = 0.0; while t < 2.0 { t = t + 1.0 + twice; } s = s + t; }",
+        "if v(a) > 0.0 { while s < 2.0 { s = s + 1.0 + held; } }",
+    ];
+    for held in ["limit(a, |x, y| x)", "ac_stim(1.0)", "delay(a, 1n)"] {
+        for looped in loops {
+            let source = SiteDesign::source("", &format!("let held = {held}; let twice = 2.0 * held;"), &format!("let s = 0.0; {looped} i(o) +> s + v(o);"));
+            let text = SourceElaboration::ir(&source, "Top").to_string();
+            assert_eq!(text.matches("let held =").count(), 1, "{held}, {looped}: {text}");
+        }
+    }
+}
+
+#[test]
+fn a_site_a_loop_of_the_run_may_not_evaluate_ahead_of_it_is_refused_by_name() {
+    // a value that can fault runs only where a pass reads it
+    let held = "let held = { let k = v(a) as i32; [1.0, 2.0][k] * limit(a, |x, y| x) };";
+    SiteDesign::assert_refused(&SiteDesign::source("", held, "let s = 0.0; while s < v(a) { s = s + 1.0 + held; } i(o) +> s + v(o);"), "E0416", "limit");
 }

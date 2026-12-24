@@ -164,14 +164,19 @@ impl ValueLowering<'_, '_, '_> {
             if matches!(self.typed(source), Some(CheckedType::Fn(..))) {
                 continue;
             }
-            let mut inside = vec![source];
-            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
-            if self.with_called_code(&inside).into_iter().any(|expression| Self::makes_a_site(self.state.types.core_item(expression))) {
+            if self.value_makes_a_site(source) {
                 return true;
             }
             pending.extend(self.state.design.bindings_read_in(source));
         }
         false
+    }
+
+    /// Whether the expression `source` calls what makes a site, itself or in a function it calls.
+    pub(super) fn value_makes_a_site(&self, source: BodyExpressionId) -> bool {
+        let mut inside = vec![source];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
+        self.with_called_code(&inside).into_iter().any(|expression| Self::makes_a_site(self.state.types.core_item(expression)))
     }
 
     /// Whether a call of the core item `item` makes a site the block hoists (`analog/site_shadow.rs`). A `ddt` and a `last_accepted`
