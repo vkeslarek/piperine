@@ -292,7 +292,7 @@ impl ForwardSensitivity {
     }
 
     /// The slots that hold the net of the discrete pin each [`RoundedPlace::Pin`] of `request` names, with the entry's position. A pin the circuit
-    /// does not have is an error; one that is no net of the engine never moves.
+    /// does not have is an error; one bound to nothing never moves.
     fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, usize)>> {
         let mut slots = Vec::new();
         for (position, rounded) in request.rounded.iter().enumerate() {
@@ -301,9 +301,11 @@ impl ForwardSensitivity {
             let Some(site) = instance.and_then(|instance| names.pins[instance].discrete.iter().nth(pin as usize)) else {
                 return Err(Self::internal(format!("`{}` has no discrete pin {pin}, whose read a cast rounds", rounded.label)));
             };
-            if let BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } = site {
-                slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, position)));
-            }
+            let net = match site {
+                BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => net,
+                BoundNet::Unknown(_) | BoundNet::Ground | BoundNet::Absent => continue,
+            };
+            slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, position)));
         }
         Ok(slots)
     }
