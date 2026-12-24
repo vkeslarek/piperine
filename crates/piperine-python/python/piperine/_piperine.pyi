@@ -29,7 +29,7 @@ class _Checked:
     def warnings(self) -> list[str]: ...
 
 _NoGradient = tuple[str, str, str | None, float | None, str | None, str | None]
-_GradientEntry = tuple[str, str, float, str, str, float | None, _NoGradient | None]
+_GradientEntry = tuple[str, str, float | None, tuple[str, float] | None, str, str, float | None, _NoGradient | None]
 
 class _Record:
     """The native mirror of one delivered record."""

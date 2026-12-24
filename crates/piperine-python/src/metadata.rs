@@ -6,7 +6,6 @@
 use piperine_api::{AliasInfo, ItemInfo, Metadata, ParamInfo, PortInfo, SiteInfo, StreamInfo};
 use pyo3::prelude::*;
 
-use crate::gradients::GradientSnapshot;
 use crate::value::PythonValue;
 
 /// The native mirror of `Metadata`.
@@ -132,10 +131,10 @@ impl NativeParamInfo {
         self.info.origin.to_string()
     }
 
-    /// `available`, or why the param has no gradient.
+    /// `yes`, or why the param has no gradient.
     #[getter]
-    fn gradient(&self) -> &'static str {
-        GradientSnapshot::availability(self.info.gradient)
+    fn gradient(&self) -> String {
+        self.info.gradient.to_string()
     }
 
     /// A readable summary of the param.

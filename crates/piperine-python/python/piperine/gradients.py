@@ -25,14 +25,16 @@ class NoGradient:
 
 @dataclass(frozen=True)
 class Gradient:
-    """The derivative of one ``field`` of one record, of ``stream``, ``instance`` and ``time``, with respect to ``param``."""
+    """The derivative of one ``field`` of one record, of ``stream``, ``instance`` and ``time``, with respect to ``param``. At a
+    point of a ``dc`` sweep ``time`` is ``None`` and ``point`` is the swept param and its value."""
 
     stream: str
     instance: str
-    time: float
+    time: float | None
     field: str
     param: str
     value: float | NoGradient
+    point: tuple[str, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -55,8 +57,8 @@ class Gradients:
         entries, columns = sections
         return cls(
             tuple(
-                Gradient(stream, instance, time, field, param, value if reason is None else NoGradient(*reason))
-                for stream, instance, time, field, param, value, reason in entries
+                Gradient(stream, instance, time, field, param, value if reason is None else NoGradient(*reason), point)
+                for stream, instance, time, point, field, param, value, reason in entries
             ),
             tuple(columns),
         )

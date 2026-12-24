@@ -58,6 +58,19 @@ def test_the_outcome_holds_numbers_and_no_gradient(repository: Path) -> None:
     assert missing.value.event is None and missing.value.what is None
 
 
+def test_a_dc_gradient_carries_its_point(repository: Path) -> None:
+    param = "GradientDivider.r1.r"
+    keys = {"from": 1e3, "to": 3e3, "step": 2e3}
+    session = Bench.open(repository, "divider", analysis="dc", sweep="GradientDivider.r2.r", gradients=[param], **keys)
+    session.run()
+    first, second = session.outcome.gradients
+    assert (first.time, second.time) == (None, None)
+    assert [entry.point for entry in (first, second)] == [("GradientDivider.r2.r", 1e3), ("GradientDivider.r2.r", 3e3)]
+    # -dc r2 / (r1 + r2)^2 at r1 = 1k: -1000 / 2000^2 = -2.5e-4 and -3000 / 4000^2 = -1.875e-4
+    assert first.value == pytest.approx(-2.5e-4, rel=1e-4, abs=0.0)
+    assert second.value == pytest.approx(-1.875e-4, rel=1e-4, abs=0.0)
+
+
 def test_a_request_with_no_gradient_is_refused(repository: Path) -> None:
     param = "GradientDivider.r1.r"
     with pytest.raises(piperine.Failure) as raised:
@@ -73,7 +86,7 @@ def test_metadata_says_which_params_have_a_gradient(repository: Path) -> None:
     session = Bench.open(repository, "divider", exclude_gradients=["GradientDivider.r1.r"])
     gradient = {param.path: param.gradient for param in session.metadata().params}
     assert gradient["GradientDivider.r1.r"] == "excluded"
-    assert gradient["GradientDivider.r2.r"] == "available"
+    assert gradient["GradientDivider.r2.r"] == "yes"
 
 
 def test_a_run_without_gradients_has_none(repository: Path) -> None:
