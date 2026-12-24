@@ -219,11 +219,12 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.run_of(scope, array, (&generated, &indexes), self.state.design.expression_node(argument).span))
     }
 
-    /// The carriers of the elements `indexes` name of the array of resolved carriers `declaration` of this module, as
+    /// The carriers of the elements `indexes` name, after the levels generation fixes, of the array of resolved carriers `declaration` of this module, as
     /// [`separate_argument`](Self::separate_argument) gives them for the argument at `span`.
     pub(in crate::elaboration) fn separate_run(&mut self, scope: &ElaboratorScope, declaration: DeclarationId, indexes: &[BodyExpressionId], span: Span) -> Option<Option<SeparateRun>> {
         let array = self.separate_array(scope.values.frame, declaration)?;
-        Some(self.run_of(scope, array, (&[], indexes), span))
+        let generated = self.iteration_levels(scope, declaration);
+        Some(self.run_of(scope, array, (&generated, indexes), span))
     }
 
     /// The carriers the levels generation fixes and then the written indexes, `(fixed, indexes)`, name of the array of resolved

@@ -523,7 +523,8 @@ impl StructureLowering<'_, '_, '_> {
         let mut children = self.state.design.declaration_data(module).children.clone();
         // the nodes declared in generation are arrays, one element per iteration (`generation.rs`)
         children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
-        let signals: Vec<DeclarationId> = children.into_iter().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some())).collect();
+        // a bundle signal stands for its fields (`bundles.rs`)
+        let signals: Vec<DeclarationId> = self.state.design.module_items(&children).into_iter().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && !self.state.design.is_bundle_owner(*c) && (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some())).collect();
         let prefix = self.state.structure.frames[frame].prefix.clone();
         self.analog().open_explicit_nodes(frame, module);
         for signal in signals {

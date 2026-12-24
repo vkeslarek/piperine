@@ -40,6 +40,8 @@ pub(in crate::elaboration) struct Iteration {
 pub(in crate::elaboration) struct GeneratedItems {
     /// The iterations of each item written in generation; none for an item of an arm that was not elaborated.
     iterations: BTreeMap<DeclarationId, Vec<Iteration>>,
+    /// The bundle signal of `iterations` each field of one is of: a field is elaborated with its bundle.
+    bundles: BTreeMap<DeclarationId, DeclarationId>,
     /// The places of the array each item is, for those asked for (`generated_arrays.rs`).
     pub(super) places: BTreeMap<DeclarationId, GeneratedPlaces>,
     /// Every item met outside a generation or inside one, with its iteration, in the order the generation unrolls them: source
@@ -50,9 +52,9 @@ pub(in crate::elaboration) struct GeneratedItems {
 }
 
 impl GeneratedItems {
-    /// The iterations of `item`; `None` when it is written outside generation.
+    /// The iterations of `item`, those of its bundle for a field of one; `None` when it is written outside generation.
     pub(in crate::elaboration) fn of(&self, item: DeclarationId) -> Option<&Vec<Iteration>> {
-        self.iterations.get(&item)
+        self.iterations.get(self.bundles.get(&item).unwrap_or(&item))
     }
 
     /// Every item of the body met in unrolling order, with the iteration it is elaborated in: an item outside generation
@@ -174,7 +176,7 @@ impl StructureLowering<'_, '_, '_> {
                 _ => {
                     self.state.structure.generated.sequence.push((*item, now.cloned().unwrap_or_default()));
                     if let Some(now) = now {
-                        self.state.structure.generated.iterations.entry(*item).or_default().push(now.clone());
+                        self.known_iterations(*item).push(now.clone());
                     }
                 }
             }
@@ -318,6 +320,16 @@ impl StructureLowering<'_, '_, '_> {
         bindings
     }
 
+    /// The iterations found so far of `item`, written in generation, which its fields have too when it is a bundle.
+    fn known_iterations(&mut self, item: DeclarationId) -> &mut Vec<Iteration> {
+        let design = self.state.design;
+        let generated = &mut self.elaboration.state.structure.generated;
+        if !generated.iterations.contains_key(&item) {
+            generated.bundles.extend(design.bundle_leaves(item).iter().map(|leaf| (leaf.declaration, item)));
+        }
+        generated.iterations.entry(item).or_default()
+    }
+
     /// The items of an arm that was not elaborated: each is known, and has no iteration.
     fn mark_untaken(&mut self, items: &[DeclarationId]) {
         for item in items {
@@ -329,7 +341,7 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 DeclarationKind::Binding(_) => {}
                 _ => {
-                    self.state.structure.generated.iterations.entry(*item).or_default();
+                    self.known_iterations(*item);
                 }
             }
         }
@@ -534,11 +546,12 @@ impl StructureLowering<'_, '_, '_> {
         Some(())
     }
 
-    /// Whether the item the path `expr` names in the frame of `scope` exists, as [`Self::elaborated_item`]; any other form names
+    /// Whether the item the path `expr`, or the bundle a field of which `expr` is, names in the frame of `scope` exists, as [`Self::elaborated_item`]; any other form names
     /// none to judge.
     pub(in crate::elaboration) fn elaborated_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<()> {
         let design = self.state.design;
-        let Some(decl) = design.path_declaration(expr) else { return Some(()) };
+        let named = design.path_declaration(expr).or_else(|| self.bundle_leaf(scope, expr).map(|leaf| leaf.declaration));
+        let Some(decl) = named else { return Some(()) };
         self.elaborated_item(scope.values.frame, decl, scope.values.file, design.expression_node(expr).span)
     }
 

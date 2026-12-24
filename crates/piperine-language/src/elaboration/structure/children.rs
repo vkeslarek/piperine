@@ -658,7 +658,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(place) = self.bundle_leaf(scope, arg)
             && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&place.declaration)).copied()
         {
-            if place.elements.is_empty() {
+            if place.elements.is_empty() && !generated {
                 return self.digital().whole_array(scope.values.frame, place.declaration, scope.values.file, node.span).map(|()| (index, None));
             }
             // an index into the value of the element (`lanes[k].a[0]`, `a` a carrier of an array) is an expression, below
