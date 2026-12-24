@@ -16,7 +16,7 @@ use piperine_embedded::description::PinId;
 use piperine_embedded::interrupt::InterruptSource;
 use piperine_embedded::power_pwm::PwmEvent;
 
-use crate::link::{ADC_CHANNELS, Commit, CommitBytes, PAD_COUNT, RecordStream, Resume, Site};
+use crate::link::{ADC_CHANNELS, Commit, SiteBytes, PAD_COUNT, RecordStream, Resume, Site};
 use crate::reset::ResetCause;
 use crate::tick::Tick;
 
@@ -224,7 +224,7 @@ impl<'a> PeripheralBus<'a> {
 
     /// Drives `pad` with `code` from `at` on, in place of whatever was to be driven at or after `at`.
     pub fn drive(&mut self, pad: PadIndex, code: DriveCode, at: Tick) {
-        self.commit(Site::Drive, pad.index(), CommitBytes::Byte(code.byte()), at);
+        self.commit(Site::Drive, pad.index(), SiteBytes::Byte(code.byte()), at);
     }
 
     /// Gives `pad` the pull `pull` from `at` on.
@@ -234,24 +234,24 @@ impl<'a> PeripheralBus<'a> {
             Pull::Up => 1,
             Pull::Down => 2,
         };
-        self.commit(Site::Pull, pad.index(), CommitBytes::Byte(code), at);
+        self.commit(Site::Pull, pad.index(), SiteBytes::Byte(code), at);
     }
 
     /// Turns the digital input of `pad` on or off from `at` on; off is the analog mode, in which no crossing is seen.
     pub fn sense(&mut self, pad: PadIndex, on: bool, at: Tick) {
-        self.commit(Site::Sense, pad.index(), CommitBytes::Byte(u8::from(on)), at);
+        self.commit(Site::Sense, pad.index(), SiteBytes::Byte(u8::from(on)), at);
     }
 
     /// Closes or opens the sampling switch of ADC channel `channel` at `at`.
     pub fn sample(&mut self, channel: usize, closed: bool, at: Tick) {
-        self.commit(Site::AdcSample, channel, CommitBytes::Byte(u8::from(closed)), at);
+        self.commit(Site::AdcSample, channel, SiteBytes::Byte(u8::from(closed)), at);
     }
 
     /// Converts what ADC channel `channel` holds at `at`; gives the number of the conversion, never 0.
     pub fn convert(&mut self, channel: usize, at: Tick) -> u32 {
         let number = self.outputs.conversions[channel].checked_add(1).unwrap_or(1);
         self.outputs.conversions[channel] = number;
-        self.commit(Site::AdcConvert, channel, CommitBytes::Word(number), at);
+        self.commit(Site::AdcConvert, channel, SiteBytes::Word(number), at);
         number
     }
 
@@ -262,12 +262,12 @@ impl<'a> PeripheralBus<'a> {
 
     /// Sets DAC channel `channel` to `code` at `at`.
     pub fn output(&mut self, channel: usize, code: u32, at: Tick) {
-        self.commit(Site::DacCode, channel, CommitBytes::Word(code), at);
+        self.commit(Site::DacCode, channel, SiteBytes::Word(code), at);
     }
 
     /// Writes one record of `stream` at `at`, its bytes whole.
     pub fn record(&mut self, stream: RecordStream, bytes: Vec<u8>, at: Tick) {
-        self.commit(Site::Record(stream), 0, CommitBytes::Record(bytes), at);
+        self.commit(Site::Record(stream), 0, SiteBytes::Record(bytes), at);
     }
 
     /// Raises the interrupt `source` now, and wakes who waits for it.
@@ -281,7 +281,7 @@ impl<'a> PeripheralBus<'a> {
     }
 
     /// Keeps one commit. An instant outside `now` to `window` is a defect of the peripheral: a panic naming it.
-    fn commit(&mut self, site: Site, element: usize, bytes: CommitBytes, at: Tick) {
+    fn commit(&mut self, site: Site, element: usize, bytes: SiteBytes, at: Tick) {
         assert!(at >= self.now && at <= self.window, "an output on {site:?}[{element}] at tick {} is outside {} to {}", at.0, self.now.0, self.window.0);
         self.outputs.commits.push(Commit { site, element: element as u16, bytes, at });
     }

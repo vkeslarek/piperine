@@ -92,7 +92,7 @@ impl SerialRecords {
 #[cfg(test)]
 mod tests {
     use super::SERIAL_RECORD_BYTES;
-    use crate::link::{Commit, CommitBytes, RecordStream, Site};
+    use crate::link::{Commit, SiteBytes, RecordStream, Site};
     use crate::scripted::ScriptedSolver;
     use crate::simulated::Simulated;
     use crate::tick::Tick;
@@ -108,7 +108,7 @@ mod tests {
     impl Records {
         /// The record `text` at `at`.
         fn line(text: &str, at: u64) -> Commit {
-            Commit { site: Site::Record(RecordStream::Serial), element: 0, bytes: CommitBytes::Record(TextLeaf::written(text, SERIAL_RECORD_BYTES)), at: Tick(at) }
+            Commit { site: Site::Record(RecordStream::Serial), element: 0, bytes: SiteBytes::Record(TextLeaf::written(text, SERIAL_RECORD_BYTES)), at: Tick(at) }
         }
     }
 

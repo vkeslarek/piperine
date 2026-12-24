@@ -76,7 +76,7 @@ pub enum Site {
 
 /// The bytes of a commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum CommitBytes {
+pub enum SiteBytes {
     /// One byte.
     Byte(u8),
     /// Four bytes, little-endian.
@@ -93,7 +93,7 @@ pub struct Commit {
     /// The pad or the channel; 0 for a record.
     pub element: u16,
     /// The bytes.
-    pub bytes: CommitBytes,
+    pub bytes: SiteBytes,
     /// The firmware instant it is due at. A commit replaces every one of its site and element due at or after it.
     pub at: Tick,
 }
