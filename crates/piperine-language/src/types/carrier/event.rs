@@ -45,10 +45,8 @@ impl CarrierTyping<'_, '_> {
     /// read is recorded for the elaborator (`Types::event_read`).
     pub(in crate::types) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
         self.state.result.event_reads.insert(expr);
-        // in a reaction body what the read places is judged once every call has its callee (`E0350`, §13 rule 10)
-        if self.state.values.context() == TypeCheckContext::Reaction && !self.state.values.in_guard() {
-            self.state.positions.note_reaction_event(expr);
-        }
+        // what the read places is judged once every call has its callee (`E0350`, §13 rule 10, Appendix B.2.1, row 22)
+        self.state.positions.note_reaction_event(expr);
         CheckedType::Bool
     }
 
@@ -106,6 +104,7 @@ impl CarrierTyping<'_, '_> {
                 let outer = self.state.values.replace_in_guard(true);
                 self.expressions().check(rhs, &CheckedType::Bool);
                 self.state.values.replace_in_guard(outer);
+                self.state.positions.note(rhs, 22, "the guard of a reaction");
                 Some(CheckedType::Event)
             }
             (false, Some(CheckedType::Event)) => {

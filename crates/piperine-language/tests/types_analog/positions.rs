@@ -1561,6 +1561,7 @@ mod input_positions {
 /// The "Places" column, asked of every position by the table alone: a row whose cell is no refuses an instance written in its
 /// position, with the code of the cell, else the code of the row.
 mod placements {
+    use super::PositionSource;
     use piperine_language_fixtures::checked::CheckedSource;
 
     /// The item the positions below place: a module with a result.
@@ -1583,6 +1584,22 @@ mod placements {
             let found = CheckedSource::standard_expected_diagnostics(&src);
             assert_eq!(CheckedSource::codes(&found), [code], "{src}: {:?}", CheckedSource::messages(&found));
             assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_guard_is_a_position_of_row_22() {
+        // row 22 names the guard: it admits `continuous`, so `ac_stim` is `E0450`, and places none, an event source included, so an
+        // instance and an `at` are `E0350`, said once; a probe stands there, and an event read as a `bool` (§13 rule 9)
+        let guard = |condition: &str| format!("{ITEMS}module Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on clk.rise() && {condition} {{ q <- true; }} }}");
+        PositionSource::assert_refused(&guard("ac_stim(1.0) > 0.5"), "E0450", "ac_stim(1.0) > 0.5", &["ac_stim"]);
+        for (condition, at) in [("Twice(1.0) > 0.5", "Twice(1.0)"), ("at(1n)", "at(1n)")] {
+            let found = CheckedSource::standard_expected_diagnostics(&guard(condition));
+            assert_eq!(CheckedSource::codes(&found), ["E0350"], "{condition}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(&guard(condition), &found[0]), at);
+        }
+        for condition in ["v(p) > 0.5", "en.rise()", "(en && v(p) > 0.5)"] {
+            CheckedSource::assert_standard_top_clean(&guard(condition), "Top");
         }
     }
 
