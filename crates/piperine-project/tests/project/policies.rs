@@ -113,6 +113,16 @@ impl Policy {
         ResolverOptions { locked: true, ..ResolverOptions::default() }
     }
 
+    /// The update of every package.
+    fn update() -> ResolverOptions {
+        ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() }
+    }
+
+    /// The update of the package `name`.
+    fn update_of(name: &str) -> ResolverOptions {
+        ResolverOptions { update: LockUpdate::Package(name.to_string()), ..ResolverOptions::default() }
+    }
+
     /// `--offline`.
     fn offline() -> ResolverOptions {
         ResolverOptions { offline: true, ..ResolverOptions::default() }
@@ -363,7 +373,7 @@ fn offline_checks_out_a_commit_the_cached_repository_holds() {
     // The cached repository goes on to the second commit; the lockfile goes back to the first, which is no longer
     // checked out.
     let second = util.advance("second");
-    app.resolve(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    app.resolve(Policy::update());
     app.write_lock(&lock);
     let home = app.fetched().remove(0);
     fs::remove_dir_all(home.join(&util.first)).unwrap();
@@ -430,10 +440,12 @@ fn offline_refuses_an_update() {
     app.resolve(ResolverOptions::default());
     let lock = app.lock();
     let second = util.advance("second");
-    let error = app.refuse(ResolverOptions { update: LockUpdate::All, ..Policy::offline() });
-    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
-    assert_eq!(error.diagnostic.message, "dependency `util` is to be updated and `--offline` forbids fetching it");
-    assert_eq!(app.lock(), lock);
+    for update in [LockUpdate::All, LockUpdate::Package("util".to_string())] {
+        let error = app.refuse(ResolverOptions { update, ..Policy::offline() });
+        assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
+        assert_eq!(error.diagnostic.message, "dependency `util` is to be updated and `--offline` forbids fetching it");
+        assert_eq!(app.lock(), lock);
+    }
     assert!(!GitCheckout::holds(&app.fetched().remove(0).join("db"), &second));
 }
 
@@ -470,7 +482,7 @@ fn update_follows_a_tag_that_moved() {
     tag(&second);
     // Without an update the recorded commit holds.
     assert_eq!(Reading::commit(&app.resolve(ResolverOptions::default()), "util"), util.first);
-    let graph = app.resolve(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    let graph = app.resolve(Policy::update());
     assert_eq!((Reading::commit(&graph, "util"), Reading::source(&graph, "util")), (second.clone(), "// second\n".to_string()));
     assert_eq!(graph.lock_changes, [util.change("?tag=v1", Some(&util.first), Some(&second))]);
     assert_eq!(app.lock(), Some(format!("version = 1\n{}", util.entry("?tag=v1", &second))));
@@ -486,7 +498,7 @@ fn update_follows_a_new_default_branch() {
     GitRepository::branch(&util.repository, "trunk", git2::Oid::from_str(&util.first).unwrap());
     GitRepository::switch(&util.repository, "trunk");
     let second = util.advance("second");
-    let graph = app.resolve(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    let graph = app.resolve(Policy::update());
     assert_eq!(Reading::commit(&graph, "util"), second);
     assert_eq!(graph.lock_changes, [util.change("", Some(&util.first), Some(&second))]);
 }
@@ -500,8 +512,103 @@ fn update_refuses_a_branch_that_is_gone() {
     app.resolve(ResolverOptions::default());
     let lock = app.lock();
     util.repository.find_branch("dev", git2::BranchType::Local).unwrap().delete().unwrap();
-    let error = app.refuse(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    let error = app.refuse(Policy::update());
     assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
     assert!(error.diagnostic.message.contains("dev"), "{}", error.diagnostic.message);
     assert_eq!(app.lock(), lock);
+}
+
+#[test]
+fn update_of_one_package_moves_it_and_keeps_the_others() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let (util, cells) = (Upstream::new(&base, "util"), Upstream::new(&base, "cells"));
+    let app = Application::new(&base, &[&util.line(""), &cells.line("")]);
+    app.resolve(ResolverOptions::default());
+    let (util_second, cells_second) = (util.advance("second"), cells.advance("second"));
+    let graph = app.resolve(Policy::update_of("util"));
+    assert_eq!((Reading::commit(&graph, "util"), Reading::source(&graph, "util")), (util_second.clone(), "// second\n".to_string()));
+    assert_eq!((Reading::commit(&graph, "cells"), Reading::source(&graph, "cells")), (cells.first.clone(), "// first\n".to_string()));
+    assert_ne!(cells_second, cells.first);
+    assert_eq!(graph.lock_changes, [util.change("", Some(&util.first), Some(&util_second))]);
+    assert_eq!(app.lock(), Some(format!("version = 1\n{}{}", cells.entry("", &cells.first), util.entry("", &util_second))));
+}
+
+#[test]
+fn update_of_one_package_moves_each_of_its_sources() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let tag = |commit: &str| GitRepository::tag(&util.repository, "v1", git2::Oid::from_str(commit).unwrap());
+    tag(&util.first);
+    // `mid` asks for the package at a tag, the application for its default branch.
+    PackageDirectory::package(&base.join("mid"), "mid", "1.0.0", &[&util.line(", tag = \"v1\"")], "");
+    let app = Application::new(&base, &["mid = { path = \"../mid\" }", &util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let second = util.advance("second");
+    tag(&second);
+    let third = util.advance("third");
+    let graph = app.resolve(Policy::update_of("util"));
+    assert_eq!(graph.lock_changes, [util.change("", Some(&util.first), Some(&third)), util.change("?tag=v1", Some(&util.first), Some(&second))]);
+}
+
+#[test]
+fn update_reports_each_commit_that_moved() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let (util, cells, still) = (Upstream::new(&base, "util"), Upstream::new(&base, "cells"), Upstream::new(&base, "still"));
+    let app = Application::new(&base, &[&util.line(""), &still.line(""), &cells.line("")]);
+    app.resolve(ResolverOptions::default());
+    let (util_second, cells_second) = (util.advance("second"), cells.advance("second"));
+    let graph = app.resolve(Policy::update());
+    assert_eq!(graph.lock_changes, [cells.change("", Some(&cells.first), Some(&cells_second)), util.change("", Some(&util.first), Some(&util_second))]);
+    assert_eq!(app.lock(), Some(format!("version = 1\n{}{}{}", cells.entry("", &cells_second), still.entry("", &still.first), util.entry("", &util_second))));
+}
+
+#[test]
+fn update_with_nothing_new_changes_no_byte_and_reports_nothing() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    for options in [Policy::update(), Policy::update_of("util")] {
+        assert_eq!(app.resolve(options).lock_changes, Vec::<LockChange>::new());
+        assert_eq!(app.lock(), lock);
+    }
+    // A name the lockfile lacks moves nothing, though `util` has a new commit.
+    util.advance("second");
+    assert_eq!(app.resolve(Policy::update_of("cells")).lock_changes, Vec::<LockChange>::new());
+    assert_eq!(app.lock(), lock);
+}
+
+#[test]
+fn update_leaves_a_rev_where_it_is() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line(&format!(", rev = \"{}\"", util.first))]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    util.advance("second");
+    for options in [Policy::update(), Policy::update_of("util")] {
+        let graph = app.resolve(options);
+        assert_eq!(Reading::commit(&graph, "util"), util.first);
+        assert_eq!(graph.lock_changes, Vec::<LockChange>::new());
+        assert_eq!(app.lock(), lock);
+    }
+}
+
+#[test]
+fn a_failed_update_writes_nothing() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let (util, cells) = (Upstream::new(&base, "util"), Upstream::new(&base, "cells"));
+    let app = Application::new(&base, &[&util.line(""), &cells.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    // `util` moves, then `cells` cannot be reached.
+    util.advance("second");
+    fs::remove_dir_all(base.join("cells-repo")).unwrap();
+    let error = app.refuse(Policy::update());
+    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "cells"));
+    assert_eq!(app.lock(), lock);
+    // Of one package, the update needs that repository alone.
+    app.resolve(Policy::update_of("util"));
+    assert_ne!(app.lock(), lock);
 }

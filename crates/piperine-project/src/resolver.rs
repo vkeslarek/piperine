@@ -25,6 +25,17 @@ pub enum LockUpdate {
     Package(String),
 }
 
+impl LockUpdate {
+    /// Whether the recorded commit of `package` is ignored and its reference resolved again.
+    fn covers(&self, package: &LockedPackage) -> bool {
+        match self {
+            LockUpdate::Keep => false,
+            LockUpdate::All => true,
+            LockUpdate::Package(name) => package.name == *name,
+        }
+    }
+}
+
 /// What a resolution may do beyond reading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ResolverOptions {
@@ -267,14 +278,13 @@ impl Resolver {
     /// Resolve the package at `dir` and everything it depends on.
     pub fn resolve(dir: &Path, options: ResolverOptions) -> Result<PackageGraph, Vec<PackageError>> {
         Resolver::refuse_locked_update(dir, &options)?;
-        Resolver::refuse_unbuilt(dir, &options)?;
         let manifest = ProjectManifest::load(dir)?;
         let root = dir.canonicalize().map_err(|e| {
             let message = format!("cannot read the package directory `{}`: {e}", dir.display());
             vec![Resolver::fault(dir, Span::new(0, 0), "E0170", message, "a package holds a `Piperine.toml`", None)]
         })?;
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
-        let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|_| options.update == LockUpdate::All);
+        let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|p| options.update.covers(p));
         let mut walk = ResolverWalk {
             lock: kept.into_iter().map(|p| (p.source.clone(), p.commit.clone())).collect(),
             locked: options.locked,
@@ -320,19 +330,6 @@ impl Resolver {
         let file = dir.join(LOCKFILE);
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         Lockfile::error(&file, text, Span::new(0, 0), message, label)
-    }
-
-    /// Refuses by name the options the resolver does not act on yet.
-    fn refuse_unbuilt(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
-        let unbuilt = if matches!(options.update, LockUpdate::Package(_)) {
-            Some(("E0176", "the update of one package is not built yet (cli-packages T14)"))
-        } else {
-            None
-        };
-        match unbuilt {
-            Some((code, message)) => Err(vec![Resolver::fault(dir, Span::new(0, 0), code, message.to_string(), "not built yet", None)]),
-            None => Ok(()),
-        }
     }
 
     /// A package error in the manifest of the package at `dir`.
