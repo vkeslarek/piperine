@@ -23,6 +23,7 @@ use super::inference::{StageCause, StageInference, StageTable};
 use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
+use super::structural_sites::StructuralSites;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
 
 /// One expression standing at a position of T1: its row, the code of the clause of the row it is, and the words that name the
@@ -291,6 +292,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let given = std::mem::take(&mut self.checker.state.positions.given_inputs);
         let state = &mut self.checker.state;
         InputPositions::new(state.design, state.analog.bindings(), &state.result.expressions, &state.result.callees).note_arguments(&mut state.positions, &given);
+        for count in StructuralSites::new(state.design, &state.result, &given).trip_counts() {
+            state.positions.note(count, 18, "the trip count of a loop whose body places or contributes");
+        }
         let mut taken = std::mem::take(&mut self.checker.state.positions);
         let pure_functions = std::mem::take(&mut taken.pure_functions);
         let mut roots = std::mem::take(&mut taken.structural_roots);

@@ -1735,6 +1735,18 @@ mod chosen_structure {
     }
 
     #[test]
+    fn the_trip_count_of_a_loop_that_builds_emits_nothing() {
+        // row 18, "Emits": `E0601`, where elaboration said the count does not fold (`E0416`); a count over a param still folds, and
+        // the count of a loop that only computes is a statement of `analog`, which emits (row 23)
+        let counted = |count: &str, body: &str| ChosenSource::top("", &format!("analog for Top {{ let t = 0.0; for k in 0..{count} {{ {body} }} }}"));
+        PositionSource::assert_refused(&counted("note(1)", "i(nodes[0]) +> 1.0;"), "E0601", "note(1)", &[]);
+        SourceElaboration::ir(&counted("n", "i(nodes[k]) +> 1.0;"), "Top");
+        CheckedSource::assert_standard_top_clean(&counted("note(1)", "t += 1.0;"), "Top");
+        let found = SourceElaboration::run(&counted("(at as usize)", "i(nodes[0]) +> 1.0;"), "Top").err().unwrap_or_default();
+        assert_eq!(SourceElaboration::codes(&found), ["E0416"], "the stage of the count is elaboration's");
+    }
+
+    #[test]
     fn a_template_head_places_no_instance() {
         // row 4: the code of the head is `E0362`; a placement in it was reported by elaboration as a read of an instance (`E0321`)
         let src = ChosenSource::top("let placed = (if One() > 0.5 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", "");
