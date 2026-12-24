@@ -61,7 +61,7 @@ fn the_devices_of_std_spice_gain_no_unknown() {
     }
     for module in &modules {
         let ir = SourceElaboration::ir(&module.placed(), "Top");
-        let body = ir.bodies().find(|body| body.name() == module.name()).unwrap_or_else(|| panic!("the body of {}", module.path));
+        let body = ir.bodies().find(|body| body.name().split_once('~').map_or(body.name(), |(name, _)| name) == module.name()).unwrap_or_else(|| panic!("the body of {}", module.path));
         let nodes: Vec<&str> = body.nodes().iter().map(|node| node.name.as_str()).collect();
         let held: Vec<&String> = module.signals.iter().filter(|signal| nodes.contains(&signal.as_str())).collect();
         assert!(held.is_empty(), "{}: the solver holds an unknown for {held:?}; its nodes are {nodes:?}", module.path);
