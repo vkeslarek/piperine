@@ -3,7 +3,7 @@
 D.1/w1	structure	8540a4eb246a65ab	-	-	which statements drive `seg` and branch (p, n); the drive rules are Part III's
 D.1/w2	structure	33592e6fb82e5300	-	-	`N` is read by elaboration and `points` is not: that a host may set `points` is held by the row of the host `set`
 D.1/w3	value	b019e7e298145ad9	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds	value	one `at` per unrolled reaction, each firing at its tick
-D.1/w4	value	a6e1f73992c9ec49	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired	value	no reaction listens to the first `changed()`: nothing to observe but `seg` at its initial value
+D.1/w4	value	a6e1f73992c9ec49	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired; test:piperine-conformance/conformance::gallery_d::the_operating_points_and_sweeps_of_gallery_d	value	no reaction listens to the first `changed()`: nothing to observe but `seg` at its initial value
 D.1/w5	value	279fd6a2197a2dc5	test:piperine-conformance/conformance::gallery_d::d1_operating_point_is_the_first_point_and_no_at_has_fired	value	
 D.1/w6	value	8ba3173ec7a5e5f5	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds	value	
 D.1/w7	value	f62f92bfc6114eca	test:piperine-conformance/conformance::gallery_d::d1_every_corner_is_a_time_point_where_the_segment_changes_and_the_value_holds; test:piperine-api/session::galleries::every_fence_of_d_runs	value	

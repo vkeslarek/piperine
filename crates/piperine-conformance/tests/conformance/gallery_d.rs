@@ -637,3 +637,18 @@ fn d6_noise_has_no_source() {
         assert_eq!(noise.number(row, 1), 0.0, "onoise");
     }
 }
+
+#[test]
+fn the_operating_points_and_sweeps_of_gallery_d() {
+    d1_operating_point_is_the_first_point_and_no_at_has_fired();
+    d1_dc_holds_the_value_of_time_zero_and_never_fires_at();
+    d2_operating_point_keeps_the_clock_low_after_one_run_of_the_reaction();
+    d2_dc_sweep_runs_the_reaction_at_the_first_point_alone();
+    d3_operating_point_holds_the_phase_at_zero_and_the_clock_high();
+    d3_dc_is_the_operating_point_at_every_gain();
+    d4_operating_point_is_the_level_of_the_code();
+    d4_dc_sweep_follows_the_code_at_every_point();
+    d5_dc_ac_and_noise_are_singular_and_name_x();
+    d6_operating_point_has_every_switch_off();
+    d6_dc_is_the_circuit_with_every_switch_off();
+}
