@@ -680,6 +680,8 @@ fn ref08_ac1_row_generics_family_reached_run_form_default() {
         ("#[repr(i8)]\nenum E { A, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0904", "`#[repr(..)]` takes `uN`"),
         ("fn f(x: f64) -> Self { x }\nmodule Top() { p: f64 = f(1.0); }", "E0161", "cannot find `Self`"),
         ("fn ap<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(x) }\nmodule Top() { p: f64 = ap(2.0, 3.0); }", "E0187", "`f64` does not satisfy the bound `Fn` of `F` in `ap`"),
+        ("fn ap<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }\nfn no(x: bool) -> bool { x }\nmodule Top() { p: u8 = ap(no); }", "E0187", "does not satisfy the bound `Fn(u8) -> u8` of `F`"),
+        ("fn ap<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }\nfn no(x: u8) -> bool { x == 1 }\nmodule Top() { p: u8 = ap(no); }", "E0187", "does not satisfy the bound `Fn(u8) -> u8` of `F`"),
         ("#[repr(u4)]\nenum E { A = 1.5, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0180", "expected `a constant integer discriminant`"),
         ("module Top() { p: f64 = { let x: f64 = Default::default(); x }; }", "E0187", "`f64` does not implement `Default`"),
     ];
@@ -861,4 +863,54 @@ fn a_length_over_an_item_of_an_instance_is_a_constant_or_says_why_not() {
     assert!(cycle.contains(&"E0332".to_string()), "{cycle:?}");
     let of_the_run = codes("let g = G(); let a = [1.0; {g.read}];");
     assert!(of_the_run.contains(&"E0188".to_string()), "{of_the_run:?}");
+}
+
+#[test]
+fn a_fault_of_a_declaration_nothing_uses_is_reported() {
+    // §3.8.3, §3.8.4: the generic list of a type keeps its rules used or not; §3.9.5, §3.9.7: a `const` is evaluated at elaboration,
+    // read or not, so one that panics is `E0104` and one that depends on itself `E0188`, once for its chain
+    for (items, code) in [
+        ("struct P<const N: f64> { }", "E0187"),
+        ("struct P<T = u8, U> { a: T, b: U }", "E0187"),
+        ("enum P<T = u8, U> { A(T), B(U) }", "E0187"),
+        ("const Z: u8 = 0;\nconst N: u8 = 1u8 / Z;", "E0104"),
+        ("const XS: [u8; 2] = [1, 2];\nconst BAD: u8 = XS[2];", "E0104"),
+        ("const A: usize = B + 1;\nconst B: usize = A + 1;", "E0188"),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}\nmodule Top() {{ }}"));
+        assert_eq!(GenericSources::codes_of(&found), [code], "{items}: {found:?}");
+        // the check of a top that reaches none of them says the same: the fault is the design's
+        let reached = GenericSources::reached_found(&format!("{items}\nmodule Top() {{ }}"), "Top");
+        assert_eq!(GenericSources::codes_of(&reached), [code], "{items}: {reached:?}");
+    }
+    let sound = "struct P<T, U = u8> { a: T, b: U }\nconst XS: [u8; 2] = [1, 2];\nconst LAST: u8 = XS[1];\nmodule Top() { }";
+    assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(sound)), Vec::<String>::new());
+}
+
+#[test]
+fn a_method_no_bound_gives_says_so_once() {
+    // §3 rule 9: the message names the parameter and what its bounds are, with one reason
+    let found = GenericSources::model_errors("fn f<T>(x: T) -> f64 { x.nothing() }\nmodule Top() { }");
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{found:?}");
+    assert_eq!(found[0].diagnostic.message, "no method `nothing` on `T`: `T` has no bound that gives it (§3 rule 9)");
+}
+
+#[test]
+fn an_array_or_a_tuple_with_a_part_without_repr_has_none() {
+    // §2 rules 1 and 3: the layout is the parts', so a part without one is refused as a struct without `Repr` is: `E0161` by the
+    // dot, `E0187` at a bound and by the trait's path; the layout is the built-in one, so a written `impl` beside it is `E0187`
+    let items = "struct N { a: u2 }\nfn levels<T: Repr>(x: T) -> usize { x.encode().len() }";
+    for (body, code) in [
+        ("[N { a: 1 }].encode()[0]", "E0161"),
+        ("(1u2, N { a: 1 }).encode()[0]", "E0161"),
+        ("levels([N { a: 1 }]) == 1", "E0187"),
+        ("levels((1u2, [N { a: 1 }])) == 1", "E0187"),
+        ("{ let back: Option<[N; 1]> = Repr::decode([true, false]); back.is_some() }", "E0187"),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}\nfn f() -> bool {{ {body} }}\nmodule Top() {{ }}"));
+        assert_eq!(GenericSources::codes_of(&found), [code], "{body}: {found:?}");
+    }
+    let written = "impl Repr for [u8; 2] {\n    const WIDTH: u32 = 1;\n    fn encode(self) -> [bool; 1] { [true] }\n    fn decode(levels: [bool; 1]) -> Option<[u8; 2]> { None }\n}\nmodule Top() { }";
+    let found = GenericSources::standard_found(written);
+    assert!(GenericSources::codes_of(&found).contains(&"E0187".to_string()), "{found:?}");
 }

@@ -291,29 +291,28 @@ impl RefusalLedger {
     /// checker came to judge every tolerance and `max` by its stage, through a value input at the caller's argument (rows 15,
     /// 17 and 19). Less the whole `Constant` family, which the evaluator emptied: each form is evaluated, or is the `E0180`, `E0104` or
     /// `E0106` of §1.5. Plus the one the v6a-check round 6 added (whether an `Option` is given, read through a form the
-    /// presence probe does not follow yet), a value form, which the probe following the flow of a local emptied (T660).
-    /// Less the two catch-alls of a value and of a name with no value type, which T582 folded into the type that has no value in the IR.
+    /// presence probe does not follow yet), a value form, which the probe following the flow of a local emptied.
+    /// Less the two catch-alls of a value and of a name with no value type, folded into the type that has no value in the IR.
     /// Less the `str` bound by a module-body `let` and `parse_table` or `parse_hex` outside a `const`, which
     /// are legal. Plus the `str` value asked as an IR constant (§1.2.9), a value form since the `Constant` family went. Less the
     /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
     /// The four a parent's read of a child's `analog` `let` was refused by went when the child came to give the value as a potential, and
-    /// the `Structure` family with the last of them (T737).
+    /// the `Structure` family with the last of them.
     /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
     /// holds the placement, which is legal (§8.3.5), and an expression at an `out` port, which the checker refuses first (`E0314`).
     /// Less 49: the array with gaps, the reaches by name and the forms of structure.
     /// Less eight value forms: the seven whose check with no answer is now `P0004` and the one
     /// emptied where a call of a declaration that is no function has the code of its rule. Less the whole `Digital` family, the port
     /// of a bundle signal's initial value and the read of a whole array of carriers: each form of phase 8 runs or has the code of its rule.
-    /// Less the rows that went when a site input became a local of the block and a differentiated call a statement of it (T776, T291
-    /// and T757). Less the whole `Pattern`
-    /// family, which T271 emptied. Less the nineteen T278 emptied: the whole `EventFunction` family, the nine forms of a body run at
+    /// Less the rows that went when a site input became a local of the block and a differentiated call a statement of it.
+    /// Less the whole `Pattern` family. Less nineteen more: the whole `EventFunction` family, the nine forms of a body run at
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
-    /// expression like any other. Less the two of L114 and L115, which T753 emptied, and the one of L110, which T715 emptied.
+    /// expression like any other. Less the two of L114 and L115, and the one of L110.
     /// Less the whole `Item` family (an item the grammar does not place is a parse error, `E0383`, `E0121`, `E0303` or `E0404`), the
     /// seven forms of a statement the checker types or the parser refuses, and the seventeen operators, which are trait calls.
-    /// Less what phase 6 emptied at its end (T297 to T304): the forms of the syntax the checker types, the values, places, names, types
+    /// Less what phase 6 emptied at its end: the forms of the syntax the checker types, the values, places, names, types
     /// and events the check refuses with the code of their rule, and the forms that run. Less the last of the `Analog`
     /// family, the record that reads a flow a statement with a later record adds to: the records leave their statements (`record_order.rs`).
     fn family_sums() -> [(&'static str, usize); 1] {
@@ -350,7 +349,7 @@ fn the_ledger_sums_match_the_families() {
 }
 
 /// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows
-/// no sub-family names" of `tasks.md`, of which five left with earlier phases and these sixteen with T302 and T303.
+/// no sub-family names" of `tasks.md`, of which five left with earlier phases and these sixteen after them.
 struct UnnamedRows;
 
 impl UnnamedRows {
@@ -393,11 +392,11 @@ fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
     assert_eq!(unnamed, Vec::<&str>::new(), "a row no sub-family names is still in the table");
 }
 
-/// The end state of the table (REF-10): what stays is what a later feature owns, or a row of `GAPS.md`.
+/// The end state of the table: what stays is what a later feature owns, or a row of `GAPS.md`.
 struct EndState;
 
 impl EndState {
-    /// The four forms of an `extern` item with no body, in the order of the table (REF-04 AC 2).
+    /// The four forms of an `extern` item with no body, in the order of the table.
     const EXTERN: [&'static str; 4] = ["Value::CallOfFunctionWithNoBodyExtern", "Value::CallOfGenericExternFunction", "Value::ExternFunction", "Value::ExternModule"];
 
     /// The keys of the rows whose owner `owned` accepts, in the order of the table.

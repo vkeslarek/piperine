@@ -1,4 +1,4 @@
-//! Elaboration values run through `Session` (ELAB-06): a reference to a carrier that goes through the arms of a `match`, a function
+//! Elaboration values run through `Session`: a reference to a carrier that goes through the arms of a `match`, a function
 //! with an early return or a `let`, and a call given as the argument of the same function; a `let` of an array of carriers; a
 //! node a function gives; ranges and iterators as values; and the forms the front end's tests only elaborate, each run here to its
 //! value: guards, definitions, limits, references, chosen closures, texts, nodes, events and templates, and chains of `let`s. The
@@ -895,4 +895,23 @@ fn a_struct_that_holds_an_array_of_more_than_32_elements_is_carried() {
         module Top() { signal y: Electrical; signal s: Bit<Part> = Part { a: [1.0; 40], b: 2, c: [[3; 2]; 35] }; }\n\
         analog for Top { v(y) +> s.a[39] + s.b as f64 + s.c[34][1] as f64; }\n";
     ValueDesign::assert_operating_point(design, &[("Top.y", 6.0)]);
+}
+
+#[test]
+fn a_rate_a_reaction_reads_first_leaves_the_locals_of_the_analog_block_their_values() {
+    // §14.5: the input of the `ddt` binds `a`, and the block of `Top` binds locals of its own, of the same type and of another. The
+    // reaction reads the rate at 1 us, the slope of (3 t)^2 being 18 t. At 1.5 us the block gives 5 t + (5 t)^2 = 63.75, or 5, over the
+    // 18 the placement holds
+    let design = |statements: &str| format!("module Meter(x: f64) -> f64 {{ signal seen: Bit<f64> = 0.0; signal held: Tracked; let rate = ddt(held); seen }}\n\
+        analog for Meter {{ potential(held) +> x; }}\n\
+        digital for Meter {{ on at(1u) {{ seen <- rate; }} }}\n\
+        module Top() {{ signal go: Bit = true; signal o: Electrical; let step = {{ let a = 3.0e6 * now(); a * a }}; let y = Meter(step); }}\n\
+        analog for Top {{ {statements} }}\n\
+        digital for Top {{ on at(1500n) {{ emit(\"r\", o: (v(o) * 100.0).round()); }} }}\n");
+    for (statements, expected) in [
+        ("let five = 5.0e6 * now(); let six = five * five; v(o) +> 1.0e-6 * y + five + six;", 8175.0),
+        ("let held = go; let five = if held { 5.0 } else { 1.0 }; v(o) +> 1.0e-6 * y + five;", 2300.0),
+    ] {
+        assert_eq!(ValueDesign::emitted(&design(statements)), [("o".to_string(), expected)], "{statements}");
+    }
 }

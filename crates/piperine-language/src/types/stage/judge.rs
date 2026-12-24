@@ -68,7 +68,7 @@ pub(in crate::types) struct PositionSites {
     bound_values: Vec<BodyExpressionId>,
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
     /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
-    given_inputs: Vec<GivenInput>,
+    given_inputs: Vec<JudgedInput>,
     /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
     /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
     conditional_sites: Vec<PositionSite>,
@@ -87,7 +87,7 @@ pub(in crate::types) struct PositionSites {
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::types) struct GivenInput {
+pub(in crate::types) struct JudgedInput {
     /// The placement, which tells the arguments of one call from those of another.
     pub(in crate::types) call: BodyExpressionId,
     /// The value input of the module.
@@ -169,7 +169,7 @@ impl PositionSites {
 
     /// Record that `argument` was given to the value input `input`.
     pub(in crate::types) fn note_given_input(&mut self, call: BodyExpressionId, input: DeclarationId, argument: Option<BodyExpressionId>) {
-        self.given_inputs.push(GivenInput { call, input, argument });
+        self.given_inputs.push(JudgedInput { call, input, argument });
     }
 
     /// Record that `expression` stands at the row `row` of T1, named `words`, only where a caller gives the value input
@@ -209,7 +209,7 @@ impl PositionSites {
     }
 
     /// What each placement or call gave each value input of its module, kept once the judge has matched the positions.
-    pub(in crate::types) fn given_inputs(&self) -> &[GivenInput] {
+    pub(in crate::types) fn given_inputs(&self) -> &[JudgedInput] {
         &self.given_inputs
     }
 

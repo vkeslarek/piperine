@@ -53,7 +53,7 @@ fn the_vbic_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 /// A twin of the matrix `vbic` solved by the library alone, for the closed forms that hold a value where ngspice's is
-/// wrong (`deviations.md` VBIC-3, VBIC-5).
+/// wrong (two rows of `deviations.md`).
 struct VbicTwin {
     /// The case the twin is, reported in a failure.
     case: String,
@@ -267,7 +267,7 @@ fn the_hicum2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 /// A HICUM pnp against the npn of the same card at the mirrored bias, the closed form of a type applied once: ngspice-47 has
-/// no pnp to compare with (it applies the type twice, `hicumL2.cpp` 1790-1797, deviation HICUM-1).
+/// no pnp to compare with (it applies the type twice, `hicumL2.cpp` 1790-1797, a recorded deviation).
 struct MirroredGummel {
     /// The compiled twin.
     bench: Bench,

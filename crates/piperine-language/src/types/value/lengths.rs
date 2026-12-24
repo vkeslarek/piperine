@@ -122,24 +122,33 @@ impl ExpressionTyping<'_, '_> {
                 },
                 _ => EvaluatedInteger::NotOne,
             },
-            Err(ConstFault::Cyclic { chain, .. }) => {
-                self.depends_on_itself(file, expr, &chain);
-                EvaluatedInteger::Reported
-            }
-            Err(ConstFault::Panic { expression, what }) => {
-                let node = self.state.design.expression_node(expression);
-                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                self.coded(file, "E0104", span, format!("a const expression panics while it is evaluated: {what}"), "panics");
-                EvaluatedInteger::Reported
-            }
-            Err(ConstFault::Coded { expression, code, message, label }) => {
-                let node = self.state.design.expression_node(expression);
-                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                self.coded(file, code, span, message, label);
-                EvaluatedInteger::Reported
-            }
+            Err(fault) if self.report_failed_evaluation(expr, &fault) => EvaluatedInteger::Reported,
             Err(_) => EvaluatedInteger::NotOne,
         }
+    }
+
+    /// Reports the `fault` of the evaluation of the const expression `expr` when it is one of the evaluation itself: a value that depends
+    /// on itself (`E0188`), a panic (`E0104`) or a refusal with a code of its own. `false` for any other: `expr` is then no const
+    /// expression, which its position words.
+    pub(super) fn report_failed_evaluation(&mut self, expr: BodyExpressionId, fault: &ConstFault) -> bool {
+        let design = self.state.design;
+        let place = |expression: BodyExpressionId| {
+            let node = design.expression_node(expression);
+            (design.declaration_data(node.owner).file, node.span)
+        };
+        match fault {
+            ConstFault::Cyclic { chain, .. } => self.depends_on_itself(place(expr).0, expr, chain),
+            ConstFault::Panic { expression, what } => {
+                let (file, span) = place(*expression);
+                self.coded(file, "E0104", span, format!("a const expression panics while it is evaluated: {what}"), "panics");
+            }
+            ConstFault::Coded { expression, code, message, label } => {
+                let (file, span) = place(*expression);
+                self.coded(file, *code, span, message.clone(), label);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// What the literals are read as while `expr`, of the type `typed`, is evaluated at `position`: open literals that give the value

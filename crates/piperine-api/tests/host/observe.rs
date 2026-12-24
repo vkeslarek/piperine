@@ -1,4 +1,4 @@
-//! What a sink sees of a transient: its rows, its progress, a cancel (T22).
+//! What a sink sees of a transient: its rows, its progress, a cancel.
 //!
 //! The circuit is a low pass of 1 kohm and 1 nF charging from 0 to 1 V, whose voltage at `t` is `1 - exp(-t / RC)`. What a
 //! sink gets is compared with the table the session gives, and a run in pieces with the one that never stopped.

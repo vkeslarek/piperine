@@ -1,4 +1,4 @@
-//! Twin of `ac_nhfet_thermionic.cir`: the bench of `ac_nhfet` with the thermionic gate currents of gatemod 1 (deviation HFET-2).
+//! Twin of `ac_nhfet_thermionic.cir`: the bench of `ac_nhfet` with the thermionic gate currents of gatemod 1 (deviation HFET-3).
 mod devices;
 use devices::*;
 use std::spice::mesfet::{Hfet1, HfetPolarity};

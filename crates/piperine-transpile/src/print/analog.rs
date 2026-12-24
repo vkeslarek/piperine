@@ -21,6 +21,7 @@ pub mod inputs;
 pub mod limit;
 mod open_blocks;
 pub mod site;
+mod terms_function;
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
@@ -35,7 +36,8 @@ use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
 use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
+use terms_function::TermsFunction;
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -672,7 +674,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
         t.line("");
-        self.terms_function(&mut t, k, f, &reads)?;
+        TermsFunction::new(self, f, &reads).print(&mut t, k)?;
         let mut text = t.finish();
         text.pop();
         Ok(text)
@@ -978,114 +980,6 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Trace(_) => Ok("R::default()".to_string()),
             _ => Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
         }
-    }
-
-    /// Writes the ABI terms function, evaluating the block and its required partials.
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
-        let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
-        // code that can fault runs at the iterate alone: a run with every pin read as 0 would judge a value the solve never had
-        let faults = self.body.can_fault();
-        let affine = |w: usize| !faults && f.affine.get(w).copied().unwrap_or(false);
-        let at_iterate = faults || f.writes.is_empty() || (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
-        let at_zero = (0..f.writes.len()).any(affine);
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `terms`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
-        let binds = self.bind_reads(f, reads)?;
-        t.indented(|t| {
-            for line in &binds {
-                t.line(line);
-            }
-            let call = |zero: bool| {
-                let mut args: Vec<String> = reads
-                    .iter()
-                    .map(|(i, s)| {
-                        let name = &names[*i];
-                        if *i < f.slots {
-                            let v = if zero && s.is_pin() { "0.0" } else { name.as_str() };
-                            format!("RealDual::<{}>::seeded({v}, {i})", f.slots)
-                        } else if let Some(lifted) = self.lifted(*s, name, f.slots) {
-                            lifted
-                        } else if self.is_plain(*s) {
-                            name.clone()
-                        } else {
-                            format!("RealDual::<{}>::constant({name})", f.slots)
-                        }
-                    })
-                    .collect();
-                let named = !args.iter().any(|a| a.starts_with("RealDual::"));
-                // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
-                let fallible = self.block_faults();
-                if fallible {
-                    args.push((!zero).to_string());
-                }
-                // the trace buffer: the evaluation at the iterate fills it, the one at 0 only
-                // gives the slopes and its records are dropped
-                if !self.body.traces().is_empty() {
-                    args.push(if zero { format!("&mut {}", TracePrinter::empty(self.body)) } else { format!("&mut {}", RecordPrinter::TRACES) });
-                }
-                let call = if named {
-                    // no argument carries the block's number type: name it
-                    format!("Self::terms_block::<RealDual<{}>>({})", f.slots, args.join(", "))
-                } else {
-                    format!("Self::terms_block({})", args.join(", "))
-                };
-                if fallible { format!("{call}?") } else { call }
-            };
-            if !self.body.traces().is_empty() {
-                t.line(&TracePrinter::declaration(self.body));
-            }
-            if at_iterate {
-                t.line("// the evaluation at the iterate");
-                // a function that writes nothing is called for the fault its block can raise (ABI §7.2)
-                let kept = if f.writes.is_empty() { "" } else { "let at_iterate_ = " };
-                t.line(&format!("{kept}{};", call(false)));
-            }
-            if at_zero {
-                t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
-                t.line(&format!("let at_zero_ = {};", call(true)));
-            }
-            for (w, name) in writes.iter().enumerate() {
-                if affine(w) {
-                    let fold: Vec<String> = f
-                        .partials
-                        .iter()
-                        .filter(|(pw, slot)| *pw == w && pin(*slot))
-                        .map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", names[*slot]))
-                        .collect();
-                    t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
-                    if fold.is_empty() {
-                        t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + 0.0")));
-                    } else {
-                        t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + (0.0{})", fold.concat())));
-                    }
-                } else {
-                    t.line(&format!("// term {w} `{name}`: its value at the iterate"));
-                    if let PlanTarget::Trace(k) = f.writes[w] {
-                        t.line(&FrameAccess::write_bytes(w, &TracePrinter::write(self.body, k)));
-                    } else {
-                        t.line(&FrameAccess::write(w, &format!("at_iterate_[{w}].value")));
-                    }
-                    if let PlanTarget::DelayTime(k) = f.writes[w] {
-                        t.line(&DelayPrinter::new(self).time_fault(w, k));
-                    }
-                }
-            }
-            for (p, (w, slot)) in f.partials.iter().enumerate() {
-                let from = if affine(*w) && pin(*slot) { "at_zero_" } else { "at_iterate_" };
-                t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
-                t.line(&FrameAccess::partial(p, &format!("{from}[{w}].derivatives[{slot}]")));
-            }
-            t.line("Ok(())");
-        });
-        t.line("}");
-        Ok(())
     }
 
     /// Names an unsupported form with the current body's path and origin.

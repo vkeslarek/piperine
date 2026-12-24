@@ -1,4 +1,4 @@
-//! Scope: each code `spec-closure` adds is raised from a source (CODE-01 AC 2), and the feature leaves no code of the specification
+//! Scope: each code `spec-closure` adds is raised from a source, and the feature leaves no code of the specification
 //! that it owns and does not raise.
 
 use std::path::Path;

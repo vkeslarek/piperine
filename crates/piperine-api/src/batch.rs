@@ -98,11 +98,11 @@ impl MonteCarlo {
 /// A param a Monte Carlo run draws, and from what.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vary {
-    /// `Module::param`, that param of every instance of the module, or the path of one param.
+    /// `<Module>::<param>`, that param of every instance of the module, or the path of one param.
     pub param: String,
     /// The distribution of its values.
     pub distribution: Distribution,
-    /// Whether the instances of `Module::param` are drawn apart or together.
+    /// Whether the instances of `<Module>::<param>` are drawn apart or together.
     pub per: DrawScope,
 }
 
@@ -137,7 +137,7 @@ pub enum Spread {
     Relative(f64),
 }
 
-/// What one draw is shared by, for a `Module::param` entry.
+/// What one draw is shared by, for a `<Module>::<param>` entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrawScope {
     /// Each instance has a draw of its own (mismatch).

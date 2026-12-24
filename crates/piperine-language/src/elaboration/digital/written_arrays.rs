@@ -191,7 +191,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The fault of an element of an array of no carrier, at the type `value_type` (§1 rule 11).
-    pub(super) fn fault_of_no_element(&mut self, value_type: &ValueType, origin: &IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn fault_of_no_element(&mut self, value_type: &ValueType, origin: &IrOrigin) -> LoweredExpr {
         let text = self.state.builder.text("the element is out of range for an array of 0 carriers (§1 rule 11)");
         let why = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
         self.values().emit_panic(why, None, value_type, origin.clone())

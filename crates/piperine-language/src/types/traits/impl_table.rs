@@ -37,6 +37,9 @@ pub enum ImplTarget {
     /// A tuple of this many items, of any types: `impl Sum2 for (f64, f64)`. Which item types the `impl` takes is its self
     /// type's to say, read as for an array.
     Tuple(usize),
+    /// Every array and tuple, `()` included, whose parts have the trait: the layouts §2 rule 1 gives them, which no `impl` over one
+    /// arity could write for a tuple of any.
+    Structural,
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<GenericBound>),
     /// A type the table does not index (an unresolved name, a form no `impl` names).
@@ -61,8 +64,8 @@ pub struct ImplEntry {
     /// The value type the carriers are that the `impl` is written for, when it is written for a nature that takes one:
     /// `impl Bit` is `impl Bit<bool>` (§3.1.8), `impl Bit<[bool; 2]>` the carriers of two bools. `None` for every other `impl`.
     pub carried: Option<CarriedShape>,
-    /// Whether the entry is a `#[derive(..)]` and no `impl` block: `declaration` is then the struct or enum that writes
-    /// the derive, whose items are the trait's own (§2 rule 2).
+    /// Whether the entry is no `impl` block, so that its items are the trait's own: a `#[derive(..)]`, whose `declaration` is the
+    /// struct or enum that writes it (§2 rule 2), or the layout of arrays and tuples, whose `declaration` is the trait.
     pub derived: bool,
 }
 
@@ -83,9 +86,16 @@ impl<'d> ImplTable<'d> {
     pub fn new(design: &'d Design) -> ImplTable<'d> {
         let written = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter_map(|decl| Self::entry(design, decl));
         let derived = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).flat_map(|decl| Self::derived_entries(design, decl));
-        let impls = written.chain(derived).collect();
+        let impls = written.chain(derived).chain(Self::structural_entry(design)).collect();
         let traits = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Trait(_))).collect();
         ImplTable { design, impls, traits }
+    }
+
+    /// The `Repr` of an array and of a tuple (§2 rule 1): the layouts of their parts end to end, held by the type whose parts all
+    /// have one. An entry like any other, so a bound, `x.encode()`, `Repr::decode` and a carrier all ask one table.
+    fn structural_entry(design: &Design) -> Option<ImplEntry> {
+        let declaration = design.language_items().declaration(LanguageItem::Repr)?;
+        Some(ImplEntry { declaration, trait_declaration: Some(declaration), trait_arguments: Vec::new(), language_trait: Some(LanguageItem::Repr), target: ImplTarget::Structural, carried: None, derived: true })
     }
 
     /// The impls a struct or an enum gets from its `#[derive(..)]` (§2 rule 2): one entry for each derivable library trait
@@ -234,6 +244,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
             (ImplTarget::Float, ImplTarget::Float) | (ImplTarget::Array, ImplTarget::Array) => true,
             (ImplTarget::Tuple(first), ImplTarget::Tuple(second)) => first == second,
+            (ImplTarget::Structural, ImplTarget::Array | ImplTarget::Tuple(_)) | (ImplTarget::Array | ImplTarget::Tuple(_), ImplTarget::Structural) => true,
             _ => false,
         }
     }
@@ -250,7 +261,7 @@ impl<'d> ImplTable<'d> {
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { CheckedType::Integer(1) } else { CheckedType::UnsignedInteger(1) }),
             ImplTarget::Float => Some(CheckedType::F64),
-            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Blanket(_) | ImplTarget::Other => None,
+            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Structural | ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
 
@@ -281,6 +292,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Float, CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 | CheckedType::GenericFloat { .. }) => true,
             (ImplTarget::Array, CheckedType::Array(..)) => true,
             (ImplTarget::Tuple(arity), CheckedType::Tuple(items)) => items.len() == *arity,
+            (ImplTarget::Structural, CheckedType::Array(..) | CheckedType::Tuple(_) | CheckedType::Unit) => true,
             // `Range` and `Iterator` are declarations of `std` the checker holds as its own types
             (ImplTarget::Declared(decl), CheckedType::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
             (ImplTarget::Declared(decl), CheckedType::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
@@ -289,10 +301,12 @@ impl<'d> ImplTable<'d> {
         }
     }
 
-    /// Whether `entry` applies to `ty`: written for it, or blanket with every bound satisfied.
+    /// Whether `entry` applies to `ty`: written for it, or blanket with every bound satisfied; the layout of arrays and tuples
+    /// applies to one whose every part has a `Repr`, which is the bound `Repr` on the type itself.
     pub fn applies(&self, entry: &ImplEntry, ty: &CheckedType, oracle: BoundOracle<'_>) -> bool {
         match &entry.target {
             ImplTarget::Blanket(bounds) => bounds.iter().all(|bound| oracle(ty, bound)),
+            ImplTarget::Structural => self.targets(entry, ty) && oracle(ty, &GenericBound::Repr),
             _ => self.targets(entry, ty),
         }
     }

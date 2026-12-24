@@ -261,9 +261,9 @@ fn node_array_contributions_unroll_to_their_nodes() {
 
 #[test]
 fn an_analog_node_index_that_does_not_fold_is_refused_naming_it() {
-    // CV-26 AC 2, QC4: an index of a node array in `analog` that does not fold after unrolling is refused naming it; a
-    // constant past the end is E0104
-    let found = SourceElaboration::run("module Top() { signal bl: [Electrical; 4]; }\nanalog for Top { let k = 2; let x = v(bl[k]); }", "Top").expect_err("no fold");
+    // CV-26 AC 2, QC4: an index of a node array in `analog` that does not fold after unrolling is refused naming it, as one
+    // that reads a `let` a statement assigns is (§11 rule 12); a constant past the end is E0104
+    let found = SourceElaboration::run("module Top() { signal bl: [Electrical; 4]; }\nanalog for Top { let k = 2; k = k + 1; let x = v(bl[k]); }", "Top").expect_err("no fold");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0188" && d.diagnostic.message.contains("`k`")), "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     let past = SourceElaboration::run("module Top() { signal bl: [Electrical; 4]; }\nanalog for Top { let x = v(bl[4]); }", "Top").expect_err("past the end");
     assert!(past.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains('4')), "{:?}", SourceElaboration::codes(&past));

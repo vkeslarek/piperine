@@ -272,6 +272,7 @@ impl<'d> Checker<'d> {
         PositionJudge::new(&mut self).judge();
         InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
+        self.expressions().judge_constant_values();
         let mut warnings = std::mem::take(&mut self.state.diagnostics.warnings);
         Self::in_source_order(&mut warnings);
         (self.sorted_diagnostics(), warnings)
@@ -279,7 +280,8 @@ impl<'d> Checker<'d> {
 
     /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
     /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
-    /// alias (§8.6.4), and the arrays of every generic instance written (Appendix C.2.1). Such a fault is one of the design, not of one
+    /// alias (§8.6.4), the arrays of every generic instance written (Appendix C.2.1), the generic parameter list of every type (§3.8) and
+    /// the value of every `const` (§3.9). Such a fault is one of the design, not of one
     /// top; a checker of its own judges them, so the table of the top lists nothing they read.
     fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
         self.judges_declarations = true;
@@ -289,15 +291,20 @@ impl<'d> Checker<'d> {
                 self.reach(decl);
             }
         }
+        for constant in self.expressions().constants_with_one_value() {
+            self.reach(constant);
+        }
         self.drain();
+        self.generic_lists_of_types();
         InstanceLimit::new(&mut self).judge_written();
+        self.expressions().judge_constant_values();
         self.sorted_diagnostics()
     }
 
     /// The header of every trait `impl` of the design and what the bounds of its parameters write, reached or not, read by a checker of their
     /// own so the table of the top reaches nothing more: the elaborator chooses among all the `impl`s that apply to a type, so
     /// what it reads may not depend on which ones the check of the top happened to reach.
-    fn every_impl_header(mut self) -> Types<'d> {
+    pub(super) fn every_impl_header(mut self) -> Types<'d> {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
             if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
@@ -309,14 +316,14 @@ impl<'d> Checker<'d> {
         self.state.result
     }
 
-    /// The generic parameter list of every struct, enum and trait names each parameter once (§3.8.1). These items are no
-    /// seed of the check, which reads a generic type where it is used, so their lists are judged here.
+    /// The generic parameter list of every struct, enum and trait keeps the rules of §3.8, used or not. A use of one reads the
+    /// list where it is written, and the check of its declaration does not, so their lists are judged here.
     fn generic_lists_of_types(&mut self) {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
             let data = self.state.design.declaration_data(decl);
             if data.generics_span.is_some() && matches!(data.kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Trait(_)) {
-                self.generics().generic_names_are_distinct(decl);
+                self.generics().generic_signature(decl);
             }
         }
     }

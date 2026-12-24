@@ -12,7 +12,7 @@ use crate::elaboration::{CoreSite, ProbeChoices};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, LanguageItem};
 use crate::types::{Callee, CheckedType, Types};
 
-use super::judge::GivenInput;
+use super::judge::JudgedInput;
 
 /// The optional inputs of the core modules and the argument map they are read through.
 pub(in crate::types) struct OptionalInputs {
@@ -29,12 +29,12 @@ pub(in crate::types) struct StructuralSites<'a, 'd> {
     /// What the check found: the type of each expression, the callee of each call and the handles.
     types: &'a Types<'d>,
     /// What each placement or call gave each value input of its module: the argument a value input stands for.
-    given: &'a [GivenInput],
+    given: &'a [JudgedInput],
 }
 
 impl<'a, 'd> StructuralSites<'a, 'd> {
     /// A reader over the typed expressions of `design`.
-    pub(in crate::types) fn new(design: &'d Design, types: &'a Types<'d>, given: &'a [GivenInput]) -> Self {
+    pub(in crate::types) fn new(design: &'d Design, types: &'a Types<'d>, given: &'a [JudgedInput]) -> Self {
         StructuralSites { design, types, given }
     }
 

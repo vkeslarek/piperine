@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{Design, BodyExpressionKind, LanguageItem, NatureKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{Design, Impl, BodyExpressionKind, LanguageItem, NatureKind, ReflectedReference, Reflect, PomResolution};
 use piperine_language::types::Stage;
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -1409,10 +1409,16 @@ fn name13_ac1_declare_option_t_std_enum_derive_appendix() {
 struct OperatorImpls;
 
 impl OperatorImpls {
-    /// The self types of the impls of the trait `std::<path>`, as written.
+    /// The self types of the impls of the trait `std::<path>`, as written; those of a device model's own types (`std::spice`) are
+    /// left out, as its file alone names them.
     fn self_types(design: &Design, path: &str) -> BTreeSet<String> {
         let declared = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
-        declared.as_trait().unwrap_or_else(|| panic!("`{path}` is a trait")).impls().iter().map(|implementation| implementation.self_value_type().text().to_string()).collect()
+        declared.as_trait().unwrap_or_else(|| panic!("`{path}` is a trait")).impls().iter().filter(|implementation| !Self::of_a_device_model(**implementation)).map(|implementation| implementation.self_value_type().text().to_string()).collect()
+    }
+
+    /// Whether `implementation` stands in a file of `std::spice`.
+    fn of_a_device_model(implementation: Impl<'_>) -> bool {
+        implementation.file().path().is_some_and(|path| path.components().any(|part| part.as_os_str() == "spice"))
     }
 }
 

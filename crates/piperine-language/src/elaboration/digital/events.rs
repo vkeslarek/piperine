@@ -85,11 +85,11 @@ impl DigitalLowering<'_, '_, '_> {
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
                 self.enter_iteration(scope, &iteration);
                 // a site a reaction is the first to read keeps its inputs over the body's locals, not the reaction's
-                self.state.digital.structure.parked_locals = Some(std::mem::take(&mut scope.values.locals));
+                let parked = self.park_body_locals(scope);
                 let undifferentiated = std::mem::take(&mut self.state.analog.undifferentiated);
                 self.lower_reaction(scope, child);
                 self.state.analog.undifferentiated = undifferentiated;
-                scope.values.locals = self.state.digital.structure.parked_locals.take().unwrap_or_default();
+                self.unpark_body_locals(scope, parked);
                 crate::elaboration::elaborator::Elaboration::leave_iteration(scope, &iteration);
             }
         }
@@ -581,6 +581,7 @@ impl DigitalLowering<'_, '_, '_> {
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
             Builtin::Prev if let Some(read) = self.read_through_reference(scope, recv, origin.clone(), Self::previous_of_reference) => read,
+            Builtin::Prev if self.may_reach_no_element(scope, recv) => Some(self.fault_of_no_element(&base, &origin)),
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,

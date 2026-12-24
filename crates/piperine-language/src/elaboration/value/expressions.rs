@@ -22,7 +22,7 @@ use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::callables::EnvironmentKey;
 use crate::refusal::forms::ValueForm;
-use crate::elaboration::constants::OperatorImplementation;
+use crate::elaboration::constants::{CalledOperator, OperatorImplementation};
 use crate::msl::Span;
 use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, BodyWalk, SyntaxUnaryOperator};
 use crate::types::{Callee, CalleeMethod, CheckedType};
@@ -293,6 +293,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Literal(_) => self.lower_literal(expr, ty, origin),
             BodyExpressionKind::Parenthesized(inner) => self.lower_expression(scope, *inner),
             BodyExpressionKind::Path(_) => self.lower_path(scope, expr, ty, origin),
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if self.digital().may_reach_no_element(scope, expr) => Some(self.digital().fault_of_no_element(&ty, &origin)),
             BodyExpressionKind::Field { expression: recv, name, .. } => self.lower_field_expression(scope, expr, *recv, &name.text, ty, origin),
             BodyExpressionKind::Struct { path, fields, .. } => self.lower_struct_expression(scope, expr, *path, fields, ty, origin),
             BodyExpressionKind::Tuple(items) => self.lower_tuple(scope, items, ty, origin),
@@ -314,8 +315,6 @@ impl ValueLowering<'_, '_, '_> {
                 self.internal_error("the checker met this bound with an impl the instance does not have");
                 None
             }
-            // `==` and `!=` over a derive whose parts some written impl compares: each part through its own impl (H.8 rule 2)
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne), left: lhs, right: rhs } if self.equality_compares_by_parts(*lhs) => self.lower_equality_by_parts(scope, expr, *op, (*lhs, *rhs), origin),
             // `||` and `&&` of a struct or an enum with no chosen `impl` is never lowered as the `bool` operator: refused by name
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
                 let span = self.state.design.expression_node(expr).span;
@@ -323,8 +322,7 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, *lhs) && self.digital().is_text_known(scope, *rhs) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
-            BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
+            BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_engine_binary(scope, (expr, *op), (*lhs, *rhs), ty, origin),
             // an `if let` over a value known at elaboration whose arm makes structure: the arm it takes (`choices.rs`)
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => match self.structure().reduced_arm_of(scope, expr) {
                 Some(arm) => {
@@ -357,6 +355,11 @@ impl ValueLowering<'_, '_, '_> {
                 self.internal_error("a `?` whose `Try` impl the checker did not record");
                 None
             }
+            // an operator written by its trait's function (`Add::add(a, b)`, `a.add(b)`) that the engine runs is that operator (H.10 rule 5)
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(operator) = self.state.constants.called_operator(expr) => match operator {
+                CalledOperator::Unary(op, operand) => self.lower_unary(scope, op, operand, ty, origin),
+                CalledOperator::Binary(op, lhs, rhs) => self.lower_engine_binary(scope, (expr, op), (lhs, rhs), ty, origin),
+            },
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
@@ -428,6 +431,21 @@ impl ValueLowering<'_, '_, '_> {
         };
         let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Unary { operator: op, expression: operand }, ty, origin))
+    }
+
+    /// The binary operator `op` at `expr` that the engine runs, over the operands `lhs` and `rhs`: a comparison of two texts known here is its
+    /// answer, `==` and `!=` over a derive whose parts some written impl compares go part by part, each through its own impl (H.8
+    /// rule 2), and any other is the operator of the values.
+    fn lower_engine_binary(&mut self, scope: &mut ElaboratorScope, (expr, op): (BodyExpressionId, BinaryOperator), (lhs, rhs): (BodyExpressionId, BodyExpressionId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let is_equality = matches!(op, BinaryOperator::Eq | BinaryOperator::Ne);
+        let is_ordering = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
+        if is_equality && self.equality_compares_by_parts(lhs) {
+            return self.lower_equality_by_parts(scope, expr, op, (lhs, rhs), origin);
+        }
+        if (is_equality || is_ordering) && matches!(self.typed(lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, lhs) && self.digital().is_text_known(scope, rhs) {
+            return self.digital().lower_text_comparison(scope, op, lhs, rhs, origin);
+        }
+        self.lower_binary(scope, op, lhs, rhs, ty, origin)
     }
 
     /// A binary operator of two values; the right operand of `&&` and `||` is conditional exactly like an `if` arm.

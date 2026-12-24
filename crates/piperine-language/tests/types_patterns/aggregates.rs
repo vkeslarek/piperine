@@ -314,11 +314,11 @@ fn the_array_iterator_and_range_rows_type_check() {
     for (name, ty) in expected {
         assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), ty, "{name}");
     }
-    // H.7 rule 3: `rev` is refused after `filter`; `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
+    // H.7 rule 3: `rev` is refused after `filter`, by the missing impl (it was pinned `E0161`, which the rule does not say); `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
     // integer or a float element type", the rule of a row typed by its contract, and is the unsatisfied bound of `impl<T: Add +
     // Zero> Iterator<T>`, `E0187`, like every bound; `total` is annotated `u8` because `A` of `fold` is read from `init` and the type
     // expected, a literal `init` being `i32` where nothing expects another type, H.7)
-    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "rev");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0180", "no `impl Reversible<u8>`");
     CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0187", "`Add`");
     // H.6 rule 3: a float range or a range without a bound is no iterator
     // a float range has no `Ord`, and with the rule of the ten rows above (a range with no integer bound is no iterator, H.6 rule 3) it
@@ -360,7 +360,8 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(CheckedType::UnsignedInteger(8)));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(CheckedType::F64));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8)));
-    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
+    // a function whose own type the bound `Fn(T) -> U` does not hold for is an argument that does not satisfy its bound (§3.8.6, §3.8.7)
+    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0187", "f64");
 }
 
 #[test]
