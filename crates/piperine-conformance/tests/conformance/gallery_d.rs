@@ -114,7 +114,7 @@ fn d1_noise_has_no_source() {
 /// - t2 = 1.2 us is past: `at` does not fire and `seg` stays 1. (t - 1 us) / 0.2 us is above 1 after 1.5 us, so the clamp
 ///   gives y = 2 - 1 = 1 V.
 #[test]
-fn d1_host_set_re_arms_at_and_a_corner_moved_into_the_past_does_not_fire() {
+fn d1_host_set_rearms_at_and_a_corner_moved_into_the_past_does_not_fire() {
     let cases: [(f64, i128, [(f64, f64); 3]); 2] = [
         (2.5e-6, 2, [(1.75e-6, 1.5), (2.25e-6, 2.0 - 1.25 / 1.5), (3e-6, 1.0)]),
         (1.2e-6, 1, [(1.75e-6, 1.0), (2.25e-6, 1.0), (3e-6, 1.0)]),

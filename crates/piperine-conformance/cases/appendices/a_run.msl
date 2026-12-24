@@ -1,0 +1,85 @@
+//! items: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2, A.7/4, A.7/5, A.8/3, A.8/4, A.8/5, A.8/8, A.8/10, A.8/11, A.8/12, A.8/13, A.8/14, A.8/16, note A.8/1, A.9/1, A.9/3, A.9/6, A.10/2
+//! expect: run op top=Top
+//! checks: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2, A.7/4, A.7/5, A.8/3, A.8/4, A.8/5, A.8/8, A.8/10, A.8/11 escapes, A.8/12, A.8/13, A.8/14, A.8/16, note A.8/1, A.9/1, A.9/3, A.9/6, A.10/2
+// The values of the lexical rules, one module for each section of Appendix A: they are one design, so the suite compiles it once.
+
+module Suffixes() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Suffixes {
+    on init() {
+        let thousand: f64 = 1k;
+        require("A.2/1", thousand == 1000.0);
+        require("A.2/2", 1m == 0.001 && 1M == 1000000.0);
+        require("A.2/3", 1u8 == 1u8 && 1u == 0.000001 && 1f64 == 1.0 && 1f == 1.0e-15);
+        require("A.2/6", 2.2u == 2.2e-6);
+        require("A.2/7", -1k == 0.0 - 1000.0);
+        require("note A.2/2", -128i8 < 0i8 && -128i8 - 1i8 == 127i8);
+    }
+}
+
+module Identifiers() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Identifiers {
+    on init() {
+        let x = 1u8;
+        let X = 2u8;
+        let é = 3u8;
+        let é = 4u8;
+        let abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz = 5u8;
+        require("A.7/4", x == 1u8 && X == 2u8 && é == 3u8 && é == 4u8);
+        require("A.7/5", abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz == 5u8);
+    }
+}
+
+module Literals() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Literals {
+    on init() {
+        require("A.8/3", 200u8 + 100u8 == 44u8 && 100i8 + 100i8 == -56i8 && 0xffusize + 1usize == 256usize && 0xffff_ffff_ffff_ffffusize + 1usize == 0usize && -1isize < 0isize && 1u1 + 1u1 == 0u1 && 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 + 1u128 == 0u128);
+        require("A.8/4", -5i8 + 5i8 == 0i8 && -1i8 < 0i8);
+        require("A.8/5", 1.5 == 3.0 / 2.0 && 1e3 == 1000.0 && 1.5e-3 == 0.0015 && 2f64 == 2.0 && 1k == 1000.0);
+        require("A.8/8", 16777217f32 == 16777216f32 && 16777219f32 == 16777220f32 && 0.1 == 1e-1);
+        require("A.8/10", "a\u{41}" == "aA");
+        require("A.8/12", "ab\
+            cd" == "abcd" && "ef\
+
+
+            gh" == "efgh");
+        require("A.8/11 escapes", "\r" == "\u{D}" && "\0" == "\u{0}" && "\\" == r"\" && "\'" == "'" && "\"" == r#"""# && "\t" == "\u{9}" && "\n" == "\u{A}" && "\x7F" == "\u{7F}");
+        require("A.8/13", "a
+b" == "a\nb");
+        require("A.8/14", r"a\n" == "a\\n" && r#"a "q""# == "a \"q\"");
+        require("A.8/16", true && !false);
+        require("note A.8/1", 7u3 + 1u3 == 0u3);
+    }
+}
+
+module Layout() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Layout {
+    on init() {
+	let x
+=	1u8; // a line comment ends here
+        let y = 2u8;
+        require("A.9/1", x == 1u8);
+        require("A.9/3", y == 2u8);
+        require("A.9/6", "a//b" != "a" && "/*c*/" != "");
+        let nested: Option<Option<u8>> = Some(Some(3u8));
+        require("A.10/2", 16u8 >> 2u8 == 4u8 && nested.is_some());
+    }
+}
+
+module Top() {
+    let suffixes = Suffixes();
+    let identifiers = Identifiers();
+    let literals = Literals();
+    let layout = Layout();
+}

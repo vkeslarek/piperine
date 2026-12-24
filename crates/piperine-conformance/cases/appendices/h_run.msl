@@ -1,0 +1,195 @@
+//! items: H.1/1, H.1/2, H.1/3, H.1/4, H.1/5, H.1/6, H.1/7, H.1/8, H.1/9, H.1/10, H.1/11, H.1/12, H.1/13, H.2/1, H.2/2, H.2/3, H.2/4, H.2/5, H.2/6, H.2/7, H.2/8, H.2/9, H.2/10, H.2/11, H.2/12, H.2/13, H.2/14, H.3/1, H.3/2, H.4/1, H.4/2, H.4/3, H.4/4, H.4/5, H/1, H/4, H.5/1, H.5/2, H.5/3, H.5/4, H.5/5, H.6/1, H.6/2, H.6/3, H.7/1, H.7/2, H.7/3, H.7/4, H.7/5, H.7/6, H.7/7, H.7/8, H.7/9, H.7/10, H.8/1, H.8/2, H.8/3, H.8/4, H.8/5, H.8/6, H.8/7, H.8/8
+//! expect: run op top=Top
+//! checks: H.1/1, H.1/2, H.1/3, H.1/4, H.1/5, H.1/6, H.1/7, H.1/8, H.1/9, H.1/10, H.1/11, H.1/12, H.1/13, H.2/1, H.2/2, H.2/3, H.2/4, H.2/5, H.2/6, H.2/7, H.2/8, H.2/9, H.2/10, H.2/11, H.2/12, H.2/13, H.2/14, H.3/1, H.3/2, H.4/1, H.4/2, H.4/3, H.4/4, H.4/5, H/1, H/4, H.5/1, H.5/2, H.5/3, H.5/4, H.5/5, H.6/1, H.6/2, H.6/3, H.7/1, H.7/2, H.7/3, H.7/4, H.7/5, H.7/6, H.7/7, H.7/8, H.7/9, H.7/10, H.8/1, H.8/2, H.8/3, H.8/4, H.8/5, H.8/6, H.8/7, H.8/8
+// The values of the primitive methods, one module for each section of Appendix H: they are one design, so the suite compiles it once.
+
+module Integers() { }
+
+digital for Integers {
+    on init() {
+        require("H.1/1", (-5i8).abs() == 5i8 && 5i8.abs() == 5i8 && (-128i8).abs() == -128i8);
+        require("H.1/2", 3u8.min(9u8) == 3u8 && 3u8.max(9u8) == 9u8 && (-3i8).min(2i8) == -3i8 && (-3i8).max(2i8) == 2i8);
+        require("H.1/3", 1u8.clamp(3u8, 7u8) == 3u8 && 9u8.clamp(3u8, 7u8) == 7u8 && 5u8.clamp(3u8, 7u8) == 5u8);
+        require("H.1/4", 3u8.pow(5) == 243u8 && 4u8.pow(4) == 0u8 && 9u8.pow(0) == 1u8 && 0u8.pow(0) == 1u8);
+        require("H.1/5", (-7i8).rem_euclid(3i8) == 2i8 && (-7i8).rem_euclid(-3i8) == 2i8 && 7i8.rem_euclid(-3i8) == 1i8 && (-128i8).rem_euclid(-1i8) == 0i8);
+        require("H.1/6", (-9i8).signum() == -1i8 && 0i8.signum() == 0i8 && 9i8.signum() == 1i8);
+        require("H.1/7", 200u8.checked_add(55u8).unwrap() == 255u8 && 200u8.checked_add(56u8).is_none() && 3u8.checked_sub(4u8).is_none() && 4u8.checked_sub(4u8).unwrap() == 0u8 && 16u8.checked_mul(16u8).is_none() && (-64i8).checked_mul(2i8).unwrap() == -128i8 && 127i8.checked_add(1i8).is_none());
+        require("H.1/8", 200u8.saturating_add(100u8) == 255u8 && 3u8.saturating_sub(4u8) == 0u8 && 100i8.saturating_add(100i8) == 127i8 && (-100i8).saturating_sub(100i8) == -128i8 && (-100i8).saturating_mul(2i8) == -128i8 && 2i8.saturating_mul(3i8) == 6i8);
+        require("H.1/9", 127i8.abs_diff(-128i8) == 255u8 && (-128i8).abs_diff(127i8) == 255u8 && 3u8.abs_diff(10u8) == 7u8);
+        require("H.1/10", 200u8.wrapping_add(100u8) == 44u8 && 3u8.wrapping_sub(4u8) == 255u8 && 100i8.wrapping_mul(3i8) == 44i8 && 100i8.wrapping_add(100i8) == -56i8);
+        require("H.1/11", 0u8.leading_zeros() == 8 && 1u8.leading_zeros() == 7 && 0u12.trailing_zeros() == 12 && 8u12.trailing_zeros() == 3 && (-1i8).count_ones() == 8 && 5u12.count_ones() == 2);
+        require("H.1/12", 129u8.rotate_left(1) == 3u8 && 129u8.rotate_left(9) == 3u8 && 3u8.rotate_right(1) == 129u8 && 129u8.rotate_left(16) == 129u8 && 1u12.rotate_right(1) == 2048u12);
+        require("H.1/13", (-7i8).div_euclid(3i8) == -3i8 && (-7i8).div_euclid(-3i8) == 3i8 && 7i8.div_euclid(-3i8) == -2i8 && (-128i8).div_euclid(-1i8) == -128i8);
+    }
+}
+
+const EXP_TWO: f64 = 2.0.exp();
+
+module Floats() {
+    signal zero: Bit<f64> = 0.0;
+    signal two: Bit<f64> = 2.0;
+}
+
+digital for Floats {
+    on init() {
+        let z = zero;
+        let x = two;
+        let notanumber = z / z;
+        let posinf = 1.0 / z;
+        let neg = -z;
+        require("H.2/1", (-x).abs() == 2.0 && (-2.5).floor() == -3.0 && (-2.5).ceil() == -2.0 && (-2.5).trunc() == -2.0 && 2.5.round() == 3.0 && (-2.5).round() == -3.0 && (-2.5).fract() == -0.5 && x.sqrt() * 0.0 == 0.0);
+        require("H.2/2", 9.0.sqrt() == 3.0 && x.sqrt() == 1.4142135623730951 && (-1.0).sqrt().is_nan() && 1.0 / neg.sqrt() == -posinf);
+        require("H.2/3", 1.0 / neg.min(z) == -posinf && 1.0 / z.min(neg) == -posinf && 1.0 / neg.max(z) == posinf && 1.0 / z.max(neg) == posinf && notanumber.min(x) == 2.0 && x.min(notanumber) == 2.0 && notanumber.max(x) == 2.0 && x.max(notanumber) == 2.0);
+        require("H.2/4", x.clamp(3.0, 7.0) == 3.0 && x.clamp(0.0, 1.0) == 1.0 && x.clamp(0.0, 9.0) == 2.0 && notanumber.clamp(0.0, 1.0).is_nan());
+        require("H.2/5", x.signum() == 1.0 && z.signum() == 1.0 && posinf.signum() == 1.0 && neg.signum() == -1.0 && (-posinf).signum() == -1.0 && notanumber.signum().is_nan());
+        require("H.2/6", x.exp() == EXP_TWO && (x.exp() - 7.38905609893065).abs() <= 8.9e-16 && (x.ln() - 0.6931471805599453).abs() <= 1.2e-16 && (x.cbrt() - 1.2599210498948732).abs() <= 2.3e-16);
+        require("H.2/7", (-x).ln().is_nan() && (-x).log10().is_nan() && (-x).log2().is_nan() && x.asin().is_nan() && x.acos().is_nan() && (-x).powf(0.5).is_nan() && z.ln() == -posinf && 1000.0.exp() == posinf);
+        require("H.2/8", (1.0.atan2(-1.0) - 2.356194490192345).abs() <= 5.0e-16 && ((-1.0).atan2(z) + 1.5707963267948966).abs() <= 3.0e-16 && 3.0.hypot(4.0) == 5.0 && 1e200.hypot(1e200).is_finite());
+        require("H.2/9", (-7.0).rem_euclid(3.0) == 2.0 && (-7.0).rem_euclid(-3.0) == 2.0 && 7.0.rem_euclid(-3.0) == 1.0 && x.rem_euclid(z).is_nan());
+        require("H.2/10", notanumber.is_nan() && !x.is_nan() && posinf.is_infinite() && (-posinf).is_infinite() && !notanumber.is_infinite() && x.is_finite() && !posinf.is_finite() && !notanumber.is_finite());
+        require("H.2/11", -7.0 % 3.0 == -1.0 && 7.0 % -3.0 == 1.0 && (x % z).is_nan() && (posinf % x).is_nan() && x % posinf == 2.0);
+        require("H.2/12", 3.0.copysign(neg) == -3.0 && (-3.0).copysign(x) == 3.0 && x.mul_add(3.0, 1.0) == 7.0 && 0.1.mul_add(10.0, -1.0) != 0.0);
+        require("H.2/13", 3.141592653589793.to_degrees() == 180.0 && 180.0.to_radians() == 3.141592653589793 && (-8.0).cbrt() == -2.0 && 1e-20.exp_m1() == 1e-20 && 1e-20.ln_1p() == 1e-20 && (-1.0).ln_1p() == -posinf && (-x).ln_1p().is_nan());
+        require("H.2/14", (-7.0).div_euclid(3.0) == -3.0 && 7.0.div_euclid(-3.0) == -2.0 && x.div_euclid(z).is_nan() && posinf.div_euclid(x).is_nan() && x.div_euclid(posinf) == 0.0 && (-x).div_euclid(posinf) == -1.0 && (-x).div_euclid(-posinf) == 1.0);
+    }
+}
+
+module Options() {
+    signal two: Bit<u8> = 2;
+}
+
+digital for Options {
+    on init() {
+        let x = two;
+        let some: Option<u8> = Some(x);
+        let none: Option<u8> = None;
+        require("H.3/1", (x == 2u8).then(|| x + 1u8).unwrap_or(0u8) == 3u8 && (x == 9u8).then(|| x / 0u8).is_none());
+        require("H.3/2", (x == 2u8).then_some(x).unwrap_or(0u8) == 2u8 && (x == 9u8).then_some(x).is_none());
+        require("H.4/1", some.is_some() && !some.is_none() && none.is_none() && !none.is_some());
+        require("H.4/2", some.unwrap() == 2u8);
+        require("H.4/3", some.unwrap_or(7u8) == 2u8 && none.unwrap_or(7u8) == 7u8 && some.unwrap_or_else(|| x / 0u8) == 2u8 && none.unwrap_or_else(|| x + 5u8) == 7u8);
+        require("H.4/4", some.map(|v| v + 1u8).unwrap() == 3u8 && none.map(|v| v + 1u8).is_none() && some.and_then(|v| (v > 1u8).then_some(v * 3u8)).unwrap() == 6u8 && some.and_then(|v| (v > 5u8).then_some(v)).is_none() && none.and_then(|v| Some(v)).is_none());
+        require("H.4/5", some.or(Some(9u8)).unwrap() == 2u8 && none.or(Some(9u8)).unwrap() == 9u8 && none.or(None).is_none());
+    }
+}
+
+module Sequences() {
+    signal two: Bit<u8> = 2;
+}
+
+digital for Sequences {
+    on init() {
+        let x = two;
+        let xs: [u8; 3] = [x, 5u8, 9u8];
+        let empty: [u8; 0] = [];
+        let mapped = xs.iter().map(|v| v + 1u8).fold(0u32, |a, v| a + v as u32);
+        require("H/4", mapped == 19u32 && xs[0] == 2u8 && x.max(9u8) == 9u8 && x == 2u8);
+        require("H/1", xs.len() == 3);
+        require("H.5/1", xs.len() == 3 && !xs.is_empty() && empty.len() == 0 && empty.is_empty());
+        require("H.5/2", xs.iter().fold(0u32, |a, v| a * 100u32 + v as u32) == 20509u32);
+        require("H.5/3", xs.contains(5u8) && !xs.contains(4u8));
+        require("H.5/4", xs.first().unwrap() == 2u8 && xs.last().unwrap() == 9u8 && empty.first().is_none() && empty.last().is_none());
+        require("H.5/5", xs.get(2).unwrap() == 9u8 && xs.get(3).is_none() && xs.get(x as usize + 98).is_none());
+        require("H.6/1", (x..5u8).contains(2u8) && !(x..5u8).contains(5u8) && (x..=5u8).contains(5u8) && (x..).contains(200u8) && !(x..).contains(1u8) && (..5u8).contains(0u8) && !(..5u8).contains(5u8) && (..=5u8).contains(5u8) && (..).contains(x) && !(0.0..1.0).contains(0.0 / 0.0));
+        require("H.6/2", (x..x).is_empty() && !(x..=x).is_empty() && (5u8..x).is_empty() && (5u8..=x).is_empty() && !(x..).is_empty() && !(..x).is_empty());
+        require("H.6/3", (x..5u8).fold(0u32, |a, v| a * 10u32 + v as u32) == 234u32 && (x..=5u8).fold(0u32, |a, v| a * 10u32 + v as u32) == 2345u32 && (5u8..x).count() == 0);
+    }
+}
+
+struct Held { it: Iterator<u8> }
+
+fn digits<I: IntoIterator<u8>>(i: I) -> u32 {
+    i.into_iter().fold(0u32, |a, v| a * 10u32 + v as u32)
+}
+
+fn tail(xs: [u8; 3]) -> Iterator<u8> {
+    xs.iter().filter(|v| v > 1u8)
+}
+
+module Iterators() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Iterators {
+    on init() {
+        let x = one;
+        let xs: [u8; 3] = [x, 2u8, 3u8];
+        let held = Held { it: xs.iter() };
+        let kept: Iterator<u8> = tail(xs);
+        let seen = 0u32;
+        for v in held.it {
+            seen = seen * 10u32 + v as u32;
+        }
+        require("H.7/1", seen == 123u32 && digits(kept) == 23u32);
+        let mapped = xs.iter().map(|v| v * 2u8);
+        require("H.7/2", digits(mapped) == 246u32 && mapped.count() == 3 && mapped.fold(0u8, |a, v| a + v) == 12u8);
+        require("H.7/3", digits(xs.iter().map(|v| v).rev()) == 321u32 && digits((x..4u8).rev()) == 321u32 && xs.iter().enumerate().rev().fold(0u32, |a, p| a * 100u32 + p.0 as u32 * 10u32 + p.1 as u32) == 231201u32 && xs.iter().sum() == 6u8);
+        let unused = xs.iter().map(|v| v / (v - v));
+        let order = 0u32;
+        for v in xs.iter().map(|v| v + 1u8) {
+            order = order * 10u32 + v as u32;
+        }
+        require("H.7/4", order == 234u32);
+        require("H.7/5", digits(xs.iter().map(|v| v + 3u8)) == 456u32 && digits(xs.iter().filter(|v| v != 2u8)) == 13u32);
+        require("H.7/6", xs.iter().zip([7u8, 8u8]).fold(0u32, |a, p| a * 100u32 + p.0 as u32 * 10u32 + p.1 as u32) == 1728u32 && (x..3u8).zip(xs).count() == 2);
+        require("H.7/7", xs.iter().enumerate().fold(0usize, |a, p| a * 100 + p.0 * 10 + p.1 as usize) == 11223usize && digits(xs.iter().rev()) == 321u32);
+        require("H.7/8", xs.iter().fold(9u32, |a, v| a * 10u32 + v as u32) == 9123u32 && (x..x).fold(9u32, |a, v| a + v as u32) == 9u32);
+        require("H.7/9", [200u8, 100u8, x].iter().sum() == 45u8 && [1e16, x as f64, x as f64].iter().sum() == 1e16 && (x..x).sum() == 0u8 && xs.iter().count() == 3);
+        require("H.7/10", xs.iter().any(|v| v == 1u8 || v / (v - v) == 0u8) && !xs.iter().all(|v| v != 1u8 && v / (v - v) == 0u8) && !(x..x).any(|v| true) && (x..x).all(|v| false));
+    }
+}
+
+#[derive(PartialEq, PartialOrd)]
+struct Pair { high: u8, low: u8 }
+
+#[derive(PartialEq, Default)]
+struct Slot { held: Option<u8> }
+
+#[derive(PartialEq, PartialOrd)]
+enum Kind { Small(u8), Big(u8) }
+
+#[derive(Debug, Hash)]
+struct Tag { id: u8 }
+
+struct Volts { level: u8 }
+impl From<u8> for Volts {
+    fn from(x: u8) -> Volts { Volts { level: x } }
+}
+
+fn tagged<T: Debug + Hash>(t: T) -> T { t }
+fn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }
+
+module Derives() {
+    signal one: Bit<u8> = 1;
+    signal empty: Bit<Option<u8>>;
+}
+
+digital for Derives {
+    on init() {
+        let x = one;
+        let a = Pair { high: x, low: 9u8 };
+        let b = Pair { high: 2u8, low: 0u8 };
+        let copy = a;
+        require("H.8/1", copy == a && a.low == 9u8);
+        require("H.8/2", a == Pair { high: 1u8, low: 9u8 } && a != b && Kind::Small(x) != Kind::Big(x) && Kind::Big(x) == Kind::Big(1u8));
+        require("H.8/3", a < b && b > a && a <= a && Pair { high: x, low: 3u8 } < a && Kind::Small(200u8) < Kind::Big(x) && Kind::Small(x) < Kind::Small(2u8));
+        let p = Slot::default();
+        let e = empty;
+        let o: Option<bool> = Option::default();
+        require("H.8/4", p == Slot { held: None } && o.is_none() && e.is_none() && x == 1u8);
+        require("H.8/5", tagged(Tag { id: x }).id == 1u8);
+        let left: Option<u8> = Some(x);
+        require("H.8/6", left == Some(1u8) && left != None && Some(a) != Some(b));
+        require("H.8/7", () == () && (x, true) == (1u8, true) && [x, x] != [x, 2u8] && (x, 1u8) < (x, 2u8) && "ab" < "b" && "Z" < "a" && differ(x, 2u8) && (x as f64) < 1.5);
+        require("H.8/8", Volts::from(x).level == 1u8);
+    }
+}
+
+module Top() {
+    let integers = Integers();
+    let floats = Floats();
+    let options = Options();
+    let sequences = Sequences();
+    let iterators = Iterators();
+    let derives = Derives();
+}
