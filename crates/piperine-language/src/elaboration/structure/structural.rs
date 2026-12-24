@@ -671,65 +671,65 @@ impl StructureLowering<'_, '_, '_> {
             let node = self.state.design.expression_node(expr);
             let (true, BodyExpressionKind::Call { arguments, .. }) = (owners.contains(&node.owner) && matches!(self.state.types.callee(expr), Some(crate::types::Callee::Core(_))), &node.kind) else { continue };
             for argument in arguments.iter().filter(|argument| self.typed(argument.value).is_some_and(|ty| ty.is_optional(self.state.design))) {
-                self.collect_operands(argument.value, &mut found, &mut Vec::new());
+                self.collect_operands(argument.value, &mut found);
             }
         }
         found
     }
 
     /// Adds to `found` every value input `expr` reads anywhere (a condition, a scrutinee, an argument of a call), following a `let`
-    /// it names to its value. `seen` are the `let`s followed.
-    fn collect_operands(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>, seen: &mut Vec<DeclarationId>) {
-        let node = self.state.design.expression_node(expr);
-        if let BodyExpressionKind::Path(path) = &node.kind
-            && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
-        {
+    /// it names to its value, each `let` once. A work list: a chain of `let`s is as long as the author writes it.
+    fn collect_operands(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>) {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![expr];
+        while let Some(expr) = pending.pop() {
+            let node = self.state.design.expression_node(expr);
+            // the first child is read next, so the operands are found in the order of the source
+            pending.extend(crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind).into_iter().rev());
+            let BodyExpressionKind::Path(path) = &node.kind else { continue };
+            let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
             match &self.state.design.declaration_data(decl).kind {
                 // an operand, which the placer's argument fixes
                 DeclarationKind::Port(_) if StructuralParamReads::new(self.state.design, self.state.types).is_operand(decl) => found.push(decl),
-                DeclarationKind::Let(_) | DeclarationKind::Binding(_) if !seen.contains(&decl) => {
-                    seen.push(decl);
-                    if let Some(value) = self.body_let_source(decl) {
-                        self.collect_operands(value, found, seen);
-                    }
-                }
+                DeclarationKind::Let(_) | DeclarationKind::Binding(_) if seen.insert(decl) => pending.extend(self.body_let_source(decl)),
                 _ => {}
             }
-        }
-        for child in crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind) {
-            self.collect_operands(child, found, seen);
         }
     }
 
     /// Adds every param a node choice's condition `expr` reads to `found`, through the initializers of the `let`s it reads
     /// (`let s = sel; if s { .. }`), the values assigned to them and the conditions around those (`if k > 0.5 { s = !s; }`).
-    fn collect_choice_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>, followed: &mut Vec<DeclarationId>) {
+    /// A `let` is followed once: one that reads itself (`s = !s`, `{ s = !s; s }`) adds nothing new. A work list, as
+    /// [`collect_operands`](Self::collect_operands).
+    fn collect_choice_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>) {
+        let mut followed = BTreeSet::new();
+        let mut pending = self.lets_a_choice_reads(expr, found);
+        while let Some(local) = pending.pop() {
+            if !followed.insert(local) {
+                continue;
+            }
+            let initial = self.body_let_source(local).or_else(|| self.let_initializer(local));
+            let assigned = if self.state.types.is_assigned(local) { self.state.design.assignment_reads(local) } else { Vec::new() };
+            let read: Vec<Vec<DeclarationId>> = initial.into_iter().chain(assigned).map(|value| self.lets_a_choice_reads(value, found)).collect();
+            pending.extend(read.into_iter().rev().flatten());
+        }
+    }
+
+    /// Adds every param `expr` reads itself to `found`, and gives the `let`s it reads, the last one first.
+    fn lets_a_choice_reads(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>) -> Vec<DeclarationId> {
         self.collect_params(expr, found);
         let mut locals = self.state.design.bindings_read_in(expr);
         self.collect_instance_lets(expr, &mut locals);
-        for local in locals {
-            // each `let` is followed once: one that reads itself (`s = !s`, `{ s = !s; s }`) adds nothing new
-            if followed.contains(&local) {
-                continue;
-            }
-            followed.push(local);
-            if let Some(init) = self.body_let_source(local).or_else(|| self.let_initializer(local)) {
-                self.collect_choice_params(init, found, followed);
-            }
-            if self.state.types.is_assigned(local) {
-                for read in self.state.design.assignment_reads(local) {
-                    self.collect_choice_params(read, found, followed);
-                }
-            }
-        }
+        locals.reverse();
+        locals
     }
 
     /// The params and the value inputs that decide the value of `expr`, one that elaboration folds, whatever its form: those read
     /// anywhere in it (a condition, an arm, a block, an argument of a call) and through every `let` it names.
     fn params_a_fold_reads(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
         let mut found = Vec::new();
-        self.collect_choice_params(expr, &mut found, &mut Vec::new());
-        self.collect_operands(expr, &mut found, &mut Vec::new());
+        self.collect_choice_params(expr, &mut found);
+        self.collect_operands(expr, &mut found);
         found
     }
 
@@ -879,7 +879,7 @@ impl StructureLowering<'_, '_, '_> {
                     let mut read = Vec::new();
                     match self.typed(field.value) {
                         Some(crate::types::CheckedType::Fn(..)) => self.collect_callable_params(field.value, &mut read, &mut Vec::new()),
-                        _ => self.collect_choice_params(field.value, &mut read, &mut Vec::new()),
+                        _ => self.collect_choice_params(field.value, &mut read),
                     }
                     out.extend(read.into_iter().map(|param| (child, param)));
                     continue;
