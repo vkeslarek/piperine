@@ -13,6 +13,8 @@ pub(super) struct HeldFloats {
     pub(super) other: bool,
     /// A float inside a type whose `Repr` the author wrote: a pin holds its levels, not the float.
     pub(super) encoded: bool,
+    /// A function value.
+    pub(super) callable: bool,
 }
 
 impl HeldFloats {
@@ -21,6 +23,7 @@ impl HeldFloats {
         self.real |= part.real;
         self.other |= part.other;
         self.encoded |= part.encoded;
+        self.callable |= part.callable;
     }
 
     /// What a value that holds these floats carries.
@@ -50,7 +53,8 @@ impl<'ir> TypeKinds<'ir> {
     /// The floats a value of `value_type` holds. A function is taken to hold an `f64`: it gives what it captured.
     pub(super) fn floats(&mut self, value_type: &ValueType) -> HeldFloats {
         match value_type {
-            ValueType::F64 | ValueType::Fn(..) => HeldFloats { real: true, ..HeldFloats::default() },
+            ValueType::F64 => HeldFloats { real: true, ..HeldFloats::default() },
+            ValueType::Fn(..) => HeldFloats { real: true, callable: true, ..HeldFloats::default() },
             ValueType::F32 | ValueType::F16 | ValueType::F128 => HeldFloats { other: true, ..HeldFloats::default() },
             ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => HeldFloats::default(),
             ValueType::Array(element, _) => self.floats(element),

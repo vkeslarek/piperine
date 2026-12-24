@@ -2,14 +2,16 @@
 //!
 //! It answers what `Body::dependencies` does not: a value *reads* a param of a condition as it reads one it is multiplied by,
 //! and only the second has a derivative. A local holds the join of every value it was ever given, so an assignment never takes
-//! a read away; a loop is walked until no local grows; a function is walked once per set of arguments. What a `limit` gives is
+//! a read away; a loop is walked until no local grows; a function is walked once per set of arguments, and
+//! a closure over the arguments of all its calls (`callables`). What a `limit` gives is
 //! held where it is read, so there it is one more unknown, and its input is a value of its own.
 
 use std::collections::{HashMap, HashSet};
 
-use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, ValueEnvironment};
+use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, ValueEnvironment, ValueType};
 
 use super::body::{BodyFlow, MovingRead};
+use super::callables::{Callable, CallableTable};
 use super::flow::{CarriedKind, ReadFlow, SourceBits};
 use super::kinds::{HeldFloats, TypeKinds};
 
@@ -87,26 +89,39 @@ pub(super) struct FlowWalk<'ir> {
     open: HashSet<CallKey>,
     /// Whether the walk read the result of a call it is still inside of.
     recursed: bool,
+    /// The function values met, in this walk of the body and in those before it.
+    callables: CallableTable<'ir>,
 }
 
 impl<'ir> FlowWalk<'ir> {
     /// What each value `body` writes follows.
     pub(super) fn of(body: Body<'ir>) -> BodyFlow {
-        let mut walk = FlowWalk::new(body);
-        walk.analog(body);
-        walk.digital(body);
-        walk.found
+        let mut walk = FlowWalk::new(body, CallableTable::default());
+        loop {
+            walk.analog(body);
+            walk.digital(body);
+            if !walk.callables.again() {
+                return walk.found;
+            }
+            walk = FlowWalk::new(body, walk.callables);
+        }
     }
 
     /// What `expression`, over the params of `body`, follows: the value a placement gives a param of its child.
     pub(super) fn of_expression(body: Body<'ir>, expression: ExpressionId) -> ReadFlow {
-        let mut walk = FlowWalk::new(body);
-        walk.scope = FlowScope::new(body.locals().len());
-        walk.value(expression)
+        let mut walk = FlowWalk::new(body, CallableTable::default());
+        loop {
+            walk.scope = FlowScope::new(body.locals().len());
+            let value = walk.value(expression);
+            if !walk.callables.again() {
+                return value;
+            }
+            walk = FlowWalk::new(body, walk.callables);
+        }
     }
 
-    /// A walk of `body` that has found nothing.
-    fn new(body: Body<'ir>) -> FlowWalk<'ir> {
+    /// A walk of `body` that has found nothing but the function values `callables`.
+    fn new(body: Body<'ir>, callables: CallableTable<'ir>) -> FlowWalk<'ir> {
         let branches = body.branches().len();
         let none = |count: usize| vec![ReadFlow::default(); count];
         let found = BodyFlow {
@@ -117,7 +132,7 @@ impl<'ir> FlowWalk<'ir> {
             crossings: none(body.events().len()),
             ..BodyFlow::default()
         };
-        FlowWalk { ir: body.ir(), body, kinds: TypeKinds::of(body.ir()), found, scope: FlowScope::default(), grew: false, returns: HashMap::new(), open: HashSet::new(), recursed: false }
+        FlowWalk { ir: body.ir(), body, kinds: TypeKinds::of(body.ir()), found, scope: FlowScope::default(), grew: false, returns: HashMap::new(), open: HashSet::new(), recursed: false, callables }
     }
 
     // ---- the roots ----------------------------------------------------------------------------
@@ -215,9 +230,13 @@ impl<'ir> FlowWalk<'ir> {
 
     // ---- statements ---------------------------------------------------------------------------
 
-    /// What `root` follows, as a value the body writes, under the conditions that hold where it stands.
+    /// What `root` follows, as a value the body writes, under the conditions that hold where it stands. One that is a function value,
+    /// the kernel of a convolution, is called by the solver, with a lag or a frequency.
     fn written(&mut self, root: ExpressionId) -> ReadFlow {
         let mut value = self.value(root);
+        if let ValueType::Fn(params, _) = self.ir.expression_type(root) {
+            value = self.called(&value, self.ir.expression_type(root), &vec![ReadFlow::default(); params.len()]);
+        }
         value.selecting.join(&self.scope.conditions);
         self.found.written.join(&value);
         value
@@ -336,8 +355,16 @@ impl<'ir> FlowWalk<'ir> {
     fn value(&mut self, expression: ExpressionId) -> ReadFlow {
         let ir = self.ir;
         let (form, value_type) = (ir.expression(expression), ir.expression_type(expression));
-        let value = self.form(form);
-        let kind = self.kinds.floats(value_type).kind();
+        let mut value = match form {
+            Expression::FunctionRef(function) => ReadFlow::function_value(self.callables.number(Callable::Function(*function), value_type)),
+            Expression::Closure { params, body } => self.closure(params, *body, value_type),
+            _ => self.form(form),
+        };
+        let floats = self.kinds.floats(value_type);
+        let kind = floats.kind();
+        if !floats.callable {
+            value.callables = SourceBits::default();
+        }
         if let Expression::LevelCast { .. } = form {
             return value.levels_as(kind);
         }
@@ -420,9 +447,11 @@ impl<'ir> FlowWalk<'ir> {
                 let arguments = arguments.iter().map(|argument| self.value(*argument)).collect();
                 self.call(*function, arguments)
             }
-            // a function as a value reads what its body reads of the time; its arguments are joined where it is called
-            Expression::FunctionRef(function) => self.call(*function, vec![ReadFlow::default(); self.ir.function(*function).params().len()]),
-            Expression::Closure { body, .. } => self.inner(*body),
+            Expression::CallValue { callee, arguments } => {
+                let called = self.value(*callee);
+                let arguments: Vec<ReadFlow> = arguments.iter().map(|argument| self.value(*argument)).collect();
+                self.called(&called, self.ir.expression_type(*callee), &arguments)
+            }
             Expression::Dispatch { value, arms } => self.dispatch(*value, arms),
             // the length of an array is of its type, and a `panic` gives no value
             Expression::Length(_) | Expression::Panic { .. } => ReadFlow::default(),
@@ -505,6 +534,42 @@ impl<'ir> FlowWalk<'ir> {
         let mut value = self.value(body);
         value.join(&std::mem::replace(&mut self.scope.returned, outside));
         value
+    }
+
+    /// The closure over `params` with the body `body`, as a value: its body is walked here, where the locals it captures are, over what
+    /// its calls give it.
+    fn closure(&mut self, params: &[u32], body: ExpressionId, value_type: &'ir ValueType) -> ReadFlow {
+        let number = self.callables.number(Callable::Closure(body), value_type);
+        let (arguments, conditions) = self.callables.given(number);
+        let outside = self.scope.conditions.clone();
+        self.scope.conditions.join(&conditions);
+        for (param, argument) in params.iter().zip(arguments) {
+            self.bind(*param, argument);
+        }
+        let result = self.inner(body);
+        self.scope.conditions = outside;
+        self.callables.gives(number, &result);
+        ReadFlow::function_value(number)
+    }
+
+    /// What a call of `callee`, a value of `value_type`, gives for `arguments`: what any function value it may be gives. What a callee no
+    /// function value of the body is does with its arguments is not known, so their derivative is lost in it.
+    fn called(&mut self, callee: &ReadFlow, value_type: &ValueType, arguments: &[ReadFlow]) -> ReadFlow {
+        let mut result = ReadFlow::chosen_by(callee.all());
+        let numbers = self.callables.called(callee, value_type);
+        for number in &numbers {
+            let given = match self.callables.callable(*number) {
+                Callable::Function(function) => self.call(function, arguments.to_vec()),
+                Callable::Closure(_) => self.callables.call(*number, arguments, &self.scope.conditions),
+            };
+            result.join(&given);
+        }
+        if numbers.is_empty() && self.callables.is_settled() {
+            for argument in arguments {
+                result.join(&argument.clone().held_as(CarriedKind::OtherFloat));
+            }
+        }
+        result
     }
 
     // ---- control ------------------------------------------------------------------------------
