@@ -10,6 +10,7 @@ use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
 use crate::port_path::{PortPath, PortTarget};
+use crate::request::RequestAnalysis;
 use crate::table::TableCell;
 use crate::held::Held;
 use crate::session::paths::PrunedPlacement;
@@ -692,6 +693,43 @@ impl Probe {
         }
         let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
         Some(Failure::Host { code: "P0010", message })
+    }
+
+    /// Why a `sens` run prints no column of this probe: it differentiates what the solver solves for, a node or a flow (`P0010`);
+    /// `None` for one of them.
+    pub(crate) fn without_derivative(&self) -> Option<Failure> {
+        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) {
+            return None;
+        }
+        let path = self.label();
+        let message = format!("`{path}` is a discrete net, a param or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
+        Some(Failure::Host { code: "P0010", message })
+    }
+
+    /// Why a run of `analysis` prints no column of this probe, which `entry` names; `None` for one it prints. The analyses whose
+    /// table is no list of signals (`tf`, `pz`, `sp`) judge the `print` of the request themselves.
+    pub(crate) fn outside(&self, analysis: &RequestAnalysis, entry: &str) -> Option<Failure> {
+        match analysis {
+            RequestAnalysis::Ac { .. } => self.without_phasor(),
+            RequestAnalysis::Noise { .. } => self.outside_noise(entry),
+            RequestAnalysis::Sensitivity { .. } => self.without_derivative(),
+            RequestAnalysis::Op
+            | RequestAnalysis::Dc { .. }
+            | RequestAnalysis::Transient { .. }
+            | RequestAnalysis::Pss { .. }
+            | RequestAnalysis::Tf { .. }
+            | RequestAnalysis::Pz { .. }
+            | RequestAnalysis::Sp { .. } => None,
+        }
+    }
+
+    /// Those of `defaults`, the signals of the top, that a run of `analysis` with no `print` gives: every one it can print, and
+    /// none where the table is no list of signals.
+    pub(crate) fn printed_by_default(analysis: &RequestAnalysis, defaults: Vec<Probe>) -> Vec<Probe> {
+        if matches!(analysis, RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sp { .. }) {
+            return Vec::new();
+        }
+        defaults.into_iter().filter(|probe| probe.outside(analysis, &probe.label()).is_none()).collect()
     }
 
     /// The column's name: the full path, `i(<full instance path>)` for a flow.

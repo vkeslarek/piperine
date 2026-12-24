@@ -1,9 +1,11 @@
 //! Analysis result containers handed back to hosts (waveforms, operating points).
 use piperine_analog_solver::netlist::{BranchIdentifier, AnalogVariable, NodeIdentifier};
+use piperine_digital_solver::net::DigitalNetId;
 use crate::circuit::net::CircuitNet;
 use crate::protocol::StepStatistics;
 use ndarray::Array2;
 use num_complex::Complex;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::slice::Iter;
 use std::sync::Arc;
@@ -300,17 +302,22 @@ impl DigitalNets {
     /// The bytes of the net named `name`: the first net of the name, except that a record stream's net yields to a net of
     /// the design of its name (a stream `q` of the instance `Top` beside the signal `Top.q`), as `NetNames` does.
     pub fn by_name(&self, name: &str) -> Option<&[u8]> {
+        self.index_of(name).map(|at| self.bytes[at].as_slice())
+    }
+
+    /// The id of the net [`by_name`](DigitalNets::by_name) reads for `name`.
+    fn index_of(&self, name: &str) -> Option<usize> {
         let mut found = None;
         for (at, candidate) in self.names.iter().enumerate() {
             if candidate != name {
                 continue;
             }
             if !self.is_record(at) {
-                return Some(self.bytes[at].as_slice());
+                return Some(at);
             }
             found.get_or_insert(at);
         }
-        found.map(|at| self.bytes[at].as_slice())
+        found
     }
 
     /// Whether the net `at` is a record stream's.
@@ -452,6 +459,16 @@ impl TransientStep {
     /// This step's bytes of the digital net with id `idx`, or `None` if unrecorded.
     pub fn digital(&self, idx: usize) -> Option<&[u8]> {
         self.digital.as_ref()?.get(idx)
+    }
+
+    /// This step's bytes of the digital net named `name` as a host prints them, or `None` if unrecorded: of an array net every
+    /// element one after another, which [`digital_named`](TransientStep::digital_named) gives only as far as the analog side reads
+    /// them.
+    pub fn printed_net(&self, name: &str) -> Option<Cow<'_, [u8]>> {
+        let nets = self.digital.as_ref()?;
+        let at = nets.index_of(name)?;
+        let array = self.reentry.as_ref().and_then(|state| state.digital.array_value(DigitalNetId(at as u32)));
+        array.map(Cow::Owned).or_else(|| nets.get(at).map(Cow::Borrowed))
     }
 
     /// This step's bytes of the digital net named `name`, or `None` if unrecorded.

@@ -15,7 +15,7 @@ use crate::request::{RequestAnalysis, RunSpec};
 
 /// What the names of a request stand for in a design.
 pub(crate) struct ResolvedRequest<'r> {
-    /// The columns of the result: the `print` entries, or the top's defaults.
+    /// The columns of the result: the `print` entries, or the signals of the top the analysis can print.
     pub(super) probes: Vec<Probe>,
     /// The record streams the request keeps; every stream still, when the design links an extern device.
     pub(super) streams: Streams,
@@ -36,9 +36,11 @@ pub(crate) struct ResolvedRequest<'r> {
 }
 
 impl<'r> ResolvedRequest<'r> {
-    /// The names of `spec` in `ir`, whose `print` entries are `probes` already.
+    /// The names of `spec` in `ir`, whose `print` entries, or the signals of the top when it has none, are `probes` already
+    /// (`Session::probes_of`).
     pub(crate) fn of(ir: &Arc<Ir>, spec: &'r RunSpec, probes: Vec<Probe>) -> Result<ResolvedRequest<'r>, Failure> {
         let top = ir.top().path();
+        let probes = if spec.print.is_empty() { Probe::printed_by_default(&spec.analysis, probes) } else { probes };
         let mut streams = Streams::of(ir.clone());
         // an extern device's streams are known once its library is open: `Session::bound` keeps the request's then
         if !streams.awaits_external() {
