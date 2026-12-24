@@ -146,6 +146,16 @@ fn list_shows_the_built_in_commands_and_the_external_ones() {
 }
 
 #[test]
+fn list_leaves_out_a_program_a_built_in_command_shadows() {
+    let programs = Programs::new().script("check", "#!/bin/sh\n").script("py", "#!/bin/sh\n").script("checker", "#!/bin/sh\n");
+    let path = OsString::from(programs.directory.path());
+    let out = Programs::command(programs.directory.path(), &path, &["--list"]).output().expect("piperine runs");
+    let text = PiperineProcess::stdout_of(&out);
+    let external: Vec<&str> = text.lines().filter(|line| line.contains("(piperine-")).collect();
+    assert_eq!(external, ["checker  (piperine-checker)"], "{text}");
+}
+
+#[test]
 fn a_built_in_command_wins_over_a_program_of_its_name() {
     let programs = Programs::new().script("check", "#!/bin/sh\necho the program\nexit 9\n");
     let project = ProjectDirectory::rc_copy();

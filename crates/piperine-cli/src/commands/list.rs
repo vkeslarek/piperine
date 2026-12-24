@@ -29,7 +29,8 @@ impl ListCommand {
         }
     }
 
-    /// The built-in commands as `--help` orders them, each with its line of help, then the programs `path` gives.
+    /// The built-in commands as `--help` orders them, each with its line of help, then the programs `path` gives but those
+    /// a built-in command shadows, which cannot be run by their name.
     fn write(&self, path: &OsStr, out: &mut dyn Write) -> io::Result<()> {
         let tree = Cli::command();
         let width = tree.get_subcommands().map(|command| command.get_name().len()).max().unwrap_or(0);
@@ -37,7 +38,7 @@ impl ListCommand {
             let about = command.get_about().map(ToString::to_string).unwrap_or_default();
             writeln!(out, "{:width$}  {about}", command.get_name())?;
         }
-        for name in ExternalPrograms::names(path) {
+        for name in ExternalPrograms::names(path).into_iter().filter(|name| tree.find_subcommand(name).is_none()) {
             writeln!(out, "{name}  (piperine-{name})")?;
         }
         out.flush()
