@@ -304,7 +304,7 @@ fn a_model_sees_ac_in_an_sp_run() {
         let frequency = ScatteringRun::real(&table, row, "freq");
         ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, 1.0 / 3.0, ScatteringRun::real(&table, row, "mag(S11)"));
         let phase = ScatteringRun::real(&table, row, "phase(S11)");
-        ScatteringRun::holds(ToleranceContract::AC_PHASE, "|phase(S11)|", frequency, std::f64::consts::PI, phase.abs());
+        ScatteringRun::holds(ToleranceContract::AC_PHASE, "|phase(S11)|", frequency, std::f64::consts::PI, phase.abs().to_radians());
     }
 }
 
