@@ -415,9 +415,10 @@ impl LiveTransient {
             return Err(LiveTransient::refused("the run has not begun, so it has no result"));
         };
         let RunParts { solver, protocol, mut digital, device, settled: _ } = parts;
+        let (time, _) = protocol.instant();
         let statistics = protocol.close(&mut digital);
         self.circuit.abi.digital = digital.into_digital();
-        TransientSolver::from_parts(&mut self.circuit, solver).finish_solve(RunEnd { outcome: Ok(Ended::StopTime), statistics, run: device })
+        TransientSolver::from_parts(&mut self.circuit, solver).finish_solve(RunEnd { outcome: Ok(Ended::StopTime), statistics, time, run: device })
     }
 }
 

@@ -109,9 +109,9 @@ impl PatternTyping<'_, '_> {
             let part = match column {
                 None => Matched::covering(Covers::All),
                 Some(node) => match (node.pattern, node.binding) {
-                    (Some(pat), _) => self.pattern(file, pat, &field.value_type)?,
+                    (Some(pat), _) => self.part(file, pat, &field.value_type)?,
                     (None, Some(binding)) => {
-                        let bound = self.state.literals.bound(&field.value_type);
+                        let bound = self.state.literals.resolved(&field.value_type);
                         self.state.result.locals.insert(binding, bound.clone());
                         Matched::new(vec![Covers::All], vec![PatternBound::new(node.name.text.clone(), bound)])
                     }
@@ -173,7 +173,7 @@ impl PatternTyping<'_, '_> {
     /// The binding of `name @ ..` typed as `ty`; nothing for a bare `..`.
     fn rest_binding(&mut self, pat: PatternId, ty: &CheckedType) -> Option<Matched> {
         let BodyPatternKind::Identifier { name, binding, .. } = &self.state.design.pattern_node(pat).kind.clone() else { return None };
-        let bound = self.state.literals.bound(ty);
+        let bound = self.state.literals.resolved(ty);
         self.state.result.locals.insert(*binding, bound.clone());
         Some(Matched::new(vec![Covers::All], vec![PatternBound::new(name.text.clone(), bound)]))
     }
@@ -212,7 +212,7 @@ impl PatternTyping<'_, '_> {
         let mut matched = Vec::new();
         for (column, ty) in columns.iter().zip(types) {
             let part = match column {
-                Some(pat) => self.pattern(file, *pat, ty)?,
+                Some(pat) => self.part(file, *pat, ty)?,
                 None => Matched::covering(Covers::All),
             };
             parts.push(part.covers.clone());

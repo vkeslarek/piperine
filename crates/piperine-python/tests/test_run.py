@@ -192,8 +192,9 @@ def test_a_failed_run_keeps_the_delivered_prefix_and_returns_no_table(repository
     assert records[0].stream == "trip"
     assert records[0].field("v") == pytest.approx(0.5, abs=1e-3)
     assert session.records == records
-    with pytest.raises(piperine.BackendError):
+    with pytest.raises(piperine.HostError) as refused:
         session.run()
+    assert refused.value.code == "P0012" and "transient analysis failed" in refused.value.message
     assert session.records == records
 
 

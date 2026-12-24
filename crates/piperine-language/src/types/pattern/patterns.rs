@@ -57,6 +57,17 @@ impl PatternTyping<'_, '_> {
     /// What pattern `pat` covers of a scrutinee of type `scrut`, its bindings typed. `None` after
     /// a diagnostic, the names it would have bound then poisoned so that a read of one says nothing more.
     pub(in crate::types) fn pattern(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
+        let matched = self.part(file, pat, scrut)?;
+        // a name a pattern binds is a local as a `let`'s is (§1.4.4): a float literal no alternative fixed has its default
+        for bound in &matched.bound {
+            self.state.literals.bound(&bound.value_type);
+        }
+        Some(matched)
+    }
+
+    /// [`PatternTyping::pattern`] of a pattern or a part of one, a float literal its names are bound to still open: the alternatives
+    /// of an or-pattern around it may fix it (§1.6.8).
+    pub(super) fn part(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
         let matched = self.pattern_of(file, pat, scrut);
         if matched.is_none() {
             for binding in self.state.design.pattern_bindings(pat) {
@@ -66,7 +77,7 @@ impl PatternTyping<'_, '_> {
         matched
     }
 
-    /// [`PatternTyping::pattern`] without the poisoning.
+    /// [`PatternTyping::part`] without the poisoning.
     fn pattern_of(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
         let node = self.state.design.pattern_node(pat).clone();
         match &node.kind {
@@ -182,44 +193,33 @@ impl PatternTyping<'_, '_> {
     /// is `E0184` (§1.6.10).
     fn binder(&mut self, file: FileId, span: Span, name: &Name, binding: crate::pom::DeclarationId, sub: Option<PatternId>, scrut: &CheckedType) -> Option<Matched> {
         let mut matched = match sub {
-            Some(sub) => self.pattern(file, sub, scrut)?,
+            Some(sub) => self.part(file, sub, scrut)?,
             None => Matched::covering(Covers::All),
         };
         if matched.bound.iter().any(|b| b.name == name.text) {
             self.coded(file, "E0184", span, format!("the name `{}` is bound twice in one pattern (§1.6.10)", name.text), "bound twice");
             return None;
         }
-        // a name a pattern binds is a local as a `let`'s is (§1.4.4)
-        let bound = self.state.literals.bound(scrut);
+        let bound = self.state.literals.resolved(scrut);
         self.state.result.locals.insert(binding, bound.clone());
         matched.bound.push(PatternBound { name: name.text.clone(), value_type: bound });
         Some(matched)
     }
 
-    /// Whether `first` and `other`, the names of two alternatives in order, are the same names of the same types: an open literal type
-    /// of one takes the type of the other (§1.4.4), `one` of `((one, _) | (_, one)) = (g, 7.0)`, and one its name has already settled
-    /// at `f64` is that `f64` (§1.4.2).
-    fn binds_alike(&mut self, first: &[PatternBound], other: &[PatternBound]) -> bool {
-        first.len() == other.len()
-            && first.iter().zip(other).all(|(first, other)| {
-                let met = self.state.literals.meet(&other.value_type, &first.value_type).is_ok();
-                met && first.name == other.name && self.state.literals.read_for_choice(&first.value_type) == self.state.literals.read_for_choice(&other.value_type)
-            })
-    }
-
     /// `p | q`: matches when one alternative does, and every alternative binds the same names with
-    /// the same types (§1.6.8), else `E0184`.
+    /// the same types (§1.6.8), else `E0184`. The types the alternatives give a name are made one, so a literal takes the type of
+    /// the others (`let ((one, _) | (_, one)) = (g, 7.0);` with an `f64` `g`).
     fn or_pattern(&mut self, file: FileId, span: Span, alternatives: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
         let mut covers = Vec::new();
         let mut first: Option<Vec<PatternBound>> = None;
         for alternative in alternatives {
-            let matched = self.pattern(file, *alternative, scrut)?;
+            let matched = self.part(file, *alternative, scrut)?;
             covers.extend(matched.covers);
             let mut names = matched.bound;
             names.sort_by(|a, b| a.name.cmp(&b.name));
             match &first {
                 None => first = Some(names),
-                Some(expected) if !self.binds_alike(expected, &names) => {
+                Some(expected) if !self.binds_alike(&names, expected) => {
                     let message = "the alternatives of an or-pattern bind different names or types: each binds the same names with the same types (§1.6.8)".to_string();
                     self.coded(file, "E0184", span, message, "alternatives bind differently");
                     return None;
@@ -228,6 +228,11 @@ impl PatternTyping<'_, '_> {
             }
         }
         Some(Matched { covers, bound: first.unwrap_or_default() })
+    }
+
+    /// Whether `found` and `expected`, what two alternatives bind in the order of the names, are the same names with the same types.
+    fn binds_alike(&mut self, found: &[PatternBound], expected: &[PatternBound]) -> bool {
+        found.len() == expected.len() && found.iter().zip(expected).all(|(found, expected)| found.name == expected.name && self.state.literals.takes(&found.value_type, &expected.value_type))
     }
 
     /// A literal pattern: a `bool`, an integer, a float or a `str` matched against its own type.

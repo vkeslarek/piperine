@@ -73,7 +73,6 @@ impl ExpressionTyping<'_, '_> {
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
                 if self.modules().fix_template_read(expr, expected) {
-                    self.state.result.expressions[expr.index()] = Some(expected.clone());
                     return;
                 }
             }

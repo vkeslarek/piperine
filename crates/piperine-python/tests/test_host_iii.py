@@ -28,7 +28,7 @@ pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 wh
 analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top() {
     signal a: Electrical;
-    signal r#out: Electrical;
+    signal r#out: Electrical = 0.0;
     let v1 = Vsource(a, gnd);
     let r1 = Resistor(a, r#out) { r: 1k };
     let c1 = Capacitor(r#out, gnd) { c: 1u };
@@ -50,7 +50,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
 analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top(a: Electrical) {
-    signal r#out: Electrical;
+    signal r#out: Electrical = 0.0;
     let r1 = Resistor(a, r#out) { r: 1k };
     let c1 = Capacitor(r#out, gnd) { c: 1u };
 }

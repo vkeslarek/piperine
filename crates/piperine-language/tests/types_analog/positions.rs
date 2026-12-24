@@ -1593,7 +1593,7 @@ mod placements {
         // Appendix B.2.1, "Places": rows 6, 17 and 19 say no and name no code of their own, so the code is the row's
         // (`E0611`, `E0444`, `E0458`); each position was accepted
         let analog = |statement: &str| format!("{ITEMS}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ {statement} }}");
-        let head = |tolerance: &str| format!("{ITEMS}module Top(a: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on cross(a, {tolerance}: Twice(1n)) {{ q <- true; }} }}");
+        let head = |tolerance: &str| format!("{ITEMS}module Top(a: Electrical, out q: Bit = false) {{ }}\ndigital for Top {{ on cross(a, {tolerance}: Twice(1n)) {{ q <- true; }} }}");
         for (src, code, at) in [
             (format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}"), "E0611", "Twice(1.0)"),
             (head("ttol"), "E0444", "Twice(1n)"),
@@ -1612,7 +1612,7 @@ mod placements {
     fn a_guard_is_a_position_of_row_22() {
         // row 22 names the guard: it admits `continuous`, so `ac_stim` and `ddx` are `E0450`, and places none, an event source included, so an
         // instance and an `at` are `E0350`, said once; a probe stands there, and an event read as a `bool` (§13 rule 9)
-        let guard = |condition: &str| format!("{ITEMS}module Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on clk.rise() && {condition} {{ q <- true; }} }}");
+        let guard = |condition: &str| format!("{ITEMS}module Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit = false) {{ }}\ndigital for Top {{ on clk.rise() && {condition} {{ q <- true; }} }}");
         PositionSource::assert_refused(&guard("ac_stim(1.0) > 0.5"), "E0450", "ac_stim(1.0) > 0.5", &["ac_stim"]);
         PositionSource::assert_refused(&guard("ddx(v(p) * v(p), v(p)) > 0.5"), "E0450", "ddx(v(p) * v(p), v(p)) > 0.5", &["ddx"]);
         for (condition, at) in [("Twice(1.0) > 0.5", "Twice(1.0)"), ("at(1n)", "at(1n)")] {
@@ -1632,7 +1632,7 @@ mod placements {
         let found = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&found), ["E0350", "E0350"], "{:?}", CheckedSource::messages(&found));
         // the body of a `fn` with an `Event` result holds an `at`, which is placed where the function is called (§13 rule 10)
-        CheckedSource::assert_standard_top_clean("fn soon() -> Event { at(1n) }\nmodule Top(out q: Bit) { }\ndigital for Top { on soon() { q <- true; } }", "Top");
+        CheckedSource::assert_standard_top_clean("fn soon() -> Event { at(1n) }\nmodule Top(out q: Bit = false) { }\ndigital for Top { on soon() { q <- true; } }", "Top");
     }
 }
 
@@ -1666,7 +1666,7 @@ mod bundle_fields {
             assert_eq!((codes, at.as_str()), (vec![code.to_string()], value));
         }
         // a value over a parameter of the bundle has its type where the bundle is used, and one of row 10's own stage is accepted
-        let clean = CheckedSource::standard_design_of("const LEVEL: f64 = 2.0;\nstruct Wires { out level: Bit<f64> = LEVEL * 0.5, in rows: [Bit; 2] = [false; 2] }\nstruct Carried<T> { out held: Bit<T> = 0 }\nmodule Top() { }");
+        let clean = CheckedSource::standard_design_of("const LEVEL: f64 = 2.0;\nstruct Wires { out level: Bit<f64> = LEVEL * 0.5, in rows: [Bit; 2] = [false; 2] }\nstruct Carried<T: Repr> { out held: Bit<T> = 0 }\nmodule Top() { }");
         assert!(piperine_language::types::Types::check_model(&clean).is_ok());
     }
 }

@@ -7,7 +7,8 @@
 //!
 //! A potential stands in a module `Top` places: the default table of a run prints those of the top.
 //!
-//! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns.
+//! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns, but for the one
+//! that says its own.
 
 use piperine_api::{At, Failure, HostValue, Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
@@ -147,12 +148,17 @@ impl Observation {
 
     /// The run of `source` that prints `print`, each param of `sets` set to its value at its time, or its failure.
     fn attempt(source: &str, print: &[&str], sets: &[(&str, f64, f64)]) -> Result<Observation, Failure> {
+        Observation::stepped(source, print, sets, 100e-9)
+    }
+
+    /// [`Self::attempt`] with steps of at most `max_step`.
+    fn stepped(source: &str, print: &[&str], sets: &[(&str, f64, f64)], max_step: f64) -> Result<Observation, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("observed.msl");
         std::fs::write(&file, source).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = print.iter().map(|name| name.to_string()).collect();
-        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(30e-9), max_step: Some(100e-9), print, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(30e-9), max_step: Some(max_step), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut kept = Kept::default();
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -262,9 +268,10 @@ fn a_printed_let_makes_no_step_of_its_own() {
 
 #[test]
 fn a_printed_let_that_follows_the_time_has_the_rows_of_a_waveform() {
-    let run = Observation::unmoved(COUNTED, "cell.time");
-    assert_eq!(run.field("point", "t").len(), 2, "its steps are no time points");
-    let printed = Observation::of(COUNTED, &["cell.time"]);
+    // Part V §17, the resolution T2 reads: `max_step` is the longest step of a run, so the value has a row at least each 2 ns
+    let [unprinted, printed] = [&[][..], &["cell.time"]].map(|print| Observation::stepped(COUNTED, print, &[], 2e-9).unwrap_or_else(|f| panic!("{f}")));
+    assert_eq!(printed.records, unprinted.records, "printing `cell.time` moves a record");
+    assert_eq!(unprinted.field("point", "t").len(), 2, "its steps are no time points");
     assert!(printed.table.rows.len() > 10, "{:?}", printed.table.rows);
     assert!((printed.row_at(30e-9) - 30.0).abs() < 1e-9);
 }
