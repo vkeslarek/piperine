@@ -191,7 +191,7 @@ impl ReachedNets {
 
 impl EngineDigital {
     /// The discrete functions of the engine as a run over its plan, store, dirty set and observations.
-    fn function_run(&mut self) -> FunctionRun<'_> {
+    pub(super) fn function_run(&mut self) -> FunctionRun<'_> {
         FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation)
     }
 
@@ -218,7 +218,7 @@ impl EngineDigital {
     /// the force.
     /// Leaves each written net in `self.settled`, in the order of its first commit; the bytes of each applied commit go
     /// back to the queue's spares.
-    fn apply_due(&mut self, here: Instant) {
+    pub(super) fn apply_due(&mut self, here: Instant) {
         let mut settled = std::mem::take(&mut self.settled);
         settled.clear();
         self.settle_slots.begin(self.plan.nets.len());
@@ -520,7 +520,7 @@ impl EngineDigital {
 
     /// The ambient values a microstep of the instant `at` reads: static or not as `mode` says (never static in an analysis
     /// at the last instant of a transient, §16.4), the horizons bounded by `limit` and by the earliest pending commit.
-    fn microstep_ambient(&self, at: DigitalTick, limit: EngineHorizon, mode: EngineMode) -> InstantEnvironment {
+    pub(super) fn microstep_ambient(&self, at: DigitalTick, limit: EngineHorizon, mode: EngineMode) -> InstantEnvironment {
         let mut ambient = self.ambient(at);
         ambient.is_static = mode.is_static && !self.at_instant;
         ambient.horizon = self.horizon(at, limit.stop);

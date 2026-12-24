@@ -7,7 +7,7 @@
 //! solve reads fails it, naming instance, cell and origin (A4).
 
 use num_complex::Complex64;
-use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
@@ -516,6 +516,11 @@ impl Assembly {
             Watches::new(inst).accept_variables(st);
         }
         Ok(())
+    }
+
+    /// The event pin the crossing `watch` of instance `instance` fires, both as `Rising` numbers them; `None` when there is none.
+    pub fn crossing_event(&self, instance: usize, watch: usize) -> Option<EventPinIndex> {
+        self.plan.instances.get(instance)?.crossings.get(watch).map(|crossing| crossing.event)
     }
 
     /// Whether an analog function writes what a run is told whatever it solves for: a trace, a crossing or a step bound.

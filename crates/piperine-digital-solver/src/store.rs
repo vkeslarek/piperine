@@ -425,6 +425,12 @@ impl Store {
         }
     }
 
+    /// Whether `net` changed in a microstep after `mark` was taken. Always false for a `QUIET` net.
+    pub fn changed_since(&self, net: DigitalNetId, mark: &StoreMark) -> bool {
+        let n = self.net(net);
+        !n.quiet && n.changed_at > mark.step
+    }
+
     /// Whether an event net fired in this microstep.
     pub fn fired(&self, net: DigitalNetId) -> bool {
         let n = self.net(net);

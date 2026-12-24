@@ -4,6 +4,7 @@
 
 pub mod advance;
 pub mod aside;
+pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
 

@@ -23,7 +23,7 @@ use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 use crate::circuit::bind::{BindBound, NameMap};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::protocol::{
-    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
+    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, ClosedCrossings, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
     SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
 };
 
@@ -359,6 +359,12 @@ impl DigitalSide for DigitalSolverAdapter {
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn closed_crossings(&mut self, start: &DigitalMark, end: Tick) -> ClosedCrossings {
+        let closed = self.digital.closed_crossings(start, DigitalTick(end));
+        let events = |nets: Vec<DigitalNetId>| nets.into_iter().map(|net| EventNetId(net.0)).collect();
+        ClosedCrossings { over_the_step: events(closed.over_the_step), at_the_end: events(closed.at_the_end) }
     }
 
     fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {

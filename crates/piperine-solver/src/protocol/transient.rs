@@ -41,7 +41,7 @@ pub(crate) use parts::ProtocolParts;
 use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -452,7 +452,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             self.collect(SideAnalysisKind::Transient);
 
             // Steps 3 and 4: one analog attempt to t_c.
+            let mut closed = ClosedCrossings::default();
             let accepted = if unknowns {
+                if let Some(start) = &c.discrete {
+                    closed = self.discrete.closed_crossings(start, tick_c);
+                }
+                self.analog.close_crossings(&closed.over_the_step);
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
@@ -475,6 +480,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 AcceptedSolution::default()
             };
             self.samples = accepted.samples;
+            // a step retaken to a crossing whose guard turned out false there ends at no time point (docs/spec §13 rule 5)
+            let silent = retaken
+                && matches!(advanced, AdvanceOutcome::Reached)
+                && !accepted.fired.is_empty()
+                && accepted.fired.iter().all(|net| closed.at_the_end.contains(net));
+            let settle = settle && !silent;
             // what the host waits for that arrives with the step: a time point, whatever the instant is a landing for
             let mut arrival = accepted.host_crossings;
             arrival.extend(self.host.iter().flat_map(|host| host.times_at(tick_c)));
