@@ -333,8 +333,13 @@ impl Library {
     /// The printed text of every function, and the `main` that runs the calls.
     fn program(self) -> (Vec<String>, String, Vec<String>) {
         let ir: Ir = Alone::finish(self.builder);
-        let texts = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
-        (texts, format!("fn main() {{\n{}\n}}", self.main.join("\n")), self.expected)
+        let texts: Vec<String> = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
+        let mut main = format!("fn main() {{\n{}\n}}", self.main.join("\n"));
+        // a function over a float is generic in the real its derivatives are carried by: called here with none, `f64`
+        for name in texts.iter().filter_map(|text| text.split_once("<R: RuntimeReal>")?.0.rsplit("fn ").next()) {
+            main = main.replace(&format!("({name}("), &format!("({name}::<f64>("));
+        }
+        (texts, main, self.expected)
     }
 
     /// Builds and runs the program, comparing every printed line with the oracle's.

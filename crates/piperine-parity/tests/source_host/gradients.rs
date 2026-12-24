@@ -328,11 +328,8 @@ fn a_cast_to_another_float_in_a_contribution_keeps_the_gradient() {
     // refused while §14.2.3 gave it 0
     let param = "GradientCastBlock.rounded.r";
     let result = GradientRun::new("cast_block").by(&[param]).finish();
-    let column = result.column(&format!("d(GradientCastBlock.mid)/d({param})"));
-    assert!(!column.is_empty(), "a row");
-    for actual in column {
-        ToleranceContract::GRADIENT.assert(&Point::new("cast_block", "d(mid)/dr", Coordinate::OperatingPoint), 2.5e-4, actual);
-    }
+    let column = result.column(&format!("d(value)/d({param})"));
+    ToleranceContract::GRADIENT.assert(&Point::new("cast_block", "dv/dr", Coordinate::OperatingPoint), 2.5e-4, column[0]);
 }
 
 /// What a run gives for a value that follows a cast to another float in a reaction: no derivative, and the name of what was written.

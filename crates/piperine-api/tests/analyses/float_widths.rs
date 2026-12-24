@@ -22,7 +22,7 @@ fn square(y: f32) -> f32 { y * y + y }
 fn field(h: Held) -> f32 { h.n * h.n }
 fn chosen(o: Option<f32>) -> f32 { match o { Some(y) => y * y * y, None => 0.0 } }
 fn parts(y: f32) -> f32 { let a = [y, y * y]; let t = (a[1], 1u8); t.0 + a[0] }
-fn power(y: f16) -> f16 { let mut p = y; for i in 0..3 { p = p * y; } p }
+fn power(y: f16) -> f16 { let p = y; for i in 0..3 { p = p * y; } p }
 fn once(f: fn(f32) -> f32, y: f32) -> f32 { f(y) }
 ";
 
@@ -70,12 +70,13 @@ fn once(f: fn(f32) -> f32, y: f32) -> f32 { f(y) }
 
 #[test]
 fn a_function_of_each_width_has_its_derivative() {
-    // each at 0.5; `d` is the derivative in closed form
-    let x = FloatWidths::AT;
+    // each at 0.75; beside it, its derivative in closed form. The solve starts at 0 V, where the argument is 0.25: `ln` and `asin`
+    // have a slope at both
+    let x = FloatWidths::AT + 0.25;
     let root = (1.0 - x * x).sqrt();
     let functions: [(&str, f64); 25] = [
         ("exp()", x.exp()),
-        ("ln()", 2.0),
+        ("ln()", 1.0 / x),
         ("sqrt()", 0.5 / x.sqrt()),
         ("abs()", 1.0),
         ("sin()", x.cos()),
@@ -87,8 +88,8 @@ fn a_function_of_each_width_has_its_derivative() {
         ("sinh()", x.cosh()),
         ("cosh()", x.sinh()),
         ("tanh()", 1.0 - x.tanh().powi(2)),
-        ("log10()", 2.0 / std::f64::consts::LN_10),
-        ("log2()", 2.0 / std::f64::consts::LN_2),
+        ("log10()", 1.0 / (x * std::f64::consts::LN_10)),
+        ("log2()", 1.0 / (x * std::f64::consts::LN_2)),
         ("fract()", 1.0),
         ("floor()", 0.0),
         ("signum()", 0.0),
@@ -96,25 +97,25 @@ fn a_function_of_each_width_has_its_derivative() {
         ("to_radians()", std::f64::consts::PI / 180.0),
         ("cbrt()", 1.0 / (3.0 * x.cbrt().powi(2))),
         ("exp_m1()", x.exp()),
-        ("ln_1p()", 1.0 / 1.5),
-        ("powi(3)", 0.75),
-        ("clamp(0.25, 0.75)", 1.0),
+        ("ln_1p()", 1.0 / (1.0 + x)),
+        ("powi(3)", 3.0 * x * x),
+        ("clamp(0.125, 0.875)", 1.0),
     ];
     // f16 resolves 1 to 2^-10 and its two or three operations each lose half of it; f128 is held to the solver's own f64
     for (width, tolerance) in [("f32", 1e-6), ("f16", 8e-3), ("f128", 1e-12)] {
-        let mut cases: Vec<(String, f64)> = functions.iter().map(|(function, slope)| (format!("((v(x) as {width}).{function}) as f64"), *slope)).collect();
-        let y = format!("(v(x) as {width})");
+        let mut cases: Vec<(String, f64)> = functions.iter().map(|(function, slope)| (format!("(((v(x) + 0.25) as {width}).{function}) as f64"), *slope)).collect();
+        let y = format!("((v(x) + 0.25) as {width})");
         cases.extend([
             (format!("{y} as f64"), 1.0),
-            (format!("({y} * {y}) as f64"), 1.0),
-            (format!("({y} / ({y} + {y} * {y})) as f64"), -1.0 / 2.25),
+            (format!("({y} * {y}) as f64"), 2.0 * x),
+            (format!("({y} / ({y} + {y} * {y})) as f64"), -1.0 / (1.0 + x).powi(2)),
             (format!("(-{y}) as f64"), -1.0),
             (format!("{y}.powf({y}) as f64"), x.powf(x) * (x.ln() + 1.0)),
             (format!("{y}.hypot({y}) as f64"), std::f64::consts::SQRT_2),
-            (format!("{y}.atan2({y} * {y}) as f64"), -0.5 / (0.25 + 0.0625) * 0.5),
+            (format!("{y}.atan2({y} * {y}) as f64"), -1.0 / (1.0 + x * x)),
             (format!("{y}.max({y} * {y}) as f64"), 1.0),
-            (format!("{y}.min({y} * {y}) as f64"), 1.0),
-            (format!("{y}.mul_add({y}, {y}) as f64"), 2.0),
+            (format!("{y}.min({y} * {y}) as f64"), 2.0 * x),
+            (format!("{y}.mul_add({y}, {y}) as f64"), 2.0 * x + 1.0),
             // an integer between the two is a step
             (format!("({y} * 3.0) as i32 as f64"), 0.0),
         ]);
