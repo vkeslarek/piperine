@@ -38,7 +38,7 @@ impl ObservablePath {
     pub(crate) fn names_explicit_node(ir: &Ir, top: &str, entry: &str) -> bool {
         [entry.to_string(), format!("{top}.{entry}")].iter().any(|path| {
             let named = path.rmatch_indices('.').find_map(|(dot, _)| Some((ir.instance_at(&path[..dot])?, &path[dot + 1..])));
-            named.is_some_and(|(instance, name)| instance.body().observables().iter().any(|value| value.scope == ObservableScope::Signal && value.name == name))
+            named.is_some_and(|(instance, name)| instance.body().observables().iter().any(|value| value.signal_nature().is_some() && value.name == name))
         })
     }
 
@@ -77,7 +77,7 @@ impl ObservablePath {
         let value_type = ir.expression_type(body.observables()[k].expression).clone();
         let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_));
         let shape = if composite { CellShape::of(ir, &value_type) } else { None };
-        let is_signal = body.observables()[k].scope == ObservableScope::Signal;
+        let is_signal = body.observables()[k].signal_nature().is_some();
         let name = body.observables()[k].host_name();
         Some(Ok(Probe::OperatingPointVariable { path: label, instance: instance.path().to_string(), name, value_type, shape, is_signal }))
     }

@@ -10,9 +10,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, IrReal, Terminal, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, IrReal, NatureId, Terminal, ValueType};
 
 use super::AnalogLowering;
+use super::explicit_nodes::ExplicitNode;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationKind, LanguageItem};
@@ -99,21 +100,24 @@ impl AnalogLowering<'_, '_, '_> {
         potential
     }
 
+    /// The nature of the signal the explicit node `node` is.
+    pub(super) fn nature_of_explicit_node(&mut self, node: &ExplicitNode) -> Option<NatureId> {
+        let declaration = node.signal.declaration;
+        let elements = self.state.constants.typed_node_array(declaration).map(|array| array.innermost().clone());
+        let nature = match (elements, &self.state.design.declaration_data(declaration).kind) {
+            (Some(CheckedType::Node(nature)), _) => nature,
+            (None, DeclarationKind::Signal(signal)) => self.state.design.nature_of(signal.value_type)?,
+            _ => return None,
+        };
+        self.nature(nature)
+    }
+
     /// The tolerance of the state that is the potential of `branch` (§14.5.2): the `ABSTOL` of the nature of its carrier. `None` for the
     /// session's `chgtol`, where the nature declares its default.
     pub(super) fn state_tolerance(&mut self, (plus, minus): HistoryBranch) -> Option<IrReal> {
         let end = if plus == Terminal::Ground { minus } else { plus };
-        let nature = match (self.state.digital.structure.explicit_nodes.at(end), end) {
-            (Some(node), _) => {
-                let declaration = node.signal.declaration;
-                let elements = self.state.constants.typed_node_array(declaration).map(|array| array.innermost().clone());
-                let nature = match (elements, &self.state.design.declaration_data(declaration).kind) {
-                    (Some(CheckedType::Node(nature)), _) => nature,
-                    (None, DeclarationKind::Signal(signal)) => self.state.design.nature_of(signal.value_type)?,
-                    _ => return None,
-                };
-                self.nature(nature)?
-            }
+        let nature = match (self.state.digital.structure.explicit_nodes.at(end).cloned(), end) {
+            (Some(node), _) => self.nature_of_explicit_node(&node)?,
             (None, Terminal::Node(number)) => self.state.digital.structure.nodes.get(number as usize)?.0.nature,
             // an own terminal stands in a child's node slot only, never in a branch
             (None, Terminal::Ground | Terminal::Own(_)) => return None,

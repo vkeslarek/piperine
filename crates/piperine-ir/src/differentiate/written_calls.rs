@@ -64,6 +64,7 @@ impl Differentiation<'_> {
         }
         for ((param, argument), flat) in (first..).zip(arguments).zip(flats) {
             let statement = self.builder.statement(Statement::Let { local: param, initial_value: *argument });
+            self.frame_mut(origin)?.writes.entry(param).or_default().push(*argument);
             self.let_in_place(statement, param, *argument, flat)?;
         }
         let body = self.closure_exit(body, value_type, origin)?;

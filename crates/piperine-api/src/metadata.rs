@@ -7,8 +7,9 @@
 mod documentation;
 mod items;
 mod netlist;
+mod signals;
 
-use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, IrOrigin, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
 use piperine_plan::{BodyPlan, GradientReach, PinLayout};
 
@@ -18,6 +19,7 @@ pub use items::{ItemInfo, SiteInfo};
 pub use netlist::{BranchInfo, CarrierInfo, DriveInfo, InstanceInfo, NodeInfo};
 
 use documentation::DeclaredDocs;
+use signals::ListedSignal;
 
 use crate::composite::CellShape;
 use crate::gradients::{GradientAvailability, NoGradientReason};
@@ -157,14 +159,14 @@ pub struct StreamInfo {
     pub fields: Vec<(String, String)>,
 }
 
-/// An operating-point variable of the design: an observable `let` a run can print (§21 rule 6).
+/// An operating-point variable of the design: a named `let`, or a signal an `analog` block defines, that a run can print (§21 rule 6).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OperatingPointVariableInfo {
-    /// The path a `print` entry names it by: the instance's full path and the name of the `let`.
+    /// The path a `print` entry names it by: the instance's full path and the name of the `let` or the signal.
     pub path: String,
     /// The type as the language writes it.
     pub value_type: String,
-    /// The doc comments of the `let`, or of the signal that is an explicit node, as written.
+    /// The doc comments of the `let` or of the signal, as written.
     pub docs: Vec<String>,
 }
 
@@ -358,20 +360,21 @@ impl Metadata {
         streams
     }
 
-    /// The `let`s a `print` reads, in instance order and then in the order the body lists them. A `let` the device
-    /// library does not carry is left out: a `print` of its path is refused (`ObservablePath::resolve`).
+    /// The variables a `print` reads, in instance order: the `let`s of the instance in the order the body lists them, then the signals its
+    /// `analog` block defines in the order of the source. A `let` the device library does not carry is left out: a `print` of its path is
+    /// refused (`ObservablePath::resolve`).
     fn operating_point_variables(ir: &Ir, docs: &DeclaredDocs) -> Vec<OperatingPointVariableInfo> {
         let mut variables = Vec::new();
         for instance in ir.instances() {
             let body = instance.body();
-            for (k, observable) in body.observables().iter().enumerate() {
-                if !BodyPlan::can_carry_observable(body, k) {
-                    continue;
-                }
-                let path = format!("{}.{}", instance.path(), observable.host_name());
-                let docs = docs.at(&observable.origin, &["Let", "Signal", "Port"]);
-                variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)), docs });
-            }
+            let named = |name: &str, value_type: &ValueType, origin: &IrOrigin| OperatingPointVariableInfo {
+                path: format!("{}.{name}", instance.path()),
+                value_type: ir.written(value_type),
+                docs: docs.at(origin, &["Let", "Signal", "Port"]),
+            };
+            let lets = body.observables().iter().enumerate().filter(|(k, observable)| observable.signal_nature().is_none() && BodyPlan::can_carry_observable(body, *k));
+            variables.extend(lets.map(|(_, observable)| named(&observable.host_name(), ir.expression_type(observable.expression), &observable.origin)));
+            variables.extend(ListedSignal::defined(ir, body).into_iter().map(|signal| named(signal.name, &ValueType::F64, signal.origin)));
         }
         variables
     }

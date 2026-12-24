@@ -543,7 +543,7 @@ impl Probe {
     fn separate_below(body: piperine_ir::Body<'_>, row: &str) -> Vec<String> {
         let below = |name: &str| name.strip_prefix(row).filter(|rest| rest.starts_with('[') && !rest.contains('.')).map(str::to_string);
         let mut found: Vec<String> = body.nodes().iter().filter_map(|node| below(&node.name)).collect();
-        found.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).filter_map(|value| below(&value.name)));
+        found.extend(body.observables().iter().filter(|value| value.signal_nature().is_some()).filter_map(|value| below(&value.name)));
         found.extend(Probe::separate_elements(body.carriers(), row).into_iter().map(str::to_string));
         found.sort_by_key(|subscripts| Probe::element_indexes(subscripts));
         found
@@ -553,7 +553,7 @@ impl Probe {
     /// rule 19): the body holds no run of nodes for such an array, but a node or an expression for each element. Empty otherwise.
     fn signal_elements<'ir>(body: piperine_ir::Body<'ir>, name: &str) -> Vec<&'ir str> {
         let is_element = |named: &&'ir str| named.strip_prefix(name).is_some_and(|rest| rest.starts_with('['));
-        let explicit = body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| value.name.as_str());
+        let explicit = body.observables().iter().filter(|value| value.signal_nature().is_some()).map(|value| value.name.as_str());
         let mut elements: Vec<&'ir str> = explicit.filter(is_element).collect();
         if !elements.is_empty() {
             elements.extend(body.nodes().iter().map(|node| node.name.as_str()).filter(is_element));
@@ -574,7 +574,7 @@ impl Probe {
     }
 
     /// The indexes written in the name of an element: `[1, 0]` of `q[1][0]`; none for a name that is no element.
-    fn element_indexes(name: &str) -> Vec<u64> {
+    pub(crate) fn element_indexes(name: &str) -> Vec<u64> {
         name.split('[').skip(1).filter_map(|index| index.split(']').next()?.parse().ok()).collect()
     }
 
@@ -683,7 +683,7 @@ impl Probe {
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal && !Probe::is_too_long_for_defaults(c)).map(|c| (&c.origin, c.name.as_str())));
         // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
-        declared.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| (&value.origin, value.name.as_str())));
+        declared.extend(body.observables().iter().filter(|value| value.signal_nature().is_some()).map(|value| (&value.origin, value.name.as_str())));
         declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
         declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
         // the elements of an array share a declaration: they stand in the order of their indexes, a node and an explicit node alike

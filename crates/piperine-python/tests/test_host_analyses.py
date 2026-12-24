@@ -103,8 +103,8 @@ def test_metadata_lists_the_operating_point_variables(tmp_path: Path) -> None:
 
 DEFINED = """module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
-module Cap(a: Electrical) { signal held: Tracked; }
-analog for Cap { potential(held) +> 2.0 * v(a); i(a) +> 1u * ddt(held); }
+module Cap(a: Electrical) { signal held: Tracked; signal own: Tracked; }
+analog for Cap { potential(held) +> 2.0 * v(a); potential(own) +> 0.5 * potential(own) + v(a); i(a) +> 1u * ddt(held); }
 module Top() {
     signal x: Electrical;
     let v1 = Vsource(x, gnd) { dc: 1.5 };
@@ -116,8 +116,10 @@ module Top() {
 def test_metadata_lists_a_signal_the_analog_block_defines(tmp_path: Path) -> None:
     bench = tmp_path / "defined.msl"
     bench.write_text(DEFINED)
-    listed = piperine.Session(bench, top="Top", analysis="op").metadata().operating_point_variables
-    assert [(entry.path, entry.value_type) for entry in listed] == [("Top.c.held", "f64")]
+    metadata = piperine.Session(bench, top="Top", analysis="op").metadata()
+    # `own` reads itself, so the solver holds an unknown for it, and `held` is its expression: both are listed
+    assert [(entry.path, entry.value_type) for entry in metadata.operating_point_variables] == [("Top.c.held", "f64"), ("Top.c.own", "f64")]
+    assert [node.path for node in metadata.nodes] == ["Top.x", "Top.c.held", "Top.c.own"]
 
 
 def test_the_outcome_holds_noise_fourier_and_statistics(repository: Path) -> None:

@@ -1190,7 +1190,7 @@ fn the_tangent_of_abs_is_signum_times_the_tangent_at_negative_zero_and_nan() {
 #[test]
 fn a_call_through_a_fn_pointer_has_a_tangent_only_when_no_argument_moves() {
     // `g(1.5)` with `g` a `fn` pointer the run chooses: its argument is constant, so the call is constant; the call whose argument
-    // moves is refused (`a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused`)
+    // moves is refused (`a_callee_the_run_chooses_takes_an_argument_that_moves_only_when_a_closure_is_among_its_leaves`)
     let constant = TangentPass::derivative(0.7, |b| {
         let mut s = Writer::new(b);
         let functions = [Callees::product(&mut s), Callees::product(&mut s)];

@@ -55,6 +55,18 @@ impl Dispatch {
     pub(crate) fn is_leaf(&self) -> bool {
         matches!(self, Dispatch::Function(_) | Dispatch::Closure { .. })
     }
+
+    /// Whether a closure is among the leaves: the callee is an elaboration value, whose every leaf has a tangent to call (§14.2.3), and
+    /// no `fn` pointer.
+    pub(crate) fn reaches_a_closure(&self) -> bool {
+        match self {
+            Dispatch::Function(_) => false,
+            Dispatch::Closure { .. } => true,
+            Dispatch::Choice { then, otherwise, .. } => then.reaches_a_closure() || otherwise.reaches_a_closure(),
+            Dispatch::Block { value, .. } => value.reaches_a_closure(),
+            Dispatch::Element { elements, .. } => elements.iter().any(Dispatch::reaches_a_closure),
+        }
+    }
 }
 
 /// A projection still to be taken from the value the walk reaches: the callee was a part of it.

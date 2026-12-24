@@ -6,7 +6,7 @@
 use piperine_ir::Ir;
 use piperine_transpile::Compiled;
 
-use super::{HostWrite, ParamPath, ParamTarget, ResolvedRequest, Session};
+use super::{HostWrite, ParamTarget, ResolvedRequest, Session};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::leaf_input::LeafInput;
@@ -62,16 +62,15 @@ impl<'a> JointParams<'a> {
 
     /// Reads the number `value` for `target`.
     fn number(&mut self, target: &ParamTarget, value: f64) -> Result<(), Failure> {
-        let ParamPath { instance, param } = &target.param;
         match &target.leaf {
             Some(leaf) => Session::give_request_leaf(&mut self.write, self.ir, &target.param, leaf, &LeafInput::Number(value)),
             None => {
-                self.write.table().refuse_unfit(instance, param, value)?;
+                target.param.refuse_unfit_number(self.ir, self.write.table(), value)?;
                 // a param that selects the body was read at elaboration: the design already holds this value
                 if target.param.selects_body(self.ir) {
                     return Ok(());
                 }
-                Session::give_number(&mut self.write, &target.param, value)
+                Session::give_number(&mut self.write, self.ir, &target.param, value)
             }
         }
     }

@@ -1,9 +1,10 @@
 //! The elaborated netlist as a host lists it (§21): every instance, node, carrier, branch and definition, each by the path the
 //! host probes or records it by. Reading it is the whole operation: nothing here is writable.
 
-use piperine_ir::{Body, BranchKind, CarrierRole, InstanceHandle, Ir, Terminal};
+use piperine_ir::{Body, BranchKind, CarrierRole, InstanceHandle, Ir, IrOrigin, NatureId, Terminal};
 
 use super::documentation::DeclaredDocs;
+use super::signals::ListedSignal;
 
 /// An instance of the design: the top, a placement, or an instance of a module with a result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,14 +79,35 @@ pub(super) struct Netlist {
 impl Netlist {
     /// The netlist of `ir`, documented by `docs`.
     pub(super) fn of(ir: &Ir, docs: &DeclaredDocs) -> Netlist {
-        let mut netlist = Netlist::default();
-        netlist.nodes = ir.nodes().map(|node| NodeInfo { path: node.path().to_string(), nature: node.nature().name().to_string(), docs: docs.at(node.origin(), &["Signal", "Port"]) }).collect();
+        let mut netlist = Netlist { nodes: Self::nodes_of(ir, docs), ..Netlist::default() };
         for instance in ir.instances() {
             netlist.instances.push(InstanceInfo { path: instance.path().to_string(), module: instance.body().name().to_string(), docs: docs.at(instance.origin(), &["Let"]) });
             netlist.instances.extend(ir.operators_of(instance).map(|operator| InstanceInfo { path: operator.path(), module: operator.module().to_string(), docs: docs.at(operator.origin(), &["Let"]) }));
             netlist.add_body(ir, &instance, instance.body(), docs);
         }
         netlist
+    }
+
+    /// Every node of `ir`, by the instance that declares it and then in the order of the source, one whose potential is its expression
+    /// included, which the solver holds no unknown for (Part II §6 rule 19).
+    fn nodes_of(ir: &Ir, docs: &DeclaredDocs) -> Vec<NodeInfo> {
+        let info = |path: String, nature: NatureId, origin: &IrOrigin| NodeInfo { path, nature: ir.nature(nature).name().to_string(), docs: docs.at(origin, &["Signal", "Port"]) };
+        let mut nodes: Vec<_> = ir
+            .nodes()
+            .map(|node| {
+                let owner = node.declared_by();
+                let name = node.path().strip_prefix(owner.path()).unwrap_or(node.path()).trim_start_matches('.');
+                ((owner.id(), ListedSignal::source_place(node.origin(), name)), info(node.path().to_string(), node.nature().id(), node.origin()))
+            })
+            .collect();
+        for instance in ir.instances() {
+            nodes.extend(ListedSignal::explicit(instance.body()).map(|signal| {
+                let place = (instance.id(), ListedSignal::source_place(signal.origin, signal.name));
+                (place, info(format!("{}.{}", instance.path(), signal.name), signal.nature, signal.origin))
+            }));
+        }
+        nodes.sort_by(|(first, _), (second, _)| first.cmp(second));
+        nodes.into_iter().map(|(_, node)| node).collect()
     }
 
     /// The carriers, branches and definitions of the instance whose body is `body`.
@@ -105,6 +127,8 @@ impl Netlist {
             };
             self.branches.push(BranchInfo { instance: path.to_string(), plus, minus, kind });
         }
+        // the potential of an explicit node is contributed against the reference (Part II §6 rule 19)
+        self.branches.extend(ListedSignal::explicit(body).map(|signal| BranchInfo { instance: path.to_string(), plus: format!("{path}.{}", signal.name), minus: "gnd".to_string(), kind: "potential" }));
         for drive in body.drives() {
             let Some(carrier) = body.carriers().get(drive.carrier as usize) else { continue };
             self.drives.push(DriveInfo { path: format!("{path}.{}", carrier.name), docs: docs.at(&drive.origin, &["Definition"]) });
