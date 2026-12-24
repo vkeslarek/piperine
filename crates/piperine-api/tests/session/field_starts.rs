@@ -4,6 +4,9 @@
 //! the bundle takes. A field that writes none starts at the port's (§5.2.6). The values are worked out by hand.
 #![cfg(unix)]
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -42,7 +45,7 @@ module ShapedPair(out p: [Bit<u8>; 2] = [1, 2], x: f64) -> f64 { x }
         let stop = (analysis == "transient").then_some(4e-9);
         let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), print: (0..count).map(|at| format!("y{at}")).collect(), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
-        let table = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
+        let table = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore)))).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
         match analysis {
             // an operating point is a row for each name
             "op" => table.rows.iter().map(|row| row[1].clone()).collect(),
