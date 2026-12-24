@@ -672,6 +672,7 @@ impl ModuleTyping<'_, '_> {
         if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(s) if s.where_.is_some()) {
             let message = "a signal with a `where` is connected to an `out` port: its `where` is checked at the commits of the module that declares it, so that module drives it (§5.1.11)".to_string();
             self.coded(file, "E0318", span, message, "a signal with a `where` at an `out` port");
+            self.state.carriers.refuse_hand_over(decl);
             return;
         }
         if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
@@ -866,6 +867,10 @@ impl ModuleTyping<'_, '_> {
             // a carrier with no initial value starts at its `Default`: a hand-written one is a function the elaborator folds
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
+            }
+            // the `out` port the carrier may not be handed to was to give the value: the refusal is the one diagnostic
+            if self.state.carriers.has_refused_hand_over(decl) {
+                continue;
             }
             if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
                 continue;

@@ -56,4 +56,8 @@ fn chk01_ac7_signal_where_is_not_handed_to_an_instance() {
     let found = CheckedSource::standard_expected_diagnostics(&src);
     assert_eq!(CheckedSource::codes(&found), ["E0318"], "{:?}\n{src}", CheckedSource::messages(&found));
     assert_eq!(CheckedSource::snippet(&src, &found[0]), "code", "{src}");
+    // `u8` has no `Default` (§3.3.4), and the refused `out` port was to give the first value: the refusal is the one diagnostic
+    let src = format!("module Child(out q: Bit<u8> = 1) {{}}\n{}", WhereSource::top("signal code: Bit<u8> where code <= 168; let c = Child(code);"));
+    let found = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!(CheckedSource::codes(&found), ["E0318"], "{:?}\n{src}", CheckedSource::messages(&found));
 }

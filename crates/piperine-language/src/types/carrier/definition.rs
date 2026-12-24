@@ -28,6 +28,8 @@ pub(in crate::types) struct DriveBook {
     pub(super) handed: Vec<(DeclarationId, Element, Span, crate::pom::FileId)>,
     /// The list `handed` by carrier: what the coverage of one carrier reads.
     pub(super) handed_carriers: super::book::HandedCarriers,
+    /// The carriers whose hand-over to an `out` port was refused: the refusal says all there is to say of their drive.
+    pub(super) refused_hand_overs: BTreeSet<DeclarationId>,
     /// The undelayed definitions in source order: the target, where, and the carriers its value
     /// reads (directly or through a `let`).
     loops: Vec<(DeclarationId, Span, BTreeSet<DeclarationId>)>,

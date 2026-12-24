@@ -20,6 +20,16 @@ impl CarrierTables {
         self.book.handed_carriers.hand(decl, element);
     }
 
+    /// Record that the hand-over of the carrier `decl` to an `out` port was refused.
+    pub(in crate::types) fn refuse_hand_over(&mut self, decl: DeclarationId) {
+        self.book.refused_hand_overs.insert(decl);
+    }
+
+    /// Whether a hand-over of the carrier `decl` was refused, so nothing is known of the drive its author meant.
+    pub(in crate::types) fn has_refused_hand_over(&self, decl: DeclarationId) -> bool {
+        self.book.refused_hand_overs.contains(&decl)
+    }
+
     /// Whether the carrier `decl` is already handed over at `span`.
     pub(in crate::types) fn is_handed_over_at(&self, decl: DeclarationId, span: Span) -> bool {
         self.book.handed.iter().any(|(held, _, at, _)| *held == decl && *at == span)
