@@ -171,6 +171,86 @@ digital for W25q32Model {
 }
 ";
 
+    /// A DS18B20 alone on its line, holding 25.0625 degrees: it answers a reset with a presence pulse, takes a ROM command
+    /// and a function, and gives its scratchpad. A slot is sampled 30 us after its fall.
+    const DS18B20: &'static str = "\
+module Ds18b20Model(line: Electrical, vdd: Electrical, vss: Electrical) {
+    signal high: Bit;
+    signal pull: Bit = false;
+    signal fell: Bit<f64> = 0.0;
+    signal sample: Bit<u32> = 0;
+    signal shift: Bit<u8> = 0;
+    signal bits: Bit<u8> = 0;
+    signal skipped: Bit<u8> = 0;
+    signal index: Bit<u32> = 0;
+    // 0 the ROM command, 1 the address of a match, 2 the function, 3 the scratchpad, 4 nothing
+    signal phase: Bit<u8> = 4;
+    signal scratchpad: [Bit<u8>; 9] = [0x91, 0x01, 0x4B, 0x46, 0x7F, 0xFF, 0x0C, 0x10, 0x70];
+    let receiver = LineReceiver(line, vdd, vss, high);
+    let driver = OpenDrain(pull, line, vss);
+}
+digital for Ds18b20Model {
+    on high.changed() {
+        if !high {
+            fell <- now();
+            if phase == 3 {
+                if index < 72 && ((scratchpad[index >> 3] >> (index & 7)) & 1) == 0 {
+                    pull <- true;
+                    pull <- false after 30u;
+                }
+                index <- index + 1;
+            } else if !pull {
+                sample <- sample + 1 after 30u;
+            }
+        } else if now() - fell > 400u {
+            pull <- true after 30u;
+            pull <- false after 130u;
+            phase <- 0;
+            bits <- 0;
+            index <- 0;
+        }
+    }
+    on sample.changed() && sample != 0 {
+        let value: u8 = (shift >> 1) | (if high { 0x80 } else { 0 });
+        shift <- value;
+        if bits == 7 {
+            bits <- 0;
+            if phase == 0 {
+                skipped <- 0;
+                phase <- if value == 0x55 { 1 } else if value == 0xCC { 2 } else { 4 };
+            } else if phase == 1 {
+                skipped <- skipped + 1;
+                if skipped == 7 { phase <- 2; }
+            } else if phase == 2 {
+                phase <- if value == 0xBE { 3 } else { 4 };
+            }
+        } else {
+            bits <- bits + 1;
+        }
+    }
+}
+";
+
+    /// A PMSx003 in active mode: one frame of 32 bytes, a byte each 1.2 ms from 1.2 ms on. PM1.0 is 10, PM2.5 25, PM10 40.
+    const PMSX003: &'static str = "\
+module Pmsx003Model(from_chip: Electrical, to_chip: Electrical, vdd: Electrical, vss: Electrical) {
+    signal frame: [Bit<u8>; 32] = [0x42, 0x4D, 0, 28, 0, 10, 0, 25, 0, 40, 0, 11, 0, 26, 0, 41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x44];
+    signal byte: Bit<u8> = 0;
+    signal sent: Bit<u32> = 0;
+    signal received: Bit<u8>;
+    signal count: Bit<u32>;
+    let end = UartEnd(from_chip, to_chip, vdd, vss, byte, sent, received, count) { baud: 9600.0 };
+}
+digital for Pmsx003Model {
+    on every(1.2m, 1.2m) {
+        if sent < 32 {
+            byte <- frame[sent];
+            sent <- sent + 1;
+        }
+    }
+}
+";
+
     /// The bench of the library `library`: `parts` and `circuit` around the package, which is on `pins` and `v3`.
     fn of(library: &str, uses: &str, models: &[&str], circuit: &str) -> DriverBench {
         let path = McuFixtureLibrary::path(library);
@@ -275,4 +355,24 @@ fn a_pull_up_too_large_is_the_drivers_error() {
     let circuit = "    let part = W25q32Model(pins.gpio2, pins.gpio3, pins.gpio4, pins.gpio5, v3, gnd);\n";
     let flash = DriverBench::of(McuFixtureLibrary::W25Q32, "LineReceiver, SpiTarget", &[DriverBench::W25Q32], circuit).run(1e-3);
     assert_eq!(flash.printed(), ["id=[209, 102, 17, 34, 51, 68, 85, 102] data=[115, 122, 129, 136]"]);
+}
+
+#[test]
+fn a_driver_of_the_old_line_runs_through_compat() {
+    // `sht4x` 0.1.0 depends on `embedded-hal` 0.2.7 and on no 1.0 trait, so it runs only through the 0.2 views
+    // `embedded-hal-compat` makes of the chip's bus and delay; it decodes what 0.2.0 does
+    let legacy = DriverBench::i2c(McuFixtureLibrary::LEGACY, DriverBench::SHT4X, "Sht4xModel", "4.7k").run(12e-3);
+    assert_eq!(legacy.printed(), ["t=24998 h=56500"]);
+
+    // `one-wire-bus` 1.0.0 and `ds18b20` 1.0.0 on pin 0: 0x0191 sixteenths is 25.0625, and the alarms are 0x4B and 0x46;
+    // the conversion the driver waits for is 750 ms
+    let circuit = "    let up = Resistor(v3, pins.gpio0) { r: 4.7k };\n    let part = Ds18b20Model(pins.gpio0, v3, gnd);\n";
+    let thermometer =
+        DriverBench::of(McuFixtureLibrary::DS18B20, "LineReceiver, OpenDrain", &[DriverBench::DS18B20], circuit).run(0.77);
+    assert_eq!(thermometer.printed(), ["t=25.0625 alarms=75,70"]);
+
+    // `pmsx003` 1.0.0 over `embedded-io` 0.6: the last of the 32 bytes starts at 38.4 ms
+    let circuit = "    let up = Resistor(v3, pins.gpio1) { r: 4.7k };\n    let part = Pmsx003Model(pins.gpio0, pins.gpio1, v3, gnd);\n";
+    let particles = DriverBench::of(McuFixtureLibrary::PMSX003, "UartEnd", &[DriverBench::PMSX003], circuit).run(42e-3);
+    assert_eq!(particles.printed(), ["pm1_0=10 pm2_5=25 pm10=40"]);
 }
