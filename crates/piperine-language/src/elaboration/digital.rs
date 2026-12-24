@@ -2,6 +2,7 @@
 
 mod carrier_arrays;
 pub(super) mod carriers;
+mod chosen_positions;
 mod drive_loops;
 pub(super) mod drive_overlaps;
 mod drives;

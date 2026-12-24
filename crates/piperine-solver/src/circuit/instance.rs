@@ -294,6 +294,16 @@ impl CircuitInstance {
         }
     }
 
+    /// Whether the `where`s take `value` for `param` of the instance at `path`, changing nothing; a write that needs another
+    /// shape is taken.
+    pub(crate) fn where_admits(&self, path: &str, param: &str, value: &crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<bool> {
+        use piperine_digital_solver::engine::EngineShadow;
+        let bound = &self.abi;
+        let (net, bytes) = bound.param_bytes(path, param, value)?;
+        let shadow = bound.digital.shadow(net, 0, &bytes).map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
+        Ok(!matches!(shadow, EngineShadow::Refused { .. }))
+    }
+
     /// Whether the host has written the discrete net `net` (its name in the digital plan) before
     /// the run, so that the write is the net's initial value; `false` for a name that is no net.
     pub fn net_written(&self, net: &str) -> bool {

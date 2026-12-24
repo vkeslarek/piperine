@@ -68,7 +68,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         // the frequency the density was read at, when it reads one
         let at = if f.reads.contains(&PlanSource::Frequency) { format!(" at {{}} Hz\", value_, {}", printer.read_name(PlanSource::Frequency)) } else { "\", value_".to_string() };
         let label = match &noise.group {
-            Some(group) => format!("{source} `{group}`"),
+            Some(group) => format!("{source} `{}`", Text::in_format(group)),
             None => source.to_string(),
         };
         body.push(format!("if !(value_ >= 0.0 && value_.is_finite()) {{ return Err(Fault::new(454, format!(\"E0454: noise source {label} has the density {{}}{at}))); }}"));

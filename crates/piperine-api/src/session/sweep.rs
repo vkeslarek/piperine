@@ -3,6 +3,7 @@
 use super::Session;
 use super::run::AnalysisRun;
 use crate::failure::Failure;
+use crate::request::PointLimit;
 use crate::table::Table;
 
 /// Runs a `dc` request.
@@ -21,9 +22,11 @@ impl<'s> DcSweepRunner<'s> {
     pub(super) fn solve(self, from: f64, to: f64, step: f64) -> Result<Table, Failure> {
         let AnalysisRun { session, mut circuit, design, .. } = self.run;
         let swept = session.swept.as_ref().ok_or_else(|| Failure::Backend("a dc run resolved no param to sweep".into()))?;
-        // the tolerance on k absorbs the rounding of `(to - from) / step` (a whole number of steps
-        // that lands a hair under)
-        let count = ((to - from) / step + 1e-9).floor() as usize + 1;
+        // a request the host wrote itself has not passed by the request rules
+        let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
+            code: "P0010",
+            message: format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST),
+        })?;
         let mut points = Vec::with_capacity(count);
         for k in 0..count {
             let value = from + k as f64 * step;

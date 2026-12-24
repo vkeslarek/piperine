@@ -343,3 +343,27 @@ fn the_netlist_binds_whatever_supplies_the_modules() {
     let (paths, _) = CircuitInstances::bound(&ir, &supplier(&["Resistor"]));
     assert_eq!(paths, ["Divider.v1"]);
 }
+
+/// A design whose body name and noise group hold braces.
+struct BracedNames;
+
+impl BracedNames {
+    /// `Mid` takes a struct key param, so its body is `Mid~p={1.0,1}`.
+    const SOURCE: &str = "#[derive(Repr)]\n\
+struct P { g: f64, n: i8 }\n\
+module Res(a: Electrical, b: Electrical) { g: f64 = 1.0; }\n\
+analog for Res { i(a, b) +> v(a, b) * g; }\n\
+module Mid(a: Electrical, b: Electrical) { p: P = P { g: 1.0, n: 1 }; for k in 0..(p.n as usize) { let r = Res(a, b); } }\n\
+analog for Mid { i(a, b) +> v(a, b) * p.g + white_noise(1e-18, \"{n}\"); }\n\
+module Top() { signal a: Electrical; let m = Mid(a, gnd); }\n";
+}
+
+#[test]
+fn a_name_with_braces_is_text_in_the_generated_code() {
+    // the name of a body and of a noise group are written into the messages of the faults, never read as a format
+    let ir = SourceElaboration::ir(BracedNames::SOURCE, "Top");
+    let body = ir.bodies().find(|body| body.name().starts_with("Mid~p={")).expect("the body of `Mid` is named by its key").id();
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let compiled = CompileTarget::compile(&ir, &CompileTarget::shared());
+    assert!(Modules::module(&compiled, body).is_some(), "the library gives the module of the body");
+}
