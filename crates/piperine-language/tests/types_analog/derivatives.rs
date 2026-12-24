@@ -11,6 +11,11 @@ impl PointerSource {
     fn design(body: &str) -> String {
         format!("fn sq(y: f64) -> f64 {{ y * y }}\nfn cube(y: f64) -> f64 {{ y * y * y }}\nmodule M(a: Electrical, o: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}")
     }
+
+    /// The declarations of the charges `body` drives: a signal-flow node with no driver is refused (§6 rule 2).
+    fn charges(body: &str) -> String {
+        ["q", "r"].into_iter().filter(|name| body.contains(&format!("charge({name}) +>"))).map(|name| format!("signal {name}: Charge; ")).collect()
+    }
 }
 
 #[test]
@@ -54,7 +59,7 @@ fn a_ddx_through_the_ddt_of_a_value_that_depends_on_the_probe_is_refused() {
         "charge(q) +> 1u * v(a, gnd); charge(r) +> ddt(q); v(o, gnd) +> ddx(delay(r, 0.0), v(a, gnd));",
     ];
     for body in moving {
-        let source = PointerSource::design(body).replace("o: Electrical) { }", "o: Electrical) { signal q: Charge; signal r: Charge; }");
+        let source = PointerSource::design(body).replace("o: Electrical) { }", &format!("o: Electrical) {{ {} }}", PointerSource::charges(body)));
         let refused = SourceElaboration::run(&source, "Top").map(|_| ()).expect_err(body);
         assert_eq!(SourceElaboration::codes(&refused), ["E0459"], "{body}: {:?}", refused.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert!(refused[0].diagnostic.message.contains("through a `ddt`"), "{}", refused[0].diagnostic.message);
@@ -67,7 +72,7 @@ fn a_ddx_through_the_ddt_of_a_value_that_depends_on_the_probe_is_refused() {
         "let y = idt(v(a, gnd)); v(o, gnd) +> ddx(y * v(a, gnd), v(a, gnd));",
     ];
     for body in constant {
-        let source = PointerSource::design(body).replace("o: Electrical) { }", "o: Electrical) { signal b: Electrical; signal q: Charge; signal r: Charge; }");
+        let source = PointerSource::design(body).replace("o: Electrical) { }", &format!("o: Electrical) {{ signal b: Electrical; {} }}", PointerSource::charges(body)));
         let found = SourceElaboration::run(&source, "Top").map(|_| ()).map_err(|refused| refused.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
         assert_eq!(found, Ok(()), "{body}");
     }

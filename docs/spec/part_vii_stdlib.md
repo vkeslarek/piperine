@@ -2511,7 +2511,7 @@ The library traits are declared in `std::traits`, file `traits.msl`, and re-expo
 
 1. `Repr` lays a value type out on levels (§2). The table of §2 gives the built-in layouts; `#[derive(Repr)]` gives a struct's and an enum's; a hand-written `impl Repr` gives any other (§2 rule 2).
 
-```rust
+```rust,complete
 /// Lays a value type out on levels (§2): the only bridge from values to carriers.
 pub trait Repr {
     /// The number of levels a value occupies.

@@ -256,7 +256,7 @@ fn long_code_stays_in_the_function_where_no_constant_decides_that_it_runs() {
     PreparedSource::assert_none("if v(p) > 10.0 { i(p) +> v(p) * paths(r as u32); }");
     PreparedSource::assert_none("if v(p) > 10.0 { let g = through(r); i(p) +> v(p) * g; }");
     PreparedSource::assert_none("i(p) +> if v(p) > 10.0 && summed(r as u32) > 1.0 { 1.0 } else { 0.0 };");
-    PreparedSource::assert_none("for k in 0..2 { i(p) +> v(p) * summed(r as u32); }");
+    PreparedSource::assert_none("let t = 0.0; for k in 0..2 { t += v(p) * summed(r as u32); } i(p) +> t;");
     PreparedSource::assert_none("let w = [1.0, 2.0]; i(p) +> w[v(p) as usize]; i(p) +> v(p) * paths(r as u32);");
     // straight-line code is computed ahead there, a fault of it held
     let source = PreparedSource::new("if v(p) > 10.0 { let g = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() }; i(p) +> g * v(p); }");

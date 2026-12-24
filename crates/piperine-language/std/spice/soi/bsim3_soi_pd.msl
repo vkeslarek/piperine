@@ -2400,29 +2400,17 @@ analog for Bsim3SoiPdDevice {
     } else {
         vbs_raw - vds
     };
-    // b3soipdld.c 305-316: with vbsusr given, the small-signal load (MODEINITSMSIG: the AC and the noise analyses) evaluates
-    // the device at vbs = vbsusr and keeps every stamp against the body. So the sweep reads vbs shifted by a constant: the
-    // operating point's vbs is read through ddx, which a small-signal sweep holds at its value at the operating point
-    // (§16.2), so the shift carries no tangent and d vbs / d v(b) stays 1. vbs_raw is linear in v(source) with the slope
-    // -type_sign, so the quotient is vbs_raw itself. The operating point is solved without the shift.
-    let small_signal_sweep = !is_static() && (analysis(Analysis::Ac) || analysis(Analysis::Noise));
-    let vbs_shift = match vbsusr {
-        Some(value) => if small_signal_sweep {
-            value - ddx(0.5 * vbs_raw * vbs_raw, v(source)) / ddx(vbs_raw, v(source))
-        } else {
-            0.0
-        },
-        None => 0.0,
-    };
+    // b3soipdld.c 305-316: with vbsusr given, ngspice's small-signal load evaluates the device at vbs = vbsusr, a bias its operating
+    // point does not have; here a sweep linearizes the equations at the operating point (deviation SOI-2)
     // b3soipdld.c 307-315, 330-338: the body of the evaluation at vbsusr is held at vbsusr above the source, in the type's
     // sign, so that its vbs is vbsusr; the branch carries no flow, since that evaluation loads nothing
     if !vbsusr_evaluation && vbsusr.is_some() {
         v(vbsusr_body, source) +> type_sign * vbsusr.unwrap_or(0.0);
     }
     let vbs = if vds >= 0.0 {
-        vbs_step + vbs_shift
+        vbs_step
     } else {
-        vbd_step + vds + vbs_shift
+        vbd_step + vds
     };
     let del_temp = if selfheat && stamps {
         limit(t, |new, old| deltalim(new, old, 5.0), 0.0)

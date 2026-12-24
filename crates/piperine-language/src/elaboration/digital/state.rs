@@ -55,6 +55,9 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The reference parameters of the functions inlined at a call (`references.rs`), each bound to the caller's argument: the
     /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to one carrier or node, each to its initializer.
     pub(in crate::elaboration) handles: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The names an array pattern of a closure parameter gives the nodes of an array the caller names (`|[a, b]| v(a, b)` called with a
+    /// port), each with its node: no expression of the source names one element.
+    pub(in crate::elaboration) element_nodes: BTreeMap<DeclarationId, piperine_ir::Terminal>,
     /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`), and the elements of an array of
     /// carriers written in place that are such a choice (`written_arrays.rs`).
     pub(in crate::elaboration) references: BTreeMap<ReferenceName, BoundReference>,

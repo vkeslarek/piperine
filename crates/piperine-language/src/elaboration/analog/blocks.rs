@@ -449,6 +449,8 @@ impl AnalogLowering<'_, '_, '_> {
         match self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
             // a handle is the node the caller passed (`references.rs`)
             PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
+            // a name of an array pattern is the node of the array the caller named
+            PomResolution::Declaration(decl) if let Some(node) = scope.digital.element_nodes.get(&decl).copied() => Some(node),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)
             PomResolution::Declaration(decl) if self.state.structure.generated.of(decl).is_some_and(|iterations| iterations.is_empty() || self.state.types.node_array(decl).is_some()) && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) => {
                 if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {

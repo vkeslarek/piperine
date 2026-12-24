@@ -11,7 +11,7 @@ use piperine_ir::{Addend, BinaryOp, BranchKind, Expression, ExpressionId as Lowe
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
+use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The flow of the branch between `plus` and `minus` of the instance of `owner` as a read of its local, negated when the read names the branch
@@ -128,11 +128,17 @@ impl AnalogLowering<'_, '_, '_> {
         let mut found = Vec::new();
         for expression in self.module_expressions(module) {
             let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            if !written.contains(&expression) && self.quantity_role(callee) == Some(ProbeRole::Flow) {
+            if !written.contains(&expression) && self.quantity_role(callee) == Some(ProbeRole::Flow) && !self.names_a_closure_parameter(expression) {
                 found.extend(self.branches_named(scope, expression));
             }
         }
         found
+    }
+
+    /// Whether the probe `probe` is given a parameter of a closure: it names no branch of the module, each call of the closure does.
+    fn names_a_closure_parameter(&self, probe: BodyExpressionId) -> bool {
+        let mut inside = self.call_arguments(probe).into_iter().flat_map(|argument| self.expressions_in(argument));
+        inside.any(|inside| self.declaration_of_path(inside).is_some_and(|name| matches!(&self.state.design.declaration_data(name).kind, DeclarationKind::Binding(data) if data.origin == BindingOrigin::ClosureParam)))
     }
 
     /// The branches the probe `probe` names: one, or, where an argument reads a variable of a loop around the probe that `scope` does

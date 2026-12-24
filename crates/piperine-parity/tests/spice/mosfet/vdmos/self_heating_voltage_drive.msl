@@ -1,0 +1,16 @@
+//! Twin of `self_heating_voltage_drive.cir`: a strong device behind 1.5 Ohm, a partial of whose drain current is infinite at a far iterate.
+use std::spice::mosfet::VdmosSelfHeating;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module SelfHeatingVoltageDrive() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal tj: Thermal;
+    signal tc: Thermal;
+    let v1 = VoltageSource(g, gnd) { dc: 10.0 };
+    let v2 = VoltageSource(vdd, gnd) { dc: 12.0 };
+    let r1 = Resistor(vdd, d) { r: 1.5 };
+    let m1 = VdmosSelfHeating(d, g, gnd, tj, tc) { vto: 3.5, kp: 25.0, rd: 30m, rs: 5m, rthjc: 1.0, rthca: 20.0 };
+}

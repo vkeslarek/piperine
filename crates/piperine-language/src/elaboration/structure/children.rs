@@ -216,6 +216,7 @@ impl StructureLowering<'_, '_, '_> {
         (named.digital.no_locals, named.values.inline_lets) = (true, true);
         named.values.let_sources = scope.values.let_sources.clone();
         named.digital.handles = scope.digital.handles.clone();
+        named.digital.element_nodes = scope.digital.element_nodes.clone();
         named.digital.references = scope.digital.references.clone();
         named.digital.array_indexes = scope.digital.array_indexes.clone();
         let mut placing = self.placing_scope(named);
@@ -331,11 +332,11 @@ impl StructureLowering<'_, '_, '_> {
         folded
     }
 
-    /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`): a choice of
-    /// templates, whose head folds at elaboration (§8.4.6).
+    /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`, `(kit.cell)(x)`):
+    /// a choice of templates or a part that holds one, whose head folds at elaboration (§8.4.6).
     pub(super) fn has_an_expression_head(&self, call: BodyExpressionId) -> bool {
         let BodyExpressionKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expression_node(call).kind else { return false };
-        matches!(self.state.design.expression_node(self.peel_parentheses(*callee)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. })
+        !matches!(self.state.design.expression_node(self.peel_parentheses(*callee)).kind, BodyExpressionKind::Path(_) | BodyExpressionKind::Struct { .. })
     }
 
     /// The template a placement through a template value places (§8.4.4, §8.4.9): the value the param of module type holds in the

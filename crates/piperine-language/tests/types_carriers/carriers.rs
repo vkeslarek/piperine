@@ -144,7 +144,7 @@ fn a_carrier_read_has_its_value_type() {
     let got: Vec<Option<&CheckedType>> = ["next", "via_fn", "flag"].iter().map(|n| types.local(CarrierLookup::declaration(&design, n, "binding"))).collect();
     assert_eq!(got, [Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::Bool)]);
     // The read of the carrier itself.
-    let counts: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::Path(_)) && src[design.expression_node(*e).span.range()] == *"count").collect();
+    let counts = CheckedSource::expressions_reading(&design, &types, src, "count");
     assert!(counts.len() >= 2 && counts.iter().all(|e| types.value_type(*e) == Some(&CheckedType::UnsignedInteger(9))), "{counts:?}");
 }
 

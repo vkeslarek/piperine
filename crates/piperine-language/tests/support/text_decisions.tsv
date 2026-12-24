@@ -28,7 +28,7 @@ SC-30	part_iv_behavior.md	### 14.4 Environment	This specification names one sess
 CD-95	appendix_h_library.md	## H.8 Traits	When `B` has no `impl From` at all, `from` is not a name of `B` and does not resolve (`E0161`	
 CD-96	appendix_a_lexical.md	## A.6 Errors	more than 4096 chain links summed over the tokens of one statement	
 CD-96	appendix_g_scope.md	### Closed in this specification	4096 chain links summed over the tokens of one statement, the links of the conditions of `else if` arms included (CD-96)	flat chains of binary operators, methods and `else if` arms have a separate bound of 4096 links
-CD-105	part_viii_host.md	### 23.1 Testbenches	| `E0806` | A host action scheduled for a time already past or later than the end of the analysis, or a scheduled write of a leaf of a composite param. | host |	| `E0806` | A host action scheduled for a time already past. | host |
+CD-105	part_viii_host.md	### 23.1 Testbenches	| `E0806` | A host action, a wait or a stop (W5) for a time already past, an action or a stop later than the end of the analysis, a continuation to a time that is not later than the last instant, or a scheduled write of a leaf of a composite param. | host |	| `E0806` | A host action scheduled for a time already past. | host |
 CD-105	part_viii_host.md	### 23.1 Testbenches	or a `set` of a param the instantiation derives (a param with no `set` of its own)	or one that fails the param's `where`. Refused. | host |	T348
 CD-106	part_vii_stdlib.md	#### 22.6.4 `include_str`, `parse_table`, `parse_hex`	A word that does not fit the element type (`1FF` in a `[u8; 4]`) is `E0706`	
 CD-107	part_vii_stdlib.md	#### 22.1.4 `same`, `matches_bits`, `logic`	`x` matches any state, and `0`, `1`, `z` match that state	is the state the corresponding character of `p` names
@@ -38,12 +38,12 @@ CD-109	part_vii_stdlib.md	#### 22.6.4 `include_str`, `parse_table`, `parse_hex`	
 CD-110	part_vii_stdlib.md	#### 22.5.1 Rules common to all monitors	No monitor reports a violation at `(0, 0)`.	No monitor fires at `(0, 0)`.
 CD-119	appendix_c_implementation.md	## C.2 Reference implementation	the host may change those that have a run key	Every number is a default the host may change.
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	An instance of an operator is named like any other	
-SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct dependence on `x`**	
+SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct dependence on `q`**	
 SM-18	part_iv_behavior.md	### 14.15 `last_accepted`	is the potential of the branch from `a` to `b` as it stood at the last accepted time point, a state of the carrier	
 SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the residual.**	
-SM-05	part_iv_behavior.md	## 14. Core primitives	| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |	
+SM-05	part_iv_behavior.md	## 14. Core primitives	| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or	
 SM-01	part_iv_behavior.md	### 14.8 `noise`	Any expression of its type and stage is legal there	
-SM-08	part_iv_behavior.md	### 14.14 `convolve`	The input `x` and the `steady` may call a closure or bind an `Option`	
+SM-08	part_iv_behavior.md	### 14.14 `convolve`	The `steady` may call a closure or bind an `Option`; the history is the carrier's.	
 SM-06	part_i_values.md	### 1.2 Composite types	`[f64; N * (N + 1) / 2]` is a type		
 SM-06	part_i_values.md	### 1.2 Composite types	A length that depends on itself, or on the type it is part of, is `E0188`	
 SM-06	part_i_values.md	### 3.9 Constants	depend on itself, directly or through a function it calls	
@@ -59,7 +59,7 @@ SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	**A placement i
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a value type in the port list of a module with no result is `E0324`	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a port whose type implements `Nature` is a carrier port	
-CALL-06	part_iv_behavior.md	## 14. Core primitives	The operands of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read	value input
+CALL-06	part_iv_behavior.md	## 14. Core primitives	**A function over a carrier places nothing.** `ddt`, `delay`, `last_accepted`, `convolve`, `limit` and `cross` are intrinsic	The operands of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read;;value input
 CALL-06	part_vii_stdlib.md	#### 22.5.8 `inertial`	`tpd` is an operand.	value input
 CALL-06	part_i_values.md	## 3. Functions	An operand of a module is not an argument in this sense	value input
 CALL-06	part_v_execution.md	### 16.2 Every primitive in every solve	because an operand is evaluated where it is read	value input
