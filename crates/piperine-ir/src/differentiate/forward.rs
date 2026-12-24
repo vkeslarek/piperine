@@ -655,24 +655,26 @@ impl Differentiation<'_> {
         Ok(())
     }
 
-    /// The arms of a dispatch walked, each after the `let`s of the tangents of what its leaf captured; a `return` of an arm gives
+    /// The arms of a dispatch on `value`, whose tangent is `held`, walked, each after the `let`s of the tangents of what its leaf captured; a `return` of an arm gives
     /// the arm its value (`exit`).
-    fn dispatch_arms(&mut self, held: Tangent, arms: &[DispatchArm], wanted: bool, origin: &IrOrigin) -> Result<Vec<ArmCode>, NotDifferentiable> {
+    fn dispatch_arms(&mut self, (value, held): (ExpressionId, Tangent), arms: &[DispatchArm], wanted: bool, origin: &IrOrigin) -> Result<Vec<ArmCode>, NotDifferentiable> {
         self.code()?.closure_exits.push(if wanted { ReturnExit::Pair } else { ReturnExit::Plain });
         let mut walked = Vec::with_capacity(arms.len());
         for (variant, arm) in arms.iter().enumerate() {
-            let lets = self.arm_captures(held, variant as u32, arm, origin)?;
+            let lets = self.arm_captures((value, held), variant as u32, arm, origin)?;
             walked.push(self.apart(lets, arm.body, wanted)?);
         }
         self.code()?.closure_exits.pop();
         Ok(walked)
     }
 
-    /// The `let`s of the tangents of what the leaf `variant` of a dispatch, whose tangent is `held`, captured for `arm`.
-    pub(super) fn arm_captures(&mut self, held: Tangent, variant: u32, arm: &DispatchArm, origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
+    /// The `let`s of the tangents of what the leaf `variant` of a dispatch on `value`, whose tangent is `held`, captured for `arm`; a
+    /// function value among them is named where the value says which it is (`given_functions`).
+    pub(super) fn arm_captures(&mut self, (value, held): (ExpressionId, Tangent), variant: u32, arm: &DispatchArm, origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
         for local in &arm.environment {
             self.code()?.note_tangent(*local, None);
         }
+        self.name_captured_functions(value, variant, &arm.environment, origin)?;
         let lets = self.capture_tangents(held, variant, &arm.environment, origin)?;
         self.code()?.tangent_statements += lets.len();
         Ok(lets)
@@ -695,7 +697,7 @@ impl Differentiation<'_> {
             self.bind_value(value, false, Flat { moves: false, acts })?;
         }
         let returns = arms.iter().any(|arm| self.returns_from(arm.body));
-        let walked = self.dispatch_arms(held, &arms, true, origin)?;
+        let walked = self.dispatch_arms((value, held), &arms, true, origin)?;
         if returns || walked.iter().any(|arm| arm.flat.moves) {
             let mut paired = Vec::with_capacity(arms.len());
             for (arm, code) in arms.into_iter().zip(walked) {
@@ -716,7 +718,7 @@ impl Differentiation<'_> {
     fn flat_unwanted_dispatch(&mut self, expression: ExpressionId, value: ExpressionId, arms: Vec<DispatchArm>, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let captures = self.code()?.reads_captures(expression);
         let (held, mut acts) = self.dispatch_value(value, captures)?;
-        for arm in self.dispatch_arms(held, &arms, false, origin)? {
+        for arm in self.dispatch_arms((value, held), &arms, false, origin)? {
             acts |= arm.flat.acts || !arm.statements.is_empty();
             self.enclose(arm);
         }
@@ -805,7 +807,8 @@ impl Differentiation<'_> {
 
     /// `callee(arguments)` through a function value, wanted, written where it stands (`dispatch`): a named function's call
     /// is that call; a closure's binds its params to the arguments and runs a copy of its body; a callee chosen at run time
-    /// is the same choice over the calls of its leaves, whose arguments may not move (§14.2.3, the refusal of a call). A call of a
+    /// is the same choice over the calls of its leaves, whose arguments may not move where every leaf is a named function (§14.2.3, the
+    /// refusal of a call). A call of a
     /// value whose leaves the frame cannot name is read as it is (`value_call`).
     fn flat_call_value(&mut self, expression: ExpressionId, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         if self.code()?.closure_calls.contains(&expression) {
@@ -836,7 +839,7 @@ impl Differentiation<'_> {
             Some(dispatch) if !dispatch.is_leaf() => {
                 let flats = self.flat_operands(&asked, true)?;
                 for (argument, flat) in arguments.iter().zip(flats) {
-                    if self.tangent_at_point(*argument)? != Tangent::Zero {
+                    if !dispatch.reaches_a_closure() && self.tangent_at_point(*argument)? != Tangent::Zero {
                         return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                     }
                     // every leaf reads the arguments: each is computed once

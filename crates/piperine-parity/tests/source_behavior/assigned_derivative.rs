@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::project::ParityProject;
 use piperine_parity::source::run::SourceRun;
 
 /// The model file of `tests/structure/`.
@@ -44,12 +45,40 @@ fn a_ddx_through_a_chosen_closure_takes_the_tangent_of_what_it_captured() {
 }
 
 #[test]
+fn a_ddx_through_a_closure_that_captured_a_function_is_the_slope_of_the_function() {
+    // `captured_function_derivative.msl`, at y = 0.7 and y = -0.7, the closures written there. `3 y^2` above 0 and `y^2` below: 6 y and
+    // 2 y, for a name and for a param; with `2 y^2` added, 10 y and 4 y; `3 y^2` and `2 y^2`, 6 y and 4 y; a captured closure, `2 y^3`
+    // and `y^2`, 6 y^2 and 2 y, and `2 y^3` both ways when the choice was made before; second order, 6 and 2. A closure that wraps itself
+    // twice: `3 y^4`, 12 y^3; with `2 y^4`, 20 y^3; second order, 36 y^2. A recursion: `9 y^3`, 27 y^2; `3 y^2 + 2 y^2`, 10 y
+    let rows = [(4.2, -1.4), (4.2, -1.4), (7.0, -2.8), (4.2, -2.8), (2.94, -1.4), (2.94, 2.94), (6.0, 2.0), (4.116, -4.116), (6.86, -6.86), (17.64, 17.64), (13.23, 13.23), (7.0, -7.0)];
+    let names: Vec<String> = (0..rows.len()).map(|at| format!("c.o[{at}]")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let high = RUN.operating_point("captured_function_derivative.msl", "High", &names);
+    let low = RUN.operating_point("captured_function_derivative.msl", "Low", &names);
+    for ((name, (above, below)), (high, low)) in names.into_iter().zip(rows).zip(high.into_iter().zip(low)) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("captured function at 0.7 V", name, Coordinate::OperatingPoint), above, high);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("captured function at -0.7 V", name, Coordinate::OperatingPoint), below, low);
+    }
+}
+
+#[test]
 fn a_ddx_of_every_order_goes_through_a_closure_that_wraps_itself_in_the_block() {
     // `self_wrapped_block_derivative.msl` at y = 0.7: `y^4`, so 4 y^3 = 1.372, 12 y^2 = 5.88 and 24 y = 16.8
     let names = ["c.o[0]", "c.o[1]", "c.o[2]"];
     let seen = RUN.operating_point("self_wrapped_block_derivative.msl", "Top", &names);
     for ((name, expected), seen) in names.into_iter().zip([1.372, 5.88, 16.8]).zip(seen) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("a closure that wraps itself, by order", name, Coordinate::OperatingPoint), expected, seen);
+    }
+}
+
+#[test]
+fn a_ddx_through_a_captured_function_the_run_chose_is_refused_and_never_zero() {
+    // §14.2.3, the refusal of a call: two named functions reach the call and no closure is among them, so there is no tangent to call
+    let project = ParityProject::new(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/captured_function_derivative.msl"));
+    for top in ["RefusedTop", "RefusedWrappedTop"] {
+        let Err(refused) = project.compile(top) else { panic!("{top} compiles") };
+        let codes: Vec<String> = refused.diagnostics.iter().map(|found| found.diagnostic.code.to_string()).collect();
+        assert_eq!(codes, ["E0459"], "{top}");
     }
 }
 

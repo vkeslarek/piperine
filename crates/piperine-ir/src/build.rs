@@ -10,6 +10,7 @@ pub use error::BuildError;
 
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
+use crate::differentiate::GivenFunctions;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
@@ -173,8 +174,9 @@ pub struct IrBuilder {
     texts: Vec<String>,
     /// The merges `merge_nodes` asked for, applied by `finish`.
     union: NodeUnion,
-    /// The tangent function of each function the differentiation made or is making.
-    tangents: BTreeMap<FunctionId, FunctionId>,
+    /// The tangent function of each function the differentiation made or is making, one for each set of functions the function is known
+    /// to be given.
+    tangents: BTreeMap<(FunctionId, GivenFunctions), FunctionId>,
     /// The function that gives the zero tangent of each enum that holds a value of itself.
     zero_tangents: BTreeMap<IrTypeId, FunctionId>,
     /// Where each name stands among the named `let`s of each body that lists one.
@@ -718,17 +720,23 @@ impl IrBuilder {
         self.function_data(id).map(|function| function.body)
     }
 
-    /// The tangent function of `function` the differentiation made or is making (`None` when none is made).
+    /// The tangent function of `function` the differentiation made or is making (`None` when none is made), for calls that are not known
+    /// to give it a function.
     pub fn tangent_function(&self, function: FunctionId) -> Option<FunctionId> {
-        self.tangents.get(&function).copied()
+        self.tangent_function_given(&(function, GivenFunctions::new()))
     }
 
-    /// Begins the tangent function of `function` before its body is written, so that a call of it inside its own body
-    /// (a recursive function, or two that call each other) has a function to target: it is `spec` with a placeholder
-    /// body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
-    pub(crate) fn begin_tangent(&mut self, function: FunctionId, spec: BuildFunctionSpec) -> FunctionId {
+    /// The tangent function made for the calls that give the function of `call` the functions beside it.
+    pub(crate) fn tangent_function_given(&self, call: &(FunctionId, GivenFunctions)) -> Option<FunctionId> {
+        self.tangents.get(call).copied()
+    }
+
+    /// Begins the tangent function of the function of `call`, for the functions beside it, before its body is written, so
+    /// that a call of it inside its own body (a recursive function, or two that call each other) has a function to target:
+    /// it is `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
+    pub(crate) fn begin_tangent(&mut self, call: (FunctionId, GivenFunctions), spec: BuildFunctionSpec) -> FunctionId {
         let reserved = self.function(spec);
-        self.tangents.insert(function, reserved);
+        self.tangents.insert(call, reserved);
         reserved
     }
 
@@ -757,10 +765,10 @@ impl IrBuilder {
         data.body = body;
     }
 
-    /// Drops the tangent function of `function` whose making failed: the reservation is forgotten, and the design is
+    /// Drops the tangent function of `call` whose making failed: the reservation is forgotten, and the design is
     /// not built from a differentiation that failed.
-    pub(crate) fn abandon_tangent(&mut self, function: FunctionId) {
-        self.tangents.remove(&function);
+    pub(crate) fn abandon_tangent(&mut self, call: &(FunctionId, GivenFunctions)) {
+        self.tangents.remove(call);
     }
 
     /// Adds a statement to the IR and returns its id.

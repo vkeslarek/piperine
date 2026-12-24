@@ -22,6 +22,7 @@ use crate::model::{Expression, IrOrigin, Local, Projection, Statement, ValueType
 use super::block::Written;
 use super::need::TangentNeed;
 use super::point::HeldAtPoint;
+use super::given_functions::CarriedFunctions;
 use super::shape::{Part, Tangent, TangentShape};
 use super::widening::{LoopResult, PairLocal, Widening};
 use super::{Differentiation, NotDifferentiable};
@@ -100,6 +101,10 @@ struct Scan {
     per_call: BTreeMap<u32, usize>,
     /// The bodies of the closures met, scanned as code that runs once per call.
     closures: Vec<ExpressionId>,
+    /// Every value a statement gives each local.
+    writes: BTreeMap<u32, Vec<ExpressionId>>,
+    /// The locals no statement gives their first value: the params of the closures and what the arms of a dispatch bind.
+    given: BTreeSet<u32>,
 }
 
 impl Scan {
@@ -114,9 +119,13 @@ impl Scan {
             if let Expression::Closure { params, body } = kind {
                 for param in params {
                     self.per_call.entry(*param).or_default();
+                    self.given.insert(*param);
                 }
                 self.closures.push(*body);
                 continue;
+            }
+            if let Expression::Dispatch { arms, .. } = kind {
+                self.given.extend(arms.iter().flat_map(|arm| &arm.environment));
             }
             open.extend(kind.operands());
             for statement in kind.statements() {
@@ -131,13 +140,15 @@ impl Scan {
         match builder.statement_kind(statement) {
             Some(Statement::Let { local, initial_value }) => {
                 self.values.insert(*local, *initial_value);
+                self.writes.entry(*local).or_default().push(*initial_value);
                 *self.bindings.entry(*local).or_default() += if repeated { 2 } else { 1 };
                 if repeated {
                     *self.per_call.entry(*local).or_default() += 1;
                 }
             }
-            Some(Statement::Assign { place, .. }) => {
+            Some(Statement::Assign { place, value, .. }) => {
                 self.held.insert(place.local);
+                self.writes.entry(place.local).or_default().push(*value);
             }
             _ => {}
         }
@@ -156,6 +167,11 @@ pub(crate) struct TangentFrame {
     /// The function value each local is bound to, by the `let` that bound it, when the differentiator can name its leaves
     /// (`dispatch`): a call of the local runs the leaf it holds where it stands.
     pub(crate) function_values: BTreeMap<u32, ExpressionId>,
+    /// Every value a statement of the code gives each local (`given_functions`).
+    pub(crate) writes: BTreeMap<u32, Vec<ExpressionId>>,
+    /// The functions each local no statement gives its first value may hold, a param or what an arm of a dispatch binds; `None` where
+    /// they are not known.
+    pub(crate) given: BTreeMap<u32, Option<CarriedFunctions>>,
     /// The locals written more than once (assigned, declared mutable, or bound by more than one `let`): their tangent
     /// is held in a local from their first binding, zero or not.
     held: BTreeSet<u32>,
@@ -264,7 +280,7 @@ impl TangentFrame {
 
     /// The frame of `kind` with the locals `locals`, its held locals found in `prefix` and in `body`.
     fn scanned(builder: &IrBuilder, kind: FrameKind, locals: Vec<Local>, prefix: &[StatementId], body: Option<ExpressionId>) -> Self {
-        let mut scan = Scan { bindings: BTreeMap::new(), values: BTreeMap::new(), held: locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect(), per_call: BTreeMap::new(), closures: Vec::new() };
+        let mut scan = Scan { bindings: BTreeMap::new(), values: BTreeMap::new(), held: locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect(), per_call: BTreeMap::new(), closures: Vec::new(), writes: BTreeMap::new(), given: BTreeSet::new() };
         let mut open: Vec<ExpressionId> = body.into_iter().collect();
         for statement in prefix {
             scan.note_statement(builder, *statement, false, &mut open);
@@ -281,7 +297,7 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: TangentNeed::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), writes: scan.writes, given: scan.given.into_iter().map(|local| (local, None)).collect(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: TangentNeed::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
     /// Adds what the code `body` says of the locals from `first` on, which the walk just added for it.
@@ -292,6 +308,8 @@ impl TangentFrame {
         self.per_call.extend(added.per_call);
         self.bound.extend(added.bound);
         self.values.extend(added.values);
+        self.writes.extend(added.writes);
+        self.given.extend(added.given);
     }
 
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.

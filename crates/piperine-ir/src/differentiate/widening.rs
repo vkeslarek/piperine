@@ -181,7 +181,7 @@ impl Differentiation<'_> {
         }
         self.code()?.closure_exits.push(ReturnExit::Widened(Rc::clone(widening)));
         for (variant, arm) in arms.iter().enumerate() {
-            let lets = self.arm_captures(held, variant as u32, arm, origin)?;
+            let lets = self.arm_captures((chosen, held), variant as u32, arm, origin)?;
             self.widen_arm(lets, arm.body, widening)?;
         }
         self.code()?.closure_exits.pop();
@@ -194,6 +194,7 @@ impl Differentiation<'_> {
         let pair = self.fresh_local("pair$".into(), pair_type, false, origin)?;
         self.write(Statement::Let { local: pair, initial_value: call }, origin)?;
         let frame = self.code()?;
+        frame.writes.entry(pair).or_default().push(call);
         frame.pairs.insert(pair, PairLocal { called });
         frame.deferred_parts.insert((pair, 1));
         frame.written_tangents.parts.insert((pair, 0), Some((pair, 1)));
