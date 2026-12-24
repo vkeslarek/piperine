@@ -196,3 +196,44 @@ fn add_outside_a_package_exits_1_naming_the_manifest() {
     assert!(err.contains("E0170") && err.contains("Piperine.toml"), "{err}");
     assert_eq!(PiperineProcess::text(&out.stdout), "");
 }
+
+#[test]
+fn remove_drops_the_entry_and_its_lockfile_entries() {
+    // CLP-02 AC 8 and 10: the header stays, the lockfile no longer names the package
+    let family = PackageFamily::with_app("");
+    let url = family.repository("lib", "lib");
+    family.done(&["add", "--git", &url]);
+    assert!(family.read("Piperine.lock").contains("name = \"lib\""));
+    assert_eq!(family.done(&["remove", "lib"]), "removed lib\n");
+    let (manifest, lockfile) = family.files();
+    assert!(manifest.contains("[dependencies]") && !manifest.contains("lib ="), "{manifest}");
+    assert_eq!(lockfile, "version = 1\n");
+}
+
+#[test]
+fn remove_of_an_absent_name_exits_1_listing_the_dependencies() {
+    // CLP-02 AC 9
+    let family = PackageFamily::with_app("\n[dependencies]\nparts = { path = \"../parts\" }\n");
+    family.package("parts", "parts", "");
+    let before = family.read("Piperine.toml");
+    let err = family.refused(&["remove", "gamma"], 1);
+    assert!(err.contains("P0010") && err.contains("`gamma` is not a dependency of `app`: its dependencies are `parts`"), "{err}");
+    assert_eq!(family.read("Piperine.toml"), before);
+}
+
+#[test]
+fn add_then_remove_leaves_the_manifest_of_the_buck_byte_identical() {
+    // A16: the buck's manifest has an empty `[dependencies]`, comments and run tables after it
+    let family = PackageFamily::with_app("");
+    family.package("parts", "parts", "");
+    let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck");
+    let copy = family.base.join("buck");
+    std::fs::create_dir_all(&copy).expect("the copy");
+    std::fs::copy(buck.join("Piperine.toml"), copy.join("Piperine.toml")).expect("the manifest");
+    ProjectDirectory::copy(&buck.join("src"), &copy.join("src"));
+    let before = std::fs::read(copy.join("Piperine.toml")).expect("the manifest");
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&copy, &["add", "--path", "../parts"]));
+    assert_ne!(std::fs::read(copy.join("Piperine.toml")).expect("the manifest"), before);
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&copy, &["remove", "parts"]));
+    assert_eq!(std::fs::read(copy.join("Piperine.toml")).expect("the manifest"), before);
+}
