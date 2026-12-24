@@ -865,13 +865,20 @@ impl ExpressionTyping<'_, '_> {
         Some(ret)
     }
 
+    /// The trait an `impl` of which leaves the method of the row `row` to the core (`extern "intrinsic"`).
+    fn trait_of_row(&self, row: CalleeMethod) -> Option<DeclarationId> {
+        let design = self.state.design;
+        let leaves = |entry: DeclarationId| design.declaration_data(entry).children.iter().any(|item| design.language_items().item(*item).and_then(IntrinsicBinding::method) == Some(row));
+        self.state.traits.impls().iter().filter(|entry| leaves(entry.declaration)).find_map(|entry| entry.trait_declaration)
+    }
+
     /// `E0161` for the call `expr` of `function`, the `rev` of the trait of the reversible iterators, on `recv_ty`, an iterator that cannot
     /// run backwards: the `impl` it needs is missing, and the message names it (H.7 rule 3).
     fn iterator_runs_forward_only(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType) -> Option<CheckedType> {
         let design = self.state.design;
         let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        // the trait the `impl` is of, or the trait that declares the method
-        let trait_name = self.trait_of_function(function).map_or_else(String::new, named);
+        // the trait of the method, or, for the inherent `rev`, the one whose `impl` leaves the same row to the core
+        let trait_name = self.trait_of_function(function).or_else(|| self.trait_of_row(CalleeMethod::IteratorRev)).map_or_else(String::new, named);
         let CheckedType::Iterator { element, .. } = recv_ty else { return None };
         let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
         // at the name, as every refusal of a method is
