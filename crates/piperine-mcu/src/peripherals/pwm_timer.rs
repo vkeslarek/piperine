@@ -214,7 +214,8 @@ impl PwmTimer {
         }
         self.timing = Some(timing);
         self.reconfigured = true;
-        let waited = self.listeners.iter().map(|(schedule, _)| schedule.event).chain(self.raised.borrow().iter().map(|schedule| schedule.event));
+        let raised = self.raised.borrow();
+        let waited = self.listeners.iter().map(|(schedule, _)| schedule.event).chain(raised.iter().map(|schedule| schedule.event));
         waited.for_each(|event| self.check_event(event));
     }
 
