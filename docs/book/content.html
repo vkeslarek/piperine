@@ -29421,7 +29421,7 @@ optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed",
 
 <div class="callout status">
   <p class="callout-label">Draft: what was run, and what was not</p>
-  <p>This part is a draft, written from the design of the toolkit before its tests ran together. Since then its listings were compiled and most of them were run, with the simulator of the toolkit's branch. <strong>Run, and shown with their real output:</strong> the blink, the button and the meter of chapters 40 and 41, the thermometer of chapter 42 with both pull-ups and with the timeout, the watchdog and the two tasks of chapter 43, and the bench supply of chapter 44 with both sets of gains, and once more with a load that steps. <strong>Not run:</strong> the load that is too heavy (chapter 40), the break input as this part's listing writes it (chapter 41), the serial echoes of chapter 43 (they compile, and the run of the tasks sent the echo no byte), the table of <code>piperine-mcu limits</code> and the isolated firmware (chapter 43), and everything of the ESP32: that half was never compiled. A block with no run behind it is marked <strong>Expected, not run yet</strong>.</p>
+  <p>This part is a draft, written from the design of the toolkit before its tests ran together. Since then its listings were compiled and most of them were run, with the simulator of the toolkit's branch. <strong>Run, and shown with their real output:</strong> the blink, the button, the load that is too heavy, the meter and the break input of chapters 40 and 41, the thermometer of chapter 42 with both pull-ups and with the timeout, the watchdog and the two tasks of chapter 43, and the bench supply of chapter 44 with both sets of gains, and once more with a load that steps. <strong>Not run:</strong> the serial echoes of chapter 43 (they compile, and the run of the tasks sent the echo no byte), the table of <code>piperine-mcu limits</code> and the isolated firmware (chapter 43), and everything of the ESP32: that half was never compiled. A block with no run behind it is marked <strong>Expected, not run yet</strong>.</p>
 </div>
 
 <div class="callout goal">
@@ -29453,7 +29453,7 @@ optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed",
 
 <p>The first firmware toggles one pin every millisecond. It lives in a crate of its own, <code>blink-firmware</code>:</p>
 
-<pre data-lang="rust">//! Toggles one pin every millisecond.
+<pre data-lang="rust" data-mcu-run="built">//! Toggles one pin every millisecond.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -29487,7 +29487,7 @@ impl Blink {
 
 <p>The second crate, <code>blink-sim</code>, is the glue. It is built as a <strong>dynamic library</strong>, a file the simulator loads while it runs (<code>crate-type = ["cdylib"]</code> in its <code>Cargo.toml</code>):</p>
 
-<pre data-lang="rust">//! The simulator's target: the blink on the generic chip.
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target: the blink on the generic chip.
 
 use blink_firmware::Blink;
 use piperine_embedded::{ChipDescription, PinId};
@@ -29647,22 +29647,49 @@ time         Board.chip.gpio0
 
 <h3>Too much current</h3>
 
-<p>Change the load of the blink to 100&nbsp;Ω and the board is wrong in a way a logic simulator cannot see. The driver now sees 125&nbsp;Ω in all: 3.3&nbsp;V&nbsp;/&nbsp;125&nbsp;Ω is 26&nbsp;mA, and the pad allows 20&nbsp;mA (<code>imax</code>). The pad watches its own driver's current. When the current has stayed over the limit for 1&nbsp;µs (<code>timax</code>), the pad fails the run with a <code>require</code> named <code>overcurrent</code>, and writes a record with the current and the limit.</p>
+<p>Change the load of the blink to 100&nbsp;Ω and the board is wrong in a way a logic simulator cannot see. The driver now sees 125&nbsp;Ω in all: 3.3&nbsp;V&nbsp;/&nbsp;125&nbsp;Ω is 26&nbsp;mA, and the pad allows 20&nbsp;mA (<code>imax</code>). The pad watches its own driver's current. When the current has stayed over the limit for 1&nbsp;µs (<code>timax</code>), a <code>require</code> named <code>overcurrent</code> fails, and the pad writes a record with the current and the limit.</p>
 
-<p><strong>Expected, not run yet.</strong> By the pad model, about 1&nbsp;µs after the first rise of the pin the run stops with a failed check named <code>overcurrent</code>, and its record holds a current of about 26&nbsp;mA against a limit of 20&nbsp;mA.</p>
+<p>The same run with that load, <code>piperine run blink --print chip.gpio0 --print-step 0.5e-3</code>, ends like this:</p>
+
+<pre data-lang="text" data-mcu-output="overcurrent">run blink: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=9876 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=256 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@2.007576e-6 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
+@2.007576e-6 Board.mcu.chip.cells[0] overcurrent amperes=-2.640000e-2 limit=2.000000e-2
+@2.004008e-3 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
+@2.004008e-3 Board.mcu.chip.cells[0] overcurrent amperes=-2.640000e-2 limit=2.000000e-2
+@4.006008e-3 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
+@4.006008e-3 Board.mcu.chip.cells[0] overcurrent amperes=-2.640000e-2 limit=2.000000e-2
+
+time         Board.chip.gpio0
+0.000000e0   0.000000e0
+5.000000e-4  2.640000e0
+1.000000e-3  2.640000e0
+1.500000e-3  5.284752e-15
+2.000000e-3  5.284488e-15
+2.500000e-3  2.640000e0
+3.000000e-3  2.640000e0
+3.500000e-3  1.056845e-14
+4.000000e-3  1.056792e-14
+4.500000e-3  2.640000e0
+5.000000e-3  2.640000e0</pre>
+
+<p>A failed <code>require</code> is recorded and does not stop the transient: the run goes on to its stop time. The check fails once at every rise of the pin, about 1&nbsp;µs after it, with 26.4&nbsp;mA against a limit of 20&nbsp;mA (negative in the record, since the current leaves the pin). The table shows the high level fallen to 2.64&nbsp;V.</p>
 
 <p>Why wait 1&nbsp;µs? Because short peaks are normal. Every time a pin charges the capacitance of a trace, or pulls a bus line down, the current is high for some nanoseconds. A check with no delay would fail every healthy board. One microsecond lets the edges through and catches the load that is simply too heavy.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistake</p>
-  <p>Driving an LED or a relay straight from a pin "because it worked on the dev board". The simulated pad has the same limit as the datasheet's absolute maximum, and it fails the run by name. Put the transistor in the circuit, as you would on the real board.</p>
+  <p>Driving an LED or a relay straight from a pin "because it worked on the dev board". The simulated pad has the same limit as the datasheet's absolute maximum, and its failed check names it. Put the transistor in the circuit, as you would on the real board.</p>
 </div>
 
 <h3>Reading a pin</h3>
 
 <p>Inputs use the same pad. This firmware lights the LED while a button is pressed. The button connects the pin to ground, and the pad's pull-up holds it high otherwise:</p>
 
-<pre data-lang="rust">use piperine_embedded::hal::digital::{InputPin, OutputPin};
+<pre data-lang="rust" data-mcu-run="built">use piperine_embedded::hal::digital::{InputPin, OutputPin};
 use piperine_embedded::{Level, PinId, ProvidesGpio, Pull};
 
 /// Lights a LED while a button is held.
@@ -29753,7 +29780,7 @@ time         Board.chip.gpio1  Board.chip.gpio0
 
 <p>An <strong>ADC</strong>, analog-to-digital converter, turns a voltage on a pin into a number, the <strong>code</strong>. Start small: a firmware that reads one pin and prints the code.</p>
 
-<pre data-lang="rust">use core::fmt::Write;
+<pre data-lang="rust" data-mcu-run="built">use core::fmt::Write;
 
 use piperine_embedded::adc::{AdcConfig, OneShot};
 use piperine_embedded::hal::delay::DelayNs;
@@ -29884,7 +29911,7 @@ analog for SynchronousBuck {
 
 <p>So the two commands are not two independent PWM pins. They are one <strong>leg</strong>: a complementary pair, where one command falls, both stay off for a short <strong>dead time</strong>, and only then the other rises. A <strong>power PWM</strong> is a timer that drives legs. Asking for one looks like this:</p>
 
-<pre data-lang="rust">let modulator = PowerPwmConfig::default()
+<pre data-lang="rust" data-mcu-run="built">let modulator = PowerPwmConfig::default()
     .with_frequency(Hertz::kilo(200))
     .with_alignment(Alignment::Centre)
     .with_dead_time(DeadTime::symmetric_ns(50))
@@ -29908,7 +29935,7 @@ let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &modulator).expect("the 
 
 <p>Now the loop. Its arithmetic has nothing to do with hardware, so it lives alone, where a plain unit test can reach it:</p>
 
-<pre data-lang="rust">/// A PI controller in integers, over the code of the ADC.
+<pre data-lang="rust" data-mcu-run="built">/// A PI controller in integers, over the code of the ADC.
 pub struct VoltageLoop {
     /// The code to hold.
     target: u16,
@@ -29945,7 +29972,7 @@ impl VoltageLoop {
 
 <p>The firmware has to call <code>step</code> once per measurement, and to measure at the quiet instant. The timer raises an <strong>interrupt</strong> at the centre of each period: the chip stops what it is doing and calls a function of the firmware, the handler. Here the handler only sets a flag, and the main loop does the work:</p>
 
-<pre data-lang="rust">/// Set by the interrupt at the centre of a period.
+<pre data-lang="rust" data-mcu-run="built">/// Set by the interrupt at the centre of a period.
 static CENTRE: AtomicBool = AtomicBool::new(false);
 
 // ... inside the firmware, after the PWM, the ADC input and the loop are made:
@@ -30110,7 +30137,7 @@ loop {
 
 <p>A loop is the slow way to react. When the current through a switch runs away, waiting for the next measurement is too late. Power PWM timers therefore have a <strong>break input</strong>: a pin wired to a comparator on the board. When that pin goes to its active level, the timer itself puts every leg in its idle state (both switches off), at once, with no firmware involved. This is called a <strong>trip</strong>.</p>
 
-<pre data-lang="rust">let trip = BreakConfig::at(wiring.overcurrent).with_active(Level::High).with_filter_ns(200);
+<pre data-lang="rust" data-mcu-run="built">let trip = BreakConfig::at(wiring.overcurrent).with_active(Level::High).with_filter_ns(200);
 chip.break_input(&mut pwm, &trip).expect("the break pin");
 
 // ... later, in the loop:
@@ -30122,6 +30149,52 @@ if pwm.tripped() {
 <p>The filter ignores pulses shorter than 200&nbsp;ns, so a switching spike does not trip the stage. After a trip the outputs stay off until the firmware calls <code>clear</code>.</p>
 
 <p>In the simulation the trip happens at the instant the comparator's output crosses the pad's threshold, in the circuit's time, not at the firmware's next call. To make that exact, the simulator keeps the firmware and the circuit in step for as long as a break input is enabled. Chapter 43 says what that costs.</p>
+
+<p>Here it is run. A firmware holds a duty of a half with the two listings above, and looks at <code>tripped</code> every 10&nbsp;µs. On the board a conductance to the supply plays the comparator: it closes at 30&nbsp;µs and opens at 60&nbsp;µs, on pin 4, which a resistor holds low the rest of the time. The board is the lone file <code>break.msl</code>:</p>
+
+<pre data-lang="sh">piperine run break.msl --top Board --analysis transient --stop 70e-6 --print chip.gpio4 --print chip.gpio18 --print chip.gpio19 --print-step 2.5e-6</pre>
+
+<pre data-lang="text" data-mcu-output="break">run break: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=16006 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=1904 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@3.700000e-5 Board.mcu.chip.core serial text="tripped"
+@5.000000e-5 Board.mcu.chip.core serial text="tripped"
+@6.300000e-5 Board.mcu.chip.core serial text="tripped"
+
+time         Board.chip.gpio4  Board.chip.gpio18  Board.chip.gpio19
+0.000000e0   3.299967e-5       0.000000e0         0.000000e0
+2.500000e-6  3.299967e-5       0.000000e0         0.000000e0
+5.000000e-6  3.299967e-5       0.000000e0         3.291771e0
+7.500000e-6  3.299967e-5       3.291771e0         0.000000e0
+1.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+1.250000e-5  3.299967e-5       3.291771e0         0.000000e0
+1.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+1.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+2.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+2.250000e-5  3.299967e-5       3.291771e0         0.000000e0
+2.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+2.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+3.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+3.250000e-5  3.267327e0        0.000000e0         0.000000e0
+3.500000e-5  3.267327e0        0.000000e0         0.000000e0
+3.750000e-5  3.267327e0        0.000000e0         0.000000e0
+4.000000e-5  3.267327e0        0.000000e0         0.000000e0
+4.250000e-5  3.267327e0        0.000000e0         0.000000e0
+4.500000e-5  3.267327e0        0.000000e0         0.000000e0
+4.750000e-5  3.267327e0        0.000000e0         0.000000e0
+5.000000e-5  3.267327e0        0.000000e0         0.000000e0
+5.250000e-5  3.267327e0        0.000000e0         0.000000e0
+5.500000e-5  3.267327e0        0.000000e0         0.000000e0
+5.750000e-5  3.267327e0        0.000000e0         0.000000e0
+6.000000e-5  3.267327e0        0.000000e0         0.000000e0
+6.250000e-5  3.299967e-5       0.000000e0         0.000000e0
+6.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+6.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+7.000000e-5  3.299967e-5       0.000000e0         3.291771e0</pre>
+
+<p>The two gates switch in turn until 30&nbsp;µs. From the first sample after the comparator closes, at 32.5&nbsp;µs, both rest low. The firmware sees the trip at its next look, 37&nbsp;µs, and calls <code>clear</code>, but the pin is still high, so the stage trips again at once. It prints <code>tripped</code> three times, and the gates switch again only after the comparator opens at 60&nbsp;µs.</p>
 
 <p>The capability is <code>ProvidesBreakInput</code>, and it is a good example of a chip that lacks one. The support crate of the ESP32 does not give it, because the library under it does not implement the chip's fault input yet. A firmware that asks for a break input therefore does not build for that chip, and the bench supply of chapter 44 does not use one: it turns its outputs off from the loop, when the sensor reads too hot. That is slower than a trip, and the text there says so.</p>
 
@@ -30149,7 +30222,7 @@ if pwm.tripped() {
 
 <p>The sensor is an SHT4x, which measures temperature and humidity. The Rust community has a driver for it, the crate <code>sht4x</code>, written against <code>embedded-hal</code>. The firmware uses it as it is published:</p>
 
-<pre data-lang="rust">use core::fmt::Write;
+<pre data-lang="rust" data-mcu-run="built">use core::fmt::Write;
 
 use piperine_embedded::bus::{I2cConfig, I2cPins};
 use piperine_embedded::hal::delay::DelayNs;
@@ -30235,7 +30308,7 @@ digital for Sht4xModel {
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@6.001578e-5 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@6.001576e-5 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
 @9.059452e-3 Board.mcu.chip.core limits host=1504 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @9.256753e-3 Board.mcu.chip.core serial text="t=41498"
 @9.257316e-3 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
@@ -30273,7 +30346,7 @@ time         Board.chip.gpio22
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@2.894562e-4 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@2.894561e-4 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
 @9.277421e-3 Board.mcu.chip.core limits host=1504 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @1.020893e-2 Board.mcu.chip.core serial text="t=41498"
 @1.022097e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
@@ -30282,7 +30355,7 @@ time         Board.chip.gpio22
 time         Board.chip.gpio22
 0.000000e0   3.299999e0
 5.000000e-3  3.299999e0
-1.000000e-2  1.795046e0
+1.000000e-2  1.794689e0
 1.500000e-2  3.299999e0
 2.000000e-2  3.299999e0
 2.500000e-2  3.299999e0</pre>
@@ -30293,7 +30366,7 @@ time         Board.chip.gpio22
 
 <p>A careful firmware does not wait for ever on a wire. The controller's configuration has a <strong>timeout</strong>: how long it waits for the clock to come up before it reports a fault.</p>
 
-<pre data-lang="rust">let config = I2cConfig::default().with_frequency(Hertz::kilo(400)).with_timeout_us(10);</pre>
+<pre data-lang="rust" data-mcu-run="built">let config = I2cConfig::default().with_frequency(Hertz::kilo(400)).with_timeout_us(10);</pre>
 
 <p>With 4.7&nbsp;kΩ the clock is up in 0.57&nbsp;µs and nothing changes. With 100&nbsp;kΩ it takes 12&nbsp;µs, the 10&nbsp;µs run out first, and the controller gives the driver a bus error. The driver passes it up as its own error, and the firmware of this chapter prints <code>t=?</code>.</p>
 
@@ -30335,7 +30408,7 @@ time         Board.chip.gpio22
 
 <p><strong>SPI</strong> has a clock, a data wire in each direction, and a <strong>select</strong> wire per part. <code>embedded-hal</code> splits it in two: the chip gives the bus, and the select pin is handled by a small community crate, <code>embedded-hal-bus</code>. So a memory chip is reached like this, with nothing of ours between the bus and its driver:</p>
 
-<pre data-lang="rust">let bus = chip.spi(wiring.flash, &SpiConfig::default().with_mode(MODE_0).with_frequency(Hertz::mega(8))).expect("the SPI bus");
+<pre data-lang="rust" data-mcu-run="built">let bus = chip.spi(wiring.flash, &SpiConfig::default().with_mode(MODE_0).with_frequency(Hertz::mega(8))).expect("the SPI bus");
 let select = chip.output(wiring.flash_select, Level::High).expect("the select pin");
 let device = ExclusiveDevice::new(bus, select, chip.delay()).expect("the select pin goes high");</pre>
 
@@ -30390,7 +30463,7 @@ let device = ExclusiveDevice::new(bus, select, chip.delay()).expect("the select 
 
 <p><strong>Blocking.</strong> The call returns when there is something:</p>
 
-<pre data-lang="rust">let mut port = chip.uart(pins, &UartConfig::default().with_baud(115_200)).expect("the port is free");
+<pre data-lang="rust" data-mcu-run="built">let mut port = chip.uart(pins, &UartConfig::default().with_baud(115_200)).expect("the port is free");
 let mut buffer = [0_u8; 8];
 loop {
     let count = port.read(&mut buffer).expect("a byte with no fault");
@@ -30401,7 +30474,7 @@ loop {
 
 <p><strong>Polled.</strong> The call returns at once, with a byte or with "nothing yet" (<code>WouldBlock</code>), and the firmware comes back later. This is the <code>nb</code> style:</p>
 
-<pre data-lang="rust">loop {
+<pre data-lang="rust" data-mcu-run="built">loop {
     match serial::Read::read(&mut receiver) {
         Ok(byte) => serial::Write::write(&mut sender, byte).expect("the sender has room"),
         Err(nb::Error::WouldBlock) => blink.step(),          // do something else
@@ -30413,7 +30486,7 @@ loop {
 
 <p><strong>Interrupts.</strong> The firmware registers a handler, and the chip calls it when the byte is there:</p>
 
-<pre data-lang="rust">let received = InterruptSource::Received(pins.port);
+<pre data-lang="rust" data-mcu-run="built">let received = InterruptSource::Received(pins.port);
 chip.interrupts().on(received, Echo::on_byte);
 chip.interrupts().enable(received);
 loop {
@@ -30426,7 +30499,7 @@ loop {
 
 <p>The fourth way is the one newer firmware is written in. With <strong>async</strong>, a wait is written with <code>.await</code>, and several <strong>tasks</strong> take turns on one stack: when one waits, another runs.</p>
 
-<pre data-lang="rust">let echo = async move {
+<pre data-lang="rust" data-mcu-run="built">let echo = async move {
     let mut buffer = [0; 8];
     loop {
         let count = io_async::Read::read(&mut uart, &mut buffer).await.expect("a byte with no fault");
@@ -30482,7 +30555,7 @@ time         Board.chip.gpio0
 
 <p>Firmware hangs: a loop waits for a flag that never comes. Chips have a <strong>watchdog</strong> for this, a timer that resets the chip unless the firmware restarts it in time, which is called feeding it:</p>
 
-<pre data-lang="rust">let mut watchdog = chip.watchdog(Duration::milliseconds(50)).expect("the chip has a watchdog");
+<pre data-lang="rust" data-mcu-run="built">let mut watchdog = chip.watchdog(Duration::milliseconds(50)).expect("the chip has a watchdog");
 loop {
     control.run_once();
     watchdog.feed();
@@ -30503,7 +30576,7 @@ loop {
 @6.000200e-2 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @6.000200e-2 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
 @6.000200e-2 Board.mcu.chip.core limits host=288 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@6.000200e-2 Board.mcu.chip.core reset cause="watchdog" statics="kept"
+@6.000200e-2 Board.mcu.chip.core reset cause="watchdog" statics="cleared"
 
 time         Board.chip.gpio0
 0.000000e0   3.219512e0
@@ -30526,23 +30599,22 @@ time         Board.chip.gpio0
 
 <p>The board's behavior during that moment is the reason to simulate it. With every pin released, what holds the gate of the power switch low? If the answer is "nothing", the simulation shows the stage doing whatever its floating input allows, and the fix is a pull-down resistor on the board.</p>
 
-<div class="callout status">
-  <p class="callout-label">Not claimed: statics after a reset</p>
-  <p>The last field of that record, <code>statics="kept"</code>, is a warning. A real chip that resets starts clean: every <code>static</code> variable of the program has its initial value again. In the simulator the firmware is a library inside the simulator's process, and restarting it runs the entry again <em>without</em> reloading the library, so its <code>static</code> variables <strong>keep what they held</strong>. A firmware that relies on a counter being zero after a watchdog reset will behave differently here and on the chip. The record says <code>kept</code> each time so that you cannot miss it. The next section has the way out.</p>
-</div>
+<p>The firmware starts clean, too. Say it counts its starts in a <code>static</code> variable that begins at zero: after the watchdog reset the count is zero again, as on a chip. The last field of the record says so, <code>statics="cleared"</code>. Each chip and each run has its own <code>static</code> variables, so two chips with the same firmware share none.</p>
 
 <p>There is a second, different guard with a similar name. A firmware can hang in a loop that never calls the chip at all. Then its time never advances and the simulation would wait for ever. The param <code>watchdog</code> of the firmware's module is a limit in seconds of <em>your</em> clock, 10 by default: if the firmware does not come back to the simulator within that time, the run fails and says so. This one is about the simulation not freezing. It has nothing to do with the chip's watchdog.</p>
 
 <h3>A firmware in its own process</h3>
 
-<p>Both problems, statics that survive and a hang that cannot be stopped cleanly, have one cure. The params of the firmware's module are written in its declaration:</p>
+<p>Take that loop that never calls the chip. The simulator cannot stop it inside its own process: the run fails at the time limit, and the loop goes on holding one processor core until the program ends. A firmware in a process of its own can simply be ended. The params of the firmware's module are written in its declaration:</p>
 
 <pre data-lang="msl">#[link("../../target/debug/libbench_supply_sim.so")]
 extern "cosim" module BenchSupply(io: McuIo) {
     isolated: bool = true;
 }</pre>
 
-<p>With <code>isolated</code>, the firmware runs in a <strong>process of its own</strong>, started by the simulator, and the two talk over a private channel. A reset then ends that process and starts a new one, so statics are cleared, as on a chip, and the record says <code>cleared</code>. A firmware that hangs is simply ended. The results of a run are meant to be the same either way, to the last bit. The price is speed: every meeting between firmware and circuit is now a message between two processes. Isolation works on Linux, and elsewhere the run is refused with a message that says so.</p>
+<p>With <code>isolated</code>, the firmware runs in a <strong>process of its own</strong>, started by the simulator, and the two talk over a private channel. A reset then ends that process and starts a new one, and a firmware that hangs is ended with it. The results of a run are meant to be the same either way, to the last bit. The price is speed: every meeting between firmware and circuit is now a message between two processes. Isolation works on Linux, and elsewhere the run is refused with a message that says so.</p>
+
+<p>There is a second reason for a firmware that uses threads, channels or <code>thread::current</code>. Without <code>isolated</code> it can start about 1,000 times in one process before a start is refused by name, and one that uses only the chip has no such limit. On another Unix, each start also leaves its copy of the library open, so memory grows, and outside Unix a process runs a firmware only once; neither was run.</p>
 
 <h3>The supply dips</h3>
 
@@ -30550,7 +30622,7 @@ extern "cosim" module BenchSupply(io: McuIo) {
 
 <p>That makes a whole class of board bugs visible. A motor starts, the 3.3&nbsp;V rail dips to 2.3&nbsp;V for a millisecond, the chip resets, the motor stops, the rail recovers, the chip starts the motor again. In a simulation with an ideal supply none of that exists. Here it needs only that the regulator and the load are in the circuit.</p>
 
-<p>And recall the fault of chapter 40: a pad that carries more than its limit for 1&nbsp;µs fails the run. That one is not a reset, because a chip does not survive it gracefully. It is a design error, so it stops the run and names the pin.</p>
+<p>And recall the fault of chapter 40: a pad that carries more than its limit for 1&nbsp;µs fails a check. That one is not a reset, because a chip does not survive it gracefully. It is a design error: a failed check of the run, whose record names the cell of the pin.</p>
 
 <h3>Will it fit? Limits as an estimate</h3>
 
@@ -30591,7 +30663,7 @@ instance             memory           host   estimate      limit      margin  st
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>Take the blink of chapter 40 and add a <code>static</code> counter that the firmware increments once at its entry and prints. Give the chip a watchdog and never feed it. Before you run, write down what the second print should say on a real chip, and what it will say in the simulator without <code>isolated</code>. Then say what changes with <code>isolated: bool = true</code>.</p>
+  <p>Take the blink of chapter 40. Give the chip a watchdog and never feed it. Add a <code>static</code> counter that the firmware increments once at its entry and prints on the console. Before you run, write down what the second print will say, and check. Then place a second chip with the same firmware beside the first: do the two count together?</p>
 </div>
 </section>
 
@@ -30632,7 +30704,7 @@ instance             memory           host   estimate      limit      margin  st
 
 <p>A firmware should not have pin numbers scattered through it. Here they are in one constant, built from the description of the module that is on the board:</p>
 
-<pre data-lang="rust">//! The wiring of the boards, as data: each line is held to the chip's description when the crate is built.
+<pre data-lang="rust" data-held="examples/bench_supply/firmware/src/boards.rs">//! The wiring of the boards, as data: each line is held to the chip's description when the crate is built.
 
 use piperine_embedded::bus::{I2cPins, UartPins};
 use piperine_embedded::power_pwm::LegPins;
@@ -30673,7 +30745,7 @@ impl Wiring {
 
 <p>You have seen its parts. Here they are together, complete:</p>
 
-<pre data-lang="rust">//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for the
+<pre data-lang="rust" data-mcu-run="built">//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for the
 //! simulator and the ESP32: it names capabilities, never a chip.
 
 #![no_std]
@@ -30785,7 +30857,7 @@ impl Supply {
 
 <p>Each target is the same few lines: make the chip, hand it to the firmware. The simulator's:</p>
 
-<pre data-lang="rust">//! The simulator's target: the bench supply on a simulated ESP32-WROOM-32E.
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target: the bench supply on a simulated ESP32-WROOM-32E.
 
 use bench_supply_firmware::Supply;
 use bench_supply_firmware::boards::Wiring;
@@ -30816,7 +30888,7 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
 
 <p>The chip's:</p>
 
-<pre data-lang="rust">//! The chip's target: the bench supply on an ESP32-WROOM-32E.
+<pre data-lang="rust" data-held="examples/bench_supply/esp32/src/main.rs">//! The chip's target: the bench supply on an ESP32-WROOM-32E.
 
 #![no_std]
 #![no_main]
@@ -30913,7 +30985,7 @@ piperine run board</pre>
 @1.927836e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
 @1.936127e-2 Board.terminal rx byte=118 framed=true parity_ok=true
 …
-@2.083696e-2 Board.terminal rx byte=10 framed=true parity_ok=true
+@2.083697e-2 Board.terminal rx byte=10 framed=true parity_ok=true
 @2.934563e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …</pre>
 
 <p>The listing cuts the analyser's long arrays at the <code>…</code>, and shows the first and the last of the eighteen <code>rx</code> records of the terminal, one per byte. Read as text, the eighteen bytes are the line <code>vout=2481 t=41498</code>: the code of the converter one count under its target, and the heatsink at 41.498&nbsp;°C, the reading of chapter 42. The firmware asks for a measurement at 10.08&nbsp;ms, reads it at 19.28&nbsp;ms, and the line takes 1.5&nbsp;ms to cross the serial wire at 115200 baud.</p>
@@ -31033,7 +31105,6 @@ espflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32
 
 <ul>
 <li><strong>Cycle times.</strong> The cost of a call is a coarse placeholder. Order and bus timing are simulated. How long your code takes to execute is not.</li>
-<li><strong>Statics after a reset.</strong> Without <code>isolated</code>, a reset in the simulator keeps the firmware's <code>static</code> values, and a chip clears them. The record of each reset says which happened.</li>
 <li><strong>Memory.</strong> The table of limits is an estimate from your computer's build, not calibrated for any chip. The exact number comes from <code>piperine-mcu size</code> on the real build.</li>
 <li><strong>The ESP32 half.</strong> The support crate's chip side, the chip's target of the bench supply and the suite's program for the board have never been compiled or run here.</li>
 <li><strong>The numbers of the module.</strong> Some params of the ESP32 package are from its datasheet and some are provisional, among them its clocks, the timing of its converter and the cost of its calls.</li>

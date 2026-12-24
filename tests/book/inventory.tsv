@@ -3064,3 +3064,225 @@ claim	sizing~ae787e5a	ae787e5aeea95b8e	prose	-	-	In a search with method = "grad
 claim	sizing~deed43c7	deed43c713d0d8af	refused	piperine/book::sizing::the_requests_the_chapter_says_are_refused_are_refused	-	A name in objectives or constraints that no target of the design writes is refused (E0801).
 claim	sizing~010248c8	010248c8312210c5	prose	-	-	The stage has a wish nobody wrote down: the transistor should stay a current source, which it is only while the drain rests above the overdrive, vg less 0.5 V.
 claim	sizing~53b6c6a3	53b6c6a327cc510c	prose	-	-	Then start the search from vg = 1.4 V and rd = 45 kΩ again, where the new margin is deeply negative, and read the first twenty candidates: what is the search working on?
+# The firmware part (chapters 40 to 44).
+block	mcu-first#1	44dc4497b99e6061	held	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	-
+block	mcu-first#2	ac942d8bd419a992	held	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	-
+block	mcu-first#3	4e41443e00b36492	run	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	-
+block	mcu-first#4	e18e14bf0974ccf3	shown	-	-	-
+block	mcu-first#5	461d928f0801ea96	held	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	-
+block	mcu-first#6	24abd70782f77090	held	piperine/book::mcu_first::a_load_that_is_too_heavy_fails_the_run_by_name	-	-
+block	mcu-first#7	e1328deadf3f182b	held	piperine/book::mcu_first::the_led_follows_the_button	-	-
+block	mcu-first#8	9e3913814e20c209	shown	-	-	-
+block	mcu-first#9	be2aca860a7c0637	held	piperine/book::mcu_first::the_led_follows_the_button	-	-
+block	mcu-measure#1	6c79e3dc5341ccdf	held	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	-
+block	mcu-measure#2	f18c30eb999f692e	run	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	-
+block	mcu-measure#3	e56cfa6491e3437b	shown	-	-	-
+block	mcu-measure#4	e06b47344b7546d2	held	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	-
+block	mcu-measure#5	47097bf191ca6938	run	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	-
+block	mcu-measure#6	b0ee6344bd1e0a1c	held	piperine/book::mcu_measure::the_break_input_stops_the_stage	-	-
+block	mcu-measure#7	89bc7ff6bc8ec842	held	piperine/book::mcu_measure::the_arithmetic_of_the_loop_is_the_examples_and_the_loop_compiles	-	-
+block	mcu-measure#8	c9bec54f42b9c4a3	held	piperine/book::mcu_measure::the_arithmetic_of_the_loop_is_the_examples_and_the_loop_compiles	-	-
+block	mcu-measure#9	49191abf81ce6246	held	piperine/book::mcu_measure::the_break_input_stops_the_stage	-	-
+block	mcu-measure#10	df81eadbff11fe81	shown	-	-	-
+block	mcu-measure#11	dd30e45f11d48f39	held	piperine/book::mcu_measure::the_break_input_stops_the_stage	-	-
+block	mcu-buses#1	db9bcedca6e6b043	held	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	-
+block	mcu-buses#2	dcf96f5296139099	run	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	-
+block	mcu-buses#3	69100d83e4c9fb90	run	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	-
+block	mcu-buses#4	f8c5830509bffbeb	shown	-	-	-
+block	mcu-buses#5	9bfd57a530f2adaf	held	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	-
+block	mcu-buses#6	cc3a69daf9d98e40	held	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	-
+block	mcu-buses#7	079d9ca9d04433ae	held	piperine/book::mcu_buses::a_short_timeout_gives_up_on_the_weak_pull_up_only	-	-
+block	mcu-buses#8	be050a49c5236bf9	held	piperine/book::mcu_buses::a_short_timeout_gives_up_on_the_weak_pull_up_only	-	-
+block	mcu-buses#9	91deec9241e9e621	held	piperine/book::mcu_buses::the_memory_is_reached_over_spi_through_a_foreign_crate	-	-
+block	mcu-time#1	724134380f822a4e	held	piperine/book::mcu_time::the_echoes_and_the_watchdog_lines_compile	-	-
+block	mcu-time#2	0967606c2afcc2ac	held	piperine/book::mcu_time::the_echoes_and_the_watchdog_lines_compile	-	-
+block	mcu-time#3	b19c07e89f76737b	held	piperine/book::mcu_time::the_echoes_and_the_watchdog_lines_compile	-	-
+block	mcu-time#4	2255ad4f37898d99	held	piperine/book::mcu_time::the_two_tasks_share_the_firmware	-	-
+block	mcu-time#5	317811b525505cc0	shown	-	-	-
+block	mcu-time#6	c8754ec34ef45e76	held	piperine/book::mcu_time::the_two_tasks_share_the_firmware	-	-
+block	mcu-time#7	f3cda7661cab2019	held	piperine/book::mcu_time::the_echoes_and_the_watchdog_lines_compile	-	-
+block	mcu-time#8	feaaacf4ecbd451c	shown	-	-	-
+block	mcu-time#9	2e4345505257e9ee	held	piperine/book::mcu_time::a_watchdog_that_is_not_fed_resets_the_chip	-	-
+block	mcu-time#10	3ec31a71dc66bee5	fragment	mcu-targets#6	L126	-
+block	mcu-time#11	4e122ae71836fa33	held	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	-
+block	mcu-time#12	73667bf75b8547d0	shown	-	L126	-
+block	mcu-time#13	f62be191b29e233a	shown	-	L126	-
+block	mcu-targets#1	251a81973efd90af	shown	-	-	-
+block	mcu-targets#2	03aa8a464088b6ea	held	piperine/book::mcu_targets::the_listings_are_the_files_of_the_example	-	-
+block	mcu-targets#3	652f80b97e4c34ac	held	piperine/book::mcu_targets::the_listings_are_the_files_of_the_example	-	-
+block	mcu-targets#4	2899feac26ba5b6e	held	piperine/book::mcu_targets::the_listings_are_the_files_of_the_example	-	-
+block	mcu-targets#5	d80f94e5006e84e1	held	piperine/book::mcu_targets::the_listings_are_the_files_of_the_example	L126	-
+block	mcu-targets#6	f04ddacff1c495c6	run	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	-
+block	mcu-targets#7	017a0970b137591c	shown	-	-	-
+block	mcu-targets#8	ac006a9821b5e428	shown	-	-	-
+block	mcu-targets#9	29e66206c2deb1ba	held	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	-
+block	mcu-targets#10	77502d1f3dfaaa5c	shown	-	L126	-
+block	mcu-targets#11	4fc057915a4101dc	shown	-	L126	-
+block	mcu-targets#12	1eb791062cbb31da	shown	-	L126	-
+claim	mcu-first~429bee97	429bee97a95059bd	prose	-	-	A library with one function that never returns.
+claim	mcu-first~c2034358	c2034358f456c178	prose	-	-	It returns a Result: a pin that does not exist, or that is already taken, is an error that names the pin.
+claim	mcu-first~4e0b417d	4e0b417db7dad16f	prose	-	-	The function returns !, Rust's way of saying never: a firmware has nowhere to return to.
+claim	mcu-first~c74f0dda	c74f0ddaa03711d1	holds	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	The run blink is a transient of 5 ms, and the flags ask for the pin, twice per millisecond:
+claim	mcu-first~66378763	663787632283abb7	holds	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	The pin is a square wave with a period of 2 ms: high for a millisecond, low for a millisecond.
+claim	mcu-first~db16462a	db16462a2c3cc056	holds	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	The low level is printed as some femtovolts: that is the solver's zero.
+claim	mcu-first~f5b2de52	f5b2de5218d071aa	holds	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	Note the high level: 3.22 V, not the 3.3 V of the supply.
+claim	mcu-first~f6216e26	f6216e26c5eb0f99	holds	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	A real pin has a real driver, and the next section says where the 80 mV went.
+claim	mcu-first~d9b48593	d9b4859398a0c02a	prose	-	-	The level changes with a slope, tr, 10 ns by default, not in zero time.
+claim	mcu-first~b7851818	b785181805e2dffd	prose	-	-	It gives an open pin a level.
+claim	mcu-first~8760526f	8760526f85d52f1d	prose	-	-	With a 3.3 V supply that is 0.99 V and 2.31 V.
+claim	mcu-first~01586cbd	01586cbdf8f6b443	prose	-	-	Now the 3.22 V.
+claim	mcu-first~4405da10	4405da10f1a29ca3	holds	piperine/book::mcu_first::the_blink_runs_and_prints_what_the_chapter_shows	-	The driver's 25 Ω and the board's 1 kΩ are a voltage divider: 3.3 V × 1000 / 1025 is 3.22 V, and 3.2 mA flow out of the pin.
+claim	mcu-first~18ede813	18ede81366f60db2	prose	-	-	If the board's 3.3 V rail sags to 3.0 V, the high threshold moves to 2.1 V with it.
+claim	mcu-first~c663ad5a	c663ad5a1ecca65e	holds	piperine/book::mcu_first::a_load_that_is_too_heavy_fails_the_run_by_name	-	The driver now sees 125 Ω in all: 3.3 V / 125 Ω is 26 mA, and the pad allows 20 mA (imax).
+claim	mcu-first~477efa3c	477efa3c06b3f8ec	holds	piperine/book::mcu_first::a_load_that_is_too_heavy_fails_the_run_by_name	-	When the current has stayed over the limit for 1 µs (timax), a require named overcurrent fails, and the pad writes a record with the current and the limit.
+claim	mcu-first~f0102b3d	f0102b3d1c654fbe	holds	piperine/book::mcu_first::a_load_that_is_too_heavy_fails_the_run_by_name	-	The check fails once at every rise of the pin, about 1 µs after it, with 26.4 mA against a limit of 20 mA (negative in the record, since the current leaves the pin).
+claim	mcu-first~87697b87	87697b874cd67428	holds	piperine/book::mcu_first::a_load_that_is_too_heavy_fails_the_run_by_name	-	The table shows the high level fallen to 2.64 V.
+claim	mcu-first~833684ba	833684ba586712a1	holds	piperine/book::mcu_first::the_led_follows_the_button	-	Here it is a conductance from pin 1 to ground that closes at 1 ms and opens at 2 ms, to 10 mS (100 Ω) when closed, and the LED is the 1 kΩ load on pin 0 again.
+claim	mcu-first~838b9820	838b9820dff69e94	holds	piperine/book::mcu_first::the_led_follows_the_button	-	Before the press the pull-up holds pin 1 at 3.2999 V: a hair under the supply, because the open button of this model still conducts a billionth of a siemens.
+claim	mcu-first~f6215ef0	f6215ef0c841b0c3	holds	piperine/book::mcu_first::the_led_follows_the_button	-	While the button is closed, 100 Ω against 45 kΩ leave 7.3 mV on the pin, far under the low threshold, and the LED's pin goes to 3.22 V.
+claim	mcu-first~39490682	39490682522fc5d3	prose	-	-	A button with 50 kΩ of dirt on its contacts, against the 45 kΩ pull-up, leaves the pin at 1.7 V: between the thresholds, never low.
+claim	mcu-first~3c324f68	3c324f6841b22bb4	prose	-	-	When the run starts, the simulator compares what the electrical side has (how many pads, how many converter channels, how many bits) with the description inside the firmware, and refuses the run on the first difference, naming it.
+claim	mcu-first~31452b0c	31452b0c3eb98afa	prose	-	-	A firmware built for a chip with 12-bit converters does not quietly run on a package with 10.
+claim	mcu-first~f860cb76	f860cb760b59468f	prose	-	-	10 ns
+claim	mcu-first~476cd70c	476cd70c4aad5d13	prose	-	-	20 mA
+claim	mcu-first~a1e9f9df	a1e9f9dff0cf9464	prose	-	-	How long the current may stay over imax before the run fails.
+claim	mcu-measure~5a2b17bd	5a2b17bd7ff167a6	prose	-	-	Start small: a firmware that reads one pin and prints the code.
+claim	mcu-measure~9f6c22a0	9f6c22a00d17c6fc	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	On the board, the pin looks at a 6.4 V rail through a divider, since a pin of a 3.3 V chip must never see 6.4 V:
+claim	mcu-measure~558fdd64	558fdd64d4421109	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	The divider gives 6.4 V × 10 / 32, which is 2.0 V.
+claim	mcu-measure~421738c7	421738c787e5eb78	prose	-	-	The converter has 12 bits, so its codes go from 0 to 4095, and full scale is its reference, here the chip's supply of 3.3 V.
+claim	mcu-measure~6ed086f1	6ed086f170c1c0df	prose	-	-	The code of 2.0 V is 2.0 / 3.3 × 4095.
+claim	mcu-measure~4e91d852	4e91d8526db1efb0	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	The board is the lone file adc.msl, and the run prints the pin itself beside the records:
+claim	mcu-measure~6c91be6c	6c91be6c79e89776	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	The pin is at 2.000 V and every line says code=2482.
+claim	mcu-measure~9d258303	9d258303835496d2	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	Look at the times of the lines too: 1.5 µs, then 1.004 ms, 2.0065 ms.
+claim	mcu-measure~eba2b9c5	eba2b9c5066db255	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	Each turn of the loop is the 1 ms of the delay plus 2.5 µs for the conversion and the calls, so the readings slowly drift later.
+claim	mcu-measure~cd3c8a86	cd3c8a8601b39d9b	holds	piperine/book::mcu_measure::the_firmware_reads_the_divider	-	A firmware that must sample on a fixed grid uses a timer, not a delay. (The extra limits line at 1.5 µs is the stack: it grew when the firmware first printed.
+claim	mcu-measure~a100d169	a100d169c9135623	prose	-	-	Because the reference is the supply, the reading is ratiometric: if the 3.3 V rail drops by 3 %, every code rises by 3 % although the measured voltage did not move.
+claim	mcu-measure~c8444d1e	c8444d1ef74eee15	prose	-	-	With the switch that is 7.4 kΩ charging 10 pF: a time constant of 74 ns.
+claim	mcu-measure~4cffb77d	4cffb77dabc98ed4	prose	-	-	The simulated input has the capacitor and the switch, so all of this shows in a run, including the small kick each sample gives the pin.
+claim	mcu-measure~ab60c33b	ab60c33b4a0410e8	prose	-	-	If they do, even for 20 ns, the input is shorted to ground through 40 mΩ.
+claim	mcu-measure~b2514ee7	b2514ee73f5e2ab9	prose	-	-	A model without the diodes leaves that current nowhere to go but the megaohms of two open switches, and it answers with a voltage that no real stage ever sees.
+claim	mcu-measure~d4f94372	d4f94372db521e17	prose	-	-	The frequency, 200 kHz: a period of 5 µs.
+claim	mcu-measure~c3e435db	c3e435db7326330a	prose	-	-	The dead time, 50 ns on each edge.
+claim	mcu-measure~56588769	565887696bb7503a	prose	-	-	A timer clocked at 80 MHz has 400 counts in a 200 kHz period, so the duty moves in steps of a quarter of a percent.
+claim	mcu-measure~4ac4e78f	4ac4e78f9ee6a0a3	prose	-	-	Plot them and you see the pair, with both low for 50 ns around each edge.
+claim	mcu-measure~8baf47bf	8baf47bf5c5c50bc	prose	-	-	The simulator schedules those edges ahead of time, so a 200 kHz PWM does not make the firmware and the circuit stop to meet at every edge.
+claim	mcu-measure~afdd3069	afdd30697527f114	prose	-	-	Small chips have no fast floating point, so the gains are integers and the result is shifted right by 9 bits, which divides by 512.
+claim	mcu-measure~266ffd48	266ffd486323722d	prose	-	-	The timer raises an interrupt at the centre of each period: the chip stops what it is doing and calls a function of the firmware, the handler.
+claim	mcu-measure~0cd6118e	0cd6118e04b7783d	prose	-	-	On the board, the pieces of this chapter meet: the stage with a 22 µH inductor and a 47 µF capacitor, 12 V in, a 5 Ω load, and the divider back to the converter's pin.
+claim	mcu-measure~e2938dc3	e2938dc388cf41dd	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The target code 2482 is 2.0 V at the pin, and the divider makes that 6.4 V at the output.
+claim	mcu-measure~58064b5a	58064b5a309ddfb5	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	So the loop should bring the output from 0 to 6.4 V and hold it there.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~a085a083	a085a0830255e2b5	prose	-	-	The inductor and the capacitor of the stage resonate near 5 kHz, and with a 5 Ω load they are barely damped: once excited, they ring for many cycles.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~fa8f7593	fa8f75936740d97e	prose	-	-	Both sets were run on the whole board of chapter 44, for 30 ms.
+claim	mcu-measure~1a92ccad	1a92ccadca633939	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	Up to 10 ms the loop works and the output comes to rest between 6.394 and 6.404 V.
+claim	mcu-measure~def36179	def36179423e6b4a	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	From 10 to 19.3 ms the firmware reads its sensor and the duty is frozen: the output stays in that same band.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~50638f03	50638f0366227378	prose	-	-	After the read, the loop works again, and the output swings between 6.363 and 6.444 V, at about 5.2 kHz, for as long as the loop runs.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~79f4927c	79f4927cd5dea80b	prose	-	-	It begins to die away only at 29.3 ms, when the next sensor read freezes the duty again.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~047869cf	047869cfcd690189	prose	-	-	So the honest summary is: these gains hold 6.40 V within about 45 mV.
+# Taken from the averaged hand model (/var/tmp/mcu-bin/outputs/averaged_model.py and .txt), not asserted by a test.
+claim	mcu-measure~8a3bd40b	8a3bd40b41dd635c	prose	-	-	A likely one: the duty moves in whole counts of the timer, each step is a small kick, and the filter of the stage, which resonates near 5 kHz and is barely damped, keeps ringing from kick to kick.
+# Taken from the averaged hand model (/var/tmp/mcu-bin/outputs/averaged_model.py and .txt), not asserted by a test.
+claim	mcu-measure~92c55954	92c5595497a2b49a	prose	-	-	In that model a period has 800 counts, so one count moves the output by 12 V / 800, about 15 mV.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~a55806ee	a55806ee93c39ca0	prose	-	-	swings from &minus;20 to +30 V for as long as the loop runs
+# Taken from the averaged hand model (/var/tmp/mcu-bin/outputs/averaged_model.py and .txt), not asserted by a test.
+claim	mcu-measure~8065a12f	8065a12fb5fabdcb	prose	-	-	swings from &minus;22 to +33 V
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-measure~afd5291c	afd5291c1511cec0	prose	-	-	within 2 % of 6.4 V from 3.7 ms on; between 6.36 and 6.44 V from 5 ms to the end
+# Taken from the averaged hand model (/var/tmp/mcu-bin/outputs/averaged_model.py and .txt), not asserted by a test.
+claim	mcu-measure~c0876848	c0876848533ab589	prose	-	-	between 6.36 and 6.44 V
+# Taken from the averaged hand model (/var/tmp/mcu-bin/outputs/averaged_model.py and .txt), not asserted by a test.
+claim	mcu-measure~006fda1b	006fda1bc82d27d0	prose	-	-	By the hand model the low gains hold with one update in one, two or three periods (6.23 to 6.44 V in the worst of the three).
+claim	mcu-measure~6ad7256a	6ad7256ab955d01f	prose	-	-	A loop that only works when the firmware is fast enough is a loop that fails on a busy day.
+claim	mcu-measure~8ee92e47	8ee92e474ca7fa49	prose	-	-	The filter ignores pulses shorter than 200 ns, so a switching spike does not trip the stage.
+claim	mcu-measure~b1536e66	b1536e6657e59c8a	holds	piperine/book::mcu_measure::the_break_input_stops_the_stage	-	In the simulation the trip happens at the instant the comparator's output crosses the pad's threshold, in the circuit's time, not at the firmware's next call.
+claim	mcu-measure~e8b1f2d2	e8b1f2d2d634d073	holds	piperine/book::mcu_measure::the_break_input_stops_the_stage	-	It prints tripped three times, and the gates switch again only after the comparator opens at 60 µs.
+claim	mcu-buses~2c0649db	2c0649dbf43ba4ca	prose	-	-	By the end of this chapter you can put a sensor on a bus of the simulated chip, read it with an unmodified driver from the Rust community, watch the bus with an analyser, and see two board mistakes as the bench would show them: a pull-up that is too weak, and a driver that gives up.
+claim	mcu-buses~b9216a55	b9216a5506b4af15	prose	-	-	The question of this chapter is the one you ask when a new board arrives: does my driver talk to the part that is on this board?
+claim	mcu-buses~33c26fe7	33c26fe71abf5503	prose	-	-	Each other part, a target, has an address and answers when it hears it.
+claim	mcu-buses~180fdad9	180fdad90dcccebd	prose	-	-	chip.i2c gives a controller on two pins at 400 kHz.
+claim	mcu-buses~2d7d20d4	2d7d20d4b9b4ae4e	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	When the controller writes the command 0xFD, the model prepares six bytes and becomes ready 8.3 ms later, which is what the real part's datasheet says a precise measurement takes.
+claim	mcu-buses~6a7c9cc1	6a7c9cc19a209e7f	prose	-	-	A driver that mishandles the checksum fails against this model as it would against the part.
+claim	mcu-buses~e6b811f0	e6b811f016dd5636	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	At 9.257 ms: a read of six bytes, the first two 126 and 137.
+claim	mcu-buses~f2c65c3f	f2c65c3ff5a66ccb	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	Then the next round starts, 10 ms after the line.
+claim	mcu-buses~eeae46f9	eeae46f93279a4c2	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	The table samples the clock wire only every 5 ms and always finds it idle, high.
+claim	mcu-buses~1d881dad	1d881dadeba8ee18	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	The sensor codes a temperature as a 16-bit number: (41.5 + 45) / 175 × 65535 is 32393, which is 0x7E89, the bytes 126 and 137.
+claim	mcu-buses~109344b7	109344b7ee769b89	prose	-	-	It slows down: each clock pulse waits 12 µs for its own rise, and a bus configured for 400 kHz runs at about 70 kHz.
+claim	mcu-buses~f6315aae	f6315aae93653b3d	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	The first write is complete at 289 µs where it took 60 µs before: 4.8 times longer for the same two bytes on the wire.
+claim	mcu-buses~896a6364	896a63643807f787	holds	piperine/book::mcu_buses::the_sensor_is_read_with_both_pull_resistors	-	And the table caught the clock wire in the middle of an exchange at 10 ms, at 1.8 V: on its slow way up, between the thresholds, a voltage a healthy bus is never seen at.
+claim	mcu-buses~4606d5f2	4606d5f2384c6335	prose	-	-	The controller's configuration has a timeout: how long it waits for the clock to come up before it reports a fault.
+claim	mcu-buses~a463a230	a463a2300a5e1127	holds	piperine/book::mcu_buses::a_short_timeout_gives_up_on_the_weak_pull_up_only	-	With 100 kΩ it takes 12 µs, the 10 µs run out first, and the controller gives the driver a bus error.
+claim	mcu-buses~2c219032	2c21903209a25ce4	holds	piperine/book::mcu_buses::a_short_timeout_gives_up_on_the_weak_pull_up_only	-	The driver passes it up as its own error, and the firmware of this chapter prints t=?.
+claim	mcu-buses~7b9e779c	7b9e779cd2e83f43	holds	piperine/book::mcu_buses::a_short_timeout_gives_up_on_the_weak_pull_up_only	-	Every reading fails: t=? at 12.5 µs, and again each 10 ms.
+claim	mcu-buses~f2c5c03d	f2c5c03d662470c4	holds	piperine/book::mcu_buses::a_short_timeout_gives_up_on_the_weak_pull_up_only	-	So the same wrong resistor gives two different symptoms, a slow bus or a failed read, depending on one line of configuration.
+claim	mcu-buses~4b2eb13a	4b2eb13a482faad3	prose	-	-	SpiTarget: shifts a reply out while it is selected, and gives each byte it received.
+claim	mcu-buses~9d04ca3a	9d04ca3a7c63c614	prose	-	-	SPI has a clock, a data wire in each direction, and a select wire per part. embedded-hal splits it in two: the chip gives the bus, and the select pin is handled by a small community crate, embedded-hal-bus.
+claim	mcu-buses~80f62685	80f626854b7aee52	prose	-	-	If they do not, the far end samples the bits at the wrong instants, and the UartEnd reports each byte whose frame was wrong instead of handing over a silent wrong value.
+claim	mcu-buses~e9db8272	e9db82721842753d	prose	-	-	The bench supply of chapter 44 reports its state over one.
+claim	mcu-buses~da1174c1	da1174c1d4158c5d	prose	-	-	Work out, with the table of this chapter, the largest pull-up that still lets a 400 kHz bus with 100 pF run at full speed.
+claim	mcu-buses~574f2a4d	574f2a4dada01375	prose	-	-	You will find why fast buses on long wires use small resistors, and why those resistors then have to be checked against the 20 mA of chapter 40: a pad that pulls a 3.3 V line low through 150 Ω carries 22 mA.
+claim	mcu-time~8561a489	8561a4898d3d55f7	prose	-	-	This one is about the edges: when does the firmware's code run, in the circuit's time, and what happens when it stops behaving?
+claim	mcu-time~ecefa8b1	ecefa8b1fbd72d82	prose	-	-	Something has to say that this line of the firmware happens at 1.2034 ms of the circuit.
+claim	mcu-time~50b27369	50b27369b44ad03c	prose	-	-	A delay of 1 ms moves it by 1 ms.
+claim	mcu-time~5b99fcda	5b99fcda769be1ed	prose	-	-	How far ahead the firmware may run is a param of the firmware's module, lookahead, 1 ms by default.
+claim	mcu-time~3ca8a831	3ca8a83104aa8ab1	prose	-	-	The call returns when there is something:
+claim	mcu-time~d5d9d185	d5d9d185959fcbea	prose	-	-	In the simulation a blocked firmware costs nothing: the circuit runs on until the start bit arrives.
+claim	mcu-time~d6166d86	d6166d867bbd2d34	prose	-	-	The call returns at once, with a byte or with "nothing yet" (WouldBlock), and the firmware comes back later.
+claim	mcu-time~84f4eaa7	84f4eaa78b4a51ca	prose	-	-	Each attempt costs one call, so the loop moves forward in time even when nothing arrives.
+claim	mcu-time~56441f70	56441f700d835dea	prose	-	-	A handler that never returns is caught by the simulator, and the failure names the interrupt.
+claim	mcu-time~06f09768	06f0976877eeda58	holds	piperine/book::mcu_time::a_watchdog_that_is_not_fed_resets_the_chip	-	To see one, take a firmware that sets pin 0 high, feeds its watchdog of 50 ms once, at 10 ms, and then only sleeps.
+claim	mcu-time~663415b3	663415b3d6b792f0	holds	piperine/book::mcu_time::a_watchdog_that_is_not_fed_resets_the_chip	-	The record of the stream reset is at 60.002 ms: 50 ms after the one feed at 10 ms, plus two microseconds.
+claim	mcu-time~0876e119	0876e11952eaf3ba	holds	piperine/book::mcu_time::a_watchdog_that_is_not_fed_resets_the_chip	-	The row of the table at 60 ms shows the pin at 22 mV, no longer held high.
+claim	mcu-time~4d1c3149	4d1c314913ac6909	holds	piperine/book::mcu_time::a_watchdog_that_is_not_fed_resets_the_chip	-	By 65 ms the firmware has started again from its entry and set the pin high.
+claim	mcu-time~492c0430	492c043051c79bef	prose	-	-	The param watchdog of the firmware's module is a limit in seconds of your clock, 10 by default: if the firmware does not come back to the simulator within that time, the run fails and says so.
+claim	mcu-time~b881aae5	b881aae57a0a2014	prose	-	-	The simulator cannot stop it inside its own process: the run fails at the time limit, and the loop goes on holding one processor core until the program ends.
+claim	mcu-time~420b49b7	420b49b7fbd81441	prose	-	-	Without isolated it can start about 1,000 times in one process before a start is refused by name, and one that uses only the chip has no such limit.
+claim	mcu-time~eda23261	eda232619da6743e	prose	-	-	The package has a supervisor: when the supply falls under the brown-out level (2.4 V by default), it holds the firmware in reset, and it lets go when the supply is back above the level plus a small hysteresis, 0.1 V.
+claim	mcu-time~51b78ee2	51b78ee26e6cbfa4	prose	-	-	A motor starts, the 3.3 V rail dips to 2.3 V for a millisecond, the chip resets, the motor stops, the rail recovers, the chip starts the motor again.
+claim	mcu-time~3ffbb39a	3ffbb39a7e9ac24b	prose	-	-	And recall the fault of chapter 40: a pad that carries more than its limit for 1 µs fails a check.
+claim	mcu-time~f693f6f9	f693f6f9e54be197	prose	-	-	Each line is one memory: what the firmware takes on your computer (host, in bytes), the estimate for the chip (0 here: there is none yet, as the state says), and the chip's limit (0 where the description gives none).
+claim	mcu-time~997ea94a	997ea94aa15e9766	prose	-	-	Add a static counter that the firmware increments once at its entry and prints on the console.
+claim	mcu-targets~bc626347	bc626347fe7a6fe5	prose	-	-	This chapter builds one project that answers yes by construction: there is one firmware crate, and both targets compile it.
+claim	mcu-targets~0b42a6b1	0b42a6b1ac5cbe94	prose	-	-	The example is a bench supply: 12 V in, 6.4 V out through the synchronous buck of chapter 41, regulated by the loop of that chapter, with the temperature sensor of chapter 42 on its heatsink and a serial line that reports.
+claim	mcu-targets~5c88204b	5c88204b3cef7f13	prose	-	-	If you write CHIP.adc_pin(18), the build fails, because pin 18 is not.
+claim	mcu-targets~680930da	680930da37b35624	prose	-	-	Every 10 ms the loop stops to talk to the sensor, which takes more than 9 ms, most of it waiting for the measurement.
+claim	mcu-targets~d3f4d77b	d3f4d77bcc632b32	prose	-	-	So this firmware regulates for 10 ms and then holds still for 9.
+claim	mcu-targets~05df215c	05df215cbbd624d3	prose	-	-	So it has that module's pins and converters, and refuses what the module refuses: ask it for a third power timer and the call fails, as it would on the chip.
+claim	mcu-targets~a92f9f57	a92f9f5703d38d50	prose	-	-	The package Esp32Wroom32E carries the module's numbers: a 12-bit converter on the pins that have one, the driver's resistance, the brown-out level.
+claim	mcu-targets~4ec2d579	4ec2d5797bad23be	prose	-	-	The run board is a transient of 50 ms.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-targets~f9733766	f9733766d6e61fbb	prose	-	-	The run was taken to 30 ms, with the output voltage every microsecond into a file:
+claim	mcu-targets~7678d11d	7678d11d64eadfe7	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The firmware asks for a measurement at 10.08 ms, reads it at 19.28 ms, and the line takes 1.5 ms to cross the serial wire at 115200 baud.
+claim	mcu-targets~79255f18	79255f18f8c369e2	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The output reaches 6.4 V in under 4 ms (the plots of chapter 41 show the start) and then holds 6.40 V within about 45 mV.
+claim	mcu-targets~4b6c424d	4b6c424dcbdc7410	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	With a steady load the pause for the sensor does not show: from 10 to 19.3 ms the output stays between 6.394 and 6.404 V, the band it had come to rest in.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-targets~fa669945	fa6699456b7bab8d	prose	-	-	The swing of some 40 mV each way comes after the read, when the loop works again, and chapter 41 says what is and is not known about it.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~b7aa3b44	b7aa3b44aef3aada	prose	-	-	This run is on a copy of the board with one more module, which is not in the example: a second 5 Ω load, connected at 12 ms, in the middle of a sensor read, and removed at 25 ms, while the loop works.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~9944747a	9944747a5f486664	prose	-	-	At 12 ms nobody is regulating.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~92ddc77f	92ddc77f87308bfc	prose	-	-	The output dips to 5.67 V, swings up to 6.81 V, and is within 0.1 V of its new level 0.46 ms later: that is the stage settling by itself, on its inductor and capacitor.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~922ee18c	922ee18c1cff051b	prose	-	-	The new level is 6.373 V, about 26 mV low, and it stays low for the 7 ms that are left of the read, because a frozen duty cannot make up for the heavier load.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~74557491	745574914d0becc3	prose	-	-	When the loop comes back at 19.3 ms it removes the error in about 2 ms.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~43ac810b	43ac810bcfbcdd5c	prose	-	-	At 25 ms the loop is working and the load is removed: the output goes up to 7.18 V, down to 5.79 V, and is within 0.1 V again after 1.5 ms.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~aad5a320	aad5a32081ba4932	prose	-	-	So the pause costs this board little: an error of 26 mV that waits some milliseconds.
+# Taken from a 30 ms run of a copy of the board with a second load that no file of the repository has (/var/tmp/mcu-bin/outputs/supply_8_1_9_load_step.csv), not asserted by a test.
+claim	mcu-targets~0413fd59	0413fd5961ed9463	prose	-	-	One more thing to see: between 21.5 and 25 ms, with the heavier load and the loop working, the output rests between 6.398 and 6.407 V.
+# Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
+claim	mcu-targets~36b27b59	36b27b597607c477	prose	-	-	The same run with the strong gains is the first figure of chapter 41: the same firmware, three constants changed, and an output that swings by 50 V.
+claim	mcu-targets~6a19087b	6a19087bbeea23e3	prose	-	-	+esp selects the Rust toolchain for this processor family, which you install once with the community's installer. espflash writes the program into the module over USB and then shows what it prints on its serial port: the same vout=… t=… lines the simulated terminal received.
+claim	mcu-targets~89b8e7a0	89b8e7a075a726ae	prose	-	-	The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware.
+claim	mcu-targets~e88a2ea5	e88a2ea5e86f3df8	prose	-	-	Expected, not run yet: the block shows the kind of message Rust gives for a missing trait.
+claim	mcu-targets~4f8bce4f	4f8bce4fabab683c	prose	-	-	And when a chip has something the capabilities do not cover, the door is not closed: chip.native() gives the firmware the chip's own library, for the one line that needs it.
+claim	mcu-targets~0a70baa8	0a70baa805ba605d	prose	-	-	Who checks that a PWM asked for at 200 kHz with 50 ns of dead time is that, on both?
+claim	mcu-targets~4ba7881b	4ba7881bad83089b	prose	-	-	The answer is a conformance suite: itself a firmware, generic over the chip like any other, that tries each capability and prints one line per check, PASS or FAIL with a reason, on a serial port.
+claim	mcu-targets~3c8cd243	3c8cd243541b5f46	prose	-	-	A check that fails names its jumper, so a wire that fell off is told apart from a fault of the chip.

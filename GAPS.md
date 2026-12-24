@@ -322,8 +322,13 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 
 ## 8. Unproven
 
-None. There is one implementation of every function and of the digital and mixed-signal behaviour, by design (MD-92): what
+No function and no digital or mixed-signal behaviour is unproven. There is one implementation of every function and of the digital and mixed-signal behaviour, by design (MD-92): what
 holds it is ngspice parity, the partials verifier, closed forms, the spec's own expected values and the goldens.
+
+**L126** (owner `mcu-toolkit`): parts of the Book's Part 5 (chapters 40 to 44) have no run behind them: the ESP32 half
+(its program, its command lines and the chip side of its support crate were never compiled), the table of
+`piperine-mcu limits`, a run of the isolated firmware, and the message of a chip that lacks a capability. Their rows
+of `tests/book/inventory.tsv` name this entry.
 
 ---
 
