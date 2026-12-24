@@ -107,7 +107,7 @@ fn metadata_lists_every_param_with_type_value_where_and_structural() {
     let r1 = find("Top.r1.r");
     assert_eq!((r1.name.as_str(), r1.value_type.as_str(), r1.structural), ("r", "f64", false));
     assert_eq!(r1.value, TableCell::Real(2000.0), "a set value shows");
-    assert!(r1.check.as_deref().is_some_and(|c| c.contains('r') && c.contains("0.0")), "{:?}", r1.check);
+    assert_eq!(r1.check.as_deref(), Some("r > 0.0"));
     assert_eq!(find("Top.r2.r").value, TableCell::Real(3000.0));
     assert_eq!(find("Top.v1.dc").check, None, "no `where` is none");
     assert_eq!(find("Top.v1.dc").value, TableCell::Real(10.0));
@@ -329,12 +329,8 @@ fn every_listed_operating_point_variable_prints() {
 
 #[test]
 fn a_design_without_variables_lists_none() {
-    // HAN-10 AC 5: the parts of `tran_rc` bind no `let` in their bodies or their `analog` blocks
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { top: Some("TranRc".into()), ..MetadataRun::op(&[]) };
-    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    // HAN-10 AC 5: the parts of the design bind no `let` and define no signal in their bodies or their `analog` blocks
+    let session = MetadataRun::opened(DESIGN, MetadataRun::op(&[]));
     assert_eq!(session.metadata().operating_point_variables, []);
 }
 

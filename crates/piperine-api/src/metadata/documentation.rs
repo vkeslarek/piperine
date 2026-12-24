@@ -28,7 +28,7 @@ pub struct DocumentationInfo {
 /// The place of an item in the source: file, line and column.
 type Place = (Arc<str>, u32, u32);
 
-/// The doc comments and the default texts of a design, by the place of what they are written on.
+/// The doc comments, and the default and `where` texts of the params, of a design, by the place of what they are written on.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DeclaredDocs {
     /// Every declaration with doc comments, in declaration order.
@@ -37,6 +37,8 @@ pub(crate) struct DeclaredDocs {
     places: HashMap<Place, Vec<usize>>,
     /// The default of each param that writes one, as spelled.
     defaults: HashMap<Place, String>,
+    /// The `where` of each param that writes one, as spelled.
+    conditions: HashMap<Place, String>,
 }
 
 impl DeclaredDocs {
@@ -50,8 +52,9 @@ impl DeclaredDocs {
                 places.entry(Self::place(origin)).or_default().push(index);
             }
         }
-        let defaults = elaborator.param_defaults().into_iter().map(|(origin, text)| (Self::place(&origin), text)).collect();
-        DeclaredDocs { items, places, defaults }
+        let by_place = |texts: Vec<(IrOrigin, String)>| texts.into_iter().map(|(origin, text)| (Self::place(&origin), text)).collect();
+        let (defaults, conditions) = (by_place(elaborator.param_defaults()), by_place(elaborator.param_conditions()));
+        DeclaredDocs { items, places, defaults, conditions }
     }
 
     /// The place of `origin`.
@@ -73,6 +76,11 @@ impl DeclaredDocs {
     /// The default the param at `origin` writes, as spelled; `None` for one with none.
     pub(super) fn default_at(&self, origin: &IrOrigin) -> Option<String> {
         self.defaults.get(&Self::place(origin)).cloned()
+    }
+
+    /// The `where` the param at `origin` writes, as spelled; `None` for one with none.
+    pub(super) fn condition_at(&self, origin: &IrOrigin) -> Option<String> {
+        self.conditions.get(&Self::place(origin)).cloned()
     }
 
     /// Every documented declaration outside the standard library, in declaration order.

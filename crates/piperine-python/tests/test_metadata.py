@@ -130,7 +130,7 @@ def test_metadata_keeps_parameter_order_where_text_and_structural_flags(meta_pac
     ]
     r1 = metadata.params[1]
     assert isinstance(r1, piperine.ParamInfo)
-    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "(r > 0.0)", False)
+    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "r > 0.0", False)
     assert metadata.params[0].check is None, "a param with no `where` has none"
     assert metadata.params[3].value == 7.0, "the placement's value, not the declaration's default"
     assert metadata.params[4].value is True

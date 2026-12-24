@@ -1,4 +1,4 @@
-//! The doc comments and the default texts a design's source holds, each with the places the elaborated design keeps of the item
+//! The doc comments and the default and `where` texts a design's source holds, each with the places the elaborated design keeps of the item
 //! it is written on: what a host's metadata lists (§21, A.4 rule 2) is read by this. The text is the one the object model holds;
 //! statements are left out, since their docs have no effect.
 
@@ -7,7 +7,7 @@ use piperine_ir::IrOrigin;
 use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
-use crate::pom::{AttributeInputNode, BodyExpressionKind, BodyStatementId, CallClass, Declaration, DeclarationId, DeclarationKind, Design, PomMetadata, Reflect, ReflectedAttribute};
+use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, CallClass, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
 use crate::types::AttributeCatalogue;
 
 /// A declaration with doc comments.
@@ -82,12 +82,22 @@ impl Elaborator<'_> {
 
     /// The default of every param that writes one, as the source spells it, with the origin of the param.
     pub fn param_defaults(&self) -> Vec<(IrOrigin, String)> {
+        self.param_texts(|param| param.default)
+    }
+
+    /// The `where` of every param that writes one, as the source spells it, with the origin of the param.
+    pub fn param_conditions(&self) -> Vec<(IrOrigin, String)> {
+        self.param_texts(|param| param.where_)
+    }
+
+    /// The expression `written` picks of every param that writes it, as the source spells it, with the origin of the param.
+    fn param_texts(&self, written: impl Fn(&ParamData) -> Option<BodyExpressionId>) -> Vec<(IrOrigin, String)> {
         let locator = Locator::new(self.design);
         (0..self.design.declaration_count())
             .map(|index| DeclarationId(index as u32))
             .filter_map(|id| {
                 let DeclarationKind::Param(param) = &self.design.declaration_data(id).kind else { return None };
-                let text = self.design.expression(param.default?).text();
+                let text = self.design.expression(written(param)?).text();
                 Some((locator.declaration(id), text.to_string()))
             })
             .collect()
