@@ -104,6 +104,17 @@ impl RoundedRead {
     }
 }
 
+/// A commit of a reaction that lands in the instant it is made in, whatever the reaction reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImmediateSite {
+    /// The path of the instance.
+    pub label: String,
+    /// The reaction's index in the instance's shape.
+    pub reaction: u32,
+    /// The position of the commit in the writes of the reaction.
+    pub write: u32,
+}
+
 /// The place of a [`RoundedRead`] in its instance, by the tables of the instance's shape.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoundedPlace {
@@ -151,6 +162,9 @@ pub struct GradientRequest {
     /// The paths of the instances whose code the host looked through for `rounded`. Of any other the discrete side takes what it writes to
     /// a net with an `f32` for rounded.
     pub described: Vec<String>,
+    /// The commits of the reactions of those instances that no call delays. What a reaction may have written by one lands before any
+    /// later commit; what it may have written by another is in doubt to the end of the run.
+    pub immediate: Vec<ImmediateSite>,
 }
 
 /// How everything the next solve reads moves with one param, at the last accepted point.

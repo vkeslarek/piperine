@@ -77,6 +77,34 @@ impl RoundedCast {
     }
 }
 
+/// A commit of a reaction that no call delays: it has no `after`, so it lands in the instant it is made in. No shape says it, and a run
+/// with gradients ends the doubt over a net by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ImmediateCommit {
+    /// The reaction's index in the shape.
+    pub reaction: u32,
+    /// The position of the commit among the reaction's commit sites.
+    pub write: u32,
+}
+
+impl ImmediateCommit {
+    /// Every such commit of `body`.
+    pub fn of(body: Body<'_>) -> Vec<ImmediateCommit> {
+        let reactions = 0..body.reactions().len() as u32;
+        reactions.flat_map(|reaction| ImmediateCommit::of_reaction(body, reaction)).collect()
+    }
+
+    /// Those of the reaction at `reaction`. A record is a commit site too, and is never delayed.
+    fn of_reaction(body: Body<'_>, reaction: u32) -> Vec<ImmediateCommit> {
+        let delays = body.reaction_statements(reaction).into_iter().filter_map(|id| match body.ir().statement(id) {
+            Statement::Commit { after, .. } => Some(after.is_some()),
+            Statement::Emit { .. } => Some(false),
+            _ => None,
+        });
+        (0u32..).zip(delays).filter(|(_, delayed)| !delayed).map(|(write, _)| ImmediateCommit { reaction, write }).collect()
+    }
+}
+
 impl BodyFlow {
     /// The values the analog functions of `body` write, the kernels of its convolutions included, each in words and with the reads a cast
     /// rounds on their way to it.

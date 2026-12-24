@@ -27,7 +27,7 @@ pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
 pub use crate::analyses::dc::DcSolver;
-pub use crate::analyses::gradient::{ForwardSensitivity, TangentCounts, GradientParam, GradientRequest, ObservedReal, ParamTangent, RoundedPlace, RoundedRead};
+pub use crate::analyses::gradient::{ForwardSensitivity, TangentCounts, GradientParam, GradientRequest, ImmediateSite, ObservedReal, ParamTangent, RoundedPlace, RoundedRead};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
 pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult};
 pub use crate::analyses::adjoint::{AdjointOptions, AdjointParam, AdjointResult, AdjointSolver};

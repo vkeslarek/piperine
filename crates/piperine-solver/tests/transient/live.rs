@@ -272,7 +272,7 @@ fn a_paused_run_goes_on_with_its_derivatives() {
     };
     let params = [alone("r1", "r", 1.0e3), alone("c1", "c", 1.0e-6)];
     let options = || {
-        let request = GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new(), described: Vec::new() };
+        let request = GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new(), described: Vec::new(), immediate: Vec::new() };
         TransientAnalysisOptions::new(5.0e-4, 1.0e-6).with_max_time_step(1.0e-6).with_gradients(request)
     };
     let assert_charging = |live: &LiveTransient| {

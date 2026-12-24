@@ -30,7 +30,7 @@ use body::{BodyFlow, MovingRead};
 use flow::ReadFlow;
 use kinds::TypeKinds;
 pub(crate) use partials::GradientPartials;
-pub use rounding::{CastPlace, RoundedCast};
+pub use rounding::{CastPlace, ImmediateCommit, RoundedCast};
 use walk::FlowWalk;
 
 /// Why a param has no gradient (§21 rule 7).

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyGradientReads, BodyPlan, CastPlace, FunctionPlan, GradientObstacle, GradientReach, GradientReads, PlanError, PlanMode, PlanSource, ReadPartial, RoundedCast};
+use piperine_plan::{BodyGradientReads, BodyPlan, CastPlace, FunctionPlan, GradientObstacle, GradientReach, GradientReads, ImmediateCommit, PlanError, PlanMode, PlanSource, ReadPartial, RoundedCast};
 
 /// A small design and what is asked of its params, by path.
 struct GradientDesign {
@@ -416,4 +416,20 @@ fn a_kernel_whose_lag_is_not_rounded_is_not_told() {
     for parts in ["|lag| lag * 2.0, 1.0, |f| (1.0, 0.0)", "|lag| lag, 1.0, |f| (1.0, (f as f32) as f64)"] {
         assert!(KernelLoad::casts(parts).is_empty(), "{parts}");
     }
+}
+
+#[test]
+fn a_commit_without_a_delay_is_told_by_its_place_among_the_commits_and_the_records() {
+    // a delay of 0 is a delay: another value of what it reads may make it another
+    let source = "
+pub module Top() { hold: f64 = 0.0; signal level: Bit<f64> = 0.0; signal other: Bit<f64> = 0.0; }
+digital for Top {
+    on at(1u) { level <- 1.0 after hold; other <- 2.0; if other > 1.0 { emit(\"seen\", level: level); level <- 3.0 after 1u; } level <- 4.0; }
+    on level.changed() { other <- level; }
+}
+";
+    let ir = SourceElaboration::ir(source, "Top");
+    let body = ir.bodies().find(|held| held.name() == "Top").expect("the top");
+    let told: Vec<(u32, u32)> = ImmediateCommit::of(body).iter().map(|commit| (commit.reaction, commit.write)).collect();
+    assert_eq!(told, [(0, 1), (0, 2), (0, 4), (1, 0)]);
 }

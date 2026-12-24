@@ -59,7 +59,7 @@ impl Divider {
 
     /// The derivative of `mid` by each of `params` at the operating point, and the solves it took.
     fn gradients(circuit: &mut CircuitInstance, mid: &AnalogReference, params: &[GradientParam]) -> (Vec<f64>, TangentCounts) {
-        let request = GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new(), described: Vec::new() };
+        let request = GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new(), described: Vec::new(), immediate: Vec::new() };
         let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
         solver.solve().expect("the operating point");
         let view = solver.gradients().expect("a solve asked for derivatives gives them");
@@ -160,6 +160,7 @@ fn a_real_a_reaction_writes_at_the_operating_point_moves_with_what_it_sampled() 
         observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }],
         rounded: Vec::new(),
         described: Vec::new(),
+        immediate: Vec::new(),
     };
     let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
     solver.solve().expect("the operating point");
@@ -190,7 +191,7 @@ fn a_sweep_takes_the_motion_of_each_point_and_keeps_that_of_a_carrier() {
         circuit.set("r1", "r", ParamValue::Real(upper)).expect("set");
         circuit.set("r2", "r", ParamValue::Real(upper * upper / base)).expect("set");
         let swept = GradientParam { moves: vec![Divider::moved("r1", "r", 1.0), Divider::moved("r2", "r", 2.0 * upper / base)], ..Divider::param("r1", "r", upper) };
-        let request = GradientRequest { params: vec![swept], observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }], rounded: Vec::new(), described: Vec::new() };
+        let request = GradientRequest { params: vec![swept], observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }], rounded: Vec::new(), described: Vec::new(), immediate: Vec::new() };
         let solver = circuit.dc(AnalysisContext::default()).expect("dc").as_a_sweep_point();
         let solver = solver.followed_by_another_point(index + 1 < points.len()).after_another_point(index > 0);
         let mut solver = solver.with_gradients(request).expect("the request");
@@ -227,6 +228,7 @@ fn a_read_a_cast_rounds_refuses_only_the_params_that_move_it() {
         observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }],
         rounded: vec![rounded("sampler", RoundedPlace::Reaction { reaction: 0, read: 0, write: 0, delay: false }, "the sampled node"), rounded("r3", RoundedPlace::Pin(0), "param `r`")],
         described: vec!["sampler".into()],
+        immediate: Vec::new(),
     };
     let mut solver = circuit.dc(AnalysisContext::default()).expect("dc").with_gradients(request).expect("the request");
     solver.solve().expect("the operating point");

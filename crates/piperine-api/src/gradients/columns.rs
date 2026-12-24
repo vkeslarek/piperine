@@ -186,7 +186,7 @@ impl GradientColumns {
 
     /// What the solver is asked for: `params` and the reals beside the unknowns, in a design that rounds where `casts` says.
     pub(crate) fn request(&self, params: Vec<GradientParam>, casts: &DesignCasts) -> GradientRequest {
-        GradientRequest { params, observed: self.observed.clone(), rounded: casts.rounded().to_vec(), described: casts.described().to_vec() }
+        GradientRequest { params, observed: self.observed.clone(), rounded: casts.rounded().to_vec(), described: casts.described().to_vec(), immediate: casts.immediate().to_vec() }
     }
 
     /// The derivatives `view` holds, one cell for each name, whatever value the signals have.

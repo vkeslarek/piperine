@@ -132,6 +132,25 @@ module Top() {
 digital for Top { on settle() { emit(\"seen\", counted: v(b)); } }
 ";
 
+/// A net written from a value with no derivative, and written again from one that has it.
+const WRITTEN_AGAIN: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+module Top() {
+    signal a: Electrical;
+    signal rough: Bit<f64> = 0.0;
+    signal seen: Bit<f64> = 0.0;
+    let source = Vdc(a) { dc: 2.0 };
+}
+digital for Top {
+    on at(1u) { rough <- (v(a) as f32) as f64; }
+    on at(2u) { seen <- 3.0 * rough; }
+    on at(3u) { emit(\"doubted\", seen: seen); }
+    on at(4u) { seen <- 5.0 * v(a); }
+    on at(5u) { emit(\"written\", seen: seen); }
+}
+";
+
 /// A design written to a directory of its own, and a request of it.
 struct WrittenDesign {
     /// The directory, removed when the test ends.
@@ -606,4 +625,17 @@ fn a_param_derived_through_a_narrower_float_is_refused_and_one_through_an_intege
     assert!(message.contains("`Top.rounded.dc`") && message.contains("`Top.load`") && message.contains("`f16`"), "{message}");
     let run = GradientRun::of(open("whole"));
     GradientRun::entry_holds(&run.entries()[0], 1.0);
+}
+
+#[test]
+fn a_net_whose_commits_are_never_delayed_has_a_derivative_again_once_it_is_written() {
+    // `seen` is 3 v(a) through an `f32`, so it has none at 3 us; from 4 us on it is 5 v(a), 5 by the source. Nothing but the code says that
+    // the commit at 2 us, which may have been another, landed before the one at 4 us
+    let design = WrittenDesign::of(WRITTEN_AGAIN);
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(6e-6), gradients: Written::list(&["source.dc"]), ..RequestOverrides::default() };
+    let spec = design.spec(overrides);
+    let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let [doubted, written] = run.entries() else { panic!("one entry of each record: {:?}", run.entries()) };
+    assert_eq!(doubted.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{doubted:?}");
+    GradientRun::entry_holds(written, 5.0);
 }

@@ -5,9 +5,8 @@
 //! (`Params::moved`), as `Params::changes` recomputes it for a `set`.
 //!
 //! What tells a derivative from a jump and from a corner is [`CentralDifference`], the rule of both sub-solvers. What is of this file is
-//! the scale of the step: a param whose value is 0 says nothing of its own, and a real that hardly moves beside its size needs a longer
-//! step to have digits left. A difference cannot see a cast to `f16`, `f32` or `f128`, which gives 0 for a small move; the code says it,
-//! and the param is refused.
+//! the scale of the step: a param whose value is 0 says nothing of its own. A difference
+//! cannot see a cast to `f16`, `f32` or `f128`, which gives 0 for a small move; the code says it, and the param is refused.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,8 +36,8 @@ pub(crate) struct GradientSeeds<'s> {
 impl GradientSeeds<'_> {
     /// Each param of `params` with its value and every real that moves with it, for the values the table holds now.
     ///
-    /// `P0010` for a param a derived one has no derivative by, at this value of it or because it is a float of another width. A real that moves and that the build did not
-    /// differentiate against is an error that names it: its share of the derivative would be left out.
+    /// `P0010` for a param a derived one has no derivative by, at this value of it or because it is a float of another width. A real
+    /// that moves and that the build did not differentiate against is an error that names it: its share of the derivative would be left out.
     pub(crate) fn of(&self, params: &GradientParams) -> Result<Vec<GradientParam>, Failure> {
         params.paths().iter().map(|path| self.param(path)).collect()
     }
@@ -175,76 +174,31 @@ struct RealSlope {
 }
 
 impl RealSlope {
-    /// The first steps tried around a value that is not 0, as parts of [`CentralDifference::RELATIVE_STEP`] of it: a longer one where the
-    /// real hardly moves beside its size.
-    const LONGER: [f64; 3] = [1.0, 1e2, 1e4];
-
-    /// Those tried around a value of 0: shorter ones, until one is short beside the scale of the function.
+    /// The first steps tried around a value of 0, as parts of [`CentralDifference::RELATIVE_STEP`]: a 0 says nothing of the scale the
+    /// function changes over, so ever shorter ones, until one is short beside it.
     const SHORTER: [f64; 8] = [1.0, 1e-2, 1e-4, 1e-6, 1e-8, 1e-10, 1e-12, 1e-14];
 
-    /// A rise under this many roundings has too few digits left for a derivative.
-    const RESOLVED: f64 = 1e5;
-
-    /// Two slopes this near, as a part of the longer step's, are of a function the step is short for.
-    const SETTLED: f64 = 1e-3;
-
-    /// The first steps to try, in order.
-    fn steps(&self) -> Vec<f64> {
-        let (scale, parts) = if self.value == 0.0 { (1.0, Self::SHORTER.as_slice()) } else { (self.value.abs(), Self::LONGER.as_slice()) };
-        parts.iter().map(|part| CentralDifference::RELATIVE_STEP * scale * part).collect()
-    }
-
-    /// The derivative of the real `real_at` gives for a value of the param; `None` where it has none. A real no step moves has the
-    /// derivative 0, and so has one whose slope falls away with the step (`x^3` at 0); one that moves by a few roundings has a
-    /// derivative no step tells.
+    /// The derivative of the real `real_at` gives for a value of the param; `None` where it has none. Around a value of 0 it is that of
+    /// the longest step that shows one, and 0 only when every step does.
     fn solve<E>(&self, real_at: impl Fn(f64) -> Result<f64, E>) -> Result<Option<f64>, E> {
+        if self.value != 0.0 {
+            return self.over(self.value.abs(), &real_at);
+        }
         let mut rests = true;
-        for step in self.steps() {
-            let slopes = RefCell::new(Vec::new());
-            let ends = |step: f64| -> Result<(f64, f64), E> {
-                let (ahead, behind) = (real_at(self.value + step)?, real_at(self.value - step)?);
-                slopes.borrow_mut().push((ahead - behind) / (2.0 * step));
-                Ok((ahead, behind))
-            };
-            let reads = |step: f64| -> Result<Vec<ReadRise>, E> {
-                let rise = real_at(self.value + step)? - real_at(self.value - step)?;
-                Ok(vec![ReadRise { rise, value: self.value, change: 2.0 * step }])
-            };
-            let found = CentralDifference { step, middle: self.middle }.slope(ends, reads)?;
-            let seen = StepSlopes(slopes.into_inner());
-            match found {
-                Some(slope) if seen.are_settled() && self.is_resolved(slope, step) => return Ok(Some(slope)),
-                Some(slope) => rests &= slope == 0.0 || seen.fall_away(),
-                None => rests = false,
+        for scale in Self::SHORTER {
+            match self.over(scale, &real_at)? {
+                Some(slope) if slope != 0.0 => return Ok(Some(slope)),
+                found => rests &= found.is_some(),
             }
         }
         Ok(rests.then_some(0.0))
     }
 
-    /// Whether the rise of a real of this slope over `step` has enough digits.
-    fn is_resolved(&self, slope: f64, step: f64) -> bool {
-        slope != 0.0 && (2.0 * step * slope).abs() >= Self::RESOLVED * f64::EPSILON * self.middle.abs()
-    }
-}
-
-/// The slopes one try saw, the longest step first.
-struct StepSlopes(Vec<f64>);
-
-impl StepSlopes {
-    /// Whether the last two are one, as those of a function the steps are short for.
-    fn are_settled(&self) -> bool {
-        match self.0.as_slice() {
-            [.., long, short] => (long - short).abs() <= RealSlope::SETTLED * long.abs(),
-            _ => false,
-        }
-    }
-
-    /// Whether the last is nothing beside the first: the slope goes to 0 with the step.
-    fn fall_away(&self) -> bool {
-        match self.0.as_slice() {
-            [first, .., last] => last.abs() <= CentralDifference::AGREES * first.abs(),
-            _ => false,
-        }
+    /// The derivative by differences over `scale`; `None` where they show none.
+    fn over<E>(&self, scale: f64, real_at: &impl Fn(f64) -> Result<f64, E>) -> Result<Option<f64>, E> {
+        let ends = |step: f64| -> Result<(f64, f64), E> { Ok((real_at(self.value + step)?, real_at(self.value - step)?)) };
+        let reads = |step: f64| -> Result<Vec<ReadRise>, E> { Ok(vec![ReadRise { rise: real_at(self.value + step)? - self.middle, value: self.value, change: step }]) };
+        CentralDifference { step: CentralDifference::RELATIVE_STEP * scale, middle: self.middle }.slope(ends, reads)
     }
 }
 
