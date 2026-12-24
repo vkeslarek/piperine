@@ -273,3 +273,66 @@ fn tree_shows_the_commit_of_a_git_dependency() {
     family.done(&["add", "--git", &url]);
     assert_eq!(family.done(&["tree"]), format!("app v0.1.0\n  lib v0.1.0 (git {url} {commit})\n"));
 }
+
+#[test]
+fn update_moves_the_lockfile_to_the_new_commit_and_says_so() {
+    // CLP-03 AC 2
+    let family = PackageFamily::with_app("");
+    let url = family.repository("lib", "lib");
+    let before = family.git("lib", &["rev-parse", "HEAD"]);
+    family.done(&["add", "--git", &url]);
+    let after = family.commit("lib", "second");
+    assert!(family.read("Piperine.lock").contains(&before), "a resolution keeps the locked commit");
+    assert_eq!(family.done(&["update"]), format!("updated lib {before} -> {after}\n"));
+    let lockfile = family.read("Piperine.lock");
+    assert!(lockfile.contains(&after) && !lockfile.contains(&before), "{lockfile}");
+}
+
+#[test]
+fn update_of_one_name_leaves_the_others() {
+    // CLP-03 AC 3
+    let family = PackageFamily::with_app("");
+    let (first, second) = (family.repository("first", "first"), family.repository("second", "second"));
+    let second_before = family.git("second", &["rev-parse", "HEAD"]);
+    let first_before = family.git("first", &["rev-parse", "HEAD"]);
+    family.done(&["add", "--git", &first]);
+    family.done(&["add", "--git", &second]);
+    let first_after = family.commit("first", "moved");
+    family.commit("second", "moved too");
+    assert_eq!(family.done(&["update", "first"]), format!("updated first {first_before} -> {first_after}\n"));
+    let lockfile = family.read("Piperine.lock");
+    assert!(lockfile.contains(&first_after) && lockfile.contains(&second_before), "{lockfile}");
+}
+
+#[test]
+fn update_with_nothing_new_prints_nothing_and_changes_no_byte() {
+    // CLP-03 AC 4
+    let family = PackageFamily::with_app("");
+    let url = family.repository("lib", "lib");
+    family.done(&["add", "--git", &url]);
+    let before = family.files();
+    assert_eq!(family.done(&["update"]), "");
+    assert_eq!(family.files(), before);
+}
+
+#[test]
+fn update_leaves_a_rev_alone() {
+    // CLP-04 AC 5
+    let family = PackageFamily::with_app("");
+    let url = family.repository("lib", "lib");
+    let pinned = family.git("lib", &["rev-parse", "HEAD"]);
+    family.done(&["add", "--git", &url, "--rev", &pinned]);
+    family.commit("lib", "second");
+    let before = family.files();
+    assert_eq!(family.done(&["update"]), "");
+    assert_eq!(family.files(), before);
+}
+
+#[test]
+fn update_of_an_unlocked_name_exits_1() {
+    let family = PackageFamily::with_app("");
+    let url = family.repository("lib", "lib");
+    family.done(&["add", "--git", &url]);
+    let err = family.refused(&["update", "gamma"], 1);
+    assert!(err.contains("P0010") && err.contains("`gamma` is not a package of the lockfile: it locks `lib`"), "{err}");
+}
