@@ -7,7 +7,7 @@ use super::DigitalLowering;
 use super::element_commits::{ElementCommitStep, PlaceTarget};
 use super::references::BoundReference;
 use super::signal_where::SignalCommit;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::BodyExpressionId;

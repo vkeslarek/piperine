@@ -13,7 +13,7 @@ use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExp
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
 use super::compound::EnumLayout;
-use super::operand_exits::ExitArms;
+use super::operand_exits::{ExitArms, HeldOperand};
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;

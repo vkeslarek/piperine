@@ -6,6 +6,7 @@ use super::emitting_callables::EmittingCallable;
 use super::event_values::{EventPart, EventSourceBinding};
 use super::references::{BoundReference, ReferenceName};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
+use piperine_ir::ExpressionId as LoweredExpr;
 use std::collections::BTreeMap;
 
 use super::carriers::Structure;

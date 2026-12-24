@@ -27,7 +27,8 @@ impl ModuleTyping<'_, '_> {
     /// does: a `loop` gives what its `break`s do (§1.8.10).
     pub(in crate::types) fn note_bundle_breaks(&mut self, expr: BodyExpressionId, body: &BlockNode) {
         if self.stands_as_bundle_reference(expr) {
-            self.state.modules.bundle_positions.extend(BodyWalk::new(self.state.design).breaks_of_loop(body));
+            let breaks = BodyWalk::new(self.state.design).breaks_of_loop(body);
+            self.state.modules.bundle_positions.extend(breaks);
         }
     }
 

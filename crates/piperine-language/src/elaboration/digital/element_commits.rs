@@ -182,7 +182,7 @@ impl DigitalLowering<'_, '_, '_> {
                         self.untyped_place("a field of a type that has none");
                         return None;
                     };
-                    self.field_has_levels(scope, place, (inner, &name))?;
+                    self.field_has_levels(scope, *inner, name)?;
                     path.push(Projection::Field(index));
                     ty = match ty {
                         ValueType::Tuple(parts) => parts.get(index as usize)?.clone(),
@@ -219,14 +219,15 @@ impl DigitalLowering<'_, '_, '_> {
         Some((carrier, below))
     }
 
-    /// `None` after the `E0112` of the place `place` when it names the field `name` of a value `inner` whose `Repr` is written by
+    /// `None` after the `E0112` at the place that names the field `name` of a value `inner` whose `Repr` is written by
     /// hand: the levels are the ones `encode` gives the whole value, and no field has some of its own to write (§2 rule 4).
-    fn field_has_levels(&mut self, scope: &ElaboratorScope, place: BodyExpressionId, (inner, name): (BodyExpressionId, &str)) -> Option<()> {
+    fn field_has_levels(&mut self, scope: &ElaboratorScope, inner: BodyExpressionId, name: &str) -> Option<()> {
         let held = self.typed(inner)?;
         if self.state.impls.hand_written_repr(&held).is_none() {
             return Some(());
         }
-        let span = self.state.design.expression_node(place).span;
+        let design = self.state.design;
+        let span = design.expression_node(design.parent_expression(inner).unwrap_or(inner)).span;
         let message = format!("the field `{name}` is written alone into a value whose `Repr` is written by hand, where it has no levels of its own (part I §2 rule 4)");
         self.report(scope.values.file, Diagnostic::new("E0112", message, span, "a field with no levels").with_help("write the whole value"));
         None

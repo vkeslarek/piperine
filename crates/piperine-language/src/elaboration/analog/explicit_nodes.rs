@@ -678,7 +678,7 @@ impl Elaboration<'_, '_> {
     }
 
     /// The declaration the path `expression` stands for; `None` for any other expression.
-    pub(super) fn declaration_of_path(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::elaboration) fn declaration_of_path(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
         match self.state.design.path_node(*path).segments.last()?.resolution {
             PomResolution::Declaration(declaration) => Some(declaration),
