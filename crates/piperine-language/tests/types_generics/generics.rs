@@ -824,10 +824,10 @@ fn each_of_two_lengths_that_differ_by_a_name_is_folded_for_itself() {
 #[test]
 fn a_length_that_reads_a_value_of_the_body_is_refused_where_it_is_written() {
     // §1.2.3: a length is over literals, constants and const generics; `x` is none, whatever stands beside it, so the definition is
-    // refused whether or not it is ever instantiated
+    // refused whether or not it is ever instantiated, with the code of an array length that is no const expression (Appendix B.2.1 row 1)
     for length in ["x + N", "if x > 2 { N } else { 2 }"] {
         let source = format!("fn f<const N: usize>(x: usize) -> usize {{ let a = [1.0; {{{length}}}]; a.len() }}\n");
-        assert_eq!(GenericSources::standard_codes(&source), ["E0180"], "{length}");
+        assert_eq!(GenericSources::standard_codes(&source), ["E0188"], "{length}");
     }
 }
 
