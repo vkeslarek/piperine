@@ -54,3 +54,8 @@ msl-fixes	C65	run scat names no test unwrap_and_expect_of_some_give_the_payload
 msl-fixes	C67	run scat names no test expect_of_none_faults_with_its_message
 # spec-closure T338 (OWN-01): a definition of a whole array runs, so the refused form generics C120 proved is gone; a_whole_array_definition_drives_every_element holds what stands.
 generics	C120	run typescarrarr names no test a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187
+# conformance (in progress): its open tasks write these tests; each row is deleted as its test lands (the stale check enforces it).
+conformance	C43	run conformance names no test ledger::appendix_c_names_the_second_opinion_of_each_area
+conformance	C6	run conformance names no test ledger::gaps_shares_equal_the_ledger
+conformance	C63	run conformance names no test ledger::every_finding_is_closed_or_owned
+conformance	C64	run book names no test devices::abi_check_prints_a_verdict_per_section

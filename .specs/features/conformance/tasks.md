@@ -1869,31 +1869,44 @@ Proof: run conformance | test ledger::appendix_c_names_the_second_opinion_of_eac
 Proof: run conformance | test unsettled::ac_after_an_operating_point_that_never_settles_gives_no_row ... ok
 
 **C45** - A conforming library passes with exit 0. (CONF-17, AC 1, 7)
-Proof: run cli | test abi_check::a_library_built_from_std_conforms ... ok
+Proof: run cli | test abi_check::a_library_built_from_the_standard_library_keeps_the_abi ... ok
 
 **C46** - A broken library prints its section and exits 1. (CONF-17, AC 2)
-Proof: run cli | test abi_check::a_broken_library_names_its_section_and_exits_1 ... ok
+Proof: run cli | test abi_check::a_broken_section_is_named_with_its_cause ... ok
 
 **C47** - The section is printed before the library is called. (CONF-17, AC 3)
-Proof: run cli | test abi_check::a_library_that_ends_the_process_shows_where ... ok
+Proof: run cli | test abi_check::a_library_that_ends_the_process_is_named_by_the_last_line ... ok
 
 **C48** - A file that is no library is refused with its cause. (CONF-17, AC 4)
-Proof: run cli | test abi_check::a_file_that_is_no_library_exits_1_with_the_cause ... ok
+Proof: run cli | test abi_check::a_file_that_is_no_device_library_is_refused_with_its_cause ... ok
 
 **C49** - Two instances on two threads equal a serial run. (CONF-17, AC 5)
-Proof: run kit | test reaction_checks::tests::a_device_with_global_state_fails_the_thread_check ... ok
+Proof: run kit | test reaction_checks::tests::a_device_with_a_global_counter_is_reported ... ok
 
 **C50** - A function that always faults is "not exercised". (CONF-17, AC 6)
-Proof: run kit | test evaluate_checks::tests::a_function_that_always_faults_is_not_exercised ... ok
+Proof: run kit | test frame_rules::tests::a_function_that_always_faults_is_not_said_to_pass ... ok
 
 **C51** - The device written in C conforms. (CONF-17, AC 7)
-Proof: run kit | test c_device::the_c_device_conforms ... ok
+Proof: run kit | test c_device::a_device_in_c_keeps_the_abi ... ok
 
 **C52** - Every paragraph of the ABI has a row. (CONF-18, AC 1)
-Proof: run conformance | test abi_ledger::every_paragraph_of_the_abi_has_a_row ... ok
+Proof: run conformance | test abi_ledger::every_paragraph_of_the_abi_is_accounted_for ... ok
 
 **C53** - Each broken fixture fails its own section and no other. (CONF-18, AC 2)
-Proof: run kit | test c_device::each_broken_variant_fails_its_section_alone ... ok
+Proof: run kit | test c_device::a_null_entry_fails ... ok
+Proof: run kit | test c_device::a_constant_left_at_zero_fails_the_default_shape ... ok
+Proof: run kit | test c_device::a_shape_broken_while_an_instance_uses_it_fails ... ok
+Proof: run kit | test c_device::a_null_instance_answered_with_ok_fails ... ok
+Proof: run kit | test c_device::a_pointer_kept_into_the_values_of_create_fails ... ok
+Proof: run kit | test c_device::a_message_that_is_no_text_fails ... ok
+Proof: run kit | test c_device::a_length_past_the_text_fails ... ok
+Proof: run kit | test c_device::a_message_left_with_ok_fails ... ok
+Proof: run kit | test c_device::a_message_create_leaves_with_ok_fails ... ok
+Proof: run kit | test c_device::a_parameter_lost_by_create_fails ... ok
+Proof: run kit | test c_device::a_function_that_keeps_another_call_fails ... ok
+Proof: run kit | test c_device::a_wrong_partial_fails ... ok
+Proof: run kit | test c_device::a_byte_changed_past_a_write_buffer_fails ... ok
+Proof: run kit | test c_device::a_commit_outside_its_site_fails ... ok
 
 **C54** - Every walkthrough row has a line and a proof or a mark. (CONF-12, AC 1)
 Proof: run conformance | test ledger::every_walkthrough_row_is_accounted_for ... ok
@@ -1905,10 +1918,17 @@ Proof: run conformance | test gallery_d::the_operating_points_and_sweeps_of_gall
 Proof: run conformance | test gallery_e::the_operating_points_and_sweeps_of_gallery_e ... ok
 
 **C57** - The analyses of gallery F give the values of their rows. (CONF-12, AC 2, 4)
-Proof: run conformance | test gallery_f::the_operating_points_and_sweeps_of_gallery_f ... ok
+Proof: run conformance | test gallery_f::converter_operating_point_holds_the_first_trial_at_half_the_reference ... ok
+Proof: run conformance | test gallery_f::converter_dc_sweep_solves_each_point_and_runs_its_reactions ... ok
+Proof: run conformance | test gallery_f::converter_no_small_signal_passes_the_held_sample ... ok
+Proof: run conformance | test gallery_f::converter_and_array_have_no_noise ... ok
+Proof: run conformance | test gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter ... ok
+Proof: run conformance | test gallery_f::array_operating_point_with_the_switches_on_and_off ... ok
+Proof: run conformance | test gallery_f::array_dc_sweep_solves_through_the_open_switch ... ok
+Proof: run conformance | test gallery_f::array_small_signal_of_a_cell_is_that_of_its_word_line ... ok
 
 **C58** - `ShareCharge` started closed fails with `E0503`. (CONF-12, AC 3)
-Proof: run conformance | test gallery_f::share_charge_started_closed_is_e0503_naming_the_holds ... ok
+Proof: run conformance | test gallery_f::switch_closed_at_the_start_closes_a_loop_with_the_holds ... ok
 
 **C59** - The two thin margins have their cause on record. (CONF-04, AC 1)
 Proof: `grep -rq 'Cause of the thin margin of `diode_iv`' crates/piperine-parity/tests && grep -rq 'Cause of the thin margin of `tran_rc`' crates/piperine-parity/tests`
