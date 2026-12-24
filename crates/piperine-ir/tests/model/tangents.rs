@@ -573,6 +573,64 @@ impl Bodies {
         let body = s.block(vec![bind_a, set, scale], Some(read), ValueType::F64);
         s.function("elements", &[("u", ValueType::F64)], &[("a", array, true)], ValueType::F64, body)
     }
+
+    /// `compound(u) { let mut y = u; y += { y *= 3.0; y }; y }`: u + 3u, the old value read before the right operand writes it.
+    fn compound(s: &mut Writer<'_>) -> FunctionId {
+        let u = s.local(0, ValueType::F64);
+        let bind_y = s.bind(1, u);
+        let three = s.real(3.0);
+        let scale = s.assign(1, vec![], Some(BinaryOp::Mul), three);
+        let y = s.local(1, ValueType::F64);
+        let right = s.block(vec![scale], Some(y), ValueType::F64);
+        let add = s.assign(1, vec![], Some(BinaryOp::Add), right);
+        let y = s.local(1, ValueType::F64);
+        let body = s.block(vec![bind_y, add], Some(y), ValueType::F64);
+        s.function("compound", &[("u", ValueType::F64)], &[("y", ValueType::F64, true)], ValueType::F64, body)
+    }
+
+    /// `moving(u) { let mut a = [u, 1.0]; let mut i = 0; a[i] += { i = 1; u * 5.0 }; a[0] * 100.0 + a[1] }`: 600u + 1, the place
+    /// found once, before the right operand moves its index.
+    fn moving(s: &mut Writer<'_>) -> FunctionId {
+        let (array, index) = (ValueType::Array(Box::new(ValueType::F64), 2), ValueType::UnsignedInteger(64));
+        let (u, one) = (s.local(0, ValueType::F64), s.real(1.0));
+        let made = s.add(Expression::Array(vec![u, one]), array.clone());
+        let first = s.index(0);
+        let (bind_a, bind_i) = (s.bind(1, made), s.bind(2, first));
+        let second = s.index(1);
+        let step = s.assign(2, vec![], None, second);
+        let (u, five) = (s.local(0, ValueType::F64), s.real(5.0));
+        let product = s.binary(BinaryOp::Mul, u, five);
+        let right = s.block(vec![step], Some(product), ValueType::F64);
+        let i = s.local(2, index.clone());
+        let add = s.assign(1, vec![Projection::Index(i)], Some(BinaryOp::Add), right);
+        let (held, first, hundred) = (s.local(1, array.clone()), s.index(0), s.real(100.0));
+        let left = s.element(held, first);
+        let left = s.binary(BinaryOp::Mul, left, hundred);
+        let (held, second) = (s.local(1, array.clone()), s.index(1));
+        let right = s.element(held, second);
+        let sum = s.binary(BinaryOp::Add, left, right);
+        let body = s.block(vec![bind_a, bind_i, add], Some(sum), ValueType::F64);
+        s.function("moving", &[("u", ValueType::F64)], &[("a", array, true), ("i", index, true)], ValueType::F64, body)
+    }
+
+    /// `placed(u) { let mut a = [0.0, 0.0]; let mut w = u; a[{ w *= 3.0; 0 }] = w; a[0] }`: u, the value of a plain assignment read
+    /// before its place writes.
+    fn placed(s: &mut Writer<'_>) -> FunctionId {
+        let array = ValueType::Array(Box::new(ValueType::F64), 2);
+        let (left, right, u) = (s.real(0.0), s.real(0.0), s.local(0, ValueType::F64));
+        let made = s.add(Expression::Array(vec![left, right]), array.clone());
+        let (bind_a, bind_w) = (s.bind(1, made), s.bind(2, u));
+        let three = s.real(3.0);
+        let scale = s.assign(2, vec![], Some(BinaryOp::Mul), three);
+        let first = s.index(0);
+        let index = s.block(vec![scale], Some(first), ValueType::UnsignedInteger(64));
+        let w = s.local(2, ValueType::F64);
+        let set = s.assign(1, vec![Projection::Index(index)], None, w);
+        let (held, first) = (s.local(1, array.clone()), s.index(0));
+        let read = s.element(held, first);
+        let body = s.block(vec![bind_a, bind_w, set], Some(read), ValueType::F64);
+        s.function("placed", &[("u", ValueType::F64)], &[("a", array, true), ("w", ValueType::F64, true)], ValueType::F64, body)
+    }
 }
 
 #[test]
@@ -590,6 +648,9 @@ fn sm05_ac1_ddx_taken_through_fn_whose_body_has() {
         ("an if let, None", Bodies::maybe, -0.7, 0.0),
         ("a field assignment", Bodies::fields, 0.7, 5.0 * (2.0 * 0.7 + 1.0)),
         ("an element assignment", |s, _| Bodies::elements(s), 0.7, 3.0 * 0.49),
+        ("a compound assignment whose right operand writes the local", |s, _| Bodies::compound(s), 0.7, 4.0),
+        ("a compound assignment whose right operand moves its index", |s, _| Bodies::moving(s), 0.7, 600.0),
+        ("a plain assignment whose place writes what the value reads", |s, _| Bodies::placed(s), 0.7, 1.0),
     ];
     for (row, make, x, closed) in rows {
         Bench::agrees(row, x, closed, |b| {
