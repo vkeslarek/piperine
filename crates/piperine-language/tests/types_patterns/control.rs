@@ -550,3 +550,38 @@ fn a_range_pattern_meets_the_float_width_of_its_scrutinee() {
     assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["10.0", "10.0", "0.0"], "each width's range holds 1.5, `1.0..2.0` does not hold 2.5");
     SourceElaboration::ir(&ElaborationForms::analog_calling(items, "h(1.5) + s(1.5f32) + d(1.5) + q(1.5) + (match 1.5f32 { 1.0..=2.0 => 1.0, _ => 0.0 })"), "Top");
 }
+
+#[test]
+fn a_literal_an_alternative_binds_takes_the_type_of_the_others() {
+    // §1.6.8 with §1.4.4: the types the alternatives give a name are one, so an open literal has the type of its fellows, whichever comes
+    // first, and only two literals alone have their default; types that differ stay `E0184`
+    let within = |statement: &str| format!("struct P {{ a: f32, b: f32 }}\nfn f(x: f32, n: u16, p: P) -> f32 {{ {statement} return x; }}\nmodule Top() {{ held: f32 = f(1.0, 2, P {{ a: 3.0, b: 4.0 }}); }}");
+    let (single, sixteen) = (CheckedType::F32, CheckedType::UnsignedInteger(16));
+    for (statement, ty) in [
+        ("let ((one, _) | (_, one)) = (x, 7.0);", &single),
+        ("let ((one, _) | (_, one)) = (7.0, x);", &single),
+        ("let ((one, _, _) | (_, one, _) | (_, _, one)) = (7.0, 8.0, x);", &single),
+        ("let ((P { a: one, .. }, _) | (_, one)) = (p, 7.0);", &single),
+        ("let ((one, _) | (_, one)) = (n, 7);", &sixteen),
+        ("let ((one, _) | (_, one)) = (7, n);", &sixteen),
+        ("let ((one, _) | (_, one)) = (7.0, 8.0);", &CheckedType::F64),
+        ("let r = match (x, 7.0) { (one, 1.0) | (_, one) => one };", &single),
+        ("if let (one, 1.0) | (_, one) = (7.0, x) { }", &single),
+        ("for ((one, _) | (_, one)) in [(n, 7)] { }", &sixteen),
+        ("let c = |((one, _) | (_, one)): (f32, f32)| one;", &single),
+    ] {
+        assert_eq!(&CheckedSource::binding_or_parameter_type(&within(statement), "one"), ty, "{statement}");
+    }
+    for value in ["(1u8, 2u16)", "(x, 7.0f64)", "(n, 7.0)", "(7, 7.0)", "(x, true)"] {
+        for statement in [format!("let ((one, _) | (_, one)) = {value};"), format!("let r = match {value} {{ (one, _) | (_, one) => 1u8 }};")] {
+            let codes: Vec<String> = CheckedSource::outcome(&within(&statement)).into_iter().map(|(code, _)| code).collect();
+            assert_eq!(codes, ["E0184"], "{statement}");
+        }
+    }
+    // a `let` of a module body alike
+    let top = |value: &str| format!("module Top() {{ g: f32 = 2.0; let ((one, _) | (_, one)) = {value}; }}");
+    for value in ["(g, 7.0)", "(7.0, g)"] {
+        assert_eq!(CheckedSource::binding_or_parameter_type(&top(value), "one"), single, "{value}");
+    }
+    assert_eq!(CheckedSource::outcome(&top("(1u8, 2u16)")).into_iter().map(|(code, _)| code).collect::<Vec<_>>(), ["E0184"]);
+}
