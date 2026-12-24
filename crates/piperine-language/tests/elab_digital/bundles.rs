@@ -323,6 +323,18 @@ fn an_in_field_default_is_the_initial_value_of_the_consumers_leaf() {
 }
 
 #[test]
+fn a_field_default_names_what_its_namespace_holds() {
+    // §7 rule 10, Appendix B.2.1 row 10: the initial value of a bundle field is an expression of the namespace of the bundle, so a
+    // constant, a function and an operand of either stand there, for every signal of the bundle (it was an internal error, `P0004`)
+    let source = "const START: u8 = 9;\nfn twice(x: u8) -> u8 { x * 2 }\nstruct Pipe { out q: Bit<u8> = START, in d: Bit<u8> = twice(START) + 1 }\nmodule Top() { signal s: Pipe; signal t: Pipe; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    let started: Vec<_> = top.carriers().iter().map(|carrier| (carrier.name.as_str(), carrier.initial_value)).collect();
+    let integer = |value| Some(piperine_ir::TypeConstant::Integer(value));
+    assert_eq!(started, [("s.q", integer(9)), ("s.d", integer(19)), ("t.q", integer(9)), ("t.d", integer(19))]);
+}
+
+#[test]
 fn a_bundle_is_bound_returned_and_chosen_as_a_reference() {
     // T883 (§7 rule 9, P2.8): a name bound to a bundle, a choice elaboration makes and a call that returns one all stand for the
     // bundle, so a field read of any of them elaborates to the read of the carrier itself

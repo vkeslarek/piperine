@@ -663,11 +663,53 @@ impl ExpressionGrammar {
             TokenInput::keyword(Keyword::Let)
                 .ignore_then(handles.pattern.clone())
                 .then_ignore(TokenInput::punctuation(Punctuation::Eq))
-                .then(handles.expression_namespace.clone())
+                .then(Self::head_value(handles))
                 .map_with(|(pat, e), sp| Self::node(SyntaxExpressionKind::Let { pattern: pat, expression: Box::new(e) }, sp.span()))
                 .boxed(),
-            handles.expression_namespace.clone().boxed(),
+            Self::head_value(handles),
         ])
+    }
+
+    /// The value in the head of a form with a body, with no struct literal at the top. A brace after it opens the body, so
+    /// fields written there (`if a == A { x: 1 } { .. }`) are one `E0900`: the parser reads on at the brace of the body.
+    pub(crate) fn head_value<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
+        let refused = Self::fields_before_a_body()
+            .then_ignore(Recovery::skip_group())
+            .then_ignore(Recovery::skip_head_rest())
+            .validate(|colon: Span, _, emitter| emitter.emit(ParseDiagnostics::fields_in_a_head(colon)));
+        handles.expression_namespace.clone().then_ignore(refused.or_not()).boxed()
+    }
+
+    /// Looks ahead, without consuming, for the fields `{ name: ..` of a literal, which no body begins with, and a `{` after
+    /// their group in the same statement; the span of the `:`. It reads tokens only, so a failure is positioned at the brace.
+    fn fields_before_a_body<'a, I: In<'a>>() -> impl Parser<'a, I, Span, Extra<'a>> + Clone {
+        custom(|inp| {
+            let marker = inp.save();
+            let start = inp.cursor();
+            let opened = inp.next().is_some_and(|token| TokenInput::is_left_brace(&token));
+            let first = inp.span_since(&start);
+            let named = opened && inp.next().is_some_and(|token| matches!(token, Token::Identifier(_) | Token::RawIdentifier(_)));
+            let before = inp.cursor();
+            let fields = named && inp.next().is_some_and(|token| matches!(token, Token::Punctuation(Punctuation::Colon)));
+            let colon = inp.span_since(&before);
+            // the group of the fields is open
+            let mut depth = 1usize;
+            let mut body = false;
+            while fields && !body {
+                let Some(token) = inp.next() else { break };
+                if TokenInput::is_opener(&token) {
+                    body = depth == 0 && TokenInput::is_left_brace(&token);
+                    depth += 1;
+                } else if TokenInput::is_closer(&token) {
+                    let Some(outer) = depth.checked_sub(1) else { break };
+                    depth = outer;
+                } else if depth == 0 && matches!(token, Token::Punctuation(Punctuation::Semi)) {
+                    break;
+                }
+            }
+            inp.rewind(marker);
+            if body { Ok(colon) } else { Err(ParseDiagnostics::nothing_expected::<I>(first)) }
+        })
     }
 
     /// `if cond { .. }`, with an `else` block or an `else if` chain.
@@ -693,7 +735,7 @@ impl ExpressionGrammar {
             .collect::<Vec<_>>()
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
         TokenInput::keyword(Keyword::Match)
-            .ignore_then(handles.expression_namespace.clone())
+            .ignore_then(Self::head_value(handles))
             .then(arms)
             .map_with(|(scrutinee, arms), e| {
                 Self::node(SyntaxExpressionKind::Match { scrutinee: Box::new(scrutinee), arms }, e.span())
@@ -736,7 +778,7 @@ impl ExpressionGrammar {
         TokenInput::keyword(Keyword::For)
             .ignore_then(PatternGrammar::binding(handles))
             .then_ignore(TokenInput::keyword(Keyword::In))
-            .then(handles.expression_namespace.clone())
+            .then(Self::head_value(handles))
             .then(handles.block.clone())
             .map_with(|((pat, iter), body), e| {
                 Self::node(SyntaxExpressionKind::For { pattern: pat, iter: Box::new(iter), body }, e.span())
@@ -889,7 +931,7 @@ impl ExpressionGrammar {
     /// where it is not allowed.
     fn reaction_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         TokenInput::keyword(Keyword::On)
-            .ignore_then(handles.expression_namespace.clone())
+            .ignore_then(Self::head_value(handles))
             .then(handles.block.clone())
             .map_with(|(event, body), e| Self::statement_node(SyntaxStatementKind::Reaction(SyntaxReaction { event, body }), e.span()))
     }

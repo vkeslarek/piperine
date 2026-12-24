@@ -872,6 +872,29 @@ fn one_fault_is_one_diagnostic() {
 }
 
 #[test]
+fn fields_in_the_head_of_a_body_are_one_e0900_at_the_colon() {
+    // §1.5.17: a struct expression or a param block in a head is written in parentheses; the parser reads on at the brace of the
+    // body, so the `else` and the rest of the condition are no second fault
+    // (`@` marks the `:` of the field)
+    for marked in [
+        "fn f(a: A) -> u8 { if a == A { x@ 1 } { 1 } else { 0 } }",
+        "analog for Line { if Gain(v(a)) { k@ 2.0 } > 0.0 { i(a, gnd) +> v(a); } }",
+        "fn f(a: A) -> u8 { if a == A { x@ B { y: 1 } } { 1 } else { 0 } }",
+        "fn f(a: A) { while a == A { x@ 1 } { g(); } }",
+        "fn f(a: A) { for k in A { x@ 1 } { g(k); } }",
+        "fn f(a: A) -> u8 { match A { x@ 1 } { _ => 1 } }",
+        "digital for M { on changed(A { x: 1 }) { q <- 1; } on rise(c) == A { x@ 1 } { q <- 1; } }",
+    ] {
+        let colon = marked.find('@').expect("the mark");
+        let form = marked.replace('@', ":");
+        assert_eq!(ParsedFaults::codes(&form), [("E0900", Span::new(colon, colon + 1))], "{form}");
+    }
+    // in parentheses it is a value, and a fault inside the body is still that fault alone
+    assert!(ParsedFaults::codes("fn f(a: A) -> u8 { if (a == A { x: 1 }) { 1 } else { 0 } }").is_empty());
+    assert_eq!(ParsedFaults::codes("fn f(a: bool) { if a { x: 1 } }").len(), 1);
+}
+
+#[test]
 fn comparisons_do_not_chain() {
     // Rust 2024 makes `==`, `!=`, `<`, `<=`, `>`, `>=` one non-associative
     // level: a chain is an error, a parenthesized one is not.

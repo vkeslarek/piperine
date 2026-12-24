@@ -17,9 +17,4 @@ impl RowRule for ParamDefault {
     fn judges_written(&self) -> bool {
         true
     }
-
-    /// The judge reports an instance placed in the default (`E0352`).
-    fn judges_placements(&self) -> bool {
-        true
-    }
 }

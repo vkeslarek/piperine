@@ -369,3 +369,69 @@ fn a_default_that_reads_itself_or_a_later_param_is_e0321() {
         assert!(err[0].diagnostic.message.contains(&format!("it reads `{read}`, which is not declared before this param")), "{params}: {}", err[0].diagnostic.message);
     }
 }
+
+/// The params whose type has a width or a length over another param of the module.
+struct WidthOverParam;
+
+impl WidthOverParam {
+    /// The type and the default of the param `w` of `Top`, declared as `declared` after `n: usize = 3`.
+    fn declared(declared: &str) -> (ValueType, Option<TypeConstant>) {
+        let ir = SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {declared}; }}"), "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
+        assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "a width is row 2 †: {declared}");
+        let held = body.params().iter().find(|param| param.name == "w").expect("the param w");
+        (held.value_type.clone(), held.default)
+    }
+
+    /// The codes `source` is refused with.
+    fn refused(source: &str) -> Vec<String> {
+        SourceElaboration::codes(&SourceElaboration::run(source, "Top").expect_err("the width is refused"))
+    }
+}
+
+#[test]
+fn a_param_has_a_width_over_an_earlier_param() {
+    // §8.1.2, §8.1.15, Appendix B.2.1 row 2 †: a literal takes the width its instance gives, wherever the type stands. Alone the type
+    // was `E0180`, in a tuple, an array and an `Option` the literal was an internal error, and a float had no type at all
+    let unsigned = |width: u32| ValueType::UnsignedInteger(width);
+    assert_eq!(WidthOverParam::declared("UInt<{ n }> = 5"), (unsigned(3), Some(TypeConstant::Integer(5))));
+    assert_eq!(WidthOverParam::declared("Int<{ n + 1 }> = -8"), (ValueType::Integer(4), Some(TypeConstant::Integer(-8))));
+    assert_eq!(WidthOverParam::declared("UInt<{ n }> = 13u8 as UInt<{ n }>"), (unsigned(3), Some(TypeConstant::Integer(5))));
+    assert_eq!(WidthOverParam::declared("(UInt<{ n }>, f64) = (5, 1.0)").0, ValueType::Tuple(vec![unsigned(3), ValueType::F64]));
+    assert_eq!(WidthOverParam::declared("[UInt<{ n }>; 2] = [5; 2]").0, ValueType::Array(Box::new(unsigned(3)), 2));
+    assert_eq!(WidthOverParam::declared("[UInt<{ n }>; 2] = [5, 6]").0, ValueType::Array(Box::new(unsigned(3)), 2));
+    // an `f64` of a width that is a param is `f64` itself, and a literal of another format has the bits of that format
+    assert_eq!(WidthOverParam::declared("Float<{ n * 16 + 16 }> = 1.5"), (ValueType::F64, Some(ExpectedConstants::real(1.5))));
+    assert_eq!(WidthOverParam::declared("Float<{ n * 8 - 8 }> = 1.5").1, Some(TypeConstant::FloatBits(0x3e00)));
+    assert!(matches!(WidthOverParam::declared("(Float<{ n * 16 + 16 }>, f64) = (1.0, 2.0)").0, ValueType::Tuple(parts) if parts == [ValueType::F64, ValueType::F64]));
+    // a generic type of the IR is entered for the instance, one of an array over the param too
+    for option in ["Option<UInt<{ n }>> = 5", "Option<UInt<{ n }>> = Some(5)", "Option<[f64; n]> = Some([0.0; n])"] {
+        assert!(matches!(WidthOverParam::declared(option), (ValueType::Enum(_), Some(TypeConstant::Aggregate(_)))), "{option}");
+    }
+}
+
+#[test]
+fn each_placement_gives_a_param_its_own_width() {
+    let items = "module Kid(a: Electrical) { n: usize = 3; w: UInt<{ n }> = 1; pair: (UInt<{ n }>, f64) = (1, 2.0); }";
+    let ir = SourceElaboration::ir(&format!("{items}\nmodule Top() {{ signal a: Electrical; m: usize = 6; let one = Kid {{ n: 2 }}(a); let two = Kid {{ n: m, w: 40, pair: (41, 1.0) }}(a); }}"), "Top");
+    let mut widths: Vec<ValueType> = ir.bodies().filter(|body| body.name().starts_with("Kid")).flat_map(|body| body.params().iter().filter(|param| param.name == "w").map(|param| param.value_type.clone())).collect();
+    widths.sort_by_key(|width| format!("{width:?}"));
+    assert_eq!(widths, [ValueType::UnsignedInteger(2), ValueType::UnsignedInteger(6)]);
+    // a value is judged in the width of its instance: the default of one, the value a placement gives another
+    for source in [
+        "module Top() { n: usize = 3; w: UInt<{ n }> = 8; }".to_string(),
+        "module Top() { n: usize = 3; w: (UInt<{ n }>, f64) = (8, 1.0); }".to_string(),
+        format!("{items}\nmodule Top() {{ signal a: Electrical; let one = Kid {{ n: 2, w: 4 }}(a); }}"),
+    ] {
+        assert_eq!(WidthOverParam::refused(&source), ["E0909"], "{source}");
+    }
+}
+
+#[test]
+fn a_param_that_gives_no_width_is_refused() {
+    // row 2: `E0103` for a number that is no width of the family, and §8.1.16: a default whose type reads a later param has no value
+    for declared in ["n: usize = 0; w: UInt<{ n }> = 0;", "n: usize = 48; w: Float<{ n }> = 1.0;", "n: usize = 48; w: (Float<{ n }>, f64) = (1.0, 1.0);"] {
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ {declared} }}")), ["E0103"], "{declared}");
+    }
+    assert_eq!(WidthOverParam::refused("module Top() { w: UInt<{ n }> = 1; n: usize = 3; }"), ["E0321"]);
+}

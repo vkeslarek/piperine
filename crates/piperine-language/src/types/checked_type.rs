@@ -462,7 +462,7 @@ impl CheckedType {
         }
     }
 
-    /// The type with each const term it holds, the length of an array, the width of an integer or a const argument of a struct or an enum at any
+    /// The type with each const term it holds, the length of an array, the width of a number or a const argument of a struct or an enum at any
     /// depth, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
     pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
         self.replacing_terms(&|term| read(term).map(ConstTerm::Value))
@@ -485,6 +485,11 @@ impl CheckedType {
                     None => self.clone(),
                 },
                 Some(replaced) => CheckedType::GenericInteger { signed: *signed, width: replaced },
+                None => self.clone(),
+            },
+            CheckedType::GenericFloat { width } => match replace(width) {
+                Some(ConstTerm::Value(bits)) => u32::try_from(bits).ok().and_then(CheckedType::float).unwrap_or_else(|| self.clone()),
+                Some(replaced) => CheckedType::GenericFloat { width: replaced },
                 None => self.clone(),
             },
             other => other.clone(),

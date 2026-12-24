@@ -86,7 +86,7 @@ impl AnalogTyping<'_, '_> {
         let nodes: Vec<BodyExpressionId> = slots.into_iter().flatten().collect();
         // a function body admits what its call site admits (Appendix B.2.1, row 24): a probe there is no fault in itself, and
         // a call that reads it where a position admits less is that position's code, at the call
-        let typed = self.probe_natures(&nodes, file);
+        let typed = self.probe_natures(self.probe_function(*callee), &nodes, file)?;
         let natures: Vec<DeclarationId> = typed.iter().filter_map(|operand| match operand {
             CheckedType::Node(nature) => Some(*nature),
             _ => None,
@@ -130,38 +130,40 @@ impl AnalogTyping<'_, '_> {
 
     /// The type of each node `nodes` of a probe, in order: a node of its nature, or a nature parameter of the definition
     /// (checked once, against its bounds). An operand that stands for no known nature (`gnd`, a handle generic over a nature
-    /// left to its caller, the optional second node) is left out; one that is no node is a mismatch.
-    fn probe_natures(&mut self, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Vec<CheckedType> {
+    /// left to its caller, the optional second node) is left out; one that is no node is refused, and `None` comes back.
+    fn probe_natures(&mut self, function: Option<DeclarationId>, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Option<Vec<CheckedType>> {
         let mut natures = Vec::new();
-        for (place, value) in nodes.iter().enumerate() {
+        let mut fits = true;
+        for (slot, value) in nodes.iter().enumerate() {
             match self.expressions().infer(*value) {
                 Some(node @ CheckedType::Node(_)) => natures.push(node),
                 Some(CheckedType::AnyNode) => {}
                 Some(generic) if self.modules().is_nature_parameter(&generic) => natures.push(generic),
                 // the optional second node of a probe function: a value that may be left out, over a node
                 Some(optional) if self.is_optional_node(&optional) => {}
-                // a value in the place of the carrier, the first node, does not satisfy the bound that says what is read (§5.3.12); an
-                // array is a mistake of shape, and a value in the place of `b` is no node: both are mismatches
-                Some(found) if place == 0 && !matches!(found, CheckedType::Array(..)) => self.refuse_value_as_carrier(*value, &found, file),
                 Some(other) => {
-                    let span = self.state.design.expression_node(*value).span;
-                    self.checker.mismatch_text(file, span, "a node", &other.name(self.checker.state.design));
+                    fits = false;
+                    // a value in the place of the carrier, the first node, does not satisfy the bound that says what is read
+                    // (§5.3.12); an array is a mistake of shape, and a value in the place of `b` is no node: both are mismatches
+                    let reader = function.filter(|_| slot == 0 && !matches!(other, CheckedType::Array(..)));
+                    self.refuse_probed_value(reader, *value, &other, file);
                 }
                 None => {}
             }
         }
-        natures
+        fits.then_some(natures)
     }
 
-    /// `E0187` for `value`, of the type `found`, in the place of the carrier a probe reads (§5.3.12): the help names the signal
-    /// that replaces the expression.
-    fn refuse_value_as_carrier(&mut self, value: BodyExpressionId, found: &CheckedType, file: crate::pom::FileId) {
-        let design = self.state.design;
-        let span = design.expression_node(value).span;
-        let written = design.file_data(file).text.get(span.range()).unwrap_or("expr");
-        let message = format!("a probe reads a carrier, and this is a value of type `{}`: a value has no potential and no flow, so it does not satisfy the bound of the probe (§5.3.12)", found.name(design));
-        let help = format!("give the value a carrier: `signal q: Tracked; potential(q) +> {written};`, then read `q`");
-        self.report(file, crate::msl::Diagnostic::new("E0187", message, span, "a value in the place of a carrier").with_help(help));
+    /// The refusal of `value`, of the type `found`, where a probe reads a node: `E0187` in the place of the carrier of `reader`, as
+    /// in every function over a carrier (§5.3.12), and the mismatch of a second node when no `reader` is given.
+    fn refuse_probed_value(&mut self, reader: Option<DeclarationId>, value: BodyExpressionId, found: &CheckedType, file: crate::pom::FileId) {
+        match reader {
+            Some(function) => self.refuse_value_for_a_carrier(function, value, found, file),
+            None => {
+                let span = self.state.design.expression_node(value).span;
+                self.checker.mismatch_text(file, span, "a node", &found.name(self.checker.state.design));
+            }
+        }
     }
 
     /// Whether the probe function `function` reads a node of the type `operand` (a node or a nature parameter): it satisfies the

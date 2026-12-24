@@ -48,6 +48,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut statements = Vec::new();
         let value = if SiteUses::holds_a_solver_input(&self.state.builder, value) { self.values().read_once(scope, &mut statements, "ddx_value", value, &origin) } else { value };
         let derivative = self.emit(Expression::Ddx { value, variable }, value_type.clone(), origin.clone());
+        self.state.analog.derivatives.insert(derivative);
         self.state.analog.undifferentiated.push(UndifferentiatedCall { derivative, file: scope.values.file, span });
         let derivative = match variable {
             Variable::Flow { branch } if scope.analog.branches.get(branch).is_some() => self.against_the_flow_of_one_copy(scope, derivative)?,

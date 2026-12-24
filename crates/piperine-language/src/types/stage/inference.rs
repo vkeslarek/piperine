@@ -299,6 +299,11 @@ impl StageTable {
         self.expressions.get(&(environment, expr)).map(|staged| (environment, staged))
     }
 
+    /// Why a call of a function value `expr` holds emits, at any path; `None` when none does.
+    pub(in crate::types) fn held_emission(&self, expr: BodyExpressionId) -> Option<EmitCause> {
+        self.content_of(expr).and_then(|(_, staged)| staged.held.iter().find_map(|(_, held)| held.emits))
+    }
+
     /// The latest stage a call of a function value `expr` holds reads, at any path, a read through a parameter being `const`
     /// (P2.6); `const` for a value that holds none, `None` for an expression the inference did not reach. The content stage
     /// (`content.rs`) reads it.

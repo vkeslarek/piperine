@@ -178,6 +178,7 @@ impl CarrierTyping<'_, '_> {
         let place_span = self.state.design.expression_node(data.place).span;
         let file = self.file_of_expression(data.place);
         let target = self.drive_target(data.place, "definition");
+        self.note_chosen_elements(data.place, "the index in the target of a definition");
         match &target {
             Some(target) => self.analog().check_drive_value(target, data.value, "E0337"),
             None => {

@@ -1,4 +1,4 @@
-//! What each value of an `analog` block depends on of the solve: the probe, the branch flow, the derivative or the `limit` value it
+//! What each value of an `analog` block depends on of the solve: the probe, the branch flow, the derivative (a `ddt` or a `ddx`) or the `limit` value it
 //! was computed from, carried in the order the block runs, through the locals it assigns, the parts of an aggregate and the
 //! choices an assignment stands under. `selectors.rs` asks it for the conditions that enclose a contribution (§11 rule 3).
 //!
@@ -216,6 +216,10 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
     fn value_of_form(&mut self, expression: LoweredExpr) -> ProbeReads {
         let analog = self.analog;
         let Some(form) = analog.state.builder.expression_kind(expression) else { return ProbeReads::default() };
+        // the derivative of a value linear in the probe is a number, and still a result of `ddx`
+        if analog.state.analog.derivatives.contains(&expression) {
+            return ProbeReads::of(Some("a `ddx` result".to_string()));
+        }
         if let Some(read) = analog.solve_read(self.scope, form) {
             return ProbeReads::of(Some(read));
         }
