@@ -54,6 +54,16 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         self.assemble_device(state)
     }
 
+    fn pattern(
+        &mut self,
+        state: &CircularArrayBuffer2<f64>,
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+        let amb = self.ambient();
+        let mut stamps = self.circuit.abi.analog.pattern(&vec![0.0; state.size()], amb)?;
+        self.push_solver_stamps(&mut stamps);
+        Ok(stamps)
+    }
+
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
