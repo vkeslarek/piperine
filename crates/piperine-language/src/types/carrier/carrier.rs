@@ -11,7 +11,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::{Builtin, CheckedType};
+use crate::types::{Builtin, CheckedType, GenericBound};
 
 impl CarrierTyping<'_, '_> {
     /// A discrete nature written at `path`, the stdlib's `Bit<T>` or a project's (§4 rule 12): a
@@ -189,6 +189,53 @@ impl CarrierTyping<'_, '_> {
         Some(ty.with_element(ty.array_levels(), &carrier))
     }
 
+    /// The `V` of the bound `Changes<V>` of the type parameter `ty` is (`a: N`, `N: Changes<u8>`): what `prev()` of a reference of it
+    /// gives (§5.3). `None` for any other type.
+    pub(in crate::types) fn history_of_parameter(&mut self, ty: &CheckedType) -> Option<CheckedType> {
+        self.bound_value(ty, LanguageItem::ChangesChanged)
+    }
+
+    /// The value the drives of the carrier `carrier` combine into, what `others()` of it gives (§5.2.7): the value of a carrier of a
+    /// resolved nature, or the `V` of the bound `Shared<V>` of its type parameter. `None` for a carrier of neither.
+    pub(in crate::types) fn shared_value(&mut self, carrier: &CheckedType) -> Option<CheckedType> {
+        match carrier {
+            CheckedType::Carrier { nature, value } if NatureRules::of_carrier(&self.state.traits, *nature, value).resolved => Some((**value).clone()),
+            CheckedType::Carrier { nature, .. } => self.bound_value(&CheckedType::Param(*nature), LanguageItem::SharedOthers),
+            other => self.bound_value(other, LanguageItem::SharedOthers),
+        }
+    }
+
+    /// The trait that declares the carrier method `method`.
+    pub(in crate::types) fn trait_of_method(&self, method: LanguageItem) -> Option<DeclarationId> {
+        let function = self.state.design.language_items().declaration(method)?;
+        self.state.design.declaration_data(function).parent
+    }
+
+    /// The `V` of the bound of the type parameter `ty` by the trait, of one argument, that declares the carrier method `method`. `None` for
+    /// a parameter with no such bound and for any other type.
+    fn bound_value(&mut self, ty: &CheckedType, method: LanguageItem) -> Option<CheckedType> {
+        let CheckedType::Param(parameter) = ty else { return None };
+        let capability = self.trait_of_method(method)?;
+        let value = self.generics().bounds_of(*parameter).into_iter().find_map(|bound| match bound {
+            GenericBound::Trait { declaration, arguments } if declaration == capability => match arguments.first() {
+                Some(GenericArgumentNode::Type(value)) => Some(*value),
+                _ => None,
+            },
+            _ => None,
+        })?;
+        self.expressions().lower_type(value)
+    }
+
+    /// What the carrier `recv` names holds, for a method of its history (§5.3): the value of a discrete carrier, or the `V` of a
+    /// parameter bounded by `Changes<V>`. The type `recv` has when it has no history.
+    pub(in crate::types) fn history_value(&mut self, recv: BodyExpressionId) -> Result<CheckedType, Option<CheckedType>> {
+        match self.modules().carrier_named(recv) {
+            Some(CheckedType::Carrier { value, .. }) => Ok(*value),
+            Some(other) => self.history_of_parameter(&other).ok_or(Some(other)),
+            None => Err(None),
+        }
+    }
+
     /// Reports `E0324` and returns `true` when `ty` is the type of a port in the port list of a module with no result, which lists
     /// carriers only (§8.1.4), whatever the placement that reached the port: the list is judged in the definition.
     fn refused_in_device_list(&mut self, ty: BodyTypeId, found: &CheckedType) -> bool {
@@ -331,7 +378,8 @@ impl CarrierTyping<'_, '_> {
     /// resolved carrier is not this rule's (until the resolved carriers are typed it stays `P0001`).
     pub(in crate::types) fn others_on_one_driver(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> bool {
         let Some((decl, CheckedType::Carrier { nature, value })) = self.declared_port(recv) else { return false };
-        if !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver {
+        let is_shared = self.shared_value(&CheckedType::Param(nature)).is_some();
+        if is_shared || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver {
             return false;
         }
         let file = self.file_of_expression(expr);
@@ -351,18 +399,18 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn prev_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.modules().carrier_named(recv) {
-            Some(CheckedType::Carrier { value, .. }) => {
+        match self.history_value(recv) {
+            Ok(value) => {
                 self.expressions().apply(expr, &[], args)?;
                 self.state.result.builtins.insert(expr, Builtin::Prev);
                 self.expressions().receiver_once(recv);
-                Some(*value)
+                Some(value)
             }
-            Some(CheckedType::Node(_)) => {
+            Err(Some(CheckedType::Node(_))) => {
                 self.coded(file, "E0230", span, "`prev()` applies to a discrete carrier: a node has no past (§5.3.2)".to_string(), "`prev()` on a node");
                 None
             }
-            other => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other),
+            Err(other) => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other),
         }
     }
 
@@ -371,15 +419,14 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn others_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.modules().carrier_named(recv) {
-            Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(&self.state.traits, nature, &value).resolved => {
-                self.expressions().apply(expr, &[], args)?;
-                self.state.result.builtins.insert(expr, Builtin::Others);
-                self.expressions().receiver_once(recv);
-                Some(*value)
-            }
-            other => self.no_carrier_impl((file, span), "others", "Shared<V>", "E0224", other),
-        }
+        let carrier = self.modules().carrier_named(recv);
+        let Some(value) = carrier.as_ref().and_then(|carrier| self.shared_value(carrier)) else {
+            return self.no_carrier_impl((file, span), "others", "Shared<V>", "E0224", carrier);
+        };
+        self.expressions().apply(expr, &[], args)?;
+        self.state.result.builtins.insert(expr, Builtin::Others);
+        self.expressions().receiver_once(recv);
+        Some(value)
     }
 
     /// The code of the carrier method `method` called on a receiver `receiver` that has no impl of the trait `needed`

@@ -116,6 +116,12 @@ pub enum FaultExit {
 }
 
 impl ConstFault {
+    /// The code of an expression that has no constant value.
+    pub const NO_VALUE: &'static str = "E0104";
+
+    /// The code of an evaluation past a limit of Appendix C.2.
+    pub const PAST_A_LIMIT: &'static str = "E0106";
+
     /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the program is wrong, the check let
     /// it through, and the evaluation says it as the type error it is, `E0180`. A form the evaluator cannot do is never this
     /// fault: it is [`internal`](Self::internal), for the check accepts what the evaluator has a row for.
@@ -132,7 +138,7 @@ impl ConstFault {
     /// The evaluation at `expr` past a bound of Appendix C.2 (`what`): `E0106`.
     pub fn past_bound(expr: BodyExpressionId, what: &str) -> ConstFault {
         let message = format!("{what}: the evaluation passes a bound of Appendix C.2");
-        ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the bound" }
+        ConstFault::Coded { expression: expr, code: Self::PAST_A_LIMIT, message, label: "past the bound" }
     }
 
     /// The code of a placement without end (Appendix C.2).

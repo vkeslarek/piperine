@@ -89,7 +89,7 @@ pub struct Types<'d> {
     /// where the module is placed.
     pub(super) given_terms: BTreeMap<BodyExpressionId, Vec<super::PlacedTerm>>,
     /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
-    pub(super) handles: std::collections::BTreeSet<DeclarationId>,
+    pub(super) handles: super::reference_handles::ReferenceHandles,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
     pub(super) drive_impls: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `impl Resolve`s the drives of each carrier of a resolved nature picked, in source order.
@@ -321,7 +321,7 @@ impl<'d> Types<'d> {
             given_obligations: BTreeMap::new(),
             placed_terms: BTreeMap::new(),
             given_terms: BTreeMap::new(),
-            handles: BTreeSet::new(),
+            handles: super::reference_handles::ReferenceHandles::default(),
             drive_impls: BTreeMap::new(),
             carrier_drive_impls: BTreeMap::new(),
             resolve_tables: BTreeMap::new(),
@@ -832,6 +832,11 @@ impl<'d> Types<'d> {
     /// Whether the function parameter `param` is a handle: it stands for the carrier the caller passes (§3.1.5).
     pub fn handle(&self, param: DeclarationId) -> bool {
         self.handles.contains(&param)
+    }
+
+    /// Whether the parameter `param` takes a discrete reference that may be left out (§3.2.8): its body reads an optional value.
+    pub fn optional_reference(&self, param: DeclarationId) -> bool {
+        self.handles.contains_optional(&param)
     }
 
     /// What the definition of the generic function `item` defers to each instantiation: its

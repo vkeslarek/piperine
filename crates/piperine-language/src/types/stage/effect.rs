@@ -22,6 +22,9 @@ pub(in crate::types) struct EmissionJudge<'c, 'd, 't> {
 }
 
 impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
+    /// The code of an `emit` out of place.
+    pub(in crate::types) const OUT_OF_PLACE: &'static str = "E0601";
+
     /// A judge over `checker`, after every declaration is typed, reading `table`.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>, table: &'t StageTable) -> Self {
         EmissionJudge { checker, table }
@@ -65,7 +68,7 @@ impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
         };
         let file = self.checker.file_of_expression(expr);
         let span = self.checker.state.design.expression_node(expr).span;
-        self.checker.coded(file, "E0601", span, message, "`emit` out of place");
+        self.checker.coded(file, Self::OUT_OF_PLACE, span, message, "`emit` out of place");
     }
 
     /// The text of a chain of an emission: the functions it is read through, each calling the next, as `` `f` calling `g` ``.
