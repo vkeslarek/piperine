@@ -302,15 +302,6 @@ impl<'design> Classifier<'design> {
 
     // ---- `Name { .. }` expressions ----------------------------------------------------------------
 
-    /// What the path of an expression names, last segment.
-    fn path_resolution(&self, expr: BodyExpressionId) -> PomResolution {
-        match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(p) => self.design.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
-            BodyExpressionKind::Parenthesized(inner) => self.path_resolution(*inner),
-            _ => PomResolution::Unresolved,
-        }
-    }
-
 
     /// The first declaration of kind `want` named `name` among the children of
     /// `owner`, entering generation.
@@ -551,11 +542,11 @@ impl<'design> Classifier<'design> {
                 Some(StructClass::Template(m)) => Some(*m),
                 _ => None,
             },
-            BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
+            BodyExpressionKind::Path(_) => match self.design.resolution_named_by(expr) {
                 PomResolution::Declaration(d) => self.declaration_template(d, templates, depth),
                 _ => None,
             },
-            BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
+            BodyExpressionKind::Call { callee, .. } => match self.design.resolution_named_by(*callee) {
                 PomResolution::Declaration(f) => match &self.design.declaration_data(f).kind {
                     DeclarationKind::Fn(data) => match self.design.type_resolution(data.return_type?) {
                         PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
@@ -602,13 +593,13 @@ impl<'design> Classifier<'design> {
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.held_type(*inner, depth + 1),
             BodyExpressionKind::Path(_) => {
-                let PomResolution::Declaration(named) = self.path_resolution(expr) else { return None };
+                let PomResolution::Declaration(named) = self.design.resolution_named_by(expr) else { return None };
                 self.design.declared_type(named).or_else(|| match self.bound_source(named)? {
                     (source, 0) => self.held_type(source, depth + 1),
                     (sequence, _) => self.element_type(self.held_type(sequence, depth + 1)?),
                 })
             }
-            BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
+            BodyExpressionKind::Call { callee, .. } => match self.design.resolution_named_by(*callee) {
                 PomResolution::Declaration(function) => match &self.design.declaration_data(function).kind {
                     DeclarationKind::Fn(data) => data.return_type,
                     _ => None,
@@ -653,7 +644,7 @@ impl<'design> Classifier<'design> {
                 PomResolution::Declaration(named) => Some(named),
                 _ => None,
             },
-            BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
+            BodyExpressionKind::Path(_) => match self.design.resolution_named_by(expr) {
                 PomResolution::Declaration(named) => match self.bound_source(named)? {
                     (source, 0) => self.struct_written(source, depth + 1),
                     _ => None,
@@ -724,14 +715,14 @@ impl<'design> Classifier<'design> {
                 modules.all(|module| module == Some(chosen)).then_some(chosen)
             }
             BodyExpressionKind::ArrayRepeat { element: elem, .. } => self.element_template(*elem, levels, templates, depth + 1),
-            BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
+            BodyExpressionKind::Call { callee, .. } => match self.design.resolution_named_by(*callee) {
                 PomResolution::Declaration(function) => match &self.design.declaration_data(function).kind {
                     DeclarationKind::Fn(data) => self.array_type_template(data.return_type?, levels),
                     _ => None,
                 },
                 _ => None,
             },
-            BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
+            BodyExpressionKind::Path(_) => match self.design.resolution_named_by(expr) {
                 PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     DeclarationKind::Binding(_) => {
                         let (source, outside) = self.bound_source(d)?;
@@ -759,7 +750,7 @@ impl<'design> Classifier<'design> {
     fn callee_class(&self, callee: BodyExpressionId, templates: &BTreeMap<BodyExpressionId, StructClass>) -> (CallClass, Option<DeclarationId>) {
         match &self.design.expression_node(callee).kind {
             BodyExpressionKind::Parenthesized(inner) => self.callee_class(*inner, templates),
-            BodyExpressionKind::Path(_) => match self.path_resolution(callee) {
+            BodyExpressionKind::Path(_) => match self.design.resolution_named_by(callee) {
                 PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     // a placement through an alias places the alias's module (§8.6.6); its head stays the alias as written
                     DeclarationKind::Alias(_) => match self.design.alias_module(d) {
@@ -789,7 +780,7 @@ impl<'design> Classifier<'design> {
                 _ => (CallClass::Function, None),
             },
             // `pick(..)(connections)`: a function that returns a module type.
-            BodyExpressionKind::Call { callee: inner, .. } => match self.path_resolution(*inner) {
+            BodyExpressionKind::Call { callee: inner, .. } => match self.design.resolution_named_by(*inner) {
                 PomResolution::Declaration(f) => match &self.design.declaration_data(f).kind {
                     DeclarationKind::Fn(data) => {
                         let module = data.return_type.and_then(|r| match self.design.type_resolution(r) {

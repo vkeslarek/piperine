@@ -181,15 +181,6 @@ impl<'design> IndexBuilder<'design> {
         matches!(&self.design.pattern_node(written.pattern).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == name).then_some(written.value)
     }
 
-    /// The declaration a path expression names.
-    fn named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
-        match self.design.path_node(*path).segments.last()?.resolution {
-            PomResolution::Declaration(found) => Some(found),
-            _ => None,
-        }
-    }
-
     /// Adds to `out` the declarations a commit through `walk.root` writes besides the name itself: where the name is a `let`,
     /// a commit through it is a commit through a reference (§3.1.6), so the places its initializer may name are written.
     fn referred(&self, expr: BodyExpressionId, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
@@ -198,7 +189,7 @@ impl<'design> IndexBuilder<'design> {
         }
         walk.depth += 1;
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(_) => match self.named(expr) {
+            BodyExpressionKind::Path(_) => match self.design.path_declaration(expr) {
                 Some(name) => match walk.arguments.get(&name).copied().or_else(|| self.initializer(name, walk.lets)) {
                     Some(value) => self.referred(value, walk, out),
                     None => out.push(name),
@@ -214,14 +205,14 @@ impl<'design> IndexBuilder<'design> {
 
     /// [`Self::referred`] of the final expression of the function `callee` names, called with `arguments`.
     fn referred_by_call(&self, callee: BodyExpressionId, arguments: &[BodyArgument], walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
-        let Some(function) = self.named(callee) else { return };
+        let Some(function) = self.design.named_by(callee) else { return };
         let data = self.design.declaration_data(function);
         let DeclarationKind::Fn(written) = &data.kind else { return };
         let Some(body) = &written.body else { return };
         let parameters = data.children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
         // an argument is read where the call is written: a parameter of the caller stands for its own argument
         for (parameter, argument) in parameters.zip(arguments) {
-            let written = self.named(argument.value).and_then(|name| walk.arguments.get(&name).copied()).unwrap_or(argument.value);
+            let written = self.design.named_by(argument.value).and_then(|name| walk.arguments.get(&name).copied()).unwrap_or(argument.value);
             walk.arguments.insert(parameter, written);
         }
         if let Some(value) = self.design.block_tail(body) {

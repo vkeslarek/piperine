@@ -14,7 +14,7 @@ use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::digital::event_values::{EventPart, EventSourceBinding};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PathId, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
 use crate::types::CheckedType;
 
 /// What takes the value of an expression of the body.
@@ -160,18 +160,13 @@ impl AnalogLowering<'_, '_, '_> {
             BodyPatternKind::Wild | BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, sub, .. } => sub.is_none_or(|sub| self.takes_every_value(sub)),
             BodyPatternKind::Identifier { resolution, .. } => self.names_struct(*resolution),
-            BodyPatternKind::Path(path) => self.names_struct(self.last_resolution(*path)),
+            BodyPatternKind::Path(path) => self.names_struct(self.state.design.path_resolution(*path)),
             BodyPatternKind::Tuple(items) | BodyPatternKind::Array(items) => items.iter().all(|item| self.takes_every_value(*item)),
-            BodyPatternKind::TupleStruct { path, patterns } => self.names_struct(self.last_resolution(*path)) && patterns.iter().all(|item| self.takes_every_value(*item)),
-            BodyPatternKind::Struct { path, fields, .. } => self.names_struct(self.last_resolution(*path)) && fields.iter().filter_map(|field| field.pattern).all(|item| self.takes_every_value(item)),
+            BodyPatternKind::TupleStruct { path, patterns } => self.names_struct(self.state.design.path_resolution(*path)) && patterns.iter().all(|item| self.takes_every_value(*item)),
+            BodyPatternKind::Struct { path, fields, .. } => self.names_struct(self.state.design.path_resolution(*path)) && fields.iter().filter_map(|field| field.pattern).all(|item| self.takes_every_value(item)),
             BodyPatternKind::Or(items) => items.iter().any(|item| self.takes_every_value(*item)),
             BodyPatternKind::Literal(_) | BodyPatternKind::Range { .. } => false,
         }
-    }
-
-    /// What the last segment of `path` names.
-    fn last_resolution(&self, path: PathId) -> PomResolution {
-        self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
     }
 
     /// Whether `resolution` is a struct, whose pattern names its one form.
@@ -319,7 +314,7 @@ impl AnalogLowering<'_, '_, '_> {
         let BodyExpressionKind::Assign { op, left, right } = self.state.design.expression_node(assignment).kind else { return None };
         let target = self.state.design.inside_parentheses(left);
         let whole = match self.state.design.expression_node(target).kind {
-            BodyExpressionKind::Path(path) => match self.last_resolution(path) {
+            BodyExpressionKind::Path(path) => match self.state.design.path_resolution(path) {
                 PomResolution::Declaration(name) => Some(name),
                 _ => None,
             },

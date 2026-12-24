@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use piperine_ir::{Derivative, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind};
 
 /// What makes a `ddt` leaf of a contribution a whole addend: the contribution is unconditional,
 /// and the body `let`s that bind a bare `ddt` call and are read only as whole addends.
@@ -36,17 +36,8 @@ impl AnalogLowering<'_, '_, '_> {
         if self.is_ddt(expr) {
             return Some(expr);
         }
-        let binding = self.read_binding(expr)?;
+        let binding = self.state.design.path_declaration(expr)?;
         rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.state.design.inside_parentheses(v))).flatten()
-    }
-
-    /// The binding the path `expr` reads, if it is one.
-    fn read_binding(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map(|s| s.resolution)? {
-            PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_)) => Some(decl),
-            _ => None,
-        }
     }
 
     /// The body `let`s of `module` that bind a bare `ddt(x)` call and whose every read, in `module`,
@@ -64,7 +55,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.leaf_expressions(&rules, contribution.right, &mut found);
             leaves.extend(found);
         }
-        candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.read_binding(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
+        candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.state.design.path_declaration(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
     }
 
     /// The binding a `let` child of a module declares, when its value is a bare call of `ddt`.

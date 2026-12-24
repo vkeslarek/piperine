@@ -140,7 +140,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe there, which reports it unless the code of that iteration is dropped.
     pub(super) fn branches_named(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<(Terminal, Terminal)> {
         let arguments = self.call_arguments(probe);
-        let named: Vec<DeclarationId> = arguments.iter().flat_map(|argument| self.expressions_in(*argument)).filter_map(|inside| self.declaration_of_path(inside)).collect();
+        let named: Vec<DeclarationId> = arguments.iter().flat_map(|argument| self.expressions_in(*argument)).filter_map(|inside| self.state.design.path_declaration(inside)).collect();
         let over_a_loop = self.ranges_around(probe).iter().any(|around| around.variable.is_some_and(|variable| named.contains(&variable)));
         let outer = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let passes = if over_a_loop { self.passes_around(probe, &LoopPass::default(), &outer) } else { None };

@@ -135,7 +135,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// the pass, or any where the body calls such a value, which may be one an earlier pass made.
     fn makes_functions_by_pass(&self, body: &BlockNode) -> bool {
         let inside = self.body_expressions(body);
-        let names_a_function = |expression: BodyExpressionId| self.declaration_of_path(expression).is_some_and(|named| matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)));
+        let names_a_function = |expression: BodyExpressionId| self.state.design.path_declaration(expression).is_some_and(|named| matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)));
         let callees: BTreeSet<BodyExpressionId> = inside.iter().filter_map(|expression| match &self.state.design.expression_node(*expression).kind {
             BodyExpressionKind::Call { callee, .. } => Some(*callee),
             _ => None,
@@ -384,7 +384,7 @@ impl AnalogLowering<'_, '_, '_> {
         while let BodyExpressionKind::Field { expression: base, .. } | BodyExpressionKind::Index { expression: base, .. } = &self.state.design.expression_node(at).kind {
             at = self.state.design.inside_parentheses(*base);
         }
-        self.declaration_of_path(at)
+        self.state.design.named_by(at)
     }
 
     // ---- recursion ---------------------------------------------------------------------------

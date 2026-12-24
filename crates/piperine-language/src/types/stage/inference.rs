@@ -648,7 +648,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
 
     /// The stage `expr` has of its own: the later of what the declaration it names carries and what the one it calls does.
     fn own(&mut self, expr: BodyExpressionId) -> Staged {
-        let named = self.named(expr).map_or_else(Staged::constant, |declaration| self.read_named(expr, declaration).without_effect());
+        let named = self.design.name_or_item(expr).map_or_else(Staged::constant, |declaration| self.read_named(expr, declaration).without_effect());
         let called = self.call_contract(expr);
         named.latest(called)
     }
@@ -675,19 +675,6 @@ impl<'a, 'd> StageInference<'a, 'd> {
         staged
     }
 
-    /// The declaration a path or a field read names.
-    fn named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let resolution = match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => self.design.path_node(*path).segments.last()?.resolution,
-            BodyExpressionKind::Field { resolution, .. } => *resolution,
-            _ => return None,
-        };
-        match resolution {
-            PomResolution::Declaration(declaration) => Some(declaration),
-            _ => None,
-        }
-    }
-
     /// The declaration a call, a method call or an operator calls: the callee the check recorded, else the declaration
     /// the callee's name or the method's name resolves to.
     fn called(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
@@ -697,7 +684,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
             Some(Callee::Core(item)) => self.design.language_items().declaration(item),
             None => match &self.design.expression_node(expr).kind {
                 BodyExpressionKind::MethodCall { resolution: PomResolution::Declaration(declaration), .. } => Some(*declaration),
-                BodyExpressionKind::Call { callee, .. } => self.named(*callee),
+                BodyExpressionKind::Call { callee, .. } => self.design.name_or_item(self.design.inside_parentheses(*callee)),
                 _ => None,
             },
         }

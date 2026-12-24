@@ -216,7 +216,7 @@ impl StructureLowering<'_, '_, '_> {
         for expression in slice.kept_expressions() {
             BodyWalk::new(design).descendants_depth_first(*expression, &mut inside);
         }
-        inside.into_iter().filter_map(|expression| self.declaration_of_path(expression)).collect()
+        inside.into_iter().filter_map(|expression| self.state.design.path_declaration(expression)).collect()
     }
 
     /// The `let` the chain `names` ends on. `None` when it ends on no `let`.

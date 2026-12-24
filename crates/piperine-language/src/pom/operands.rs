@@ -1,12 +1,46 @@
 //! The operands of an expression: the subexpressions that run whenever it does, before it gives its value (§1.5.18), and
-//! whether one of them never gives a value (§1.5.16).
+//! whether one of them never gives a value (§1.5.16); and what a name, a pair of parentheses and the tail of a block stand for.
 
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
-use super::ids::{BodyExpressionId, BodyStatementId};
-use super::{BinaryOperator, BodyWalk, Design};
+use super::ids::{BodyExpressionId, BodyStatementId, DeclarationId, PathId};
+use super::{BinaryOperator, BodyWalk, Design, PomResolution};
 use crate::stack::Stack;
 
 impl Design {
+    /// What `path` names: what its last segment resolved to.
+    pub(crate) fn path_resolution(&self, path: PathId) -> PomResolution {
+        self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
+    }
+
+    /// The declaration the path `expression` itself is, `None` for any other expression, a name in parentheses among them: what a
+    /// walk over every expression asks, so a name in parentheses is read once.
+    pub(crate) fn path_declaration(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.expression_node(expression).kind else { return None };
+        self.path_resolution(*path).declaration()
+    }
+
+    /// The declaration the path or the field read `expression` itself is: [`Design::path_declaration`], or the item of an instance.
+    pub(crate) fn name_or_item(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        match &self.expression_node(expression).kind {
+            BodyExpressionKind::Field { resolution, .. } => resolution.declaration(),
+            _ => self.path_declaration(expression),
+        }
+    }
+
+    /// What the name `expression`, in parentheses or not, resolved to; `Unresolved` for an expression that is no name.
+    pub(crate) fn resolution_named_by(&self, expression: BodyExpressionId) -> PomResolution {
+        match &self.expression_node(self.inside_parentheses(expression)).kind {
+            BodyExpressionKind::Path(path) => self.path_resolution(*path),
+            _ => PomResolution::Unresolved,
+        }
+    }
+
+    /// The declaration the name `expression`, in parentheses or not, stands for (`f` and `(f)`); `None` for an expression that is
+    /// no name of one.
+    pub(crate) fn named_by(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        self.resolution_named_by(expression).declaration()
+    }
+
     /// `expression` without the parentheses around it.
     pub(crate) fn inside_parentheses(&self, mut expression: BodyExpressionId) -> BodyExpressionId {
         while let BodyExpressionKind::Parenthesized(inner) = self.expression_node(expression).kind {
@@ -191,7 +225,7 @@ mod tests {
 
         /// The tail of the body of the function of `design`.
         fn tail(design: &Design) -> BodyExpressionId {
-            let body = (0..design.declaration_count() as u32).find_map(|index| match &design.declaration_data(DeclarationId(index)).kind {
+            let body = (0..design.declaration_count() as u32).map(DeclarationId).filter(|declaration| !design.is_declared_in_std(*declaration)).find_map(|declaration| match &design.declaration_data(declaration).kind {
                 DeclarationKind::Fn(written) => written.body.clone(),
                 _ => None,
             });
@@ -220,5 +254,19 @@ mod tests {
         for value in ["x", "x + y", "f(c, x, y)", "if c { x }", "{ x; }", "while c { x }"] {
             assert!(ValueSources::written(value).is_empty(), "{value}");
         }
+    }
+    #[test]
+    fn a_name_in_parentheses_names_what_the_name_does() {
+        for (value, itself) in [("x", true), ("(x)", false), ("((x))", false)] {
+            let source = format!("fn f(x: f64) -> f64 {{ {value} }}\n");
+            let design = Design::builder().source("top.msl", source).build();
+            let tail = ValueSources::tail(&design);
+            let named = design.named_by(tail).expect("a name");
+            assert_eq!(design.declaration_data(named).name.as_ref().map(|name| name.text.as_str()), Some("x"), "{value}");
+            // a walk over every expression asks the path itself, so a name in parentheses is met once
+            assert_eq!(design.path_declaration(tail), itself.then_some(named), "{value}");
+        }
+        let design = Design::builder().source("top.msl", "fn f(x: f64) -> f64 { x + 1.0 }\n").build();
+        assert_eq!(design.named_by(ValueSources::tail(&design)), None);
     }
 }

@@ -119,7 +119,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             }
             let kind = &self.design.expression_node(at).kind;
             // `t { h: other }` applies the template `t` holds
-            if let Some(declaration) = self.read_declaration(kind).or_else(|| self.design.template_base(at)) {
+            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.design.template_base(at)) {
                 self.take(declaration, &mut found.params, &mut pending);
             }
             if blocks == TemplateBlocks::Read || !matches!(kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) {
@@ -140,12 +140,6 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             }
         }
         None
-    }
-
-    /// The declaration a path expression names.
-    fn read_declaration(&self, kind: &BodyExpressionKind) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = kind else { return None };
-        self.design.path_node(*path).segments.last()?.resolution.declaration()
     }
 
     /// Record `declaration` when it is a param, or follow what decides the value it stands for: the value it is bound with, and for a

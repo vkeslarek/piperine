@@ -302,7 +302,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             [_, second] => self.is_ground(second),
             _ => false,
         };
-        if self.elaboration.quantity_role(*callee) != Some(ProbeRole::Potential) || !to_ground || self.elaboration.declaration_named(nodes[0]) != Some(signal) {
+        if self.elaboration.quantity_role(*callee) != Some(ProbeRole::Potential) || !to_ground || self.elaboration.state.design.named_by(nodes[0]) != Some(signal) {
             return None;
         }
         self.blocks.iter().find_map(|block| {
@@ -409,7 +409,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             if let BodyExpressionKind::Call { callee, .. } = kind {
                 // the last accepted solution is no part of this one
                 if self.elaboration.state.types.core_item(expression) == Some(LanguageItem::LastAccepted) {
-                    let carrier = self.inside(expression).into_iter().filter_map(|inside| self.elaboration.declaration_of_path(inside));
+                    let carrier = self.inside(expression).into_iter().filter_map(|inside| self.elaboration.state.design.path_declaration(inside));
                     reached.past.extend(carrier.filter(|named| matches!(design.declaration_data(*named).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_))));
                     continue;
                 }
@@ -418,7 +418,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                 }
             }
             open.extend(walk.expression_children(kind));
-            let Some(declaration) = self.elaboration.declaration_of_path(expression).filter(|declaration| followed.insert(*declaration)) else { continue };
+            let Some(declaration) = self.elaboration.state.design.path_declaration(expression).filter(|declaration| followed.insert(*declaration)) else { continue };
             match &design.declaration_data(declaration).kind {
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) => {
                     reached.nodes.insert(declaration);
@@ -454,7 +454,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
             // one the run chooses may be such a closure
             None if let BodyExpressionKind::Call { callee, .. } = self.elaboration.state.design.expression_node(expression).kind && self.elaboration.is_numbered(callee) => true,
-            None => self.elaboration.declaration_of_path(expression).is_some_and(|name| self.is_limiting_closure(name)),
+            None => self.elaboration.state.design.path_declaration(expression).is_some_and(|name| self.is_limiting_closure(name)),
         })
     }
 
@@ -492,7 +492,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// The nodes the probe `probe` names, in one order for both directions; `None` when one is no name of a node.
     fn ends(&self, probe: BodyExpressionId) -> Option<[Option<DeclarationId>; 2]> {
-        let end = |argument: BodyExpressionId| match self.elaboration.declaration_named(argument) {
+        let end = |argument: BodyExpressionId| match self.elaboration.state.design.named_by(argument) {
             Some(node) => Some(Some(node)),
             None => self.is_ground(argument).then_some(None),
         };
@@ -527,7 +527,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         loop {
             let before = held.len();
             for (signal, definition) in &self.definitions {
-                let named: Vec<DeclarationId> = self.inside(definition.value).into_iter().filter_map(|expression| self.elaboration.declaration_of_path(expression)).collect();
+                let named: Vec<DeclarationId> = self.inside(definition.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).collect();
                 if named.iter().any(|name| held.contains(name) || self.is_block_let(*name, definition)) {
                     held.insert(*signal);
                 }
@@ -624,7 +624,7 @@ impl NodeUses {
             roles.extend(inside.into_iter().map(|expression| (expression, NodeUse::Node)));
         }
         for expression in expressions {
-            let Some(node) = elaboration.declaration_of_path(expression) else { continue };
+            let Some(node) = design.path_declaration(expression) else { continue };
             if matches!(design.declaration_data(node).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::FnParam(_)) {
                 let (named, _) = elaboration.element_named(expression);
                 found.uses.entry(node).or_default().push((expression, roles.get(&named).copied().unwrap_or(NodeUse::Node)));
@@ -669,20 +669,6 @@ impl Elaboration<'_, '_> {
             (Some(slots), _) => slots.iter().flatten().copied().collect(),
             (None, BodyExpressionKind::Call { arguments, .. }) => arguments.iter().map(|argument| argument.value).collect(),
             (None, _) => Vec::new(),
-        }
-    }
-
-    /// The declaration the name `expression`, in parentheses or not, stands for.
-    pub(super) fn declaration_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        self.declaration_of_path(self.state.design.inside_parentheses(expression))
-    }
-
-    /// The declaration the path `expression` stands for; `None` for any other expression.
-    pub(in crate::elaboration) fn declaration_of_path(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
-        match self.state.design.path_node(*path).segments.last()?.resolution {
-            PomResolution::Declaration(declaration) => Some(declaration),
-            _ => None,
         }
     }
 

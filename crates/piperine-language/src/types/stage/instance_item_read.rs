@@ -2,7 +2,7 @@
 //! at any depth (`p.mid.n`, `cells[1].n`). It reads that item alone, and nothing else the placement gives.
 
 use crate::elaboration::ConstEval;
-use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId, DeclarationKind, Design, PomResolution};
+use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId, DeclarationKind, Design};
 
 /// What one read of an item of an instance names.
 pub(super) struct InstanceItemRead {
@@ -16,7 +16,7 @@ impl InstanceItemRead {
     /// The read `expression` of `design` is, when it is one.
     pub(super) fn of(design: &Design, expression: BodyExpressionId) -> Option<InstanceItemRead> {
         let BodyExpressionKind::Field { expression: receiver, resolution, .. } = &design.expression_node(expression).kind else { return None };
-        let item = Self::named(*resolution);
+        let item = resolution.declaration();
         if item.is_some_and(|item| !Self::is_fixed_by_a_placement(design, item)) || design.analog_component_of(*receiver).is_some() {
             return None;
         }
@@ -36,10 +36,10 @@ impl InstanceItemRead {
                 }
                 BodyExpressionKind::Field { expression, resolution, .. } => {
                     at = *expression;
-                    Self::named(*resolution)
+                    resolution.declaration()
                 }
                 BodyExpressionKind::Path(path) => {
-                    let base = Self::named(design.path_node(*path).segments.last()?.resolution)?;
+                    let base = design.path_resolution(*path).declaration()?;
                     through_a_template |= Self::placed_module(design, base)?.is_none();
                     return (item.is_some() || through_a_template).then_some(InstanceItemRead { item, indexes });
                 }
@@ -50,14 +50,6 @@ impl InstanceItemRead {
                 Some(instance) => Self::placed_module(design, instance)?.is_none(),
                 None => true,
             };
-        }
-    }
-
-    /// The declaration `resolution` is.
-    fn named(resolution: PomResolution) -> Option<DeclarationId> {
-        match resolution {
-            PomResolution::Declaration(declaration) => Some(declaration),
-            _ => None,
         }
     }
 
