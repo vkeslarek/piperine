@@ -1,0 +1,32 @@
+//! items: 22.2.5/4, 22.2.6/2, 22.2.6/3
+//! expect: run transient stop=40n max_step=0.5n
+//! checks: 22.2.5/4 time, 22.2.5/4, 22.2.6/2 time, 22.2.6/2, 22.2.6/3
+
+module Top() {
+    signal e: Electrical;
+    signal negated: Electrical;
+    signal crossed: Bit<u8> = 0;
+    signal fired: Bit<u8> = 0;
+}
+analog for Top {
+    // e falls from 2 V by 0.1 V each nanosecond, through 0 at 20 ns
+    v(e) +> 2.0 - now() * 100M;
+    // a falling crossing is `above` of a signal that holds -e
+    v(negated) +> -v(e);
+}
+digital for Top {
+    on above(negated) {
+        crossed <- crossed + 1;
+        require("22.2.5/4 time", (now() - 20n).abs() < 10p);
+    }
+    // down by 0.75 V each time: at 0, then every 7.5 ns
+    on absdelta(e, 0.75) {
+        fired <- fired + 1;
+        require("22.2.6/2 time", (now() - fired as f64 * 7.5n).abs() < 10p);
+    }
+    on at(39n) {
+        require("22.2.5/4", crossed == 1);
+        require("22.2.6/2", fired == 6);
+        require("22.2.6/3", fired == 6);
+    }
+}

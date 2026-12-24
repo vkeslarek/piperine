@@ -43,10 +43,24 @@ No run showed a silent wrong value. Each case below is written as the rule says,
 - Expected: no diagnostic. Seen: `W0501` at every accepted solution, "the expression of a `cross` is not finite: -inf" (`climb` is `dx - inf`).
 
 ### F7. `since` of a node is `E0181`, not `E0250`
-- Rule: 22.1.8/4; Part III §6.1, `E0250` (a carrier port connected to a carrier of another kind).
+- Rule: 22.1.8/4 and §6.1 (a carrier port connected to something of another kind is `E0250`).
 - Program: `cases/library_1/since_of_a_node.msl`.
-- Expected: `E0250` at 6:13. Seen: `E0181` "cannot infer the type parameter `T` of `since`".
+- Expected: `E0250` at 6:19. Seen: `E0181` "cannot infer the type parameter `T` of `since`". A resolved carrier is refused as the rule says
+  (`since_of_a_resolved_net.msl`, `E0251`).
+
+### F8 (major). `every` with a period of 0 never goes quiet
+- Rule: §22.1.7, the table (`period == 0`: "fires once at `t0`, then never" and "`E0501` is not raised"); §13 rule 4.
+- Program: `cases/library_1/every_period_zero.msl` (`on every(4n, 0.0) { .. }`).
+- Expected: one firing. Seen: `E0501` "the instant at tick 4000000 did not go quiet". `on at(4n + n as f64 * 0.0) { n <- n + 1; }` does the same,
+  so the fault is in the re-arming of `at`, not in the definition of `every`.
+
+## Contradictions of the text
+
+- §22.2.1 rule 2 says a row `rate(y) +> residual` "is tested against `abstol` 1 n (§17.1)", and §22.2.8 rule 6 that the flow `abstol` of `S` is for
+  the row. §17.1 rule 2 tests a node's row against the potential `abstol` (1 u for `State`), and `rate(y)` is in the row of node `y`. A residual of
+  4 n with no root converges at the operating point, as §17.1 says. Row 22.2.1/2 stays open.
 
 ## The harness
 
-A refusal reported inside a `std` file is written `refuse <CODE> in <file>` (`idt` with a `reset` that probes: `E0414` in `analog.msl`).
+A case header holds a place in the case file alone. A refusal reported inside a `std` file (`idt` with a `reset` that probes: `E0414` at
+`analog.msl:264`) cannot be written as a case; row 22.2.8/2 cites the test of the front end instead.

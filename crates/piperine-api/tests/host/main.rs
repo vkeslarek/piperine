@@ -17,6 +17,7 @@ mod host_actions;
 mod host_patterns;
 mod host_sources;
 mod last_instant;
+mod library_instants;
 mod number_widths;
 mod observe;
 mod reads;
