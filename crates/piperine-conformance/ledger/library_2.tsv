@@ -1,71 +1,71 @@
 # skeleton
 # item	class	fingerprint	accepts	refuses	note
-22.3.1/1		1b127c6878c5e8bc			
-22.3.1/2		24e51cd5884f019b			
-22.3.1/3		2970d1c6e644e646			
-22.3.1/4		380193d4e2b6f766			
-22.3.2/1		65a79df1e65eb5b2			proposed: test:piperine-parity/source_carriers::nets::strongest_of_equal_drives_is_that_drive_in_any_order
-22.3.2/2		2760a50d8cb0c190			proposed: test:piperine-parity/source_carriers::nets::a_high_impedance_drive_of_any_level_is_left_out
-22.3.2/3		be7d95c5f78680cf			
-22.3.2/4		cc62344cd0a21556			
-22.3.4/1		7068bdec4e8af79a			
-22.3.4/2		3ecdd50f36f83d34			
-22.3.5/1		f36c53ccb9da4e45			
-22.3.5/2		dc88bf28a949197d			
-22.3.6/1		59655570cbf4f28a			
-22.3.6/2		e44f8de94561618f			
-22.3.6/3		e88b258f3490c4f3			
-22.3.6/4		3a5e46fd6ecaa983			
-22.3.7/1		f6ecc3d587630ccd			
-22.3.7/2		11db2d4770356578			
-22.3.7/3		371316cf9294dbdd			
-22.3.7/4		6b2e89bd904c39be			
-22.3.7/5		c42363db6995296a			
-22.3.8/1		f8998aa874e0f2ef			
-22.3.8/2		c0489543664b7554			
-note 22.4.1/1		272dace76dab05ad			
-22.4.1/1		54212a375a192931			
-22.4.1/2		0984b41040d7ab4c			
-22.4.1/3		2f3baaa80f4d6afb			
-22.4.2/1		2eae815015324f27			
-22.4.2/2		1662841b1c8c06a3			
-22.4.2/3		b29886f0bad75b9d			
-22.4.2/4		233e0e20050b4f81			
-22.4.3/1		0bf22587d84ed116			
-22.4.3/2		6a67302c0cb39091			proposed: test:piperine-parity/source_carriers::nets::a_change_of_driving_is_a_time_point_and_a_jump
-22.4.3/3		8684df6be0312c18			
-22.4.3/4		245df3c46ef11047			
-22.4.3/5		a56c5610d52e2794			
-22.5.1/1		f80ea93484c2047c			
-22.5.1/2		141d35fe486f74e9			
-22.5.1/3		c595ba1f04a49dff			
-22.5.1/4		00260b12305999fc			
-22.5.1/5		ffd26a7538363b6b			
-22.5.1/6		7e2db30466b92b1c			
-22.5.1/7		64f243a0ea829503			
-22.5.2/1		927c8a170bf076e9			
-22.5.2/2		18d69dc19ea623c6			
-22.5.3/1		b9545bcefd0a7e12			
-22.5.4/1		f7366535894888f4			
-22.5.4/2		e095acc4be2cfd18			
-22.5.5/1		b1fba738ef8cf2b6			
-22.5.5/2		46939120308a5fce			
-22.5.5/3		d52aa447b32b0801			proposed: test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations
-22.5.6/1		a4c96927af79c262			
-22.5.6/2		71b96c87e85a9c39			
-22.5.6/3		e64f200667d91d17			
-22.5.6/4		c006c24e7617715e			
-22.5.7/1		97d583f06fab1b00			
-22.5.7/2		abb984d9d899dffb			
-22.5.8/1		6e97015ab4756440			
-22.5.8/2		31667e3b1c4b18a9			
-22.5.8/3		8644d94669cf003a			
-22.5.8/4		76bedc6a3de84608			
-22.5.8/5		7c875177b1711f12			
-22.5.8/6		7c15c4a6e0394e4b			
-22.5.8/7		63ba0e00d12f653d			proposed: test:piperine-parity/source_stdlib::standard_library_generic::inertial_at_a_type_without_default_is_refused
-22.5.9/1		d0f722b158f334c9			
-22.5.9/2		4eb439e445952b71			
+22.3.1/1	value	1b127c6878c5e8bc	case:library_2/nets_22_3.msl	value	
+22.3.1/2	value	24e51cd5884f019b	case:library_2/nets_22_3.msl	value	
+22.3.1/3	value	2970d1c6e644e646	case:library_2/nets_22_3.msl	value	
+22.3.1/4	value	380193d4e2b6f766	test:piperine-parity/source_carriers::nets::a_typed_bus_resolves_to_free_byte_or_contended	value	
+22.3.2/1	value	65a79df1e65eb5b2	test:piperine-parity/source_carriers::nets::strongest_of_equal_drives_is_that_drive_in_any_order	value	
+22.3.2/2	refusable	2760a50d8cb0c190	test:piperine-parity/source_carriers::nets::strongest_gives_the_table_of_22_3_2	test:piperine-parity/source_carriers::nets::two_bidirectionals_alone_stop_the_run_with_e0511	
+22.3.2/3	value	be7d95c5f78680cf	test:piperine-parity/source_carriers::nets::strongest_gives_the_table_of_22_3_2	value	
+22.3.2/4	value	cc62344cd0a21556	test:piperine-parity/source_carriers::nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it	value	
+22.3.4/1	value	7068bdec4e8af79a	case:library_2/nets_22_3.msl	value	
+22.3.4/2	value	3ecdd50f36f83d34	case:library_2/nets_22_3.msl	value	
+22.3.5/1	value	f36c53ccb9da4e45	test:piperine-parity/source_carriers::nets::tribuf_drives_strong_or_high_impedance	value	
+22.3.5/2	value	dc88bf28a949197d	test:piperine-parity/source_carriers::nets::a_pull_wins_only_while_every_stronger_drive_is_released	value	
+22.3.6/1	value	59655570cbf4f28a	test:piperine-parity/source_carriers::nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it	value	
+22.3.6/2	value	e44f8de94561618f	test:piperine-parity/source_carriers::nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it	value	
+22.3.6/3	value	e88b258f3490c4f3	test:piperine-parity/source_carriers::nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it	value	
+22.3.6/4	value	3a5e46fd6ecaa983	test:piperine-parity/source_carriers::nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it	value	
+22.3.7/1	value	f6ecc3d587630ccd	test:piperine-parity/source_carriers::nets::tran_drives_each_side_with_the_others_of_the_other	value	
+22.3.7/2	value	11db2d4770356578	case:library_2/nets_22_3.msl	value	
+22.3.7/3	value	371316cf9294dbdd	test:piperine-parity/source_carriers::nets::two_parallel_trans_carry_a_strong_level_and_stay_two_carriers	value	
+22.3.7/4	value	6b2e89bd904c39be	test:piperine-parity/source_carriers::nets::two_parallel_trans_carry_a_strong_level_and_stay_two_carriers	value	
+22.3.7/5	value	c42363db6995296a	test:piperine-parity/source_carriers::nets::two_parallel_trans_carry_a_strong_level_and_stay_two_carriers	value	
+22.3.8/1	value	f8998aa874e0f2ef	test:piperine-parity/source_carriers::nets::tgate_joins_while_select_high_or_select_complement_low	value	
+22.3.8/2	value	c0489543664b7554	test:piperine-parity/source_carriers::nets::tgate_joins_while_select_high_or_select_complement_low	value	
+note 22.4.1/1	refusable	272dace76dab05ad	case:library_2/converters_22_4.msl	case:library_2/converters_22_4_rout.msl	
+22.4.1/1	value	54212a375a192931	case:library_2/converters_22_4.msl	value	
+22.4.1/2	value	0984b41040d7ab4c	case:library_2/converters_22_4.msl	value	
+22.4.1/3	value	2f3baaa80f4d6afb	case:library_2/converters_22_4.msl	value	
+22.4.2/1	value	2eae815015324f27	case:library_2/converters_22_4.msl;test:piperine-parity/boundary::boundary::the_comparator_trips_at_its_thresholds	value	
+22.4.2/2	value	1662841b1c8c06a3	case:library_2/converters_22_4.msl	value	
+22.4.2/3	value	b29886f0bad75b9d	case:library_2/converters_22_4.msl	value	
+22.4.2/4	value	233e0e20050b4f81	case:library_2/converters_22_4.msl	value	
+22.4.3/1	value	0bf22587d84ed116	test:piperine-parity/source_carriers::nets::bidir_drives_the_node_while_the_wire_is_driven	value	
+22.4.3/2	value	6a67302c0cb39091	test:piperine-parity/source_carriers::nets::a_change_of_driving_is_a_time_point_and_a_jump	value	
+22.4.3/3	value	8684df6be0312c18	test:piperine-parity/source_carriers::nets::bidir_drives_the_wire_from_the_node_when_released	value	
+22.4.3/4	refusable	245df3c46ef11047	test:piperine-parity/source_carriers::nets::bidir_drives_the_wire_from_the_node_when_released	test:piperine-parity/source_carriers::nets::two_bidirectionals_alone_stop_the_run_with_e0511	
+22.4.3/5	value	a56c5610d52e2794	test:piperine-parity/source_carriers::nets::bidir_drives_the_node_while_the_wire_is_driven	value	
+22.5.1/1	value	f80ea93484c2047c	test:piperine/book::core_std::the_library_declares_the_noise_sources_and_the_monitors_only_report	value	
+22.5.1/2	value	141d35fe486f74e9	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.1/3	refusable	c595ba1f04a49dff	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	case:library_2/monitor_condition_22_5.msl	
+22.5.1/4	value	00260b12305999fc	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.1/5	value	ffd26a7538363b6b	test:piperine-parity/source_stdlib::standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse	value	
+22.5.1/6	value	7e2db30466b92b1c	test:piperine-parity/source_stdlib::standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse	value	
+22.5.1/7	value	64f243a0ea829503	test:piperine-parity/source_carriers::resolved::resolved_nets_run_at_the_microsteps_of_each_sweep_point_and_hold_in_ac	value	
+22.5.2/1	value	927c8a170bf076e9	test:piperine-parity/source_values::reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than	value	
+22.5.2/2	value	18d69dc19ea623c6	test:piperine-parity/source_values::reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than	value	
+22.5.3/1	value	b9545bcefd0a7e12	test:piperine-parity/source_execution::records::never_reports_each_rising_edge	value	
+22.5.4/1	value	f7366535894888f4	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.4/2	value	e095acc4be2cfd18	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.5/1	value	b1fba738ef8cf2b6	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.5/2	value	46939120308a5fce		value	no proof: no schedule of a test changes d in the microstep of a rising edge, and no case can place a monitor (its require names no item)
+22.5.5/3	value	d52aa447b32b0801	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.6/1	value	a4c96927af79c262	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.6/2	value	71b96c87e85a9c39		value	no proof: no schedule of a test changes d in the microstep of a rising edge, and no case can place a monitor
+22.5.6/3	value	e64f200667d91d17	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.6/4	value	c006c24e7617715e	test:piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_stable_fail_exactly_on_their_violations	value	
+22.5.7/1	value	97d583f06fab1b00	test:piperine-parity/source_stdlib::standard_library_generic::min_pulse_fails_exactly_for_a_narrow_pulse	value	
+22.5.7/2	value	abb984d9d899dffb		value	no proof: no test changes d again before w has passed since time 0, and no case can place a monitor
+22.5.8/1	value	6e97015ab4756440	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses	value	
+22.5.8/2	value	31667e3b1c4b18a9	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses	value	
+22.5.8/3	value	8644d94669cf003a	case:library_2/inertial_22_5.msl	value	
+22.5.8/4	value	76bedc6a3de84608	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses;test:piperine-parity/source_stdlib::standard_library_generic::inertial_over_an_option_reads_its_result_in_a_reaction	value	
+22.5.8/5	value	7c875177b1711f12	case:library_2/inertial_22_5.msl	value	
+22.5.8/6	value	7c15c4a6e0394e4b	case:library_2/inertial_22_5.msl	value	
+22.5.8/7	refusable	63ba0e00d12f653d	test:piperine-parity/source_stdlib::standard_library_generic::inertial_delays_and_swallows_short_pulses	test:piperine-parity/source_stdlib::standard_library_generic::inertial_at_a_type_without_default_is_refused	
+22.5.9/1	value	d0f722b158f334c9	case:library_2/inertial_22_5.msl	value	
+22.5.9/2	value	4eb439e445952b71	case:library_2/inertial_22_5.msl	value	
 22.6.1/1		2f5565d2a15413b7			
 22.6.1/2		b739fea5e3c50f12			
 22.6.1/3		50ec66da75846c6f			

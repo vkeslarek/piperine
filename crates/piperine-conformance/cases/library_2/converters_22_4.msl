@@ -1,0 +1,76 @@
+//! items: note 22.4.1/1, 22.4.1/1, 22.4.1/2, 22.4.1/3, 22.4.2/1, 22.4.2/2, 22.4.2/3, 22.4.2/4
+//! expect: run transient stop=200n max_step=5n
+//! checks: note 22.4.1/1 default, 22.4.1/1 high, 22.4.1/1 low, 22.4.1/2 half, 22.4.1/3 probed, 22.4.2/1 rise, 22.4.2/1 fall, 22.4.2/2 start, 22.4.2/3 unloaded, 22.4.2/4 rise, 22.4.2/4 fall
+
+module Dc(p: Electrical) {
+    level: f64 = 0.0;
+}
+analog for Dc {
+    v(p) +> level;
+}
+
+module Ohm(p: Electrical, n: Electrical) {
+    r: f64 = 1.0e3;
+}
+analog for Ohm {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Top() {
+    signal d: Bit = false;
+    signal a: Electrical;
+    signal vdd: Electrical;
+    signal supply: Electrical;
+    let v1 = Dc(supply) { level: 1.8 };
+    // a resistor in the supply lead: a converter that drew flow from vdd would lower v(vdd)
+    let r1 = Ohm(supply, vdd) { r: 1.0e3 };
+    let drive = D2A(d, a, vdd) { tr: 4n };
+    let load = Ohm(a, gnd) { r: 100.0e3 };
+
+    signal x: Electrical;
+    signal behind: Electrical;
+    signal q: Bit;
+    signal high: Bit;
+    signal already: Electrical;
+    // the node the converter reads is behind 1 Mohm: a converter that loaded it would lower it
+    let feed = Ohm(x, behind) { r: 1.0e6 };
+    let read = A2D(behind, q);
+    let v2 = Dc(already) { level: 1.0 };
+    let read_high = A2D(already, high);
+}
+
+analog for Top {
+    v(x) +> if now() < 100n {
+        now() / 100n
+    } else {
+        2.0 - now() / 100n
+    };
+}
+
+digital for Top {
+    on at(10n) { d <- true; }
+    on at(12n) {
+        // half of the 4 ns edge: half of the level behind rout into the load
+        require("22.4.1/2 half", (v(a) - 0.9 * 100.0e3 / 100.1e3).abs() < 1.0e-6);
+    }
+    on at(20n) {
+        // `rout` is not written: 100 ohms
+        require("note 22.4.1/1 default", (v(a) - 1.8 * 100.0e3 / 100.1e3).abs() < 1.0e-6);
+        require("22.4.1/1 high", (v(a) - 1.8 * 100.0e3 / 100.1e3).abs() < 1.0e-6);
+        require("22.4.1/3 probed", (v(vdd) - 1.8).abs() < 1.0e-9);
+    }
+    on at(30n) { d <- false; }
+    on at(40n) { require("22.4.1/1 low", (v(a)).abs() < 1.0e-9); }
+    on at(50n) {
+        require("22.4.2/3 unloaded", (v(behind) - 0.5).abs() < 1.0e-9);
+    }
+    on at(1n) { require("22.4.2/2 start", high); }
+    on q.rise() {
+        require("22.4.2/1 rise", (v(behind) - 0.625).abs() < 1.0e-3);
+        require("22.4.2/4 rise", (now() - 62.5n).abs() < 10p);
+    }
+    on q.fall() {
+        require("22.4.2/1 fall", (v(behind) - 0.575).abs() < 1.0e-3);
+        require("22.4.2/4 fall", (now() - 142.5n).abs() < 10p);
+    }
+}
