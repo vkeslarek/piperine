@@ -450,7 +450,8 @@ impl<'d, 't> ConstEval<'d, 't> {
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
         self.open_demands.push(decl);
-        let value = self.fold(expr, &Bindings::new());
+        // a `const` read by a `const` read by another is a chain nothing bounds
+        let value = crate::stack::Stack::wide(|| self.fold(expr, &Bindings::new()));
         self.open_demands.pop();
         self.locals = outer;
         let value = value.map_err(|fault| match fault {

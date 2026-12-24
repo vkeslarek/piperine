@@ -29,7 +29,7 @@ use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::value::ValueLowering;
 
-use piperine_ir::{BodyId, Ir, IrBuilder};
+use piperine_ir::{BodyId, CompileStack, Ir, IrBuilder};
 
 use super::constants::{Bindings};
 use super::digital::loops::DriveLoops;
@@ -70,6 +70,11 @@ impl<'d> Elaborator<'d> {
 
     /// [`run_with`](Self::run_with), and what the run cost ([`RunStatistics`]).
     pub fn run_with_statistics(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
+        CompileStack::run(|| self.run_on_its_stack(top, overrides))
+    }
+
+    /// [`run_with_statistics`](Self::run_with_statistics), on the stack of a compile.
+    fn run_on_its_stack(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
         let mut statistics = RunStatistics::default();
         let types = match Types::check(self.design, top) {
             Ok(types) => types,

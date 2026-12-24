@@ -364,7 +364,7 @@ impl<'d> Types<'d> {
             let diagnostic = Diagnostic::new("P0003", format!("`{top}` is not a module of the root crate"), Span::new(0, 0), "no such top module");
             return Err(vec![DesignDiagnostic { file: FileId(0), diagnostic }]);
         };
-        check::Checker::new(design).run(module.declaration().id())
+        piperine_ir::CompileStack::run(|| check::Checker::new(design).run(module.declaration().id()))
     }
 
     /// Check every module, function, `const` and `impl` function of every crate, `std` included, reached
@@ -379,7 +379,7 @@ impl<'d> Types<'d> {
         if !design.diagnostics().is_empty() {
             return Err(design.diagnostics().to_vec());
         }
-        CrateCheck::new(design).run()
+        piperine_ir::CompileStack::run(|| CrateCheck::new(design).run())
     }
 
     /// The warnings of the check of the top, in source order (§0.2).
