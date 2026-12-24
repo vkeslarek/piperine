@@ -378,9 +378,24 @@ impl<'a> Machine<'a> {
         Ok(())
     }
 
-    /// `place = value` or `place op= value`.
+    /// `place = value`, its value first and then the indexes of its place, or `place op= value`, the indexes first, then what the
+    /// place holds and then the value (§1.5.12, §1.5.18).
     fn assign(&self, place: &Place, operator: Option<BinaryOp>, value: ExpressionId, locals: &mut Vec<Value>) -> Result<(), Leave> {
+        let Some(op) = operator else {
+            let value = self.eval(value, locals)?;
+            let path = self.path_of(place, locals)?;
+            *locals[place.local as usize].place(&path) = value;
+            return Ok(());
+        };
+        let path = self.path_of(place, locals)?;
+        let held = locals[place.local as usize].place(&path).clone();
         let value = self.eval(value, locals)?;
+        *locals[place.local as usize].place(&path) = Self::arithmetic(op, held, value);
+        Ok(())
+    }
+
+    /// The positions `place` names, its indexes evaluated in the order written.
+    fn path_of(&self, place: &Place, locals: &mut Vec<Value>) -> Result<Vec<usize>, Leave> {
         let mut path = Vec::with_capacity(place.path.len());
         for step in &place.path {
             path.push(match step {
@@ -388,12 +403,7 @@ impl<'a> Machine<'a> {
                 Projection::Index(index) => self.eval(*index, locals)?.integer() as usize,
             });
         }
-        let target = locals[place.local as usize].place(&path);
-        *target = match operator {
-            None => value,
-            Some(op) => Self::arithmetic(op, target.clone(), value),
-        };
-        Ok(())
+        Ok(path)
     }
 
     /// `left op right` on two values.

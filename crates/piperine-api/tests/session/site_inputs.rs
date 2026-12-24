@@ -241,3 +241,18 @@ fn a_signal_that_reads_itself_through_last_accepted_is_read_in_both_arms() {
     let peak = "module Peak(a: Electrical) -> f64 {\n    signal top: Tracked;\n    let read = if v(a) > 0.25 { potential(top) } else { potential(top) * 2.0 };\n    read\n}\nanalog for Peak { potential(top) +> last_accepted(top).unwrap_or(0.0).max(v(a)); }\n";
     RampedBlock::assert_gives(peak, &[("let y = Peak(a);", 1.0)], 1e-6);
 }
+
+#[test]
+fn a_compound_assignment_a_site_of_its_arm_reads_takes_its_operands_in_order() {
+    // `y op= value` is `y = y op value`, its left operand first (§1.5.12, §1.5.18): at 1 ms `y` is 4 `v(a)`, twice so in the loop, and
+    // `h[0]` is 2 `v(a)`²; the slope of `v(a)` is 1 per ms
+    RampedBlock::assert_gives(
+        "",
+        &[
+            ("let y = v(a); if v(a) > -1.0 { y += { y *= 3.0; y }; potential(held) +> 1.0e-3 * y; y = ddt(held); }", 4.0),
+            ("let y = v(a); if v(a) > -1.0 { for i in 0..2 { y += { y *= 3.0; y }; } potential(held) +> 1.0e-3 * y; y = ddt(held); }", 16.0),
+            ("let y = v(a); if v(a) > -1.0 { let h = [v(a), 1.0]; let m = v(a); h[{ m = 2.0 * v(a); 0 }] *= m; y = limit(a, |new, old| new, 0.0) * 0.0 + h[0]; }", 2.0),
+        ],
+        1e-6,
+    );
+}

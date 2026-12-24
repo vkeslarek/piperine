@@ -1,0 +1,11 @@
+//! A node whose equation `1 + gain * v^2 = 0` has a real root only for a negative `gain`: at zero and above, the run fails in
+//! the solver.
+
+module Stall() {
+    gain: f64 = -1.0;
+    signal r#out: Electrical;
+}
+analog for Stall { i(r#out, gnd) +> 1.0 + gain * v(r#out, gnd) * v(r#out, gnd); }
+digital for Stall {
+    on at(1u) { target("push", gain); }
+}

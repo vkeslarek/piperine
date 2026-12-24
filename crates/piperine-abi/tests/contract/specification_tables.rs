@@ -237,6 +237,7 @@ impl ConstantReader {
         let entry = groups.entry(group.to_string()).or_default();
         let parts: Vec<&str> = sentence.split('`').collect();
         for i in (1..parts.len()).step_by(2) {
+            // the value stands right after the name; a number further on is a citation
             let value: String = parts.get(i + 1).map(|after| after.trim_start().chars().take_while(char::is_ascii_digit).collect()).unwrap_or_default();
             if let Ok(value) = value.parse::<u64>() {
                 entry.insert(parts[i].to_string(), value);

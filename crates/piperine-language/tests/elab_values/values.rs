@@ -866,12 +866,18 @@ fn eval01_ac2_i_x_evaluated_index_evaluated_once_printer() {
     for function in ["bump", "through"] {
         let at = rust.find(&format!("fn {function}(")).unwrap_or_else(|| panic!("no `{function}` in the Rust:\n{rust}"));
         let end = rust[at + 1..].find("\nfn ").map_or(rust.len(), |end| at + 1 + end);
-        assert_eq!(rust[at..end].matches("ControlIndex::of(").count(), 1, "the index of `{function}` is printed once:\n{}", &rust[at..end]);
+        let printed = &rust[at..end];
+        // the index is held first; the read of the old value and the write both take the place it held
+        let places = printed.matches("ControlIndex::of(").count();
+        assert_eq!((printed.matches("let at0_ = ").count(), printed.matches("ControlIndex::of(at0_,").count()), (1, places), "the index of `{function}` is printed once:\n{printed}");
     }
     // a two-level place: each level is one index, and `pick` runs once in the place, not again in the bound of the inner level
     let at = rust.find("fn deep(").unwrap_or_else(|| panic!("no `deep` in the Rust:\n{rust}"));
     let end = rust[at + 1..].find("\nfn ").map_or(rust.len(), |end| at + 1 + end);
-    assert_eq!(rust[at..end].matches("ControlIndex::of(").count(), 2, "one per level:\n{}", &rust[at..end]);
+    let printed = &rust[at..end];
+    let of_level = |level: usize| [format!("let at{level}_ = "), format!("ControlIndex::of(at{level}_,")].map(|text| printed.matches(&text).count());
+    let places = printed.matches("ControlIndex::of(").count();
+    assert_eq!((of_level(0)[0], of_level(1)[0], of_level(0)[1] + of_level(1)[1]), (1, 1, places), "one index per level:\n{printed}");
     assert_eq!(rust[at..end].matches("pick").count(), 1, "`pick` is printed once in `deep`:\n{}", &rust[at..end]);
 }
 

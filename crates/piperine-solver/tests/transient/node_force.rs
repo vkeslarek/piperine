@@ -286,7 +286,8 @@ fn a_force_across_a_source_is_singular_and_names_the_node() {
 /// on the node's name.
 #[test]
 fn a_force_in_a_rejected_step_is_taken_back() {
-    let (jump, force, level) = (5.0e-4, 5.005e-4, 0.25);
+    // the force is at tick 500500000000, whose time is one unit in the last place after the literal 5.005e-4
+    let (jump, force, level) = (5.0e-4, 500_500_000_000_i64 as f64 * 1.0e-15, 0.25);
     let mut builder = CircuitBuilder::new("jump");
     let (ground, input, out) = (builder.ground(), builder.node("in"), builder.node("out"));
     let ports = [BindPort::Node(input.clone()), BindPort::Node(ground.clone())];

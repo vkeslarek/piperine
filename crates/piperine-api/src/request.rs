@@ -1015,7 +1015,7 @@ points = 5
         }
     }
 
-    /// A top with a param of its own, an instance with one of the same name, an `Option` param and a structural one, elaborated
+    /// A top with a param of its own, an instance with one of the same name, an `Option` param, a tuple with a flag and a structural one, elaborated
     /// and not compiled.
     struct NamedParams {
         ir: std::sync::Arc<Ir>,
@@ -1023,7 +1023,7 @@ points = 5
 
     impl NamedParams {
         /// The source.
-        const SOURCE: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Top() {\n    r: f64 = 1.0;\n    sections: usize = 2;\n    limit: Option<f64> = None;\n    signal taps: [Electrical; sections];\n    let r1 = Resistor(taps[0], gnd);\n}\n";
+        const SOURCE: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Top() {\n    r: f64 = 1.0;\n    sections: usize = 2;\n    limit: Option<f64> = None;\n    gate: (bool, f64) = (false, 0.0);\n    signal taps: [Electrical; sections];\n    let r1 = Resistor(taps[0], gnd);\n}\n";
 
         /// The design.
         fn elaborated() -> NamedParams {
@@ -1087,17 +1087,17 @@ points = 5
     #[test]
     fn a_value_of_a_leaf_wins_over_the_whole_param_and_a_whole_one_over_its_leaves() {
         let design = NamedParams::elaborated();
-        let whole = NamedParams::request(None, &[], &[("limit", "None")]);
+        let whole = NamedParams::request(None, &[], &[("gate", "(false, 0)")]);
         // the leaves follow the whole they change: texts are read after numbers, a flag by its name
-        let leaves = design.given(&whole, &[("Top.limit.some", HostValue::Real(1.0)), ("limit.value", HostValue::Real(2e3))]);
+        let leaves = design.given(&whole, &[("Top.gate.0", HostValue::Real(1.0)), ("gate.1", HostValue::Real(2e3))]);
         assert!(leaves.params.is_empty(), "{:?}", leaves.params);
-        let expected = [("limit", "None"), ("Top.limit.some", "true"), ("limit.value", "2000")].map(|(path, text)| (path.to_string(), text.to_string()));
+        let expected = [("gate", "(false, 0)"), ("Top.gate.0", "true"), ("gate.1", "2000")].map(|(path, text)| (path.to_string(), text.to_string()));
         assert_eq!(leaves.param_texts, expected);
         // a leaf given again replaces itself alone
-        let again = design.given(&leaves, &[("Top.limit.value", HostValue::Real(0.5))]);
-        assert_eq!(again.param_texts, [expected[0].clone(), expected[1].clone(), ("Top.limit.value".to_string(), "0.5".to_string())]);
+        let again = design.given(&leaves, &[("Top.gate.1", HostValue::Real(0.5))]);
+        assert_eq!(again.param_texts, [expected[0].clone(), expected[1].clone(), ("Top.gate.1".to_string(), "0.5".to_string())]);
         // the whole param replaces what was given to its leaves, numbers and texts
-        let numbers = NamedParams::request(None, &[("limit.value", 3.0)], &[("Top.limit.some", "true")]);
+        let numbers = NamedParams::request(None, &[("limit.Some.0", 3.0)], &[("Top.limit.tag", "Some")]);
         let replaced = design.given(&numbers, &[("Top.limit", HostValue::Text("Some(4)".into()))]);
         assert_eq!((replaced.params, replaced.param_texts), (vec![], vec![("Top.limit".to_string(), "Some(4)".to_string())]));
     }
