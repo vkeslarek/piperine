@@ -1,0 +1,5 @@
+//! items: 3.8.3
+//! expect: refuse E0187 at 4:15
+
+fn f<const N: f64>() -> u8 { 1 }
+module Top() {}

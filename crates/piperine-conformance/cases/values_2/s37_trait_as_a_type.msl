@@ -1,0 +1,6 @@
+//! items: 3.7.10
+//! expect: refuse E0189 at 5:9
+
+trait Named { fn id(self) -> u8; }
+fn f(x: Named) -> u8 { 0 }
+module Top() {}

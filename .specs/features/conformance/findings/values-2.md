@@ -44,3 +44,23 @@ Program of `values_2/s3_method_no_bound_gives.msl`. The code and place are right
   `f64`.
 - Seen: `E0417`, the more specific code. The case `values_2/s33_logic_in_analog.msl` uses an `analog` condition instead, where
   only `E0180` applies. Proposal: §3.3.6 says "except where a more specific code names the position".
+
+## §3.8.6 and §3.8.7: an `Fn` bound not met is `E0180`, not `E0187`
+
+Case `values_2/s38_fn_bound_not_met.msl`: `apply::<F: Fn(u8) -> u8>` called with `fn no(x: bool) -> bool`.
+
+- Rule: a generic argument that does not satisfy its bound is `E0187`.
+- Seen: `E0180` (`expected fn(u8) -> u8, found fn(bool) -> bool`). Refused either way.
+
+## Low: errors of a declaration nothing uses are not reported
+
+- `struct P<const N: f64> {}` and `struct P<T = u8, U> { .. }` with no use of `P` are accepted by `check` (§3.8.3, §3.8.4,
+  `E0187`); the same list on a `fn` is refused unused.
+- `const N: u8 = 1u8 / Z;` with `Z` zero, and `const A: usize = B + 1; const B: usize = A + 1;`, are accepted while nothing
+  reads them (§3.9.5, §3.9.7: a const expression is evaluated at elaboration).
+- The cases `s38_*` and `s39_*` use the declaration, where both are refused as the rules say.
+
+## Low: a handle in an array or a struct field is `E0133`, twice for two elements
+
+`let t = [a, a];` with `a: Electrical` gives two `E0133` with one message; §3.1.5 names `E0112` for a reference stored where a
+value is required and `E0133` for structure. Not a case: the rules do not say which applies to a local array.

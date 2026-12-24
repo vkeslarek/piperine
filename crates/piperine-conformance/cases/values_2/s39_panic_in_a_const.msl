@@ -1,0 +1,6 @@
+//! items: 3.9.7
+//! expect: refuse E0104 at 5:15
+
+const Z: u8 = 0;
+const N: u8 = 1u8 / Z;
+module Top() { signal s: Bit<u8> = N; }

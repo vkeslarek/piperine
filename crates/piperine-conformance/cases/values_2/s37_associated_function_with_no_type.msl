@@ -1,0 +1,7 @@
+//! items: 3.7.9
+//! expect: refuse E0181 at 6:24
+
+trait Zeroed { fn zeroed() -> Self; }
+impl Zeroed for u8 { fn zeroed() -> Self { 0 } }
+fn f() -> u8 { let x = Zeroed::zeroed(); 0 }
+module Top() {}

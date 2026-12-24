@@ -1,0 +1,6 @@
+//! items: 3.8.8
+//! expect: accept
+
+fn f<T: Repr, const N: u32>(x: T) -> u32 where N > 0 { N }
+module Top() { signal s: Bit<u32> = 0; }
+digital for Top { on init() { s <- f::<u8, 1>(1); } }

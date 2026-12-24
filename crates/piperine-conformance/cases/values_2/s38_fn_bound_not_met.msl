@@ -1,0 +1,7 @@
+//! items: 3.8.6
+//! expect: refuse E0187 at 6:22
+
+fn apply<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }
+fn no(x: bool) -> bool { x }
+fn g() -> u8 { apply(no) }
+module Top() {}
