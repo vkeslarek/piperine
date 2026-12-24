@@ -686,3 +686,19 @@ fn sm29_a_contribution_through_a_let_of_a_node_is_the_nodes_for_a_derivative() {
         }
     }
 }
+
+#[test]
+fn a_write_of_a_param_a_template_read_took_is_refused() {
+    // §8.4.8, §8.1.24, §23.1 rule 7: `load.k`, read through the template `cell` for the param of `twin`, was folded at elaboration, so a
+    // write of it is refused as one read through a named module is, and never accepted without effect; a run param reaches the read
+    let items = format!(
+        "{}pub module Mid<C: Fn(Electrical)>(a: Electrical) {{ cell: C; let load = cell(a); let twin = Gain(a) {{ k: load.k }}; }}\n\
+         analog<C> for Mid<C> {{ i(a, gnd) +> twin.analog.g; }}\n",
+        GAIN.replace("{ k:", "{ pub k:")
+    );
+    let bench = Bench::new(&items, "    let mid = Mid(s) { cell: Gain { k: 1.0e-3 } };\n", "");
+    Bench::assert_close("unwritten", 5.0, bench.operating_point(&["s"])[0]);
+    let refusal = bench.after_a_write("mid.load.k", 4.0e-3).expect_err("refused");
+    assert!(refusal.contains("Top.mid.load.k"), "{refusal}");
+    Bench::assert_close("run param", 2.0, bench.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+}
