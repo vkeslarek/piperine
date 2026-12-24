@@ -161,7 +161,7 @@ By reading. Where a run is named, the behaviour is right and only the test is we
 | T12 | `waits.rs` `a_crossing_is_located_at_ln_two` | The bound includes about 1 us of `reltol`, so 1 ns of `ttol` is not proven. Also assert the voltage at the stop. |
 | T13 | `handles.rs` `a_handle_returned_stored_or_written_is_e0133` | For the forms marked "returned" the message is not judged (`|| how == "returned"`). |
 | T14 | `params/noise.rs` `a_node_named_like_a_ground_alias_is_an_output` | Only that it opens. |
-| T15 | `core_std.rs` `the_watchdog_builds_with_its_u16_param` | Only that it builds. |
+| T15 | `core_std.rs` `the_watchdog_builds_with_its_u16_param` | Runs 1 us, far from the 1000 edges: that the limit trips is not shown. |
 
 **Tests a task names and the tree does not have**: `the_family_table_names_every_position_family` (T246),
 `a_max_held_in_a_destructuring_let_…` (T650), `recursion_param_passes_self` and `recursion_through_fn_value` (T593),
