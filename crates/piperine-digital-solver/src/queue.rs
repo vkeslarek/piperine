@@ -30,6 +30,17 @@ pub enum QueueWriter {
     },
 }
 
+impl QueueWriter {
+    /// Where the writer stands among the writers of one instant (ABI §9.2): the host first, then the reactions in
+    /// the order their body declares them, which is source order.
+    fn source_order(self) -> u64 {
+        match self {
+            QueueWriter::Host => 0,
+            QueueWriter::Reaction { reaction, .. } => u64::from(reaction) + 1,
+        }
+    }
+}
+
 /// One commit waiting for its instant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
@@ -57,6 +68,12 @@ impl Pending {
     /// A copy of this commit whose bytes, when they are held on the heap, are in a buffer of `spares`.
     fn copied(&self, spares: &mut SpareBytes) -> Pending {
         Pending { bytes: spares.copy(&self.bytes), ..*self }
+    }
+
+    /// Its place among the commits that apply at one instant, of which the last wins a byte (§12.1.2, ABI §9.2): the
+    /// instant it was made, the reaction that made it, the statement, the call.
+    pub(crate) fn application_order(&self) -> (Instant, u64, u32, u32) {
+        (self.made, self.writer.source_order(), self.statement, self.call)
     }
 
     /// Whether both commits come from the same writer and statement for the same net element.
@@ -401,7 +418,8 @@ impl Queue {
     }
 
     /// Removes and returns the commits due at exactly `at`, in C2 order:
-    /// (instant made, statement index, call order), then the order they were pushed in.
+    /// (instant made, the reaction that made it, statement index, call order), then the order they were
+    /// pushed in. A host commit comes before every reaction's of its instant.
     pub fn take_due(&mut self, at: Instant) -> Vec<Pending> {
         let mut due = Vec::new();
         self.take_due_into(at, &mut due);
@@ -418,7 +436,7 @@ impl Queue {
         let Ok(position) = self.find(at) else { return };
         let mut list = self.by_due.remove(position);
         let slots = &self.slots;
-        let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.made, p.statement, p.call, *order));
+        let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.application_order(), *order));
         list.entries.sort_unstable_by_key(key);
         let journaling = self.journal.is_open();
         let mut taken = std::mem::take(&mut self.taken);
