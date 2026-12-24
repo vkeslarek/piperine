@@ -323,7 +323,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | ports | the port list | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
-| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); an OSDI model's opvars (§8.5) | `get` after an analysis |
+| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); every signal the `analog` block defines, since a `print` reads it *(PARA REVISÃO: the coordinator's ruling of 2026-12-24)*; an OSDI model's opvars (§8.5) | `get` after an analysis |
 | streams and checks | every `emit` site, with field names and types (§19); a stream is one for the design | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 
