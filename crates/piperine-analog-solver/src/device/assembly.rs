@@ -126,7 +126,7 @@ impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
     /// reads is finite, and the strengths the sweep `need` names.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        self.check_finite_terms(inst)?;
+        self.check_finite_terms(inst, need)?;
         self.check_finite_limits(inst)?;
         if need.response {
             self.check_finite_responses(inst)?;
@@ -147,9 +147,10 @@ impl InstanceState {
         ))
     }
 
-    /// A4 over the terms: each value, its delay and the partials it stamps are finite.
-    fn check_finite_terms(&self, inst: &DeviceInstancePlan) -> Result<(), AnalogError> {
-        for t in &inst.terms {
+    /// A4 over the terms: each value, its delay and the partials it stamps are finite. An iteration of an equilibrium reads
+    /// neither the value nor the partials of a `DDT` term (it stamps 0): they are checked at the solution, which keeps them.
+    fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
+        for t in inst.terms.iter().filter(|t| need.time_derivatives || t.operator != TermOperator::TimeDerivative) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
             let v = fs.f64(w);
@@ -612,7 +613,7 @@ impl Assembly {
         stage: Option<DdtStage>,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.evaluate(x, amb)?;
+        self.evaluate_for(x, amb, if stage.is_some() { Need::NEWTON } else { Need::EQUILIBRIUM })?;
         self.stage = stage;
         self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
@@ -632,7 +633,7 @@ impl Assembly {
                         ConvolutionStamp { term: t, linear }.equilibrium(st.steady_gain(t).unwrap_or(f64::NAN), x, out);
                     }
                     (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
-                    (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).rows(0.0, 0.0, out),
+                    (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).zeros(out),
                     (TermOperator::LastAccepted, stage) => {
                         LastAcceptedStamp { term: t, linear, kept: &st.last_accepted[ti], transient: stage.is_some() }.stamp(out);
                     }
@@ -1049,6 +1050,8 @@ pub(crate) struct Need {
     pub small_signal: bool,
     /// The frequency responses of `CONVOLUTION` terms (a small-signal sweep).
     pub response: bool,
+    /// The values of `DDT` terms: every solve but an iteration of an equilibrium, which stamps 0 for them.
+    pub time_derivatives: bool,
 }
 
 impl Need {
@@ -1062,10 +1065,11 @@ impl Need {
             || (self.watch && function.watch)
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false };
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, time_derivatives: true };
+    pub const EQUILIBRIUM: Need = Need { time_derivatives: false, ..Need::NEWTON };
+    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, time_derivatives: true };
+    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, time_derivatives: true };
+    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, time_derivatives: true };
 }
 
 /// Everything a read cell's bytes come from.
