@@ -1,4 +1,4 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
 4/1	refusable	538050c75baeaa7c	case:carriers/nature_rules.msl	case:carriers/nature_two_kinds.msl;case:carriers/nature_no_kind.msl;case:carriers/nature_flow_without_potential.msl;case:carriers/nature_discrete_of_non_repr.msl	
 4/2	value	0edcf158a2c7ad8c	case:carriers/nature_rules.msl;test:piperine-parity/source_carriers::resolved::resolve_receives_the_drives_in_instance_path_order	value	
@@ -56,47 +56,47 @@ note 5.2/1	definition	a1b7e7721030801c	-	-	see 5.2.6, 5.2.8
 5.3.11	value	b6967ca1b0627cba	case:carriers/discrete_rules.msl;test:piperine-api/session::bindings::a_binding_before_the_run_fires_no_changed	value	
 5.3.12	refusable	ede1616ff0461fca	case:carriers/discrete_rules.msl	case:carriers/carrier_function_of_an_expression.msl	
 note 5.3/1	definition	940342991b3e167b	-	-	see 5.3.4, 5.3.5, 5.3.8
-6/1		0b178af5b0cadd3b			proposed: test:piperine-language/pom::name05_ac2_item_any_kind_port_signal_let_param;test:piperine-language/pom::name05_import_or_glob_never_shadows_the_reference_node;test:piperine-language/types_generics::generic_modules::a_resolve_bound_takes_one_or_two_arguments_and_a_nature
-6/2		37f3a036f564ff9e			proposed: test:piperine-parity/source_carriers::natures::a_signal_flow_node_with_one_driver_solves_and_loads_nothing;test:piperine/book::modules::the_pi_controller_runs_with_its_generic_idt;test:piperine-parity/source_carriers::natures::a_gain_chain_over_vsignal_gives_the_product_of_the_gains
-6/3		b21d13e89e3e32e3			
-6/4		3440bcd28c9eb9a0			proposed: test:piperine-language/elab_structure::handles::a_contribution_through_a_let_bound_to_a_node_is_the_nodes;test:piperine-language/types_carriers::handles::a_let_bound_to_a_node_is_a_contribution_target;test:piperine-parity/source_structure::templates::a_let_bound_to_a_node_is_a_contribution_target;test:piperine-language/elab_structure::handles::parentheses_around_a_node_argument_lower_to_the_node
-6/5		c7e0e62fa43d8c3c			proposed: test:piperine-language/types_analog::analog::potential_probes_are_f64;test:piperine-parity/source_values::fixes::a_module_placed_in_an_expression_reads_its_inflow;test:piperine-language/types_modules::structure::inflow_of_a_node_that_is_not_a_port_is_e0243
-6/6		760bb189658ec6c3			
-6/7		c17717b24f622b75			proposed: test:piperine-language/types_carriers::carriers::a_probe_on_a_childs_private_node_is_e0244;test:piperine-language/elab_structure::nested_reach::gen02_ac2_path_names_item_not_pub_report_e0343
-6/8		0aebdc7f7d4a9b8a			
-6/9		e82914f1afd87f8e			proposed: test:piperine-language/elab_analog::ground::name05_ac4_model_writes_v_gnd_give_negated_potential
-6/10		c3fb494197c0dc31			proposed: test:piperine-language/types_analog::natures::a_flow_probe_of_a_signal_flow_node_is_e0206;test:piperine/book::natures::e0206_a_probe_must_be_one_the_nature_declares;test:piperine-language/elab_structure::handles::an_access_a_let_bound_nodes_nature_lacks_is_e0206;test:piperine-language/types_carriers::handles::an_access_a_let_bound_nodes_nature_lacks_is_refused_as_for_the_node
-6/11		4c528b6db1be23c3			
-note 6/1		3d94139f52de415e			
-note 6/2		a95a28b4b665d810			
-note 6/3		5e781b8252cef7b3			
-note 6/4		f2976a3c0592dd7a			
-6/12		b74e2cf8f8c5fedb			
-6/13		a86f4ab399bd3a25			
-6/14		1502df8591c9d399			
-6/15		b819b17eb680a5c1			
-6/16		9ab7d31860d0ab43			
-6/17		34b47cebdc096a02			
-6/18		f0c99b8477f3ceb0			
-6/19		f645706241e627cd			proposed: test:piperine-api/session::explicit_nodes::a_design_of_explicit_nodes_alone_has_their_values;test:piperine-language/elab_analog::explicit_nodes::a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression;test:piperine-language/elab_analog::operators::a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands;test:piperine-parity/source_behavior::bound_locals::a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal
-6.1.1		99a74bbbd41c1560			proposed: test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid
-6.1.2		e8b5cd76851616a4			proposed: test:piperine-abi/contract::layout::the_symbol_is_piperine_abi_1_at_major_1_minor_0;test:piperine-transpile/analog::terms_function::last_accepted_prints_its_term;test:piperine-language/elab_analog::analog::last_accepted_lowers_to_its_term
-6.1.3		b7135b3652ca82c4			proposed: test:piperine-parity/source_carriers::natures::a_project_nature_carrier_connects_to_a_port_of_the_same_nature;test:piperine-language/types_analog::natures::connecting_byte_to_bit_u8_is_e0251_naming_both_natures;test:piperine-language/types_carriers::carriers::a_carrier_of_another_value_type_is_e0251
-6.1.4		ccf60c961bff841a			
-6.1.5		d7382f0dae7e388c			
-7/1		3a7b6e92be6ea131			proposed: test:piperine-language/elab_digital::bundles::an_array_field_of_carriers_binds_whole_and_is_written_by_element;test:piperine-language/pom::bundles::a_struct_of_carriers_is_a_bundle;test:piperine-language/types_carriers::bundles::an_array_field_of_a_bundle_is_an_array_of_carriers;test:piperine-parity/source_carriers::bundles::an_array_field_of_a_bundle_connects_its_elements
-7/2		8770d330f41dc4d6			proposed: test:piperine-language/pom::bundles::one_driver_fields_carry_a_direction_and_no_other_field_does;test:piperine-language/pom::bundles::a_misplaced_or_missing_field_direction_is_e0261
-7/3		1322d511882976a1			proposed: test:piperine-language/elab_digital::bundles::an_observer_view_adds_no_drive;test:piperine-language/types_carriers::bundles::a_producer_drives_out_fields_and_reads_in_fields;test:piperine-language/types_carriers::bundles::an_observer_reads_every_one_driver_field;test:piperine-language/types_carriers::bundles::driving_an_input_field_is_e0222
-7/4		10c0232e85b49149			proposed: test:piperine-parity/source_carriers::bundles::every_view_may_drive_a_resolved_field;test:piperine-language/types_carriers::bundles::flip_swaps_every_one_driver_direction_nested_included
-7/5		8afaf083809b5ceb			proposed: test:piperine-language/types_carriers::bundles::a_literal_given_through_a_flipped_bound_is_handed_over_by_the_bounds_view;test:piperine-language/types_carriers::bundles::flip_swaps_every_one_driver_direction_nested_included
-7/6		1d1ebd6d563413a9			
-7/7		6ddc1dcb5aa9f48e			proposed: test:piperine-language/elab_digital::bundles::a_bundle_signal_declares_every_carrier_and_drives_none_it_does_not_write
-7/8		0fd440e149691b38			proposed: test:piperine-language/elab_digital::bundles::a_literal_binds_each_named_field_to_its_carrier;test:piperine-parity/source_carriers::bundles::a_cell_literal_connects_each_named_field;test:piperine-language/types_carriers::bundles::a_literal_field_of_another_nature_is_e0263
-7/9		cc75fd3d257a833f			proposed: test:piperine-language/elab_digital::bundles::a_bundle_is_bound_returned_and_chosen_as_a_reference;test:piperine-language/types_carriers::bundles::a_bundle_port_is_not_a_value_input;test:piperine-api/session::elaboration_values::a_bundle_a_loop_gives_is_read_field_by_field;test:piperine-language/pom::bundles::a_bundle_declared_as_a_value_is_e0264
-7/10		46290a20e9aa7b0c			proposed: test:piperine-language/elab_digital::bundles::a_field_default_is_the_initial_value_of_the_leaf_a_view_makes_out;test:piperine-language/elab_digital::bundles::an_in_field_default_is_the_initial_value_of_the_consumers_leaf;test:piperine-language/msl::parser::a_struct_field_takes_an_initial_value_after_its_type;test:piperine-language/pom::bundles::an_initial_value_belongs_to_an_out_field_of_a_bundle
-7/11		6dc1a67c94c9ec85			proposed: test:piperine-language/elab_digital::bundles::an_array_of_bundles_of_a_generic_length_has_the_length_of_each_instance;test:piperine-parity/source_carriers::bundles::a_constant_parameter_in_an_array_length_of_a_field_gives_its_argument_of_carriers;test:piperine-parity/source_carriers::bundles::a_generic_bundle_is_instantiated_per_type_argument;test:piperine-parity/source_carriers::bundles::an_array_of_bundles_connects_each_element_field_by_field
-7/12		d8aed6bf87a8517c			proposed: test:piperine-api/session::metadata::a_bundle_field_is_named_by_its_dotted_path;test:piperine-language/elab_digital::bundles::a_node_field_of_an_array_of_bundles_is_one_array_of_nodes;test:piperine-language/types_carriers::bundles::a_bundle_field_accepts_carrier_writes_its_view_allows;test:piperine-language/types_carriers::bundles::a_carrier_method_on_a_field_applies_to_that_field
-7/13		7cd21135d4bbede6			proposed: test:piperine-parity/source_carriers::bundles::beat_fires_on_rising_edges_with_valid_and_ready;test:piperine-parity/source_carriers::bundles::differential_voltage_method_on_a_diff_bundle_gives_the_differential_voltage;test:piperine-language/types_carriers::bundles::a_write_through_a_bundle_handle_is_e0133;test:piperine-language/types_carriers::bundles::self_on_a_bundle_is_a_read_only_handle
-note 7/1		9d6dc939bec1a36b			
-7/14		daf6165b820e5687			proposed: test:piperine-language/elab_digital::bundles::a_bundle_connection_binds_each_field_by_name;test:piperine-language/elab_digital::bundles::a_bundle_port_lowers_to_one_carrier_per_leaf_field_by_path;test:piperine-language/pom::a_bundle_port_reflects_its_type_and_view;test:piperine-parity/source_carriers::bundles::a_bundle_carrier_connects_field_by_field
-7/15		9e54a5a54e02b8df			proposed: test:piperine-language/elab_digital::bundles::a_second_producer_of_one_element_in_a_generic_instance_is_e0220_naming_it;test:piperine-language/elab_digital::bundles::two_producers_of_one_field_is_e0220_naming_its_path;test:piperine-language/types_carriers::bundles::two_producers_of_one_element_of_an_array_of_bundles_is_e0220_naming_it;test:piperine-language/types_carriers::bundles::an_element_of_an_array_of_bundles_no_producer_drives_is_e0187_naming_it
+6/1	refusable	0b178af5b0cadd3b	case:carriers/node_rules.msl	case:carriers/node_named_gnd.msl	
+6/2	refusable	37f3a036f564ff9e	case:carriers/node_rules.msl	case:carriers/signal_flow_without_driver.msl;case:carriers/signal_flow_with_two_drivers.msl	
+6/3	value	b21d13e89e3e32e3	case:carriers/node_rules.msl	value	
+6/4	value	3440bcd28c9eb9a0	case:carriers/node_rules.msl	value	
+6/5	refusable	c7e0e62fa43d8c3c	case:carriers/node_rules.msl	case:carriers/inflow_of_an_internal_node.msl	
+6/6	refusable	760bb189658ec6c3	case:carriers/node_rules.msl	case:carriers/node_initial_reads_a_probe.msl;case:carriers/port_with_a_node_initial.msl	
+6/7	refusable	c17717b24f622b75	case:carriers/node_rules.msl	case:carriers/probe_of_a_childs_private_node.msl	
+6/8	refusable	0aebdc7f7d4a9b8a	case:carriers/node_rules.msl	case:carriers/branch_of_two_natures.msl	
+6/9	refusable	e82914f1afd87f8e	case:carriers/node_rules.msl	case:carriers/contribution_to_a_a.msl	
+6/10	refusable	c3fb494197c0dc31	case:carriers/node_rules.msl	case:carriers/flow_of_a_signal_flow_node.msl;case:carriers/inflow_of_an_internal_node.msl	
+6/11	refusable	4c528b6db1be23c3	case:carriers/node_rules.msl	case:carriers/inflow_of_gnd.msl	
+note 6/1	definition	3d94139f52de415e	-	-	see 6/1
+note 6/2	definition	a95a28b4b665d810	-	-	see 6/2
+note 6/3	definition	5e781b8252cef7b3	-	-	see 6/9
+note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
+6/12	value	b74e2cf8f8c5fedb	case:carriers/node_rules.msl	value	
+6/13	value	a86f4ab399bd3a25	case:carriers/node_rules.msl	value	
+6/14	definition	1502df8591c9d399	-	-	see 6/12
+6/15	value	b819b17eb680a5c1	case:carriers/node_rules.msl	value	
+6/16	value	9ab7d31860d0ab43	case:carriers/node_rules.msl	value	
+6/17	value	34b47cebdc096a02	case:carriers/node_rules.msl	value	holds the flow probe of an own potential branch; that no other probe is scaled has no proof
+6/18	definition	f0c99b8477f3ceb0	-	-	see 6.1.4
+6/19	value	f645706241e627cd	case:carriers/node_rules.msl	value	
+6.1.1	refusable	99a74bbbd41c1560	case:carriers/node_rules.msl	case:carriers/discrete_carrier_on_a_node_port.msl	
+6.1.2	value	e8b5cd76851616a4	case:carriers/node_rules.msl	value	
+6.1.3	refusable	b7135b3652ca82c4	case:carriers/node_rules.msl	case:carriers/node_on_a_discrete_port.msl;case:carriers/discrete_natures_differ_at_a_port.msl;case:carriers/discrete_carrier_on_a_node_port.msl	
+6.1.4	value	ccf60c961bff841a	case:carriers/node_rules.msl	value	
+6.1.5	value	d7382f0dae7e388c	case:carriers/node_rules.msl	value	
+7/1	refusable	3a7b6e92be6ea131	case:carriers/bundle_rules.msl	case:carriers/bundle_mixing_carriers_and_values.msl	
+7/2	refusable	8770d330f41dc4d6	case:carriers/bundle_rules.msl	case:carriers/one_driver_field_without_direction.msl;case:carriers/direction_on_a_node_field.msl	
+7/3	refusable	1322d511882976a1	case:carriers/bundle_rules.msl	case:carriers/producer_drives_an_in_field.msl;case:carriers/observer_drives_a_field.msl	
+7/4	value	10c0232e85b49149	case:carriers/bundle_rules.msl	value	
+7/5	refusable	8afaf083809b5ceb	case:carriers/bundle_rules.msl	case:carriers/direction_on_a_nested_bundle.msl	
+7/6	refusable	1d1ebd6d563413a9	case:carriers/bundle_rules.msl	case:carriers/out_on_a_bundle_port.msl;case:carriers/flip_of_a_bit.msl	
+7/7	value	6ddc1dcb5aa9f48e	case:carriers/bundle_rules.msl	value	
+7/8	refusable	0fd440e149691b38	case:carriers/bundle_rules.msl	case:carriers/literal_with_a_missing_field.msl;case:carriers/literal_field_of_another_nature.msl	
+7/9	refusable	cc75fd3d257a833f	case:carriers/bundle_rules.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/bundle_as_a_param.msl	
+7/10	refusable	46290a20e9aa7b0c	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/initial_value_on_a_field_without_direction.msl	
+7/11	value	6dc1a67c94c9ec85	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	value	
+7/12	refusable	d8aed6bf87a8517c	case:carriers/bundle_rules.msl	case:carriers/carrier_method_on_a_bundle.msl	
+7/13	refusable	7cd21135d4bbede6	case:carriers/bundle_rules.msl	case:carriers/write_through_a_bundle_in_a_function.msl	
+note 7/1	definition	9d6dc939bec1a36b	-	-	see 7/1, 7/5
+7/14	value	daf6165b820e5687	case:carriers/bundle_rules.msl	value	
+7/15	refusable	9e54a5a54e02b8df	case:carriers/bundle_rules.msl	case:carriers/two_producers_of_a_field.msl	

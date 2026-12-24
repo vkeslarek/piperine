@@ -1,0 +1,104 @@
+//! items: 7/1, 7/2, 7/3, 7/4, 7/5, 7/7, 7/8, 7/9, 7/10, 7/11, 7/12, 7/13, 7/14, 7/15, 7/6
+//! expect: run transient stop=10n max_step=1n
+//! checks: 7/1 a struct of carriers is a bundle, 7/2 one-driver fields carry a direction, 7/3 the producer drives out and reads in, 7/4 a field without direction is the same in every view, 7/5 a nested bundle is flipped whole, 7/7 a bundle signal declares every carrier, 7/8 a literal connects each field, 7/9 a function takes and returns a bundle, 7/10 a field initial value starts its driver, 7/11 generic bundles and arrays of bundles, 7/12 carrier methods apply to a field, 7/13 a function reads through the handle, 7/14 a port connects field by field, 7/15 one producer per element, 7/6 flip applies to a bundle type
+
+struct Link<T: Repr> { out valid: Bit = false, in ready: Bit = true, out data: Bit<T> }
+struct Cell { in wl: Bit = false, bl: Electrical }
+struct Pair { fwd: Inner, back: flip Inner }
+struct Inner { out v: Bit = false }
+struct Lane { out data: Bit<u8> }
+
+impl<T> Link<T> {
+    pub fn beat(self) -> bool {
+        self.valid && self.ready
+    }
+}
+
+fn same(c: Cell) -> Cell {
+    c
+}
+
+module Producer(tx: Link<u8>) {
+    pub signal seen_ready: Bit;
+    seen_ready = tx.ready;
+    tx.data = 7;
+}
+digital for Producer {
+    on at(2n) {
+        tx.valid <- true;
+    }
+}
+
+module Consumer(rx: flip Link<u8>) { }
+digital for Consumer {
+    on at(3n) {
+        rx.ready <- false;
+    }
+}
+
+module Sense(c: Cell) { }
+analog for Sense {
+    i(c.bl) +> v(c.bl) / 1k;
+}
+digital for Sense {
+    on at(5n) {
+        require("7/4 a field without direction is the same in every view", (v(c.bl) - 1.0).abs() < 1e-9 && c.wl);
+    }
+}
+
+module Two(p: Pair) { }
+digital for Two {
+    on init() {
+        p.fwd.v <- true;
+    }
+}
+
+module LaneSource(tx: Lane) {
+    value: u8 = 0;
+    tx.data = value;
+}
+
+module Top() {
+    signal link: Link<u8>;
+    let producer = Producer(link);
+    let consumer = Consumer(link);
+
+    signal idle: Link<Option<u8>>;
+    signal lanes: [Lane; 2];
+    let s0 = LaneSource(lanes[0]) { value: 1 };
+    let s1 = LaneSource(lanes[1]) { value: 2 };
+
+    signal wordline: Bit = true;
+    signal bitline: Electrical;
+    let sense = Sense(Cell { wl: wordline, bl: bitline });
+    signal cell: Cell;
+    let again = same(cell);
+
+    signal pair: Pair;
+    let two = Two(pair);
+}
+analog for Top {
+    v(bitline) +> 1.0;
+    v(cell.bl) +> 2.0;
+}
+
+digital for Top {
+    on at(1n) {
+        require("7/10 a field initial value starts its driver", !link.valid && link.ready);
+        require("7/7 a bundle signal declares every carrier", !idle.valid && idle.ready && idle.data == None);
+    }
+    on at(5n) {
+        require("7/6 flip applies to a bundle type", consumer.rx.data == 7);
+        require("7/1 a struct of carriers is a bundle", link.valid && !link.ready);
+        require("7/2 one-driver fields carry a direction", link.data == 7);
+        require("7/3 the producer drives out and reads in", link.valid && !producer.seen_ready);
+        require("7/5 a nested bundle is flipped whole", pair.fwd.v && !pair.back.v);
+        require("7/8 a literal connects each field", sense.c.wl);
+        require("7/9 a function takes and returns a bundle", !again.wl && (v(again.bl) - 2.0).abs() < 1e-9);
+        require("7/11 generic bundles and arrays of bundles", link.data == 7 && lanes[1].data == 2);
+        require("7/12 carrier methods apply to a field", !link.valid.prev());
+        require("7/13 a function reads through the handle", !link.beat());
+        require("7/14 a port connects field by field", consumer.rx.data == 7 && consumer.rx.valid);
+        require("7/15 one producer per element", lanes[0].data == 1 && lanes[1].data == 2);
+    }
+}

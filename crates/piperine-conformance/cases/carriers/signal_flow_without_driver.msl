@@ -1,0 +1,9 @@
+//! items: 6/2
+//! expect: refuse E0242 at 6:8
+
+module Sense(a: VSignal) { }
+
+module Top() {
+    signal n: VSignal;
+    let s = Sense(n);
+}

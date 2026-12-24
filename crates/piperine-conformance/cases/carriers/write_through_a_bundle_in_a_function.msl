@@ -1,0 +1,15 @@
+//! items: 7/13
+//! expect: refuse E0133 at 6:21
+
+struct Link { out valid: Bit = false, in ready: Bit = false }
+impl Link {
+    fn open(self) { self.ready = true; }
+}
+
+module Top(rx: flip Link) { }
+analog for Top { }
+digital for Top {
+    on rx.valid.changed() {
+        rx.open();
+    }
+}

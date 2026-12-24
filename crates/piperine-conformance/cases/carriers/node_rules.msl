@@ -1,0 +1,152 @@
+//! items: 6/1, 6/3, 6/4, 6/5, 6/6, 6/7, 6/9, 6/11, 6/12, 6/13, 6/15, 6/16, 6/17, 6/19, 6.1.1, 6.1.2, 6.1.4, 6.1.5, 6/2, 6/8, 6/10, 6.1.3
+//! expect: run transient stop=10n max_step=1n
+//! checks: 6/1 a field named gnd, 6/3 one branch read both ways, 6/4 a model declares its own probe, 6/5 i is the branch to gnd, 6/5 inflow is the total at the port, 6/6 an initial value of params and constants, 6/7 a pub node of an instance is probed, 6/9 a branch of a node to itself reads zero, 6/11 gnd is passed and named, 6/12 potential is antisymmetric and gnd is zero, 6/13 flow sums the contributions, 6/13 a branch without contribution has no flow, 6/15 a reaction probes the solution of its instant, 6/16 a probe is a plain f64, 6/17 a flow probe of an own branch is per copy, 6/19 an explicit node is its expression, 6.1.1 a module crosses to a node and back, 6.1.2 an analog block reads a discrete carrier, 6.1.4 a change is a jump of the node, 6.1.5 a probing reaction makes its instant a point, 6/2 a signal-flow node has its one driver, 6/8 both nodes of a branch have one nature, 6/10 potential reads any continuous nature and flow a conservative one, 6.1.3 compatible continuous natures connect
+
+/// A field named `gnd` is read after `.` (§6 rule 1).
+struct Names { gnd: f64 }
+
+/// A probe a model declares, over every nature whose quantity is the voltage (§6 rule 4).
+fn volts<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+module Source(a: VSignal) { }
+analog for Source {
+    v(a) +> 2.0;
+}
+
+/// Two flow contributions on one branch, one of them written the other way round.
+module Both(a: Electrical, b: Electrical) {
+    signal own: Electrical;
+}
+analog for Both {
+    i(a, b) +> 1m;
+    i(b, a) +> 0.25m;
+    i(own) +> v(own) - 1.0;
+}
+digital for Both {
+    on at(5n) {
+        require("6/3 one branch read both ways", (i(a, b) - 0.75m).abs() < 1e-9 && (i(b, a) + 0.75m).abs() < 1e-9);
+        require("6/13 flow sums the contributions", (flow(a, b) - 0.75m).abs() < 1e-9);
+    }
+}
+
+module Child(a: Electrical) {
+    pub signal inside: Electrical;
+}
+analog for Child {
+    i(inside) +> v(inside) - 3.0;
+    i(a) +> v(a) / 1k;
+}
+
+/// A source of one volt that stands for `m` copies of itself.
+module Copies(p: Electrical, n: Electrical) {
+    m: f64 = 4.0;
+}
+impl InstanceMultiplicity for Copies {
+    fn count(self) -> f64 {
+        self.m
+    }
+}
+analog for Copies {
+    v(p, n) +> 1.0;
+}
+digital for Copies {
+    on at(5n) {
+        require("6/17 a flow probe of an own branch is per copy", (i(p, n) + 0.25m).abs() < 1e-9);
+    }
+}
+
+/// The port's own branch carries 1 mA and a child's branch 2 mA more.
+module Port(p: Electrical) {
+    let child = Draw(p);
+}
+analog for Port {
+    i(p) +> 1m;
+}
+digital for Port {
+    on at(5n) {
+        require("6/5 i is the branch to gnd", (i(p) - 1m).abs() < 1e-9);
+        require("6/5 inflow is the total at the port", (p.inflow() - 3m).abs() < 1e-9);
+    }
+}
+module Draw(a: Electrical) { }
+analog for Draw {
+    i(a) +> 2m;
+}
+
+module Top() {
+    initial: f64 = 0.5;
+    let named = Names { gnd: 4.0 };
+
+    signal signalled: VSignal;
+    let s = Source(signalled);
+    let tap = Draw(signalled);
+    signal explicit_node: VSignal;
+    signal pair_a: Electrical;
+    signal seed: Electrical = initial * 2.0;
+    signal charge: Tracked;
+    signal pair_b: Electrical;
+    let both = Both(pair_a, pair_b);
+    signal child_port: Electrical;
+    let child = Child(child_port);
+    signal copied: Electrical;
+    let copies = Copies(copied, gnd);
+    signal at_port: Electrical;
+    let port = Port(at_port);
+    signal ramp: Electrical;
+
+    signal level: Bit = false;
+    signal driven: Electrical;
+    signal supply: Electrical;
+    signal back: Bit;
+    let d2a = D2A(level, driven, supply) { rout: 1.0, tr: 1p };
+    let a2d = A2D(driven, back);
+    signal stepped: Electrical;
+}
+
+analog for Top {
+    potential(explicit_node) +> 3.0 * v(signalled);
+    v(pair_a) +> 2.0;
+    potential(charge) +> 1p * v(seed);
+    i(seed) +> ddt(charge) + v(seed) / 1M;
+    v(pair_b) +> 0.5;
+    v(child_port) +> 1.0;
+    i(copied) +> v(copied) / 1k;
+    v(at_port) +> 1.0;
+    v(ramp) +> now() * 1e9;
+    v(supply) +> 1.0;
+    v(stepped) +> if level { 5.0 } else { 1.0 };
+}
+
+digital for Top {
+    on at(2n) {
+        level <- true;
+    }
+    on at(1n) {
+        require("6.1.4 a change is a jump of the node", (v(stepped) - 1.0).abs() < 1e-9);
+    }
+    on at(4.5n) {
+        require("6.1.5 a probing reaction makes its instant a point", (v(ramp) - 4.5).abs() < 1e-9);
+    }
+    on at(5n) {
+        require("6/2 a signal-flow node has its one driver", (v(signalled) - 2.0).abs() < 1e-9);
+        require("6/8 both nodes of a branch have one nature", (v(pair_a, pair_b) - 1.5).abs() < 1e-9);
+        require("6/10 potential reads any continuous nature and flow a conservative one", (potential(signalled) - 2.0).abs() < 1e-9);
+        require("6.1.3 compatible continuous natures connect", (v(signalled) - 2.0).abs() < 1e-9);
+        require("6/1 a field named gnd", named.gnd == 4.0);
+        require("6/4 a model declares its own probe", (volts(signalled) - 2.0).abs() < 1e-9 && (volts(pair_a, pair_b) - 1.5).abs() < 1e-9);
+        require("6/6 an initial value of params and constants", v(seed) > 0.99 && v(seed) < 1.0);
+        require("6/7 a pub node of an instance is probed", (v(child.inside) - 3.0).abs() < 1e-9);
+        require("6/9 a branch of a node to itself reads zero", v(pair_a, pair_a) == 0.0);
+        require("6/11 gnd is passed and named", (v(copied, gnd) - 1.0).abs() < 1e-9);
+        require("6/12 potential is antisymmetric and gnd is zero", v(pair_b, pair_a) == -v(pair_a, pair_b) && v(gnd, pair_b) == -v(pair_b));
+        require("6/13 a branch without contribution has no flow", i(pair_b, pair_a) == 0.0);
+        require("6/15 a reaction probes the solution of its instant", (v(ramp) - 5.0).abs() < 1e-9);
+        let x: f64 = v(signalled);
+        require("6/16 a probe is a plain f64", x + 1.0 == v(signalled) + 1.0);
+        require("6/19 an explicit node is its expression", (v(explicit_node) - 6.0).abs() < 1e-9);
+        require("6.1.1 a module crosses to a node and back", v(driven) > 0.9 && back);
+        require("6.1.2 an analog block reads a discrete carrier", (v(stepped) - 5.0).abs() < 1e-9);
+    }
+}

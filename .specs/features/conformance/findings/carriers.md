@@ -2,6 +2,38 @@
 
 One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says. Ordered by severity.
 
+## 1. High, silent: a bundle literal with a missing field is accepted (7/8, `E0263`)
+
+Case `cases/carriers/literal_with_a_missing_field.msl`.
+
+```
+struct Cell { in wl: Bit = false, bl: Electrical }
+module Store(c: Cell) { }
+analog for Store { i(c.bl) +> v(c.bl); }
+module Top() {
+    signal wl: Bit = false;
+    let s = Store(Cell { wl: wl });
+}
+```
+
+Rule: "A bundle literal names every field once"; a missing field is `E0263`. Seen: `piperine check` accepts it, with no
+warning. A literal that leaves out the discrete field (`Cell { bl: b }`) is accepted too. A repeated and an unknown field
+are refused. With fields that have no initial value the program is refused, but by `E0187` of the signal given, not by
+`E0263`. No test of the workspace holds a missing field (`a_literal_field_of_another_nature_is_e0263` and
+`bundle_literal_field_errors_are_e0263` hold the other three faults).
+
+## 2. Medium: an array of a bundle whose field has an initial value cannot be declared (7/10, 7/11)
+
+Case `cases/carriers/bundle_array_with_field_initial.msl`.
+
+```
+struct L { out valid: Bit = false }
+module Top() { signal lanes: [L; 2]; }
+```
+
+Rule: a field may carry `= value` (7/10) and a bundle may be an array element (7/11). Seen:
+`E0210 mismatched types: expected [bool; 2], found bool` at the field's initial value.
+
 ## 3. Medium: `piperine run` of a design with a huge array is killed unless `--print` leaves it out (5.1.8)
 
 ```
