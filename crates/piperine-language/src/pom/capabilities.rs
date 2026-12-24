@@ -342,12 +342,13 @@ impl Design {
         read
     }
 
-    /// The names the pattern `pattern` defines, in source order, each with the declaration a read of it resolves to: a name the
-    /// alternatives of an or-pattern all bind is one name (§1.6.8), that of the last alternative. A name bound twice where no
-    /// alternative stands between (§1.6.10), or by some alternatives alone, stays as often as it is written there.
+    /// The names the pattern `pattern` defines, in source order, each with the declaration a read of it resolves to: a name that is
+    /// the path of a constant, a unit variant or a unit struct defines none (§1 rule 14), and one the alternatives of an or-pattern
+    /// all bind is one name (§1.6.8), that of the last alternative. A name bound twice where no alternative stands between
+    /// (§1.6.10), or by some alternatives alone, stays as often as it is written there.
     pub fn names_defined_by(&self, pattern: PatternId) -> Vec<(String, DeclarationId)> {
         match &self.pattern_node(pattern).kind {
-            BodyPatternKind::Identifier { name, sub, binding, .. } => {
+            BodyPatternKind::Identifier { name, sub, binding, resolution: PomResolution::Unresolved } => {
                 let inside = sub.iter().flat_map(|sub| self.names_defined_by(*sub));
                 std::iter::once((name.text.clone(), *binding)).chain(inside).collect()
             }
@@ -360,7 +361,7 @@ impl Design {
                 })
                 .collect(),
             BodyPatternKind::Or(alternatives) => self.names_of_alternatives(alternatives),
-            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => Vec::new(),
+            BodyPatternKind::Identifier { .. } | BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => Vec::new(),
         }
     }
 

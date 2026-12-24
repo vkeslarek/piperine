@@ -30,6 +30,13 @@ impl Named {
         self.first.get(name).copied()
     }
 
+    /// The entries without those of the declarations `released`.
+    pub fn without(&self, released: &BTreeSet<DeclarationId>) -> Named {
+        let mut kept = Named::default();
+        self.entries.iter().filter(|(_, declaration)| !released.contains(declaration)).for_each(|entry| kept.push(entry.clone()));
+        kept
+    }
+
     /// Iterates over all named declarations in source order, including duplicates.
     pub fn iter(&self) -> std::slice::Iter<'_, (String, DeclarationId)> {
         self.entries.iter()

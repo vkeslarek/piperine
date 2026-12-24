@@ -55,6 +55,21 @@ fn a_module_body_let_takes_every_irrefutable_pattern() {
 }
 
 #[test]
+fn a_path_in_the_pattern_of_a_module_body_let_is_matched() {
+    // §1.6.5: a unit struct is matched by every value of it; a constant and one variant of two leave values out
+    let source = |body: &str| format!("struct U; enum E {{ A, B }} use E::*; const ZERO: u8 = 0; module Top() {{ {body} }}");
+    for (body, expected) in [
+        ("let (x, U) = (3u8, U); let U = U; let y = x + 1;", &[][..]),
+        ("let (x, ZERO) = (3u8, 0u8);", &["E0184"]),
+        ("let A = B;", &["E0184"]),
+        ("let U = 3u8;", &["E0180"]),
+    ] {
+        let codes: Vec<String> = CheckedSource::outcome(&source(body)).into_iter().map(|(code, _)| code).collect();
+        assert_eq!(codes, expected, "{body}");
+    }
+}
+
+#[test]
 fn a_module_body_let_of_a_placement_is_a_name() {
     // §8.2.14: the `let` names the instance, so any other pattern of its whole value is `E0180`
     for pattern in ["_", "whole @ _"] {

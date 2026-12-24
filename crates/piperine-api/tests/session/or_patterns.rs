@@ -238,6 +238,18 @@ module Keep(out o: Bit<u8>) { base: u8; o = base; }",
 }
 
 #[test]
+fn a_pattern_that_names_an_item_binds_nothing_in_a_module_body() {
+    // `Mark` is the unit struct in the pattern, in the value and after the `let`s, however many patterns name it
+    OrPatterns::digital(
+        "let (a, Mark) = (3u8, Mark); let (Mark, b) = (Mark, 4u8); let Mark = Mark; let [Lone, _] = [Lone, Lone]; signal s0: Bit<u8>; s0 = a + 10 * b; }
+struct Mark;
+enum Single { Lone }
+use Single::*;",
+        &[43],
+    );
+}
+
+#[test]
 fn a_constant_reads_the_name_that_matched() {
     OrPatterns::digital("signal s0: Bit<u8> = FIRST; signal s1: Bit<u8> = SECOND; signal s2: Bit<u8> = THIRD; signal s3: Bit<u8> = PAYLOAD; signal s4: Bit<u8> = pick((1, 5)); }", &[1, 5, 4, 6, 5]);
 }
