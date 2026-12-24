@@ -445,6 +445,9 @@ impl ModuleTyping<'_, '_> {
             self.analog().note_core_inputs(module, item, args, &connected?);
         }
         self.param_block(&fields, substitution.as_ref());
+        if let Some(substitution) = &substitution {
+            self.note_instance(module, substitution.clone());
+        }
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
     }
