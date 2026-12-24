@@ -59,6 +59,8 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The values bound to params (row 8), which elaboration folds. Kept after the judge has taken the sites.
+    bound_values: Vec<BodyExpressionId>,
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
     /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
     given_inputs: Vec<GivenInput>,
@@ -192,6 +194,11 @@ impl PositionSites {
         &self.structural_roots
     }
 
+    /// The values bound to params, in order of expression.
+    pub(in crate::types) fn bound_values(&self) -> &[BodyExpressionId] {
+        &self.bound_values
+    }
+
     /// Record that `expression`, a placement, stands at the row `row` of T1, named `words`, where the row places none; also when
     /// it is already a position of that row (a statement of the body that is the placement).
     pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
@@ -257,6 +264,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.bound_values = taken.sites.values().filter(|site| site.row.number == 8).map(|site| site.expression).collect();
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
         self.checker.state.positions.given_inputs = given;

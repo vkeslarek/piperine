@@ -521,6 +521,10 @@ impl ExpressionTyping<'_, '_> {
             self.mismatch_text(file, span, "a constant array length", &what);
             return None;
         };
+        // the elaborator evaluates the count, a lone `N` or `T::WIDTH` too, and reads the type the check gave it
+        if matches!(length, Length::Generic(ConstTerm::Param(_) | ConstTerm::Width(_))) {
+            self.type_deferred(file, len);
+        }
         // the count of a repeat is an array length, so a param it reads is structural (Appendix B.2.1, row 1 †)
         self.state.positions.note_structural_read(len);
         if matches!(length, Length::Generic(ConstTerm::Expression(_))) {

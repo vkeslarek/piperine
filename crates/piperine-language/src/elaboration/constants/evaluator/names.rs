@@ -107,11 +107,17 @@ impl ConstEval<'_, '_> {
 
     /// What the operand `expr` is when it ran before this evaluation (`Bindings::held`); `None` for one that did not.
     pub(super) fn held_operand(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        Some(match bindings.held(expr)?.clone() {
+        let held = bindings.held(expr)?.clone();
+        Some(self.held_value(expr, held))
+    }
+
+    /// The value `held` is in this evaluation, for the read at `expr`.
+    pub(super) fn held_value(&mut self, expr: BodyExpressionId, held: HeldConstant) -> Result<TypeConstant, ConstFault> {
+        match held {
             HeldConstant::Known(constant) => Ok(constant),
             HeldConstant::Composite(tree) => Ok(self.adopt(&tree)),
             HeldConstant::AtRun => Err(ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() }),
-        })
+        }
     }
 
     /// A function parameter or a binding read at `expr`.

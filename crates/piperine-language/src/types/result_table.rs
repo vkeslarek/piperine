@@ -123,6 +123,8 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// What the positions that need a constant read of placed instances (§8.2.8, `stage/structural.rs`).
+    pub(super) instance_reads: super::stage::InstanceReads,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
     /// What the literal variables a type of the table still holds are read as while the check runs (§1.4.4); empty once it is done.
@@ -323,6 +325,7 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            instance_reads: super::stage::InstanceReads::default(),
             assigned: BTreeSet::new(),
             settled_literals: Substitution::new(),
             folded_lengths: super::folded_lengths::FoldedLengths::default(),
@@ -522,6 +525,16 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether a position that needs a constant reads `param` through an instance (`g.n`, §8.2.8).
+    pub fn is_read_through_an_instance(&self, param: DeclarationId) -> bool {
+        self.instance_reads.params.contains(&param)
+    }
+
+    /// The reads of an item of an instance that `module` writes and a position that needs a constant reaches.
+    pub fn instance_reads(&self, module: DeclarationId) -> &[BodyExpressionId] {
+        self.instance_reads.reads.get(&module).map_or(&[], Vec::as_slice)
     }
 
     /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.

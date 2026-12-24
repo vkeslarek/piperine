@@ -173,7 +173,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             self.bind_param(&mut bindings, *param, *value);
         }
         bindings.hold_placed(self.state.structure.frames[frame].placed.clone());
-        bindings
+        bindings.reading_the_instances_of(&self.state.structure.frames[frame].instance_items)
     }
 
     /// The bindings the evaluator reads a value of the code being lowered in `scope` over: the params of the scope's frame,

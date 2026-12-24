@@ -322,6 +322,8 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   instantiated it.
 - Accepted-after: a length of any form over a generic parameter or a param of a module (`{k + 1}`, `twice(k)`, an `if`, a block with a
   `let`, `width_of::<T>()`, `Self::doubled()`, a `let` of the module by its name alone), §3.8.5 and §3.9.2; it was `E0180` or `E0188`.
+- Accepted-after: a length or a param value over a `pub` param or `let` of a placed instance (`{g.n + k}`, `let m = g.n;`), §8.2.8; it
+  was `E0112`. PARA REVISAO: the param read is structural in the child (§8.1.2), so a host `set` of it during a run is `E0803`.
 - Behaves-otherwise: an event function says the fault of an outer condition whatever the inner conditions are (`E0105`, §1.8.3).
 
 ## The second language review, findings 8, 9, 11 and 12 (2026-12-23)

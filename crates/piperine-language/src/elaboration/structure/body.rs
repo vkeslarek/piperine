@@ -175,6 +175,8 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
         self.expand_generation(module);
+        self.hold_instance_items(0, module);
+        scope.values.keys = self.state.structure.body_keys.clone();
         self.index_children(module);
         self.hold_placed_lengths(0, module);
         let keys_with_lengths = self.state.structure.body_keys.clone();

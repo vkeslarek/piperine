@@ -9,6 +9,8 @@
 //! * `port_nodes.rs`: the node a port of a child is, the one its placement connects.
 //! * `published_lets.rs`: the `analog` `let`s a reader cannot compute, which their module gives it as potentials.
 //! * `placement_params.rs`: the params a placement binds in its module, shared with the hoisted frame (`hoist.rs`).
+//! * `placed_lengths.rs`, `instance_items.rs`: the lengths and the constants a module reads through its instances, known before its
+//!   body is lowered.
 //! * `demands.rs`: what a read through a child of a child asks of each body on its path.
 //! * `slots.rs`: the slot of the child's body each reached node or carrier is bound to, found by name once the bodies are built.
 //! * `seed.rs`: the demands the text names, found before the first run.
@@ -19,6 +21,7 @@ pub(in crate::elaboration) mod block_dependencies;
 pub(in crate::elaboration) mod demands;
 pub(in crate::elaboration) mod fields;
 pub(in crate::elaboration) mod frozen_params;
+pub(in crate::elaboration) mod instance_items;
 mod placed_lengths;
 pub(in crate::elaboration) mod placement_params;
 pub(in crate::elaboration) mod port_nodes;

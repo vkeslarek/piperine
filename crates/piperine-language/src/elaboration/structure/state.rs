@@ -15,6 +15,7 @@ use super::hoist::PlacementKey;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::reach::block_dependencies::BlockTables;
 use super::reach::demands::{ItemNames, NestedDemands};
+use super::reach::instance_items::SettledInstance;
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -79,6 +80,8 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) blocks: BlockTables,
     /// The items of each module by name, indexed at the first name asked of it (`reach/demands.rs`).
     pub(super) item_names: ItemNames,
+    /// What each instance of the body being lowered reads of the instances it places, by its path (`reach/instance_items.rs`).
+    pub(super) settled_instances: BTreeMap<String, SettledInstance>,
 }
 
 impl StructureTables {
@@ -112,6 +115,7 @@ impl StructureTables {
             reached_items: None,
             blocks: BlockTables::default(),
             item_names: ItemNames::default(),
+            settled_instances: BTreeMap::new(),
         }
     }
 }

@@ -6,7 +6,7 @@ use crate::elaboration::value::state::OuterCall;
 use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::Span;
-use crate::pom::{DesignDiagnostic, FileId};
+use crate::pom::{BodyExpressionId, DesignDiagnostic, FileId};
 use crate::types::CheckedType;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -64,6 +64,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             }
             ConstFault::NoValue { .. } => self.broken_invariant(file, span, &format!("{position} reads a `const` without a value")),
             ConstFault::Ungenerated { message, .. } => self.report(file, Diagnostic::new("E0342", message.clone(), span, "no such generated item")),
+            ConstFault::Waiting { .. } => self.broken_invariant(file, span, &format!("{position} reads an item of an instance whose value was never found")),
             ConstFault::Leaves { .. } => self.broken_invariant(file, span, &format!("{position} leaves a loop or a function it does not stand in")),
             ConstFault::Internal { what, .. } => self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model")),
             ConstFault::Panic { what, .. } => {
@@ -108,17 +109,37 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Refuses the value or the name at `span`, whose type `checked` no run holds a value of: `E0112` for a type of nodes or of
-    /// templates (§3.1.5, §8.4.6), `E0104` for one that holds an array past the limit of Appendix C.2.1 in this instance. A value the
+    /// templates (§3.1.5, §8.4.6), `E0104` for one that holds an array past the limit of Appendix C.2.1 in this instance, `E0188` for one
+    /// written over a constant that has no value in it. A value the
     /// checker gave no type is an internal error, for elaboration runs over a checked design alone.
     pub(in crate::elaboration) fn refuse_type_with_no_value(&mut self, file: FileId, span: Span, checked: Option<&CheckedType>) {
         match checked {
             Some(ty) if self.refuse_array_past_limit(file, span, ty) => {}
+            Some(ty) if let Some(constant) = ty.constant_left_open() => self.refuse_constant_with_no_value(constant),
             Some(ty) => {
                 let message = format!("a value of type `{}` is held where the code runs, and a run holds none: a node is named and a template is placed (§3.1.5, §8.4.6)", ty.name(self.state.design));
                 self.report(file, Diagnostic::new("E0112", message, span, "a type with no value at run time"));
             }
             None => self.broken_invariant(file, span, "a value the type checker gave no type reaches elaboration"),
         }
+    }
+
+    /// `E0188` for `constant`, an array length or a const argument of a type, which has no value in the body being lowered: the message
+    /// says what it reads. A fault of the evaluation itself keeps its own code.
+    fn refuse_constant_with_no_value(&mut self, constant: BodyExpressionId) {
+        let params = self.state.constants.frame_params().clone();
+        let reason = match self.state.constants.value(constant, &params) {
+            Ok(_) => "it counts nothing".to_string(),
+            Err(ConstFault::Dynamic { what, .. }) => format!("it reads {what}"),
+            Err(ConstFault::UnboundParam { param, .. }) => {
+                let name = self.state.design.declaration_data(param).name.as_ref().map_or("", |name| name.text.as_str());
+                format!("it reads the param `{name}`, which has no value here")
+            }
+            Err(fault) => return self.const_fault(&fault, "the constant a type is written over"),
+        };
+        let node = self.state.design.expression_node(constant);
+        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        self.report(file, Diagnostic::new("E0188", format!("a length or a const argument of a type is a constant, and this expression is not one: {reason} (§1.2.5, §8.1.2)"), span, "not a constant"));
     }
 
     /// What the builder gave back, or `P0004` for a body id it never handed out (a bug of the elaborator, not of the model);
