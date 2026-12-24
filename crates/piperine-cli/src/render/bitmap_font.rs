@@ -133,6 +133,7 @@ mod tests {
             BitmapFont::glyph(character).iter().map(|row| (0..5).map(|column| if row & (0b10000 >> column) != 0 { '#' } else { '.' }).collect()).collect()
         }
 
+        /// The characters the table holds.
         fn printable() -> impl Iterator<Item = char> {
             ' '..='~'
         }

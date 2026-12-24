@@ -176,6 +176,7 @@ mod tests {
     struct Written;
 
     impl Written {
+        /// The canvas as the bytes of its PNG.
         fn png(raster: &Raster) -> Vec<u8> {
             let mut bytes = Vec::new();
             raster.png(&mut bytes).expect("a vector takes writes");
@@ -196,6 +197,7 @@ mod tests {
             chunks
         }
 
+        /// The `IDAT`, the second chunk, inflated.
         fn scanlines(bytes: &[u8]) -> Vec<u8> {
             let mut lines = Vec::new();
             flate2::read::ZlibDecoder::new(Written::chunks(bytes)[1].1.as_slice()).read_to_end(&mut lines).expect("a zlib stream");
@@ -207,8 +209,10 @@ mod tests {
     struct Drawn;
 
     impl Drawn {
+        /// The colour the tests draw in.
         const BLACK: [u8; 3] = [0, 0, 0];
 
+        /// The pixels that are not white, row by row.
         fn pixels(raster: &Raster) -> Vec<(u32, u32)> {
             (0..raster.height()).flat_map(|y| (0..raster.width()).map(move |x| (x, y))).filter(|&(x, y)| raster.pixel(x, y) != [0xff; 3]).collect()
         }
