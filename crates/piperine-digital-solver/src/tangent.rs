@@ -6,6 +6,7 @@
 //! - [`ParamSeeds`], [`SampleTangents`]: what the owner gives: the params and what they derive, and how the continuous values of
 //!   an instant move.
 //! - [`CarrierTangents`], [`RecordTangent`]: what the engine holds and gives back.
+//! - [`handed`]: the tangents of the values the engine hands the analog side, and of what an event that did not happen would write.
 //! - [`reaction`]: the difference of a reaction along its reads.
 
 use std::collections::BTreeMap;
@@ -15,6 +16,7 @@ use crate::error::DigitalError;
 use crate::net::DigitalNetId;
 use crate::queue::Instant;
 
+pub mod handed;
 pub mod reaction;
 
 /// Why a value has no derivative.

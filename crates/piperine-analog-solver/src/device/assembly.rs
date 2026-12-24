@@ -7,7 +7,7 @@
 //! solve reads fails it, naming instance, cell and origin (A4).
 
 use num_complex::Complex64;
-use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
@@ -297,6 +297,17 @@ pub struct Rising {
     pub etol: Option<f64>,
 }
 
+/// A crossing of the circuit: which it is, the event pin it fires and its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossingPlace {
+    /// The instance and the crossing's index in its table, as [`Rising`] names a watch.
+    pub watch: (usize, usize),
+    /// The event pin of the instance it fires.
+    pub event: EventPinIndex,
+    /// `<instance path>.<crossing>`: what a report names.
+    pub path: String,
+}
+
 /// What a rejected step must undo (ABI Annex D): every term history and
 /// every limit's held state.
 #[derive(Clone, Debug, PartialEq)]
@@ -504,6 +515,15 @@ impl Assembly {
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).
     pub fn has_crossings(&self) -> bool {
         self.plan.instances.iter().any(|inst| inst.crossings.iter().any(|w| w.value.is_some()))
+    }
+
+    /// The crossings an analog function writes, in instance and table order: what [`Assembly::crossing_motion`] is asked of.
+    pub fn crossings(&self) -> Vec<CrossingPlace> {
+        let of_instance = |(instance, plan): (usize, &DeviceInstancePlan)| {
+            let written = plan.crossings.iter().enumerate().filter(|(_, crossing)| crossing.value.is_some());
+            written.map(|(index, crossing)| CrossingPlace { watch: (instance, index), event: crossing.event, path: format!("{}.{}", plan.path, crossing.name) }).collect::<Vec<_>>()
+        };
+        self.plan.instances.iter().enumerate().flat_map(of_instance).collect()
     }
 
     /// The `CROSS` watches that went from `≤ 0` at the last accepted solution to `> 0` at `x`,

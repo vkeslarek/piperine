@@ -386,6 +386,14 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D40 | `gradients` may name the param a `dc` run sweeps: the derivative at each point is that of a shift of the whole sweep, so a real carrier that keeps its value from an earlier point keeps its tangent too (**a user of the API sees it**) | it is what the difference of two whole runs gives, and the points of one sweep continue each other (§16.1) |
 | D41 | the columns: `d(<signal>)/d(<param>)`, full paths, in a `dc` and a `transient` table; in an `op` table, whose rows are the signals, `d(value)/d(<param>)`, one for each param (**a user of the API sees it**) | an `op` table has one row for each signal and a column `value` |
 | D42 | `cross` and `event` of a missing gradient start with the path of the instance whose body holds the crossing or the reaction; what follows is no guarantee | the solver knows a watch by its instance, and by a number there |
+| D43 | new: `FaerSparseLinearSystem::factor` and `FactoredMatrix`, `Assembly::crossings` (`CrossingPlace`) | one factorization serves every param, the time direction and the rounds of a rate; the owner asks every watch at every accepted point |
+| D44 | new: `CarrierTangents::handed` and `passed` | the analog side holds a settle commit before it lands and a passing value for one solve: the net's own tangent is not that of either |
+| D45 | new: `EngineDigital::lose_writes`. A crossing that does not fire and whose vertex is within reach takes the derivative of all that its reactions would write, until the next commit; one that fires within reach of its vertex has a time with no derivative | no commit carries a `Missing` where no reaction ran, and a record that holds such a carrier would be a silent 0 (found by lane I) |
+| D46 | `TangentCause::OutputChanges` is of lane C and reads as `EventAppears` | a definition or a `resolve` can change a value that is not real |
+| D47 | a transient that goes on from a captured step (`pss`, a re-entry), and one with a scheduled `set` of a param, are refused with a request | the captured step holds no tangent, and a param with two values has no one derivative |
+| D48 | new: `Assembly::crossing_reads` and `observed_reads` | what is missing is told from the reads of a function: a mask of numbers is 0 where a partial is 0, where two unknowns cancel, and for the current of a charge (found by lane B) |
+| D49 | new: `HistoryTangents::add_scaled` | every quantity of a step is linear in the length of the step, so a step whose end moves needs no second walk |
+| D50 | new: `CarrierTangents::reseed` | at a point of `dc` a derived param moves by another number than at the point before, and the carriers go on |
 
 The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus as the task asks, and nothing was compiled. T35 is the first proof that these signatures build.
 

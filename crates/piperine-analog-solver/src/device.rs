@@ -15,6 +15,7 @@ pub(crate) mod flow;
 mod force;
 mod history_tangent;
 mod limit;
+mod reached;
 mod slot_view;
 mod small_signal;
 mod tangent;
@@ -22,7 +23,7 @@ mod watch;
 pub mod plan;
 
 pub use analysis_mark::AnalysisMark;
-pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, Rising};
+pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, CrossingPlace, Rising};
 pub use convolution::CompactionTolerances;
 pub use crossing_motion::{CrossingMotion, CrossingSlope};
 pub use delay::Delayed;

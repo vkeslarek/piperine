@@ -224,6 +224,55 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     }
 }
 
+/// A stamped matrix factored once: it solves for as many right sides as asked, forward and transposed.
+pub struct FactoredMatrix {
+    /// Its numeric factorization.
+    factors: faer::sparse::linalg::solvers::Lu<usize, f64>,
+    /// The order of the matrix.
+    size: usize,
+}
+
+impl FactoredMatrix {
+    /// The solution of `J * x = right_side`.
+    pub fn solve(&self, right_side: &[f64]) -> crate::error::Result<Vec<f64>> {
+        self.finite(self.factors.solve(&self.column(right_side)?))
+    }
+
+    /// The solution of the transposed system, `J^T * x = right_side`, by the same factors.
+    pub fn solve_transposed(&self, right_side: &[f64]) -> crate::error::Result<Vec<f64>> {
+        self.finite(self.factors.solve_transpose(&self.column(right_side)?))
+    }
+
+    /// `right_side` as a column, refused when it is not of the order of the matrix.
+    fn column(&self, right_side: &[f64]) -> crate::error::Result<Col<f64>> {
+        if right_side.len() != self.size {
+            let message = format!("a right side of {} entries for a matrix of order {}", right_side.len(), self.size);
+            return Err(AnalogError::simple(crate::error::SolverDomain::SpaceMatrix, message));
+        }
+        Ok(Col::from_fn(self.size, |row| right_side[row]))
+    }
+
+    /// The entries of `solution`, refused when one is not finite: the matrix is singular in its numbers.
+    fn finite(&self, solution: Col<f64>) -> crate::error::Result<Vec<f64>> {
+        let solution: Vec<f64> = solution.as_ref().iter().copied().collect();
+        if solution.iter().any(|value| !value.is_finite()) {
+            let message = "a solve with the factored Jacobian returned a non-finite result: the matrix is numerically singular or ill-conditioned";
+            return Err(AnalogError::simple(crate::error::SolverDomain::SpaceMatrix, message));
+        }
+        Ok(solution)
+    }
+}
+
+impl FaerSparseLinearSystem<f64> {
+    /// The stamped matrix factored against `symbolic`, the analysis of its pattern; the right side is not read.
+    pub fn factor(&self, symbolic: &FaerSymbolicMatrix) -> crate::error::Result<FactoredMatrix> {
+        let failed = |cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix, "the Jacobian could not be factored", cause);
+        let matrix = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets).map_err(|error| failed(Box::new(error)))?;
+        let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(symbolic.pattern.clone(), matrix.as_ref()).map_err(|error| failed(Box::new(error)))?;
+        Ok(FactoredMatrix { factors, size: self.size })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
