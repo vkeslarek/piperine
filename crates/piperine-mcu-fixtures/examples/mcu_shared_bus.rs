@@ -3,6 +3,9 @@
 //! Pad 7 high: two devices on the SPI bus, one otherwise. Pad 8 high: the wrappers of `embedded-hal-bus` in place of the
 //! kit's handles (`ExclusiveDevice` for one device, `RefCellDevice` for two, and `i2c::RefCellDevice`).
 //! SPI on pads 0 (clock), 1 (MOSI) and 2 (MISO), selects 3 and 4; I2C on pads 5 (data) and 6 (clock).
+//!
+//! Pad 9 high: a node of a CAN bus instead, TXD on pad 10 and RXD on pad 11, identifier 200 with pad 7 high and 100
+//! otherwise. At 100 µs it sends one frame, then prints the identifier of the one it receives.
 
 use std::cell::RefCell;
 use std::fmt::Write;
@@ -10,14 +13,16 @@ use std::rc::Rc;
 
 use embedded_hal_bus::i2c::RefCellDevice as SharedI2c;
 use embedded_hal_bus::spi::{ExclusiveDevice, RefCellDevice};
-use piperine_embedded::bus::{I2cConfig, I2cPins, SpiConfig, SpiPins};
-use piperine_embedded::chip::{Chip, ProvidesGpio, ProvidesI2c, ProvidesSpi};
+use piperine_embedded::bus::{CanConfig, CanPins, I2cConfig, I2cPins, SpiConfig, SpiPins};
+use piperine_embedded::can::{Frame, Id, StandardId, blocking};
+use piperine_embedded::chip::{Chip, ProvidesCan, ProvidesGpio, ProvidesI2c, ProvidesSpi};
 use piperine_embedded::configuration::{Level, Pull};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::digital::InputPin;
 use piperine_embedded::hal::i2c::I2c;
 use piperine_embedded::hal::spi::{Operation, SpiDevice};
+use piperine_mcu::drivers::can::CanFrame;
 use piperine_mcu::drivers::gpio::SimulatedOutput;
 use piperine_mcu::drivers::spi_device::SimulatedSpiDevice;
 use piperine_mcu::firmware::SimulatedFirmware;
@@ -48,6 +53,26 @@ impl SharedBus {
         i2c.write_read(0x44u8, &[0xFD], &mut read).is_ok()
     }
 
+    /// A node of a CAN bus that sends `identifier` at 100 µs and prints what it receives.
+    fn node(mut chip: Simulated, identifier: u16) -> ! {
+        let pins = CanPins { port: CHIP.can_port(0), tx: PinId(10), rx: PinId(11) };
+        let mut can = chip.can(pins, &CanConfig::default()).expect("the controller is free");
+        chip.delay_us(100);
+        let id = StandardId::new(identifier).expect("eleven bits");
+        if let Some(frame) = CanFrame::new(id, &[0x55]) {
+            let sent = blocking::Can::transmit(&mut can, &frame);
+            writeln!(chip.console(), "sent {sent:?}").expect("a line cannot fail");
+        }
+        let got = blocking::Can::receive(&mut can).map(|frame| match frame.id() {
+            Id::Standard(id) => u32::from(id.as_raw()),
+            Id::Extended(id) => id.as_raw(),
+        });
+        writeln!(chip.console(), "got {got:x?}").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+
     /// The select of a device on pad `pin`, high.
     fn select(chip: &mut Simulated, pin: u8) -> SimulatedOutput {
         chip.output(PinId(pin), Level::High).expect("the pad is an output")
@@ -63,6 +88,10 @@ impl SimulatedFirmware for SharedBus {
         chip.delay_us(1);
         let many = many.is_high().expect("the strap is tied");
         let wrapped = wrapped.is_high().expect("the strap is tied");
+        let mut can = chip.input(PinId(9), Pull::Down).expect("pad 9 is an input");
+        if can.is_high().expect("the strap is tied") {
+            SharedBus::node(chip, if many { 0x200 } else { 0x100 })
+        }
         let spi = SpiPins { bus: CHIP.spi_bus(0), sck: PinId(0), mosi: Some(PinId(1)), miso: Some(PinId(2)) };
         let spi = chip.spi(spi, &SpiConfig::default()).expect("the bus is free");
         let i2c = I2cPins { bus: CHIP.i2c_bus(0), sda: PinId(5), scl: PinId(6) };

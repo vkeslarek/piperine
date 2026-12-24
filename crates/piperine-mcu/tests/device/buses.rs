@@ -4,13 +4,15 @@ use std::cell::RefCell;
 use std::fmt::Write;
 use std::rc::Rc;
 
-use piperine_embedded::bus::{BitOrder, I2cConfig, I2cPins, SpiConfig, SpiPins};
-use piperine_embedded::chip::{Chip, ProvidesGpio, ProvidesI2c, ProvidesSpi};
+use piperine_embedded::bus::{BitOrder, CanConfig, CanPins, I2cConfig, I2cPins, SpiConfig, SpiPins};
+use piperine_embedded::can::{ExtendedId, Frame, Id, StandardId, blocking};
+use piperine_embedded::chip::{Chip, ProvidesCan, ProvidesGpio, ProvidesI2c, ProvidesSpi};
 use piperine_embedded::configuration::{Hertz, Level};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::i2c::{I2c, Operation};
 use piperine_embedded::hal::spi::{MODE_0, MODE_1, MODE_2, MODE_3, Operation as SpiOperation, SpiBus, SpiDevice};
+use piperine_mcu::drivers::can::{CanFrame, SimulatedCan};
 use piperine_mcu::drivers::i2c::SimulatedI2c;
 use piperine_mcu::drivers::spi::SimulatedSpi;
 use piperine_mcu::drivers::spi_device::SimulatedSpiDevice;
@@ -412,4 +414,167 @@ fn a_device_transaction_deselects_also_after_a_failure() {
     assert_eq!(select, [1, 0, 1], "high at the start, low for the transaction, high after it failed");
     let lines: Vec<String> = bench.lines("top.mcu").into_iter().map(|(_, text)| text).collect();
     assert_eq!(lines, ["Err(Other)"]);
+}
+
+/// The pad to the transceiver.
+const TXD: u64 = 0;
+/// The pad from it.
+const RXD: u64 = 1;
+
+/// The four frames of the CAN benches, on the bus from the start of frame to the last bit of the CRC, stuffed. Each was
+/// worked from ISO 11898-1: start of frame (0), identifier, RTR, IDE, r0 (extended: identifier's top 11 bits, SRR = 1,
+/// IDE = 1, the low 18, RTR, r1, r0), the length, the data, the CRC of 15 bits with the polynomial 4599 from 0, then a
+/// stuff bit after five equal ones.
+struct CanVectors;
+
+impl CanVectors {
+    /// Standard data, identifier 123, data `A5`: the 27 bits `0 00100100011 0 0 0 0001 10100101` leave the CRC 040C. The
+    /// register after each of the 27: 0000 0000 0000 4599 4EAB 58CF 319E 633C 03E1 07C2 4A1D 143A 2874 50E8 6449 0D0B
+    /// 1A16 342C 2DC1 1E1B 3C36 3DF5 7BEA 324D 2103 4206 040C.
+    const STANDARD: &'static str = "00010010001100000101101001010000100000101100";
+    /// Standard remote, identifier 123, length 1: CRC 5E04.
+    const STANDARD_REMOTE: &'static str = "000100100011100000111011110000010100";
+    /// Extended data, identifier 12345678, data `11 22`: CRC 5489.
+    const EXTENDED: &'static str = "01001000110111000101011001111000001000100001000100100010101010010001001";
+    /// Extended remote, identifier 12345678, length 2: CRC 51F9.
+    const EXTENDED_REMOTE: &'static str = "0100100011011100010101100111100010000101010001111101001";
+
+    /// The changes of a push-pull line that puts `wire` on the bus from `start`, 2000 ticks a bit, and then stays
+    /// recessive; the line was recessive before.
+    fn changes(start: u64, wire: &str) -> Vec<(u64, u8)> {
+        let mut last = 1;
+        let mut found = Vec::new();
+        for (k, bit) in wire.bytes().map(|byte| byte - b'0').chain([1]).enumerate() {
+            if bit != last {
+                found.push((start + 2_000 * k as u64, bit));
+                last = bit;
+            }
+        }
+        found
+    }
+
+    /// The controller of port 0 on pads 0 and 1 at 500 kbit/s.
+    fn controller(chip: &mut Simulated) -> SimulatedCan {
+        let pins = CanPins { port: CHIP.can_port(0), tx: PinId(TXD as u8), rx: PinId(RXD as u8) };
+        chip.can(pins, &CanConfig::default()).expect("the controller is free")
+    }
+
+    /// A frame as the firmware prints it.
+    fn printed(frame: &CanFrame) -> String {
+        let id = match frame.id() {
+            Id::Standard(id) => format!("s{:x}", id.as_raw()),
+            Id::Extended(id) => format!("x{:x}", id.as_raw()),
+        };
+        format!("{id} {} {} {:02x?}", frame.is_remote_frame(), frame.dlc(), frame.data())
+    }
+}
+
+/// Sends the four frames, 100 µs apart from 10 µs, then prints the four it receives.
+struct EachKind;
+
+impl SimulatedFirmware for EachKind {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut can = CanVectors::controller(&mut chip);
+        let standard = StandardId::new(0x123).expect("eleven bits");
+        let extended = ExtendedId::new(0x1234_5678).expect("29 bits");
+        let frames = [
+            CanFrame::new(standard, &[0xA5]),
+            CanFrame::new_remote(standard, 1),
+            CanFrame::new(extended, &[0x11, 0x22]),
+            CanFrame::new_remote(extended, 2),
+        ];
+        chip.delay_us(10);
+        for frame in frames.into_iter().flatten() {
+            let sent = blocking::Can::transmit(&mut can, &frame);
+            writeln!(chip.console(), "{sent:?}").expect("a line cannot fail");
+            chip.delay_us(100);
+        }
+        loop {
+            let line = match blocking::Can::receive(&mut can) {
+                Ok(frame) => CanVectors::printed(&frame),
+                Err(fault) => format!("{fault:?}"),
+            };
+            writeln!(chip.console(), "{line}").expect("a line cannot fail");
+        }
+    }
+}
+
+#[test]
+fn a_can_frame_of_each_kind_goes_through() {
+    // 500 kbit/s at 1 ns: 2000 ticks a bit, sampled at 1600. A frame of n stuffed bits is followed by the delimiter, the
+    // acknowledge slot (bit n + 1), its delimiter and seven bits of end of frame: the sender is done at the sample of bit
+    // n + 9, and 100 µs later starts the next. n is 44, 36, 71, 55, so the frames start at 10000, 217600, 409200 and
+    // 670800. TXD and RXD are one wire; the acknowledge of the frames sent is put on RXD by the test, and the frames
+    // received are put there from 2 ms, 500 µs apart, where the controller pulls its own acknowledge slot.
+    let wires = [CanVectors::STANDARD, CanVectors::STANDARD_REMOTE, CanVectors::EXTENDED, CanVectors::EXTENDED_REMOTE];
+    let core = Core::of::<EachKind>("top.mcu", &[]).expect("the core creates").tied(1, 1);
+    let mut bench = Bench::with(vec![core]);
+    bench.start(true).expect("the transient starts");
+    let mut levels: Vec<(u64, u8)> = Vec::new();
+    let mut txd = vec![(0, 1)];
+    for (start, wire) in [10_000, 217_600, 409_200, 670_800].into_iter().zip(wires) {
+        let acknowledge = start + 2_000 * (wire.len() as u64 + 1);
+        levels.extend([(acknowledge, 0), (acknowledge + 2_000, 1)]);
+        txd.extend(CanVectors::changes(start, wire));
+    }
+    for (k, wire) in wires.into_iter().enumerate() {
+        let start = 2_000_000 + 500_000 * k as u64;
+        levels.extend(CanVectors::changes(start, wire));
+        let acknowledge = start + 2_000 * (wire.len() as u64 + 1);
+        txd.extend([(acknowledge, 0), (acknowledge + 2_000, 1)]);
+    }
+    for (at, level) in levels {
+        bench.run_until(at - 1).expect("the firmware runs");
+        bench.set_level("top.mcu", RXD, level, at);
+    }
+    bench.run_until(4_000_000).expect("the firmware runs");
+    assert_eq!(bench.drive("top.mcu", TXD), txd, "the frames sent, stuffed, and the acknowledges given");
+    let lines: Vec<String> = bench.lines("top.mcu").into_iter().map(|(_, text)| text).collect();
+    let wanted = [
+        "Ok(())",
+        "Ok(())",
+        "Ok(())",
+        "Ok(())",
+        "s123 false 1 [a5]",
+        "s123 true 1 []",
+        "x12345678 false 2 [11, 22]",
+        "x12345678 true 2 []",
+    ];
+    assert_eq!(lines, wanted);
+}
+
+/// Sends one frame with nobody to acknowledge it.
+struct Alone;
+
+impl SimulatedFirmware for Alone {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut can = CanVectors::controller(&mut chip);
+        chip.delay_us(10);
+        if let Some(frame) = CanFrame::new(StandardId::new(0x123).expect("eleven bits"), &[0xA5]) {
+            let sent = blocking::Can::transmit(&mut can, &frame);
+            writeln!(chip.console(), "{sent:?}").expect("a line cannot fail");
+        }
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+#[test]
+fn a_frame_alone_on_the_bus_is_not_acknowledged() {
+    // TXD and RXD are one wire, so the controller reads itself and nobody pulls its acknowledge slot: the blocking send
+    // gives the frame up, and nothing more is sent.
+    let core = Core::of::<Alone>("top.mcu", &[]).expect("the core creates").tied(1, 1);
+    let mut bench = Bench::with(vec![core]);
+    bench.start(true).expect("the transient starts");
+    bench.run_until(1_000_000).expect("the firmware runs");
+    let mut txd = vec![(0, 1)];
+    txd.extend(CanVectors::changes(10_000, CanVectors::STANDARD));
+    assert_eq!(bench.drive("top.mcu", TXD), txd, "one attempt");
+    let lines: Vec<String> = bench.lines("top.mcu").into_iter().map(|(_, text)| text).collect();
+    assert_eq!(lines, ["Err(Acknowledge)"]);
 }

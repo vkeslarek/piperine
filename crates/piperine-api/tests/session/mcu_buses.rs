@@ -67,14 +67,14 @@ analog for Supply { v(p) +> volts; }
 
 /// The lines the firmwares of a run printed, each with the path of its core.
 #[derive(Default)]
-struct PrintedLines(Vec<(String, String)>);
+struct PrintedLines(Vec<(f64, String, String)>);
 
 impl RunSink for PrintedLines {
     fn record(&mut self, record: &Record) {
         if record.stream == "serial"
             && let [(_, RecordField::Text(text))] = record.fields.as_slice()
         {
-            self.0.push((record.instance.clone(), text.clone()));
+            self.0.push((record.time.unwrap_or_default(), record.instance.clone(), text.clone()));
         }
     }
 }
@@ -107,11 +107,12 @@ impl SharedRun {
     /// Runs it for 500 µs.
     fn of(many: bool, wrapped: bool) -> Vec<Vec<(i64, i128)>> {
         let circuit = format!(
-            "{}{}{}    let miso = Resistor(mcu_pad[2], gnd) {{ r: 10k }};\n    let up_data = Resistor(vdd, mcu_pad[5]) {{ r: 4.7k }};\n    \
+            "{}{}{}{}    let miso = Resistor(mcu_pad[2], gnd) {{ r: 10k }};\n    let up_data = Resistor(vdd, mcu_pad[5]) {{ r: 4.7k }};\n    \
              let up_clock = Resistor(vdd, mcu_pad[6]) {{ r: 4.7k }};\n",
             BusDesign::chip("mcu"),
             BusDesign::strap("mcu", 7, many),
-            BusDesign::strap("mcu", 8, wrapped)
+            BusDesign::strap("mcu", 8, wrapped),
+            BusDesign::strap("mcu", 9, false)
         );
         let design = BusDesign::of(McuFixtureLibrary::SHARED_BUS, "", &circuit);
         let columns: Vec<String> = SHARED_PADS.iter().map(|pad| format!("Top.mcu.io.drive[{pad}]")).collect();
@@ -146,6 +147,44 @@ fn a_sensor_that_is_a_firmware_answers_over_both_buses() {
     circuit.push_str("    let up_data = Resistor(vdd, reader_pad[5]) { r: 4.7k };\n    let up_clock = Resistor(vdd, reader_pad[6]) { r: 4.7k };\n");
     let design = BusDesign::of(McuFixtureLibrary::SENSOR, "", &circuit);
     let (_, lines) = design.run(800e-6, &[]);
-    let read: Vec<(&str, &str)> = lines.0.iter().map(|(core, text)| (core.as_str(), text.as_str())).collect();
+    let read: Vec<(&str, &str)> = lines.0.iter().map(|(_, core, text)| (core.as_str(), text.as_str())).collect();
     assert_eq!(read, [("Top.reader.core", "i2c Ok(()) [5a, c3]"), ("Top.reader.core", "spi Ok(()) [5a, c3]")]);
+}
+
+/// The digital lines of a transceiver as nets of two pads.
+const TRANSCEIVER_PARTS: &str = "\
+module Level(in high: Bit, line: Electrical) {}
+analog for Level { i(line, gnd) +> (v(line) - if high { 3.3 } else { 0.0 }) / 50.0; }
+";
+
+#[test]
+fn the_lower_identifier_wins_and_the_other_retries() {
+    // Two nodes start a frame at the same instant on one terminated pair: 100 against 200. The node of 200 loses the
+    // arbitration, receives the frame of 100, acknowledges it and sends its own after it. TXD is pulled up, as a
+    // transceiver does, so the bus is recessive before the firmware drives it.
+    let mut circuit = format!(
+        "{}{}{}{}{}{}    signal high: Electrical;\n    signal low: Electrical;\n    let termination = Resistor(high, low) {{ r: 120.0 }};\n",
+        BusDesign::chip("first"),
+        BusDesign::chip("second"),
+        BusDesign::strap("first", 9, true),
+        BusDesign::strap("second", 9, true),
+        BusDesign::strap("first", 7, false),
+        BusDesign::strap("second", 7, true)
+    );
+    for node in ["first", "second"] {
+        circuit.push_str(&format!(
+            "    signal {node}_txd: Bit;\n    signal {node}_rxd: Bit;\n    let {node}_pull = Resistor(vdd, {node}_pad[10]) {{ r: 10k }};\n    \
+             let {node}_sense = LineReceiver({node}_pad[10], vdd, gnd, {node}_txd);\n    \
+             let {node}_port = CanTransceiver({node}_txd, {node}_rxd, high, low, vdd, gnd);\n    \
+             let {node}_level = Level({node}_rxd, {node}_pad[11]);\n"
+        ));
+    }
+    let imports = format!("use std::bus::{{CanTransceiver, LineReceiver}};\n{TRANSCEIVER_PARTS}");
+    let design = BusDesign::of(McuFixtureLibrary::SHARED_BUS, &imports, &circuit);
+    let (_, lines) = design.run(600e-6, &[]);
+    let of = |core: &str| lines.0.iter().filter(|(_, instance, _)| instance == core).map(|(_, _, text)| text.as_str()).collect::<Vec<_>>();
+    assert_eq!(of("Top.first.core"), ["sent Ok(())", "got Ok(200)"]);
+    assert_eq!(of("Top.second.core"), ["sent Ok(())", "got Ok(100)"]);
+    let sent = |core: &str| lines.0.iter().find(|(_, instance, text)| instance == core && text.starts_with("sent")).map(|(time, _, _)| *time);
+    assert!(sent("Top.first.core") < sent("Top.second.core"), "the lower identifier is through first: {:?}", lines.0);
 }
