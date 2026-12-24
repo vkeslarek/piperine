@@ -249,8 +249,8 @@ fn a_compound_assignment_a_site_of_its_arm_reads_takes_its_operands_in_order() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("let y = v(a); if v(a) > -1.0 { y += { y *= 3.0; y }; potential(held) +> 1.0e-3 * y; y = ddt(held); }", 4.0),
-            ("let y = v(a); if v(a) > -1.0 { for i in 0..2 { y += { y *= 3.0; y }; } potential(held) +> 1.0e-3 * y; y = ddt(held); }", 16.0),
+            ("let y = v(a); let z = 0.0; if v(a) > -1.0 { y += { y *= 3.0; y }; z = y; y = ddt(held); } potential(held) +> 1.0e-3 * z;", 4.0),
+            ("let y = v(a); let z = 0.0; if v(a) > -1.0 { for i in 0..2 { y += { y *= 3.0; y }; } z = y; y = ddt(held); } potential(held) +> 1.0e-3 * z;", 16.0),
             ("let y = v(a); if v(a) > -1.0 { let h = [v(a), 1.0]; let m = v(a); h[{ m = 2.0 * v(a); 0 }] *= m; y = limit(a, |new, old| new, 0.0) * 0.0 + h[0]; }", 2.0),
         ],
         1e-6,
