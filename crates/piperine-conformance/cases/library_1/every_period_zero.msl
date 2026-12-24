@@ -1,0 +1,10 @@
+//! items: 22.1.7/5
+//! expect: run transient stop=10n
+//! checks: 22.1.7/5
+// §22.1.7, the table: `period == 0` fires once at `t0`, then never, and `E0501` is not raised.
+
+module Top() { signal fired: Bit<u8> = 0; }
+digital for Top {
+    on every(4n, 0.0) { fired <- fired + 1; }
+    on at(8n) { require("22.1.7/5", fired == 1); }
+}

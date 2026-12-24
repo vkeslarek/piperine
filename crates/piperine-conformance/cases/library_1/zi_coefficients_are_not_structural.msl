@@ -1,0 +1,14 @@
+//! items: 22.2.12/3
+//! expect: run dc sweep=vin from=1.0 to=3.0 step=1.0
+//! checks: 22.2.12/3
+// §22.2.12 rule 3: `num` is not structural, so a sweep moves it.
+
+module Top() {
+    vin: f64 = 1.0;
+    signal o: Electrical;
+    let y = zi_nd::<1, 1>(2.0, 1u) { num: [vin], den: [0.0] };
+}
+analog for Top { v(o) +> y; }
+digital for Top {
+    on settle() { require("22.2.12/3", (v(o) - 2.0 * vin).abs() < 1e-9); }
+}

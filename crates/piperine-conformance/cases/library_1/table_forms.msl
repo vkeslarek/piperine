@@ -1,0 +1,24 @@
+//! items: 22.2.15/2, 22.2.15/3
+//! expect: run op
+//! checks: 22.2.15/2 samples, 22.2.15/2 smooth, 22.2.15/3 one, 22.2.15/3 two, 22.2.15/3 none
+
+const T: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0), (3.0, 1.0)];
+
+fn near(x: f64, y: f64) -> bool { (x - y).abs() < 1e-9 }
+
+module Top() {}
+digital for Top {
+    on init() {
+        // a quadratic spline passes the samples and its slope does not jump at them
+        require("22.2.15/2 samples", near(table_model(1.0, T, "2"), 1.0) && near(table_model(2.0, T, "2"), 0.0));
+        let h = 1e-6;
+        let below = (table_model(1.0, T, "2") - table_model(1.0 - h, T, "2")) / h;
+        let above_it = (table_model(1.0 + h, T, "2") - table_model(1.0, T, "2")) / h;
+        require("22.2.15/2 smooth", (below - above_it).abs() < 1e-2);
+        // one character for both ends
+        require("22.2.15/3 one", near(table_model(-1.0, T, "1C"), 0.0) && near(table_model(4.0, T, "1C"), 1.0) && near(table_model(-1.0, T, "1L"), -1.0) && near(table_model(4.0, T, "1L"), 2.0));
+        // two: the low end, then the high end
+        require("22.2.15/3 two", near(table_model(-1.0, T, "1CL"), 0.0) && near(table_model(4.0, T, "1CL"), 2.0) && near(table_model(-1.0, T, "1LC"), -1.0) && near(table_model(4.0, T, "1LC"), 1.0));
+        require("22.2.15/3 none", near(table_model(-1.0, T, "1"), -1.0) && near(table_model(4.0, T, "1"), 2.0));
+    }
+}

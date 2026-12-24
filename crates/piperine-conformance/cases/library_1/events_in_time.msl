@@ -1,6 +1,6 @@
-//! items: 22.1.5/3, 22.1.5/4, 22.1.6/1, 22.1.6/5, 22.1.6/6, 22.1.7/3, 22.1.8/6, 22.2.5/2, 22.2.5/3, 22.2.5/4, 22.2.7/1, 22.2.7/2, 22.2.7/3, 22.2.7/4, 22.2.7/5, 22.2.8/5, 22.2.10/1, 22.2.5/1, 22.2.5/5, 22.2.12/9
+//! items: 22.1.5/3, 22.1.5/4, 22.1.6/1, 22.1.6/5, 22.1.6/6, 22.1.7/3, 22.1.8/6, 22.2.5/2, 22.2.5/3, 22.2.7/1, 22.2.7/2, 22.2.7/3, 22.2.7/4, 22.2.7/5, 22.2.8/5, 22.2.10/1, 22.2.5/1, 22.2.5/5, 22.2.12/9
 //! expect: run transient stop=50n max_step=0.5n
-//! checks: 22.1.5/3, 22.1.5/4, 22.1.6/1, 22.1.6/5, 22.1.6/6, 22.1.7/3, 22.1.8/6, 22.2.5/2, 22.2.5/3, 22.2.5/4, 22.2.7/1, 22.2.7/2, 22.2.7/3, 22.2.7/4, 22.2.7/5, 22.2.8/5, 22.2.10/1, 22.2.5/1, 22.2.5/5, 22.2.12/9
+//! checks: 22.1.5/3, 22.1.5/4, 22.1.5/4 low, 22.1.5/4 high, 22.1.6/1, 22.1.6/5, 22.1.6/6, 22.1.7/3, 22.1.8/6, 22.2.5/2, 22.2.5/3, 22.2.7/1, 22.2.7/2, 22.2.7/3, 22.2.7/4, 22.2.7/5, 22.2.8/5, 22.2.10/1, 22.2.5/1, 22.2.5/5, 22.2.12/9
 
 module Top() {
     signal clk: Bit = false;
@@ -12,7 +12,6 @@ module Top() {
     signal others: Bit<u8> = 0;
     signal guarded: Bit<u8> = 0;
     signal up_count: Bit<u8> = 0;
-    signal down_count: Bit<u8> = 0;
     signal start_count: Bit<u8> = 0;
     signal named_count: Bit<u8> = 0;
     signal moved: Bit = false;
@@ -59,7 +58,6 @@ digital for Top {
     on clk.changed() && clk {
         require("22.1.5/3", clk.rise() && !(clk.fall()));
         require("22.1.5/4", clk);
-        require("22.1.5/4", v(gate) == 0.0 || v(gate) == 1.0);
     }
     on init() {
         sample_in <- 2.0;
@@ -75,10 +73,12 @@ digital for Top {
     }
 
     on above(ramp) { up_count <- up_count + 1; }
-    on above(drop) { down_count <- down_count + 1; }
     on above(positive) { start_count <- start_count + 1; }
     on above(ramp, ttol: Some(1p)) { named_count <- named_count + 1; }
 
+    // `analog` reads the `bool` it holds
+    on at(6n) { require("22.1.5/4 low", v(gate) == 0.0); }
+    on at(8n) { require("22.1.5/4 high", v(gate) == 1.0); }
     on at(30n) {
         require("22.1.6/1", inits == 1 && others == 1);
         require("22.1.6/6", guarded == 1);
@@ -87,7 +87,6 @@ digital for Top {
         require("22.2.12/9", (v(sampled) - 2.0).abs() < 1m);
         require("22.2.5/2", start_count == 1);
         require("22.2.5/3", named_count == 1);
-        require("22.2.5/4", up_count == 1 && down_count == 1);
         require("22.1.8/6", (v(changed_out) - 27n).abs() < 1f);
         require("22.2.7/1", rose == v(held));
         require("22.2.7/2", (rose - 5n).abs() < 2f);

@@ -1,0 +1,15 @@
+//! items: 22.2.6/5
+//! expect: run dc sweep=level from=0.0 to=2.0 step=0.5
+//! checks: 22.2.6/5
+// §22.2.6, the table: in a sweep it fires at the first point, then when the potential has moved by `delta`: at 0, 1 and 2.
+
+module Top() {
+    level: f64 = 0.0;
+    signal a: Electrical;
+    signal fired: Bit<u8> = 0;
+}
+analog for Top { v(a) +> level; }
+digital for Top {
+    on absdelta(a, 0.9) { fired <- fired + 1; }
+    on settle() && v(a) == 2.0 { require("22.2.6/5", fired == 3); }
+}
