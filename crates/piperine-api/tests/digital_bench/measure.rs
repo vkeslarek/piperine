@@ -88,7 +88,7 @@ impl BenchRun {
         let (table, first) = session.run();
         let probe = session.probe_value(&table);
         let peak_mebibytes = PeakMemory::mebibytes();
-        let fusion = Some(session.outcome().fusion.clone());
+        let fusion = Some(session.fusion_report().clone());
         case.assert_probe(cycles, probe);
         let best = if first.whole < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, mode, first) } else { first };
         BenchMeasurement {
