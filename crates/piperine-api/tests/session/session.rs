@@ -535,6 +535,71 @@ impl Structural {
     }
 }
 
+/// A design whose structure a leaf of a composite param selects: 1 V, 1 S to `b`, and from `b` to ground one conductance `2 * p.0` for each
+/// of `p.1` and 1 S for each of `n[1]`: `b` rests at `1 / (1 + 2 * p.0 * p.1 + n[1])`.
+struct StructuralLeaves;
+
+impl StructuralLeaves {
+    const SOURCE: &'static str = "module Source(a: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(a, gnd) +> dc; }\n\
+        module Conductance(a: Electrical, b: Electrical) { g: f64 = 1.0; }\nanalog for Conductance { i(a, b) +> v(a, b) * g; }\n\
+        module Mid(a: Electrical, b: Electrical) {\n    p: (f64, i8) = (1.0, 1);\n    n: [i8; 2] = [5, 0];\n    g: f64 = 2.0 * p.0;\n    \
+        for k in 0..(p.1 as usize) { let branch = Conductance(a, b) { g: g }; }\n    for k in 0..(n[1] as usize) { let more = Conductance(a, b); }\n}\n\
+        module Top() { signal a: Electrical; signal b: Electrical; let source = Source(a); let series = Conductance(a, b); let m = Mid(b, gnd); }\n";
+
+    /// The session of the operating point with the `--param` numbers `numbers` and texts `texts`.
+    fn open(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<Session, Failure> {
+        let params = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
+        let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
+        let overrides = RequestOverrides { params, param_texts, print: vec!["b".to_string()], ..SessionOpening::flags("op", Some("Top")) };
+        SessionOpening::open(StructuralLeaves::SOURCE, &overrides, &CompileCache::shared().settings())
+    }
+
+    /// The voltage of `b` with those params.
+    fn volts(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<f64, Failure> {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut session = StructuralLeaves::open(numbers, texts)?;
+        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        match &table.rows[0][1] {
+            TableCell::Real(value) => Ok(*value),
+            other => panic!("a real, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_leaf_of_a_structural_param_selects_the_structure() {
+    // §23.1 rules 2 and 3: a `--param` of one leaf of a param that selects the structure reaches elaboration as the whole param does,
+    // and what reads the other leaf, the default of `g`, follows it
+    let near = |wanted: f64, got: Result<f64, Failure>| {
+        let got = got.unwrap_or_else(|f| panic!("{f}"));
+        assert!((got - wanted).abs() < 1e-9, "wanted {wanted}, got {got}");
+    };
+    near(1.0 / 3.0, StructuralLeaves::volts(&[], &[]));
+    near(1.0 / 7.0, StructuralLeaves::volts(&[("Top.m.p.1", 3.0)], &[]));
+    near(1.0 / 7.0, StructuralLeaves::volts(&[], &[("m.p.1", "3")]));
+    near(1.0 / 9.0, StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[]));
+    near(1.0 / 25.0, StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[("Top.m.p.1", "3")]));
+    near(1.0 / 5.0, StructuralLeaves::volts(&[("Top.m.n[1]", 2.0)], &[]));
+}
+
+#[test]
+fn a_leaf_of_a_structural_param_is_refused_by_name() {
+    // Part VIII §23.1: no leaf of that name is `E0801`, a value the leaf does not hold is `E0802`, and a `set` once the session is open is
+    // `E0803`, as of the whole param (rule 7)
+    for (entry, text, code) in [("Top.m.p.2", "1", "E0801"), ("Top.m.p.1", "1.5", "E0802")] {
+        match StructuralLeaves::volts(&[], &[(entry, text)]) {
+            Err(Failure::Diagnostics { found, .. }) => assert!(found.iter().any(|d| d.diagnostic.code == code && d.diagnostic.message.contains(entry)), "{entry}={text}: {found:?}"),
+            other => panic!("{entry}={text}: {code}, found {other:?}"),
+        }
+    }
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut session = StructuralLeaves::open(&[], &[]).unwrap_or_else(|f| panic!("{f}"));
+    match session.set_at("Top.m.p.1", 2.0, 0.0) {
+        Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.m.p` is a structural param") || message.contains("Top.m.p.1"), "{message}"),
+        other => panic!("E0803, found {other:?}"),
+    }
+}
+
 #[test]
 fn a_structural_params_text_selects_its_variant() {
     // PI-02 AC 3, PI-03 AC 2 and AC 4, D24: the text of a `--param` of a structural param reaches elaboration as that value, read by the
