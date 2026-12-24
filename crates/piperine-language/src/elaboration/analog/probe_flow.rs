@@ -3,11 +3,12 @@
 //! choices an assignment stands under. `selectors.rs` asks it for the conditions that enclose a contribution (§11 rule 3).
 //!
 //! A part of a tuple, a struct, a variant or an array at a constant index has reads of its own, so a flag held beside a probe reads
-//! none. A loop is walked until what its locals read settles.
+//! none. A loop is walked until what its locals read settles, and a call through the body of its function, so a function that reads
+//! only such a flag (`Option::is_some`) reads no probe either.
 
 use std::collections::{BTreeMap, HashMap};
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Place, Projection, Statement, StatementId as LoweredStmt};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, FunctionId, Place, Projection, Statement, StatementId as LoweredStmt};
 
 use super::AnalogLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -94,14 +95,23 @@ pub(super) struct ProbeFlow<'p, 'e, 'd, 't> {
     exits: Vec<Option<String>>,
     /// What each condition of an `if` depends on.
     conditions: HashMap<LoweredExpr, Option<String>>,
+    /// The functions whose bodies are being walked, the innermost last; none in the block itself.
+    calls: Vec<FunctionId>,
+    /// What each `return` of the function being walked gives.
+    returned: ProbeReads,
 }
 
 impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
     /// The walk of `block`, read in `scope`, to its end.
     pub(super) fn through(analog: &'p AnalogLowering<'e, 'd, 't>, scope: &'p ElaboratorScope, block: &[LoweredStmt]) -> Self {
-        let mut flow = ProbeFlow { analog, scope, locals: BTreeMap::new(), written: Vec::new(), choices: Vec::new(), exits: Vec::new(), conditions: HashMap::new() };
+        let mut flow = ProbeFlow::over(analog, scope, BTreeMap::new(), Vec::new());
         flow.run(block);
         flow
+    }
+
+    /// A walk of code whose locals are `locals`, inside the bodies of `calls`, with nothing walked.
+    fn over(analog: &'p AnalogLowering<'e, 'd, 't>, scope: &'p ElaboratorScope, locals: BTreeMap<u32, ProbeReads>, calls: Vec<FunctionId>) -> Self {
+        ProbeFlow { analog, scope, locals, written: Vec::new(), choices: Vec::new(), exits: Vec::new(), conditions: HashMap::new(), calls, returned: ProbeReads::default() }
     }
 
     /// What `condition` depends on where it chooses an arm. The flag of an exit of an unrolled loop stands for no `if` of its own:
@@ -176,6 +186,10 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
         if let Some(held) = self.locals.get(&local) {
             return held.clone();
         }
+        // a local of a function has no value outside its body
+        if !self.calls.is_empty() {
+            return ProbeReads::default();
+        }
         let Some(initial) = self.scope.values.local_initializers.get(&local).copied() else { return ProbeReads::default() };
         let held = self.value(initial);
         self.write(local, held.clone());
@@ -237,11 +251,35 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
                 self.write(*local, ProbeReads::of(range.clone()));
                 self.looped(range, None, body)
             }
-            Expression::Break(value) => self.leave(*value, 1),
+            Expression::Break(value) => {
+                let given = value.map(|value| self.value(value)).unwrap_or_default();
+                self.leave(given.any(), 1)
+            }
             Expression::Continue => self.leave(None, 1),
-            Expression::Return(value) => self.leave(*value, usize::MAX),
+            Expression::Return(value) => {
+                let given = value.map(|value| self.value(value)).unwrap_or_default();
+                let read = given.any();
+                let given = given.under(self.choices.iter().flatten().next().cloned());
+                self.returned = std::mem::take(&mut self.returned).or(given);
+                self.leave(read, usize::MAX)
+            }
+            Expression::Call { function, arguments } => self.call(*function, arguments),
             _ => ProbeReads::of(form.operands().into_iter().fold(None, |read, operand| read.or(self.value(operand).any()))),
         }
+    }
+
+    /// The call of `function` with `arguments`: what its body computes from them. A recursive call depends on all it is given.
+    fn call(&mut self, function: FunctionId, arguments: &[LoweredExpr]) -> ProbeReads {
+        let given: Vec<ProbeReads> = arguments.iter().map(|argument| self.value(*argument)).collect();
+        let read = given.iter().find_map(ProbeReads::any);
+        if read.is_none() {
+            return ProbeReads::default();
+        }
+        let Some(body) = self.analog.state.builder.function_code(function).filter(|_| !self.calls.contains(&function)) else { return ProbeReads::of(read) };
+        let calls = self.calls.iter().copied().chain([function]).collect();
+        let mut callee = ProbeFlow::over(self.analog, self.scope, (0u32..).zip(given).collect(), calls);
+        let value = callee.value(body);
+        value.or(callee.returned)
     }
 
     /// An aggregate of `parts`, each standing at the place `at` gives for its position.
@@ -309,9 +347,8 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
         ProbeReads::of(decided)
     }
 
-    /// An exit that gives `value` and leaves the innermost `loops` loops, or the trip of one, where the choices around it lead to it.
-    fn leave(&mut self, value: Option<LoweredExpr>, loops: usize) -> ProbeReads {
-        let given = value.and_then(|value| self.value(value).any());
+    /// An exit that gives a value of `given` and leaves the innermost `loops` loops, or the trip of one, where the choices around it lead to it.
+    fn leave(&mut self, given: Option<String>, loops: usize) -> ProbeReads {
         let read = given.or(self.choices.iter().flatten().next().cloned());
         for exit in self.exits.iter_mut().rev().take(loops) {
             *exit = exit.take().or(read.clone());
