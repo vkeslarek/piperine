@@ -148,7 +148,7 @@ impl<'a> DigitalPrinter<'a> {
         // the time is compared with the instant's own `TIME` (ABI §7.1); outside a transient nothing is armed (§16.1)
         let now = self.names.read_name(PlanSource::Time);
         let timed = self.names.read_name(PlanSource::Analysis(ValueAnalysisKind::Transient));
-        // a time a carrier moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
+        // a time a carrier or a param moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
         let line = if self.is_rearmed(e) {
             let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
             format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")

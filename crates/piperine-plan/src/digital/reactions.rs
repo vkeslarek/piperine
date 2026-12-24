@@ -231,14 +231,13 @@ impl PlanDigital {
         }
     }
 
-    /// The `at:*.*` functions that re-arm an event when a carrier changes.
+    /// The `at:*.*` functions that re-arm an event when a carrier, an element or a param its time reads changes.
     fn rearm_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let event = k as u32;
-            for &(carrier, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
-                let set = ReadSet([PlanSource::CarrierChanged(carrier)].into_iter().collect());
-                let name = format!("at:{k}.{}", Self::carrier_name(body, carrier));
-                let plan = BodyPlan::function(PlanMode::Rearm { event, carrier }, &set, vec![(PlanTarget::Rearm { event, carrier }, None)]);
+            for &(cause, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
+                let name = format!("at:{k}.{}", cause.name(body));
+                let plan = BodyPlan::function(PlanMode::Rearm { event, cause }, &cause.reads(body), vec![(PlanTarget::Rearm { event, cause }, None)]);
                 Self::declare_function(s, pins, body, functions, name, &e.origin, plan);
             }
         }

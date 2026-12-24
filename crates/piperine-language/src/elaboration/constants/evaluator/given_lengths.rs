@@ -18,8 +18,10 @@ pub(in crate::elaboration) struct GivenLength {
     pub(in crate::elaboration) value: BodyExpressionId,
     /// The length declared, read through the placement that gives `value`.
     pub(in crate::elaboration) wanted: ConstTerm,
-    /// The length the value has where it is written.
-    pub(in crate::elaboration) found: i128,
+    /// The length of the value, as it is written there.
+    pub(in crate::elaboration) own: ConstTerm,
+    /// The number it is there, `None` for one with no value.
+    pub(in crate::elaboration) found: Option<i128>,
     /// What the two count.
     pub(in crate::elaboration) measure: LengthMeasure,
 }
@@ -101,7 +103,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The lengths `values`, given to params or ports of a module, have where they are written, `params` bound: each is compared where
-    /// the module is placed. A length with no value here is refused where its type is lowered.
+    /// the module is placed, one with no value here too, which that comparison refuses.
     pub(in crate::elaboration) fn given_lengths(&mut self, values: &[BodyExpressionId], params: &Bindings) -> Vec<GivenLength> {
         let outer = self.set_frame_params(self.frame_params().overlaid(params));
         let mut lengths = Vec::new();
@@ -111,9 +113,8 @@ impl ConstEval<'_, '_> {
                 let [expected, found] = [expected, found].map(Length::into_term);
                 let is_declared = |term: &ConstTerm| term.placed_terms().iter().any(|placed| placed.placement() == *value);
                 let (wanted, own) = if is_declared(&expected) { (expected, found) } else { (found, expected) };
-                if let Some(found) = self.term_value(&own, params) {
-                    lengths.push(GivenLength { file, span, value: *value, wanted: self.settled_here(&wanted), found, measure });
-                }
+                let found = self.term_value(&own, params);
+                lengths.push(GivenLength { file, span, value: *value, wanted: self.settled_here(&wanted), own, found, measure });
             }
         }
         self.set_frame_params(outer);

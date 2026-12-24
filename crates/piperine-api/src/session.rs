@@ -862,6 +862,7 @@ impl Session {
     /// elaborator lowers the variant of their values; every other binding is written after.
     fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts).with_observed(&spec.print);
+        let bound = bound.with_read_nodes(spec.named_nodes().map(|(_, entry)| entry), spec.print.is_empty());
         match Elaborator::new(&design).run_with(&top, &bound) {
             Ok(ir) => Ok((Arc::new(ir), top, DeclaredItems::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
