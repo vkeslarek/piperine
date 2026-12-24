@@ -100,7 +100,8 @@ impl PngPlot {
     }
 
     /// The runs of a lane's step path, as `SvgPlot` writes it: the value holds until the next abscissa; a bool is low or
-    /// high; an integer is placed between the lane's smallest and largest; an unknown breaks the path.
+    /// high; an integer is placed between the lane's smallest and largest; an unknown breaks the path, which starts again
+    /// at the next known value.
     fn steps(lane: Rectangle, x: &Axis, steps: &[(f64, TableCell)], area: &Rectangle) -> Vec<Vec<(f64, f64)>> {
         let ints: Vec<i128> = steps.iter().filter_map(|(_, c)| if let TableCell::Integer(v) = c { Some(*v) } else { None }).collect();
         let (lo, hi) = (ints.iter().min().copied().unwrap_or(0), ints.iter().max().copied().unwrap_or(1));
@@ -118,10 +119,12 @@ impl PngPlot {
         for (at, cell) in steps {
             let px = x.place(*at, area.left, area.left + area.width);
             let current = level(cell);
-            match (current, previous, runs.last_mut()) {
-                (Some(y), Some(before), Some(run)) => run.extend([(px, before), (px, y)]),
-                (Some(y), _, _) => runs.push(vec![(px, y)]),
-                (None, _, _) => {}
+            // the value before holds up to here, whatever follows it
+            if let (Some(before), Some(run)) = (previous, runs.last_mut()) {
+                run.push((px, before));
+                run.extend(current.map(|y| (px, y)));
+            } else if let Some(y) = current {
+                runs.push(vec![(px, y)]);
             }
             previous = current;
         }
@@ -234,12 +237,14 @@ mod tests {
         let row = |t: f64, n: TableCell| vec![TableCell::Real(t), TableCell::Real(t), n];
         let cells = vec![row(0.0, TableCell::Integer(0)), row(1.0, TableCell::Integer(5)), row(2.0, TableCell::Text("x".into())), row(3.0, TableCell::Integer(10)), row(4.0, TableCell::Integer(10))];
         let raster = PngPlot::draw(&SamplePlot::transient(&["time", "v", "n"], cells));
-        // times 0 to 4 are 177.5 apart from x = 70. The path, as the SVG's: M70 426 L247.5 426 L247.5 416, then a new one
-        // from M602.5 406 to L780 406, since the step to a value is drawn when the next one is known
+        // times 0 to 4 are 177.5 apart from x = 70. The path, as the SVG's: M70 426 L247.5 426 L247.5 416 L425 416, the 5
+        // held up to the unknown, then a new one from M602.5 406 to L780 406
         assert_eq!(raster.pixel(150, 426), red);
         assert_eq!(raster.pixel(247, 420), red);
-        assert_ne!(raster.pixel(300, 416), red, "nothing leads into the unknown");
-        assert_ne!(raster.pixel(500, 406), red, "nor out of it");
+        assert_eq!(raster.pixel(300, 416), red, "5 holds until the unknown");
+        assert_eq!(raster.pixel(424, 416), red);
+        assert_ne!(raster.pixel(500, 416), red, "nothing is drawn of the unknown");
+        assert_ne!(raster.pixel(500, 406), red);
         assert_eq!(raster.pixel(700, 406), red);
     }
 

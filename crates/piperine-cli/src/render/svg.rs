@@ -75,7 +75,8 @@ impl SvgPlot {
     }
 
     /// A step path: the value holds until the next abscissa. A bool is low or high; an integer
-    /// is placed between the lane's smallest and largest; an unknown breaks the path.
+    /// is placed between the lane's smallest and largest; an unknown breaks the path, which starts
+    /// again at the next known value.
     fn steps(lane: Rectangle, x: &Axis, steps: &[(f64, TableCell)], area: &Rectangle) -> String {
         let ints: Vec<i128> = steps.iter().filter_map(|(_, c)| if let TableCell::Integer(v) = c { Some(*v) } else { None }).collect();
         let (lo, hi) = (ints.iter().min().copied().unwrap_or(0), ints.iter().max().copied().unwrap_or(1));
@@ -92,12 +93,15 @@ impl SvgPlot {
         let mut previous: Option<f64> = None;
         for (at, cell) in steps {
             let px = x.place(*at, area.left, area.left + area.width);
-            match (level(cell), previous) {
-                (Some(y), Some(before)) => d.push_str(&format!("L{px:.2} {before:.2} L{px:.2} {y:.2} ")),
-                (Some(y), None) => d.push_str(&format!("M{px:.2} {y:.2} ")),
-                (None, _) => {}
+            let current = level(cell);
+            // the value before holds up to here, whatever follows it
+            if let Some(before) = previous {
+                d.push_str(&format!("L{px:.2} {before:.2} "));
             }
-            previous = level(cell);
+            if let Some(y) = current {
+                d.push_str(&format!("{}{px:.2} {y:.2} ", if previous.is_some() { "L" } else { "M" }));
+            }
+            previous = current;
         }
         d.trim_end().to_string()
     }
@@ -174,6 +178,29 @@ mod tests {
         assert_eq!(ac.matches("class=\"axis-title x\"").count(), 2);
         assert_eq!(ac.matches(">freq</text>").count(), 2);
         assert!(ac.contains(">magnitude (dB)</text>") && ac.contains(">phase (degrees)</text>"));
+    }
+
+    /// The path of the one lane of a transient whose discrete column holds `cells` at the times 0, 1, 2, ..
+    struct SampleLane;
+
+    impl SampleLane {
+        fn path(cells: Vec<TableCell>) -> String {
+            let rows: Vec<Vec<TableCell>> = cells.into_iter().enumerate().map(|(k, cell)| vec![TableCell::Real(k as f64), cell]).collect();
+            let table = Table { columns: vec!["time".into(), "n".into()], rows: rows.into() };
+            let text = SamplePlot::svg(&table, &SamplePlot::transient());
+            let line = text.lines().find(|l| l.starts_with("<path class=\"lane\"")).expect("a lane");
+            let from = line.find(" d=\"").expect("a path") + 4;
+            line[from..from + line[from..].find('"').expect("its end")].to_string()
+        }
+    }
+
+    #[test]
+    fn a_lane_value_holds_until_the_next_abscissa_even_an_unknown_one() {
+        // one lane leaves the panel 410 - 28 = 382 high, so the lane is y 402..430, low at 426 and high at 406. Times 0
+        // to 3 are x = 70, 306.67, 543.33, 780. 0 holds to t = 1, 10 from there to t = 2 although nothing is known
+        // then, and the path starts again at t = 3
+        let cells = vec![TableCell::Integer(0), TableCell::Integer(10), TableCell::Text("x".into()), TableCell::Integer(5)];
+        assert_eq!(SampleLane::path(cells), "M70.00 426.00 L306.67 426.00 L306.67 406.00 L543.33 406.00 M780.00 416.00");
     }
 
     #[test]
