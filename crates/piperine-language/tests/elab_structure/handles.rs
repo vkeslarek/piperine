@@ -399,3 +399,16 @@ fn a_let_of_a_run_chosen_node_in_a_function_names_it_with_or_without_its_type() 
     assert!(inferred.contains("probe(b, gnd)"), "{inferred}");
     assert_eq!(inferred, ir("let z: Electrical = y;"));
 }
+
+#[test]
+fn a_reference_given_by_a_recursion_names_no_carrier() {
+    // T279 (§1.4.7, §3.1.5): a `loop` names the carriers its `break`s give, so a commit through it is one of each; a recursion and a
+    // value a library function computes write none, `E0133` where the commit stands
+    let items = "fn turn(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n == 0 { x } else { turn(n - 1, y, x) } }\n";
+    let codes = |bound: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: Bit<u8> = {bound}; r <- 1; }} }}\n");
+        SourceElaboration::codes(SourceElaboration::design(&source).diagnostics())
+    };
+    assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
+    assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
+}

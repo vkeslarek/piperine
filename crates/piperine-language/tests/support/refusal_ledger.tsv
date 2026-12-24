@@ -4,5 +4,3 @@ Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-mode
 Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
-Value	OptionalNodeHeldByFunction	types	refused by name, GAPS L119 (an optional node parameter read in the body of a function)	6
-Value	ReferenceOfUnknownCarriers	elaboration values	implemented (T279)	6

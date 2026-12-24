@@ -7,7 +7,7 @@
 //! read of a discrete one to a read of that carrier (its value), and a carrier method on it to the method on that carrier.
 //!
 //! A `let` of a reference type whose initializer names one carrier is bound the same way. One whose carrier the run chooses (an
-//! `if`, a `match`, an element at an index the run computes, a function that returns one of several) is bound in
+//! `if`, a `match`, a `loop`, an element at an index the run computes, a function that returns one of several) is bound in
 //! `DigitalScope::references`, and so is a reference parameter given such a choice. Its initializer is lowered as any value is, in
 //! place, once ([`ReferenceSelection`]): each expression that names a carrier gives the pair `(which, element)`, the place it is
 //! among those the choice can name and the element the run computed, so a guard, a `let`, an early `return` and a loop on the way
@@ -21,13 +21,12 @@ use super::element_commits::PlaceTarget;
 use super::elements::{ArrayBase, ElementLookup, ElementRef};
 use super::emitting_callables::InlinedArgument;
 use super::signal_where::SignalCommit;
-use piperine_ir::{BinaryOp, CarrierRole, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{BinaryOp, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Diagnostic;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
-use crate::refusal::forms::ValueForm;
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::{Callee, CheckedType};
 
 /// The deepest chain of references followed (a reference of a reference, a function returning its argument).
@@ -192,7 +191,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Whether `argument`, given to a reference parameter, is a choice or a call and no name: the parameter is then bound to the
     /// place it gives, where the call stands.
     pub(in crate::elaboration) fn gives_a_reference(&self, argument: BodyExpressionId) -> bool {
-        matches!(self.state.design.expression_node(self.peel_parentheses(argument)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. })
+        matches!(self.state.design.expression_node(self.peel_parentheses(argument)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. })
     }
 
     /// Whether `expr` names one carrier that no value of the run chooses: a name, a field, or an element at indexes fixed at
@@ -263,7 +262,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Records `root`, an expression that gives the reference being bound, and those that give it its value: through parentheses,
-    /// blocks and the arms of choices.
+    /// blocks, the arms of choices and the `break`s of a loop.
     fn note_reference_positions(&self, scope: &mut ElaboratorScope, root: BodyExpressionId) {
         let Some(selection) = scope.values.reference_selection.as_mut() else { return };
         let mut open = vec![root];
@@ -278,6 +277,7 @@ impl DigitalLowering<'_, '_, '_> {
                 BodyExpressionKind::If { then, else_, .. } => open.extend(self.block_value(then).into_iter().chain(*else_)),
                 BodyExpressionKind::Match { arms, .. } => open.extend(arms.iter().map(|arm| arm.body)),
                 BodyExpressionKind::Block(block) => open.extend(self.block_value(block)),
+                BodyExpressionKind::Loop { body } => open.extend(BodyWalk::new(self.state.design).breaks_of_loop(body)),
                 _ => {}
             }
         }
@@ -403,10 +403,11 @@ impl DigitalLowering<'_, '_, '_> {
         scope.digital.handles.get(&name).copied().filter(|bound| *bound != expr)
     }
 
-    /// The refusal of a reference whose carriers are not known where it is bound.
-    fn unknown_reference(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) {
+    /// `E0133` for a reference bound to what names no carrier or bundle and chooses none by its form.
+    pub(in crate::elaboration) fn unknown_reference(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) {
         let span = self.state.design.expression_node(expr).span;
-        self.elaboration.refuse(scope.values.file, span, ValueForm::ReferenceOfUnknownCarriers);
+        let message = "a reference whose carrier is computed: a carrier is named, or chosen by an `if`, a `match`, a `loop` or a function that gives it with no recursion (§1.4.7, §3.1.5)".to_string();
+        self.report(scope.values.file, Diagnostic::new("E0133", message, span, "no carrier named"));
     }
 
     /// The part `index` of the pair `reference` holds: 0 for `which`, 1 for `element`.
@@ -509,11 +510,6 @@ impl DigitalLowering<'_, '_, '_> {
     /// commit of each place under the condition that chose it. `false` after a diagnostic.
     pub(super) fn lower_commit_through(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, reference: &BoundReference, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) -> bool {
         let span = self.state.design.expression_node(place).span;
-        // a resolved carrier is written with the type of its drive, which only the place of the carrier itself gives
-        if self.writes_resolved(reference) {
-            self.elaboration.refuse(scope.values.file, span, ValueForm::ReferenceOfUnknownCarriers);
-            return false;
-        }
         let origin = self.expression_origin(place);
         let Some(value) = self.values().lower_expression(scope, value) else { return false };
         let value = self.held(scope, out, "reference.value", value, &origin);
@@ -527,11 +523,6 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(statement) = self.commit_statement(scope, reference, (span, &origin), value, after) else { return false };
         out.push(statement);
         true
-    }
-
-    /// Whether a place of `reference` is a resolved carrier.
-    fn writes_resolved(&self, reference: &BoundReference) -> bool {
-        reference.places.iter().any(|place| matches!(self.state.digital.structure.carriers[place.carrier as usize].role, CarrierRole::Resolved { .. }))
     }
 
     /// The statement that commits `value` to the place `reference` chose: one commit of each place, under the test of it. `None` after a
