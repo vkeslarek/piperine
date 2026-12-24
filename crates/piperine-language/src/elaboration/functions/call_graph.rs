@@ -12,7 +12,7 @@ use super::FunctionLowering;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::elaborator::{ElaboratorScope, IntrinsicReach};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
-use crate::types::{Callee, Substitution};
+use crate::types::{Callee, GenericValue, Substitution};
 
 /// What a call of a function at its generic arguments reaches, itself and through every function it calls.
 #[derive(Debug, Clone, Copy, Default)]
@@ -68,14 +68,23 @@ struct CalledFunction {
 pub(in crate::elaboration) struct CallGraph {
     /// The functions, by number.
     functions: Vec<CalledFunction>,
-    /// The numbers of each function, one per list of arguments.
-    numbers: BTreeMap<DeclarationId, Vec<usize>>,
+    /// The numbers of each function, by its list of arguments: a chain of a thousand instances finds each without comparing it with the
+    /// ones before.
+    numbers: BTreeMap<DeclarationId, BTreeMap<ArgumentList, usize>>,
 }
+
+/// The generic arguments of an instance, each beside its parameter.
+type ArgumentList = Vec<(DeclarationId, GenericValue)>;
 
 impl CallGraph {
     /// The number of `function` at the arguments `under`.
     fn number(&self, function: DeclarationId, under: &Substitution) -> Option<usize> {
-        self.numbers.get(&function)?.iter().copied().find(|number| self.functions[*number].under == *under)
+        self.numbers.get(&function)?.get(&Self::argument_list(under)).copied()
+    }
+
+    /// The arguments `under` binds.
+    fn argument_list(under: &Substitution) -> ArgumentList {
+        under.entries().map(|(parameter, value)| (parameter, value.clone())).collect()
     }
 
     /// The number of `function` at the arguments `under`, added when it is new. A function at more lists of arguments than a run may
@@ -86,11 +95,13 @@ impl CallGraph {
             return known;
         }
         let numbers = self.numbers.entry(function).or_default();
-        if let Some(first) = numbers.first().copied().filter(|_| is_endless(numbers.len() + 1)) {
-            return first;
+        if !numbers.is_empty() && is_endless(numbers.len() + 1)
+            && let Some(first) = numbers.values().min()
+        {
+            return *first;
         }
         let number = self.functions.len();
-        numbers.push(number);
+        numbers.insert(Self::argument_list(&under), number);
         self.functions.push(CalledFunction { function, under, own: CallReach::default(), called: Vec::new(), cyclic: None, reached: None });
         number
     }
