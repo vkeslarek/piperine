@@ -1,0 +1,74 @@
+//! items: 14/2, 14/3, 14/4, 14.1.1, 14.1.2, 14.1.3, 14.1.4, 14.1.5, 14.2.1, 14.2.3, 14.4.1, 14.4.2, 14.4.3, 14.4.4, 14.4.6, 14.4.7, 14.5.1, 14.5.2a, 14.5.3
+//! expect: run transient top=Top stop=2u max_step=10n
+//! checks: 14/2, 14/3, 14/4, 14.1.1, 14.1.2, 14.1.3, 14.1.4, 14.1.5, 14.2.1, 14.2.3 same, 14.2.3 other, 14.4.1, 14.4.2, 14.4.3, 14.4.4, 14.4.6, 14.4.7, 14.5.1, 14.5.2a, 14.5.3
+
+fn warm() -> f64 { temperature().unwrap_or(300.0) }
+
+module Top() {
+    signal g: Electrical;
+    signal s: Electrical;
+    signal self_read: Electrical;
+    signal square: Electrical;
+    signal other: Electrical;
+    signal selected: Electrical;
+    signal ramp: Electrical;
+    signal ramp2: Electrical;
+    signal rate: Electrical;
+    signal named: Electrical;
+    signal noisy: Electrical;
+    signal reacted: Bit<bool> = false;
+    signal gm: Bit<f64> = 0.0;
+    signal sc: Bit<f64> = 0.0;
+    signal fq: Bit<f64> = 9.0;
+    signal seen: Bit<f64> = 0.0;
+    signal rates: Bit<f64> = 0.0;
+    let gain = simparam("gain").unwrap_or(2.0);
+    let n = noise(1e-20);
+}
+analog for Top {
+    v(g) +> 3.0;
+    v(s) +> 1.0;
+    // (a, a) reads 0; `b` left out is ground
+    v(self_read) +> v(g, g) + v(g) - v(g, gnd) + 5.0;
+    // d(vg^2)/dvg = 6 against a probe of the same branch, 0 against the other single-node probes
+    v(square) +> ddx(v(g) * v(g), v(g));
+    v(other) +> ddx(v(g) - v(s), v(g, s)) + 1.0;
+    if temperature().is_some() || !is_static() || is_static() { v(selected) +> 1.0; }
+    v(ramp) +> 1.0e6 * now();
+    v(ramp2) +> 2.0 * ddt(ramp);
+    v(rate) +> ddt(ramp);
+    v(named) +> gain * warm() / warm();
+    v(noisy) +> n;
+}
+digital for Top {
+    on at(1u) {
+        reacted <- v(g) == 3.0;
+        gm <- gmin();
+        sc <- source_scale();
+        fq <- freq();
+        seen <- v(square);
+        rates <- ddt(ramp);
+    }
+    on at(1.5u) {
+        require("14/2", warm() == 300.0 || warm() > 0.0);
+        require("14/3", v(noisy) == 0.0);
+        require("14/4", v(named) == 2.0);
+        require("14.1.1", reacted);
+        require("14.1.2", v(self_read) == 5.0);
+        require("14.1.3", v(square) == 6.0);
+        require("14.1.4", v(g) == 3.0);
+        require("14.1.5", seen == 6.0);
+        require("14.2.1", v(square) == 6.0);
+        require("14.2.3 same", v(square) == 6.0);
+        require("14.2.3 other", v(other) == 1.0);
+        require("14.4.1", gain == 2.0);
+        require("14.4.2", now() > 1.4e-6);
+        require("14.4.3", v(selected) == 1.0);
+        require("14.4.4", fq == 0.0);
+        require("14.4.6", gain == 2.0);
+        require("14.4.7", sc == 1.0 && gm > 0.0);
+        require("14.5.1", (v(rate) - 1.0e6).abs() < 1.0);
+        require("14.5.2a", (v(ramp2) - 2.0 * v(rate)).abs() < 1.0e-3);
+        require("14.5.3", (rates - 1.0e6).abs() < 1.0);
+    }
+}
