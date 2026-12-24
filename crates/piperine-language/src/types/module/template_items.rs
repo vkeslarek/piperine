@@ -133,16 +133,30 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether `part`, a part of a tuple typed as the node a read through a template is until a context wants a value of it, stands for
-    /// such a read: one a `let` takes apart by name waits for the use of the name; any other has no type, `E0181`.
+    /// such a read: one a `let` takes apart by name waits for the use of the name, and so does a tuple the `let` takes apart that holds
+    /// one (`let ((p, q), r) = ((c0.cs, 1.0), 2.0);`); any other has no type, `E0181`.
     pub(in crate::types) fn template_part(&mut self, part: BodyExpressionId) -> TemplatePart {
         if self.template_read_of(part).is_none() {
-            return TemplatePart::None;
+            return if self.holds_waiting_part(part) { TemplatePart::Waits } else { TemplatePart::None };
         }
         if self.state.modules.template_components.contains_key(&part) {
             return TemplatePart::Waits;
         }
         self.untyped_template_operand(part);
         TemplatePart::Untyped
+    }
+
+    /// Whether `part` is a tuple a `let` takes apart with a read through a template among its own parts, at any depth, that waits for the
+    /// use of its name.
+    fn holds_waiting_part(&mut self, part: BodyExpressionId) -> bool {
+        if !self.state.modules.template_components.contains_key(&part) {
+            return false;
+        }
+        let BodyExpressionKind::Tuple(parts) = self.state.design.expression_node(self.state.design.inside_parentheses(part)).kind.clone() else { return false };
+        parts.into_iter().any(|inner| {
+            let waits = self.state.modules.template_components.contains_key(&inner) && self.template_read_of(inner).is_some();
+            waits || self.holds_waiting_part(inner)
+        })
     }
 
     /// Whether the name `local` is one a tuple pattern takes from a tuple written in its `let`.
@@ -206,7 +220,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0181` at the read through a template at `span` of `file`, which no context gave a type.
     fn report_untyped_template_read(&mut self, file: FileId, span: Span) {
         let message = "the type of an item of a child placed through a template cannot be inferred here: only elaboration names its \
-                       module (§8.4.8); give it a type with a typed `let`"
+                       module (§8.4.8); use it where a type is wanted, as an argument of a function or in a typed `let` of a block"
             .to_string();
         self.report(file, Diagnostic::new("E0181", message, span, "type not inferred"));
     }
