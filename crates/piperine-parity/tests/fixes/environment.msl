@@ -241,9 +241,9 @@ module Feed(p: Electrical) {}
 analog for Feed { i(p, gnd) +> (v(p, gnd) - 5.0) * 1.0m; }
 
 /// A conductance of 1 S beside a charge that is no real number at 1 V, and at no voltage below 2 V.
-module ChargeNaN(p: Electrical, n: Electrical) {}
+module ChargeNaN(p: Electrical, n: Electrical) { signal q: Charge; }
 
-analog for ChargeNaN { i(p, n) +> v(p, n) + ddt((v(p, n) - 2.0).sqrt()); }
+analog for ChargeNaN { charge(q) +> (v(p, n) - 2.0).sqrt(); i(p, n) +> v(p, n) + ddt(q); }
 
 /// `ChargeNaN` fed 1 A: the operating point is 1 V.
 module ChargeNaNBench() {
