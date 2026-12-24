@@ -202,7 +202,7 @@ impl AnalogLowering<'_, '_, '_> {
             return if is_event { Some(()) } else { self.values().lower_expression(scope, source).map(|_| ()) };
         }
         let held = self.digital().event_bound_here(scope, source);
-        if self.bind_event_parts(scope, pattern, whole, &held) {
+        if self.bind_event_parts(scope, pattern, whole, &held)? {
             return Some(());
         }
         let bindings = self.scope_bindings(scope);
@@ -211,17 +211,21 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Binds each name of `pattern` that takes an event, or a part that holds one, out of `held`, a value of type `whole`; whether
-    /// no other name is left to bind.
-    fn bind_event_parts(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, whole: Option<CheckedType>, held: &EventSourceBinding) -> bool {
+    /// no other name is left to bind. `None` after a diagnostic.
+    fn bind_event_parts(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, whole: Option<CheckedType>, held: &EventSourceBinding) -> Option<bool> {
         let mut done = true;
         for (name, path) in self.digital().pattern_parts(pattern, whole) {
             if self.typed_local(name).is_some_and(|part| self.digital().holds_event(&part)) {
+                let Some(path) = path else {
+                    self.digital().refuse_event_of_an_alternative(scope, name);
+                    return None;
+                };
                 scope.digital.event_sources.insert(name, held.part(path));
             } else {
                 done = false;
             }
         }
-        done
+        Some(done)
     }
 
     /// Binds each name of `pattern` that takes no event to the part of `subject` it takes, and to its constant among `constants`.
@@ -400,7 +404,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(CheckedType::Array(element, _)) => Some(*element),
             _ => None,
         };
-        if self.bind_event_parts(scope, pattern, element_type, &sequence.part(vec![EventPart::Element(place)])) {
+        if self.bind_event_parts(scope, pattern, element_type, &sequence.part(vec![EventPart::Element(place)]))? {
             return Some(());
         }
         let (element, folded) = self.digital().element_of(scope, sequence, place)?;

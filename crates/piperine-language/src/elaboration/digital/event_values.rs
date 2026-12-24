@@ -277,8 +277,9 @@ impl DigitalLowering<'_, '_, '_> {
         Some(Some(()))
     }
 
-    /// The names `pattern` binds, each with the parts that lead to it from a value of type `whole`.
-    pub(in crate::elaboration) fn pattern_parts(&self, pattern: PatternId, whole: Option<CheckedType>) -> Vec<(DeclarationId, Vec<EventPart>)> {
+    /// The names `pattern` binds, each with the parts that lead to it from a value of type `whole`: `None` for a name the
+    /// alternatives of an or-pattern take from different parts, which the alternative that matches decides.
+    pub(in crate::elaboration) fn pattern_parts(&mut self, pattern: PatternId, whole: Option<CheckedType>) -> Vec<(DeclarationId, Option<Vec<EventPart>>)> {
         let mut found = Vec::new();
         let mut open = vec![(pattern, whole, Vec::new())];
         while let Some((at, whole, path)) = open.pop() {
@@ -289,9 +290,12 @@ impl DigitalLowering<'_, '_, '_> {
                 // a name that resolves is a constant or a variant the pattern tests, and binds nothing
                 BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => {
                     open.extend(sub.map(|sub| (sub, whole, path.clone())));
-                    found.push((*binding, path));
+                    found.push((*binding, Some(path)));
                 }
-                BodyPatternKind::Or(items) => open.extend(items.iter().map(|item| (*item, whole.clone(), path.clone()))),
+                BodyPatternKind::Or(alternatives) => {
+                    let inner = self.alternative_parts(alternatives, whole.as_ref());
+                    found.extend(inner.into_iter().map(|(name, below)| (name, below.map(|below| path.iter().cloned().chain(below).collect()))));
+                }
                 BodyPatternKind::Array(items) => {
                     let (element, count) = match whole {
                         Some(CheckedType::Array(element, length)) => (Some(*element), length.fixed().and_then(|count| usize::try_from(count).ok())),
@@ -308,7 +312,7 @@ impl DigitalLowering<'_, '_, '_> {
                     for taken in fields {
                         let part = inside(field(taken.name.text.clone()));
                         let held = parts.iter().find(|(name, _)| name.as_deref() == Some(taken.name.text.as_str())).map(|(_, held)| held.clone());
-                        found.extend(taken.binding.map(|binding| (binding, part.clone())));
+                        found.extend(taken.binding.map(|binding| (binding, Some(part.clone()))));
                         open.extend(taken.pattern.map(|inner| (inner, held, part)));
                     }
                 }
@@ -316,6 +320,36 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         found
+    }
+
+    /// The names of the or-pattern of `alternatives`, each under the declaration a read of it resolves to, with the parts the
+    /// alternatives up to the first that takes every value all lead to it by from a value of type `whole`; `None` when they differ.
+    fn alternative_parts(&mut self, alternatives: &[PatternId], whole: Option<&CheckedType>) -> Vec<(DeclarationId, Option<Vec<EventPart>>)> {
+        let Some(last) = alternatives.last() else { return Vec::new() };
+        let design = self.state.design;
+        let reached = alternatives.iter().position(|alternative| self.analog().takes_every_value(*alternative)).map_or(alternatives.len(), |at| at + 1);
+        let taken: Vec<Vec<(DeclarationId, Option<Vec<EventPart>>)>> = alternatives[..reached].iter().map(|alternative| self.pattern_parts(*alternative, whole.cloned())).collect();
+        let named = |parts: &[(DeclarationId, Option<Vec<EventPart>>)], name: &str| {
+            parts.iter().find(|(binding, _)| design.declaration_data(*binding).name.as_ref().is_some_and(|written| written.text == name)).and_then(|(_, path)| path.clone())
+        };
+        design
+            .names_read_from(*last)
+            .into_iter()
+            .map(|(name, read)| {
+                let mut paths = taken.iter().map(|parts| named(parts, &name));
+                let first = paths.next().flatten();
+                let agreed = paths.all(|path| path == first);
+                (read, first.filter(|_| agreed))
+            })
+            .collect()
+    }
+
+    /// `E0188` at the name `name` of an or-pattern that takes an event from different parts of the value matched: which event a guard
+    /// waits for is of stage `const` (row 4 of Appendix B.2.1).
+    pub(in crate::elaboration) fn refuse_event_of_an_alternative(&mut self, scope: &ElaboratorScope, name: DeclarationId) {
+        let span = self.state.design.declaration_data(name).span;
+        let message = "the alternatives of this or-pattern take the event from different parts of the value: which event a guard waits for is structure, of stage `const` (Appendix B.2.1, row 4)".to_string();
+        self.report(scope.values.file, Diagnostic::new("E0188", message, span, "not a const expression"));
     }
 
     /// The patterns `items` of the parts of a value of `count` parts, each with the place of its part: `..` stands for the parts
