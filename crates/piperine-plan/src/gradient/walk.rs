@@ -1,0 +1,532 @@
+//! [`FlowWalk`]: one walk of the code of a body that finds what each value it writes follows ([`BodyFlow`]).
+//!
+//! It answers what `Body::dependencies` does not: a value *reads* a param of a condition as it reads one it is multiplied by,
+//! and only the second has a derivative. A local holds the join of every value it was ever given, so an assignment never takes
+//! a read away; a loop is walked until no local grows; a function is walked once per set of arguments. What a `limit` gives is
+//! held where it is read, so there it is one more unknown, and its input is a value of its own.
+
+use std::collections::{HashMap, HashSet};
+
+use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, ValueEnvironment};
+
+use super::body::{BodyFlow, MovingRead};
+use super::flow::{CarriedKind, ReadFlow, SourceBits};
+use super::kinds::{HeldFloats, TypeKinds};
+
+/// The number of each read of a body: its params, its carriers, the time, then every probe as one.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SourceTable {
+    /// How many params the body has.
+    params: usize,
+    /// How many carriers it has.
+    carriers: usize,
+}
+
+impl SourceTable {
+    /// The number of `read`.
+    pub(super) fn index(self, read: MovingRead) -> usize {
+        match read {
+            MovingRead::Param(param) => param as usize,
+            MovingRead::Carrier(carrier) => self.params + carrier as usize,
+            MovingRead::Time => self.params + self.carriers,
+        }
+    }
+
+    /// The number of the probes: a potential, a flow or the output of a site, which no param is.
+    fn probe(self) -> usize {
+        self.params + self.carriers + 1
+    }
+}
+
+/// The locals of one owner (a block, a function, the code of a site) and what leaves its code.
+#[derive(Debug, Default)]
+struct FlowScope {
+    /// What each local follows so far.
+    locals: Vec<ReadFlow>,
+    /// The reads that decide whether the code being walked runs.
+    conditions: SourceBits,
+    /// The conditions under which a `break`, a `continue` or a `return` left the code so far.
+    exits: SourceBits,
+    /// What the `break`s of the loop being walked carry.
+    broken: ReadFlow,
+    /// What the `return`s of the function, the closure or the arm being walked carry.
+    returned: ReadFlow,
+}
+
+impl FlowScope {
+    /// A scope of `locals` locals, none given a value.
+    fn new(locals: usize) -> FlowScope {
+        FlowScope { locals: vec![ReadFlow::default(); locals], ..FlowScope::default() }
+    }
+}
+
+/// A function and what each of its arguments follows.
+type CallKey = (FunctionId, Vec<ReadFlow>);
+
+/// The walk of one body.
+pub(super) struct FlowWalk<'ir> {
+    ir: &'ir Ir,
+    /// The body walked.
+    body: Body<'ir>,
+    kinds: TypeKinds<'ir>,
+    /// What was found so far.
+    found: BodyFlow,
+    /// The owner being walked.
+    scope: FlowScope,
+    /// Whether a local or an exit grew since the pass of the innermost loop began.
+    grew: bool,
+    /// What each call gives.
+    returns: HashMap<CallKey, ReadFlow>,
+    /// The calls being walked.
+    open: HashSet<CallKey>,
+    /// Whether the walk read the result of a call it is still inside of.
+    recursed: bool,
+}
+
+impl<'ir> FlowWalk<'ir> {
+    /// What each value `body` writes follows.
+    pub(super) fn of(body: Body<'ir>) -> BodyFlow {
+        let mut walk = FlowWalk::new(body);
+        walk.analog(body);
+        walk.digital(body);
+        walk.found
+    }
+
+    /// What `expression`, over the params of `body`, follows: the value a placement gives a param of its child.
+    pub(super) fn of_expression(body: Body<'ir>, expression: ExpressionId) -> ReadFlow {
+        let mut walk = FlowWalk::new(body);
+        walk.scope = FlowScope::new(body.locals().len());
+        walk.value(expression)
+    }
+
+    /// A walk of `body` that has found nothing.
+    fn new(body: Body<'ir>) -> FlowWalk<'ir> {
+        let branches = body.branches().len();
+        let none = |count: usize| vec![ReadFlow::default(); count];
+        let found = BodyFlow {
+            sources: SourceTable { params: body.params().len(), carriers: body.carriers().len() },
+            flows: none(branches),
+            charges: none(branches),
+            limits: none(body.limits().len()),
+            crossings: none(body.events().len()),
+            ..BodyFlow::default()
+        };
+        FlowWalk { ir: body.ir(), body, kinds: TypeKinds::of(body.ir()), found, scope: FlowScope::default(), grew: false, returns: HashMap::new(), open: HashSet::new(), recursed: false }
+    }
+
+    // ---- the roots ----------------------------------------------------------------------------
+
+    /// The `analog` block, then the sites, whose inputs are read where the block ends.
+    fn analog(&mut self, body: Body<'ir>) {
+        self.scope = FlowScope::new(body.locals().len());
+        self.statements(body.analog().unwrap_or(&[]));
+        // an early exit is of the block's code, not of what is read after it
+        self.scope.exits = SourceBits::default();
+        self.found.derivatives = body.derivatives().iter().map(|site| self.site_value(site.state, 0)).collect();
+        self.found.delays = body.delays().iter().map(|site| self.site_value(site.input, site.locals.len())).collect();
+        self.found.delay_times = body.delays().iter().map(|site| self.delay_time(site)).collect();
+        self.found.convolutions = body.convolutions().iter().map(|site| self.convolution_input(site)).collect();
+        self.found.last_accepted = body.last_accepted().iter().map(|site| self.site_value(site.input, 0)).collect();
+        for source in body.noise_sources() {
+            self.site_value(source.density, 0);
+        }
+    }
+
+    /// What the input `root` of a site follows, over the site's own table of `locals` when it has one: a value the body writes.
+    fn site_value(&mut self, root: ExpressionId, locals: usize) -> ReadFlow {
+        if locals == 0 {
+            return self.written(root);
+        }
+        let block = std::mem::replace(&mut self.scope, FlowScope::new(locals));
+        let value = self.written(root);
+        self.scope = block;
+        value
+    }
+
+    /// What the delay of `site` follows: `min(td, max)`.
+    fn delay_time(&mut self, site: &DelaySite) -> ReadFlow {
+        let mut value = self.site_value(site.time, site.locals.len());
+        if let Some(maximum) = site.maximum {
+            value.join(&self.site_value(maximum, site.locals.len()));
+        }
+        value
+    }
+
+    /// What the input of `site` follows. Its kernel is a value the body writes too, whose functions declare no partial (ABI
+    /// §7.3, condition 4).
+    fn convolution_input(&mut self, site: &ConvolutionSite) -> ReadFlow {
+        for root in [site.second_integral, site.steady, site.response] {
+            self.site_value(root, site.locals.len());
+        }
+        self.site_value(site.input, site.locals.len())
+    }
+
+    /// The definitions, the events and the reactions, each in a scope of its own.
+    fn digital(&mut self, body: Body<'ir>) {
+        for drive in body.drives() {
+            for root in [Some(drive.value), drive.after].into_iter().flatten() {
+                self.scope = FlowScope::new(body.drive_locals().len());
+                self.written(root);
+            }
+        }
+        for (index, event) in body.events().iter().enumerate() {
+            self.scope = FlowScope::new(body.locals().len());
+            match event.source {
+                EventSource::Cross { expression, .. } => self.found.crossings[index] = self.written(expression),
+                EventSource::At(time) => {
+                    self.written(time);
+                }
+                EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
+            }
+            self.scope = FlowScope::new(body.locals().len());
+            if let Some(guard) = event.guard {
+                let chosen = self.value(guard).all();
+                self.found.written.join(&ReadFlow::chosen_by(chosen));
+            }
+        }
+        for reaction in body.reactions() {
+            self.scope = FlowScope::new(reaction.locals.len());
+            self.statements(&reaction.statements);
+        }
+    }
+
+    // ---- statements ---------------------------------------------------------------------------
+
+    /// What `root` follows, as a value the body writes, under the conditions that hold where it stands.
+    fn written(&mut self, root: ExpressionId) -> ReadFlow {
+        let mut value = self.value(root);
+        value.selecting.join(&self.scope.conditions);
+        self.found.written.join(&value);
+        value
+    }
+
+    /// Adds to what the body writes a choice `index` makes: an element, a field of an array.
+    fn choose(&mut self, index: ExpressionId) {
+        let chosen = self.value(index).all();
+        self.found.written.join(&ReadFlow::chosen_by(chosen));
+    }
+
+    /// Gives `local` the value `value`, under the conditions that hold.
+    fn bind(&mut self, local: u32, mut value: ReadFlow) {
+        value.selecting.join(&self.scope.conditions);
+        if let Some(held) = self.scope.locals.get_mut(local as usize) {
+            self.grew |= held.join(&value);
+        }
+    }
+
+    /// Walks `statements` in order.
+    fn statements(&mut self, statements: &[StatementId]) {
+        for statement in statements {
+            self.statement(*statement);
+        }
+    }
+
+    /// Walks one statement: a write of the body goes to what it writes, any other to a local.
+    fn statement(&mut self, statement: StatementId) {
+        match self.ir.statement(statement) {
+            Statement::Let { local, initial_value } => {
+                let value = self.value(*initial_value);
+                self.bind(*local, value);
+            }
+            Statement::Assign { place, value, .. } => {
+                let mut value = self.value(*value);
+                for index in place.index_operands() {
+                    value.selecting.join(&self.value(index).all());
+                }
+                self.bind(place.local, value);
+            }
+            Statement::Expression(expression) => {
+                self.value(*expression);
+            }
+            Statement::Contribute { branch, addends, .. } => self.contribute(*branch, addends),
+            Statement::Commit { value, after, target, .. } => {
+                self.written(*value);
+                if let Some(after) = after {
+                    self.written(*after);
+                }
+                for index in target.iter().flat_map(CommitTarget::index_operands) {
+                    self.choose(index);
+                }
+            }
+            Statement::Emit { fields, .. } | Statement::Trace { fields, .. } => {
+                for field in fields {
+                    if let EmitField::Value { value, .. } = field {
+                        self.written(*value);
+                    }
+                }
+            }
+            // the cap of a step is no value of the circuit
+            Statement::BoundStep { .. } => {}
+        }
+    }
+
+    /// Adds each of `addends` to the sum of `branch` it belongs to.
+    fn contribute(&mut self, branch: u32, addends: &[Addend]) {
+        for addend in addends {
+            let value = self.written(addend.value);
+            let sums = match addend.operator {
+                Operator::Direct => &mut self.found.flows,
+                Operator::Ddt => &mut self.found.charges,
+            };
+            if let Some(sum) = sums.get_mut(branch as usize) {
+                sum.join(&value);
+            }
+        }
+    }
+
+    // ---- expressions --------------------------------------------------------------------------
+
+    /// What the value of `expression` follows.
+    fn value(&mut self, expression: ExpressionId) -> ReadFlow {
+        let ir = self.ir;
+        let (form, value_type) = (ir.expression(expression), ir.expression_type(expression));
+        let value = self.form(form);
+        let kind = self.kinds.floats(value_type).kind();
+        if let Expression::LevelCast { .. } = form {
+            return value.levels_as(kind);
+        }
+        if kind == CarriedKind::Discrete {
+            self.note_beside_a_probe(&value);
+        }
+        value.held_as(kind)
+    }
+
+    /// Records the reads that stand beside a probe in `value`, which becomes an integer or a logic value here: a comparison of a
+    /// potential, a conversion of one.
+    fn note_beside_a_probe(&mut self, value: &ReadFlow) {
+        let mut beside = value.carried.clone();
+        beside.join(&value.lost);
+        if beside.contains(self.found.sources.probe()) {
+            self.found.beside_a_probe.join(&beside);
+        }
+    }
+
+    /// What every one of `expressions` follows, together.
+    fn joined(&mut self, expressions: &[ExpressionId]) -> ReadFlow {
+        let mut all = ReadFlow::default();
+        for expression in expressions {
+            let value = self.value(*expression);
+            all.join(&value);
+        }
+        all
+    }
+
+    /// What the form `form` follows, before the type of its value says what of it is kept.
+    fn form(&mut self, form: &'ir Expression) -> ReadFlow {
+        match form {
+            Expression::Local(local) => self.scope.locals.get(*local as usize).cloned().unwrap_or_default(),
+            Expression::Param(param) => self.pin_read(MovingRead::Param(*param)),
+            Expression::Carrier(carrier) => self.pin_read(MovingRead::Carrier(*carrier)),
+            // the value before the last change is on the pin beside the value, and no table of tangents has it
+            Expression::ParamPrevious(param) => self.previous_read(MovingRead::Param(*param)),
+            Expression::Previous(carrier) => self.previous_read(MovingRead::Carrier(*carrier)),
+            Expression::Environment(ValueEnvironment::Time) => ReadFlow::read(self.found.sources.index(MovingRead::Time)),
+            Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => ReadFlow::read(self.found.sources.probe()),
+            Expression::Limit { site, unlimited, .. } => self.limit(*site, *unlimited),
+            // the read of the site is its own input, which is 0 in a solve: the strength is written by a function of its own
+            Expression::Stimulus { magnitude, phase, .. } => {
+                for root in [Some(*magnitude), *phase].into_iter().flatten() {
+                    self.written(root);
+                }
+                ReadFlow::default()
+            }
+            Expression::If { condition, then, otherwise } => self.choice(*condition, &[*then, *otherwise]),
+            Expression::Index { expression, index } => {
+                let mut value = self.value(*expression);
+                value.selecting.join(&self.value(*index).all());
+                value
+            }
+            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => {
+                let chosen = self.value(*index).all();
+                ReadFlow::chosen_by(chosen)
+            }
+            Expression::Block { statements, value } => {
+                self.statements(statements);
+                value.map_or_else(ReadFlow::default, |value| self.value(value))
+            }
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => self.repeated(form),
+            Expression::Break(value) | Expression::Return(value) => self.leave(form, *value),
+            Expression::Continue => self.leave(form, None),
+            Expression::Call { function, arguments } => {
+                let arguments = arguments.iter().map(|argument| self.value(*argument)).collect();
+                self.call(*function, arguments)
+            }
+            // a function as a value reads what its body reads of the time; its arguments are joined where it is called
+            Expression::FunctionRef(function) => self.call(*function, vec![ReadFlow::default(); self.ir.function(*function).params().len()]),
+            Expression::Closure { body, .. } => self.inner(*body),
+            Expression::Dispatch { value, arms } => self.dispatch(*value, arms),
+            // the length of an array is of its type, and a `panic` gives no value
+            Expression::Length(_) | Expression::Panic { .. } => ReadFlow::default(),
+            _ => self.joined(&form.operands()),
+        }
+    }
+
+    /// The read of a pin of the body: what of its value the pin holds as a float written by its author is lost there.
+    fn pin_read(&mut self, read: MovingRead) -> ReadFlow {
+        let index = self.found.sources.index(read);
+        let mut value = ReadFlow::read(index);
+        if self.pin_floats(read).encoded {
+            value.lost.join(&SourceBits::one(index));
+        }
+        value
+    }
+
+    /// The read of the value `read` had before its last change: it may move, and its tangent is not carried.
+    fn previous_read(&mut self, read: MovingRead) -> ReadFlow {
+        ReadFlow { lost: SourceBits::one(self.found.sources.index(read)), ..ReadFlow::default() }
+    }
+
+    /// The floats the pin of `read` holds.
+    fn pin_floats(&mut self, read: MovingRead) -> HeldFloats {
+        let value_type = match read {
+            MovingRead::Param(param) => self.body.params().get(param as usize).map(|param| &param.value_type),
+            MovingRead::Carrier(carrier) => self.body.carriers().get(carrier as usize).map(|carrier| &carrier.value_type),
+            MovingRead::Time => None,
+        };
+        value_type.map_or_else(HeldFloats::default, |value_type| self.kinds.floats(value_type))
+    }
+
+    /// The read of `limit` site `site` of the input `unlimited`: the site holds its value, which is an unknown of the solve.
+    fn limit(&mut self, site: u32, unlimited: ExpressionId) -> ReadFlow {
+        let input = self.written(unlimited);
+        if let Some(held) = self.found.limits.get_mut(site as usize) {
+            held.join(&input);
+        }
+        ReadFlow::read(self.found.sources.probe())
+    }
+
+    /// The value one of `arms` gives, chosen by `condition`: each is walked under it.
+    fn choice(&mut self, condition: ExpressionId, arms: &[ExpressionId]) -> ReadFlow {
+        let chosen = self.value(condition).all();
+        let outside = self.scope.conditions.clone();
+        self.scope.conditions.join(&chosen);
+        let mut value = self.joined(arms);
+        self.scope.conditions = outside;
+        value.selecting.join(&chosen);
+        value
+    }
+
+    /// The value the arm of the variant `value` holds gives, the locals of each arm bound to that value.
+    fn dispatch(&mut self, value: ExpressionId, arms: &[DispatchArm]) -> ReadFlow {
+        let held = self.value(value);
+        let chosen = held.all();
+        let outside = self.scope.conditions.clone();
+        self.scope.conditions.join(&chosen);
+        let mut result = ReadFlow::chosen_by(chosen);
+        for arm in arms {
+            for local in &arm.environment {
+                self.bind(*local, held.clone());
+            }
+            let given = self.inner(arm.body);
+            result.join(&given);
+        }
+        self.scope.conditions = outside;
+        result
+    }
+
+    /// The value of `body`, code whose `return`s are its own: a closure, the arm of a dispatch.
+    fn inner(&mut self, body: ExpressionId) -> ReadFlow {
+        let outside = std::mem::take(&mut self.scope.returned);
+        let mut value = self.value(body);
+        value.join(&std::mem::replace(&mut self.scope.returned, outside));
+        value
+    }
+
+    // ---- control ------------------------------------------------------------------------------
+
+    /// A `break`, a `continue` or a `return`, with the value it carries: what follows it runs only where it did not.
+    fn leave(&mut self, form: &Expression, value: Option<ExpressionId>) -> ReadFlow {
+        let mut carried = value.map_or_else(ReadFlow::default, |value| self.value(value));
+        carried.selecting.join(&self.scope.conditions);
+        match form {
+            Expression::Return(_) => self.scope.returned.join(&carried),
+            _ => self.scope.broken.join(&carried),
+        };
+        let conditions = self.scope.conditions.clone();
+        self.grew |= self.scope.exits.join(&conditions);
+        ReadFlow::default()
+    }
+
+    /// The loop `form`: its body is walked until no local grows, and its value is what its `break`s carry.
+    fn repeated(&mut self, form: &'ir Expression) -> ReadFlow {
+        let outside = (self.scope.conditions.clone(), std::mem::take(&mut self.scope.broken), self.grew);
+        let mut grew = false;
+        loop {
+            self.grew = false;
+            self.scope.conditions = outside.0.clone();
+            self.pass(form);
+            if !self.grew {
+                break;
+            }
+            grew = true;
+        }
+        self.scope.conditions = outside.0;
+        self.grew = outside.2 || grew;
+        std::mem::replace(&mut self.scope.broken, outside.1)
+    }
+
+    /// One pass over the body of the loop `form`, under what decides how often it runs.
+    fn pass(&mut self, form: &'ir Expression) {
+        let exits = self.scope.exits.clone();
+        self.scope.conditions.join(&exits);
+        match form {
+            Expression::While { condition, .. } => {
+                let chosen = self.value(*condition).all();
+                self.scope.conditions.join(&chosen);
+            }
+            Expression::ForRange { local, low, high, .. } => {
+                let range = self.joined(&[*low, *high]);
+                self.scope.conditions.join(&range.all());
+                self.bind(*local, range);
+            }
+            _ => {}
+        }
+        self.statements(form.statements());
+    }
+
+    /// What `function` gives for `arguments`, walked once for them. A call of a function inside itself reads what is known of
+    /// its result so far, and the outer call walks again until that holds still.
+    fn call(&mut self, function: FunctionId, arguments: Vec<ReadFlow>) -> ReadFlow {
+        let key = (function, arguments);
+        if let Some(known) = self.returns.get(&key) {
+            self.recursed |= self.open.contains(&key);
+            return known.clone();
+        }
+        self.returns.insert(key.clone(), ReadFlow::default());
+        self.open.insert(key.clone());
+        let mut known = ReadFlow::default();
+        loop {
+            let result = self.function_value(&key);
+            if result == known {
+                break;
+            }
+            known = result;
+            let recursed = std::mem::take(&mut self.recursed);
+            // a result found from a smaller one of this function may be too small itself
+            if recursed {
+                let open = &self.open;
+                self.returns.retain(|walked, _| open.contains(walked));
+            }
+            self.returns.insert(key.clone(), known.clone());
+            if !recursed {
+                break;
+            }
+        }
+        self.open.remove(&key);
+        self.recursed &= !self.open.is_empty();
+        known
+    }
+
+    /// The value of the body of the function of `key` over its arguments, in a scope of its own.
+    fn function_value(&mut self, (function, arguments): &CallKey) -> ReadFlow {
+        let function = self.ir.function(*function);
+        let mut callee = FlowScope::new(function.locals().len());
+        for (local, argument) in callee.locals.iter_mut().zip(arguments) {
+            local.clone_from(argument);
+        }
+        let caller = (std::mem::replace(&mut self.scope, callee), self.grew);
+        let value = self.inner(function.body());
+        (self.scope, self.grew) = caller;
+        value
+    }
+}
