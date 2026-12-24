@@ -1,6 +1,6 @@
 //! items: 11/1, 11/2, note 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19, note 11/1
 //! expect: run op top=Top
-//! checks: 11/1, 11/2 short, 11/2 open, note 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19, note 11/1
+//! checks: 11/1, 11/2 short, 11/2 open, note 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19, note 11/1, 11/3 call, 11/3 operand, note 11/2 inflow, 11/16 potential
 
 #[derive(Repr, PartialEq)]
 enum Mode { Off, On }
@@ -21,7 +21,35 @@ analog for Sw {
     if closed { v(a) +> 0.0; } else { i(a) +> 0.0; }
 }
 
+// the selector is a call that reads its argument alone, so it depends on a param alone and is constant
+module Maybe(a: Electrical) { r: Option<f64> = Some(2.0); }
+analog for Maybe {
+    if r.is_some() { v(a) +> r.unwrap_or(0.0); } else { i(a) +> 0.0; }
+}
+
+// the operand is a param in this instance, so the check of its own selector passes
+module Picked(a: Electrical, sel: bool) -> f64 { 0.0 }
+analog for Picked {
+    if sel { v(a) +> 4.0; } else { i(a) +> 0.0; }
+}
+
+// a short between two ports whose flow is read through `inflow()` alone keeps that flow
+module Through(p: Electrical, q: Electrical) { pub signal seen: VSignal; }
+analog for Through {
+    v(p, q) +> 0.0;
+    v(seen) +> p.inflow() * 1k;
+}
+
 module Top() {
+    on_param: bool = true;
+    signal maybe: Electrical;
+    signal picked: Electrical;
+    signal into: Electrical;
+    signal out_of: Electrical;
+    signal summed: Electrical;
+    let m = Maybe(maybe);
+    let chosen = Picked(picked, on_param);
+    let through = Through(into, out_of);
     signal sum: Electrical;
     signal shorted: Electrical;
     signal opened: Electrical;
@@ -85,11 +113,20 @@ analog for Top {
     i(implicit, gnd) +> v(implicit) * v(implicit) - 4.0;
     v(node.inner) +> 1.5;
     v(follower) +> v(sum);
+    // two potential contributions add
+    v(summed) +> 1.0;
+    v(summed) +> 2.0;
+    i(into) +> -1m;
+    i(out_of) +> v(out_of) / 1k;
     i(equations, gnd) +> -1m;
     i(equations, gnd) +> v(equations) / 4k;
 }
 digital for Top {
     on settle() {
+        require("11/3 call", v(maybe) == 2.0);
+        require("11/3 operand", v(picked) == 4.0);
+        require("note 11/2 inflow", (v(through.seen) - 1.0).abs() < 1.0e-6);
+        require("11/16 potential", v(summed) == 3.0);
         require("note 11/1", (v(opened) - 1.0).abs() < 1.0e-9);
         require("11/1", (v(sum) + 3.0).abs() < 1.0e-9);
         require("11/2 short", v(shorted).abs() < 1.0e-12);

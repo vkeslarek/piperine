@@ -1,6 +1,6 @@
-//! items: 10/10, 12.1.21, 13/4, 13/5, 13/19
+//! items: 10/10, 12.1.21, 13/4, 13/5, 13/19, 11.1.1
 //! expect: run dc top=Top sweep=k from=0 to=3 step=1
-//! checks: 10/10, 12.1.21, 13/4, 13/5, 13/19
+//! checks: 10/10, 12.1.21, 13/4, 13/5, 13/19, 11.1.1
 
 // Four points of a sweep, k = 0, 1, 2, 3: `analog` is solved at each and `digital` acts at instants alone. A commit after a positive
 // delay is never due, one after 0 applies; an `at` never fires; `cross` compares the points, so it fires at k = 2, the first above 1.5;
@@ -8,6 +8,7 @@
 module Top() {
     k: f64 = 0.0;
     signal x: Electrical;
+    signal solve: Electrical;
     signal over: Tracked;
     signal fired: Bit = false;
     signal late: Bit = false;
@@ -17,6 +18,7 @@ module Top() {
 }
 analog for Top {
     v(x) +> k;
+    v(solve) +> if is_operating_point() { 1.0 } else if is_static() { 2.0 } else { 3.0 };
     potential(over) +> v(x) - 1.5;
 }
 digital for Top {
@@ -28,6 +30,7 @@ digital for Top {
     on cross(over) { crosses <- crosses + 1; }
     on settle() {
         points <- points + 1;
+        require("11.1.1", analysis(Analysis::Dc) && !analysis(Analysis::Transient) && v(solve) == 2.0);
         require("10/10", v(x) == k);
         require("12.1.21", !late && soon);
         require("13/4", !fired);

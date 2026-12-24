@@ -1,0 +1,6 @@
+//! items: 13/1
+//! expect: refuse E0180 in 13_01_bool_and_event.msl
+
+module Top(in clk: Bit, in en: Bit, out q: Bit = false) {
+    let both = en && clk.rise();
+}
