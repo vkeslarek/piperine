@@ -451,6 +451,7 @@ certain
 chain
 chained
 chains
+chances
 change
 changed
 changes
@@ -572,6 +573,7 @@ combined
 combines
 come
 comes
+coming
 comma
 command
 commands
@@ -1212,6 +1214,7 @@ failing
 fails
 failure
 failures
+faint
 fall
 fallback
 fallible
@@ -1422,6 +1425,7 @@ globs
 glossary
 go
 goes
+going
 golden
 goldens
 gone
@@ -1466,6 +1470,7 @@ halton
 halve
 halves
 halving
+halvings
 hand
 handed
 handle
@@ -1568,6 +1573,7 @@ ill
 image
 images
 imaginary
+immediate
 immutable
 impedance
 impedances
@@ -1734,6 +1740,7 @@ judged
 judges
 judging
 jump
+jumped
 jumps
 junction
 just
@@ -3912,6 +3919,7 @@ lookahead
 loses
 losses
 hang
+hardly
 spinning
 spawn
 pause

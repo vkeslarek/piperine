@@ -466,8 +466,10 @@ diagnostic stands in the place of the number, and it is never 0.
 - **A crossing in the step after a jump** (`E0808`): the first step after a jump, and the first of a
   run, is looked at as a whole, since no slope before it says how `e` bends. Where the step does not
   resolve whether `e` touches its level, or `e` passes it and comes back inside the step, the
-  diagnostic says that it cannot be told (**PARA REVISAO**). A wave that turns and turns back between
-  two stages of one step leaves no trace in the values of the run, nor here.
+  diagnostic says that it cannot be told (**PARA REVISAO**). How far a wave may be from what the step
+  shows of it is an estimate, not a bound. A crossing whose own reaction makes the jump keeps its
+  derivative. A wave that turns and turns back between two stages of one step leaves no trace in the
+  values of the run, nor here.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
 - A diagnostic replaces the number of every record and signal that depends on the named event,
