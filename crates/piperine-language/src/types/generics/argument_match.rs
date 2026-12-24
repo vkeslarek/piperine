@@ -8,8 +8,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, PomResolution};
+use crate::pom::{BodyExpressionId, DeclarationId};
 
+use super::constant_reads::ConstantReads;
 use super::generics::GenericSignature;
 use super::inference::Inference;
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, Substitution, CheckedType, Types};
@@ -209,25 +210,13 @@ impl<'a> ArgumentMatch<'a> {
 
     /// Whether `parameter` is a free parameter bound to no value.
     fn is_open(&self, parameter: DeclarationId) -> bool {
-        self.free.contains(&parameter) && !matches!(self.bound.folded_term(self.context.types(), &ConstTerm::Param(parameter)), ConstTerm::Value(_) | ConstTerm::Bool(_))
+        // a type parameter given a type has it, whatever that type leaves open
+        self.free.contains(&parameter) && !matches!(self.bound.get(parameter), Some(GenericValue::Type(_))) && !matches!(self.bound.folded_term(self.context.types(), &ConstTerm::Param(parameter)), ConstTerm::Value(_) | ConstTerm::Bool(_))
     }
 
     /// Whether the const expression `expression` names a free parameter bound to no value anywhere in it.
     fn expression_reads_open(&self, expression: BodyExpressionId) -> bool {
-        let design = self.context.types().design;
-        match &design.expression_node(expression).kind {
-            BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(PomResolution::Declaration(parameter)) => self.is_open(parameter),
-                _ => false,
-            },
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.expression_reads_open(*inner),
-            BodyExpressionKind::Binary { left, right, .. } => self.expression_reads_open(*left) || self.expression_reads_open(*right),
-            BodyExpressionKind::Block(block) => block.statements.iter().any(|statement| match &design.statement_node(*statement).kind {
-                BodyStatementKind::Expression { expression, .. } => self.expression_reads_open(*expression),
-                _ => false,
-            }),
-            _ => false,
-        }
+        ConstantReads::of(self.context.types().design, expression).generic_parameters().into_iter().any(|parameter| self.is_open(parameter))
     }
 
     /// Whether the argument `given` fits the argument `wanted`: a type as a type, a constant as a constant; a type never fits a

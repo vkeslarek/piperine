@@ -3,7 +3,7 @@
 //! its value depends on.
 
 use crate::msl::words::PathWord;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, GenericParamData, PomResolution};
+use crate::pom::{BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, GenericParamData, PathNode, PathSegment, PomResolution};
 use crate::types::{CheckedType, ConstTerm, GenericBound, GenericSignature, GenericValue};
 
 /// Reads of a design the constants its generic items read through a type they leave open.
@@ -18,18 +18,17 @@ impl<'d> AssociatedConstants<'d> {
         AssociatedConstants { design }
     }
 
-    /// The item whose `Self` or type parameter the path `expr` reads a constant through, when that type is open: the type
-    /// parameter of `T::COUNT`, the trait of `Self::COUNT` in a trait, the generic `impl` of `Self::COUNT` in one. `None` for any
-    /// other expression.
-    pub(in crate::types) fn owner(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
-        let [owner, member] = self.design.path_node(*path).segments.as_slice() else { return None };
+    /// The item whose `Self` or type parameter `path` reads a constant through, when that type is open: the type parameter of
+    /// `T::COUNT`, the trait of `Self::COUNT` in a trait, the generic `impl` of `Self::COUNT` in one, a function called through `Self`
+    /// as a constant is. `None` for any other path.
+    pub(in crate::types) fn owner(&self, path: &PathNode) -> Option<DeclarationId> {
+        let [owner, member] = path.segments.as_slice() else { return None };
+        if owner.name.text == PathWord::SELF_TYPE {
+            return self.enclosing_owner(path).filter(|enclosing| !matches!(self.design.declaration_data(*enclosing).kind, DeclarationKind::Impl(_)) || self.is_open_in(*enclosing, member));
+        }
         let PomResolution::Declaration(constant) = member.resolution else { return None };
         if !matches!(self.design.declaration_data(constant).kind, DeclarationKind::Const(_)) {
             return None;
-        }
-        if owner.name.text == PathWord::SELF_TYPE {
-            return self.enclosing_owner(expr).filter(|enclosing| !matches!(self.design.declaration_data(*enclosing).kind, DeclarationKind::Impl(_)) || self.is_open_in(*enclosing, constant));
         }
         let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         matches!(self.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. })).then_some(parameter)
@@ -50,9 +49,9 @@ impl<'d> AssociatedConstants<'d> {
         }
     }
 
-    /// The `impl` or the trait the expression `expr` is written in.
-    fn enclosing_owner(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let mut at = Some(self.design.expression_node(expr).owner);
+    /// The `impl` or the trait `path` is written in, whose `Self` it names.
+    pub(super) fn enclosing_owner(&self, path: &PathNode) -> Option<DeclarationId> {
+        let mut at = Some(path.owner);
         while let Some(declaration) = at {
             let data = self.design.declaration_data(declaration);
             if matches!(data.kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)) {
@@ -63,13 +62,30 @@ impl<'d> AssociatedConstants<'d> {
         None
     }
 
-    /// Whether the value of `constant`, read through `Self` of the `impl` `implementation`, may differ between its instances: the
-    /// `impl` has parameters, and the constant is not one of its own written as a number.
-    fn is_open_in(&self, implementation: DeclarationId, constant: DeclarationId) -> bool {
-        let data = self.design.declaration_data(constant);
-        let is_a_number = matches!(&data.kind, DeclarationKind::Const(written) if written.value.is_some_and(|value| matches!(self.design.expression_node(value).kind, BodyExpressionKind::Literal(_))));
-        let is_settled = data.parent == Some(implementation) && is_a_number;
-        !is_settled && !GenericSignature::of(self.design, implementation).parameters().is_empty()
+    /// Whether the value of `member`, read through `Self` of the `impl` `implementation`, may differ between its instances: the
+    /// `impl` has parameters, and the member is no constant of its own written as a number, no function that names none of them and
+    /// no variant.
+    fn is_open_in(&self, implementation: DeclarationId, member: &PathSegment) -> bool {
+        if GenericSignature::of(self.design, implementation).parameters().is_empty() {
+            return false;
+        }
+        let PomResolution::Declaration(item) = member.resolution else { return true };
+        let data = self.design.declaration_data(item);
+        match &data.kind {
+            DeclarationKind::Const(written) => data.parent != Some(implementation) || !written.value.is_some_and(|value| matches!(self.design.expression_node(value).kind, BodyExpressionKind::Literal(_))),
+            DeclarationKind::Fn(_) => self.names_a_parameter_of_an_item(item),
+            DeclarationKind::Variant(_) => false,
+            _ => true,
+        }
+    }
+
+    /// Whether the declaration `item` names a generic parameter or `Self` in its signature or its body.
+    fn names_a_parameter_of_an_item(&self, item: DeclarationId) -> bool {
+        let paths = BodyWalk::new(self.design).paths_in_declaration(item);
+        paths.iter().flat_map(|path| &self.design.path_node(*path).segments).any(|segment| {
+            let is_a_parameter = matches!(segment.resolution, PomResolution::Declaration(named) if matches!(self.design.declaration_data(named).kind, DeclarationKind::GenericParam(_)));
+            is_a_parameter || segment.name.text == PathWord::SELF_TYPE
+        })
     }
 
     /// Whether the type parameter `parameter` of `item` has a bound written with arguments, which may name parameters beside it.

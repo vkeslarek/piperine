@@ -12,7 +12,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamD
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
-use super::associated_length::AssociatedConstants;
+use super::constant_reads::ConstantReads;
 use super::given_expression::GivenExpression;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, FoldValues, GenericValue, Length, Nominal, RecordTypeField, RecordType, CheckedType, Types};
@@ -645,15 +645,12 @@ impl GenericsSolver<'_, '_> {
                 if let Some(parameter) = self.generic_parameter_of(expr) {
                     return Some(ConstTerm::Param(parameter));
                 }
-                if self.reads_an_open_constant(expr) {
-                    return self.deferred_term(expr, file);
-                }
             }
-            _ if self.mentions_generic_parameter(expr) => return self.deferred_term(expr, file),
             _ => {}
         }
-        // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
-        if self.reads_module_param(expr) {
+        // `{ N + 1 }`, which an instantiation folds, and `{ count }` over a param of the module, which the elaborator folds per body
+        // variant and which makes the param structural
+        if ConstantReads::of(self.state.design, expr).waits_for_the_elaborator() {
             self.expressions().type_deferred(file, expr);
             return Some(ConstTerm::Expression(self.canonical_length(expr)));
         }
@@ -676,18 +673,6 @@ impl GenericsSolver<'_, '_> {
         None
     }
 
-    /// The const expression `expr` over generic parameters, typed and kept for the instantiation to fold.
-    fn deferred_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
-        self.expressions().type_deferred(file, expr);
-        Some(ConstTerm::Expression(self.canonical_length(expr)))
-    }
-
-    /// Whether the const expression `expr` is a constant read through a type the item leaves open (`T::COUNT`, `Self::COUNT`,
-    /// §3.7.1).
-    pub(in crate::types) fn reads_an_open_constant(&self, expr: BodyExpressionId) -> bool {
-        AssociatedConstants::of(self.state.design).owner(expr).is_some()
-    }
-
     /// The generic parameter the const expression `expr` is the bare name of, if it is one.
     pub(in crate::types) fn generic_parameter_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(expr).kind {
@@ -706,45 +691,5 @@ impl GenericsSolver<'_, '_> {
         let [owner, member] = self.state.design.path_node(*path).segments.as_slice() else { return None };
         let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         (self.state.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. }) | DeclarationKind::Trait(_))).then_some(parameter)
-    }
-
-    /// Whether the const expression `expr` names a generic parameter anywhere in it, or a constant of an open type.
-    pub(in crate::types) fn mentions_generic_parameter(&self, expr: BodyExpressionId) -> bool {
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(_) => self.generic_parameter_of(expr).is_some() || self.width_parameter_of(expr).is_some() || self.reads_an_open_constant(expr),
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.mentions_generic_parameter(*inner),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.mentions_generic_parameter(*lhs) || self.mentions_generic_parameter(*rhs),
-            BodyExpressionKind::Call { callee, arguments, .. } => self.turbofish_mentions_generic_parameter(*callee) || arguments.iter().any(|argument| self.mentions_generic_parameter(argument.value)),
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } => self.mentions_generic_parameter(*receiver) || arguments.iter().any(|argument| self.mentions_generic_parameter(argument.value)),
-            BodyExpressionKind::Block(block) => block.statements.iter().any(|stmt| match &self.state.design.statement_node(*stmt).kind {
-                BodyStatementKind::Expression { expression: expr, .. } => self.mentions_generic_parameter(*expr),
-                _ => false,
-            }),
-            _ => false,
-        }
-    }
-
-    /// Whether an argument written after the name of the called path `callee` (`f::<{N}>`, `f::<N>`) names a generic parameter.
-    fn turbofish_mentions_generic_parameter(&self, callee: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return false };
-        let segment = self.state.design.path_node(*path).segments.last();
-        GenericsSolver::angle_arguments(segment.and_then(|segment| segment.arguments.clone())).iter().any(|argument| match argument {
-            GenericArgumentNode::Const(expr) => self.mentions_generic_parameter(*expr),
-            GenericArgumentNode::Type(ty) => self.const_parameter_named_by(*ty).is_some(),
-        })
-    }
-
-    /// Whether the const expression `expr` reads a param of a module anywhere in it (`[Bit; n]`, `[Bit; n + 1]`): an
-    /// array length the elaborator folds per body variant, which makes the param structural (§8.1.2).
-    pub(in crate::types) fn reads_module_param(&self, expr: BodyExpressionId) -> bool {
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => matches!(
-                self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution),
-                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_))
-            ),
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.reads_module_param(*inner),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.reads_module_param(*lhs) || self.reads_module_param(*rhs),
-            _ => false,
-        }
     }
 }

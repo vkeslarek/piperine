@@ -3,7 +3,8 @@
 //! instantiation of the function folds it over the right values.
 
 use super::associated_length::AssociatedConstants;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, GenericParamData, PomResolution};
+use super::constant_reads::ConstantReads;
+use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design, GenericParamData, PathNode, PomResolution};
 use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, Length, Substitution};
 
 /// A const expression with what each generic parameter it reads is given.
@@ -21,32 +22,28 @@ impl GivenExpression {
     /// module, whose value the body it is lowered for gives, not an argument.
     pub(super) fn standing(design: &Design, expression: BodyExpressionId) -> Option<GivenExpression> {
         let mut given = GivenExpression { expression, arguments: Vec::new() };
-        given.reads_only_generic_parameters(design, expression).then_some(given)
+        BodyWalk::new(design).paths_in(expression).into_iter().all(|path| given.reads_only_generic_parameters(design, design.path_node(path))).then_some(given)
     }
 
-    /// Adds each generic parameter `expression` reads to the arguments, once, standing for itself; whether it reads no param of
-    /// a module.
-    fn reads_only_generic_parameters(&mut self, design: &Design, expression: BodyExpressionId) -> bool {
-        let node = design.expression_node(expression);
-        if let BodyExpressionKind::Path(path) = &node.kind {
-            // `T::WIDTH` reads `T` in its first segment
-            for segment in &design.path_node(*path).segments {
-                let PomResolution::Declaration(read) = segment.resolution else { continue };
-                let itself = match &design.declaration_data(read).kind {
-                    DeclarationKind::Param(_) => return false,
-                    DeclarationKind::GenericParam(GenericParamData::Const { .. }) => GenericValue::Const(ConstTerm::Param(read)),
-                    DeclarationKind::GenericParam(_) => GenericValue::Type(CheckedType::Param(read)),
-                    _ => continue,
-                };
-                self.add_standing(read, itself);
-            }
-            // `Self::COUNT` reads what the trait or the `impl` around it is given
-            let constants = AssociatedConstants::of(design);
-            for (parameter, itself) in constants.owner(expression).map_or_else(Vec::new, |owner| constants.standing(owner)) {
-                self.add_standing(parameter, itself);
-            }
+    /// Adds each generic parameter `path` names to the arguments, once, standing for itself; whether it names no param of a module.
+    fn reads_only_generic_parameters(&mut self, design: &Design, path: &PathNode) -> bool {
+        // `T::WIDTH` reads `T` in its first segment
+        for segment in &path.segments {
+            let PomResolution::Declaration(read) = segment.resolution else { continue };
+            let itself = match &design.declaration_data(read).kind {
+                DeclarationKind::Param(_) => return false,
+                DeclarationKind::GenericParam(GenericParamData::Const { .. }) => GenericValue::Const(ConstTerm::Param(read)),
+                DeclarationKind::GenericParam(_) => GenericValue::Type(CheckedType::Param(read)),
+                _ => continue,
+            };
+            self.add_standing(read, itself);
         }
-        BodyWalk::new(design).expression_children(&node.kind).into_iter().all(|child| self.reads_only_generic_parameters(design, child))
+        // `Self::COUNT` reads what the trait or the `impl` around it is given
+        let constants = AssociatedConstants::of(design);
+        for (parameter, itself) in constants.owner(path).map_or_else(Vec::new, |owner| constants.standing(owner)) {
+            self.add_standing(parameter, itself);
+        }
+        true
     }
 
     /// Adds `parameter` to the arguments, standing for `itself`, when it is not one of them.
@@ -112,18 +109,6 @@ impl GivenExpression {
 impl ConstTerm {
     /// The params of modules the term reads, those of the arguments it is given included.
     pub fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
-        let walk = BodyWalk::new(design);
-        let (mut params, mut open) = (Vec::new(), self.expressions());
-        while let Some(expression) = open.pop() {
-            let kind = &design.expression_node(expression).kind;
-            if let BodyExpressionKind::Path(path) = kind
-                && let Some(PomResolution::Declaration(read)) = design.path_node(*path).segments.last().map(|segment| segment.resolution)
-                && matches!(design.declaration_data(read).kind, DeclarationKind::Param(_))
-            {
-                params.push(read);
-            }
-            open.extend(walk.expression_children(kind));
-        }
-        params
+        self.expressions().into_iter().flat_map(|expression| ConstantReads::of(design, expression).module_params()).collect()
     }
 }
