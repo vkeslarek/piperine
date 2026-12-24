@@ -84,7 +84,7 @@ module Top() { signal clk: Bit; signal d: Bit<u8> = 3; signal q: Bit<u8>; let c 
 
 Each design ran with its own prints and with every potential, carrier and `let` named; records, time points and values at equal instants were compared. The binary is the lane's, which has none of the fixes above.
 
-- **Done:** 46 pairs, 41 of them with something to compare: ten runs of designs written for the search (`Tracked`, disciplines without flow, `settle`, `cross`, `dc`, `op`), 13 cases of `cases/execution`, 11 of `cases/behavior`, four integrated projects, two benches of `operators/reactions.msl`. 36 gave the same.
+- **Done:** 46 pairs, 41 of them with something to compare: 11 runs of designs written for the search (`Tracked`, disciplines without flow, `settle`, `cross`, `dc`, `op`), 13 cases of `cases/execution`, 11 of `cases/behavior`, four integrated projects, two benches of `operators/reactions.msl`. 36 gave the same.
 - **Different:** five. EX-1 in three (`17-landings.msl` among them). EX-6 in one. In one a `let` out of the fused unit moved the time points alone, with equal records and values. No other wrong value was found.
 - **Nothing to compare:** `16-constant-crossing.msl` (EX-5), an `ac` run whose prints name a discrete net (`E0801`), `pwm_filter` and `state_machine` (their ports wait for a host, `E0187`), and `20-files.msl`, whose table the CSV writer refuses in both runs ("holds a plain value where the other rows hold composite ones").
 - **Not done:** 16 benches of `piperine-parity/tests` (`events`, `wraps`, `fixes`, `nets`, `bundles`, `explicit`) and all the ngspice twins.
