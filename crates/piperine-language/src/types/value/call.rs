@@ -234,7 +234,7 @@ impl ExpressionTyping<'_, '_> {
         };
         self.require_visible_at(callee, function);
         self.function_arguments_fit(callee, function)?;
-        if let Some(typed) = self.engine_method_by_path(expr, callee, function, args) {
+        if let Some(typed) = self.method_as_the_dot(expr, callee, function, args) {
             return typed;
         }
         // `include_str` is typed by its own rules, not as a call of its declaration (§20)

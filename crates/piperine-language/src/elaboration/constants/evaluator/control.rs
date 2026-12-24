@@ -869,6 +869,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         let Some(instantiation) = self.types.instantiation(expr).cloned() else { return Ok(None) };
         // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
         let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation))?;
+        // an associated function of a generic `impl` with parameters of its own reads both (§3.8.5)
+        let substitution = match self.types.callee(expr) {
+            Some(Callee::Function(function)) => self.method_own_substitution(expr, function, Some(substitution.clone())).unwrap_or(substitution),
+            _ => substitution,
+        };
         Ok(Some(self.set_substitution(substitution)))
     }
 

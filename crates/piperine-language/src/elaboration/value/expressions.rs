@@ -813,6 +813,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)
             && self.state.design.declaration_data(function).generics_span.is_some()
+            && !self.is_generic_impl_item(function)
         {
             // a generic `extern` function types like any generic function but has no body to instantiate: its call is
             // refused by name until the feature that runs it (`params-and-io`: `parse_table`, `parse_hex`, `table_model`)
@@ -840,7 +841,9 @@ impl ValueLowering<'_, '_, '_> {
             && self.is_generic_impl_item(function)
             && let Some(recorded) = self.state.types.instantiation(expr).cloned()
         {
-            let values = recorded.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+            // its own parameters after those of the `impl`, as for a generic method (§3.8.5)
+            let own = self.state.types.method_arguments(expr).map(<[_]>::to_vec).unwrap_or_default();
+            let values = recorded.arguments.iter().chain(&own).map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
             let slots = self.call_slots(expr);
             if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &values, &origin) {
                 return inlined;

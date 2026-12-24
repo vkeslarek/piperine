@@ -117,7 +117,7 @@ impl StageInference<'_, '_> {
                 bindings.bind(parameter.declaration, outer.folded_value(self.types, argument));
             }
         }
-        if let Some(Callee::Method(function)) = self.types.callee(expr) {
+        if let Some(Callee::Method(function) | Callee::Function(function)) = self.types.callee(expr) {
             self.bind_method_arguments(expr, function, &outer, &mut bindings);
         }
         self.environment_of(bindings)
