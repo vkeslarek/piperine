@@ -129,6 +129,7 @@ impl<'s> Inference<'s> {
                 _ => true,
             },
             (CheckedType::Array(declared, _), CheckedType::Array(given, _)) => self.agrees(declared, given),
+            (CheckedType::Carrier { nature, value: declared }, CheckedType::Carrier { nature: given_nature, value: given }) => (nature == given_nature || self.owns(*nature)) && self.agrees(declared, given),
             (CheckedType::Tuple(declared), CheckedType::Tuple(given)) => declared.len() == given.len() && declared.iter().zip(given).all(|(declared, given)| self.agrees(declared, given)),
             (CheckedType::Struct(declared), CheckedType::Struct(given)) | (CheckedType::Enum(declared), CheckedType::Enum(given)) => {
                 declared.declaration == given.declaration
@@ -625,7 +626,7 @@ impl GenericsSolver<'_, '_> {
                 if self.expressions().generic_function_named(*value).is_some() {
                     continue;
                 }
-                if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
+                if self.callable_bound_of(declared).is_some() || (Self::closed(declared, &known) && !self.mentions_open_parameter(declared, inference)) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
                     continue;
                 }
                 if let BodyExpressionKind::Array(items) = &self.state.design.expression_node(*value).kind {
@@ -638,15 +639,31 @@ impl GenericsSolver<'_, '_> {
                 if self.modules().is_bundle_type(declared) {
                     self.modules().note_bundle_position(*value);
                 }
-                let array_of_carriers = matches!(declared, CheckedType::Array(..)) && (declared.is_carrier_element() || self.modules().takes_reference(declared.innermost()));
-                let found = if array_of_carriers || self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
-                if let Some(found) = found {
+                if let Some(found) = self.argument_type(declared, *value) {
                     inference.unify(declared, &found);
                     if stage == ArgumentStage::Lifted {
                         lifted.push((declared.clone(), found));
                     }
                 }
             }
+        }
+    }
+
+    /// The type the argument `value` meets the written type `declared` of its parameter with (§3.1.6, §3.8.7): where `declared` names a
+    /// reference (`Bit<T>`, `[Bit<T>; N]`, `N: Discrete<T>`, one that may be left out), the type of the reference `value` names, else
+    /// the type it is read as. A plain `T` names no reference: a carrier given for it is the value it holds.
+    pub(in crate::types) fn argument_type(&mut self, declared: &CheckedType, value: BodyExpressionId) -> Option<CheckedType> {
+        let design = self.state.design;
+        let left_out = declared.optional_payload(design);
+        let reference = left_out.unwrap_or(declared);
+        if !reference.is_carrier_element() && !self.modules().takes_reference(reference.innermost()) {
+            return self.expressions().infer(value);
+        }
+        let found = self.modules().infer_carrier(value)?;
+        // a parameter that may be left out takes the reference itself (§3.2.8)
+        match left_out {
+            Some(_) if found.is_carrier_element() => CheckedType::optional(design, found),
+            _ => Some(found),
         }
     }
 
@@ -687,7 +704,7 @@ impl GenericsSolver<'_, '_> {
             if !self.mentions_open_parameter(declared, inference) || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
-            if let Some(given) = self.expressions().infer(arg.value) {
+            if let Some(given) = self.argument_type(declared, arg.value) {
                 inference.unify(declared, &given);
             }
         }
@@ -707,7 +724,9 @@ impl GenericsSolver<'_, '_> {
                 && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
             {
                 // a generic function's name is the instance the bound's parameters pick; its result gives the open one
-                self.expressions().generic_function_for(arg.value, function, parameters, None)
+                let given = self.expressions().generic_function_for(arg.value, function, parameters, None);
+                self.function_value_fixes_literals(&expected, given.as_ref(), inference);
+                given
             } else if generic.is_none() && !self.mentions_open_parameter(&expected, inference) && self.named_function_misses_bound(arg.value, declared, &expected) {
                 // the bound's own type stands for it, so the parameter is not reported as open too
                 Some(expected.clone())
@@ -743,9 +762,12 @@ impl GenericsSolver<'_, '_> {
 
     /// A function value of any form (a field read, a tuple part, an `if` that chooses one) fixes the open literals the bound
     /// carries, as a function's name checked against the bound does: `fold(0.0, (t.0))` with `t.0` an `fn(f64, f64) -> f64` reads
-    /// the `0.0` as an `f64` (§1.4.4, §22.10). Met only where the two agree; a function value that does not is the bound's `E0187`.
+    /// the `0.0` as an `f64` (§1.4.4, §22.10). A result the function value is still to give (`U` of `map`) leaves the parameters to be met
+    /// alone. Met only where the two agree; a function value that does not is the bound's `E0187`.
     fn function_value_fixes_literals(&mut self, expected: &CheckedType, given: Option<&CheckedType>, inference: &Inference<'_>) {
-        let Some(given @ CheckedType::Fn(..)) = given else { return };
+        let (Some(given @ CheckedType::Fn(_, result, _)), CheckedType::Fn(parameters, wanted, capture)) = (given, expected) else { return };
+        let wanted = if self.mentions_open_parameter(wanted, inference) { result } else { wanted };
+        let expected = &CheckedType::Fn(parameters.clone(), wanted.clone(), capture.clone());
         if self.mentions_open_parameter(expected, inference) || !self.state.literals.takes_as(given, expected) {
             return;
         }
@@ -831,6 +853,10 @@ impl GenericsSolver<'_, '_> {
             }
             // a result that cannot be the expected type is the mismatch of the position, not a parameter left open
             if !inference.agrees(result, &expected) && !expected.has_param() {
+                // the operator the call is an operand of says whether it takes what the call gives
+                if self.state.values.is_offered_its_type(expr) {
+                    return;
+                }
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.expressions().mismatch(file, span, &expected, result);
                 return;
@@ -858,6 +884,8 @@ impl GenericsSolver<'_, '_> {
             }),
             // an array teaches its length too: `[T; N]` with `T` found still has `N` to learn
             CheckedType::Array(element, length) => self.mentions_open_parameter(element, inference) || matches!(length, Length::Generic(ConstTerm::Param(parameter)) if inference.open().iter().any(|open| open.declaration == *parameter)),
+            // `Bit<T>` holds a `T`; the carrier of a nature parameter (`N: Discrete<u8>`) is of that parameter too
+            CheckedType::Carrier { nature, value } => inference.open().iter().any(|open| open.declaration == *nature) || self.mentions_open_parameter(value, inference),
             CheckedType::Tuple(items) => items.iter().any(|item| self.mentions_open_parameter(item, inference)),
             CheckedType::Fn(params, result, _) => params.iter().any(|param| self.mentions_open_parameter(param, inference)) || self.mentions_open_parameter(result, inference),
             _ => false,
@@ -958,7 +986,8 @@ impl GenericsSolver<'_, '_> {
             let Some(found) = found else { continue };
             // a parameter of the method's own the call has not given yet (`U` of `fn tie<U>(self, p: P2<T, U>)` in an `impl<T>`)
             // stands for a fresh variable: it takes what the argument holds there, and only the parameters given meet
-            let wanted = self.substitute(substitution, declared).with_open_parameters_from(&found);
+            // a reference was found as the value it holds, so it meets the value its parameter's reference holds
+            let wanted = self.substitute(substitution, declared).read_value().with_open_parameters_from(&found);
             if self.state.literals.takes_as(&found, &wanted) {
                 // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
                 let _met = self.state.literals.meet(&found, &wanted);
@@ -974,10 +1003,11 @@ impl GenericsSolver<'_, '_> {
             return Some(());
         }
         for (declared, arg) in params.iter().zip(args) {
-            if !declared.has_param() || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
+            let names_a_parameter = declared.has_param() || self.mentions_open_parameter(declared, inference);
+            if !names_a_parameter || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
-            let Some(found) = self.expressions().infer(arg.value) else { continue };
+            let Some(found) = self.argument_type(declared, arg.value) else { continue };
             if !inference.agrees(declared, &found) {
                 let (file, span) = (self.file_of_expression(arg.value), self.state.design.expression_node(arg.value).span);
                 let message = format!("mismatched types: expected `{}`, found `{}`", declared.name(self.state.design), found.name(self.state.design));

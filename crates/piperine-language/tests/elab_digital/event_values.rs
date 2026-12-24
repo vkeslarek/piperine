@@ -159,6 +159,67 @@ fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
 }
 
 #[test]
+fn an_or_pattern_takes_an_event_from_one_part_of_the_value() {
+    // §1.6.8 with Appendix B.2.1, row 4: which event a guard waits for is structure, so alternatives that take the name from different
+    // parts are `E0188`, whether the run or a constant decides between them; alternatives that take it from one part name that event
+    let function = |choice: &str| format!("fn pick(c: Bit, s: bool) -> Event {{ let p = (s, c.rise(), c.fall()); {choice} }}\n");
+    for choice in ["match p { (true, e, _) | (_, _, e) => e }", "let ((true, e, _) | (_, _, e)) = p; e", "if let (true, e, _) | (false, _, e) = p { e } else { c.changed() }"] {
+        for head in ["pick(clk, en)", "pick(clk, true)"] {
+            let found = SourceElaboration::run(&Head::source(&function(choice), head), "M").expect_err(choice);
+            assert_eq!(SourceElaboration::codes(&found), ["E0188"], "{choice} {head}");
+            assert!(found[0].diagnostic.message.contains("different parts of the value"), "{choice}: {}", found[0].diagnostic.message);
+        }
+    }
+    let one_part = Head::reaction(&function("match p { (true, _, e) | (_, _, e) => e }"), "pick(clk, en)");
+    let fall = Head::reaction("", "clk.fall()");
+    assert_eq!(EventValueSource::events(&one_part), EventValueSource::events(&fall));
+}
+
+#[test]
+fn an_or_pattern_of_a_module_body_let_takes_an_event_from_one_part_of_the_value() {
+    // as in a function (Appendix B.2.1, row 4), of a `let` of the module body (§8.2.13): alternatives that take the name from one part
+    // name its event, and from different parts are `E0188`
+    let source = |pattern: &str| {
+        format!("module Top(in clk: Bit, out q: Bit = false) {{ wide: bool = true; let {pattern} = (wide, clk.rise(), clk.fall()); }}\ndigital for Top {{ on e {{ q <- true; }} }}\n")
+    };
+    let printed = EventValueSource::printed(&source("((true, _, e) | (_, _, e))"));
+    let written = EventValueSource::printed("module Top(in clk: Bit, out q: Bit = false) { }\ndigital for Top { on clk.fall() { q <- true; } }\n");
+    assert_eq!(EventValueSource::events(&printed), EventValueSource::events(&written));
+    let found = SourceElaboration::run(&source("((true, e, _) | (_, _, e))"), "Top").expect_err("different parts");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"]);
+    assert!(found[0].diagnostic.message.contains("different parts of the value"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
+fn every_pattern_of_a_module_body_let_names_the_event_of_its_part() {
+    // §13 rule 8 with §1.6: `e` is the rise wherever the pattern takes it from; a value no name takes places no watched event
+    let items = "struct Q { up: Event, down: Event }\n";
+    let source = |written: &str, head: &str| format!("{items}module Top(in clk: Bit, out q: Bit = false) {{ {written} }}\ndigital for Top {{ on {head} {{ q <- true; }} }}\n");
+    let rise = EventValueSource::printed(&source("", "clk.rise()"));
+    let edges = "Q { up: clk.rise(), down: clk.fall() }";
+    for (written, head) in [
+        (format!("let Q {{ up: e, .. }} = {edges};"), "e"),
+        ("let [e, _] = [clk.rise(), clk.fall()];".to_string(), "e"),
+        ("let whole @ (e, _) = (clk.rise(), clk.fall());".to_string(), "e"),
+        ("let whole @ (e, _) = (clk.rise(), clk.fall());".to_string(), "whole.0"),
+        ("let _ = clk.fall(); let e @ _ = clk.rise();".to_string(), "e"),
+    ] {
+        let printed = EventValueSource::printed(&source(&written, head));
+        assert_eq!(EventValueSource::events(&printed), EventValueSource::events(&rise), "{written} {head}");
+    }
+}
+
+#[test]
+fn an_event_a_pattern_takes_in_generation_is_the_one_of_its_iteration() {
+    // §8.2.23: outside the loop `e[1]` is the event of iteration 1, as with a plain `let`
+    let source = |written: &str| format!("module Top() {{ signal n: Bit<u8> = 0; for i in 0..2 {{ let {written}; }} }}\ndigital for Top {{ on e[1] {{ n <- 1; }} }}\n");
+    let plain = EventValueSource::printed(&source("e = at(1n * (i as f64 + 1.0))"));
+    let taken = EventValueSource::printed(&source("(e, _) = (at(1n * (i as f64 + 1.0)), 0u8)"));
+    assert_eq!(EventValueSource::events(&plain).len(), 1, "{plain}");
+    assert_eq!(EventValueSource::events(&taken), EventValueSource::events(&plain));
+}
+
+#[test]
 fn an_event_held_in_a_reaction_is_whether_it_fired() {
     // §13 rule 2: in a reaction body an `Event` reads as a `bool`, so one stored in a struct there is that `bool`, read once
     let source = "struct Pair { a: Event, b: Event }\n\

@@ -547,7 +547,7 @@ impl ExpressionTyping<'_, '_> {
             let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
             ImplCandidate { entry, function: *function, own: recv_ty.clone() }
         }).collect();
-        let taking = self.fitting(&given, &candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions));
+        let taking = self.candidates_taking(&candidates, &given, &positions);
         match taking.as_slice() {
             [one] => ArgumentChoice::Chosen(one.function),
             [] => ArgumentChoice::Untaken(items[0]),
@@ -688,24 +688,43 @@ impl ExpressionTyping<'_, '_> {
     /// of `Tr<R>` read in `impl Tr<f32>`), a generic `impl`'s parameters what the receiver and the arguments give them, and a
     /// parameter still open after that (the method's own `U`) whatever the argument holds there.
     pub(super) fn accepts_arguments(&mut self, candidate: &ImplCandidate, given: &[CheckedType], positions: &[usize]) -> bool {
-        let Some((params, _)) = self.declared_signature(candidate.function) else { return false };
+        let Some(wanted) = self.wanted_by(candidate, given, positions) else { return false };
+        // an integer literal's open type is taken by a parameter whose integer type holds its values (§1.4.2)
+        given.iter().zip(&wanted).all(|(given, wanted)| {
+            // `given` holds what each argument reads, so a parameter that takes a reference is weighed by the value it holds
+            let wanted = wanted.read_value().with_open_parameters_from(given);
+            given.fits(&wanted) && self.state.literals.admits(given, &wanted)
+        })
+    }
+
+    /// Of the `candidates`, those that take the arguments `given` at `positions` ([`Self::accepts_arguments`]). Where one written for
+    /// the values and one written for references both do (`Tr<u8>` and `Tr<Bit<u8>>`), the arguments are their values.
+    pub(super) fn candidates_taking(&mut self, candidates: &[ImplCandidate], given: &[CheckedType], positions: &[usize]) -> Vec<ImplCandidate> {
+        let taking = self.fitting(given, candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, positions));
+        if taking.len() < 2 {
+            return taking;
+        }
+        let of_values: Vec<ImplCandidate> = taking.iter().filter(|candidate| self.wanted_by(candidate, given, positions).is_some_and(|wanted| !wanted.iter().any(CheckedType::is_carrier_element))).cloned().collect();
+        if of_values.is_empty() { taking } else { of_values }
+    }
+
+    /// The types the function of `candidate` wants of the arguments `given` at `positions`, under what the receiver and the arguments
+    /// give its parameters. `None` when it has no parameter at one of them.
+    fn wanted_by(&mut self, candidate: &ImplCandidate, given: &[CheckedType], positions: &[usize]) -> Option<Vec<CheckedType>> {
+        let (params, _) = self.declared_signature(candidate.function)?;
         // a function with no `self` (`SA::mk(x)`) reads its receiver as the candidate's self type and takes every argument
         let (own, wanted) = if self.takes_self(candidate.function) {
-            let Some((own, wanted)) = params.split_first() else { return false };
+            let (own, wanted) = params.split_first()?;
             (own.clone(), wanted.to_vec())
         } else {
             (candidate.own.clone(), params)
         };
         let wanted: Vec<CheckedType> = positions.iter().filter_map(|position| wanted.get(*position).cloned()).collect();
         if wanted.len() != given.len() {
-            return false;
+            return None;
         }
         let substitution = self.candidate_substitution(candidate, &own, &wanted, given);
-        // an integer literal's open type is taken by a parameter whose integer type holds its values (§1.4.2)
-        given.iter().zip(&wanted).all(|(given, wanted)| {
-            let wanted = substitution.apply(wanted).with_open_parameters_from(given);
-            given.fits(&wanted) && self.state.literals.admits(given, &wanted)
-        })
+        Some(wanted.iter().map(|wanted| substitution.apply(wanted)).collect())
     }
 
     /// What the parameters of the function of `candidate` stand for at the call, its `self` parameter declared as `own` and
@@ -727,10 +746,10 @@ impl ExpressionTyping<'_, '_> {
                 let mut inference = Inference::new(&signature);
                 // a literal receiver takes its width from an argument that has one (`impl_substitution`)
                 if candidate.own.is_open_integer() {
-                    given.iter().zip(wanted).filter(|(given, _)| !given.is_open_integer()).for_each(|(given, wanted)| inference.unify(wanted, given));
+                    given.iter().zip(wanted).filter(|(given, _)| !given.is_open_integer()).for_each(|(given, wanted)| inference.unify(&wanted.read_value(), given));
                 }
                 inference.unify(own, &candidate.own);
-                given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(wanted, given));
+                given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(&wanted.read_value(), given));
                 inference.found().clone()
             }
             _ => Substitution::new(),
@@ -979,7 +998,7 @@ impl ExpressionTyping<'_, '_> {
         let mut inference = Inference::new(&signature);
         for (position, given) in positions.iter().zip(&given) {
             if let Some(wanted) = wanted.get(*position) {
-                inference.unify(wanted, given);
+                inference.unify(&wanted.read_value(), given);
             }
         }
         values.iter().map(|value| inference.found().apply_value(value)).collect()
@@ -994,14 +1013,15 @@ impl ExpressionTyping<'_, '_> {
         Some(written.iter().map(|value| solved.apply_value(value)).collect())
     }
 
-    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the
-    /// type stays as it is for a receiver that is a type parameter, whose width the instantiation gives.
+    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of `receiver` (§2), and by the `WIDTH` of
+    /// `receiver` where that reads a parameter, which the instantiation gives.
     pub(super) fn settle_repr_width(&mut self, owner: DeclarationId, receiver: &CheckedType, ty: CheckedType) -> CheckedType {
         match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) if parameter == owner && !matches!(receiver, CheckedType::Param(_)) => match self.trait_typing().repr_levels(receiver) {
-                Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))),
-            },
+            CheckedType::Array(element, Length::Generic(ConstTerm::Width(held))) => {
+                let of = if *held == CheckedType::Param(owner) { receiver.clone() } else { *held };
+                let counted = if of.has_param() { None } else { self.trait_typing().repr_levels(&of) };
+                CheckedType::Array(element, counted.map_or_else(|| Length::Generic(ConstTerm::Width(Box::new(of))), |levels| Length::Fixed(u64::from(levels))))
+            }
             CheckedType::Enum(nominal) => {
                 let arguments = nominal.arguments.into_iter().map(|argument| match argument {
                     GenericValue::Type(held) => GenericValue::Type(self.settle_repr_width(owner, receiver, held)),

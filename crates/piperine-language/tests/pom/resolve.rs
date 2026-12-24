@@ -462,6 +462,49 @@ fn a_continuation_variable_of_a_model_shadows_the_core_one() {
 }
 
 #[test]
+fn a_name_the_alternatives_of_a_body_let_bind_is_one_name() {
+    // §1.6.8 with §8.2.11: each alternative binds the name, so it is defined once, by the declaration a read resolves to, that of the
+    // last alternative; the pattern keeps both as they are written
+    let design = PomSource::build("module M() { let ((a, _) | (_, a)) = (1, 2); let b = a; }");
+    assert!(PreludeDesign::with_code(&design, "E0330").is_empty(), "{:?}", design.diagnostics());
+    let module = design.module("M").expect("M");
+    let written: Vec<_> = module.lets()[0].bindings().iter().map(|binding| binding.declaration().id()).collect();
+    assert_eq!(written.len(), 2);
+    assert_eq!(module.named("a").map(|binding| binding.declaration().id()), Some(written[1]));
+    let PomResolution::Declaration(read) = NameResolutions::one(&design, "a")[0] else { panic!("`a` resolves to its declaration") };
+    assert_eq!(read, written[1]);
+    // a name twice in one alternative, whichever it is, and a name another item has stay `E0330`, reported once
+    for items in ["let ((a, a) | (a, _)) = (1, 2);", "let ((a, _) | (a, a)) = (1, 2);", "let a = 3; let ((a, _) | (_, a)) = (1, 2);", "let ((a, _) | (_, a)) = (1, 2); signal a: f64;"] {
+        let design = PomSource::build(&format!("module M() {{ {items} }}"));
+        assert_eq!(PreludeDesign::with_code(&design, "E0330").len(), 1, "{items}: {:?}", design.diagnostics());
+    }
+}
+
+#[test]
+fn a_path_in_the_pattern_of_a_body_let_is_no_member() {
+    // §1 rule 14: a plain identifier that names a unit struct, a unit variant or a constant is a path in a `let` of a module body too, so
+    // the module has no such name; `x @ p` and a name of no such item bind
+    let items = "struct U; enum E { A, B(u32) } use E::*; const ZERO: u32 = 0; fn g() {}\n";
+    let design = PomSource::build(&format!("{items}module M() {{ let (U, A, ZERO, g, B, x) = (1, 2, 3, 4, 5, 6); let (U, A) = (1, 2); let r = (U, A, ZERO, g, x); }}"));
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let module = design.module("M").expect("M");
+    for (name, item) in [("U", "U"), ("A", "E::A"), ("ZERO", "ZERO")] {
+        assert!(module.named(name).is_none(), "{name} names the item");
+        assert!(NameResolutions::resolutions(&design, name).iter().all(|path| path == &[NameResolutions::declaration(&design, item)]), "{name}");
+    }
+    for name in ["g", "x"] {
+        let bound = module.named(name).expect("a name of the module").declaration().id();
+        assert_eq!(NameResolutions::one(&design, name), [PomResolution::Declaration(bound)], "{name}");
+    }
+    assert!(module.named("B").is_some(), "a variant with fields is no path pattern");
+    // a member of the module or a variable of the `for` around hides the item, so the pattern binds
+    let hidden = PomSource::build(&format!("{items}module M() {{ signal U: f64; let (U, x) = (1, 2); }}"));
+    assert_eq!(PreludeDesign::with_code(&hidden, "E0330").len(), 1, "{:?}", hidden.diagnostics());
+    let variable = PomSource::build(&format!("{items}module M() {{ for U in 0..2 {{ let (U, x) = (1, 2); }} }}"));
+    assert!(variable.module("M").expect("M").named("U").is_some());
+}
+
+#[test]
 fn duplicate_member_name_is_e0330() {
     let src = "module M(a: Electrical, a: Electrical) { p: f64 = 1.0; signal p: f64; let q = 1; let q = 2; }\nmodule N() { x: f64; signal y: f64; signal z: f64; }\n";
     let design = PomSource::build(src);

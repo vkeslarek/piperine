@@ -75,10 +75,10 @@ impl<'d, 't> Elaboration<'d, 't> {
     fn width_read_by(&self, substitution: &Substitution, term: &ConstTerm) -> Option<i128> {
         match term {
             ConstTerm::Value(number) => Some(*number),
-            ConstTerm::Width(parameter) => match substitution.get(*parameter) {
-                Some(GenericValue::Type(given)) => self.level_count(given).map(i128::from),
-                _ => None,
-            },
+            ConstTerm::Width(ty) => {
+                let given = substitution.instantiate(&self.state.types, ty);
+                if given.has_param() { None } else { self.level_count(&given).map(i128::from) }
+            }
             ConstTerm::Given(given) => {
                 let given_type = |ty: &CheckedType| {
                     let ty = substitution.apply(ty);
