@@ -9,7 +9,7 @@ use piperine_device_fixtures::solver_devices::live_params::{Mute};
 
 use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, IntrospectValue};
 use piperine_solver::prelude::{
-    CircuitBuilder, CircuitInstance, AnalysisContext, DcAnalysisResult, TransientAnalysisOptions,
+    CircuitBuilder, CircuitInstance, AnalysisContext, DcAnalysisResult, StartItem, TransientAnalysisOptions,
 };
 
 // ── LIVE-04: unknown path fails loud with the path ──────────────────────────
@@ -67,6 +67,28 @@ fn idle_set_applies_to_the_next_analysis_run() {
     circuit.set("v1", "dc", ParamValue::Real(20.0)).expect("source set");
     let third = circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap();
     assert!((LiveDivider::middle_voltage(&third, &mid) - 15.0).abs() < 1e-9, "20·3k/4k = 15 V, got {}", LiveDivider::middle_voltage(&third, &mid));
+}
+
+// ── a node that starts at a param (§6 rule 6) ───────────────────────────────
+
+#[test]
+fn a_node_starts_each_run_at_the_value_its_param_holds_then() {
+    // the operating point of a transient holds the node at its initial value (§16), here the value of `v1.dc`
+    let (builder, mid) = LiveDivider::started_at("v1", "dc");
+    let mut circuit = builder.build().expect("build");
+    let first = LiveDivider::first_voltage(&mut circuit, &mid);
+    assert!((first - 10.0).abs() < 1e-9, "the node starts at the param's 10 V, got {first}");
+    // the same circuit, a new value: the second run starts at it, not at the 10 V the circuit was bound with
+    circuit.set("v1", "dc", ParamValue::Real(4.0)).expect("source set");
+    let second = LiveDivider::first_voltage(&mut circuit, &mid);
+    assert!((second - 4.0).abs() < 1e-9, "the node starts at the param's 4 V, got {second}");
+}
+
+#[test]
+fn a_node_that_starts_at_no_param_is_refused_by_name() {
+    let (builder, _) = LiveDivider::started_at("r2", "bogus");
+    let refused = builder.build().err().expect("no pin holds the param").to_string();
+    assert!(refused.contains("a node starts at the param `r2.bogus`: no device pin holds that param"), "{refused}");
 }
 
 // ── LIVE-06/09: scheduled sets land on breakpoints mid-transient ─────────────
@@ -179,6 +201,26 @@ fn device_introspect_returns_none_for_an_unknown_label() {
 struct LiveDivider;
 
 impl LiveDivider {
+    /// The divider of 10 V over two resistors of 1 kohm whose node `mid` starts at the value of the param `param` of `instance`.
+    fn started_at(instance: &str, param: &str) -> (CircuitBuilder, AnalogReference) {
+        let mut b = CircuitBuilder::new("started");
+        let gnd = b.ground();
+        let top = b.node("top");
+        let mid = b.node("mid");
+        CircuitBuilding::add_voltage_source(&mut b, "v1", 10.0, &top, &gnd);
+        CircuitBuilding::add_resistor(&mut b, "r1", 1000.0, &top, &mid);
+        CircuitBuilding::add_resistor(&mut b, "r2", 1000.0, &mid, &gnd);
+        b.start(StartItem::Node(mid.clone()), instance, param);
+        (b, mid)
+    }
+
+    /// The voltage of `mid` at the first point of a transient of `circuit`.
+    fn first_voltage(circuit: &mut CircuitInstance, mid: &AnalogReference) -> f64 {
+        let mut transient = circuit.transient(TransientAnalysisOptions::new(1e-6, 0.5e-6), AnalysisContext::default()).unwrap();
+        let result = transient.solve().unwrap();
+        result.iter().next().expect("the point at time 0").get_node(&CircuitBuilding::node_id(mid)).unwrap()
+    }
+
     /// 10 V source over r1 (top→mid) and r2 (mid→gnd): v(mid) = 10·r2/(r1+r2).
     fn divider(r1: f64, r2: f64) -> (CircuitInstance, AnalogReference) {
         let mut b = CircuitBuilder::new("divider");

@@ -114,7 +114,8 @@ impl DigitalSolverAdapter {
     /// The discrete side of `digital` for the analysis whose linkages are `analyses` (`AnalysisDc`,
     /// `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`, and `AnalysisDcSweep` beside `AnalysisDc` at a point of a DC
     /// sweep): each of their globals holds at the start.
-    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analyses: &[LinkageKind]) -> Result<DigitalSolverAdapter> {
+    pub(crate) fn new(mut digital: EngineDigital, bound: &BindBound, analyses: &[LinkageKind]) -> Result<DigitalSolverAdapter> {
+        bound.start_engine(&mut digital);
         let names: &NameMap = &bound.names;
         let written = |net: DigitalNetId| {
             bound

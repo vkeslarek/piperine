@@ -415,10 +415,9 @@ impl<'a> DcSolver<'a> {
     /// a node with neither starts from zero.
     fn start_values(circuit: &CircuitInstance, context: &AnalysisContext) -> Vec<InitialValue<AnalogReference, f64>> {
         let mut start = context.nodeset.clone();
-        let bound = &circuit.abi;
-        for hold in &bound.holds {
+        for hold in circuit.abi.start_holds() {
             if !start.iter().any(|given| given.reference == hold.reference) {
-                start.push(InitialValue { reference: hold.reference.clone(), value: hold.value });
+                start.push(InitialValue { reference: hold.reference, value: hold.value });
             }
         }
         start

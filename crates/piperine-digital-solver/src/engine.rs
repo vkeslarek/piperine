@@ -448,6 +448,14 @@ impl EngineDigital {
         self.store.seed(net, bytes);
     }
 
+    /// Makes `bytes` what `net` starts the next analysis at (`start`), in place of the initial value it was bound with: that of a
+    /// carrier that starts at a param's value (§5.1.5). An analysis that runs is not touched.
+    pub fn set_initial_value(&mut self, net: DigitalNetId, bytes: &[u8]) {
+        let held = &mut self.plan.nets[net.0 as usize].initial_value;
+        held.clear();
+        held.extend_from_slice(bytes);
+    }
+
     /// Marks the carrier `net` as holding no value yet, so the host's write that starts the run is
     /// its initial value (§5.3, D8): a change whatever the bytes, `PREVIOUS` the same bytes. Only
     /// before the first instant.

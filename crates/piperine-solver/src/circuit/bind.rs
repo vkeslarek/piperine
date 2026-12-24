@@ -34,6 +34,7 @@ use piperine_digital_solver::tick::{DigitalTick, Due, TickResolution};
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::circuit::result::Result;
+use crate::circuit::starts::{BoundStarts, StartDeclaration};
 use crate::protocol::{AnalogCopySlot, EventNetId, SampleIndex, AcceptedSolution, SideObservation, ObservationKind};
 
 /// What a netlist hands to one `PORT` pin.
@@ -371,6 +372,8 @@ pub struct BindBound {
     pub names: NameMap,
     /// The continuous pins with `init`.
     pub holds: Vec<Hold>,
+    /// What starts at a value no pin gives.
+    pub(crate) starts: BoundStarts,
     /// The smallest non-zero `abstol` of the pins on each node.
     pub vntol: HashMap<NodeIdentifier, f64>,
     /// The flow `abstol` of the pins of each branch unknown that has one.
@@ -406,6 +409,8 @@ pub(crate) struct Recipe {
     pub arrays: Vec<ArrayDeclaration>,
     pub shared: Vec<(String, ParamValue)>,
     pub session: Vec<(String, ParamValue)>,
+    /// What starts at a value no pin gives.
+    pub starts: Vec<StartDeclaration>,
     pub resolution: f64,
     pub microsteps: usize,
     pub time_point_rule: TimePointRule,
@@ -435,7 +440,7 @@ impl BindBound {
     /// The nodes an operating point of a transient holds at their initial value (§16, H1): those with an `init`, but one
     /// the host forces from the start, which is at the voltage of the force.
     pub(crate) fn initial_holds(&self) -> Vec<Hold> {
-        self.holds.iter().filter(|hold| !self.analog.forced_nodes().any(|node| *node == hold.reference)).cloned().collect()
+        self.start_holds().into_iter().filter(|hold| !self.analog.forced_nodes().any(|node| *node == hold.reference)).collect()
     }
 
     /// Takes a host write already checked: one of the host's initial writes of every later analysis, in place of an
@@ -678,6 +683,8 @@ pub(crate) struct BindInput<'a> {
     pub shared: Vec<(String, ParamValue)>,
     /// Session parameters for `NAMED` globals.
     pub session: Vec<(String, ParamValue)>,
+    /// What starts at a value no pin gives.
+    pub starts: Vec<StartDeclaration>,
     pub netlist: &'a mut AnalogNetlist,
     pub resolution: f64,
     pub microsteps: usize,
@@ -975,7 +982,7 @@ impl Bind<'_> {
 
     /// Binds `input` to its two plans.
     pub(crate) fn run(input: BindInput<'_>) -> Result<BindBound> {
-        let BindInput { specs, arrays, shared, session, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
+        let BindInput { specs, arrays, shared, session, starts, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
         let mut shared_by_name: HashMap<String, ParamValue> = HashMap::new();
         for (name, seed) in shared {
             if shared_by_name.insert(name.clone(), seed).is_some() {
@@ -1005,7 +1012,9 @@ impl Bind<'_> {
             }
             instances.push(bind.instance(spec)?);
         }
-        bind.finish(instances, microsteps, time_point_rule)
+        let mut bound = bind.finish(instances, microsteps, time_point_rule)?;
+        bound.declare_starts(&starts)?;
+        Ok(bound)
     }
 
     /// The values `spec` gives, by prototype pin (P5: `Value.pin` means the same pin in every shape), in the order
@@ -1383,6 +1392,6 @@ impl Bind<'_> {
         }
         let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
-        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), sweep_solution: None, temperature: Vec::new(), microsteps, slice_layouts })
+        Ok(BindBound { analog, digital, names, holds, starts: BoundStarts::default(), vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), sweep_solution: None, temperature: Vec::new(), microsteps, slice_layouts })
     }
 }

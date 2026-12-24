@@ -19,6 +19,7 @@ pub use crate::circuit::builder::CircuitBuilder;
 pub use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
 pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
 pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
+pub use crate::circuit::starts::StartItem;
 
 // ── Run configuration ──────────────────────────────────────────────────────
 pub use crate::analyses::ac::AcSweepAnalysisOptions;

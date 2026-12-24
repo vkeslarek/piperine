@@ -347,6 +347,7 @@ impl CircuitInstance {
             for (net, bytes) in &targets {
                 bound.take_write(*net, bytes.clone());
             }
+            bound.follow_starts(&targets.iter().map(|(net, _)| *net).collect()).map_err(WriteRefusal::Failed)?;
         }
         let recipe = reshaped.then(|| self.recipe.clone());
         for (write, (_, seed)) in writes.iter().zip(targets) {
@@ -439,6 +440,7 @@ impl CircuitInstance {
         self.abi.write_checked(net, id, bytes.clone())?;
         // a param's value lives in the recipe, whichever call wrote it
         if self.abi.digital.plan().nets[id.0 as usize].param {
+            self.abi.follow_starts(&std::iter::once(id).collect())?;
             let holder = self.abi.names.params.iter().find(|(_, held)| **held == id).map(|(holder, _)| holder.clone());
             if let Some((path, param)) = holder {
                 return self.keep_value(&path, &param, value, bytes);
@@ -474,6 +476,7 @@ impl CircuitInstance {
             arrays: recipe.arrays,
             shared: recipe.shared,
             session: recipe.session,
+            starts: recipe.starts,
             netlist: &mut netlist,
             resolution: recipe.resolution,
             microsteps: recipe.microsteps,

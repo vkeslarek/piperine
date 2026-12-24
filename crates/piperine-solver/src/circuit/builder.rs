@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort};
 use crate::circuit::fused::FusedDevice;
+use crate::circuit::starts::{StartDeclaration, StartItem};
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::ground::GroundName;
 use crate::circuit::result::Result;
@@ -43,6 +44,8 @@ pub struct CircuitBuilder {
     arrays: Vec<ArrayDeclaration>,
     shared_params: Vec<(String, ParamValue)>,
     session_params: Vec<(String, ParamValue)>,
+    /// What starts at a value no pin gives.
+    starts: Vec<StartDeclaration>,
     resolution: f64,
     /// The bound on the microsteps of one instant of the digital engine.
     microsteps: usize,
@@ -66,6 +69,7 @@ impl CircuitBuilder {
             arrays: Vec::new(),
             shared_params: Vec::new(),
             session_params: Vec::new(),
+            starts: Vec::new(),
             resolution: piperine_digital_solver::tick::TickResolution::default().seconds_per_tick,
             microsteps: piperine_digital_solver::limits::DigitalLimits::default().max_delta_cycles,
             time_point_rule: TimePointRule::default(),
@@ -162,6 +166,14 @@ impl CircuitBuilder {
         self
     }
 
+    /// `item` starts every analysis at the value the param `param` of the instance at `instance` holds then, so a write of the param
+    /// moves the start of the next one. A net started whole has no pin that gives it an initial value; [`build`](Self::build)
+    /// refuses one that has, a param or a net no pin has and a value of another size.
+    pub fn start(&mut self, item: StartItem, instance: &str, param: &str) -> &mut Self {
+        self.starts.push(StartDeclaration { item, instance: instance.to_string(), param: param.to_string() });
+        self
+    }
+
     /// The session's tick length (the `RESOLUTION` global), seconds.
     pub fn resolution(&mut self, seconds_per_tick: f64) -> &mut Self {
         self.resolution = seconds_per_tick;
@@ -196,6 +208,7 @@ impl CircuitBuilder {
             arrays: std::mem::take(&mut self.arrays),
             shared: std::mem::take(&mut self.shared_params),
             session: std::mem::take(&mut self.session_params),
+            starts: std::mem::take(&mut self.starts),
             resolution: self.resolution,
             microsteps: self.microsteps,
             time_point_rule: self.time_point_rule,
@@ -208,6 +221,7 @@ impl CircuitBuilder {
             arrays: recipe.arrays.clone(),
             shared: recipe.shared.clone(),
             session: recipe.session.clone(),
+            starts: recipe.starts.clone(),
             netlist: &mut self.netlist,
             resolution: recipe.resolution,
             microsteps: recipe.microsteps,
