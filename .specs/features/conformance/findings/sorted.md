@@ -113,7 +113,7 @@ L122, L123 and L125 are refusals the queue also met (39, 43, 48). Their rows nam
 | `all-join` 90b7ab6aa | 765 of 769 | 137 of 139 |
 
 The pass on 90b7ab6aa is also the cold run of T59: the whole target from an empty compile cache, 148 tests, 24 min 1 s of wall time beside other builds,
-2 344 s of CPU time, 1.5 GB in the largest process, 1.8 GB of cache. The Verilator records made anew (5.032) are byte-equal to the committed ones, and the twins
+2 344 s of CPU time, 1.5 GB in the largest process, 1.8 GB of cache. The warm run after it gives the same failures in 12 min 54 s, 795 s of it user time. The Verilator records made anew (5.032) are byte-equal to the committed ones, and the twins
 `diode_iv` and `tran_rc` pass with their headers.
 
 That run built 198 designs. The guard counts 117, the 109 run cases and the 8 of expressions; the other 81 are those of the gallery tests, the twins, `unsettled` and
@@ -152,5 +152,5 @@ Every case or test that failed on one of them, with its entry:
 | every design refused by `rustc` in the first build | the embedded list of the ABI's sources lacked a new file | 315594f08 |
 | `library_rules::a_drive_before_the_analysis_is_an_initial_value` drove a `bool` port with an integer | `E0802` is right: the port takes a flag | this branch |
 | `library_rules::a_wait_for_a_change_makes_no_time_point` asked for the steps of the run with no wait | §23.1 W4: the solver lands on the edge, so the steps after it are its own; what the rule forbids is a `settle` there | this branch |
-| `abi-check` judged §3.2 before the entries, so a device that aborts in `current` was not named by its function | the check of §3.2 calls every entry; it runs last now | this branch |
+| `abi-check` judged §3.2 and §8.2 before the entries, so a device that aborts in `current` was not named by its function | both checks call every entry; they run last now | this branch |
 | `abi-kit.md` 1, 3, 5 | rules no test showed; none was broken | closed by the lane |

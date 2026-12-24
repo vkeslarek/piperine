@@ -141,9 +141,8 @@ impl LibraryConformance {
         LibraryConformance { device_types }
     }
 
-    /// Runs every check of every device type, in the order of the ABI's sections within a device type but for §3.2, which calls every entry and
-    /// comes last. Calls `starting` before each check and `finished` after
-    /// it; true when none failed. The hidden sections are told last and fail nothing.
+    /// Runs every check of every device type, in the order of the ABI's sections within a device type but for §3.2 and §8.2, which call every entry
+    /// and come last. Calls `starting` before each check and `finished` after it; true when none failed. The hidden sections are told last and fail nothing.
     pub fn run(&self, report: &mut dyn ConformanceSink) -> bool {
         let mut conforms = true;
         for device_type in &self.device_types {
