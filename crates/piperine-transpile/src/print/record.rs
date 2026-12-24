@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 
 use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream, ValueType};
-use piperine_plan::{RecordLayout, StatementPlan, PlanTarget};
+use piperine_plan::{RecordLayout, StatementPlan, PlanTarget, TraceLog};
 
 use crate::TranspileError;
 use crate::print::ExpressionPrinter;
@@ -24,6 +24,8 @@ pub struct RecordPrinter {
     written: Vec<String>,
     /// The stream each trace site of the owner's body writes, by site; empty for a function.
     traces: Vec<u32>,
+    /// Whether a loop of the body writes records: a trace then adds its record to the log of the evaluation (`TraceLog`).
+    logs: bool,
     /// Whether a commit has a place to go: the code of a reaction.
     commits: bool,
     /// The carrier and `min_after` of each commit printed so far, in printing order: the order
@@ -40,7 +42,7 @@ impl RecordPrinter {
 
     /// The printer of the record writes of an owner with no body: a function or a type item, which has none.
     pub(crate) fn of_function() -> RecordPrinter {
-        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), written: Vec::new(), traces: Vec::new(), commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
+        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), written: Vec::new(), traces: Vec::new(), logs: false, commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
     }
 
     /// The printer of the record writes of the code of `body`: its streams, trace sites and carriers, no commit.
@@ -50,6 +52,7 @@ impl RecordPrinter {
             streams: body.streams().to_vec(),
             written: body.streams().iter().map(|stream| body.stream_instance(&stream.name).1.to_string()).collect(),
             traces: body.traces().iter().map(|t| t.stream).collect(),
+            logs: body.repeats_traces(),
             commits: false,
             committed: RefCell::new(Vec::new()),
             finishes: Cell::new(false),
@@ -136,8 +139,9 @@ impl RecordPrinter {
     /// A trace (`emit` in `analog`, §19 rule 4): the record of its stream, its `BOOL` presence byte
     /// set and each value field written where the layout puts it, stored in the `traces_` buffer of
     /// the site; `terms` copies the buffer to the site's `TRACE` watch. A statement that does not
-    /// execute leaves the buffer empty, which is the empty record (ABI §6.6). The text fields stay
-    /// in the IR.
+    /// execute leaves the buffer empty, which is the empty record (ABI §6.6). In a body whose loops
+    /// write records it is added to the log instead, after the records written before it. The text
+    /// fields stay in the IR.
     pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, site: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
         let origin = fields
             .iter()
@@ -177,7 +181,12 @@ impl RecordPrinter {
         lines.push(format!("let mut record_ = [0u8; {}];", layout.trace_size()));
         lines.push("record_[0] = 1;".to_string());
         lines.extend(writes);
-        lines.push(format!("{}[{site}] = Some(record_.to_vec());", Self::TRACES));
+        lines.push(if self.logs {
+            let at = format!("{}:{}:{}", origin.file, origin.line, origin.column);
+            format!("{}.push({site}, &record_, {}, {at:?});", Self::TRACES, TraceLog::CAPACITY)
+        } else {
+            format!("{}[{site}] = Some(record_.to_vec());", Self::TRACES)
+        });
         Ok(lines.join("\n"))
     }
 
