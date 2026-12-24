@@ -47,8 +47,13 @@ fn each_param_of_a_chain_has_the_value_its_default_gives_over_the_one_before() {
 
 #[test]
 fn a_chain_of_params_is_classified_in_steps_in_line_with_its_length() {
-    // every param but the last fixes the body, for the default after it reads it: each is a key once, and none moves for another
-    let (_, steps) = LongChain::elaborated(&LongChain::of_params(LongChain::LINKS, ""));
+    // the last param fixes the body, for the generation reads it, and so does each one before it, for the default after it reads it:
+    // each is a key once, and none moves for another. Where nothing fixes the last one, none is a key (`live-param-defaults`)
+    let live = LongChain::of_params(LongChain::LINKS, "");
+    assert_eq!(LongChain::elaborated(&live).1, 0);
+    let fixed = live.replace("}\nanalog for R", &format!("    if p{} > 0.0 {{ signal q: Electrical; }}\n}}\nanalog for R", LongChain::LINKS));
+    let (ir, steps) = LongChain::elaborated(&fixed);
+    assert!(ir.instance_at("Top.r").expect("the resistor").body().params().iter().all(|param| param.structural));
     assert!((LongChain::LINKS..=2 * LongChain::LINKS).contains(&steps), "{steps} steps for {} params", LongChain::LINKS);
 }
 
