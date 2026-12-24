@@ -75,3 +75,14 @@ fn a_compound_assignment_of_an_analog_block_reads_the_place_before_its_right_ope
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("compound derivative", name, Coordinate::OperatingPoint), wanted, actual);
     }
 }
+
+#[test]
+fn a_ddx_of_a_higher_order_goes_through_a_closure_a_function_holds() {
+    // `closure_orders.msl` at 0.7 V: `x^3 / 2` through a closure called with a constant, whose second derivative is 3 x = 2.1 and whose
+    // third is 3; `x^3` through one called with `x`, and through `Option::map`, whose second is 6 x = 4.2
+    let rows = [("held", 2.1), ("third", 3.0), ("moving", 4.2), ("mapped", 4.2)];
+    let seen = RUN.operating_point("closure_orders.msl", "Top", &rows.map(|(name, _)| name));
+    for ((name, wanted), actual) in rows.into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure orders", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}
