@@ -141,6 +141,8 @@ pub enum Column {
     Param {
         /// Parameter net identifier in the digital plan.
         id: u32,
+        /// The path of the param.
+        path: String,
         /// Type used to decode the value.
         value_type: ValueType,
     },
@@ -664,7 +666,7 @@ impl Probe {
             }
             Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
+                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, path: path.clone(), value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
     }
