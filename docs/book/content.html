@@ -8023,10 +8023,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>piperine fmt</code></td><td>Formats the sources, keeping every comment.</td></tr>
 <tr><td><code>piperine clean</code></td><td>Removes what the tool wrote.</td></tr>
 <tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports, record streams, aliases and operating-point variables.</td></tr>
+<tr><td><code>piperine add</code>, <code>remove</code>, <code>tree</code>, <code>update</code></td><td>Keep the dependencies of the package (chapter 12).</td></tr>
+<tr><td><code>piperine repl [name]</code></td><td>Opens a shell on one run: set a param, run, read a value, go on.</td></tr>
 <tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td></tr>
+<tr><td><code>piperine &lt;name&gt;</code></td><td>Any other name runs the program <code>piperine-&lt;name&gt;</code> of your <code>PATH</code>: a command of your own.</td></tr>
 </tbody></table></div>
 
 <p><code>piperine --help</code> lists them, and <code>piperine --version</code> prints the version.</p>
+
+<p>There is also <code>piperine --list</code>, which lists them too, and after them the commands of your own.</p>
 
 <h3>A project, its benches and its runs</h3>
 
@@ -8153,6 +8158,8 @@ streams    = ["trip", "checks"]   # keep only these record streams
 params     = { "r1.r" = 2000.0 }  # set before the analysis
 csv        = "out/step.csv"       # the table, as a file
 plot       = "out/step.svg"       # the table, as a picture; not for op
+raw        = "out/step.raw"       # the table, as a raw file for ngspice
+raw_format = "ascii"              # binary | ascii; needs raw
 records    = "out/step.jsonl"     # the records, as a file
 all_checks = true                 # print the passing checks too
 reltol     = 1e-3                 # the solver's options, for every analysis:
@@ -8199,7 +8206,9 @@ z0         = 50.0                 # sp: the reference impedance, one or one per 
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
 <tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td></tr>
-<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as an SVG picture.</td></tr>
+<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td></tr>
+<tr><td><code>raw</code></td><td><code>--raw</code></td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>pss</code></td><td>Write the table to this file as an ngspice raw file.</td></tr>
+<tr><td><code>raw_format</code></td><td><code>--raw-format</code></td><td>with <code>raw</code></td><td>The form of the raw file: <code>binary</code>, the default, or <code>ascii</code>.</td></tr>
 <tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file.</td></tr>
 <tr><td><code>all_checks</code></td><td><code>--all-checks</code></td><td>all</td><td>Print the passing <code>checks</code> records too. A failing check always prints.</td></tr>
 <tr><td><code>reltol</code></td><td><code>--reltol</code></td><td>all</td><td>The relative tolerance of the solver, 1e-3 by default.</td></tr>
@@ -8426,7 +8435,10 @@ time         Step.vin    Step.vout
 <ul>
 <li><strong><code>--csv file</code></strong> writes the table as CSV: a header row with the column names, cells separated by commas, numbers written as on the terminal. In place of the table the command prints <code>wrote &lt;file&gt; (&lt;n&gt; rows)</code>.</li>
 <li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent. An operating point has nothing to plot.</li>
-<li><strong>Paths.</strong> A relative <code>csv</code> or <code>records</code> path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced.</li>
+<li><strong><code>--plot file.png</code></strong> writes the same picture as a PNG image of 800 by 480 pixels. The ending of the name chooses the form, and a name that ends in neither <code>.svg</code> nor <code>.png</code> is refused (P0010).</li>
+<li><strong><code>--plot -</code></strong> writes no file: it draws the curves in text, after the table. It is shown below.</li>
+<li><strong><code>--raw file</code></strong> writes the table as a raw file, the form ngspice and the wave viewers made for it read, and prints <code>wrote &lt;file&gt;</code> after the table. It has a section of its own below.</li>
+<li><strong>Paths.</strong> A relative <code>csv</code>, <code>plot</code>, <code>raw</code> or <code>records</code> path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced.</li>
 </ul>
 
 <p>Here is the step response of the RC project as a picture:</p>
@@ -8485,6 +8497,51 @@ wrote step.svg</pre>
 </svg>
 </figure>
 
+<p>When you only want to see the shape, and not keep a file, ask for the plot on the terminal:</p>
+
+<pre data-lang="sh">piperine run step --plot -</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --plot -" data-cli-project="rc" data-cli-lines="11-38">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1
+value
+1 +------------------------------------------------------------------------------------------------+
+  |*******************************************************************+++++++++++++++++++++++++++++|
+  |                                                     ++++++++++++++                             |
+  |                                           ++++++++++                                           |
+  |                                     ++++++                                                     |
+  |                                 ++++                                                           |
+  |                             ++++                                                               |
+  |                         ++++                                                                   |
+  |                     ++++                                                                       |
+  |                   ++                                                                           |
+  |                 ++                                                                             |
+  |                +                                                                               |
+  |              ++                                                                                |
+  |             +                                                                                  |
+  |           ++                                                                                   |
+  |          +                                                                                     |
+  |         +                                                                                      |
+  |       ++                                                                                       |
+  |      +                                                                                         |
+  |    ++                                                                                          |
+  |   +                                                                                            |
+  | ++                                                                                             |
+  |+                                                                                               |
+0 +------------------------------------------------------------------------------------------------+
+   0                                             time                                           5e-6
+* Step.vin
++ Step.vout</pre>
+
+<p>The table comes first, as always, and the page shows only what follows it. Each signal has a mark of its own, named under the frame: <code>*</code> is <code>Step.vin</code> and <code>+</code> is <code>Step.vout</code>. Where two curves cross one cell, the one printed later is on top, which is why the flat <code>Step.vin</code> ends where <code>Step.vout</code> reaches it. The text plot reads the same rows as the picture, joined by straight lines.</p>
+
 <p>A program writes the file itself. The three tabs save the table of <code>step</code> as <code>step.csv</code>:</p>
 
 <div class="ways">
@@ -8532,6 +8589,73 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
 6 rows</pre>
+
+<h3>A raw file for ngspice</h3>
+
+<p>A <strong>raw file</strong> is the file ngspice writes its results to: a short header that names each column, then the numbers. Many tools read it, ngspice itself and the wave viewers made for SPICE among them. <code>--raw file</code>, or the key <code>raw</code>, writes the table of a run in that form, so the result of a Piperine run opens in the tools you already have. The file is binary by default, which is small and exact. <code>--raw-format ascii</code> writes the same content as text you can read:</p>
+
+<pre data-lang="sh">piperine run step --raw step.raw --raw-format ascii</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --raw step.raw --raw-format ascii" data-cli-project="rc" data-cli-written="step.raw" data-cli-varies="Date: " data-cli-lines="1-17">Title: run step: transient, top Step
+Date: Thu Dec 24 14:22:30 2026
+Plotname: Transient Analysis
+Flags: real
+No. Variables: 3
+No. Points: 6
+Variables:
+	0	time	time
+	1	v(Step.vin)	voltage
+	2	v(Step.vout)	voltage
+Values:
+ 0	0.000000000000000e+00
+	1.000000000000000e+00
+	0.000000000000000e+00
+ 1	1.000000000000000e-06
+	1.000000000000000e+00
+	6.320927765548511e-01
+ 2	2.000000000000000e-06
+	1.000000000000000e+00
+	8.646682440797741e-01
+ 3	3.000000000000000e-06
+	1.000000000000000e+00
+	9.502192862946566e-01
+ 4	4.000000000000000e-06
+	1.000000000000000e+00
+	9.816885590513306e-01
+ 5	5.000000000000000e-06
+	1.000000000000000e+00
+	9.932652657781494e-01</pre>
+
+<p>The page shows the header and the first two of the six points. The title is the first line the run prints, and the date is the moment the file was written. Then come the <strong>vectors</strong>, which is the raw file's word for columns, and here are the rules of their names:</p>
+
+<ul>
+<li>The first vector is the <strong>scale</strong>: <code>time</code> for a <code>transient</code> or <code>pss</code> run, <code>frequency</code> for <code>ac</code> and <code>noise</code>, the swept param under its own name for <code>dc</code>. An operating point has no scale, and its file holds one point.</li>
+<li>A voltage is named <code>v(&lt;path&gt;)</code>, with the full path of the signal as the table prints it: <code>v(Step.vout)</code>. Its type is <code>voltage</code>.</li>
+<li>A current keeps the name the table gives it, <code>i(Step.r1)</code>, with the type <code>current</code>.</li>
+<li>Any other printed value keeps its name and has no type. A <code>bool</code> is written as 0 or 1, and a <code>Logic&lt;N&gt;</code> value as the number its bits spell, or as not-a-number when a bit is <code>x</code> or <code>z</code>. A composite value is one vector per leaf.</li>
+<li>In an <code>ac</code> run each value is one complex number, where the table has two columns, magnitude and phase.</li>
+</ul>
+
+<p>Two limits come from the format, which holds every value as a 64-bit float. Such a float has 53 bits for the digits, so an integer wider than 53 bits is rounded to the nearest float: a 64-bit counter is exact in the table and in the CSV file, and may be off in its last digits in the raw file. And a signal that holds text cannot be written at all: the run is refused (P0010) and names the signal.</p>
+
+<p>Four analyses have no raw file: <code>tf</code>, <code>pz</code>, <code>sens</code> and <code>sp</code>. Their results are not columns over one scale, and <code>raw</code> on such a run is refused with P0010. <code>raw_format</code> without <code>raw</code> is refused too.</p>
+
+<p>Now load the file in ngspice. Start <code>ngspice</code> in the project directory and type two commands at its prompt:</p>
+
+<pre data-lang="text">load step.raw
+print v(step.vout)</pre>
+
+<p>ngspice answers the second one with the vector:</p>
+
+<pre data-lang="text" data-ngspice-output="load step.raw|print v(step.vout)" data-ngspice-file="step.raw">Index  v(step.vout)
+0  0.000000e+00
+1  6.320928e-01
+2  8.646682e-01
+3  9.502193e-01
+4  9.816886e-01
+5  9.932653e-01</pre>
+
+<p>These are the six values of the table above, read from the file. ngspice folds names to lower case, so you ask for <code>v(step.vout)</code>. From here everything ngspice does with a result of its own works: <code>plot</code>, <code>meas</code>, <code>fourier</code>, or a comparison with a vector of an ngspice run of the same circuit.</p>
 
 <h3>Params for one run</h3>
 
@@ -8851,6 +8975,77 @@ PASS step (1 checks)
 <p><strong><code>piperine fmt</code></strong> rewrites in place every <code>.msl</code> file under <code>src/</code> and <code>benches/</code> whose layout differs from the standard one, and prints <code>formatted &lt;path&gt;</code> for each; given file names, it formats those only. Every comment you wrote is kept, in its place. <code>piperine fmt --check</code> writes nothing, prints <code>would format &lt;path&gt;</code> for each file that differs and fails if there is one, which is the line for a CI job. A file that does not parse is reported and left untouched.</p>
 
 <p><strong><code>piperine clean</code></strong> removes the project's <code>target</code> directory and prints <code>removed target</code>, or <code>nothing to remove</code>. With <code>--cache</code> it also removes the cache of compiled designs, which is shared by all your projects. It removes nothing else.</p>
+
+<h3>A shell on a run: <code>piperine repl</code></h3>
+
+<p><code>piperine run</code> runs once and ends. <code>piperine repl</code> opens a run and waits for you: you set a param, run, read a value, move the stop and go on, all on one compiled design. The word is old: a <strong>REPL</strong> is a read, evaluate, print loop, a shell that answers one line at a time. At a terminal each line is asked for with the prompt <code>piperine&gt;</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Line</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>open &lt;run&gt;</code></td><td>Opens a run of the manifest, in place of the one that is open. <code>piperine repl &lt;run&gt;</code> opens one at the start.</td></tr>
+<tr><td><code>set &lt;path&gt;=&lt;value&gt;</code></td><td>Sets a param, as <code>--param</code> does.</td></tr>
+<tr><td><code>run</code></td><td>Runs to the stop, printing the records and then the table.</td></tr>
+<tr><td><code>continue &lt;stop&gt;</code></td><td>Moves the stop of a finished transient and runs on from where it is. Only the new rows are printed.</td></tr>
+<tr><td><code>print &lt;path&gt;</code></td><td>The value of a signal at the instant the run is at.</td></tr>
+<tr><td><code>info</code></td><td>The tables of <code>piperine info</code> for the open run.</td></tr>
+<tr><td><code>quit</code></td><td>Ends the shell. The end of the input does the same.</td></tr>
+</tbody></table></div>
+
+<p>The lines can also come from a file, which makes a session you can repeat. Here is one on the RC project, in the file <code>session.txt</code>: it doubles the resistor, runs the 5&nbsp;µs of the run, reads the output, and then goes on to 10&nbsp;µs:</p>
+
+<pre data-lang="text">set r1.r=2e3
+run
+print vout
+continue 10e-6
+print vout
+quit</pre>
+
+<pre data-lang="sh">piperine repl step < session.txt</pre>
+
+<pre data-lang="text" data-cli-output="piperine repl step" data-cli-project="rc" data-cli-stdin="set r1.r=2e3|run|print vout|continue 10e-6|print vout|quit">run step: transient, top Step
+@1.386265e-6 Step.mon trip v=5.000000e-1
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  3.934512e-1
+2.000000e-6  1.000000e0  6.321059e-1
+3.000000e-6  1.000000e0  7.768638e-1
+4.000000e-6  1.000000e0  8.646628e-1
+5.000000e-6  1.000000e0  9.179199e-1
+vout = 9.179199e-1
+time         Step.vin    Step.vout
+6.000000e-6  1.000000e0  9.502045e-1
+7.000000e-6  1.000000e0  9.697991e-1
+8.000000e-6  1.000000e0  9.816831e-1
+9.000000e-6  1.000000e0  9.888908e-1
+1.000000e-5  1.000000e0  9.932641e-1
+vout = 9.932641e-1</pre>
+
+<p>Read it line by line. The first line of the output is the answer to opening <code>step</code>. <code>set</code> prints nothing. <code>run</code> prints the record and the table: with 2&nbsp;kΩ the time constant is 2&nbsp;µs, so the output crosses 0.5&nbsp;V at 1.386&nbsp;µs, twice as late as before, and has reached 0.918&nbsp;V at the stop. <code>print vout</code> reads that last value. <code>continue 10e-6</code> does not start again: it prints only the five new rows, and the design was compiled once for the whole session.</p>
+
+<p>A line that fails is reported on the error output, and the shell goes on to the next line. The command exits with 1 when any line failed, and with 0 otherwise. A sweep, a Monte Carlo run or a search is not one session, so <code>open</code> refuses such a run and tells you to use <code>piperine run</code>.</p>
+
+<h3>Commands of your own</h3>
+
+<p>When <code>piperine</code> is given a name that is none of its commands, it looks in the directories of your <code>PATH</code> for a program called <code>piperine-&lt;name&gt;</code> and runs it. Everything you wrote after the name goes to the program as its arguments, and the exit code of the program is the exit code of the command. This is how a team adds a command without changing the tool: a script for its lint rules, its report, its release.</p>
+
+<p>The program is told where the project is. Inside a project, the variable <code>PIPERINE_ROOT</code> of its environment holds the directory of the nearest <code>Piperine.toml</code>, found as every command finds it. Outside a project the variable is not set. Here is a command that counts the source files of a project. It is a shell script, kept in the directory <code>tools</code> of the RC project:</p>
+
+<!-- cli-file: rc/tools/piperine-count -->
+<pre data-lang="sh">#!/bin/sh
+# piperine-count: how many .msl files the project has.
+count=$(ls "$PIPERINE_ROOT"/src/*.msl "$PIPERINE_ROOT"/benches/*.msl | wc -l)
+echo "$count .msl files in $(basename "$PIPERINE_ROOT")"</pre>
+
+<p>Make the file executable and put its directory in the <code>PATH</code>. Then it is a command:</p>
+
+<pre data-lang="sh">chmod +x tools/piperine-count
+PATH="$PWD/tools:$PATH"
+piperine count</pre>
+
+<pre data-lang="text" data-cli-output="piperine count" data-cli-project="rc" data-cli-path="tools">3 .msl files in rc</pre>
+
+<p>The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
 
 <h3>A bigger project: the buck converter</h3>
 

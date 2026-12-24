@@ -305,7 +305,6 @@ block	cli#3	b347ab042cd7f484	run	piperine/book::cli::the_rc_project_of_the_chapt
 block	cli#4	aa6417caf09b0ca8	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
 block	cli#5	d6f143186449ee41	shown	-	-	-
 block	cli#6	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
-block	cli#7	4a2893b505ab7c23	shown	-	-	-
 block	cli#8	aaeebf79e85e9192	shown	-	-	-
 block	cli#9	6453f41a4d8b393f	shown	-	-	-
 block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
@@ -325,47 +324,60 @@ block	cli#23	bd23fb43a0c02550	shown	-	-	-
 block	cli#24	770d303d05657b0d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
 block	cli#25	4b2f8ba871dc6c7b	shown	-	-	-
 block	cli#26	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot step.svg
-block	cli#27	a3bb061d2d49aa48	shown	-	-	-
-block	cli#28	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
-block	cli#29	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#30	be5d140d64debc3a	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#31	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#32	679a171ff3c48353	shown	-	-	-
-block	cli#33	3fb009369163879a	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
-block	cli#34	df2c9313b8e7ca36	shown	-	-	-
-block	cli#35	ab936bbc1f16860d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout
-block	cli#36	dc009e0043efaa59	shown	-	-	-
-block	cli#37	7ea3b5e45c972749	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis tf --input v1 --output vout
-block	cli#38	58babde9a43db329	shown	-	-	-
-block	cli#39	cabf9accf1258ef4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis pz --input v1 --output vout
-block	cli#40	e354bb98bbeafcb8	shown	-	-	-
-block	cli#41	799d84db25958cea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout
-block	cli#42	79358a45238dae09	run	piperine/book::cli::the_square_wave_rc_closes_its_orbit_over_one_period	-	-
-block	cli#43	1fd702085fa6cc7d	shown	-	-	-
-block	cli#44	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
-block	cli#45	615b045111a6369d	shown	-	-	-
-block	cli#46	8e761a2eb186bb36	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout
-block	cli#47	6efeae12cbda8791	run	piperine/book::cli::the_sp_run_of_the_chapter_prints_its_s_matrix	-	-
-block	cli#48	cbb817f0ebdb130f	shown	-	-	-
-block	cli#49	ebf1abf63b5d07d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1
-block	cli#50	e8e019a529e3ef4a	shown	-	-	-
-block	cli#51	6128c5579d01e169	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
-block	cli#52	e5d067b48dd6f379	shown	-	-	-
-block	cli#53	6898027b369c52cb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --print r1.power --print r2.power
-block	cli#54	e8e019a529e3ef4a	shown	-	-	-
-block	cli#55	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#56	260e4e2a975a052f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#57	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#58	d33cdd3e7bd19ce0	shown	-	-	-
-block	cli#59	00774e3a8eaf4965	shown	-	-	-
-block	cli#60	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
-block	cli#61	2525e0948e3c847b	shown	-	-	-
-block	cli#62	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test
-block	cli#63	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
-block	cli#64	1c66b4b4d5d7a1e2	shown	-	-	-
-block	cli#65	47b905ff64d8b849	shown	-	-	-
-block	cli#66	e1d6c3fdf8da7fb3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
-block	cli#67	0d76250cc10f06b4	shown	-	-	-
+block	cli#29	a3bb061d2d49aa48	shown	-	-	-
+block	cli#30	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
+block	cli#31	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	cli#32	be5d140d64debc3a	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#33	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#38	679a171ff3c48353	shown	-	-	-
+block	cli#39	3fb009369163879a	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
+block	cli#40	df2c9313b8e7ca36	shown	-	-	-
+block	cli#41	ab936bbc1f16860d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout
+block	cli#42	dc009e0043efaa59	shown	-	-	-
+block	cli#43	7ea3b5e45c972749	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis tf --input v1 --output vout
+block	cli#44	58babde9a43db329	shown	-	-	-
+block	cli#45	cabf9accf1258ef4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis pz --input v1 --output vout
+block	cli#46	e354bb98bbeafcb8	shown	-	-	-
+block	cli#47	799d84db25958cea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout
+block	cli#48	79358a45238dae09	run	piperine/book::cli::the_square_wave_rc_closes_its_orbit_over_one_period	-	-
+block	cli#49	1fd702085fa6cc7d	shown	-	-	-
+block	cli#50	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
+block	cli#51	615b045111a6369d	shown	-	-	-
+block	cli#52	8e761a2eb186bb36	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout
+block	cli#53	6efeae12cbda8791	run	piperine/book::cli::the_sp_run_of_the_chapter_prints_its_s_matrix	-	-
+block	cli#54	cbb817f0ebdb130f	shown	-	-	-
+block	cli#55	ebf1abf63b5d07d1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1
+block	cli#56	e8e019a529e3ef4a	shown	-	-	-
+block	cli#57	6128c5579d01e169	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
+block	cli#58	e5d067b48dd6f379	shown	-	-	-
+block	cli#59	6898027b369c52cb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --print r1.power --print r2.power
+block	cli#60	e8e019a529e3ef4a	shown	-	-	-
+block	cli#61	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	cli#62	260e4e2a975a052f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#63	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#64	d33cdd3e7bd19ce0	shown	-	-	-
+block	cli#65	00774e3a8eaf4965	shown	-	-	-
+block	cli#66	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
+block	cli#67	2525e0948e3c847b	shown	-	-	-
+block	cli#68	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test
+block	cli#75	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
+block	cli#76	1c66b4b4d5d7a1e2	shown	-	-	-
+block	cli#77	47b905ff64d8b849	shown	-	-	-
+block	cli#78	e1d6c3fdf8da7fb3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
+block	cli#79	0d76250cc10f06b4	shown	-	-	-
+block	cli#7	a39de974f2691a35	shown	-	-	-
+block	cli#27	6da8414154f6b0ec	shown	-	-	-
+block	cli#28	cf35104039985c43	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot -
+block	cli#34	96317d1f7d69f3bb	shown	-	-	-
+block	cli#35	fc37390b3023199f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --raw step.raw --raw-format ascii
+block	cli#36	cf121cf7610bfc0b	shown	-	-	-
+block	cli#37	a0170eddc720572a	held	piperine-cli/book::the_raw_file_of_the_chapter_loads_in_ngspice	-	ngspice -p
+block	cli#69	c6672a5d870df1cd	shown	-	-	-
+block	cli#70	452ca0d60e1735d2	shown	-	-	-
+block	cli#71	43da6397d49cde82	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine repl step
+block	cli#72	0af6755aa525f7eb	shown	-	-	-
+block	cli#73	41b9fab853db09a4	shown	-	-	-
+block	cli#74	85a2d61c317ba7c1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine count
 block	simulation#1	4f0e5d7da8ba3178	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
 block	simulation#2	4f09c3cb5927442c	shown	-	-	-
 block	simulation#3	29ab6bdecfb874a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis op
@@ -1242,6 +1254,24 @@ claim	errors~da9a4a2a	da9a4a2ad1973127	prose	-	-	A DiagnosticsError is the kind 
 claim	cli~d8ef198c	d8ef198c3a5817c1	prose	-	-	A real has six decimals and an exponent, 7.500000e0; a bool is true or false; an integer is decimal; a four-state Logic is its characters, 0, 1, x and z, highest level first, as in 10xz; an absent Option is None; a text field is in double quotes.
 claim	cli~eb7d875e	eb7d875ed080bf13	prose	-	-	What info prints, a program reads from a session as metadata, without running it:
 claim	cli~c9c476b5	c9c476b5e6606512	holds	piperine/book::cli::a_digital_port_of_the_top_starts_at_its_value_else_at_its_default_else_is_refused	-	Such a port starts at its = value, else at the value a host program gave it, else at the Default of its type; with none of the three the run is refused with E0187.
+claim	cli~295e68fa	295e68fa2be30a0b	prose	-	-	The ending of the name chooses the form, and a name that ends in neither .svg nor .png is refused (P0010).
+claim	cli~24ca7a90	24ca7a909ce6ae69	prose	-	-	--raw file writes the table as a raw file, the form ngspice and the wave viewers made for it read, and prints wrote <file> after the table.
+claim	cli~62347d2c	62347d2cc11ceba2	prose	-	-	Where two curves cross one cell, the one printed later is on top, which is why the flat Step.vin ends where Step.vout reaches it.
+claim	cli~1c182101	1c1821019d65e7d1	prose	-	-	The title is the first line the run prints, and the date is the moment the file was written.
+claim	cli~87d94ef8	87d94ef8830992e5	prose	-	-	A voltage is named v(<path>), with the full path of the signal as the table prints it: v(Step.vout).
+claim	cli~a277f6e1	a277f6e1723872ec	prose	-	-	A current keeps the name the table gives it, i(Step.r1), with the type current.
+claim	cli~7df5589c	7df5589ca52a2f0f	prose	-	-	Any other printed value keeps its name and has no type.
+claim	cli~039e39ad	039e39ade5c8b927	prose	-	-	Two limits come from the format, which holds every value as a 64-bit float.
+claim	cli~e4019ab8	e4019ab8cd7aa7e7	prose	-	-	Such a float has 53 bits for the digits, so an integer wider than 53 bits is rounded to the nearest float: a 64-bit counter is exact in the table and in the CSV file, and may be off in its last digits in the raw file.
+claim	cli~f0e6d15e	f0e6d15e17cbd588	prose	-	-	And a signal that holds text cannot be written at all: the run is refused (P0010) and names the signal.
+claim	cli~0d193c21	0d193c219a5a4a5d	prose	-	-	Their results are not columns over one scale, and raw on such a run is refused with P0010. raw_format without raw is refused too.
+claim	cli~0fdc5ced	0fdc5cedaa41ebd0	prose	-	-	ngspice answers the second one with the vector:
+claim	cli~ae28d5e2	ae28d5e25259b026	prose	-	-	The word is old: a REPL is a read, evaluate, print loop, a shell that answers one line at a time.
+claim	cli~8c1c814a	8c1c814ae1816aef	prose	-	-	Only the new rows are printed.
+claim	cli~c3b58268	c3b582685d5b9980	prose	-	-	The first line of the output is the answer to opening step. set prints nothing. run prints the record and the table: with 2 kΩ the time constant is 2 µs, so the output crosses 0.5 V at 1.386 µs, twice as late as before, and has reached 0.918 V at the stop. print vout reads that last value. continue 10e-6 does not start again: it prints only the five new rows, and the design was compiled once for the whole session.
+claim	cli~15b545c2	15b545c27ad7e7e0	prose	-	-	A line that fails is reported on the error output, and the shell goes on to the next line.
+claim	cli~d147e7bc	d147e7bc32640ac1	prose	-	-	The command exits with 1 when any line failed, and with 0 otherwise.
+claim	cli~e588ae90	e588ae907120884c	prose	-	-	A sweep, a Monte Carlo run or a search is not one session, so open refuses such a run and tells you to use piperine run.
 claim	solver~95d8c226	95d8c226ae3825f3	prose	-	-	A loop of functions is accepted only if it passes through a net marked to relax, which is iterated until it stops changing; a net that still moves after its bounded passes stops the run with E0511, naming the loop's drives.
 claim	solver~2f2b78ce	2f2b78ce5c076de4	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	The = 0.0 on vout is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess.
 claim	welcome~174ddaf4	174ddaf4b9e1a9cd	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The first line under the header is the record the bench wrote: one time constant after the step, vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs.
