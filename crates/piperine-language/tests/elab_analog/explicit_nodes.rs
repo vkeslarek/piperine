@@ -356,6 +356,7 @@ fn a_signal_over_a_param_is_explicit_where_a_let_or_the_start_alone_reads_it() {
     assert_eq!(design("", "on Edge(q) { seen <- 1; }"), ["a", "o"], "an operator that reads it at the start alone");
     assert_eq!(design("let sampled = Sampler(q);", "on at(3n) { if sampled > 0.5 { seen <- 1; } }"), ["a", "o", "q"], "an operator whose reaction reads it");
     assert_eq!(design("", "on at(1n) { let rate = ddt(q); if rate > 0.5 { seen <- 1; } }"), ["a", "o"], "the rate is the one of the solution");
+    assert_eq!(design("", "on at(1n) { if last_accepted(q).unwrap_or(0.0) > 0.5 { seen <- 1; } }"), ["a", "o"], "its past is kept by the solve");
     assert_eq!(design("", "on crossed(q) { seen <- 1; }"), ["a", "o"], "a function that locates its crossing");
     assert_eq!(design("", "on init() { if doubled(q) > 0.5 { seen <- 1; } }"), ["a", "o", "q"], "a function that reads its value");
     assert_eq!(design("", "on init() { if v(q) > 0.5 { seen <- 1; } }"), ["a", "o", "q"], "a reaction names it");

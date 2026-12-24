@@ -10,8 +10,9 @@
 //! or in an operator it is given to. Read through a `let`, it is what §12.1.12 gives a named expression, evaluated at its instant with the
 //! params the `let` itself reads there: no unknown is held for it, so a model that shares its equations between its blocks pays nothing.
 //!
-//! What a `cross` or a `ddt` is given is read by the solve wherever the call stands: the crossing is located in the solution, and the rate
-//! is the one of the solution at the instant (§12.1.12). A call of a function written in MSL reads what its body reads.
+//! What a `cross` or a function over the history of a carrier (`ddt`, `last_accepted`, `delay`, `convolve`) is given is read by the solve
+//! wherever the call stands: the crossing is located in the solution, the rate is the one of the solution at the instant (§12.1.12), and
+//! the past is kept at the accepted solutions. A call of a function written in MSL reads what its body reads.
 
 use std::collections::BTreeSet;
 
@@ -50,7 +51,7 @@ impl PotentialSources {
 /// The code that reads a signal.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct SignalReaders {
-    /// An `analog` block, a `cross` or a `ddt`: the solve, or what is located or derived in it.
+    /// An `analog` block, a `cross` or the history of a carrier: the solve, or what is located or kept in it.
     analog: bool,
     /// Any other code, a placement that gives the signal to an operator included.
     other: bool,
@@ -225,14 +226,15 @@ impl Elaboration<'_, '_> {
         event
     }
 
-    /// Whether `read` stands in an `analog` block or in the argument of a `cross` or a `ddt`.
+    /// Whether `read` stands in an `analog` block or in the argument of a `cross` or of a function that reads the history
+    /// of a carrier.
     fn is_read_by_the_solve(&self, read: BodyExpressionId) -> bool {
         let design = self.state.design;
         let owner = design.expression_node(read).owner;
         if matches!(&design.declaration_data(owner).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog) {
             return true;
         }
-        std::iter::successors(design.parent_expression(read), |around| design.parent_expression(*around)).any(|around| matches!(self.state.types.core_item(around), Some(LanguageItem::Cross | LanguageItem::Ddt)))
+        std::iter::successors(design.parent_expression(read), |around| design.parent_expression(*around)).any(|around| self.state.types.core_item(around).is_some_and(|item| item == LanguageItem::Cross || item.reads_a_carrier_history()))
     }
 
     /// The `let` of the module's body whose value holds `read`; `None` for a read anywhere else.
