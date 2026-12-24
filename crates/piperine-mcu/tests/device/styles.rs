@@ -258,3 +258,96 @@ fn an_armed_edge_makes_every_call_a_meeting_point() {
     let met = [(50, 50), (60, 60), (70, 70), (80, 80), (90, 90), (500, 500), (700, 700), (900, 900)];
     assert_eq!(writes, [ahead.as_slice(), met.as_slice()].concat());
 }
+
+/// Holds two nested critical sections over three causes and a wait.
+struct Sectioned;
+
+impl SimulatedFirmware for Sectioned {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        diary.enable(&mut chip, &[(SOURCES[0], "first"), (SOURCES[1], "second"), (SOURCES[2], "third")]);
+        TimedSources::attach(chip.clock(), &[(15, SOURCES[2]), (25, SOURCES[0]), (150, SOURCES[1])]);
+        critical_section::with(|_| {
+            critical_section::with(|_| chip.clock().call(CallKind::Register));
+            diary.note("the inner end");
+            chip.delay_ns(190);
+            diary.note("the outer end");
+        });
+        diary.note("after");
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn a_critical_section_holds_the_handlers_back_in_order() {
+    // the inner section ends at 10 and serves nothing; the outer one ends at 200, after a wait in which the causes at 15,
+    // 25 and 150 came: they are served there in the order of their causes, before the firmware goes on
+    let expected = ["the inner end at 10", "the outer end at 200", "third at 200", "first at 200", "second at 200", "after at 200"];
+    assert_eq!(Diary::printed::<Sectioned>(), expected);
+}
+
+/// Stays in a critical section over a wait of 200 ticks, again and again, and prints each end.
+struct Holder;
+
+impl SimulatedFirmware for Holder {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut console = chip.console();
+        for _ in 0..3 {
+            critical_section::with(|_| chip.delay_ns(200));
+            writeln!(console, "held to {}", chip.clock().now().0).expect("a line cannot fail");
+        }
+        critical_section::with(|_| {
+            loop {
+                chip.delay_ms(1);
+            }
+        })
+    }
+}
+
+#[test]
+fn two_cores_of_one_library_are_inside_sections_of_their_own() {
+    // both are parked inside a section most of the time, the second one enters while the first is: neither waits for the
+    // other. A line costs 10 ticks, so the ends are at 200, 410 and 620. The stop finds both inside a section, and the lock is
+    // free after it: this thread enters one
+    let cores = ["top.one", "top.two"].map(|path| Core::of::<Holder>(path, &[("watchdog", 5.0)]).expect("the core creates"));
+    let mut bench = Bench::with(cores.into());
+    bench.start(true).expect("the transient starts");
+    bench.run_until(100_000).expect("neither core waits for the other");
+    for path in ["top.one", "top.two"] {
+        let lines: Vec<String> = bench.lines(path).into_iter().map(|(_, text)| text).collect();
+        assert_eq!(lines, ["held to 200", "held to 410", "held to 620"], "{path}");
+    }
+    drop(bench);
+    assert_eq!(critical_section::with(|_| 7), 7, "the lock is free");
+}
+
+/// A count two threads step inside critical sections.
+static STEPPED: critical_section::Mutex<RefCell<u32>> = critical_section::Mutex::new(RefCell::new(0));
+
+#[test]
+fn a_section_off_a_firmware_is_a_lock() {
+    // each step reads, yields the processor and writes, inside two nested sections: a step lost would make the sum smaller
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            std::thread::spawn(|| {
+                for _ in 0..500 {
+                    critical_section::with(|_| {
+                        critical_section::with(|section| {
+                            let before = *STEPPED.borrow_ref(section);
+                            std::thread::yield_now();
+                            *STEPPED.borrow_ref_mut(section) = before + 1;
+                        })
+                    });
+                }
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().expect("a step cannot fail");
+    }
+    assert_eq!(critical_section::with(|section| *STEPPED.borrow_ref(section)), 2_000);
+}

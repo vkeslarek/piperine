@@ -115,12 +115,17 @@ impl InterruptDispatch {
 
     /// Enters a critical section; sections nest.
     pub fn mask(&mut self) {
-        panic!("not built yet (mcu-toolkit T50): the start of a critical section")
+        self.masks += 1;
     }
 
-    /// Leaves a critical section; true when it was the outermost, after which the clock delivers.
+    /// Leaves a critical section; true when it was the outermost, after which the clock delivers. The end of a section that
+    /// did not start is a panic: the handlers would never be held back again.
     pub fn unmask(&mut self) -> bool {
-        panic!("not built yet (mcu-toolkit T50): the end of a critical section")
+        let Some(masks) = self.masks.checked_sub(1) else {
+            panic!("a critical section ended that did not start");
+        };
+        self.masks = masks;
+        masks == 0
     }
 
     /// The pads of the enabled edges, which the clock watches.
