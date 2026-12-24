@@ -5,7 +5,8 @@
 //!
 //! A slice is a work list run backwards over the block's [`BlockDependencies`]: a wanted binding wakes the statements that bind
 //! or assign it, a statement is kept once it is reached and the statement that holds it is kept, and what a kept statement reads is
-//! wanted in turn. It costs the statements it keeps, not the block.
+//! wanted in turn. It costs the statements it keeps, not the block. A slice may grow `let` by `let` ([`GrowingSlice`]): the slice of
+//! several `let`s is the statements of the slices of each, so a reader that meets them one at a time pays for each statement once.
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -29,10 +30,14 @@ impl AnalogSlice {
     /// The slice of the block `table` describes that computes the `let`s `targets` bind and the values the contributions
     /// `contributions`, at any depth of the block, give: the reader takes each value and contributes nothing.
     pub(in crate::elaboration) fn of(table: Rc<BlockDependencies>, targets: &BTreeSet<DeclarationId>, contributions: &BTreeSet<BodyStatementId>) -> Self {
-        let contributions = contributions.iter().filter_map(|statement| table.place(*statement)).collect();
-        let mut work = SliceWork { table: &table, contributions, wanted: targets.clone(), pending: targets.iter().copied().collect(), reached: BTreeSet::new(), kept: BTreeSet::new() };
-        work.run();
-        let kept = work.kept;
+        let mut slice = GrowingSlice::over(Rc::clone(&table));
+        slice.contributions = contributions.iter().filter_map(|statement| table.place(*statement)).collect();
+        slice.keep_contributions();
+        for target in targets {
+            slice.want(*target);
+        }
+        slice.wake();
+        let kept = slice.kept;
         // the places are in the order of a walk of the block, so is this list
         let kept_expressions = kept.iter().flat_map(|place| table.statement(*place).expressions.iter().copied()).collect();
         AnalogSlice { table, kept, kept_expressions }
@@ -54,10 +59,10 @@ impl AnalogSlice {
     }
 }
 
-/// The backward work list of one slice.
-struct SliceWork<'t> {
+/// A slice being made: its backward work list, and what it keeps so far.
+pub(in crate::elaboration) struct GrowingSlice {
     /// The def-use table of the block.
-    table: &'t BlockDependencies,
+    table: Rc<BlockDependencies>,
     /// The contributions whose values are wanted.
     contributions: BTreeSet<usize>,
     /// The bindings the targets depend on, the targets included.
@@ -68,12 +73,34 @@ struct SliceWork<'t> {
     reached: BTreeSet<usize>,
     /// The reached statements whose holding statement is kept too.
     kept: BTreeSet<usize>,
+    /// Those of `kept` the reader was not given yet ([`GrowingSlice::extend`]).
+    fresh: Vec<usize>,
 }
 
-impl SliceWork<'_> {
-    /// Wakes statements until no wanted binding is left.
-    fn run(&mut self) {
-        let table = self.table;
+impl GrowingSlice {
+    /// The slice of the block `table` describes that keeps nothing yet.
+    pub(in crate::elaboration) fn over(table: Rc<BlockDependencies>) -> Self {
+        GrowingSlice { table, contributions: BTreeSet::new(), wanted: BTreeSet::new(), pending: Vec::new(), reached: BTreeSet::new(), kept: BTreeSet::new(), fresh: Vec::new() }
+    }
+
+    /// Adds what computes the `let` `binding`: the expressions of the statements the slice did not keep before.
+    pub(in crate::elaboration) fn extend(&mut self, binding: DeclarationId) -> Vec<BodyExpressionId> {
+        self.want(binding);
+        self.wake();
+        let table = &self.table;
+        self.fresh.drain(..).flat_map(|place| table.statement(place).expressions.iter().copied()).collect()
+    }
+
+    /// Wants `binding`, whose statements [`wake`](Self::wake) keeps.
+    fn want(&mut self, binding: DeclarationId) {
+        if self.wanted.insert(binding) {
+            self.pending.push(binding);
+        }
+    }
+
+    /// Keeps the contributions, each under the statements it stands in.
+    fn keep_contributions(&mut self) {
+        let table = Rc::clone(&self.table);
         for place in self.contributions.clone() {
             // the statements a contribution stands in, from the outermost one down, then itself
             let mut around: Vec<usize> = std::iter::successors(Some(place), |at| table.statement(*at).parent).collect();
@@ -82,6 +109,11 @@ impl SliceWork<'_> {
                 self.keep(at);
             }
         }
+    }
+
+    /// Wakes statements until no wanted binding is left.
+    fn wake(&mut self) {
+        let table = Rc::clone(&self.table);
         while let Some(binding) = self.pending.pop() {
             for place in table.defining_places(binding) {
                 if self.reached.insert(*place) && table.statement(*place).parent.is_none_or(|parent| self.kept.contains(&parent)) {
@@ -93,15 +125,14 @@ impl SliceWork<'_> {
 
     /// Keeps the statement at `place`, wants what it reads, and keeps the statements inside it that were reached and waiting for it.
     fn keep(&mut self, place: usize) {
-        let table = self.table;
+        let table = Rc::clone(&self.table);
         let statement = table.statement(place);
         if (statement.effect && !self.contributions.contains(&place)) || !self.kept.insert(place) {
             return;
         }
+        self.fresh.push(place);
         for binding in &statement.reads {
-            if self.wanted.insert(*binding) {
-                self.pending.push(*binding);
-            }
+            self.want(*binding);
         }
         for child in &statement.children {
             let inside = table.statement(*child);
