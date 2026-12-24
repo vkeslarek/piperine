@@ -9055,7 +9055,7 @@ piperine count</pre>
 
 <pre data-lang="text" data-cli-output="piperine count" data-cli-project="rc" data-cli-path="tools">3 .msl files in rc</pre>
 
-<p>The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
+<p>It counts three: the library, the bench, and the bench <code>delayed.msl</code> that chapter 1 added to this project. The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
 
 <h3>A bigger project: the buck converter</h3>
 
@@ -31625,7 +31625,7 @@ error: no candidate meets every constraint: `overshoot` is -0.003779981418211342
 
 <p>So the question of this part is: <em>how do you simulate a board whose behavior is a program?</em> You could rewrite the program as an MSL model. Then you would test the copy and ship the original. Piperine does the other thing: it runs the <strong>real firmware</strong>, the same Rust source you will flash into the chip, beside the circuit. The firmware is compiled for your computer, and each time it touches a pin, the simulator makes that happen on a net of the circuit, at the right simulated time.</p>
 
-<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. Chapter 41 measures a voltage and drives a power stage. Chapter 42 talks to a sensor over a bus, with a driver taken from the Rust community. Chapter 43 is about time and about what goes wrong. Chapter 44 takes one firmware, a bench supply, to two targets: the simulator and an ESP32.</p>
+<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. Chapter 41 measures a voltage and drives a power stage. Chapter 42 talks to a sensor over a bus, with a driver taken from the Rust community. Chapter 43 is about time and about what goes wrong. Chapter 44 takes one firmware, a bench supply, to two targets: the simulator and an ESP32, a widely used family of microcontroller modules.</p>
 
 <h3>Three pieces</h3>
 
@@ -31634,7 +31634,7 @@ error: no candidate meets every constraint: `overshoot` is -0.003779981418211342
 <div class="table-wrap"><table>
 <thead><tr><th>Piece</th><th>Written in</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td>The firmware</td><td>Rust</td><td>A library with one function that never returns. It names what it needs of a chip (pins, an ADC, a bus), never a chip.</td></tr>
+<tr><td>The firmware</td><td>Rust</td><td>A library with one function that never returns. It names what it needs of a chip (pins, a converter, a bus), never a chip.</td></tr>
 <tr><td>The simulator's target</td><td>Rust, a few lines</td><td>A small library that hands the firmware to the simulated chip. Chapter 44 adds a second target beside it, for the real chip.</td></tr>
 <tr><td>The board</td><td>MSL</td><td>The circuit: the chip's package, and everything soldered to its pins.</td></tr>
 </tbody></table></div>
@@ -31784,33 +31784,32 @@ piperine run blink</pre>
 <text x="476" y="52" class="mu sm" text-anchor="end">vdd</text>
 <line x1="60" y1="210" x2="470" y2="210" class="ln s-mu"/>
 <text x="476" y="226" class="mu sm" text-anchor="end">vss</text>
-<rect x="60" y="112" width="110" height="46" rx="4" class="box-dig"/>
-<text x="115" y="132" text-anchor="middle" class="t-dig">driver</text>
-<text x="115" y="148" text-anchor="middle" class="mu sm">low, high, released</text>
-<line x1="170" y1="135" x2="200" y2="135" class="ln"/>
-<rect x="200" y="124" width="70" height="22" rx="3" class="ln f-bg"/>
-<text x="235" y="116" text-anchor="middle" class="mono">ron 25 &#937;</text>
-<line x1="270" y1="135" x2="560" y2="135" class="ln"/>
+<rect x="40" y="112" width="140" height="46" rx="4" class="box-dig"/>
+<text x="110" y="132" text-anchor="middle" class="t-dig">driver</text>
+<text x="110" y="148" text-anchor="middle" class="mu sm">low, high or released</text>
+<line x1="180" y1="135" x2="210" y2="135" class="ln"/>
+<rect x="210" y="124" width="70" height="22" rx="3" class="ln f-bg"/>
+<text x="245" y="116" text-anchor="middle" class="mono">ron 25 &#937;</text>
+<line x1="280" y1="135" x2="650" y2="135" class="ln"/>
 <line x1="330" y1="60" x2="330" y2="78" class="ln"/>
 <rect x="319" y="78" width="22" height="40" rx="3" class="ln f-bg"/>
 <line x1="330" y1="118" x2="330" y2="135" class="ln da"/>
 <text x="348" y="96" class="mono">rpull 45 k&#937;</text>
 <text x="348" y="111" class="mu sm">up, down or none</text>
-<line x1="420" y1="135" x2="420" y2="165" class="ln"/>
-<rect x="372" y="165" width="96" height="34" rx="4" class="box-ana"/>
-<text x="420" y="180" text-anchor="middle" class="t-ana sm">input: low under 0.3,</text>
-<text x="420" y="193" text-anchor="middle" class="t-ana sm">high over 0.7 of vdd</text>
-<circle cx="560" cy="135" r="5" class="f-ana"/>
-<text x="560" y="118" text-anchor="middle" class="t-ana">the pin</text>
-<text x="560" y="158" text-anchor="middle" class="mu sm">a net of your circuit</text>
-<rect x="600" y="118" width="24" height="60" rx="3" class="ln f-bg"/>
-<line x1="565" y1="135" x2="612" y2="135" class="ln"/>
-<line x1="612" y1="135" x2="612" y2="118" class="ln"/>
-<line x1="612" y1="178" x2="612" y2="210" class="ln"/>
-<line x1="598" y1="210" x2="626" y2="210" class="ln"/>
-<text x="634" y="152" class="mono">load</text>
-<text x="235" y="176" text-anchor="middle" class="t-er sm">over imax (20 mA) for 1 &#181;s:</text>
-<text x="235" y="190" text-anchor="middle" class="t-er sm">the run fails</text>
+<line x1="410" y1="135" x2="410" y2="160" class="ln"/>
+<rect x="340" y="160" width="140" height="40" rx="4" class="box-ana"/>
+<text x="410" y="177" text-anchor="middle" class="t-ana sm">input: low under 0.3,</text>
+<text x="410" y="192" text-anchor="middle" class="t-ana sm">high over 0.7 of vdd</text>
+<circle cx="540" cy="135" r="5" class="f-ana"/>
+<text x="540" y="118" text-anchor="middle" class="t-ana">the pin</text>
+<text x="540" y="158" text-anchor="middle" class="mu sm">a net of your circuit</text>
+<line x1="650" y1="135" x2="650" y2="150" class="ln"/>
+<rect x="639" y="150" width="22" height="46" rx="3" class="ln f-bg"/>
+<line x1="650" y1="196" x2="650" y2="220" class="ln"/>
+<line x1="636" y1="220" x2="664" y2="220" class="ln"/>
+<text x="670" y="178" class="mono">load</text>
+<text x="180" y="180" text-anchor="middle" class="t-er sm">over imax (20 mA) for 1 &#181;s:</text>
+<text x="180" y="194" text-anchor="middle" class="t-er sm">the run fails</text>
 </svg>
 <figcaption>One pad. The firmware chooses what the driver does and which pull is connected; the circuit decides the voltage of the pin; the input turns that voltage back into a level the firmware can read.</figcaption>
 </figure>
@@ -32817,7 +32816,7 @@ espflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32
 
 <h3>When a chip lacks something</h3>
 
-<p>Suppose the firmware grows a feature that needs a DAC, and someone builds it for a chip family that has none. The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware. The compiler's message names the missing trait, in words close to these:</p>
+<p>Suppose the firmware grows a feature that needs a <strong>DAC</strong>, the converter in the other direction, from a number to a voltage on a pin, and someone builds it for a chip family that has none. The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware. The compiler's message names the missing trait, in words close to these:</p>
 
 <pre data-lang="text" data-expected="not-run">error[E0277]: the trait bound `Esp32C3: ProvidesDac` is not satisfied
    |
@@ -32832,7 +32831,7 @@ espflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32
 
 <p>One question is left. The simulated chip and the real one both claim to implement the same capabilities. Who checks that a PWM asked for at 200&nbsp;kHz with 50&nbsp;ns of dead time is that, on both?</p>
 
-<p>The answer is a <strong>conformance suite</strong>: itself a firmware, generic over the chip like any other, that tries each capability and prints one line per check, <code>PASS</code> or <code>FAIL</code> with a reason, on a serial port. It needs a few jumper wires, called the <strong>jig</strong>: an output to an input, the DAC to a converter input, a PWM leg to a capture pin, the serial port's output to its input. In the simulator the jig is an MSL board and the suite runs as a test. On a real board you place the same jumpers and read the same lines. A check that fails names its jumper, so a wire that fell off is told apart from a fault of the chip.</p>
+<p>The answer is a <strong>conformance suite</strong>: itself a firmware, generic over the chip like any other, that tries each capability and prints one line per check, <code>PASS</code> or <code>FAIL</code> with a reason, on a serial port. It needs a few jumper wires, called the <strong>jig</strong>: an output to an input, the DAC to a converter input, a PWM leg to a capture pin (a pin whose timer notes the instant of each edge), the serial port's output to its input. In the simulator the jig is an MSL board and the suite runs as a test. On a real board you place the same jumpers and read the same lines. A check that fails names its jumper, so a wire that fell off is told apart from a fault of the chip.</p>
 
 <p>The suite is how a new support crate, for the next chip, proves itself against the simulator. Here too, the simulated half is written and the board half waits for a bench.</p>
 
