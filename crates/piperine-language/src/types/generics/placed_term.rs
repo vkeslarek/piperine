@@ -62,6 +62,23 @@ impl CheckedType {
         found.into_inner()
     }
 
+    /// The first constant the type is written over, an array length or a const argument, that is an expression with no value yet.
+    pub(crate) fn constant_left_open(&self) -> Option<BodyExpressionId> {
+        match self {
+            CheckedType::Array(element, length) => match length.term() {
+                Some(ConstTerm::Expression(expression)) => Some(*expression),
+                _ => element.constant_left_open(),
+            },
+            CheckedType::Tuple(items) => items.iter().find_map(CheckedType::constant_left_open),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => nominal.arguments.iter().find_map(|argument| match argument {
+                GenericValue::Type(ty) => ty.constant_left_open(),
+                GenericValue::Const(ConstTerm::Expression(expression)) => Some(*expression),
+                _ => None,
+            }),
+            _ => None,
+        }
+    }
+
     /// The type of an item of the instance `placement` names: each const term but a number is read through it.
     pub(in crate::types) fn read_through(&self, placement: BodyExpressionId) -> CheckedType {
         // an array of instances is no value: its length is the trips of its generation

@@ -1,11 +1,9 @@
 //! The seam between the owner and its two sub-solvers (ABI §8.5, Annex D): the
 //! traits `DigitalSide` and `AnalogSide` and the plain data they exchange.
-//! Every type in a signature is a number, bytes, a `String` or defined here (but
-//! for `CrossDirection`, the analog solver's word for a direction), so
+//! Every type in a signature is a number, bytes, a `String` or defined here, so
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
-use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::Result;
 
 use super::cancel::CancelFlags;
@@ -169,8 +167,10 @@ pub struct HostCrossing {
     pub minus: Option<usize>,
     /// The level crossed, in the unknown's unit.
     pub level: f64,
-    /// The direction it is crossed in.
-    pub direction: CrossDirection,
+    /// Whether a crossing upward is waited for.
+    pub rises: bool,
+    /// Whether a crossing downward is waited for.
+    pub falls: bool,
 }
 
 /// How far `DigitalSide::advance` got (ABI §8.5, Annex D).
@@ -664,7 +664,8 @@ pub trait AnalogSide {
     /// next `propose` after a rejection is smaller (the protocol also caps
     /// consecutive rejections, `ProtocolOptions::max_rejections`).
     type Mark;
-    /// Whether any continuous unknown exists.
+    /// Whether there is anything continuous to solve or to evaluate: an unknown, or, in a circuit with none, a value of the analog
+    /// functions the run reads.
     fn has_unknowns(&self) -> bool;
     /// The next step's end (step control, `CAP` watches), at most `stop`. `next_due` is the next
     /// scheduled time point in seconds (the discrete side's next queued commit), when there is one.

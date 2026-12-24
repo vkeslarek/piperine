@@ -10,7 +10,7 @@ use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, Re
 use piperine_plan::{RecordLayout, StatementPlan, PlanTarget, TraceLog};
 
 use crate::TranspileError;
-use crate::print::ExpressionPrinter;
+use crate::print::{ExpressionPrinter, RealLift, TypeItems};
 
 /// Prints the record writes of one owner: the record streams and trace sites of its body, the
 /// carriers a reaction commits to, and what the code printed so far commits.
@@ -167,9 +167,10 @@ impl RecordPrinter {
                         return Err(unsupported(&format!("a trace of field {field} of stream `{}`, out of range", declared.name)));
                     };
                     let mut text = expressions.expression(*value)?;
-                    // a real is an `R` in a generic block: its value is what the record holds
-                    if field_type.value_type == ValueType::F64 && !expressions.plain {
-                        text = format!("({text}).value()");
+                    // a real is an `R` in a generic block, one inside a tuple, an array or a struct as well: its value is what the
+                    // record holds
+                    if !expressions.plain {
+                        text = RealLift::new(expressions.ir, &TypeItems::new(expressions.ir)).value(&field_type.value_type, &text);
                     }
                     writes.push(format!("runtime::Carried::write_pin({text}, &mut record_[{}..]); // {}", start + offset, field_type.name));
                 }

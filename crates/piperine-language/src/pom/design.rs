@@ -360,6 +360,12 @@ impl Design {
         &self.expressions[id.index()]
     }
 
+    /// The source text of an expression of this design; empty for one no source writes.
+    pub(crate) fn written_text(&self, id: BodyExpressionId) -> &str {
+        let node = self.expression_node(id);
+        self.file_data(self.declaration_data(node.owner).file).text.get(node.span.range()).unwrap_or_default()
+    }
+
     /// Returns the statement with an id from this design.
     pub fn statement_node(&self, id: BodyStatementId) -> &StatementNode {
         &self.statements[id.index()]

@@ -206,9 +206,9 @@ impl TransientSolver<'_> {
         self.terms_evaluated.then(|| self.system.circuit.abi.analog.accepted_flow(instance, term, false)).flatten()
     }
 
-    /// Whether the circuit has an analog unknown (a circuit of devices may have none).
+    /// Whether the run evaluates the analog functions (a circuit of devices may have no unknown, and nothing of theirs to read).
     pub(crate) fn device_has_unknowns(&self) -> bool {
-        self.system.circuit.netlist().max_index().is_some()
+        self.system.circuit.evaluates_analog(self.system.context.reads_variables)
     }
 
     /// One equilibrium round of the transient's operating point: the DC plan

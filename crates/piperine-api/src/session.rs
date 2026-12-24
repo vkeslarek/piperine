@@ -547,6 +547,7 @@ impl Session {
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
+        context.reads_variables = probes.iter().any(|probe| matches!(probe, Probe::OperatingPointVariable { .. }));
         let table = joint.commit(compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
         // the columns of a transient are its probes; every other table names its own

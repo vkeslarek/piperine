@@ -72,12 +72,24 @@ impl ProtocolOptions {
         ProtocolOptions { seconds_per_tick, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
     }
 
+    /// `t` seconds as a count of ticks, not rounded, by the rule of the discrete side's own clock
+    /// (`TickResolution::count`): past 2^50 ticks the quotient errs by up to half a tick and more, as the `f64` nearest
+    /// 1e-15 is not 1e-15, so a tick that is a whole part of a second counts by its number in one.
+    pub fn count(&self, t: f64) -> f64 {
+        let quotient = t / self.seconds_per_tick;
+        if quotient.abs() < (1_i64 << 50) as f64 {
+            return quotient;
+        }
+        let per_second = (1.0 / self.seconds_per_tick).round();
+        if 1.0 / per_second == self.seconds_per_tick { t * per_second } else { quotient }
+    }
+
     /// The last tick not after `t` seconds: the tick an analysis that stops at `t` settles last. A time a few ulps short
     /// of a tick (a sum of controller steps) is that tick: the slack is relative, as the error of the sum is, and stays
     /// under half a tick, so a step never ends a tick or more past the proposal (nor past the `CAP` bound the proposal
     /// honors).
     pub fn floor_tick(&self, t: f64) -> Tick {
-        let ticks = t / self.seconds_per_tick;
+        let ticks = self.count(t);
         (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
     }
 }
@@ -282,7 +294,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Rounds a time in seconds to the nearest protocol tick.
     pub(super) fn tick(&self, t: f64) -> Tick {
-        (t / self.options.seconds_per_tick).round() as Tick
+        self.options.count(t).round() as Tick
     }
 
     /// The last tick not after `t` (a step never ends past what was proposed): `ProtocolOptions::floor_tick`.

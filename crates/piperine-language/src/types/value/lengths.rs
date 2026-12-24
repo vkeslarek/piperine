@@ -109,12 +109,14 @@ impl ExpressionTyping<'_, '_> {
         let literals = self.literals_read_at(expr, typed.as_ref(), position);
         let design = self.state.design;
         let mut engine = Evaluator::engine(design, &self.checker.state.result);
+        // an open literal is read at the type it was met with, here and in the evaluation
+        let settled = typed.as_ref().map(|ty| literals.apply(ty));
         let environment = EvaluationEnvironment::new().substituted(literals);
         match position.evaluate(&mut Evaluator::over(&mut engine), expr, &environment) {
             Ok(known) => match known.scalar() {
                 Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::Negative(value), EvaluatedInteger::Value),
                 // an integer of a type wider than 64 bits is a wide constant: read at its type, of up to 128 bits it is one of these
-                Some(wide @ piperine_ir::TypeConstant::Wide(_)) => match engine.wide_value(expr, wide) {
+                Some(wide @ piperine_ir::TypeConstant::Wide(_)) => match settled.and_then(|ty| engine.wide_value(&ty, wide)) {
                     Some(Ok(value)) => EvaluatedInteger::Value(value),
                     Some(Err(value)) => EvaluatedInteger::Negative(value),
                     None => EvaluatedInteger::Beyond,

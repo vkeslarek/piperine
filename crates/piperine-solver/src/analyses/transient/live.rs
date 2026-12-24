@@ -487,7 +487,8 @@ impl LiveTransient {
                 }
                 HostWait::Cross { plus, minus, level, direction } => {
                     self.refuse_unknown([*plus, *minus])?;
-                    waits.crossings.push((index, HostCrossing { plus: *plus, minus: *minus, level: *level, direction: *direction }));
+                    let (rises, falls) = (*direction != CrossDirection::Falling, *direction != CrossDirection::Rising);
+                    waits.crossings.push((index, HostCrossing { plus: *plus, minus: *minus, level: *level, rises, falls }));
                     continue;
                 }
             };

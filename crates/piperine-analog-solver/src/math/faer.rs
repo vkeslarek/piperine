@@ -200,6 +200,10 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         &self,
         symbolic: &FaerSymbolicMatrix,
     ) -> crate::error::Result<Array1<E>> {
+        // a circuit whose every node is explicit has no equation: its solution is empty
+        if self.size == 0 {
+            return Ok(Array1::zeros(0));
+        }
         let a = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets).map_err(
             |err| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix,
                                "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(err))

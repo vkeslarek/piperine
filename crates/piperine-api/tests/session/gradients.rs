@@ -91,6 +91,7 @@ digital for Top {
 /// Narrow floats in every place: `averager` keeps an `f32` of its own and commits a share of `b` through one, `follower` reads in `analog` a
 /// struct that holds an `f16` beside its real, and `source` is of another circuit.
 const NARROW: &str = "\
+#[derive(Repr, PartialEq)]
 struct Pair { level: f64, weight: f16 }
 module Vdc(p: Electrical) { dc: f64 = 1.5; }
 analog for Vdc { v(p) +> dc; }

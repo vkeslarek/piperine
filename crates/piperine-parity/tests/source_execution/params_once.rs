@@ -534,6 +534,21 @@ fn a_fault_of_the_params_is_raised_where_the_value_is_read_and_nowhere_else() {
 }
 
 #[test]
+fn a_loop_counts_by_a_value_of_the_params_from_the_first_evaluation() {
+    // `g` is the root of 4, so the loop makes the 4 turns that take `n * g` to 8 and `s` is 0.4 v + 4; at `g` = 0 it never ends (`E0105`).
+    // The flows at `o`: (1 - v) / 1000 = v - s, so v = 4.001 / 0.601. With `k` = 7 `g` is 3 and there are 3 turns: v = 3.001 / 0.701
+    let bench = DeviceBench::new(
+        "module Device(a: Electrical) { k: f64 = 2.0; }
+        analog for Device { let g = (k + 2.0).sqrt(); let n = 0.0; let s = 0.0; while n * g < 7.0 { n += 1.0; s += 0.1 * v(a) + 1.0; } i(a, gnd) +> v(a) - s; }",
+    );
+    let mut running = bench.running();
+    let place = Point::new("a loop over a prepared value", "v(o)", Coordinate::OperatingPoint);
+    ToleranceContract::DC_VOLTAGE.assert(&place, 4.001 / 0.601, DeviceBench::operating_point(&mut running).expect("four turns"));
+    DeviceBench::set(&mut running, "Bench.d", "k", 7.0);
+    ToleranceContract::DC_VOLTAGE.assert(&place, 3.001 / 0.701, DeviceBench::operating_point(&mut running).expect("three turns"));
+}
+
+#[test]
 fn a_setup_of_a_loop_read_in_a_filter_is_its_value() {
     // the setup of a coupled line: `line = setup(4)` finds the root 2 in a loop and the block reads `line.gain = 1 / 2` in a loop of
     // four filters of the time constant `line.time`. At rest a filter gives its input, so 1 A meets `4 v / 2 + v`: v = 1 / 3

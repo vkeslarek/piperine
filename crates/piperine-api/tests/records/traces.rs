@@ -3,7 +3,7 @@
 //! and only when the run names the stream in `streams`. Each fixture is MSL written by the test
 //! and run.
 
-use piperine_api::{Failure, RecordField, RequestOverrides, Project, Record, Session};
+use piperine_api::{Failure, RecordField, RequestOverrides, Project, Record, Session, TableCell};
 use piperine_solver::protocol::SideAnalysisKind;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -187,4 +187,57 @@ fn a_loop_that_reads_a_flow_reads_all_of_it_in_every_turn() {
     Flows::are("let x = 1.0; let y = 0.0; let n = 0; while n < 3 { y = y + i(a, gnd) * x; x = 2.0 * x; n = n + 1; } i(a, gnd) +> x; i(o, gnd) +> y;", 8.0, 56.0);
     // the loop adds 1 to the flow in each of three turns, and each turn reads the 3 of them all: 3 and 3 * 3 = 9
     Flows::are("for n in 0..3 { i(a, gnd) +> 1.0; i(o, gnd) +> i(a, gnd); }", 3.0, 9.0);
+}
+
+#[test]
+fn a_trace_holds_a_tuple_an_array_and_a_struct_of_reals() {
+    // §19: a record field is of any type a pin holds, and a real inside one is the value the block computed, 0.3 V here
+    let source = "#[derive(Repr, PartialEq)]\nstruct Pair { x: f64, n: u8 }\nmodule Top() { signal a: Electrical; }\n\
+        analog for Top { v(a, gnd) +> 0.3; emit(\"t\", v: (v(a, gnd), 1.0)); emit(\"u\", v: [v(a, gnd), 2.0]); emit(\"w\", v: Pair { x: v(a, gnd), n: 3 }); }\n";
+    for (stream, second) in [("t", TableCell::Real(1.0)), ("u", TableCell::Real(2.0)), ("w", TableCell::Integer(3))] {
+        let records = Bench::records_of(source, &[stream]);
+        let last = records.last().unwrap_or_else(|| panic!("no record of `{stream}`"));
+        let [(name, RecordField::Composite(value))] = last.fields.as_slice() else { panic!("one composite field: {:?}", last.fields) };
+        assert_eq!(name, "v");
+        let leaves: Vec<TableCell> = value.leaves().into_iter().map(|(_, leaf)| leaf).collect();
+        assert!(matches!(leaves.as_slice(), [TableCell::Real(first), _] if (first - 0.3).abs() <= 1e-12) && leaves[1] == second, "{stream}: {leaves:?}");
+    }
+}
+
+#[test]
+fn a_field_that_assigns_a_local_reads_the_whole_flow() {
+    // §11 rule 1: the field gives `n` its 2, which the flow is, and reads both: 2 + 2
+    let source = "pub module Load(p: Electrical) {}\nanalog for Load { i(p, gnd) +> v(p, gnd); }\n\
+        module Top() { signal a: Electrical; let load = Load(a); }\n\
+        analog for Top { let n = 1.0; emit(\"t\", v: { n += 1.0; n + i(a, gnd) }); i(a, gnd) +> n; }\n";
+    let values = Bench::values_of(source, &["t"]);
+    assert!(!values.is_empty() && values.iter().all(|(_, value)| *value == 4.0), "{values:?}");
+}
+
+#[test]
+fn a_design_with_no_unknown_writes_its_traces() {
+    // §19 rule 3 and Part II §6 rule 19: `a` is explicit and the solver holds nothing for it; the block is evaluated all the same
+    let values = Bench::values_of("module Top() { signal a: VSignal; }\nanalog for Top { v(a) +> 3.0; emit(\"t\", v: 2.0 * v(a)); }\n", &["t"]);
+    assert!(!values.is_empty() && values.iter().all(|(_, value)| *value == 6.0), "{values:?}");
+}
+
+#[test]
+fn no_record_is_of_an_evaluation_before_the_params_are_known() {
+    // §19 rule 3: a record is written at each evaluation of the block, and none has another value of `(k + 1.0).sqrt()`: it is the root of 3
+    // in every record, one for each iteration, and the message of the arm not taken is never written
+    let source = |k: &str| {
+        format!(
+            "module M(a: Electrical) {{ k: f64 = {k}; }}\nanalog for M {{\n    let n = (k + 1.0).sqrt();\n    if n > 1.0 {{ }} else {{ log(Severity::Warning, \"n is small\"); }}\n\
+             emit(\"t\", v: (k + 1.0).sqrt());\n    i(a, gnd) +> v(a) - 1.0;\n}}\nmodule Top() {{ signal a: Electrical; let m = M(a); }}\n"
+        )
+    };
+    let records = Bench::records_of(&source("2.0"), &["t", "log"]);
+    assert!(!records.is_empty(), "no record");
+    for record in &records {
+        assert_eq!(record.stream, "t", "{records:?}");
+        assert!(matches!(record.fields.as_slice(), [(_, RecordField::Real(value))] if *value == 3.0_f64.sqrt()), "{records:?}");
+    }
+    assert!(records.windows(2).all(|pair| pair[0].iteration < pair[1].iteration), "one record for each iteration: {records:?}");
+    // the root of 0.5 is under 1: the message is written, so its stream is one the run delivers
+    assert!(Bench::records_of(&source("-0.5"), &["t", "log"]).iter().any(|record| record.stream == "log"));
 }
