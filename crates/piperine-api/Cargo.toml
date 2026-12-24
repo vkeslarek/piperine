@@ -21,6 +21,7 @@ piperine-parity = { path = "../piperine-parity" }
 # `galleries` runs the fences of Appendices D, E and F, read as the front end's own checks read them.
 piperine-language-fixtures = { path = "../piperine-language-fixtures" }
 piperine-heap-fixtures = { path = "../piperine-heap-fixtures" }
+piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
 piperine-mcu-fixtures = { path = "../piperine-mcu-fixtures" }
 tempfile.workspace = true
 num-complex.workspace = true

@@ -1429,6 +1429,7 @@ dependencies = [
  "piperine-digital-solver",
  "piperine-heap-fixtures",
  "piperine-ir",
+ "piperine-ir-fixtures",
  "piperine-language",
  "piperine-language-fixtures",
  "piperine-mcu-fixtures",
