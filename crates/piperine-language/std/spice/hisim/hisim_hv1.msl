@@ -4133,6 +4133,11 @@ analog for HisimHv1Device {
     } else {
         qsext_eval
     };
+    let qsext_node = if normal_mode {
+        qsext_eval
+    } else {
+        qdext_eval
+    };
     let qgext_node = qgext_eval;
     let qbext_node = -(qgext_eval + qdext_eval + qsext_eval);
     let isub_node = if normal_mode {
@@ -4298,21 +4303,21 @@ analog for HisimHv1Device {
     } else {
         i(g, s) +> 0.0;
     }
-    i(gate, source) +> polarity_sign * (igs_eval + ddt(qg_state));
+    i(gate, source) +> polarity_sign * (igs_eval + ddt(qg_state - qgext_node));
     if ic[2].is_some() && held {
         v(b, s) +> initial_voltages[2];
     } else {
         i(b, s) +> 0.0;
     }
-    i(body, source) +> polarity_sign * (ddt(qb_state) - isubs_node - igisl_node);
+    i(body, source) +> polarity_sign * (ddt(qb_state - qbext_node) - isubs_node - igisl_node);
     i(drain, body) +> polarity_sign * (isub_node + igidl_node);
     i(gate, drain) +> polarity_sign * igd_eval;
     i(gate, body) +> polarity_sign * igb_eval;
-    // the fringe charges between the outer drain and source and the inner gate; the extrinsic drain charge `Qdext`
-    // enters the outer drain alone, as the right-hand side of hsmhvld.c 2452 stamps it
-    i(d, gate) +> polarity_sign * ddt(qfd_node);
-    i(s, gate) +> polarity_sign * ddt(qfs_node);
-    i(d) +> polarity_sign * ddt(qdext_node);
+    // the fringe charges and the outer overlap charges, between the outer drain, the outer source, the body and the inner gate:
+    // the four outer charges `Qdext`, `Qsext`, `Qbext` and `Qgext` sum to 0, and the gate takes the last
+    i(d, gate) +> polarity_sign * ddt(qfd_node + qdext_node);
+    i(s, gate) +> polarity_sign * ddt(qfs_node + qsext_node);
+    i(body, gate) +> polarity_sign * ddt(qbext_node);
     // the junctions, from the body nodes to the outer drain and source
     i(dbody, d) +> polarity_sign * (ibd_eval + ddt(qbd_eval));
     i(sbody, s) +> polarity_sign * (ibs_eval + ddt(qbs_eval));
