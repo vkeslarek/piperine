@@ -35,7 +35,7 @@ impl CommitOrderDesign {
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
         assert_eq!(session.fusion_report().decision.is_fused(), fused, "{}", session.fusion_report().text());
         let circuit = session.circuit().expect("a circuit");
-        let analysis = circuit.transient(TransientAnalysisOptions::new(12e-9, 1e-9), AnalysisContext::default()).expect("a transient");
+        let mut analysis = circuit.transient(TransientAnalysisOptions::new(12e-9, 1e-9), AnalysisContext::default()).expect("a transient");
         let result = analysis.solve().unwrap_or_else(|error| panic!("{error}"));
         let last = result.get(result.len() - 1).expect("the last point");
         nets.iter().map(|net| last.digital_named(net).unwrap_or_else(|| panic!("the net `{net}` in the result"))[0]).collect()
