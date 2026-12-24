@@ -5,8 +5,20 @@
 //! coordinates (C20); partials against params are not seeded in a Newton
 //! solve; a device fault reaches the caller with its code and the instance.
 
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::layout::F64;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, Write,
+};
 use piperine_device_fixtures::analog::{RecordedCall, FixtureModules};
 use piperine_device_fixtures::assembly::Circuits;
+use piperine_device_fixtures::examples::ShapeParts;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
 
@@ -109,6 +121,74 @@ fn a_delay_and_a_limit_that_are_not_finite_name_instance_entry_and_origin() {
         }
     }
     assert!(run(m.delay_line, vec![1e-7, 1e-6]).is_ok() && run(m.owner, vec![-0.1]).is_ok());
+}
+
+/// A limit whose proposed value is the parameter `proposed`; its limited value and the term of the one function are the voltage of `p`.
+struct ProposedValueDevice;
+
+impl ProposedValueDevice {
+    /// The shape of `ProposedValueDevice`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let proposed = builder.discrete_pin(DiscretePinSpecification::new("proposed", &F64, Linkage::parameter()));
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let limit = builder.limit(LimitSpecification::new("x").origin("proposed:I0"));
+        let i = builder.term(ShapeParts::term_between("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground));
+        let mut all = FunctionSpecification::new("all");
+        all.owns_limit_correction();
+        let voltage = all.read::<f64>(Read::continuous_pin_value(p));
+        all.read::<f64>(Read::discrete_pin_value(proposed));
+        all.write::<f64>(Write::limit_proposed(limit));
+        all.write::<f64>(Write::limit_value(limit));
+        let current = all.write::<f64>(Write::term_value(i));
+        all.partial(current, voltage);
+        builder.function(all);
+        builder.freeze().expect("the shape of the device freezes")
+    }
+
+    /// The module of the device.
+    fn module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        ShapeParts::module_of::<ProposedValueDevice>(&MODULE, "proposed_value_device")
+    }
+}
+
+impl DeviceImplementation for ProposedValueDevice {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ProposedValueDevice::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ProposedValueDevice, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let voltage = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &ShapeParts::real(frame, 1)?)?;
+        frame.write(WritePosition::at(1), &voltage)?;
+        frame.write(WritePosition::at(2), &voltage)?;
+        frame.partials(&[1.0])
+    }
+}
+
+#[test]
+fn a_proposed_value_that_is_not_finite_names_instance_entry_and_origin() {
+    // ABI §9.5. The limited value and the term are finite, so the proposed value alone is not
+    let (net, n) = Circuits::netlist(1, &[]);
+    let run = |proposed: f64| {
+        let bound = Circuits::instance("top.x4", ProposedValueDevice::module(), vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &net).expect("bind"));
+        assembly.set_discrete(0, &Circuits::real_bytes(proposed));
+        assembly.evaluate(&[0.3], EvalCircuits::dc()).map_err(|e| e.to_string())
+    };
+    for value in [f64::NAN, f64::INFINITY] {
+        let refused = run(value).expect_err("a proposed value that is not finite");
+        for part in ["top.x4", "input `x`.PROPOSED", "proposed:I0", &value.to_string()] {
+            assert!(refused.contains(part), "`{refused}` does not name {part}");
+        }
+    }
+    assert!(run(0.3).is_ok());
 }
 
 #[test]
