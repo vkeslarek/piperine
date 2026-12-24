@@ -75,7 +75,7 @@ fn an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant() {
 fn a_match_that_misses_a_variant_stops_the_build() {
     // types~545f1643 "Add a fourth variant later and this match stops the build until it has an arm for it, so
     // a new case cannot be forgotten silently" and the second row of the chapter's table of mistakes,
-    // types~39ba351d (E0180): the `match` of `levels.msl` with a variant `Over` added
+    // types~39ba391d (E0184): the `match` of `levels.msl` with a variant `Over` added
     let source = Chapter::read().text("types#8").replace("enum Level { Low, Between, High }", "enum Level { Low, Between, High, Over }");
     let faulty = Faulty::elaborating("types~545f1643", &source, "Levels");
     // E0184 since composite-values T14: the exhaustiveness check names a pattern the arms miss (§1.8.6)

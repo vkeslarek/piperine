@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::support;
 
 use support::book::{BlockId, Book, Fingerprint};
+use support::decisions::Decisions;
 use support::gaps::Gaps;
 use support::inventory::{Coverage, Inventory, Kind, Row, Verdict};
 
@@ -231,12 +232,12 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 25 chapters and 444 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps four scenarios: 61 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 394 with the sweep, the Monte Carlo run and the sizing of chapter 11, 403 with the current of a part, the Fourier table, the two-port of `sp` and the operating-point variables of chapter 15, 409 with the outcome of chapter 23, 427 with chapter 24, "Bipolar transistors", the first of Part 3, whose 18 blocks are 7 `msl` listings and 11 commands and equations, 443 with chapter 25, "MOSFETs: BSIM", whose 16 blocks are 11 `msl` listings and 5 commands, 444 with the unnamed instance of chapter 15) (a mermaid diagram is not one), 157 of
+    // RE-01 AC 1: the Book has 25 chapters and 447 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps four scenarios: 61 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 394 with the sweep, the Monte Carlo run and the sizing of chapter 11, 403 with the current of a part, the Fourier table, the two-port of `sp` and the operating-point variables of chapter 15, 409 with the outcome of chapter 23, 427 with chapter 24, "Bipolar transistors", the first of Part 3, whose 18 blocks are 7 `msl` listings and 11 commands and equations, 443 with chapter 25, "MOSFETs: BSIM", whose 16 blocks are 11 `msl` listings and 5 commands, 444 with the unnamed instance of chapter 15, 447 with the three listings of a nature of your own, a law as a param and a limited junction) (a mermaid diagram is not one), 160 of
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 25, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 444, "the code blocks of the Book");
-    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 157, "the `msl` blocks of the Book");
+    assert_eq!(book.blocks().len(), 447, "the code blocks of the Book");
+    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 160, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {
         let id = block.id().to_string();
@@ -291,6 +292,78 @@ fn a_marked_file_joins_its_blocks() {
 fn every_block_of_the_book_has_one_row() {
     // RE-01 AC 1 and 3: one row per block, with the block's fingerprint, none for a block the Book lost
     Guard::expect_none("every block has one row", Tree::read().guard().rows_against_blocks());
+}
+
+/// The listings that teach amendment A4 of spec-closure: what each shows, its block, and a line only that listing needs.
+struct AmendmentListings;
+
+impl AmendmentListings {
+    /// Each topic of the amendment, the block that teaches it and a text the block holds.
+    const TOPICS: [(&'static str, &'static str, &'static str); 12] = [
+        ("a nature and its capabilities", "natures#1", "impl Potential<Voltage> for Electrical"),
+        ("a nature of the author's own, its probes functions", "natures#8", "fn speed<N: Potential<AngularSpeed>>(a: N, b: Option<N>) -> f64 { potential(a, b) }"),
+        ("a constant by its full name", "analog#17", "BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE)"),
+        ("an operator and its operands", "modules#6", "module lowpass(x: f64, tau: f64) -> f64"),
+        ("a parallel device", "modules#19", "impl InstanceMultiplicity for Resistor"),
+        ("a device that takes an expression", "analog#15", "{ shape: |u: f64| 2.0 * (3.0 * u).tanh() }"),
+        ("a device that takes a waveform", "analog#15", "{ waveform: pulse { v1: 0.0,"),
+        ("a charge is a signal", "analog#1", "ddt(q)"),
+        ("a flux is a signal", "analog#14", "ddt(phi1)"),
+        ("a limited junction", "analog#16", "limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k)"),
+        ("an event watches a signal", "analog#3", "on cross(over)"),
+        ("a crossing located on a signal", "spice-bsim#12", "potential(over) +> v(n1) - 0.9;"),
+    ];
+}
+
+#[test]
+fn every_listing_of_amendment_a4_has_its_row() {
+    // TEXT-03, amendment A4: each thing the amendment changed is taught by a listing of the Book, and a test runs that listing
+    let tree = Tree::read();
+    for (topic, id, held) in AmendmentListings::TOPICS {
+        let block = tree.book.blocks().iter().find(|block| block.id().to_string() == id).unwrap_or_else(|| panic!("{topic}: no block {id}"));
+        assert!(block.text().contains(held), "{topic}: {id} does not hold `{held}`");
+        let row = tree.inventory.rows().iter().find(|row| row.id == id).unwrap_or_else(|| panic!("{topic}: no row for {id}"));
+        assert_eq!(row.verdict, Verdict::Run, "{topic}: {id}");
+    }
+}
+
+/// The forms spec-closure removed from what the Book prints: a stream named under an instance and a path with a `$`.
+struct RemovedForms;
+
+impl RemovedForms {
+    /// Whether `line` heads the records of a stream named under the path of an instance (`stream Blinky.ctr.edge`): a path starts at
+    /// a top, a module's name in capitals, and a dotted stream name (`mylib.trace`) does not.
+    fn names_a_stream_of_an_instance(line: &str) -> bool {
+        let named = line.strip_prefix("stream ").and_then(|rest| rest.split_whitespace().next()).unwrap_or_default();
+        named.contains('.') && named.starts_with(|first: char| first.is_ascii_uppercase())
+    }
+
+    /// Whether `line` holds the old path of an instance with no name (`Top.Resistor$0`), which is `Top.Resistor#[0]` now.
+    fn holds_a_dollar_path(line: &str) -> bool {
+        line.split('$').zip(line.split('$').skip(1)).any(|(before, after)| {
+            before.ends_with(|last: char| last.is_alphanumeric() || last == '_') && after.starts_with(|first: char| first.is_ascii_digit())
+        })
+    }
+}
+
+#[test]
+fn text03_ac1_feature_merges_book_state_cd_121_cd() {
+    // TEXT-03 AC 1 (C358): the Book states CD-121 to CD-148, each by a sentence `decisions.tsv` names; it holds no `.expect(` of
+    // the language, no per-instance stream and no `$` path; every listing keeps its row. The `.expect(` of the Rust blocks is the
+    // standard library's of Rust, as `no_listing_calls_expect` says
+    let tree = Tree::read();
+    assert_eq!(Decisions::read().numbers().into_iter().collect::<Vec<_>>(), (121..=148).collect::<Vec<_>>(), "a sentence for each decision");
+    assert_eq!(Decisions::read().rows_that_are_no_sentence(&tree.book), Vec::<String>::new(), "the Book states each decision");
+    let holding = |form: fn(&str) -> bool| -> Vec<String> { tree.book.blocks().iter().filter(|block| block.text().lines().any(form)).map(|block| block.id().to_string()).collect() };
+    let expects: Vec<String> = tree.book.blocks().iter().filter(|block| block.language() == "msl" && block.text().contains(".expect(")).map(|block| block.id().to_string()).collect();
+    assert_eq!(expects, Vec::<String>::new(), "`msl` blocks that call `Option::expect`");
+    assert_eq!(holding(RemovedForms::names_a_stream_of_an_instance), Vec::<String>::new(), "a stream is one for the design");
+    assert_eq!(holding(RemovedForms::holds_a_dollar_path), Vec::<String>::new(), "an instance with no name is `#[k]`");
+    Guard::expect_none("every block has one row", tree.guard().rows_against_blocks());
+    // the two readings of a line, on lines of each kind
+    assert!(RemovedForms::names_a_stream_of_an_instance("stream Blinky.ctr.edge") && RemovedForms::holds_a_dollar_path("Top.Resistor$0.r = 1"));
+    assert!(!RemovedForms::names_a_stream_of_an_instance("stream edge, written by Blinky.ctr") && !RemovedForms::names_a_stream_of_an_instance("stream mylib.trace"));
+    assert!(!RemovedForms::holds_a_dollar_path("// $readmemh format") && !RemovedForms::holds_a_dollar_path("Top.Resistor#[0]"));
 }
 
 #[test]

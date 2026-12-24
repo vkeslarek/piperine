@@ -12,8 +12,9 @@ use crate::request::RunSpec;
 /// The derivatives of a run with the key `gradients`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gradients {
-    /// One for each real field of each record and each param asked, in the order of the records, then of the fields, then of the
-    /// key. A field that holds no number (a `None`) has no entry.
+    /// One for each real field of each record and each param asked, in the order the run gives its records, then of the fields, then
+    /// of the key: a host pairs them with the records by position. A field that holds no number (a `None`) has no entry; one
+    /// whose derivative is not carried has an entry that says so.
     pub entries: Vec<GradientEntry>,
     /// The names of the columns `d(<signal>)/d(<param>)` the run adds to its table, in order.
     pub signal_columns: Vec<String>,
@@ -51,14 +52,20 @@ pub enum NoGradient {
         /// The event, by the path of its instance.
         event: String,
     },
+    /// The run does not carry the derivative of this value: the field of a trace, which no reaction commits (`P0010`). It is not 0.
+    NotCarried {
+        /// The value, as the run names it.
+        what: String,
+    },
 }
 
 impl NoGradient {
-    /// The code of the diagnostic: `E0807` or `E0808`.
+    /// The code of the diagnostic: `E0807`, `E0808`, or `P0010` for a value whose derivative is not carried.
     pub fn code(&self) -> &'static str {
         match self {
             NoGradient::Grazing { .. } => "E0807",
             NoGradient::EventAppears { .. } => "E0808",
+            NoGradient::NotCarried { .. } => "P0010",
         }
     }
 }
@@ -77,6 +84,7 @@ impl fmt::Display for NoGradient {
         match self {
             NoGradient::Grazing { cross, time } => write!(f, "{}: `{cross}` only touches its level at {time:e} s, so its time has no derivative", self.code()),
             NoGradient::EventAppears { event } => write!(f, "{}: a small change of the param makes `{event}` appear, disappear or change its order", self.code()),
+            NoGradient::NotCarried { what } => write!(f, "{}: the run does not carry the derivative of `{what}`", self.code()),
         }
     }
 }

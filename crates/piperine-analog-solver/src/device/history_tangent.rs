@@ -3,13 +3,13 @@
 
 use super::assembly::Assembly;
 
-/// The tangents of the last three rows of one term's history, newest first, as `History` keeps the rows.
+/// The tangents of one term's history: of its last three rows, newest first, as `History` keeps them, and of its derivative.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct ChargeTangent {
     /// Of the term's argument.
     pub(super) charge: [f64; 3],
-    /// Of its companion current.
-    pub(super) current: [f64; 3],
+    /// Of the companion current of the newest row, as that stage computed it: the derivative the next trapezoidal stage subtracts.
+    pub(super) current: f64,
 }
 
 /// The tangents of every history of an assembly for one direction: a param, or the motion of a step's end alone.
@@ -27,6 +27,6 @@ impl HistoryTangents {
 
     /// Whether no history moves.
     pub fn is_still(&self) -> bool {
-        self.charges.iter().flatten().all(|term| term.charge.iter().chain(&term.current).all(|tangent| *tangent == 0.0))
+        self.charges.iter().flatten().all(|term| term.charge.iter().chain([&term.current]).all(|tangent| *tangent == 0.0))
     }
 }

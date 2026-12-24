@@ -129,7 +129,7 @@ Every path is whole; a folder stands for all under it. New files go under the la
 | I oracles | T30 to T32 | Sonnet | `crates/piperine-parity/tests/`, `tests/e2e/gradients/` |
 | J documents | T33 to T34 | Sonnet | `docs/spec/`, `docs/abi/`, `GAPS.md`, `ROADMAP.md`, `crates/piperine-language/tests/support/code_owners.tsv`, `crates/piperine-repository-guards/tests/documentation/gradients.rs` |
 
-**Closed to every lane** (phase 1 finished them; the merge lane alone may change one): `src/{request,lib,batch}.rs` and `src/request/{overrides,run_table}.rs` of `piperine-api`, `crates/piperine-parity/src/contract.rs`, the `main.rs` of every test target, `crates/piperine-repository-guards/data/dictionary.txt`, `design.md` and this file.
+**Closed to every lane** (phase 1 finished them; the merge lane alone may change one): `src/{request,lib,batch,verdict}.rs` and `src/request/{overrides,run_table}.rs` of `piperine-api`, `crates/piperine-parity/src/contract.rs`, the `main.rs` of every test target, `crates/piperine-repository-guards/data/dictionary.txt`, `design.md` and this file.
 
 - A word a guard's dictionary has not is **listed in the lane's hand back**, and the merge lane adds them all; so are the ticks of this file. Otherwise ten lanes meet there.
 - What a lane needs from another is a signature of design's contract, which exists and fails by name. Lane E alone calls three others (A: `GradientReach`, `GradientReads`; D: `GradientRequest`, `GradientView`, `record_gradient`).
@@ -190,7 +190,7 @@ T40 -> T41
 
 #### T2: Contract: the plan and the transpiler
 
-**What**: Add `gradient.rs` with `NoGradientReason`, `GradientReach`, `GradientReads`, `BodyGradientReads` as design writes them; `of` returns the empty set until T9. Add `Transpiler::differentiated`; `Transpiler::new` passes the empty set.
+**What**: Add `gradient.rs` with `GradientObstacle`, `GradientReach`, `GradientReads`, `BodyGradientReads` as design writes them; `of` returns the empty set until T9. Add `Transpiler::differentiated`; `Transpiler::new` passes the empty set.
 
 **Where**: `crates/piperine-plan/src/gradient.rs`
 **Also touches**: `crates/piperine-plan/src/lib.rs`, `crates/piperine-transpile/src/transpiler.rs`
@@ -234,7 +234,7 @@ T40 -> T41
 
 #### T4: Contract: the digital tangents
 
-**What**: Add `tangent.rs` with `Tangent`, `CarrierTangents`, `RecordTangent`, `SampleTangents`, `DigitalCause`, and `tangent/reaction.rs` with `ReactionDifference`; `EngineDigital::with_tangents` holds an `Option` that is `None` in every run of today.
+**What**: Add `tangent.rs` with `Tangent`, `CarrierTangents`, `RecordTangent`, `SampleTangents`, `TangentCause`, and `tangent/reaction.rs` with `ReactionDifference`; `EngineDigital::carry_tangents` holds an `Option` that is `None` in every run of today.
 
 **Where**: `crates/piperine-digital-solver/src/tangent.rs`
 **Also touches**: `crates/piperine-digital-solver/src/tangent/reaction.rs`, `src/engine.rs`, `src/lib.rs`
@@ -348,7 +348,7 @@ T40 -> T41
 
 #### T9: Which params have a gradient
 
-**What**: `GradientReach::of` over `Dependencies` and `DerivePlan`: a param reaches a gradient when it, or a param derived from it, is read by the value of a contribution, a probe-reading expression, a commit of a float, or an event's expression or time. Otherwise the reason. `GradientReads::of` closes a request over derived params and float carriers.
+**What**: `GradientReach::of` over `Dependencies` and `DerivePlan`: a param reaches a gradient when it, or a param derived from it, is read by the value of a contribution, a probe-reading expression, a commit of a float, or an event's expression or time. Otherwise the reason. `GradientReads::of` closes a request over derived params and gives **every body of the design** the `f64` carriers and the time its `terms`, limit inputs or `cross` read.
 
 **Where**: `crates/piperine-plan/src/gradient.rs`
 **Also touches**: `crates/piperine-plan/tests/shape/gradient_reads.rs`
@@ -358,6 +358,7 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] with a request, a sine source no param reaches has `time`, and a body that reads a real carrier has it
 - [ ] a condition alone gives `Selects`; a value that ends only in non-floats `DiscreteOnly`
 - [ ] a param read only by an `after` has a gradient
 - [ ] a param of no `gradients` request leaves every body's reads empty
@@ -383,6 +384,9 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] every param in `BodyGradientReads.params`, derived ones included, is not constant for `PreparedValues`; a prepared function that reads one is refused by name
+- [ ] a wanted read that reaches a written value through a cast to `f16`, `f32` or `f128` is refused by name; one to an integer, a logic value or a condition declares nothing
+- [ ] `BodyPlan::build(body)` keeps its signature, and the reads come through a second constructor: tests of other lanes call it
 - [ ] with an empty request the plans of every body of the existing suites are equal to today's
 - [ ] a kernel function of a convolution declares none (ABI §7.3)
 
@@ -395,7 +399,7 @@ T40 -> T41
 
 #### T11: The tangent instance of the block
 
-**What**: `ReadTangent`: for each wanted partial against a requested read, `terms` calls `terms_block::<RealDual<1>>` with that read seeded. A requested param is not constant for `PreparedValues`, so what reads it is in the block (design D20); a requested real carrier is an `R`; a composite param is lifted by float leaf.
+**What**: `ReadTangent`: for each wanted partial against a requested read, `terms` calls `terms_block::<RealDual<1>>` with that read seeded. A param in the body's reads, derived or asked, is not constant for `PreparedValues`, so what reads it is in the block (design D20); a requested real carrier is an `R`; a composite param is lifted by float leaf.
 
 **Where**: `crates/piperine-transpile/src/print/analog/read_tangent.rs`
 **Also touches**: `src/print/analog.rs`, `src/print/analog/{limit,chunks}.rs`, `src/print/prepared.rs`, `src/transpiler.rs`, `tests/analog/param_partials.rs`
@@ -451,6 +455,9 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] a read that moves and has no declared partial is differenced along its motion or is an error that names it
+- [ ] an operating-point variable is the central difference of its function along the point's tangent
+- [ ] `rate_right_side`: three rounds on a backward-Euler stage give `f − z³·f/(1+z)³` for `x' = f = −a·x`, `z = a·h`
 - [ ] one stage of an RC in each of the four forms equals the derivative written by hand in the test, to `FUNCTION_GRID`
 - [ ] a moving end alone (`params` all 0) gives the time direction
 
@@ -473,6 +480,7 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] after a backward-Euler step whose end moved, the charge is that of `kept` and the current that of `computed`
 - [ ] the slope of the interpolant enters a delay whose `td` is the param
 - [ ] samples dropped by compaction drop their tangents
 - [ ] C44: `stage_tangent::each_stage_is_differentiated_as_computed` passes (`run analog`)
@@ -539,6 +547,7 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] the step is `δ` of the owner's scale
 - [ ] the extra calls reach no queue, observer or log
 - [ ] `q <- x * p after d` gives the tangents of the value and of the due time to 1e-8 relative of the written derivative
 - [ ] a commit whose count changes with `p` is missing and names the reaction
@@ -564,6 +573,7 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] two commits due at one instant with different motions are `Missing(OrderChanges)`
 - [ ] a cycle that relaxes is differenced at its settled value
 - [ ] an integer definition ends the tangent
 - [ ] C19: `tangents::an_option_or_a_logic_carrier_gives_none_to_its_reader` passes (`run digital`)
@@ -577,7 +587,7 @@ T40 -> T41
 
 #### T19: The step's sensitivities
 
-**What**: `ForwardSensitivity`: after a step is accepted, assemble and factor each stage at its solution (symbolic part reused), solve each param and, at an event, the time direction; keep `D`, `τ` and the histories; put them in `DeviceMark` and `TransientCheckpoint`; return to them on a revoked, retaken or zero-width step.
+**What**: `ForwardSensitivity`: after a step is accepted, assemble and factor each stage at its solution (symbolic part reused), solve each param and, at an event, the time direction; keep `D`, `τ` and the histories; put them in `DeviceMark` and `TransientCheckpoint`; return to them on a revoked, retaken or zero-width step. `ẋ` by three rounds in a step that holds a backward-Euler stage; the scale of a param that is 0.
 
 **Where**: `crates/piperine-solver/src/analyses/gradient.rs`
 **Also touches**: `src/analyses/transient/{attempt,system}.rs`, `src/protocol/{sides,transient}.rs`, `tests/transient/gradients.rs`
@@ -587,6 +597,7 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] the row after a jump, and the rows after a timer inside that step, are those of `reference/rate.py`
 - [ ] nothing the solver reads is written
 - [ ] one factorization per stage whatever the number of params, counted
 - [ ] the memory of 1e5 steps equals that of 1e3
@@ -602,7 +613,7 @@ T40 -> T41
 
 #### T20: Where a step ends
 
-**What**: `EventMotion`: the five rows of design's table, the carried `τ` after a backward-Euler stage, the fixed-time view `D - x'τ`, instants with several causes, and the two diagnostics of the analog side.
+**What**: `EventMotion`: the rows of design's table, a missing motion as a fixed end, the fixed-time view `D - x'τ`, instants with several causes, and the two diagnostics of the analog side.
 
 **Where**: `crates/piperine-solver/src/protocol/transient/motion.rs`
 **Also touches**: `src/protocol/transient.rs`, `src/protocol/transient/retake.rs`, `tests/transient/gradients.rs`
@@ -707,6 +718,8 @@ T40 -> T41
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
+- [ ] a nonzero entry of `moves` that is not in the reads of its body is an error by name before the run
+- [ ] `Session::open_until` refuses or builds with the request as `open` does
 - [ ] a run with no key builds what it builds today, by the cache key
 - [ ] C34: `gradients::an_analysis_with_no_gradient_is_refused_by_name` passes (`run session`)
 
@@ -729,6 +742,8 @@ T40 -> T41
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
+- [ ] `entries` are in the order of the run's records, then of the fields, then of the key: a test with a target written twice and by two instances pairs each margin with its slope by position
+- [ ] a real field of a `trace` is `NotCarried`, never 0 and never left out
 - [ ] the rows are those of the run without the key
 - [ ] a CSV holds the columns
 - [ ] C31: `gradients::an_entry_per_record_field_and_param` passes (`run session`)
@@ -776,6 +791,7 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
+- [ ] the entries of `checks` are paired with the run's `checks` records by position; a count or an instance that differs is an error
 - [ ] the box, the ranks and the end rule are SMO's, by its types
 - [ ] a missing gradient halves the region and ends with its code at the convergence size
 - [ ] with `worst`, two crossing objectives end at their corner
@@ -873,7 +889,7 @@ T40 -> T41
 
 **Done when**:
 - [ ] no expected value comes from the code under test
-- [ ] a step after a jump that lands on another event has its case
+- [ ] a step after a jump that lands on another event has its case, a timer at a fixed time among them, at T/400 or finer (design, "The rate of a solution"); the row right after a jump is compared like any other
 - [ ] C7: `gradients::each_point_of_a_sweep_has_its_gradients` passes (`run host-gradients`)
 - [ ] C9: `gradients::the_ratio_of_a_divider_by_the_chain_rule` passes (`run host-gradients`)
 - [ ] C13: `gradient_events::the_edge_of_a_ramp_moves_by_one_over_its_slope` passes (`run host-gradients`)
@@ -918,7 +934,7 @@ T40 -> T41
 
 #### T33: The specification
 
-**What**: §23.2 and §23.3: the wording of `E0807` and `E0808` (R3, R4), what 4e means for the step after a jump; §21 rule 10: `exclude_gradients`; ABI §6.1.2 rule 5: the sensitivity of a `LAST_ACCEPTED` term along a trajectory is that of its value at the previous accepted solution; ABI §7.2: which partials a build declares.
+**What**: §23.2 and §23.3: the wording of `E0807` and `E0808` (R3, R4), that the step after an event takes its motion up whole, so 4e holds as written; §21 rule 10: `exclude_gradients`; ABI §6.1.2 rule 5: the sensitivity of a `LAST_ACCEPTED` term along a trajectory is that of its value at the previous accepted solution; ABI §7.2: which partials a build declares.
 
 **Where**: `docs/spec/part_viii_host.md`
 **Also touches**: `docs/spec/part_vi_io.md`, `docs/abi/part_ii_tables.md`, the ABI's §7.2 and its Annex D

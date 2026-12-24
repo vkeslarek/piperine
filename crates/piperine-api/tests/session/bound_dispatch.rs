@@ -1642,18 +1642,24 @@ fn a_function_takes_a_range_or_an_iterator_in_every_position() {
 }
 
 /// A function value a generic `fn` takes as its `Fn` parameter and gives to an iterator adaptor (H.7) runs once per element, in
-/// every position and both orders of the items: of 0 to 4, 3 and 4 are above 2.
+/// every position and both orders of the items: of 0 to 4, 3 and 4 are above 2 and the sum is 10. The result its bound writes
+/// gives the open parameter of the function that takes it (`U` of `map`, §3.8.7).
 #[test]
 fn a_forwarded_fn_parameter_reaches_an_adaptor_at_run_time() {
     let items = "fn c<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { (0..n).into_iter().filter(f).count() }\n\
                  fn held<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { let g = f; [0u8, 1, 2, 3, 4].into_iter().filter(g).count() }\n\
                  fn passed<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { c(n, f) }\n\
-                 fn anyof<F: Fn(u8) -> bool>(n: u8, f: F) -> bool { (0..n).into_iter().map(|x: u8| x).into_iter().any(f) }";
+                 fn anyof<F: Fn(u8) -> bool>(n: u8, f: F) -> bool { (0..n).into_iter().map(|x: u8| x).into_iter().any(f) }\n\
+                 fn mapped<F: Fn(u8) -> f64>(n: u8, f: F) -> f64 { (0..n).map(f).sum() }\n\
+                 fn applied<U, G: Fn(u8) -> U>(x: u8, g: G) -> U { g(x) }\n\
+                 fn twice<F: Fn(u8) -> f64>(x: u8, f: F) -> f64 { let g = f; let y = applied(x, g); y }";
     for (expression, wanted) in [
         ("c(5, |x: u8| x > 2) as f64", 2.0),
         ("held(5, |x: u8| x > 2) as f64", 2.0),
         ("passed(5, |x: u8| x > 2) as f64", 2.0),
         ("if anyof(5, |x: u8| x > 3) { 1.0 } else { 0.0 }", 1.0),
+        ("mapped(5, |x: u8| x as f64)", 10.0),
+        ("twice(3, |x: u8| x as f64 * 2.0)", 6.0),
     ] {
         BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
     }

@@ -42,6 +42,15 @@ digital for Mon {
 module Top() { let m = Mon(); }
 """
 
+KEPT_SOURCE = """
+module Mon() {}
+digital for Mon {
+    on at(0.5u) { emit("seen", t: now()); }
+    on at(1u) { require("low", false); }
+}
+module Top() { let m = Mon(); }
+"""
+
 NEGATIVE_TARGET_RUN = """
 [run.main]
 analysis = "transient"
@@ -165,3 +174,13 @@ def test_a_verdict_is_of_every_piece_of_the_run(tmp_path: Path) -> None:
     assert verdict.checks == 2
     assert verdict.passed is False, "the check that failed in the first piece counts"
     assert [record.field("name") for record in verdict.failed] == ["low"]
+
+
+def test_the_verdict_reads_the_checks_a_session_does_not_keep(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "kept", NEGATIVE_TARGET_RUN, {"src/lib.msl": KEPT_SOURCE})
+    session = piperine.Project.open(package).session("main", streams=["seen"])
+    session.run()
+    assert [record.stream for record in session.records] == ["seen"]
+    verdict = session.verdict()
+    assert verdict.passed is False
+    assert [failed.field("name") for failed in verdict.failed] == ["low"]

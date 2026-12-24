@@ -53,7 +53,7 @@ definition and no `!` form (Appendix A.1 rule 4).
     only when their field names do not conflict; `log` is an ordinary stream and is not
     reserved.
 13. The types and field names of every site are metadata (§21).
-14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
+14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (dynamic rule 4). The check
     follows calls: `require(…)` in `analog`, or in a `fn` called from `analog`, is that error.
     An `emit` whose stream is `sim` or `checks` is `E0603` wherever it is written: those two
     streams are written by `finish`, `check` (§22.6) and the simulator itself (rule 15) alone.
@@ -91,16 +91,15 @@ definition and no `!` form (Appendix A.1 rule 4).
 2. **Names.** Stream names are **global**: `emit("conv", …)` in `top.adc` and in `top.dac`
    write the one stream `conv`, and each record carries the path of the instance that wrote it
    (rule 1). Two names are a **reserved stream** each: `sim` and `checks`. The simulator's own
-   records, a warning (a loop that does not settle (§8.2.3), `W0501`, …) and a host `force` or
-   `release` (§23.1.3), go to `sim`; `log` is the stream of the stdlib `log()` and is no reserved
+   records, a warning and a host `force` or `release`, go to `sim` (static rule 15), which every
+   design has whether or not its model writes it; `log` is the stream of the stdlib `log()` and is no reserved
    name (§22.6).
 3. **When.** An output runs when the code around it runs: once per firing in a reaction; once
    per time point in `on settle()`; at every evaluation in `analog`. The last includes
    iterations and steps that are later rejected, which is how non-convergence is debugged.
 4. **Only reactions decide.** A record written from `analog` depends on the path Newton took.
-   It is a **trace** and nothing more. `sim` and `checks` take records from reactions only,
-   through `finish` and `check`, and the simulator's own records of rule 2; an `emit` that
-   names either is `E0603`.
+   It is a **trace** and nothing more, which is why it reaches neither `sim` nor `checks`
+   (static rule 14).
 5. **`finish`.** A record on `sim` with `finish = true` ends the analysis at its instant,
    which is the last time point (§17.2.2).
 6. **Per analysis.** `emit` in `analog` runs in equilibrium solves, transient steps and jump
@@ -187,7 +186,7 @@ digital for Dut {
 A stream is one for the design, so the two instances of one module below write the single
 stream `mylib.trace`, each record with its path:
 
-```rust
+```rust,complete
 module Probe(p: Electrical) { }
 digital for Probe { on settle() { emit("mylib.trace", v: v(p)); } }   // one stream `mylib.trace` for the design (rule 16)
 ```

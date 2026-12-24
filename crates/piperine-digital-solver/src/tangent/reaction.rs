@@ -13,17 +13,17 @@ pub struct ReactionDifference {
 }
 
 impl ReactionDifference {
-    /// The step of the difference, relative to the param. A step, not a tolerance: the truncation is of its square and the
+    /// The step of the difference, relative to the scale of the param. A step, not a tolerance: the truncation is of its square and the
     /// rounding of the unit in the last place over it.
     pub const STEP: f64 = 1e-6;
 
     /// How many times smaller the finer step is.
     pub const FINER: f64 = 100.0;
 
-    /// How far a param of value `param` moves: the step times the param, and the step itself for a param that is 0.
-    pub fn change(&self, param: f64) -> f64 {
+    /// How far a param of scale `scale` moves ([`SampleTangents::scales`](super::SampleTangents)).
+    pub fn change(&self, scale: f64) -> f64 {
         let step = if self.finer { ReactionDifference::STEP / ReactionDifference::FINER } else { ReactionDifference::STEP };
-        if param == 0.0 { step } else { step * param.abs() }
+        step * scale
     }
 
     /// The refusal of a microstep of an engine that holds tangents: nothing differentiates its reactions yet.

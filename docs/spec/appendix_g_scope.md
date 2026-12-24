@@ -238,7 +238,7 @@ q = inertial(e, tpd);                                    // follows its input in
 
 ### G.33 `is_static()` in an analysis without time at a transient's last instant
 
-**Status: Closed.** Decided (2026-11-18, user): `is_static()` is false there, so nothing the operating point seeds is seeded over the state the transient built.
+**Status: Closed.** Decided (2026-11-18, user): `is_static()` is false there, so nothing the operating point seeds is seeded over the state the transient built. `is_operating_point()` is false with it (PARA REVISAO, 2026-12-23).
 In force: §16.4 rule 2, §11.1.1, §11.1.3, §16.2.
 
 ### G.34 Commits made during an analysis without time at a transient's last instant
@@ -267,6 +267,8 @@ A traced example is wanted so that the definition is exercised. `SampleHold` (§
 
 **Status: Closed.**
 The standard library is source: `crates/piperine-language/std/*.msl` compile with zero diagnostics, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
+
+**Per item, what runs.** The conformance set of Appendix C.2.3 says for each of its five items what runs and names the tests that hold it: `transition` in the buck's gate driver and power switch (`buck_power`), `zi_nd` in a transient and `inertial` (`source_stdlib`), `Tran` on nets of a `Resolve<Driven>` nature (`source_carriers`), and the trace of §15.1 (`source_execution`), four targets of `piperine-parity`. Every gallery fence runs in a transient against values derived from its equations (`galleries`, in the target `session` of `piperine-api`). The ledger `per_item.tsv` carries the same rows, and a guard checks that each test exists.
 
 ### G.39 Size of the addition
 

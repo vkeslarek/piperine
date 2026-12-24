@@ -9,7 +9,9 @@ use crate::table::TableCell;
 pub struct JsonRecord;
 
 impl JsonRecord {
-    /// `{"time":..,"microstep":..,"instance":"..","stream":"..","fields":{..}}` and a line break. A record of a point of a `dc`
+    /// `{"time":..,"microstep":..,"instance":"..","stream":"..","analysis":"..","fields":{..}}` and a line break: the analysis is
+    /// `op` or `transient`, and a record of an `analog` block has its Newton iteration after it, `"iteration":3`, which tells
+    /// the traces of one step apart (§19 rule 1). A record of a point of a `dc`
     /// sweep has no time: its line starts with `"point":{"<swept param>":<value>}` in its place. A real is a
     /// JSON number in Rust's shortest form that reads back as the same `f64` (a real JSON cannot
     /// hold, NaN or an infinity, is the string `"NaN"`, `"inf"` or `"-inf"`), a `bool` a JSON
@@ -21,7 +23,14 @@ impl JsonRecord {
             write!(out, "{{\"time\":{}", record.time.map_or_else(|| "null".to_string(), JsonRecord::real))?;
         }
         let microstep = record.microstep;
-        write!(out, ",\"microstep\":{microstep},\"instance\":{},\"stream\":{},\"fields\":{{", JsonRecord::string(&record.instance), JsonRecord::string(&record.stream))?;
+        write!(out, ",\"microstep\":{microstep},\"instance\":{},\"stream\":{}", JsonRecord::string(&record.instance), JsonRecord::string(&record.stream))?;
+        if let Some(analysis) = record.analysis_name() {
+            write!(out, ",\"analysis\":{}", JsonRecord::string(analysis))?;
+        }
+        if let Some(iteration) = record.iteration {
+            write!(out, ",\"iteration\":{iteration}")?;
+        }
+        write!(out, ",\"fields\":{{")?;
         for (i, (name, field)) in record.fields.iter().enumerate() {
             if i > 0 {
                 write!(out, ",")?;
@@ -96,6 +105,8 @@ impl JsonRecord {
 
 #[cfg(test)]
 mod tests {
+    use piperine_solver::protocol::SideAnalysisKind;
+
     use super::*;
     use crate::composite::CompositeCell;
 
@@ -115,6 +126,16 @@ mod tests {
         // part VIII: a leaf a value does not hold (the payload of a `None`) is `null` in JSON, as an empty field in
         // text and CSV: the same cell, three spellings, never a value in its place
         assert_eq!(JsonRecord::scalar(&TableCell::Absent), "null");
+    }
+
+    #[test]
+    fn a_line_has_the_analysis_and_the_iteration_of_a_trace() {
+        // §19 rule 1: two iterations of one step are two lines a script tells apart, and a record of a reaction has none
+        let record = |iteration, analysis| Record { time: Some(1e-6), point: None, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration, analysis: Some(analysis) };
+        let start = "{\"time\":1e-6,\"microstep\":0,\"instance\":\"T\",\"stream\":\"s\",";
+        assert_eq!(RecordedLine::line(&record(Some(1), SideAnalysisKind::Transient)), format!("{start}\"analysis\":\"transient\",\"iteration\":1,\"fields\":{{}}}}\n"));
+        assert_eq!(RecordedLine::line(&record(Some(2), SideAnalysisKind::Transient)), format!("{start}\"analysis\":\"transient\",\"iteration\":2,\"fields\":{{}}}}\n"));
+        assert_eq!(RecordedLine::line(&record(None, SideAnalysisKind::OperatingPoint)), format!("{start}\"analysis\":\"op\",\"fields\":{{}}}}\n"));
     }
 
     #[test]

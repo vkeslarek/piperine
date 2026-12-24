@@ -41,7 +41,8 @@ pub struct Bindings {
     /// What each operand that ran already is (`value/operand_exits.rs`): it is not evaluated again.
     held: BTreeMap<BodyExpressionId, HeldConstant>,
     /// The lengths read through the instances of the body (`structure/reach/placed_lengths.rs`).
-    placed: PlacedLengths,
+    /// Every binding of the body has them, so the copies share one table.
+    placed: std::rc::Rc<PlacedLengths>,
 }
 
 impl Bindings {
@@ -96,13 +97,17 @@ impl Bindings {
         merged.values.extend(other.values.iter().map(|(decl, value)| (*decl, *value)));
         merged.trees.extend(other.trees.iter().map(|(decl, tree)| (*decl, tree.clone())));
         merged.held.extend(other.held.iter().map(|(operand, held)| (*operand, held.clone())));
-        merged.placed.extend(other.placed.iter().map(|(placed, length)| (placed.clone(), *length)));
+        if merged.placed.is_empty() {
+            merged.placed = std::rc::Rc::clone(&other.placed);
+        } else if !other.placed.is_empty() && !std::rc::Rc::ptr_eq(&merged.placed, &other.placed) {
+            std::rc::Rc::make_mut(&mut merged.placed).extend(other.placed.iter().map(|(placed, length)| (placed.clone(), *length)));
+        }
         merged
     }
 
     /// Each length of `lengths`, read through an instance, has the value it gives.
     pub(in crate::elaboration) fn hold_placed(&mut self, lengths: PlacedLengths) {
-        self.placed.extend(lengths);
+        std::rc::Rc::make_mut(&mut self.placed).extend(lengths);
     }
 
     /// The value of the length `placed`, read through an instance, when the body knows it.

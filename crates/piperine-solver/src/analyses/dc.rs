@@ -75,7 +75,8 @@ impl StepObserver for LentObserver<'_> {
 }
 
 /// Which analysis globals hold while an analysis runs (§11.1.1): the one rule for an analysis run alone and for one at the
-/// last instant of a transient, so that `is_operating_point()` and the others answer the same in both.
+/// last instant of a transient, so that `analysis(kind)` answers the same in both. `is_static()`, and `is_operating_point()`
+/// with it, is the solve's own flag, false at a last instant (§16.4 rule 2).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AnalysisGlobals {
     /// The linkage of the analysis: `AnalysisDc`, `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`.

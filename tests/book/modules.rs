@@ -159,6 +159,10 @@ fn the_lowpass_module_runs_over_the_generic_integrator() {
         checked += 1;
     }
     assert!(checked > 100, "the step response is read at {checked} times");
+    // modules~0ead614c "Their type is a plain value and not a nature, which only a module with a result may ask for: one you
+    // wire up takes carriers, and an ordinary value reaches it as a param"
+    let wired = Faulty::elaborating("modules~0ead614c", "module Wired(p: Electrical, x: f64) {}\nmodule Top() { signal a: Electrical; let w = Wired(a, 1.0); }\n", "Top");
+    assert!(wired.first("E0324").message.contains("declare `x` as a param"), "{}", wired.first("E0324").message);
 }
 
 #[test]
