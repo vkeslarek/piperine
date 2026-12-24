@@ -509,7 +509,7 @@ impl ResolveContext<'_> {
     /// `named`, or the module at the end of its chain when it is an alias: an `impl` for an alias is one for its module
     /// (§8.6.11). The targets are walked where each alias is written; a chain that depends on itself ends at the alias met
     /// twice.
-    fn module_behind(&self, named: DeclarationId) -> DeclarationId {
+    pub(super) fn module_behind(&self, named: DeclarationId) -> DeclarationId {
         let mut met = Vec::new();
         let mut at = named;
         while let DeclarationKind::Alias(data) = &self.design.declaration_data(at).kind {
