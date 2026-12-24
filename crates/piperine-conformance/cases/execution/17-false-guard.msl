@@ -1,0 +1,28 @@
+//! items: 17.3/5
+//! expect: run transient stop=50n max_step=25n
+//! checks: 17.3/5
+// The ramp passes the threshold at 23.45 ns, inside a step of 25 ns. The guard of the only crossing on it is false, so the solver does not land there.
+
+/// 1 V per 100 ns.
+module Ramp(a: Electrical) {}
+analog for Ramp { v(a) +> 1e7 * now(); }
+
+/// A crossing under a guard that is false adds no time point and runs nothing; under one that is true it is located.
+module Guarded(a: Electrical) {
+    signal over: Tracked;
+    signal never: Bit = false;
+    signal fired: Bit = false;
+}
+analog for Guarded { potential(over) +> v(a) - 0.2345; }
+digital for Guarded {
+    on cross(over) && never { fired <- true; }
+    on settle() {
+        require("17.3/5", !fired && (now() - 23.45n).abs() > 1e-12);
+    }
+}
+
+module Top() {
+    signal ramp: Electrical;
+    let source = Ramp(ramp);
+    let guarded = Guarded(ramp);
+}
