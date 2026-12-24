@@ -245,7 +245,8 @@ fn a_param_read_through_a_template_at_a_const_position_is_structural() {
     // instance; the module a template names is each one its param is given. A read at another position makes none
     let source = |items: &str| {
         format!(
-            "module Cell(a: Electrical) {{ pub n: usize = 1; }}\n\
+            "fn ones<const N: usize>() -> f64 {{ N as f64 }}\n\
+             module Cell(a: Electrical) {{ pub n: usize = 1; }}\n\
              module Mid<C: Fn(Electrical)>(x: Electrical) {{ cell: C; let c = cell(x); {items} }}\n\
              module Top() {{ signal x: Electrical; let m = Mid(x) {{ cell: Cell {{ n: 3 }} }}; }}"
         )
@@ -253,10 +254,48 @@ fn a_param_read_through_a_template_at_a_const_position_is_structural() {
     for (items, structural) in [
         ("signal q: [Electrical; c.n];", true),
         ("let k = c.n; signal q: [Electrical; k];", true),
+        ("let k = c.n; let j = (k); signal q: [Electrical; { j }];", true),
+        ("signal q: [Electrical; { c.n }];", true),
+        ("signal q: [Electrical; { c.n + 1 }];", true),
+        ("let k = c.n + 1; let j = k; signal q: [Electrical; j];", true),
+        ("let k = c.n; signal q: [Electrical; { k + 1 }];", true),
+        ("let (k, other) = (c.n, 1usize); signal q: [Electrical; k];", true),
+        ("signal q: [Electrical; k]; let k = c.n; signal b: Bit<usize>; b = k;", true),
+        ("let k = 1 + c.n; signal q: [Electrical; { k + 1 }];", true),
+        ("let k = c.n + 1; signal b: Bit<usize>; b = k;", false),
+        ("let k = c.n; let r = [0.0; k];", true),
+        ("signal b: Bit<f64>; b = ones::<{ c.n }>();", true),
+        ("let k = c.n; let j = k; signal b: Bit<f64>; b = ones::<{ j }>();", true),
+        ("let k = c.n + 1; signal b: Bit<f64>; b = ones::<{ k }>();", true),
         ("signal b: Bit<usize>; b = c.n;", false),
     ] {
         let text = source(items);
         assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
         assert_eq!(StructuralSource::is_structural(&text, &["n"]), [structural], "{items}");
+    }
+}
+
+#[test]
+fn a_let_that_names_a_read_through_a_template_is_judged_as_the_read_is() {
+    // §12.1.12, §8.4.8, Appendix B.2.1 rows 1 and 2: the `let` names its expression, so a value of the run and a number that counts
+    // nothing are refused through it with the code they have in place
+    let codes = |items: &str| {
+        StructuralSource::elaboration_codes(&format!(
+            "fn ones<const N: usize>() -> f64 {{ N as f64 }}\n\
+             module Cell(a: Electrical) {{ pub level: f64 = 2.0; pub signal s: Bit<usize>; s = 3; }}\n\
+             module Mid<C: Fn(Electrical)>(x: Electrical) {{ cell: C; let c = cell(x); {items} }}\n\
+             module Top() {{ signal x: Electrical; let m = Mid(x) {{ cell: Cell }}; }}"
+        ))
+    };
+    for (position, read, code) in [
+        ("signal q: [Electrical; COUNT];", "c.s", "E0188"),
+        ("signal q: [Electrical; COUNT];", "c.level", "E0188"),
+        ("signal b: Bit<UInt<{ COUNT }>>; b = 0;", "c.s", "E0103"),
+        ("signal b: Bit<f64>; b = ones::<{ COUNT }>();", "c.s", "E0188"),
+    ] {
+        for (lets, count) in [(String::new(), read), (format!("let k = {read}; "), "k"), (format!("let k = {read}; let j = k; "), "j")] {
+            let items = format!("{lets}{}", position.replace("COUNT", count));
+            assert_eq!(codes(&items), [code], "{items}");
+        }
     }
 }

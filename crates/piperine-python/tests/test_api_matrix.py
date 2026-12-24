@@ -154,9 +154,9 @@ def test_removing_a_row_or_a_test_fails_the_matrix() -> None:
     broken = ApiMatrix(removed, ApiMatrix.bound_pairs(), ApiMatrix.advertised_tests())
     assert any("Session.run" in problem and "no matrix row" in problem for problem in broken.problems())
 
-    tests = ApiMatrix.advertised_tests() - {"test_a_drive_and_a_set_at_zero_mix_before_the_analysis"}
-    missing_test = ApiMatrix(cases, ApiMatrix.bound_pairs(), tests)
-    assert any("test_a_drive_and_a_set_at_zero_mix_before_the_analysis" in problem and "does not exist" in problem for problem in missing_test.problems())
+    used = next(case.test for case in cases if case.python_member == "Session.drive")
+    missing_test = ApiMatrix(cases, ApiMatrix.bound_pairs(), ApiMatrix.advertised_tests() - {used})
+    assert any(used in problem and "does not exist" in problem for problem in missing_test.problems())
 
 
 def test_a_stale_row_and_an_uncovered_bound_operation_fail() -> None:

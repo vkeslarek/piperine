@@ -231,13 +231,17 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The type of the `let` `binding` of the module of the frame `frame`, under its generic arguments; `None` when a part of it is no
-    /// `f64`.
+    /// The type of the value the `let` `binding` of the module of the frame `frame` has at one iteration of the generation that declares it,
+    /// under its generic arguments; `None` when a part of it is no `f64`. Outside its loops the name is the array of those values (§8.2.24).
     pub(in crate::elaboration) fn published_type(&mut self, frame: usize, binding: DeclarationId) -> Option<ValueType> {
         let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
         let ty = self.typed_local(binding).and_then(|ty| self.values().value_type(&ty));
         self.state.constants.set_substitution(outer);
-        let ty = ty?;
+        let loops = self.state.design.declaration_data(binding).parent.map_or(0, |written| self.state.design.generation_loops(written).len());
+        let ty = (0..loops).try_fold(ty?, |ty, _| match ty {
+            ValueType::Array(element, _) => Some(*element),
+            _ => None,
+        })?;
         self.real_parts(&ty)?;
         Some(ty)
     }

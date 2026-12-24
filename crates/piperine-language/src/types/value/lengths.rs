@@ -80,6 +80,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(chain) = reached.into_iter().find_map(|decl| self.checker.demand(decl).err()) {
             self.depends_on_itself(file, expr, &chain);
         }
+        self.state.modules.counts.push(expr);
         self.state.result.settled_literals = self.state.literals.settled();
     }
 
