@@ -267,8 +267,8 @@ impl ForwardSensitivity {
     /// (§23.3 rule 5).
     const REACH: f64 = 1e-6;
 
-    /// The width of the solve just after the start of a step, as a part of the step: nothing that is kept moves in it by what a double shows
-    /// beside the values of the step.
+    /// The width of the shorter of the two solves just after the start of a step, as a part of the step. What goes on through the start moves
+    /// in them in proportion to the width, so the two together give it at the start itself, where only what jumped is another value.
     const ORIGIN_WIDTH: f64 = 1e-9;
 
     /// The bound on the iterations of that solve.
@@ -852,19 +852,21 @@ impl ForwardSensitivity {
         Ok(Some(path.from_start(OriginValue { value, jumped })))
     }
 
-    /// The solution of `step` just after its start; `None` where the iterations do not settle, which leaves the first look as it is.
+    /// The solution of `step` as its start is left, a jump there taken; `None` where the iterations do not settle, which leaves the first look
+    /// as it is.
     fn solve_origin(&mut self, step: &SolvedStep, analog: &mut Assembly) -> Option<Vec<f64>> {
         let aside = analog.set_aside();
         analog.restore(&step.before);
-        let solved = self.iterate_origin(step, analog);
+        let widths = [1.0, 2.0].map(|times| times * Self::ORIGIN_WIDTH * step.time_step);
+        let solved = widths.map(|width| self.iterate_origin(step, width, analog).ok().flatten());
         analog.put_back(aside);
-        solved.ok().flatten()
+        let [Some(near), Some(far)] = solved else { return None };
+        Some(near.iter().zip(&far).map(|(near, far)| near + (near - far)).collect())
     }
 
-    /// The Newton iterations of [`solve_origin`](Self::solve_origin), from the solution of the first stage.
-    fn iterate_origin(&mut self, step: &SolvedStep, analog: &mut Assembly) -> Result<Option<Vec<f64>>> {
+    /// The Newton iterations of [`solve_origin`](Self::solve_origin) `width` seconds after the start, from the solution of the first stage.
+    fn iterate_origin(&mut self, step: &SolvedStep, width: f64, analog: &mut Assembly) -> Result<Option<Vec<f64>>> {
         let Some(first) = step.stages.first() else { return Ok(None) };
-        let width = Self::ORIGIN_WIDTH * step.time_step;
         let mut solution = first.solution.clone();
         for _ in 0..Self::ORIGIN_ITERATIONS {
             let stage = step.just_after_the_start(width, solution)?;
@@ -888,7 +890,7 @@ impl ForwardSensitivity {
         one.iter().zip(another).zip(&self.nodes).map(differs).collect()
     }
 
-    /// Whether the expression of a crossing has another value just after the start of `step`, whose solution there is `origin`, than at the
+    /// Whether the expression of a crossing has another value as the start of `step` is left, whose solution there is `origin`, than at the
     /// point before it: it reads an unknown that jumped, or gives another value at the old solution, for a discrete value it reads.
     fn jumped(&self, (place, known): (&CrossingPlace, &CrossedPoint), (origin, step): (&[f64], &SolvedStep), analog: &mut Assembly) -> Result<bool> {
         let before = (self.state.solution.as_slice(), SolveEnvironment { time: known.slope.time, ..step.ambient });

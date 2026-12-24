@@ -3,7 +3,7 @@
 //!
 //! The first look is the cubic through the values and the slopes at the two stages, each value corrected by what its first-order solve left
 //! out. An expression that stays further from its level than it moves in the step is done with there. Any other is looked at again, with its
-//! value just after the start of the step, which one more solve gives: that tells a value that jumped from one that goes on, and takes the
+//! value just after the start of the step, which two more solves give: that tells a value that jumped from one that goes on, and takes the
 //! interpolant to the fourth order. How far the two interpolants lie apart, with the correction of the stages, is the estimate of the error. It
 //! is an estimate and no bound: a term of a higher order that both leave out is in neither.
 
