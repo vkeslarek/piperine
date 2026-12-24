@@ -111,9 +111,15 @@ fn an_element_and_a_field_are_compared_by_value_at_a_connection() {
     ConnectedWidths::compared("{ -1 }", "1", "E0251", &|port, held| {
         (format!("{level}\nmodule M(in x: Bit<Level<{port}>>) {{ }}"), format!("n: i32 = {held}; signal p: Bit<Level<{{ n }}>> = Level {{ a: true }}; let m = M(p);"))
     });
-    // an argument over the index of a generation has no one value
-    let generated = "signal p: Bit<UInt<2>> = 0; for i in 2..3 { let m = M::<{ i }>(p); }";
-    assert_eq!(ConnectedWidths::codes("module M<const K: usize>(in x: Bit<UInt<K>>) { }", generated), ["E0251"]);
+    // an argument over the index of a generation is its value in each iteration (§3.9.2), in the arm that iteration takes
+    let placed = "module M<const K: usize>(in x: Bit<UInt<K>>) { }";
+    let held = |body: &str| ConnectedWidths::codes(placed, &format!("signal p: Bit<UInt<2>> = 0; signal r: Bit<UInt<3>> = 0; {body}"));
+    for equal in ["for i in 2..3 { let m = M::<{ i }>(p); }", "for i in 2..4 { if i == 2 { let m = M::<{ i }>(p); } else { let k = M::<{ i }>(r); } }", "for i in 0..2 { for j in 1..2 { let m = M::<{ j + 1 }>(p); } }"] {
+        assert_eq!(held(equal), Vec::<String>::new(), "{equal}");
+    }
+    for other in ["for i in 3..4 { let m = M::<{ i }>(p); }", "for i in 2..4 { let m = M::<{ i }>(p); }"] {
+        assert_eq!(held(other), ["E0251"], "{other}");
+    }
 }
 
 #[test]
