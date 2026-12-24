@@ -548,3 +548,12 @@ fn a_function_left_without_a_node_takes_the_way_written_for_it() {
         &[("Top.given", 3.0), ("Top.left", 105.0), ("Top.tried", 3.0), ("Top.tried_left", -1.0), ("Top.fell", 3.0), ("Top.fell_left", 7.0), ("Top.asks", 3.0), ("Top.asks_left", 9.0), ("Top.or_given", 1.0), ("Top.or_left", -3.0)],
     );
 }
+
+#[test]
+fn a_reference_to_a_carrier_that_is_left_out_is_none() {
+    // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
+    let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\
+                  module Top() { signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; }\n\
+                  digital for Top { on at(1u) { emit(\"r\", given: sum(a, b) as f64, left: sum(a) as f64); } }\n";
+    assert_eq!(ValueDesign::emitted(design), [("given", 30.0), ("left", 11.0)].map(|(name, value)| (name.to_string(), value)));
+}
