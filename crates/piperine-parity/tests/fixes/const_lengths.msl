@@ -86,7 +86,24 @@ module Bench() {
     signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let h2 = Held { k: 5 }(a2);
     signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let h3 = Named(a3);
     signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let h4 = Named { k: 5 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let h5 = Reader(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let h6 = Reader { k: 2 }(a6);
 }
 // a `let` of the module by its name alone and in an expression: 2, 4 and 7 elements where `k` is 3, 2, 6 and 11 where it is 5
 module Named(p: Electrical) { k: usize = 3; let fixed = 2; let m = k + 1; let a = [1.0; fixed]; let b = [1.0; m]; let c = [1.0; m + k]; }
 analog for Named { v(p, gnd) +> (a.len() * 10000 + b.len() * 100 + c.len()) as f64; }
+// the items of an instance (§8.2.8): `h` is written before `g`, whose `m` it is given. Where `k` is 1, `g.n` is 3, `g.m` 6 and `h.n` 6: 3, 4, 6
+// and 9 elements; where it is 2, 4, 8 and 8: 4, 6, 8 and 12
+module Count(p: Electrical) { pub n: usize = 3; pub let m = n * 2; }
+analog for Count { i(p, gnd) +> 0.0 * v(p, gnd); }
+module Reader(p: Electrical) {
+    k: usize = 1;
+    let h = Count { n: g.m }(p);
+    let g = Count { n: k + 2 }(p);
+    let q = g.n;
+    let a = [1.0; q];
+    let b = [1.0; {g.n + k}];
+    let c = [1.0; {g.m}];
+    let d = [1.0; {h.n + g.n}];
+}
+analog for Reader { v(p, gnd) +> (a.len() * 1000000 + b.len() * 10000 + c.len() * 100 + d.len()) as f64; }

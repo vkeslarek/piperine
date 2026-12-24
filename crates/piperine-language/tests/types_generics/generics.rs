@@ -844,3 +844,21 @@ fn a_length_over_a_let_that_reads_a_value_of_the_run_is_refused() {
     let found = SourceElaboration::run(top, "Top").expect_err("two elements for three");
     assert!(SourceElaboration::codes(&found).contains(&"E0180".to_string()), "{found:?}");
 }
+
+#[test]
+fn a_length_over_an_item_of_an_instance_is_a_constant_or_says_why_not() {
+    // §8.2.8, Appendix B.2.1 rows 1 and 8: a param and a `let` of `g` have the values its placement gives, in a length and in the value of
+    // a param; two instances that give each other their param have none, and a `let` that reads a carrier is none
+    let child = "module G() { pub n: usize = 3; signal b: Bit<usize> = 2; pub let m = n + 1; pub let read = b + 1; }\n";
+    let codes = |body: &str| match SourceElaboration::run(&format!("{child}module Top() {{ signal o: Electrical; {body} }}\nanalog for Top {{ v(o, gnd) +> a.len() as f64; }}\n"), "Top") {
+        Ok(_) => Vec::new(),
+        Err(found) => SourceElaboration::codes(&found),
+    };
+    for body in ["let g = G(); let a = [1.0; {g.n + 1}];", "let g = G { n: 4 }(); let m = g.m; let a = [1.0; m];", "let h = G { n: g.m }(); let g = G(); let a = [1.0; {h.n}];"] {
+        assert_eq!(codes(body), Vec::<String>::new(), "{body}");
+    }
+    let cycle = codes("let g = G { n: h.n }(); let h = G { n: g.n }(); let a = [1.0; {g.n}];");
+    assert!(cycle.contains(&"E0332".to_string()), "{cycle:?}");
+    let of_the_run = codes("let g = G(); let a = [1.0; {g.read}];");
+    assert!(of_the_run.contains(&"E0188".to_string()), "{of_the_run:?}");
+}
