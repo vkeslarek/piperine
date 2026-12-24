@@ -17,6 +17,7 @@
 //! - `value`: one typed cell or record field as its Python value.
 //! - `verdict`: the Rust verdict of a completed run.
 //! - `analyses`: the noise report and the Fourier tables of a session.
+//! - `gradients`: the derivatives of a run's records and signals.
 //! - `metadata`: the params, ports and record streams of a session's design.
 //! - `source`: the node sources a session schedules.
 //!
@@ -72,6 +73,10 @@ mod metadata;
 /// The native node source.
 #[cfg(feature = "python")]
 mod source;
+
+/// The derivatives of a run.
+#[cfg(feature = "python")]
+mod gradients;
 
 /// The analysis results beyond the table.
 #[cfg(feature = "python")]

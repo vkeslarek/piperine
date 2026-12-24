@@ -2,6 +2,7 @@
 
 use crate::fourier::FourierTable;
 use crate::fusion::FusionRunReport;
+use crate::gradients::Gradients;
 use crate::noise::NoiseReport;
 use crate::run_timing::RunTiming;
 use crate::statistics::TransientStatistics;
@@ -20,12 +21,14 @@ pub struct RunOutcome {
     /// Whether the run is fused, every reason it is not, and the report of the design's fusion plan: its domains and each
     /// instance left out with its reason.
     pub fusion: FusionRunReport,
+    /// The derivatives of a run with the key `gradients`; `None` without it.
+    pub gradients: Option<Gradients>,
 }
 
 impl RunOutcome {
     /// The outcome of a session opened and not yet run.
     pub(crate) fn opened(fusion: FusionRunReport) -> RunOutcome {
-        RunOutcome { noise: None, fourier: Vec::new(), statistics: None, timing: None, fusion }
+        RunOutcome { noise: None, fourier: Vec::new(), statistics: None, timing: None, fusion, gradients: None }
     }
 
     /// The Fourier table of the column `signal`, by the name the run's table gives it.

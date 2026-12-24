@@ -1,4 +1,4 @@
-//! Execution run from MSL source: commit semantics, events and the settle commit, the landing of a located crossing, time and timers, records, the rules of Part V, the trace of §15.1, the values that read params alone, and the compact-model scale spike. Each former target is a module of this one.
+//! Execution run from MSL source: commit semantics, events and the settle commit, the landing of a located crossing, time and timers, records, the rules of Part V, the trace of §15.1, the values that read params alone, the compact-model scale spike, and the stack an analysis needs. Each former target is a module of this one.
 
 
 mod block_chunks;
@@ -12,5 +12,6 @@ mod params_once;
 mod part_v_rules;
 mod records;
 mod scale;
+mod thread_stack;
 mod time;
 mod trace_15_1;

@@ -189,6 +189,8 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "z0", kind: ArgumentKind::Reals { value: "OHMS,.." }, help: "sp: the reference impedance of every port, or one for each (default 50)" },
             ArgumentRow { id: "fourier", kind: ArgumentKind::Real { value: "HERTZ" }, help: "transient, pss: the fundamental of a Fourier table of each printed signal" },
             ArgumentRow { id: "harmonics", kind: ArgumentKind::Count { value: "N" }, help: "transient, pss: how many harmonics each Fourier table has, 1 to 99 (default 9)" },
+            ArgumentRow { id: "gradients", kind: ArgumentKind::Texts { value: "PARAM" }, help: "op, dc, transient: a param to differentiate every record and signal by (repeatable)" },
+            ArgumentRow { id: "exclude-gradients", kind: ArgumentKind::Texts { value: "PARAM" }, help: "a param with no gradient in this run (repeatable)" },
             ArgumentRow { id: "sweeps", kind: ArgumentKind::Texts { value: "AXIS" }, help: "one axis of a sweep: <path>=<from>:<to>:<step> or <path>=<v1>,<v2>,.. (repeatable)" },
             ArgumentRow { id: "mc", kind: ArgumentKind::Text { value: "KEY=VALUE,.." }, help: "a Monte Carlo run: draws=<n>,seed=<s>" },
             ArgumentRow { id: "vary", kind: ArgumentKind::Texts { value: "ENTRY" }, help: "a param drawn: <param>=<dist>,<key>=<value>,.. (repeatable)" },
@@ -460,6 +462,8 @@ impl Cli {
             z0: m.get_many::<f64>("z0").map(|v| v.copied().collect()),
             fourier: real("fourier"),
             harmonics: count("harmonics"),
+            gradients: texts("gradients"),
+            exclude_gradients: texts("exclude-gradients"),
             table_file: None,
             record_file: None,
             sweeps: texts("sweeps"),
@@ -593,7 +597,7 @@ mod tests {
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
             "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
-            "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "jobs", "deny-warnings",
+            "ports", "z0", "fourier", "harmonics", "gradients", "exclude-gradients", "sweeps", "mc", "vary", "jobs", "deny-warnings",
         ];
         let command = Cli::command();
         let run = command.find_subcommand("run").expect("a `run` command");
@@ -611,6 +615,7 @@ mod tests {
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
             "--ports", "in,out", "--ports", "x", "--z0", "50,75", "--fourier", "1e3", "--harmonics", "5",
+            "--gradients", "r1.r", "--gradients", "c1.c", "--exclude-gradients", "v1.dc",
             "--sweeps", "r1.r=1e3,2e3", "--sweeps", "c1.c=1e-9:3e-9:1e-9", "--mc", "draws=8,seed=7", "--vary", "r1.r=normal,rel=0.01", "--jobs", "2",
         ];
         let Ok(Invocation::Run { target, overrides, .. }) = Cli::parse(args) else { panic!("the flags parse as a run") };
@@ -658,6 +663,8 @@ mod tests {
             z0: Some(vec![50.0, 75.0]),
             fourier: Some(1e3),
             harmonics: Some(5),
+            gradients: vec!["r1.r".into(), "c1.c".into()],
+            exclude_gradients: vec!["v1.dc".into()],
             table_file: None,
             record_file: None,
             sweeps: vec!["r1.r=1e3,2e3".into(), "c1.c=1e-9:3e-9:1e-9".into()],

@@ -20,12 +20,12 @@ fn info_prints_params_ports_and_streams() {
     let at = |title: &str| lines.iter().position(|l| *l == title).unwrap_or_else(|| panic!("no `{title}` table in\n{stdout}"));
     let (params, ports, streams) = (at("params"), at("ports"), at("streams"));
     assert!(params < ports && ports < streams, "{stdout}");
-    assert_eq!(PiperineProcess::cells(lines[params + 1]), ["path", "type", "value", "where", "origin", "structural"]);
+    assert_eq!(PiperineProcess::cells(lines[params + 1]), ["path", "type", "value", "where", "origin", "structural", "gradient"]);
     let row = |path: &str| lines[params + 2..ports].iter().find(|l| PiperineProcess::cells(l).first() == Some(&path)).unwrap_or_else(|| panic!("no param {path} in\n{stdout}"));
     let r1 = PiperineProcess::cells(row("Step.r1.r"));
     assert_eq!(&r1[..3], ["Step.r1.r", "f64", "1.000000e3"], "{stdout}");
     assert!(r1.contains(&"where") || r1.iter().any(|c| *c == ">"), "the `where` text is shown: {r1:?}");
-    assert_eq!(r1.last(), Some(&"false"), "not structural: {r1:?}");
+    assert_eq!(&r1[r1.len() - 2..], ["false", "yes"], "not structural, and it has a gradient: {r1:?}");
     assert!(PiperineProcess::cells(row("Step.c1.c")).contains(&"1.000000e-9"), "{stdout}");
     assert_eq!(PiperineProcess::cells(lines[ports + 1]), ["name", "direction", "type"]);
     assert_eq!(PiperineProcess::cells(lines[streams + 1]), ["stream", "fields"]);

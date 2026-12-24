@@ -259,10 +259,12 @@ impl ExpressionTyping<'_, '_> {
     fn deferred_length(&mut self, len: BodyExpressionId) -> Option<Option<Length>> {
         let file = self.file_of_expression(len);
         self.type_deferred(file, len);
-        // the length wants a count of the item of an instance placed through a template (§8.4.8)
-        self.modules().fix_template_read(len, &CheckedType::UnsignedInteger(64));
+        // an item of an instance placed through a template has the type its module gives it (§8.4.8): elaboration, which folds the length,
+        // knows the module
+        let counted = self.state.design.same_value(len);
+        let is_template_read = self.modules().template_read_of(counted).is_some();
         let typed = self.state.result.value_type(len);
-        if typed.is_some_and(|ty| !ty.is_integer()) {
+        if !is_template_read && typed.is_some_and(|ty| !ty.is_integer()) {
             return Some(None);
         }
         let is_typed = typed.is_some();

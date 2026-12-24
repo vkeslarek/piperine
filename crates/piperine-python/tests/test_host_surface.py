@@ -44,6 +44,9 @@ FACADE_CLASSES = (
     "Outcome",
     "Fourier",
     "FourierTable",
+    "Gradient",
+    "Gradients",
+    "NoGradient",
     "Harmonic",
     "OperatingPointVariableInfo",
     "InstanceInfo",
@@ -166,12 +169,7 @@ SIGNATURE_ADAPTATIONS = {
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
     "Session::run": ({"sink"}, ("sink",), "the sink is optional"),
-    "Session::run_until": (set(), set(), "waits, stop and sink are optional: no wait, the run's stop, no sink"),
     "Session::analyze_here": ({"analysis", "print", "sink"}, ("analysis", "print", "sink", "keys"), "the analysis is its name and its run keys as keywords; `print` and the sink are optional"),
-    "Session::set": (set(), set(), "`at` defaults to `START`"),
-    "Session::drive": (set(), set(), "`at` defaults to `START`"),
-    "Session::force": (set(), set(), "`at` defaults to `NOW`"),
-    "Session::release": (set(), set(), "`at` defaults to `NOW`"),
     "Sweep::run": ({"design", "spec", "options", "sink"}, ("run", "axes", "jobs", "on_point", "overrides"), "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink"),
     "MonteCarlo::run": (
         {"design", "spec", "options", "sink"},
@@ -183,6 +181,11 @@ SIGNATURE_ADAPTATIONS = {
         ("run", "vary", "objectives", "constraints", "combine", "method", "objective", "max_iterations", "jobs", "on_point", "overrides"),
         "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink",
     ),
+    "Optimize::run_yield": (
+        {"monte_carlo", "design", "spec", "options", "sink"},
+        ("run", "vary", "objectives", "constraints", "combine", "method", "objective", "max_iterations", "jobs", "on_point", "overrides"),
+        "`objective=\"yield\"` asks it: the draws are the `mc` key, the rest comes as for `Optimize::run`",
+    ),
 }
 
 
@@ -193,6 +196,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
         f"Failure::{variant}": (f"{variant}Error", "each failure variant is one typed exception class")
         for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io", "Cancelled", "Structure", "Infeasible")
     },
+    "Failure::NanMargin": ("InfeasibleError", "a candidate whose margin is NaN is infeasible, and the message names the target"),
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
         for variant in ("Compiled", "Cached")
@@ -203,6 +207,10 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     },
     "At::Time": ("Session.force", "a time is a number of seconds where an action takes `at`"),
     "DrawOutcome.result": ("Draw.failure", "a draw that ran has `targets`, `requires` and `fatal`; one that did not has its `failure`"),
+    **{
+        f"NoGradient::{variant}": ("NoGradient.code", "the variant is its code; its fields are `cross` and `time`, `event` and `what`")
+        for variant in ("Grazing", "EventAppears", "EventUndecided", "NotCarried", "Rounded", "NoDerivative")
+    },
     "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
     "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
@@ -211,7 +219,13 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
 
 # Reviewed default adaptations: a Rust `Option<..>` parameter that Python requires, and a Python
 # parameter with a default whose Rust parameter is not an `Option`, per Rust item.
-DEFAULT_ADAPTATIONS: dict[str, tuple[set[str], set[str], str]] = {}
+DEFAULT_ADAPTATIONS: dict[str, tuple[set[str], set[str], str]] = {
+    "Session::set": (set(), {"at"}, "`at` defaults to `START`"),
+    "Session::drive": (set(), {"at"}, "`at` defaults to `START`"),
+    "Session::force": (set(), {"at"}, "`at` defaults to `NOW`"),
+    "Session::release": (set(), {"at"}, "`at` defaults to `NOW`"),
+    "Session::run_until": (set(), {"waits", "sink"}, "waits and sink are optional: no wait, no sink"),
+}
 
 
 class RustHostInventory:
