@@ -125,6 +125,17 @@ fn a_node_left_out_has_no_payload_and_the_run_does_not_choose_whether_it_is_give
 }
 
 #[test]
+fn a_probe_function_also_named_as_a_value_is_still_a_probe() {
+    // §14.1: a call of it reads the branch its arguments name, the second node left out included, whatever else names the function
+    let volts = "fn volts<N: Potential<Voltage>>(a: N, b: N?) -> f64 { potential(a, b) }\nfn named() -> f64 { let held: fn(Electrical, Electrical?) -> f64 = volts; 2.0 }";
+    for (through, direct) in [("volts({})", "potential({})"), ("volts({}, gnd)", "potential({}, gnd)")] {
+        let through_function = SourceElaboration::ir(&ProbeReaders::design(volts, &format!("named() * {through}")), "Top");
+        let written = SourceElaboration::ir(&ProbeReaders::design(volts, &format!("named() * {direct}")), "Top");
+        assert_eq!(through_function.to_string(), written.to_string(), "{through}");
+    }
+}
+
+#[test]
 fn a_value_of_the_run_beside_a_node_is_e0112_and_no_contribution_leaves_by_a_node_left_out() {
     // §3.1.5: whether the enum holds the node and what stands beside it are known together at elaboration, and `v(q)` is known to the run
     let settled = "enum Result<T, E> { Ok(T), Err(E) }\nfn settled(a: Electrical, w: Result<Electrical, f64>) -> f64 { match w { Result::Ok(n) => v(a, n), Result::Err(x) => x } }";

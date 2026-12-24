@@ -3,7 +3,8 @@
 //! (`InstanceEnvironments::captured`) and takes the stage of the argument at each call.
 //!
 //! Read for its content, a call that is given handles is one of two: every handle it is given is a parameter, and an intrinsic
-//! that reads them (a probe, `ddt`, `a.changed()`) is `const`, a function of the source being read for its content in turn; or
+//! that reads them (`ddt`, `a.changed()`) or a probe, `v(a)` of a probe function as `potential(a)` is (§14.1), is `const`, any
+//! other function of the source being read for its content in turn; or
 //! one of them is a node or a carrier the body captured, and the call reads what it reads in the run. A parameter of the function or
 //! of the closure around the value judged is captured too: the value reads the handle its caller passed there.
 
@@ -29,12 +30,12 @@ impl StageInference<'_, '_> {
     /// How many names of handles bound to one another are followed (`let q = p;`), a cycle being cut there.
     const HANDLE_NAMES: usize = 32;
 
-    /// What the call `expr` of `declaration`, its body read in `environment`, carries: read for its content, an intrinsic that
-    /// reads parameters alone carries nothing, and a call given a captured handle reads what it does in the run. A call of a param
+    /// What the call `expr` of `declaration`, its body read in `environment`, carries: read for its content, an intrinsic or a probe
+    /// that reads parameters alone carries nothing, and a call given a captured handle reads what it does in the run. A call of a param
     /// (`f(a, b)` of a device that takes a law) reads the handles it is given: which function runs, the placement says.
     pub(super) fn call_of(&mut self, expr: BodyExpressionId, declaration: DeclarationId, environment: EnvironmentId) -> Staged {
         match self.handles_given(expr) {
-            Some(HandleSource::Parameters) if StageContract::of(self.design, declaration).result().is_some() || self.is_module_param(declaration) => Staged::constant(),
+            Some(HandleSource::Parameters) if self.reads_handles_alone(expr, declaration) => Staged::constant(),
             _ if self.is_module_param(declaration) => self.stage_of_handles(expr).map_or_else(Staged::constant, |stage| Staged::reading(stage, StageCause::Declared(declaration))),
             Some(HandleSource::Captured) => {
                 let environment = self.table.environments.as_run(environment);
@@ -42,6 +43,13 @@ impl StageInference<'_, '_> {
             }
             _ => self.contract_in(declaration, environment),
         }
+    }
+
+    /// Whether the call `expr` of `declaration` reads the handles it is given and nothing else: an intrinsic that writes its stage, a
+    /// probe, or a param of a module. A probe is judged by what it is, not by the body of its function, which the check of a top does
+    /// not type.
+    fn reads_handles_alone(&self, expr: BodyExpressionId, declaration: DeclarationId) -> bool {
+        StageContract::of(self.design, declaration).result().is_some() || self.design.call_is_probe(expr) || self.is_module_param(declaration)
     }
 
     /// Whether `declaration` is a param of a module.
