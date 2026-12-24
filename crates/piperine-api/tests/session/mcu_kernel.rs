@@ -80,6 +80,24 @@ analog for Dip { v(p) +> transition(if down { low } else { high }, 0.0, 1u, 1u);
             t1 = dip.0,
             t2 = dip.1,
         );
+        KernelBench::written(source)
+    }
+
+    /// The chip alone, of `pads` pads, `adc` ADC and `dac` DAC channels and the params `params` (`, name: value` text), over
+    /// `mcu_all`, which is built for 64, 16 and 4.
+    fn chip(pads: u32, adc: u32, dac: u32, params: &str) -> KernelBench {
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+             module Top() {{\n    signal pad: [Electrical; {pads}];\n    signal adc: [Electrical; {adc}];\n    signal dac: [Electrical; {dac}];\n    signal vdd: Electrical;\n    \
+             let supply = Source(vdd) {{ volts: 3.3 }};\n    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware{params} }};\n}}\n",
+            board = KernelBench::BOARD,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::ALL).display(),
+        );
+        KernelBench::written(source)
+    }
+
+    /// The design `source`, written to a directory of its own.
+    fn written(source: String) -> KernelBench {
         let directory = tempfile::tempdir().expect("a directory for the design");
         std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
         KernelBench { directory }
@@ -194,4 +212,21 @@ fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
     let wave = run.changes("Top.mcu.io.drive[9]");
     assert!(wave.iter().all(|(tick, _)| *tick <= released || *tick >= up), "no edge between {released} and {up}: {wave:?}");
     assert!(wave.iter().any(|(tick, code)| *tick == released && *code == KernelRun::byte(2)), "the wave's pad is released with it: {wave:?}");
+}
+
+#[test]
+fn a_chip_that_differs_from_the_description_is_refused_by_name() {
+    let cases = [
+        (KernelBench::chip(63, 16, 4, ""), "`pads` is 63 in the design and 64 in"),
+        (KernelBench::chip(64, 15, 4, ""), "`adc_channels` is 15 in the design and 16 in"),
+        (KernelBench::chip(64, 16, 3, ""), "`dac_channels` is 3 in the design and 4 in"),
+        (KernelBench::chip(64, 16, 4, ", adc_bits: 10"), "`adc_bits` is 10 in the design and 12 in"),
+        (KernelBench::chip(64, 16, 4, ", dac_bits: 12"), "`dac_bits` is 12 in the design and 8 in"),
+    ];
+    for (bench, message) in cases {
+        let report = bench.run(1e-3, &["Top.vdd"]).expect_err(message).report();
+        assert!(report.contains("`Top.mcu.core`"), "the instance: {report}");
+        assert!(report.contains(message) && report.contains("the description of `generic`"), "{message}: {report}");
+        assert!(!report.contains("panicked"), "before the firmware runs: {report}");
+    }
 }

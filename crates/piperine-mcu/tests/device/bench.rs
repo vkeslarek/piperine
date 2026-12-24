@@ -163,7 +163,7 @@ impl Bench {
                 }
                 match port {
                     "pads" => net.initial_value = vec![chip.pads],
-                    "adc_channels" => net.initial_value = vec![chip.peripherals.adc_channels],
+                    "adc_channels" => net.initial_value = vec![chip.peripherals.adc_converters * chip.peripherals.adc_channels],
                     "dac_channels" => net.initial_value = vec![chip.peripherals.dac_channels],
                     "adc_bits" => net.initial_value = vec![chip.adc.bits],
                     "dac_bits" => net.initial_value = vec![chip.dac.bits],
