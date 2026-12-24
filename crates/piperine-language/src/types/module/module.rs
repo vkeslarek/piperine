@@ -202,6 +202,10 @@ impl ModuleTyping<'_, '_> {
         {
             return;
         }
+        // the type of a bundle is judged at its signal, once for all its fields (`bundle_item`)
+        if let Some(found) = ty.as_ref().filter(|_| self.state.design.leaf_owner(decl).is_none()) {
+            self.refuse_type_over_an_index(decl, signal.value_type, found);
+        }
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             let held = self.generated_type(decl, carrier);
             self.state.result.carriers.insert(decl, held);

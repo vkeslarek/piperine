@@ -4,7 +4,7 @@
 //! array type of its element, one level per generation `for` around it, outermost first (§8.2.23). A reader inside the
 //! `for` sees the current element: the tables hold the whole array, a read peels the levels its own position is inside.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, BodyTypeId, PomResolution};
 
 use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
@@ -49,6 +49,24 @@ impl ModuleTyping<'_, '_> {
     /// [`Self::generated_type`] to a name inside the `inside` outermost of the `for`s around `decl`: the array of the others.
     pub(in crate::types) fn generated_below(&mut self, decl: DeclarationId, inside: usize, element: CheckedType) -> CheckedType {
         self.state.design.generation_loops(decl).into_iter().skip(inside).rev().fold(element, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
+    }
+
+    /// Refuses the type `ty` of the signal `decl`, written at `written`, when it reads the index of a generation `for` around the signal: what a
+    /// loop declares is an array, whose elements have one type (§8.2.23, `E0188`).
+    pub(super) fn refuse_type_over_an_index(&mut self, decl: DeclarationId, written: BodyTypeId, ty: &CheckedType) {
+        let design = self.state.design;
+        let loops = design.generation_loops(decl);
+        if loops.is_empty() {
+            return;
+        }
+        let is_of_the_signal = |index: &DeclarationId| {
+            let index = design.declaration_data(*index);
+            loops.iter().map(|generation| design.declaration_data(*generation)).any(|around| around.file == index.file && around.span.start <= index.span.start && index.span.end <= around.span.end)
+        };
+        let Some(index) = ty.const_terms().iter().flat_map(|term| term.generation_indexes(design)).find(is_of_the_signal) else { return };
+        let name_of = |named: DeclarationId| design.declaration_data(named).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let message = format!("the type of `{}` reads `{}`, which each iteration gives another value: what a generation `for` declares is an array, whose elements have one type (§8.2.23)", name_of(decl), name_of(index));
+        self.coded(design.declaration_data(decl).file, "E0188", design.type_node(written).span, message, "not one type for every iteration");
     }
 
     /// The generation `for`s of `decl` the reader `expr` is not inside: the levels of its array the reader sees whole.

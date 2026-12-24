@@ -1,5 +1,7 @@
 //! The types of the supported subset, as data.
 
+use std::cell::RefCell;
+
 use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
 use super::{GivenExpression, PlacedTerm};
 
@@ -538,6 +540,16 @@ impl CheckedType {
             },
             other => other.clone(),
         }
+    }
+
+    /// Every const term the type holds, at the places [`CheckedType::reading_terms`] names.
+    pub fn const_terms(&self) -> Vec<ConstTerm> {
+        let found = RefCell::new(Vec::new());
+        self.replacing_terms(&|term| {
+            found.borrow_mut().push(term.clone());
+            None
+        });
+        found.into_inner()
     }
 
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.

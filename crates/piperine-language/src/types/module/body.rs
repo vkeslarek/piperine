@@ -72,9 +72,14 @@ impl ModuleTyping<'_, '_> {
 
     /// The type the bundle port or signal `bundle` is declared with (§3.8.7), and the arguments the initial values of its fields read.
     fn bundle_item(&mut self, bundle: DeclarationId) {
-        if self.state.design.is_bundle_owner(bundle) && self.declared_bundle_type(bundle).is_none() {
-            self.state.modules.refused_bundles.insert(bundle);
-            return;
+        if self.state.design.is_bundle_owner(bundle) {
+            let Some(declared) = self.declared_bundle_type(bundle) else {
+                self.state.modules.refused_bundles.insert(bundle);
+                return;
+            };
+            if let DeclarationKind::Signal(signal) = &self.state.design.declaration_data(bundle).kind {
+                self.refuse_type_over_an_index(bundle, signal.value_type, &declared);
+            }
         }
         self.arguments_of_initial_values(bundle);
     }

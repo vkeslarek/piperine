@@ -521,3 +521,12 @@ fn a_carrier_of_the_taken_arm_is_a_carrier_of_the_body() {
     let ir = GenerationSources::ir(&ArmCarrier::design(("signal p: Bit = true;", "y = c;", ""), true).replace("if fitted {", "if !fitted { } else {"));
     assert_eq!(TopBody::carrier(&ir, "p").initial_value, Some(piperine_ir::TypeConstant::Bool(true)), "the `else` arm");
 }
+
+#[test]
+fn a_type_over_the_index_of_its_loop_is_said_once() {
+    // §8.2.23: the elaboration adds no fault of the width or of the length to the one that says why the signal has no one type
+    for written in ["signal s: Bit<UInt<{ i }>> = 0;", "signal s: [Bit; i] = [false; i];"] {
+        let found = GenerationSources::refused(&format!("module Top() {{ for i in 1..3 {{ {written} }} }}\n"));
+        assert!(matches!(&found[..], [(code, message)] if code == "E0188" && message.contains("the type of `s` reads `i`")), "{written}: {found:?}");
+    }
+}
