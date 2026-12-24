@@ -468,7 +468,8 @@ diagnostic stands in the place of the number, and it is never 0.
   resolve whether `e` touches its level, or `e` passes it and comes back inside the step, the
   diagnostic says that it cannot be told (**PARA REVISAO**). How far a wave may be from what the step
   shows of it is an estimate, not a bound. A crossing whose own reaction makes the jump keeps its
-  derivative. A wave that turns and turns back between two stages of one step leaves no trace in the
+  derivative, also when the jump throws `e` back under its level and `e` is over it again at the end
+  of the step. A wave that turns and turns back between two stages of one step leaves no trace in the
   values of the run, nor here.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
