@@ -9,7 +9,7 @@ use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind,
 use crate::types::{Callee, CheckedType, GenericBound};
 
 /// The deepest chain of references followed to the carriers it names (`let s = r;`, a function returning its argument).
-const DEEPEST_REFERENCE: usize = 32;
+pub(super) const DEEPEST_REFERENCE: usize = 32;
 
 /// What the parameters of a function stand for in one call of it: each the expression the call gave it, read where the call is
 /// written.
@@ -38,12 +38,11 @@ impl ModuleTyping<'_, '_> {
         matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_))
     }
 
-    /// The places, each naming one carrier or one array of them, the reference bound to `binding` may stand for: the arms of the choice it was bound
-    /// to. `None` when a part of it names no carrier that is known where it is written.
+    /// The places, each naming one carrier, one array of them or an array of them written in place, the reference bound to `binding`
+    /// may stand for: the arms of the choice it was bound to. `None` when a part of it names no carrier that is known where it is written.
     pub(in crate::types) fn referenced_places(&mut self, binding: DeclarationId) -> Option<Vec<BodyExpressionId>> {
         let initializer = self.reference_initializer(binding)?;
-        let mut places = Vec::new();
-        self.collect_places(initializer, &Rc::default(), 0, &mut places).then_some(places)
+        self.named_places(initializer)
     }
 
     /// Adds to `places` the carriers `expr`, written in the function called with `arguments`, may name. `false` when a part of
@@ -86,15 +85,32 @@ impl ModuleTyping<'_, '_> {
                 let given = BodyWalk::new(self.state.design).breaks_of_loop(&body);
                 !given.is_empty() && given.into_iter().all(|value| self.collect_places(value, arguments, depth + 1, places))
             }
+            // an array of carriers written in place: a commit names one of its elements, or writes each
+            BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } if self.is_array_of_references(expr) => {
+                places.push(expr);
+                true
+            }
             // the value a `return` leaves with is one of the places of the function it leaves (`collect_returned`)
             BodyExpressionKind::Return(_) => true,
             _ => self.state.result.value_type(expr) == Some(&CheckedType::Never),
         }
     }
 
+    /// Whether the array `expr`, written in place, is one of discrete carriers and not of the values they read (§3.1.6).
+    fn is_array_of_references(&self, expr: BodyExpressionId) -> bool {
+        self.state.result.value_type(expr).is_some_and(|ty| ty.is_carrier_element() && matches!(ty.innermost(), CheckedType::Carrier { .. }))
+    }
+
+    /// The carriers `expr`, written where a reference is wanted, may name. `None` when a part of it names no carrier that is known where it
+    /// is written.
+    pub(in crate::types) fn named_places(&mut self, expr: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
+        let mut places = Vec::new();
+        self.collect_places(expr, &Rc::default(), 0, &mut places).then_some(places)
+    }
+
     /// The value the `let` `binding` was written with: the one recorded where it was checked, or the one its statement writes, in a
     /// function not checked yet.
-    fn reference_initializer(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+    pub(super) fn reference_initializer(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         let design = self.state.design;
         let body = design.declaration_data(binding).parent.and_then(|parent| match &design.declaration_data(parent).kind {
             DeclarationKind::Let(data) if matches!(design.pattern_node(data.pattern).kind, BodyPatternKind::Identifier { .. }) => Some(data.value),
@@ -155,7 +171,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The value of each `return` of `body` that leaves the function: one inside a closure leaves the closure.
-    fn returned_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+    pub(super) fn returned_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
         let walk = BodyWalk::new(self.state.design);
         let (mut open, mut found) = (walk.block_expressions(body), Vec::new());
         while let Some(at) = open.pop() {
@@ -268,7 +284,7 @@ impl ModuleTyping<'_, '_> {
                 Some((_, ty)) if self.is_bundle_type(&ty) => Some(ty),
                 _ => None,
             },
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) => self.given_bundle_type(expr),
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Block(_) => self.given_bundle_type(expr),
             _ => None,
         }
     }

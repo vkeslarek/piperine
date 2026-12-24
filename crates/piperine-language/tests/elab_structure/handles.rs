@@ -411,4 +411,26 @@ fn a_reference_given_by_a_recursion_names_no_carrier() {
     };
     assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
     assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
+    // §3.1.6: an array written in place names its carriers in the text, an element at a constant and one the run picks alike; an
+    // element a recursion gives names none
+    let through = |array: &str, place: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: [Bit<u8>; 2] = {array}; {place} <- 1; }} }}\n");
+        match SourceElaboration::codes(SourceElaboration::design(&source).diagnostics()) {
+            checked if checked.is_empty() => SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default(),
+            refused => refused,
+        }
+    };
+    assert_eq!(through("[a, b]", "r[1]"), Vec::<String>::new());
+    assert_eq!(through("[a, b]", "r[n as usize]"), Vec::<String>::new());
+    assert_eq!(through("[turn(n, a, b), b]", "r[0]"), ["E0133"]);
+    assert_eq!(through("[turn(n, a, b), b]", "r[n as usize]"), ["E0133"]);
+}
+
+#[test]
+fn an_element_of_an_array_of_nodes_written_in_place_is_the_node_written_there() {
+    // §3.1.6: `n` stands for `[a, b]`, so `n[0]` is `a` and `n[1]` is `b`; a node takes no index the run computes (`E0188`)
+    let ir = |statements: &str| SourceElaboration::ir(&format!("module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ {statements} }}"), "Top").print_structural();
+    assert_eq!(ir("let n: [Electrical; 2] = [a, b]; i(a, gnd) +> v(n[0], n[1]);"), ir("i(a, gnd) +> v(a, b);"));
+    let refused = SourceElaboration::run("module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { let n: [Electrical; 2] = [a, b]; let k: usize = if v(a) > 1.0 { 1 } else { 0 }; i(a, gnd) +> v(n[k], b); }", "Top").err().unwrap_or_default();
+    assert_eq!(SourceElaboration::codes(&refused), ["E0188"]);
 }

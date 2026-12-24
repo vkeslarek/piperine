@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use crate::elaboration::constants::Bindings;
 use super::demands::NestedDemand;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyWalk, PomResolution};
 
 /// How many `let`s a chain is followed through: a chain longer than any design writes stops there.
 const CLOSURE_DEPTH: usize = 16;
@@ -41,6 +41,18 @@ struct DesignReads<'c> {
     names: BTreeMap<DeclarationId, BTreeSet<DeclarationId>>,
 }
 
+/// A `let` a chain of names ends on.
+struct ReadLet {
+    /// The module that holds it.
+    holder: DeclarationId,
+    /// The declaration whose expressions compute it: a body `let`, or the `analog` block that binds it.
+    computed_by: DeclarationId,
+    /// The binding, for a `let` of an `analog` block: the statements it depends on are the ones that compute it.
+    in_block: Option<DeclarationId>,
+    /// How many names lead to the module.
+    hops: usize,
+}
+
 /// What the search has found so far.
 #[derive(Debug, Default)]
 struct SeedItems {
@@ -48,7 +60,7 @@ struct SeedItems {
     demands: Vec<NestedDemand>,
     /// The chains followed.
     seen: BTreeSet<Vec<ReadName>>,
-    /// The items each `let` reads of the module that holds it, by module and `let` (`items_read`).
+    /// The items each `let` reads of the module that holds it, by module and by what computes the `let` (`items_read`).
     items: BTreeMap<(DeclarationId, DeclarationId), Rc<Vec<String>>>,
 }
 
@@ -65,7 +77,7 @@ struct ReadChain {
 
 impl StructureLowering<'_, '_, '_> {
     /// The demands the text of the design names, in the order of its reads, without duplicates.
-    pub(in crate::elaboration) fn static_demands(&self) -> Vec<NestedDemand> {
+    pub(in crate::elaboration) fn static_demands(&mut self) -> Vec<NestedDemand> {
         let chains = self.outermost_chains();
         let mut reads = DesignReads { names: self.plain_reads(), ..DesignReads::default() };
         for chain in &chains {
@@ -144,7 +156,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The demands of the read of `names` below a placement of `base`, and of the reads the `let` it ends on makes, below the same
     /// hops: through its own children, and of the items of its own module it names.
-    fn add_chain(&self, base: DeclarationId, names: Vec<ReadName>, reads: &DesignReads, items_so_far: &mut SeedItems, depth: usize) {
+    fn add_chain(&mut self, base: DeclarationId, names: Vec<ReadName>, reads: &DesignReads, items_so_far: &mut SeedItems, depth: usize) {
         if depth > CLOSURE_DEPTH || !items_so_far.seen.insert(names.clone()) {
             return;
         }
@@ -156,9 +168,9 @@ impl StructureLowering<'_, '_, '_> {
                 items_so_far.demands.push(demand);
             }
         }
-        let Some((holder, let_decl, depth_of_hops)) = self.read_let(base, &names) else { return };
-        let hops = &names[..depth_of_hops];
-        for inner in reads.chains.get(&let_decl).into_iter().flatten() {
+        let Some(read) = self.read_let(base, &names) else { return };
+        let hops = &names[..read.hops];
+        for inner in reads.chains.get(&read.computed_by).into_iter().flatten() {
             let mut below: Vec<ReadName> = hops.to_vec();
             below.push(ReadName { placement: Some(inner.root), text: self.declaration_name(inner.root) });
             below.extend(inner.names.iter().cloned());
@@ -166,32 +178,49 @@ impl StructureLowering<'_, '_, '_> {
         }
         // a name of the holder's own node, carrier or `let` (`v(sn)`): read through the same hops; a placement is read only through a
         // field chain, met above, and a param is folded with the frame, no demand
-        for text in self.items_read(holder, let_decl, reads, items_so_far).iter() {
+        for text in self.items_read(&read, reads, items_so_far).iter() {
             let mut below: Vec<ReadName> = hops.to_vec();
             below.push(ReadName { placement: None, text: text.clone() });
             self.add_chain(base, below, reads, items_so_far, depth + 1);
         }
     }
 
-    /// The names of the nodes, carriers and body `let`s of `holder` that the expressions of `let_decl` read, in the order of
-    /// their declarations: found once, however many chains end on a `let` computed by `let_decl` (an `analog` block's `let`s all
-    /// share the reads of their block).
-    fn items_read(&self, holder: DeclarationId, let_decl: DeclarationId, reads: &DesignReads, items_so_far: &mut SeedItems) -> Rc<Vec<String>> {
-        let found = items_so_far.items.entry((holder, let_decl)).or_insert_with(|| {
-            let named = reads.names.get(&let_decl).into_iter().flatten().filter_map(|read| {
-                let text = self.declaration_name(*read);
-                let own = self.item_named(holder, &text) == Some(*read);
-                let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_source(*read).is_some() && !self.is_placement_binding(*read));
-                (own && item).then_some(text)
-            });
-            Rc::new(named.collect())
+    /// The names of the nodes, carriers and body `let`s of its module that the expressions that compute the `let` `read` name, in the
+    /// order of their declarations: found once, however many chains end on it. Of an `analog` block they are those of the statements the
+    /// `let` depends on: a signal the rest of the block alone reads may have no node in its module (Part II §6 rule 19).
+    fn items_read(&mut self, read: &ReadLet, reads: &DesignReads, items_so_far: &mut SeedItems) -> Rc<Vec<String>> {
+        let key = (read.holder, read.in_block.unwrap_or(read.computed_by));
+        if let Some(found) = items_so_far.items.get(&key) {
+            return Rc::clone(found);
+        }
+        let named = match read.in_block {
+            Some(binding) => self.names_a_block_let_reads(read.computed_by, binding),
+            None => reads.names.get(&read.computed_by).cloned().unwrap_or_default(),
+        };
+        let items = named.into_iter().filter_map(|name| {
+            let text = self.declaration_name(name);
+            let own = self.item_named(read.holder, &text) == Some(name);
+            let item = matches!(self.state.design.declaration_data(name).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_source(name).is_some() && !self.is_placement_binding(name));
+            (own && item).then_some(text)
         });
-        Rc::clone(found)
+        let found = Rc::new(items.collect::<Vec<String>>());
+        items_so_far.items.insert(key, Rc::clone(&found));
+        found
     }
 
-    /// The `let` the chain `names` ends on: the module that holds it, the declaration whose reads compute it (a body `let`'s
-    /// own, the block of an `analog` `let`) and how many names lead to the module. `None` when the chain ends on no `let`.
-    fn read_let(&self, base: DeclarationId, names: &[ReadName]) -> Option<(DeclarationId, DeclarationId, usize)> {
+    /// The declarations the statements of the `analog` block `block` that compute its `let` `binding` name.
+    fn names_a_block_let_reads(&mut self, block: DeclarationId, binding: DeclarationId) -> BTreeSet<DeclarationId> {
+        let design = self.state.design;
+        let slice = self.state.structure.blocks.slice_of_let(design, block, binding);
+        let mut inside = Vec::new();
+        for expression in slice.kept_expressions() {
+            BodyWalk::new(design).descendants_depth_first(*expression, &mut inside);
+        }
+        inside.into_iter().filter_map(|expression| self.declaration_of_path(expression)).collect()
+    }
+
+    /// The `let` the chain `names` ends on. `None` when it ends on no `let`.
+    fn read_let(&self, base: DeclarationId, names: &[ReadName]) -> Option<ReadLet> {
         if let [hops @ .., component, last] = names
             && component.placement.is_none()
             && component.text == crate::pom::Design::ANALOG_COMPONENT
@@ -199,7 +228,7 @@ impl StructureLowering<'_, '_, '_> {
             let holder = self.holder_of_last(base, &names[..names.len() - 1])?;
             if self.item_named(holder, &component.text).is_none() {
                 let binding = self.state.design.analog_let_named(holder, &last.text)?;
-                return Some((holder, self.state.design.analog_let_block(binding)?, hops.len()));
+                return Some(ReadLet { holder, computed_by: self.state.design.analog_let_block(binding)?, in_block: Some(binding), hops: hops.len() });
             }
         }
         let holder = self.holder_of_last(base, names)?;
@@ -207,7 +236,7 @@ impl StructureLowering<'_, '_, '_> {
         if self.is_placement_binding(item) || self.body_let_source(item).is_none() {
             return None;
         }
-        Some((holder, self.state.design.declaration_data(item).parent?, names.len() - 1))
+        Some(ReadLet { holder, computed_by: self.state.design.declaration_data(item).parent?, in_block: None, hops: names.len() - 1 })
     }
 
     /// The name `decl` is declared with.

@@ -566,7 +566,7 @@ not executed.
 | `delay(a, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
 | `convolve(a, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
 | `limit(a, f)`, `x` the potential of `a` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
-| `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | its value at the operating point |
+| `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | the response of that value: the derivative of the partial derivative, times the response of what it reads (rule 5) *(PARA REVISÃO)* |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
 | `ac_stim(mag, phase)` | 0 | 0 | 0 | the phasor in `Ac`; 0 in `Noise` |
 | `bound_step(dt)` | nothing | caps the next step | nothing | nothing |
@@ -587,6 +587,9 @@ not executed.
 3. In an analysis run at a transient's last instant (§16.4), `now()` is that instant in every
    column.
 4. `analog` computes with reals in every column (§3.3.6).
+5. A `ddx` is part of the equations a sweep linearizes (§11.1.4), so its value responds as any
+   other does. A charge written `ddx(energy, v)` has its capacitance in `Ac`, as it has in
+   `Transient`. *(PARA REVISÃO)*
 
 The second table is what happens at instants. A sweep over frequency has none.
 
@@ -710,7 +713,8 @@ three hold:
    smallest potential `abstol` of the natures meeting there; for a branch unknown, the session
    `abstol` and its flow `abstol`. A nature can only tighten the session's value: `--vntol` and
    `--abstol` always take effect, and a looser nature (a potential `abstol` of 1 mV) does not
-   loosen the default.
+   loosen the default. The rate of a `ddt` state is no unknown of this rule: it follows from its
+   state, whose unknowns are tested here, and rule 2 holds the row that gives it. *(PARA REVISÃO)*
 2. **Residual.** Every row's imbalance is at most `abstol + reltol · scale`, with the `abstol`
    of rule 1. A node's row is tested against the smaller of the session `vntol` and the
    smallest potential `abstol` of the natures meeting there (default 1 µV). A branch row is
@@ -725,6 +729,11 @@ three hold:
 > **Resolution.** In rule 2, `scale` is the largest magnitude among the terms summed in the
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
 > potential `abstol`s, as rule 1 does.
+
+> **Resolution** (the rate of a `ddt`). A step of size `h` gives the rate as `(x − x₀)·c` with
+> `c` near `1/h`, so at the step a jump forces, 1 fs, the rounding of the unknowns alone moves it
+> by more than any `abstol`: no iteration would settle it. A rate that does not fit its state
+> leaves its own row unbalanced, which rule 2 refuses. *(PARA REVISÃO)*
 
 > **Resolution.** A node of a nature without `flow` has no row of its own. Its potential is
 > set by the row of its one potential driver (§6 rule 2).

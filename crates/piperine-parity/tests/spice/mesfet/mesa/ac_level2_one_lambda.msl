@@ -1,0 +1,16 @@
+//! Twin of `ac_level2_one_lambda.cir`: level 2 amplifier through rd, rs, rg, ri and rf with lambda at every frequency: the gate charges (their knee mc) and the conductances; ac_level2 without lambdahf, whose small-signal conductances ngspice does not take from one current (ledger MESA-3); ggr=0 leaves out the gate recombination leakage (ledger MESA-2).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module AcLevel2OneLambda() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -0.3, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, mc: 2.0, rd: 10.0, rs: 10.0, rg: 5.0, ri: 5.0, rf: 5.0, ggr: 0.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

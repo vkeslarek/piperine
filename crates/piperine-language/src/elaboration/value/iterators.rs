@@ -321,6 +321,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             IteratorSource::RangeValue(range) => {
                 let range = self.held_range(scope, *range, prelude, origin)?;
+                self.require_both_bounds(&range, prelude, origin);
                 let (low, high) = (self.hold(scope, prelude, "low", range.low), self.hold(scope, prelude, "high", range.high));
                 let element = scope.values.locals[low as usize].value_type.clone();
                 let below = self.range_length(scope, prelude, (low, high), &element, false, origin);

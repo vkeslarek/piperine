@@ -52,14 +52,24 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the small-signal response of an nhfet in saturation: the gate capacitances and the conductances"
 analysis = "ac"
-case = "ac_nhfet"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_nhfet, kept as written): the conductance of the two gate currents of gatemod 0 is that of the estimate of `leak` (hfetload.c 484-526) and not the slope of the current it stamps, so |v(g)| at 1 MHz is 0.922104 where the slope of ngspice's own dc solution is 0.924229, the library's 0.924225; ledger HFET-1 in .specs/features/spice-models/deviations.md; the library's value is held to the slope of its own operating points by the test recorded_deviations"
+
+[[cell]]
+condition = "the small-signal response of an nhfet in saturation with no gate conduction: the gate capacitances and the conductances: the magnitude"
+analysis = "ac"
+case = "ac_nhfet_no_gate_current"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the small-signal phase of an nhfet in saturation"
 analysis = "ac"
-case = "ac_nhfet"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_nhfet, kept as written): the conductance of the two gate currents of gatemod 0 is that of the estimate of `leak` (hfetload.c 484-526) and not the slope of the current it stamps, so |v(g)| at 1 MHz is 0.922104 where the slope of ngspice's own dc solution is 0.924229, the library's 0.924225; ledger HFET-1 in .specs/features/spice-models/deviations.md; the library's value is held to the slope of its own operating points by the test recorded_deviations"
+
+[[cell]]
+condition = "the small-signal response of an nhfet in saturation with no gate conduction: the gate capacitances and the conductances: the phase"
+analysis = "ac"
+case = "ac_nhfet_no_gate_current"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 

@@ -56,6 +56,13 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         self.assemble_device(state, out)
     }
 
+    /// The positions the devices declare and those of the shunts: no device is called before the operating point.
+    fn positions(&mut self, _state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<(AnalogReference, AnalogReference)>> {
+        let mut positions = self.circuit.abi.analog.plan().pattern();
+        positions.extend(self.shunted_nodes().into_iter().map(|node| (node.clone(), node)));
+        Ok(positions)
+    }
+
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
@@ -126,14 +133,17 @@ impl TransientSystem<'_> {
             return Err(err);
         }
         let gshunt = self.context.tolerances.gshunt;
-        if gshunt > 0.0 {
-            for r in self.circuit.netlist().all_references() {
-                if r.variable().is_node() && !r.variable().is_ground() {
-                    out.push(Stamp::Matrix(r.clone(), r.clone(), gshunt));
-                }
-            }
-        }
+        out.extend(self.shunted_nodes().into_iter().map(|node| Stamp::Matrix(node.clone(), node, gshunt)));
         Ok(())
+    }
+
+    /// The nodes the user's `gshunt` ties to ground: every one, or none without a `gshunt`.
+    fn shunted_nodes(&self) -> Vec<AnalogReference> {
+        if self.context.tolerances.gshunt <= 0.0 {
+            return Vec::new();
+        }
+        let references = self.circuit.netlist().all_references().into_iter();
+        references.filter(|reference| reference.variable().is_node() && !reference.variable().is_ground()).cloned().collect()
     }
 
     /// The error a callback met during the solve just run, if any.

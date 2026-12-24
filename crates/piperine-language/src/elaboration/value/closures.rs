@@ -276,7 +276,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The body of the closure `source`, bound as `bound_as`, lowered where its call with `args` stands, its
     /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
     /// takes another number of parameters; `Some(None)` after a diagnostic.
-    pub(super) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
+    pub(in crate::elaboration) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {

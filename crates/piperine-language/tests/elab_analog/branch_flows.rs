@@ -185,3 +185,22 @@ fn a_local_assigned_again_holds_two_values_and_closes_no_cycle() {
         assert_eq!(SourceElaboration::codes(&found), ["E0353"], "`{body}`");
     }
 }
+
+#[test]
+fn a_statement_taken_apart_evaluates_its_condition_once_and_a_true_cycle_in_it_is_e0353() {
+    let src = Sources::design("let x = k; if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd) * x; x = 3.0; } i(a, gnd) +> x;");
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    assert_eq!(text.matches("(probe(a, gnd) > 0.5)").count(), 1, "the condition is held in a local: {text}");
+    assert_eq!(text.matches(".flow +> direct").count(), 2, "each contribution is made once: {text}");
+    // what the arm or the turn writes depends on the flow the later contribution adds it to
+    let cycles = [
+        "let x = 1.0; if k > 1.0 { i(o, gnd) +> i(a, gnd) * x; x = i(a, gnd); } i(a, gnd) +> x;",
+        "let x = 1.0; if i(a, gnd) > 1.0 { x = 3.0; } i(a, gnd) +> x;",
+        "let x = 1.0; let n = 0; while n < 3 { x = i(a, gnd) * x; n = n + 1; } i(a, gnd) +> x;",
+        "for n in 0..3 { i(a, gnd) +> 0.5 * i(a, gnd); }",
+    ];
+    for body in cycles {
+        let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err(body);
+        assert_eq!(SourceElaboration::codes(&found), ["E0353"], "`{body}`");
+    }
+}

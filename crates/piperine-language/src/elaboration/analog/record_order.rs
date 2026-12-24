@@ -44,28 +44,41 @@ impl Holding {
     }
 }
 
-/// The statements the records of one statement need run again beside them, and the locals those read.
-pub(super) struct RecordNeeds<'a> {
+/// The statements one part of a statement needs run again for it, and the locals those read. The part is the records of the statement,
+/// or what it writes to one local (`statement_parts.rs`).
+pub(super) struct PartNeeds<'a> {
     /// The builder that holds the lowered code.
     builder: &'a IrBuilder,
     /// The locals that are flow sums: the records read them, and never add to them.
     flows: &'a [u32],
+    /// Whether the part is the records.
+    records: bool,
     /// The statements kept.
-    kept: BTreeSet<LoweredStmt>,
-    /// The locals they read, flow sums apart.
-    locals: BTreeSet<u32>,
+    pub(super) kept: BTreeSet<LoweredStmt>,
+    /// The locals they read, flow sums apart, and the one the part writes.
+    pub(super) locals: BTreeSet<u32>,
+    /// The flow sums they read.
+    pub(super) flow_reads: BTreeSet<u32>,
 }
 
-impl<'a> RecordNeeds<'a> {
+impl<'a> PartNeeds<'a> {
     /// The needs of the records of the statement `id`.
-    fn of(builder: &'a IrBuilder, flows: &'a [u32], id: LoweredStmt) -> RecordNeeds<'a> {
-        let mut needs = RecordNeeds { builder, flows, kept: BTreeSet::new(), locals: BTreeSet::new() };
-        // a local read asks for its writes, which read more
+    fn of(builder: &'a IrBuilder, flows: &'a [u32], id: LoweredStmt) -> PartNeeds<'a> {
+        PartNeeds { builder, flows, records: true, kept: BTreeSet::new(), locals: BTreeSet::new(), flow_reads: BTreeSet::new() }.closed(id)
+    }
+
+    /// The needs of what the statement `id` writes to `local`, a flow sum or another.
+    pub(super) fn of_local(builder: &'a IrBuilder, flows: &'a [u32], id: LoweredStmt, local: u32) -> PartNeeds<'a> {
+        PartNeeds { builder, flows, records: false, kept: BTreeSet::new(), locals: BTreeSet::from([local]), flow_reads: BTreeSet::new() }.closed(id)
+    }
+
+    /// These needs with all of the statement `id` they ask for: a local read asks for its writes, which read more.
+    fn closed(mut self, id: LoweredStmt) -> PartNeeds<'a> {
         loop {
-            let before = (needs.kept.len(), needs.locals.len());
-            needs.keep_statement(id);
-            if (needs.kept.len(), needs.locals.len()) == before {
-                return needs;
+            let before = (self.kept.len(), self.locals.len());
+            self.keep_statement(id);
+            if (self.kept.len(), self.locals.len()) == before {
+                return self;
             }
         }
     }
@@ -86,10 +99,12 @@ impl<'a> RecordNeeds<'a> {
         Stack::deep(|| {
             let builder = self.builder;
             let Some(kind) = builder.expression_kind(id) else { return };
-            if let Expression::Local(local) = kind
-                && !self.flows.contains(local)
-            {
-                self.locals.insert(*local);
+            if let Expression::Local(local) = kind {
+                if self.flows.contains(local) {
+                    self.flow_reads.insert(*local);
+                } else {
+                    self.locals.insert(*local);
+                }
             }
             for operand in kind.operands() {
                 self.keep_expression(operand);
@@ -104,7 +119,7 @@ impl<'a> RecordNeeds<'a> {
     fn held_by_statement(&self, id: LoweredStmt) -> Holding {
         let Some(statement) = self.builder.statement_kind(id) else { return Holding::default() };
         let needed = match statement {
-            Statement::Trace { .. } => true,
+            Statement::Trace { .. } => self.records,
             Statement::Let { local, .. } => self.locals.contains(local),
             Statement::Assign { place, .. } => self.locals.contains(&place.local),
             _ => false,
@@ -180,8 +195,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The records of the statement `id` alone, over copies, made in `apart`, of the locals they read that are among `written`.
     fn records_alone(&mut self, scope: &mut ElaboratorScope, flows: &[u32], apart: &mut Vec<LoweredStmt>, id: LoweredStmt, written: &BTreeSet<u32>) -> Vec<LoweredStmt> {
-        let RecordNeeds { kept, locals, .. } = RecordNeeds::of(&self.state.builder, flows, id);
-        let bound = RecordNeeds::bound_in(&self.state.builder, id);
+        let PartNeeds { kept, locals, .. } = PartNeeds::of(&self.state.builder, flows, id);
+        let bound = PartNeeds::bound_in(&self.state.builder, id);
         let origin = self.state.builder.statement_kind(id).and_then(|statement| statement.operands().first().copied()).map(|operand| self.state.values.expression_origins[operand.index()].clone());
         let mut shadows = BTreeMap::new();
         if let Some(origin) = origin {
@@ -193,7 +208,7 @@ impl AnalogLowering<'_, '_, '_> {
                 shadows.insert(local, copy);
             }
         }
-        let mut code = CopiedCode::of_records(&shadows, CopiedRecords { kept: &kept, flows });
+        let mut code = CopiedCode::of_records(&shadows, CopiedRecords { kept: &kept, flows, records: true });
         self.copy_statements(scope, &mut code, &[id])
     }
 
@@ -210,7 +225,7 @@ impl AnalogLowering<'_, '_, '_> {
                 })
                 .collect();
         }
-        if !statement.operands().into_iter().any(|operand| RecordNeeds::records_in(&self.state.builder, operand)) {
+        if !statement.operands().into_iter().any(|operand| PartNeeds::records_in(&self.state.builder, operand)) {
             return vec![id];
         }
         for operand in statement.operands_mut() {
@@ -223,7 +238,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn expression_without_records(&mut self, scope: &mut ElaboratorScope, id: LoweredExpr) -> LoweredExpr {
         Stack::deep(|| {
             let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return id };
-            if !RecordNeeds::records_in(&self.state.builder, id) {
+            if !PartNeeds::records_in(&self.state.builder, id) {
                 return id;
             }
             let operands: Vec<LoweredExpr> = kind.operands().into_iter().map(|operand| self.expression_without_records(scope, operand)).collect();
@@ -242,11 +257,6 @@ impl AnalogLowering<'_, '_, '_> {
         let name = format!("unread${}", scope.values.locals.len());
         let local = self.new_local(scope, name, value_type, false);
         self.statement(Statement::Let { local, initial_value: value })
-    }
-
-    /// Whether `id` writes a record.
-    pub(super) fn writes_record(&self, id: LoweredExpr) -> bool {
-        RecordNeeds::records_in(&self.state.builder, id)
     }
 
     /// The facts of each of `statements`, as the flow sums `flows` see them.

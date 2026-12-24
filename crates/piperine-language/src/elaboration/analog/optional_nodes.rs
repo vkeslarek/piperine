@@ -11,8 +11,9 @@ use super::AnalogLowering;
 use crate::elaboration::constants::{ArmValue, Bindings, ConstFault, ConstTree};
 use crate::elaboration::digital::emitting_callables::InlinedArgument;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
+use crate::elaboration::value::ValueLowering;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, PomResolution};
 use crate::types::{CheckedType, GenericValue};
 
 /// What an optional node is where it is read.
@@ -54,6 +55,14 @@ impl Elaboration<'_, '_> {
             Some(CheckedType::Enum(nominal)) => self.is_optional_node(ty) || nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if matches!(held, CheckedType::Node(_) | CheckedType::AnyNode) || self.holds_optional_node(Some(held)))),
             _ => false,
         }
+    }
+}
+
+impl ValueLowering<'_, '_, '_> {
+    /// Whether `expr` is a name bound to a value with a node in a part.
+    pub(in crate::elaboration) fn names_held_nodes(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
+        matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(name)) if scope.values.unrolled.holds_nodes(name))
     }
 }
 

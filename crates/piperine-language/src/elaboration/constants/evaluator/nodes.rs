@@ -43,6 +43,11 @@ impl Bindings {
     pub(in crate::elaboration) fn bind_nodes(&mut self, name: DeclarationId, tree: ConstTree) {
         self.bind_composite(name, Self::NODE_VALUE, tree);
     }
+
+    /// Whether `name` is bound to a value with a node in a part.
+    pub(in crate::elaboration) fn holds_nodes(&self, name: DeclarationId) -> bool {
+        self.get(name) == Some(Self::NODE_VALUE)
+    }
 }
 
 impl ConstEval<'_, '_> {

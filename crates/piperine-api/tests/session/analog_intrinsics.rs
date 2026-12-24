@@ -316,6 +316,27 @@ module Top() {
 }
 
 #[test]
+fn a_closure_over_a_node_that_the_run_chooses_has_the_slope_of_the_arm_in_force() {
+    // §3 rule 7, §14.2.3: `a` stands at 2 V under a stimulus of 1. The closure in force is 3 v(n), of slope 3, where the control is above
+    // 1, and 0.5 v(n)^2 elsewhere, of slope v(n) = 2. `o3` is the one a function chooses and assigns, with the node it captured: v(a) v(n)
+    // has the slope v(a) + v(n) = 4
+    let design = "fn chosen(b: Electrical, c: f64) -> f64 { let g = if c > 1.0 { |n: Electrical| 3.0 * v(n) } else { |n: Electrical| 0.5 * v(n) * v(n) }; g(b) }
+fn captured(b: Electrical, c: f64) -> f64 { let g = |n: Electrical| v(n); if c > 1.0 { g = |n: Electrical| v(b) * v(n); } g(b) }
+pub module D(a: Electrical, c: Electrical, o1: Electrical, o2: Electrical, o3: Electrical) { }
+analog for D { v(a) +> 2.0 + ac_stim(1.0); v(c) +> 5.0; v(o1) +> chosen(a, v(c)); v(o2) +> chosen(a, v(c) - 5.0); v(o3) +> captured(a, v(c)); }
+module Top() { signal a: Electrical; signal c: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; let d = D(a, c, o1, o2, o3); }
+";
+    let overrides = RequestOverrides { analysis: Some("ac".into()), print: vec!["o1".into(), "o2".into(), "o3".into()], from: Some(1.0), to: Some(10.0), per_decade: Some(1), ..RequestOverrides::default() };
+    let table = CalleeRun::run(design, overrides).unwrap_or_else(|f| panic!("{f}"));
+    assert!(!table.rows.is_empty());
+    for row in &table.rows {
+        for (output, magnitude) in [3.0, 2.0, 4.0].into_iter().enumerate() {
+            assert!((CalleeRun::real(&row[1 + 2 * output]) - magnitude).abs() < 1e-12, "o{}: {row:?}", output + 1);
+        }
+    }
+}
+
+#[test]
 fn sm23_a_function_value_that_holds_a_site_wraps_the_one_it_replaces() {
     // §14.2.1: `wrapped` captures the function `f` held before, so the stimulus is 1 + 2 = 3 of the magnitude given
     let design = "pub module D(o1: Electrical) { }
@@ -331,6 +352,24 @@ module Top() { signal o1: Electrical; let d = D(o1); }
 }
 
 #[test]
+fn sm23_a_function_that_holds_a_site_is_made_in_each_pass_of_a_loop_of_constant_count() {
+    // §14.2.1, §11 rule 12: each pass wraps the function of the one before, so the stimulus is 1 + 2 + 3 = 6 of the magnitude given (by
+    // hand), over constant bounds and over a param's
+    for (param, bound) in [("", "4"), ("last: i32 = 4;", "last")] {
+        let design = format!("pub module D(o1: Electrical) {{ {param} }}
+analog for D {{ let sum = |x: f64| x; for k in 1..{bound} {{ let g = k as f64; let before = sum; sum = |x: f64| before(x) + ac_stim(g * x); }} v(o1) +> sum(1.0); }}
+module Top() {{ signal o1: Electrical; let d = D(o1); }}
+");
+        let overrides = RequestOverrides { analysis: Some("ac".into()), print: vec!["o1".into()], from: Some(1.0), to: Some(10.0), per_decade: Some(1), ..RequestOverrides::default() };
+        let table = CalleeRun::run(&design, overrides).unwrap_or_else(|f| panic!("{f}"));
+        assert!(!table.rows.is_empty());
+        for row in &table.rows {
+            assert!((CalleeRun::real(&row[1]) - 6.0).abs() < 1e-12, "{bound}: {row:?}");
+        }
+    }
+}
+
+#[test]
 fn sm23_a_function_that_holds_a_site_is_made_once_and_ends() {
     // §14.2.1: one that captures a value of each pass of a loop of the run is `E0416`, and one that calls itself through its value `E0126`
     let run = |items: &str, block: &str| {
@@ -339,6 +378,8 @@ fn sm23_a_function_that_holds_a_site_is_made_once_and_ends() {
     };
     let looped = run("", "let f = |x: f64| x; let k = 0.0; while k < 3.0 { let g = k; f = |x: f64| ac_stim(x * g); k += 1.0; } i(a) +> f(1.0);");
     assert!(looped.contains("E0416"), "{looped}");
+    let counted = run("", "let f = |x: f64| x; for k in 0..(v(a) as i32) { let g = k as f64; f = |x: f64| ac_stim(x * g); } i(a) +> f(1.0);");
+    assert!(counted.contains("E0416"), "{counted}");
     let recursive = run("fn again(n: f64) -> f64 { let held = (again, 1.0); if n > 0.0 { held.0(n - 1.0) } else { ac_stim(1.0) } }\n", "i(a) +> again(v(a));");
     assert!(recursive.contains("E0126"), "{recursive}");
 }

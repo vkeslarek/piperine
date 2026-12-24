@@ -11,6 +11,7 @@ mod closure_params;
 mod compiled_design;
 mod complex_numbers;
 mod cosim;
+mod ddx_in_a_sweep;
 mod deferred_where;
 mod elaboration_values;
 mod event_arguments;
