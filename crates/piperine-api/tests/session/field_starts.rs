@@ -4,7 +4,7 @@
 //! the bundle takes. A field that writes none starts at the port's (§5.2.6). The values are worked out by hand.
 #![cfg(unix)]
 
-use piperine_api::{Project, RequestOverrides, Session, TableCell};
+use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -38,7 +38,7 @@ module ShapedPair(out p: [Bit<u8>; 2] = [1, 2], x: f64) -> f64 { x }
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("field_starts.msl");
         std::fs::write(&file, format!("{}{text}", FieldStarts::ITEMS)).expect("the design is written");
-        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
+        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
         let stop = (analysis == "transient").then_some(4e-9);
         let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), print: (0..count).map(|at| format!("y{at}")).collect(), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
