@@ -1,5 +1,5 @@
 //! Scope: a design is compiled from a thread with the stack a thread has by default, 2 MiB, however long its chains of `let`s, of
-//! `const`s and of operators are and however large its models: the host asks from the thread it has, and an overflow would end its
+//! `const`s, of params and of operators are and however large its models: the host asks from the thread it has, and an overflow would end its
 //! process. A design here is taken up to its printed Rust; `rustc` is a process of its own.
 
 use piperine_api::{CompileStage, Failure, Project, RequestOverrides, Session};
@@ -12,7 +12,7 @@ impl SmallThread {
     /// The stack of a thread by default, in bytes: 2 MiB.
     const STACK: usize = 2 << 20;
 
-    /// The `let`s and the `const`s of a chain.
+    /// The `let`s, the `const`s and the params of a chain.
     const LINKS: usize = 10_000;
 
     /// The operators of an expression.
@@ -73,6 +73,14 @@ fn a_chain_of_ten_thousand_lets_compiles_from_a_small_thread() {
 fn a_chain_of_ten_thousand_constants_compiles_from_a_small_thread() {
     let constants = SmallThread::chain("const", ": f64");
     SmallThread::prints(SmallThread::resistor(&format!("const x0: f64 = 1.0;\n{constants}"), &format!("x{}", SmallThread::LINKS), "", "v(a) * g"));
+}
+
+#[test]
+fn a_chain_of_ten_thousand_params_compiles_from_a_small_thread() {
+    // each default reads the param before it, so each is folded over the ones before it (§8.1.16)
+    let params: String = (1..=SmallThread::LINKS).map(|link| format!("p{link}: f64 = p{} + 1.0;\n", link - 1)).collect();
+    let last = SmallThread::LINKS;
+    SmallThread::prints(format!("module R(a: Electrical) {{ p0: f64 = 1.0;\n{params}}}\nanalog for R {{ i(a) +> v(a) * p{last}; }}\nmodule Top() {{ signal o: Electrical; let r = R(o); }}\n"));
 }
 
 #[test]

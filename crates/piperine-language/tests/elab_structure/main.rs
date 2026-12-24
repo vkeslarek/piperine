@@ -1,4 +1,4 @@
-//! The elaborator over structure: the analog-structure forms, modules and placements, reach through nested children, generation, generic modules and instances, handles, templates, files read at elaboration, `extern "cosim"` modules, the forms the refusal table once held, the forms that are not lowered yet, and the buck example. Each former target is a module of this one.
+//! The elaborator over structure: the analog-structure forms, modules and placements, reach through nested children, generation, generic modules and instances, handles, templates, files read at elaboration, `extern "cosim"` modules, params that read one another, the forms the refusal table once held, the forms that are not lowered yet, and the buck example. Each former target is a module of this one.
 
 
 mod alias;
@@ -15,6 +15,7 @@ mod handles;
 mod hoisted_bundle_ports;
 mod instances;
 mod nested_reach;
+mod param_chains;
 mod reach;
 mod reference_arguments;
 mod structure;

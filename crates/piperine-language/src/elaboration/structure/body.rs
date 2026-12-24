@@ -3,6 +3,7 @@
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
+use std::collections::BTreeMap;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
@@ -14,7 +15,7 @@ use super::structural::BodyKey;
 use super::templates::HeldTrees;
 use super::reach::demands::ReachedKind;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
+use crate::pom::{DeclarationId, DeclarationKind, DeclarationOrder, BodyExpressionId};
 use crate::types::CheckedType;
 
 /// A param of a module, as placement needs it.
@@ -28,6 +29,32 @@ pub(super) struct ParamPlan {
     pub(super) default_over_params: Option<BodyExpressionId>,
     /// The `where` condition as written, evaluated at each placement over the bound values.
     pub(super) where_: Option<BodyExpressionId>,
+}
+
+/// The param plans of a module, in the order it declares its params.
+pub(super) struct ParamPlans {
+    /// The plans.
+    ordered: Vec<ParamPlan>,
+    /// The index of the plan of each param.
+    places: BTreeMap<DeclarationId, usize>,
+}
+
+impl ParamPlans {
+    /// The plans `ordered`, one for each param at most.
+    fn new(ordered: Vec<ParamPlan>) -> ParamPlans {
+        let places = ordered.iter().enumerate().map(|(index, plan)| (plan.declaration, index)).collect();
+        ParamPlans { ordered, places }
+    }
+
+    /// Every plan, in the order of the params.
+    pub(super) fn ordered(&self) -> &[ParamPlan] {
+        &self.ordered
+    }
+
+    /// The plan of `param`.
+    pub(super) fn of(&self, param: DeclarationId) -> Option<&ParamPlan> {
+        self.places.get(&param).map(|index| &self.ordered[*index])
+    }
 }
 
 /// A node of a module: a port or a signal.
@@ -94,8 +121,9 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The plan of every param of `module`, its defaults folded under the substitution set now (an instance of a generic
     /// module sets its own, `generic_bodies.rs`).
-    pub(super) fn plan_module_params(&mut self, module: DeclarationId) -> Vec<ParamPlan> {
+    pub(super) fn plan_module_params(&mut self, module: DeclarationId) -> ParamPlans {
         let mut plans = Vec::new();
+        let mut order = DeclarationOrder::default();
         for param in self.state.design.declaration_data(module).children.clone() {
             let data = self.state.design.declaration_data(param).clone();
             let DeclarationKind::Param(p) = &data.kind else { continue };
@@ -103,7 +131,7 @@ impl StructureLowering<'_, '_, '_> {
             let (default, default_over_params) = match p.default {
                 Some(expr) => match self.fold_default_alone(expr) {
                     Ok(value) => (Some(value), None),
-                    Err(ConstFault::UnboundParam { .. }) if self.reads_earlier_params_only(module, param, expr, p.value_type) => (None, Some(expr)),
+                    Err(ConstFault::UnboundParam { .. }) if self.reads_earlier_params_only(&mut order, (module, param), expr, p.value_type) => (None, Some(expr)),
                     Err(ConstFault::UnboundParam { .. }) => continue,
                     Err(fault) => {
                         self.const_fault(&fault, "a param default");
@@ -114,7 +142,7 @@ impl StructureLowering<'_, '_, '_> {
             };
             plans.push(ParamPlan { declaration: param, name, default, default_over_params, where_: p.where_ });
         }
-        plans
+        ParamPlans::new(plans)
     }
 
     /// The value of the default `expr` where no param of its module has one.
@@ -127,14 +155,13 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether the default `expr` of the param `param` of `module`, of the type `declared`, reads only params declared before `param`,
     /// the ones a length or a width of the type is over included (§8.1.16); a
-    /// read of `param` itself or of a later param is `E0321`, reported here.
-    fn reads_earlier_params_only(&mut self, module: DeclarationId, param: DeclarationId, expr: BodyExpressionId, declared: crate::pom::BodyTypeId) -> bool {
-        let order = self.params_of(module);
-        let own = order.iter().position(|p| *p == param);
+    /// read of `param` itself or of a later param is `E0321`, reported here. `order` is that of the declarations of the module.
+    fn reads_earlier_params_only(&mut self, order: &mut DeclarationOrder, (module, param): (DeclarationId, DeclarationId), expr: BodyExpressionId, declared: crate::pom::BodyTypeId) -> bool {
+        let own = order.place(self.state.design, module, param);
         let mut read = Vec::new();
         self.collect_params(expr, &mut read);
         read.extend(self.state.constants.written_as_declared(declared).map_or_else(Vec::new, |ty| ty.module_params(self.state.design)));
-        let Some(later) = read.into_iter().find(|p| order.iter().position(|q| q == p) >= own) else { return true };
+        let Some(later) = read.into_iter().find(|read| order.place(self.state.design, module, *read) >= own) else { return true };
         let name = self.state.design.declaration_data(later).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let file = self.state.design.declaration_data(param).file;
         let span = self.state.design.expression_node(expr).span;
@@ -153,7 +180,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The param plans of `module` as a placement of it sees them: those of its instance when it is generic.
-    pub(super) fn plans_of(&self, module: DeclarationId, instance: Option<&FunctionInstance>) -> Option<&Vec<ParamPlan>> {
+    pub(super) fn plans_of(&self, module: DeclarationId, instance: Option<&FunctionInstance>) -> Option<&ParamPlans> {
         match instance {
             Some(instance) => self.state.structure.instance_param_plans.get(instance),
             None => self.state.structure.param_plans.get(&module),
@@ -352,7 +379,7 @@ impl StructureLowering<'_, '_, '_> {
     fn lower_param(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, param: DeclarationId) -> Option<BodyParam> {
         let data = self.state.design.declaration_data(param).clone();
         let DeclarationKind::Param(p) = &data.kind else { return None };
-        let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == param)?.clone();
+        let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.of(param)?.clone();
         // A param of module type holds its template's number, one whose parts are texts or templates the constant of its tree
         // (`templates.rs`), one of a function type that of its function value.
         let ty = if self.is_held_param(param) {

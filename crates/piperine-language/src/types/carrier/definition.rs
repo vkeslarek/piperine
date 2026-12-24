@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::elaboration::ReadGraph;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionId, BodyExpressionKind, PomResolution};
 
@@ -297,29 +298,23 @@ impl CarrierTyping<'_, '_> {
     /// reaction and no `after` in between (§8.2.3).
     pub(in crate::types) fn definition_loops(&mut self) {
         let loops = std::mem::take(&mut self.state.carriers.book.loops);
-        let targets: Vec<DeclarationId> = loops.iter().map(|(t, _, _)| *t).collect();
-        let edges: BTreeMap<DeclarationId, BTreeSet<DeclarationId>> = loops.iter().map(|(t, _, reads)| (*t, reads.iter().copied().filter(|r| targets.contains(r)).collect())).collect();
-        let reach = |from: DeclarationId| {
-            let mut seen = BTreeSet::new();
-            let mut stack: Vec<DeclarationId> = edges[&from].iter().copied().collect();
-            while let Some(next) = stack.pop() {
-                if seen.insert(next) {
-                    stack.extend(edges[&next].iter().copied());
-                }
+        let targets: BTreeSet<DeclarationId> = loops.iter().map(|(target, _, _)| *target).collect();
+        let edges: BTreeMap<DeclarationId, &BTreeSet<DeclarationId>> = loops.iter().map(|(target, _, reads)| (*target, reads)).collect();
+        let mut graph = ReadGraph::default();
+        for (target, reads) in edges {
+            graph.add(target, reads.iter().copied().filter(|read| targets.contains(read)), "");
+        }
+        let loop_of: BTreeMap<DeclarationId, usize> = graph.loops().into_iter().enumerate().flat_map(|(index, held)| held.into_iter().map(move |target| (target, index))).collect();
+        // the carriers of each loop, in the order their definitions are written
+        let mut cycles: BTreeMap<usize, Vec<DeclarationId>> = BTreeMap::new();
+        for (target, _, _) in &loops {
+            if let Some(index) = loop_of.get(target) {
+                cycles.entry(*index).or_default().push(*target);
             }
-            seen
-        };
-        let mut reported = BTreeSet::new();
+        }
         for (target, span, _) in &loops {
-            if reported.contains(target) {
-                continue;
-            }
-            let from = reach(*target);
-            if !from.contains(target) {
-                continue;
-            }
-            let cycle: Vec<DeclarationId> = targets.iter().copied().filter(|t| from.contains(t) && reach(*t).contains(target)).collect();
-            reported.extend(cycle.iter().copied());
+            // each loop is reported at the first of its definitions
+            let Some(cycle) = loop_of.get(target).and_then(|index| cycles.remove(index)) else { continue };
             // a loop of resolved drives is left to relaxation (§8.2.3): only one through a one-driver carrier cannot settle
             if !cycle.iter().any(|carrier| self.is_one_driver_carrier(*carrier)) {
                 continue;
