@@ -61,6 +61,7 @@ impl ReplCommand {
 
 /// The open session and how much of its table has been printed.
 struct OpenRun {
+    /// The session of the run.
     session: Session,
     /// The rows of the table printed so far.
     printed: usize,
@@ -68,6 +69,7 @@ struct OpenRun {
 
 /// The records of a `run` or a `continue`, printed as the solver delivers them.
 struct ReplRecords {
+    /// Standard output.
     out: Out,
     /// Print the passing checks too, as the run's request says.
     all_checks: bool,
@@ -95,9 +97,13 @@ impl RunSink for ReplRecords {
 
 /// The shell: the package, the session open on one of its runs, and whether a line has failed.
 struct ReplShell {
+    /// The package whose runs `open` takes.
     project: Project,
+    /// Where `rustc` and the cache are.
     settings: Settings,
+    /// The session open, if any.
     open: Option<OpenRun>,
+    /// Whether a line has failed.
     failed: bool,
 }
 
@@ -166,7 +172,7 @@ impl ReplShell {
             // the loop ends on `quit` itself
             ReplLine::Quit | ReplLine::Nothing => Ok(()),
         };
-        let done = done.and_then(|()| Ok(out.borrow_mut().flush()?));
+        let done = done.and_then(|()| out.borrow_mut().flush().map_err(CommandRunStop::from));
         match done {
             Ok(()) => None,
             Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => {
@@ -198,16 +204,18 @@ impl ReplShell {
     }
 
     /// The value a `set` gives for `text`: a flag, an integer, a real, else the text the param's type reads. An integer
-    /// literal too long for `i128` stays text, so no digit is lost to an `f64`.
+    /// literal too long for `i128` stays text, so no digit is lost to an `f64`; a word `f64` reads with no digit in it
+    /// (`inf`, `nan`) stays text too, as it may name a variant.
     fn value(text: &str) -> HostValue {
         let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
         let is_integer_literal = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+        let is_numeral = !is_integer_literal && text.bytes().any(|byte| byte.is_ascii_digit());
         match text {
             "true" => HostValue::Bool(true),
             "false" => HostValue::Bool(false),
             _ => match (text.parse::<i128>(), text.parse::<f64>()) {
                 (Ok(integer), _) => HostValue::Integer(integer),
-                (Err(_), Ok(real)) if !is_integer_literal => HostValue::Real(real),
+                (Err(_), Ok(real)) if is_numeral => HostValue::Real(real),
                 _ => HostValue::Text(text.to_string()),
             },
         }
@@ -272,6 +280,7 @@ mod tests {
 
     /// A shell over a copy of `examples/rc`, and what it wrote.
     struct ShellOnCopy {
+        /// The copy, removed when this is dropped.
         directory: tempfile::TempDir,
     }
 
@@ -348,6 +357,7 @@ mod tests {
         assert_eq!(ReplShell::value("2.5"), HostValue::Real(2.5));
         assert_eq!(ReplShell::value("0x10"), HostValue::Text("0x10".into()));
         assert_eq!(ReplShell::value("Fast"), HostValue::Text("Fast".into()));
+        assert_eq!(ReplShell::value("Inf"), HostValue::Text("Inf".into()));
         // 2^127, one past `i128`
         let long = "170141183460469231731687303715884105728";
         assert_eq!(ReplShell::value(long), HostValue::Text(long.into()));
