@@ -1,8 +1,10 @@
 //! The seam of the owner's protocol: the
 //! module `src/protocol/` reaches the sub-solvers through `DigitalSide` and
 //! `AnalogSide` only and names no item of either sub-solver crate (the
-//! analog crate's `error::` aside, the owner's `Result`); the scripted stubs
-//! the other protocol targets use replay their script and record every call.
+//! analog crate's `error::` aside, the owner's `Result`, and its
+//! `crossing::CrossDirection`, the analog solver's word for a direction, plain
+//! data the module's own documentation declares); the scripted stubs the other
+//! protocol targets use replay their script and record every call.
 
 use piperine_device_fixtures::scripted::Call;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
@@ -38,6 +40,8 @@ fn the_protocol_module_names_no_sub_solver_item() {
     assert_eq!(SubSolverNames::sub_solver_names("use piperine_digital_solver::events::LogicValue;").len(), 1);
     assert_eq!(SubSolverNames::sub_solver_names("use piperine_analog_solver::netlist::Netlist;").len(), 1);
     assert_eq!(SubSolverNames::sub_solver_names("x: piperine_analog_solver::error::Result<()>").len(), 0);
+    assert_eq!(SubSolverNames::sub_solver_names("use piperine_analog_solver::crossing::CrossDirection;").len(), 0);
+    assert_eq!(SubSolverNames::sub_solver_names("use piperine_analog_solver::crossing::Prediction;").len(), 1);
 }
 
 #[test]
@@ -93,7 +97,7 @@ struct SubSolverNames;
 
 impl SubSolverNames {
     /// Each line of `text` that names an item of a sub-solver other than the
-    /// analog crate's `error` module.
+    /// analog crate's `error` module and its `CrossDirection`.
     fn sub_solver_names(text: &str) -> Vec<String> {
         let mut found = Vec::new();
         for line in text.lines() {
@@ -103,7 +107,7 @@ impl SubSolverNames {
             let mut rest = line;
             while let Some(i) = rest.find("piperine_analog_solver") {
                 let after = &rest[i + "piperine_analog_solver".len()..];
-                if !after.starts_with("::error::") {
+                if !after.starts_with("::error::") && !after.starts_with("::crossing::CrossDirection;") {
                     found.push(line.trim().to_string());
                     break;
                 }
