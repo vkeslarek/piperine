@@ -209,7 +209,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         let reprs = self.values().lower_hand_written_reprs();
         self.functions().add_functions();
         self.values().set_hand_written_reprs(reprs);
-        self.hold_what_was_deferred();
+        // the arguments of an instance nest as deep as the chain of instances does
+        crate::stack::Stack::wide(|| self.hold_what_was_deferred());
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
