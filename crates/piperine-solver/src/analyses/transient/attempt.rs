@@ -238,7 +238,7 @@ impl TransientSolver<'_> {
     }
 
     /// What the functions read of the operating point a transient starts from.
-    fn operating_point_ambient(&self) -> SolveEnvironment {
+    pub(super) fn operating_point_ambient(&self) -> SolveEnvironment {
         SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() }
     }
 
@@ -306,7 +306,7 @@ impl TransientSolver<'_> {
             self.begin_gradients()?;
         }
         self.terms_evaluated = true;
-        self.device_record_start(run);
+        self.device_record_start(run)?;
         Ok(())
     }
 
@@ -358,8 +358,9 @@ impl TransientSolver<'_> {
     }
 
     /// The start is recorded, and the crossings the host waits for are counted from it.
-    pub(super) fn device_record_start(&mut self, run: &mut DeviceRun) {
-        run.host_crossings.follow(self.device_solution());
+    pub(super) fn device_record_start(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<()> {
+        let waited = self.crossing_values_here(run, &run.host_crossings)?;
+        run.host_crossings.follow(&waited);
         let start_time = self.options.start_time;
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
@@ -368,6 +369,7 @@ impl TransientSolver<'_> {
             self.keep_terms(&mut run.steps, start_time);
         }
         self.solver.reset_iteration_counter();
+        Ok(())
     }
 
     /// Re-entry from a captured step instead of an operating point (the PSS
@@ -419,7 +421,7 @@ impl TransientSolver<'_> {
             self.terms_evaluated = true;
         }
         run.cap = state.cap;
-        self.device_record_start(run);
+        self.device_record_start(run)?;
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         Ok(self.device_bound().analog.samples(&x))
     }
@@ -652,7 +654,8 @@ impl TransientSolver<'_> {
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
         let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
-        accepted.host_crossings = run.host_crossings.accept(&x);
+        let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
+        accepted.host_crossings = run.host_crossings.accept(&waited);
         run.cap = cap;
         let st = &mut run.time_loop;
         self.terms_evaluated = true;
@@ -734,7 +737,8 @@ impl TransientSolver<'_> {
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time, ..self.system.ambient() };
         let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
-        accepted.host_crossings = run.host_crossings.accept(&x);
+        let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
+        accepted.host_crossings = run.host_crossings.accept(&waited);
         self.keep_variables(&mut run.steps, time);
         self.terms_evaluated = true;
         self.keep_terms(&mut run.steps, time);
@@ -855,6 +859,11 @@ impl DeviceRun {
     /// The time of the last accepted step (the start before any), as the step records it.
     pub(crate) fn accepted_time(&self) -> f64 {
         self.time_loop.origin + self.time_loop.current_time
+    }
+
+    /// Whether the host waits on a crossing of a signal that has no unknown.
+    pub(crate) fn waits_on_a_readout(&self) -> bool {
+        self.host_crossings.reads_a_readout()
     }
 
     /// The tick a crossing estimated at `estimate` is landed on (§17.3 rule 3, §15): the

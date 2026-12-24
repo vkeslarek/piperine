@@ -161,13 +161,22 @@ pub struct HostStop {
     pub microstep: u32,
 }
 
+/// One side of a crossing the host waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CrossingSide {
+    /// An unknown of the circuit, by its index.
+    Unknown(usize),
+    /// A term in no equation, by the positions of its instance and of itself: the value of a signal that has no unknown.
+    Readout(usize, usize),
+}
+
 /// A crossing the host waits for: `v(plus) - v(minus)` through `level`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HostCrossing {
-    /// The unknown of the positive side; `None` for ground.
-    pub plus: Option<usize>,
-    /// The unknown of the negative side; `None` for ground.
-    pub minus: Option<usize>,
+    /// The positive side; `None` for ground.
+    pub plus: Option<CrossingSide>,
+    /// The negative side; `None` for ground.
+    pub minus: Option<CrossingSide>,
     /// The level crossed, in the unknown's unit.
     pub level: f64,
     /// Whether a crossing upward is waited for.
@@ -754,7 +763,7 @@ pub trait AnalogSide {
     /// The crossings the host waits for from now on, each with the index of its wait, in place of those of the last
     /// call. They are located as the design's own `CROSS` watches are, and `AcceptedSolution::host_crossings` names the
     /// ones an accepted solution made. Called only for a run a host pauses.
-    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]);
+    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) -> Result<()>;
     /// Moves the trace records of the attempts since the last drain into `out`.
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>);
     /// Moves the warnings raised since the last drain into `out`. A side that raises none has nothing to move.

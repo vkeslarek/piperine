@@ -16,6 +16,7 @@ use crate::analyses::transient::TransientSolver;
 use crate::circuit::bind::ParamValue;
 use crate::circuit::forceable::ForceableNode;
 use crate::circuit::ground::GroundName;
+use crate::protocol::CrossingSide;
 
 
 /// One param of a write: the instance's path, the param and its value.
@@ -117,6 +118,12 @@ impl CircuitInstance {
 
     /// The analog netlist underlying this circuit.
     pub fn netlist(&self) -> &AnalogNetlist { &self.netlist }
+
+    /// The value of term `term` of instance `instance` as a side of a crossing the host waits for; `None` for a term the circuit
+    /// does not have.
+    pub fn readout(&self, instance: &str, term: &str) -> Option<CrossingSide> {
+        self.abi.analog.term_index(instance, term).ok().map(|(instance, term)| CrossingSide::Readout(instance, term))
+    }
 
     /// Whether a run evaluates the analog functions: there is an unknown to solve for or, in a circuit whose every node is explicit
     /// (Part II §6 rule 19), something the run is told of them: a trace, a crossing, a step bound, the fault of one that writes

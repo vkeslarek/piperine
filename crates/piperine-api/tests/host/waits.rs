@@ -179,6 +179,52 @@ fn a_time_wait_is_a_time_point() {
 }
 
 #[test]
+fn a_crossing_of_a_signal_with_no_unknown_is_that_of_the_node_it_follows() {
+    // `same` is the potential of `out` under another name: the run that waits on it stops where the one that waits on `out` does, at
+    // the same solution, bit for bit
+    let design = DESIGN.replace("    let c1 =", "    signal same: Electrical;\n    let c1 =") + "analog for Top { v(same) +> v(r#out); }\n";
+    let stopped = |probe: &str| {
+        let extra = RequestOverrides { print: vec!["out".into(), "same".into()], params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+        let mut session = Waits::session(&design, 2e-3, 1e-5, extra);
+        session.set("v1.dc", HostValue::Real(1.0), At::Time(1e-4)).expect("a step");
+        let stop = Waits::until(&mut session, Wait::Cross { probe: probe.into(), level: 0.5, direction: CrossDirection::Rising });
+        let second = Waits::until(&mut session, Wait::Cross { probe: format!("v(a, {}", &probe[2..]), level: 0.25, direction: CrossDirection::Falling });
+        assert_eq!(second.reason, StopReason::Wait { index: 0, record: None });
+        (stop, second, Waits::real(&session, "out").to_bits())
+    };
+    assert_eq!(stopped("v(same)"), stopped("v(out)"));
+}
+
+#[test]
+fn a_crossing_is_found_in_a_design_with_no_unknown() {
+    // `ramp` follows the time and passes 0.5 V at 0.5 us; `level` follows a carrier alone and jumps past 1.5 V at 0.4 us
+    const EXPLICIT: &str = "\
+module Top() { signal ramp: Electrical; signal level: Electrical; signal n: Bit<u8> = 1; }
+analog for Top { v(ramp) +> 1M * now(); v(level) +> n as f64; }
+digital for Top { on at(0.4u) { n <- 2; } }
+";
+    let printing = |entries: &[&str]| RequestOverrides { print: entries.iter().map(|entry| entry.to_string()).collect(), ..RequestOverrides::default() };
+    let crossing = |probe: &str, level: f64| Wait::Cross { probe: probe.into(), level, direction: CrossDirection::Rising };
+    let mut session = Waits::session(EXPLICIT, 1e-6, 1e-7, printing(&["ramp"]));
+    let stop = Waits::until(&mut session, crossing("v(ramp)", 0.5));
+    assert_eq!(stop.reason, StopReason::Wait { index: 0, record: None });
+    assert!(stop.at.time > 5e-7 && stop.at.time <= 5e-7 + 1e-9, "{:e} s", stop.at.time);
+    // the step after the jump does not locate the crossing (§17.3 rule 7): it is told at the end of that step, as for a node a solve finds
+    let solved = EXPLICIT.replace("v(level) +> n as f64;", "i(level) +> v(level) - n as f64;");
+    let stopped = |design: &str| {
+        let mut session = Waits::session(design, 1e-6, 1e-7, printing(&["level"]));
+        Waits::until(&mut session, crossing("v(level)", 1.5))
+    };
+    let stop = stopped(EXPLICIT);
+    assert!(stop.reason == StopReason::Wait { index: 0, record: None } && stop.at.time > 4e-7 && stop.at.time < 5e-7, "{stop:?}");
+    assert_eq!(stop, stopped(&solved));
+    // a run evaluates such a signal only where it prints it
+    let mut session = Waits::session(EXPLICIT, 1e-6, 1e-7, printing(&["n"]));
+    let (code, message) = Waits::refusal(&mut session, &[crossing("v(ramp)", 0.5)]);
+    assert!(code == "E0801" && message.contains("`ramp`"), "{code}: {message}");
+}
+
+#[test]
 fn a_crossing_is_located_at_ln_two() {
     // HIII-06, AC 24: the source steps from 0 to 1 V at 100 us, so `out` crosses 0.5 V 1 ms * ln 2 later, where it rises at
     // 500 V/s. The wait is late by at most `ttol` and one tick, and the solution itself is within `TRAN_VOLTAGE`, which that

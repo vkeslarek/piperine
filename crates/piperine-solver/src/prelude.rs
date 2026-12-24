@@ -42,7 +42,7 @@ pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::analyses::Solver;
-pub use crate::protocol::{CancelFlags, GradientView, HostPlace, MissingGradient, NetId, RecordGradient, SetOutcome, SideObservation, Sink, StepObserver, StepView};
+pub use crate::protocol::{CancelFlags, CrossingSide, GradientView, HostPlace, MissingGradient, NetId, RecordGradient, SetOutcome, SideObservation, Sink, StepObserver, StepView};
 pub use piperine_analog_solver::crossing::CrossDirection;
 pub use piperine_digital_solver::landing::TimePointRule;
 

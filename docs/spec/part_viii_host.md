@@ -184,6 +184,9 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   | a time `t` | `(t, 0)` |
   | `v(a)` or `v(a, b)` crosses a level, rising, falling or either | the `(t, 0)` of the crossing, located as a `cross` with the session's `ttol` (§17.3), and as there not in a step that reads a jump (§17.3 rule 7) |
 
+  A signal whose value follows from others is waited on in a run that prints it: its value is worked out at the accepted points and at
+  those the search of the crossing asks for, and the wait adds no unknown (question 43, *(PARA REVISÃO)*).
+
 - **W3.** The waits are read at the end of each microstep, after its reactions, and the transient is
   suspended at the first `(t, n)` at which one fires. Of several that fire there, the host is told
   the first in the order it gave them. At time 0 they are read once, when the operating point has

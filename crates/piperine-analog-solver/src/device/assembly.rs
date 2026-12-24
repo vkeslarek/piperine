@@ -657,6 +657,15 @@ impl Assembly {
         state.valid.then(|| state.f64(w))
     }
 
+    /// The value at the solution `x` of the term at `term`, the positions of its instance and of itself (`term_index`), with
+    /// nothing accepted. A term with no value is an error naming it.
+    pub fn readout(&mut self, (instance, term): (usize, usize), x: &[f64], ambient: SolveEnvironment) -> Result<f64, AnalogError> {
+        self.evaluate_for(x, ambient, Need::ACCEPT.with_term(&self.plan.instances[instance].terms[term]))?;
+        let plan = &self.plan.instances[instance];
+        let (function, write) = plan.terms[term].value.ok_or_else(|| AnalogError::device(format!("term `{}` of instance `{}` has no value", plan.terms[term].name, plan.path)))?;
+        Ok(self.state[instance].functions[function].f64(write))
+    }
+
     /// The flow of term `term` of instance `instance` at the last accepted solution, an equilibrium when
     /// `equilibrium`: what the term adds to its equation there. A `FLOW` term gives its value, linearized through its
     /// limits as the solve reads it; a `DDT` term the companion current of its last stage, and 0 at an equilibrium
@@ -919,6 +928,11 @@ impl Assembly {
         let index = self.instance_index(instance)?;
         let found = self.plan.instances[index].terms.iter().position(|t| t.name == term);
         found.map(|at| (index, at)).ok_or_else(|| AnalogError::device(format!("instance `{instance}` has no term `{term}`")))
+    }
+
+    /// Whether the plan has the term at `term`, the positions of its instance and of itself.
+    pub fn has_term(&self, (instance, term): (usize, usize)) -> bool {
+        self.plan.instances.get(instance).is_some_and(|instance| term < instance.terms.len())
     }
 
     /// The position of the instance at `path` in the plan.

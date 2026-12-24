@@ -180,7 +180,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let times: Vec<(u32, Tick)> = waits.times.iter().map(|(index, time)| (*index, self.tick(*time))).collect();
         let stop = times.iter().map(|(_, at)| *at).min();
         self.discrete.watch_host(&DigitalWaits { watches: waits.watches.clone(), forces: waits.forces.clone(), stop });
-        self.analog.watch_crossings(&waits.crossings);
+        self.analog.watch_crossings(&waits.crossings)?;
         let pause = waits.stop.map(|time| self.tick(time));
         let host = self.host.get_or_insert_default();
         host.times = times;
