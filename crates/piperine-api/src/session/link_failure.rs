@@ -1,6 +1,7 @@
 //! `LinkFailure`: how a failure of the transpiler reaches the host. The library of an extern module that cannot be opened
 //! (`E0372`) or does not match the module (`E0373`) is a coded diagnostic at the extern module's declaration, as the language's
-//! own diagnostics are (Part III §8.5 errors); every other failure of the transpiler is the backend's.
+//! own diagnostics are (Part III §8.5 errors); a body that a run with gradients cannot differentiate is `P0010` (§23.3); every
+//! other failure of the transpiler is the backend's.
 
 use piperine_ir::IrOrigin;
 use piperine_language::msl::Diagnostic;
@@ -44,6 +45,7 @@ impl LinkFailure<'_> {
                 let message = format!("the extern module `{module}` links {}: {cause}", path.display());
                 self.located(ExternalOpenFault { code, message, written }, &origin)
             }
+            TranspileError::WithoutGradient { .. } => Failure::Host { code: "P0010", message: written },
             other => Failure::Backend(other.to_string()),
         }
     }

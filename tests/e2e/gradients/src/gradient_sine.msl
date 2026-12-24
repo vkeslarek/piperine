@@ -1,0 +1,60 @@
+//! `gradient_sine`: a source that reads the time and no param, sampled and switched off at an instant that moves, `t* = vth / k`. No param
+//! asked for reaches the source, and yet its value at `t*` moves with `vth`: `dF/dt` times the motion of the instant. With `w = 2 pi f` and
+//! `tau = R C`, the source `sin(w t)` charges the RC from rest:
+//!
+//! ```text
+//! x(t)         = (sin(w t) - w tau cos(w t) + w tau exp(-t/tau)) / (1 + (w tau)^2)
+//! d rail/dvth  = w cos(w t*) / k                                  = 9.2329091525e-1
+//! d cap/dvth   = (sin(w t*) - x(t*)) / (tau k)                    = 5.9335190125e-1
+//! d end/dvth   = sin(w t*) exp(-(T - t*)/tau) / (tau k)           = 1.9950113459e-1
+//! ```
+//!
+//! at `f = 250 Hz`, `k = 1 kV/s`, `vth = 0.6 V`, `tau = 1 ms`, `T = 2 ms`. The records `rail` and `cap` are read by the reaction of the crossing itself,
+//! before the source drops; the record `end` holds `x(T) = x(t*) exp(-(T - t*)/tau)`. A run that leaves out `dF/dt` in a body no param reaches gives 0
+//! for the first.
+
+use crate::{Capacitor, Ramp, Resistor};
+
+/// A sine of 1 V until `off` rises, and 0 after it.
+pub module DroppingSine(p: Electrical, in off: Bit) {
+    /// Frequency, in hertz.
+    f: f64 = 250.0 where f > 0.0;
+}
+
+analog for DroppingSine {
+    v(p) +> if off {
+        0.0
+    } else {
+        (6.283185307179586 * f * now()).sin()
+    };
+}
+
+/// The sine into the RC, and the ramp whose crossing samples both and ends the sine.
+pub module GradientSine() {
+    /// Threshold of the ramp, in volts.
+    vth: f64 = 0.6;
+    signal ramp: Electrical;
+    signal rail: Electrical;
+    signal cap: Electrical = 0.0;
+    signal over: Tracked;
+    signal off: Bit = false;
+    pub let clock = Ramp(ramp) { k: 1k };
+    pub let source = DroppingSine(rail, off);
+    pub let series = Resistor(rail, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+analog for GradientSine {
+    potential(over) +> v(ramp) - vth;
+}
+
+digital for GradientSine {
+    on cross(over) {
+        emit("rail", value: v(rail));
+        emit("cap", value: v(cap));
+        off <- true;
+    }
+    on at(2m) {
+        emit("end", x: v(cap));
+    }
+}

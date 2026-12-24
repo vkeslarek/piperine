@@ -28,6 +28,9 @@ class _Checked:
     @property
     def warnings(self) -> list[str]: ...
 
+_NoGradient = tuple[str, str, str | None, float | None, str | None, str | None]
+_GradientEntry = tuple[str, str, float | None, tuple[str, float] | None, str, str, float | None, _NoGradient | None]
+
 class _Record:
     """The native mirror of one delivered record."""
 
@@ -95,6 +98,7 @@ class _Session:
         _NoiseReport | None,
         list[tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float]],
         tuple[dict[str, int], dict[str, int]] | None,
+        tuple[list[_GradientEntry], list[str]] | None,
     ]: ...
     def run(self, sink: _Sink) -> _Table: ...
     def run_until(
@@ -147,6 +151,7 @@ class _PointResult:
         _NoiseReport | None,
         list[tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float]],
         tuple[dict[str, int], dict[str, int]] | None,
+        tuple[list[_GradientEntry], list[str]] | None,
     ]: ...
     @property
     def verdict(self) -> _Verdict: ...

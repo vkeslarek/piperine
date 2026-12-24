@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use piperine_ir::Ir;
 use piperine_solver::prelude::{AnalogError, HostHands, LiveOptions, LiveReason, LiveStop, LiveTransient, Policy, StepObserver, Until};
-use piperine_solver::protocol::{SideObservation, Sink, SinkInterest};
+use piperine_solver::protocol::{RecordGradient, SideObservation, Sink, SinkInterest};
 
 use super::Session;
 use super::fourier_window::{FourierWindow, WindowTap};
 use super::live::LiveRun;
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
+use crate::gradients::{GradientColumns, GradientRows};
 use crate::probe::{Column, Probe};
 use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::{RecordFile, RecordLines};
@@ -96,6 +97,10 @@ impl Sink for CallSink<'_> {
             self.finish.borrow_mut().get_or_insert_with(|| o.clone());
         }
     }
+
+    fn record_gradient(&mut self, record: &SideObservation, gradient: RecordGradient<'_>) {
+        self.delivery.borrow_mut().record_gradient(record, gradient);
+    }
 }
 
 impl Session {
@@ -106,7 +111,12 @@ impl Session {
             return Err(Failure::Backend(format!("a `{}` run has no transient to begin", self.spec.analysis.name())));
         };
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
-        let options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
+        let mut options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
+        let gradients = self.gradient_columns(&circuit)?;
+        if let Some(columns) = &gradients {
+            options = options.with_gradients(self.gradient_request(columns)?);
+            self.begin_gradients(columns.names().to_vec());
+        }
         let options = LiveOptions { options, context: self.context.clone(), policy: Policy::default() };
         let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir()))?;
         let changes = self.hand_actions(&mut transient)?;
@@ -114,12 +124,12 @@ impl Session {
         let held = self.held_params(transient.digital_plan(), &changes)?;
         let columns = self.probes.iter().map(|probe| probe.column_with(transient.circuit(), &held)).collect::<Result<Vec<_>, Failure>>()?;
         let window = self.fourier_window(&columns);
-        let recorder = self.recorder(columns, stop, print_step, from)?;
+        let recorder = self.recorder(columns, gradients, stop, print_step, from)?;
         let lines = self.spec.options.record_file.as_deref().map(RecordLines::create).transpose()?;
         let mut external = ExternalDelivery::new(self.streams.external_read(), transient.digital_plan().resolution.seconds_per_tick);
         external.stop_at(stop);
         let state = SessionState::Suspended(Instant { time: transient.at().time, microstep: 0 });
-        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, held, held_changed: false, before_set: None })
+        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, gradients: self.gradient_entries(), held, held_changed: false, before_set: None })
     }
 
     /// The steps a Fourier table of the request is computed from, of the printed analog signals among `columns`.
@@ -132,9 +142,13 @@ impl Session {
     }
 
     /// The recorder of `columns` up to `stop`, of the rows at or after `from`, on the grid `print_step` when given. The table
-    /// file of the options is written as the run goes, when every column is one value.
-    fn recorder(&self, columns: Vec<Column>, stop: f64, print_step: Option<f64>, from: Option<f64>) -> Result<Recorder, Failure> {
+    /// file of the options is written as the run goes, when every column is one value. The derivatives of the signals come after
+    /// them.
+    fn recorder(&self, columns: Vec<Column>, gradients: Option<GradientColumns>, stop: f64, print_step: Option<f64>, from: Option<f64>) -> Result<Recorder, Failure> {
         let mut recorder = Recorder::new(columns, self.probes.iter().map(Probe::label).collect(), from.unwrap_or(0.0));
+        if let Some(gradients) = gradients {
+            recorder = recorder.with_gradients(GradientRows::new(gradients));
+        }
         if let Some(step) = print_step {
             recorder = recorder.with_grid(step, stop);
         }
@@ -184,6 +198,7 @@ impl LiveRun {
             deny_warnings,
             external: self.external,
             verdict,
+            gradients: self.gradients.clone(),
         }));
         delivery.borrow_mut().deliver_released()?;
         let tap = Tap(Rc::clone(&recorder));

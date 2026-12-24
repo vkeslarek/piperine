@@ -28,6 +28,8 @@ mod declared_targets;
 mod design_cache;
 mod directions;
 mod generator;
+mod gradient_search;
+mod linear_program;
 mod monte_carlo;
 mod optimize;
 mod point;
@@ -192,7 +194,8 @@ pub enum Method {
     /// The simplex search of Nelder and Mead, which reads no derivative.
     #[default]
     NelderMead,
-    /// A search along the gradient of the margins: refused with `P0010`, owned by the feature `gradients`.
+    /// A search along the gradients of the margins, one run with gradients for each candidate. An analysis that has none, and a
+    /// yield, are refused with `P0010`.
     Gradient,
 }
 
@@ -317,8 +320,9 @@ pub struct OptimizeReport {
 /// Why an optimization ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptimizeStop {
-    /// The candidates came together, and neither a poll around the best nor a new start from it found anything better. A local
-    /// optimum ends a search too.
+    /// The search ended at an optimum, which may be a local one. By the simplex, the candidates came together, and neither a poll
+    /// around the best nor a new start from it found anything better; along the gradients, no step longer than the smallest
+    /// region gave anything better.
     Converged,
     /// The candidates came together on a plateau: every feasible candidate the search tried, two or more, has the combined
     /// objective of the best one, as a margin is written (`RenderNumber`). The search saw nothing that moves the objective, so

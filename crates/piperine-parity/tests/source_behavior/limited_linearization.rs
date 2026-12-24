@@ -6,7 +6,7 @@ use std::path::Path;
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::{AdjointOptions, AnalogVariable, AnalysisContext, PoleZeroOptions, TransferFunctionAnalysisOptions};
+use piperine_solver::prelude::{AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, PoleZeroOptions, TransferFunctionAnalysisOptions};
 
 /// The runs of `tests/fixes/limited_linearization.msl`: 5 V and 1 kOhm into a diode with 1 uF beside it, measured at `k`.
 struct LimitedJunction;
@@ -69,7 +69,7 @@ fn the_adjoint_of_a_limited_junction_is_the_slope_of_its_operating_points() {
         let node = AnalogVariable::Node(bench.node("k"));
         let output = bench.circuit().nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(k)");
         let (label, instance) = (output.label().to_string(), bench.path("r1"));
-        let mut options = AdjointOptions::new(output, vec![(instance.clone(), "r".to_string())]);
+        let mut options = AdjointOptions::new(output, vec![AdjointParam::alone(&instance, "r")]);
         options.finite_difference_only = finite_difference_only;
         let result = bench.circuit().adjoint(options, LimitedJunction::context()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("{error}"));
         LimitedJunction::assert("d v(k) / d r", LimitedJunction::slope("r1", "r", 1e3, 1.0), result.get(&label, &instance, "r").expect("d v(k) / d r"));

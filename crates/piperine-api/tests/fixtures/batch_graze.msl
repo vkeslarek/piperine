@@ -1,0 +1,17 @@
+//! Margins that depend on a crossing which begins to exist at `x = 0.5`: `e(t) = (x - 0.5) - a (t - t0)^2` reaches 0 when its top,
+//! `x - 0.5`, does. At `x = 0.5` it only touches 0, so nothing that depends on it has a gradient there. A crossing holds 1 mV,
+//! which both margins read: `reach` rises with `x` through the touch, and `centre` is highest at the touch itself.
+
+module Graze() {
+    x: f64 = 0.25 where x >= 0.0 && x <= 1.0;
+    signal over: Tracked;
+    signal held: Bit<f64> = 0.0;
+}
+analog for Graze { potential(over) +> (x - 0.5) - 4e12 * (now() - 0.5u) * (now() - 0.5u); }
+digital for Graze {
+    on cross(over, ttol: 1p) { held <- 1e-3; }
+    on at(1u) {
+        target("reach", x + held);
+        target("centre", -(x - 0.5).abs() - 2.0 * held);
+    }
+}

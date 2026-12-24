@@ -226,6 +226,11 @@ impl AnalogError {
         })
     }
 
+    /// The refusal of a derivative that cannot be given, which `detail` names (LRM §23.3, `P0010`): its text begins with the code.
+    pub fn without_gradient(detail: impl std::fmt::Display) -> AnalogError {
+        AnalogError::simple(SolverDomain::Sensitivity, format!("P0010: {detail}"))
+    }
+
     /// The run code, when this is a run failure or a scattering solve that failed with one.
     pub fn code(&self) -> Option<RunCode> {
         match self {

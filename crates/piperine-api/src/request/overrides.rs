@@ -97,6 +97,10 @@ pub struct RequestOverrides {
     pub fourier: Option<f64>,
     /// `--harmonics`: how many harmonics each Fourier table has.
     pub harmonics: Option<u32>,
+    /// `--gradients`, repeatable: a param to differentiate by; a flag list replaces the key.
+    pub gradients: Vec<String>,
+    /// `--exclude-gradients`, repeatable: a param with no gradient in this session; a flag list replaces the key.
+    pub exclude_gradients: Vec<String>,
     /// `--sweeps`, repeatable: one axis of a sweep, `<path>=<from>:<to>:<step>` or `<path>=<v1>,<v2>,..`; a flag list replaces the key.
     pub sweeps: Vec<String>,
     /// `--mc draws=<n>,seed=<s>`: the Monte Carlo run.
@@ -125,6 +129,16 @@ impl Keys {
         }
         if o.record_file.is_some() {
             self.record_file = o.record_file.clone();
+        }
+    }
+
+    /// The two lists of gradient flags of `o`, each over the key it shares when given.
+    fn gradient_flags(&mut self, o: &RequestOverrides) {
+        if !o.gradients.is_empty() {
+            self.gradients = Some(RequestGiven::flag(o.gradients.clone()));
+        }
+        if !o.exclude_gradients.is_empty() {
+            self.exclude_gradients = Some(RequestGiven::flag(o.exclude_gradients.clone()));
         }
     }
 
@@ -198,6 +212,7 @@ impl Keys {
         }
         self.host_files(o);
         self.batch_flags(o);
+        self.gradient_flags(o);
         for (entry, value) in &o.simparam {
             match self.simparam.iter_mut().find(|(n, _)| n == entry) {
                 Some(found) => found.1 = *value,
