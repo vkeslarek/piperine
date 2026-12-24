@@ -1028,6 +1028,28 @@ mod tests {
     }
 
     #[test]
+    fn an_element_of_an_array_of_arrays_changes_at_its_own_subscripts() {
+        // part II §5.1.8: the net of a 2 by 3 array of carriers counts six elements in one run, so its element 5 is `[1][2]`:
+        // the change at 0.3 reaches the row at 0.5 there and leaves `[0][2]` as it was. A carrier that itself holds an array
+        // of three bytes is one element, `T.r[1]` with all of them, and the same change of the value
+        let byte = || CellShape::Scalar(ValueType::UnsignedInteger(8));
+        let row = || CellShape::Array(Box::new(byte()), 3);
+        let cells = |last: u8| {
+            let shape = CellShape::Array(Box::new(row()), 2);
+            [TableCell::Integer(i128::from(last)), TableCell::Integer(2), shape.decode(&[0, 1, 2, 3, 4, last]).expect("six bytes")]
+        };
+        for (net, bytes) in [("T.r[5]", vec![9]), ("T.r[1]", vec![3, 4, 9])] {
+            let columns = [Some("[1][2]"), Some("[0][2]"), None].into_iter().enumerate().map(|(id, leaf)| ColumnSample::array(id as u32, row(), 2, leaf)).collect();
+            let labels = ["T.r[1][2]", "T.r[0][2]", "T.r"].map(String::from).to_vec();
+            let mut recorder = Recorder::new(columns, labels, 0.0).with_grid(0.25, 0.5);
+            recorder.step(0.0, &SolverReading::reading(0.0, &cells(5)));
+            recorder.change(net, 0.3, &bytes);
+            recorder.step(0.5, &SolverReading::reading(0.0, &cells(9)));
+            assert_eq!(ArrayRun::rows(recorder), [cells(5), cells(5), cells(9)].map(|cells| cells.to_vec()), "{net}");
+        }
+    }
+
+    #[test]
     fn a_leaf_of_an_element_the_value_does_not_hold_is_absent_until_it_does() {
         // part VIII, the absent cell: `T.r[1].value` of an array of `Option<u8>` is absent while the element is `None`, 4
         // once it is `Some(4)` at 0.3, and absent again after the `None` at 0.8

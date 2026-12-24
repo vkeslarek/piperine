@@ -14,8 +14,9 @@ use crate::table::TableCell;
 pub(super) enum CellChange {
     /// The cell takes this value.
     Whole(TableCell),
-    /// These elements of the array the cell holds take these values, the others stay.
-    Elements(BTreeMap<usize, CompositeCell>),
+    /// The elements of the array the cell holds at these places (one subscript per level of the array) take these values, the
+    /// others stay.
+    Elements(BTreeMap<Vec<usize>, CompositeCell>),
 }
 
 impl CellChange {
@@ -26,29 +27,52 @@ impl CellChange {
             (Column::Net { value_type, .. }, None) => TableCell::decode(value_type, bytes)?,
             (Column::Param { value_type, .. }, None) => TableCell::decode_param(value_type, bytes)?,
             (Column::Shaped { shape, leaf, .. } | Column::Array { shape, leaf, .. }, None) => Probe::shown(shape, leaf.as_deref(), bytes)?,
-            (Column::Array { shape: CellShape::Array(part, _), leaf, .. }, Some(element)) => return CellChange::of_element(part, leaf.as_deref(), element, bytes),
+            (Column::Array { shape, leaf, .. }, Some(element)) => return CellChange::of_element(shape, leaf.as_deref(), element, bytes),
             _ => return Ok(None),
         };
         Ok(Some(CellChange::Whole(cell)))
     }
 
-    /// What the change of `element`, a value of shape `part`, does to a column that shows the whole array, or its one `leaf`
-    /// (`[2]`, `[2].n`).
-    fn of_element(part: &CellShape, leaf: Option<&str>, element: usize, bytes: &[u8]) -> Result<Option<CellChange>, Failure> {
+    /// What the change of `element` of an array net of shape `shape` to `bytes` does to a column that shows the whole array, or its
+    /// one `leaf` (`[2]`, `[2].n`).
+    fn of_element(shape: &CellShape, leaf: Option<&str>, element: usize, bytes: &[u8]) -> Result<Option<CellChange>, Failure> {
+        let (place, part) = CellChange::place(shape, element, bytes.len())
+            .ok_or_else(|| Failure::Backend(format!("a change of element {element} of an array net has {} bytes, which no element of its value has", bytes.len())))?;
         let Some(leaf) = leaf else {
-            return Ok(Some(CellChange::Elements(BTreeMap::from([(element, part.decode_part(bytes)?)]))));
+            return Ok(Some(CellChange::Elements(BTreeMap::from([(place, part.decode_part(bytes)?)]))));
         };
-        let Some(within) = CellChange::leaf_within(leaf, element) else { return Ok(None) };
+        let Some(within) = CellChange::leaf_within(leaf, &place) else { return Ok(None) };
         // a leaf the element's value does not hold (the payload of another variant) is the absent cell, as `Probe::shown` reads it
         let cell = part.decode_part(bytes)?.leaf(within).unwrap_or(TableCell::Absent);
         Ok(Some(CellChange::Whole(cell)))
     }
 
-    /// The path from `element` to `leaf`, a leaf of the array: `n` for `[2].n` and element 2, empty for `[2]`. `None` when the
-    /// leaf lies in another element.
-    fn leaf_within(leaf: &str, element: usize) -> Option<&str> {
-        let (index, within) = leaf.strip_prefix('[')?.split_once(']')?;
-        (index.parse::<usize>().ok() == Some(element)).then(|| within.strip_prefix('.').unwrap_or(within))
+    /// The subscripts of `element` in a value of shape `shape`, and the element's own shape. The net counts its elements, of
+    /// `width` bytes each, in one run: an array of arrays of carriers has as many subscripts as it has levels, and element 5 of a
+    /// 2 by 3 one stands at `[1][2]`.
+    fn place(shape: &CellShape, element: usize, width: usize) -> Option<(Vec<usize>, &CellShape)> {
+        let CellShape::Array(part, _) = shape else { return None };
+        let part: &CellShape = part;
+        let held = part.width().checked_div(width)?;
+        if held <= 1 {
+            return Some((vec![element], part));
+        }
+        let (inner, own) = CellChange::place(part, element % held, width)?;
+        Some((std::iter::once(element / held).chain(inner).collect(), own))
+    }
+
+    /// The path from the element at `place` to `leaf`, a leaf of the array: `n` for `[2].n` and the place `[2]`, empty for `[2]`.
+    /// `None` when the leaf lies in another element.
+    fn leaf_within<'l>(leaf: &'l str, place: &[usize]) -> Option<&'l str> {
+        let mut within = leaf;
+        for index in place {
+            let (subscript, rest) = within.strip_prefix('[')?.split_once(']')?;
+            if subscript.parse::<usize>().ok()? != *index {
+                return None;
+            }
+            within = rest;
+        }
+        Some(within.strip_prefix('.').unwrap_or(within))
     }
 
     /// Folds `later`, a later change of the same column, into this one.
@@ -69,13 +93,20 @@ impl CellChange {
             CellChange::Whole(value) => *cell = value,
             CellChange::Elements(parts) => {
                 let TableCell::Composite(whole) = cell else { return };
-                let CompositeCell::Array(held) = whole.as_mut() else { return };
-                for (element, part) in parts {
-                    if let Some(place) = held.get_mut(element) {
-                        *place = part;
+                for (place, part) in parts {
+                    if let Some(held) = CellChange::element_at(whole, &place) {
+                        *held = part;
                     }
                 }
             }
         }
+    }
+
+    /// The element of the array `whole` at `place`, if it has one.
+    fn element_at<'c>(whole: &'c mut CompositeCell, place: &[usize]) -> Option<&'c mut CompositeCell> {
+        place.iter().try_fold(whole, |held, index| match held {
+            CompositeCell::Array(parts) => parts.get_mut(*index),
+            _ => None,
+        })
     }
 }
